@@ -440,7 +440,7 @@ change in the work done; see the notes after each.
    rotated) gave 8,485 a second (6,257 to 10,956) for this client and 850 (564 to 863) for the JS SDK; sequential
    acknowledgements had no winner there (0.28 against 0.24 ms, ranges overlap). Those numbers are from another
    session than the tables above and are not comparable row by row with them. Source:
-   `tool/bench_rtdb/results/2026-11-23-update-same/` on the branch `rtdb/bench`.
+   `tool/bench_rtdb/results/2026-11-23-update-same/`.
 2. The first value of the 100,000-child snapshot: 95.44 ms now against 76.08 ms on `ours_b`. The ranges overlap
    (89.56-108 and 75.69-104), so this session does not establish a difference; it is listed because the medians moved
    against this client while the read itself got faster.
@@ -708,8 +708,8 @@ time an app's main isolate is blocked.
 | 10 MB | 100000 | 483.8 ms | 12.7 ms | 615.2 ms | 0.2 ms | 0.1 ms | 0.4 ms |
 | 50 MB | 500000 | 2123.7 ms | 55.5 ms | 2968.3 ms | 0.2 ms | 0.1 ms | 0.5 ms |
 
-Source: `rtdb/reports/sqlite-load-bench.md` (script `tool/bench_load.dart` of the `firebase_database_dart_sqlite`
-package, branch `rtdb/sqlite`). Loading or writing a whole subtree is linear, about 60 ms per MB; a listener on the
+Source: a maintainer's measurement note that is not in the repository; the script is `tool/bench_load.dart` of the
+`firebase_database_dart_sqlite` package. Loading or writing a whole subtree is linear, about 60 ms per MB; a listener on the
 root of a full 10 MB cache blocks the isolate for about 0.6 s at start, 50 MB for about 3 s. Reopen grows with the
 cache. macOS `fsync` does not force the drive's cache, so 0.1 ms per commit is not the cost on Linux or Windows; this
 was not measured there. There is no disk-cache cell in the harness session of section 3: its persistence scenarios are
@@ -717,28 +717,36 @@ not part of it.
 
 ## 8. How to reproduce
 
-The harness is on a branch that is not merged into trunk: branch `rtdb/bench` of this repository (remote-tracking name
-`m5/rtdb/bench`), at the time of writing commit 835d354f. The session of this report ran at harness commit 973e1545;
-the harness files differ between the two commits only by the added result files. The result files are
-`tool/bench_rtdb/results/2026-11-23-ab/` (`RESULTS.md`, `numbers.json`); the numbers in this report come from the copy
-`2026-11-23-ab.md` of 1,046 lines. The documentation is `tool/bench_rtdb/README.md`, the scenarios are
-`tool/bench_rtdb/scenarios.json`.
+The harness is in this repository under `tool/bench_rtdb/`; its README (`tool/bench_rtdb/README.md`) describes the
+drivers, the checks and the statistics, and `tool/bench_rtdb/scenarios.json` lists every scenario. Each session writes
+`numbers.json` (every raw result and the summary) and `RESULTS.md` (generated from it) to a folder of its own under
+`tool/bench_rtdb/results/`. The sessions this report cites are there: `2026-11-23-ab/`, `2026-11-23-update-same/` and
+`RESULTS_NEW_PLACEHOLDER/`.
+
+From the root of a checkout:
 
 ```
 # whole suite, 5 repeats, results in tool/bench_rtdb/results/<date>/
 tool/bench_rtdb.sh
 
-# two builds of this client in one session: ours_b is built from a checkout of the earlier commit
-git worktree add /tmp/rtdb_before 2b7a3b96
-OURS_B_TREE=/tmp/rtdb_before tool/bench_rtdb.sh --drivers=js,appsup,ours,ours_b --repeats=5 \
+# without the 100,000-child scenarios
+tool/bench_rtdb.sh --quick
+
+# two builds of this client in one session: ours_b is built from a second checkout at an earlier commit
+git worktree add ../rtdb_before <earlier-commit>
+OURS_B_TREE=../rtdb_before tool/bench_rtdb.sh --drivers=js,appsup,ours,ours_b --repeats=5 \
   --out=results/$(date +%F)-ab
 ```
 
 Needs Dart, Node, Java, a working firebase-tools CLI and the Database emulator jar (`firebase
 setup:emulators:database`). The script starts a private emulator (project `demo-rtdb-bench`, ports 9410, 9510, 9610),
 runs the orchestrator `bin/run.dart` and stops the emulator again. It never logs in and never touches a real project.
-Drivers: `js/driver.mjs` (npm `firebase` 13.4.0), `appsup/bin/driver.dart` (`firebase_dart`), `ours/bin/driver.dart`.
-The stage harness of section 5 is separate from this harness.
+Drivers: `js/driver.mjs` (the npm `firebase` package, versions fixed by `js/package-lock.json` and installed with
+`npm ci --ignore-scripts`), `appsup/bin/driver.dart` (`firebase_dart`, pinned to 2.0.0-dev.14),
+`ours/bin/driver.dart` (this client, by path) and `bin/driver_rest.dart` (plain REST, a floor that is not ranked).
+None of these is a dependency of the published packages. The stage harness of section 5 is
+`tool/bench_rtdb/ours/bin/stages_100k.dart`, run on its own. The harness is not part of CI: a full session takes
+about half an hour to an hour and wants the machine to itself.
 
 ## 9. Not measured
 

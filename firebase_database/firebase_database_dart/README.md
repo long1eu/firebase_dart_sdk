@@ -707,6 +707,8 @@ to see the rest. On the VM the turn is `Timer.run`, which a fake clock does driv
 
 - Decisions, what was measured and what was not:
   [docs/database_decisions.md](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/database_decisions.md).
+- Benchmarks against the JS SDK and `firebase_dart` on a local emulator, with the harness to rerun them:
+  [docs/database_benchmarks.md](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/database_benchmarks.md).
 - [17 programs in example/](https://github.com/long1eu/firebase_dart_sdk/blob/main/firebase_database/firebase_database_dart/example/README.md), one per topic, and the complete apps `examples/rtdb_cli`,
   `examples/rtdb_server_shelf`, `examples/rtdb_presence_worker`, `examples/rtdb_web_app` and
   `examples/rtdb_playground` in the [repository](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples).

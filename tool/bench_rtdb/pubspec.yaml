@@ -1,0 +1,5 @@
+name: bench_rtdb
+description: Benchmark harness for a Realtime Database client (orchestrator, counting proxy, REST driver).
+publish_to: none
+environment:
+  sdk: ^3.0.0

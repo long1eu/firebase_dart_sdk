@@ -1,0 +1,29 @@
+{
+  "project": "demo-rtdb-bench",
+  "datasets": {
+    "tiny": {"path": "bench/tiny", "generator": "tiny", "seed": 1, "n": 1},
+    "flat_1k": {"path": "bench/flat_1k", "generator": "flat", "seed": 42, "n": 1000},
+    "flat_10k": {"path": "bench/flat_10k", "generator": "flat", "seed": 42, "n": 10000},
+    "flat_100k": {"path": "bench/flat_100k", "generator": "flat", "seed": 42, "n": 100000},
+    "feed": {"path": "bench/feed", "generator": "flat", "seed": 7, "n": 1000}
+  },
+  "scenarios": [
+    {"name": "baseline", "kind": "baseline", "path": "bench/tiny", "runs": 0, "warmup": 0, "note": "the driver process with its client library loaded and no client opened: the runtime's own RSS"},
+    {"name": "cold_connect", "kind": "cold_connect", "datasets": ["tiny"], "path": "bench/tiny", "runs": 15, "warmup": 0, "rtts": [0, 50], "note": "a new client per run in a fresh process: the first connects of an app, JIT-cold for Node"},
+    {"name": "cold_connect_warm", "kind": "cold_connect", "datasets": ["tiny"], "path": "bench/tiny", "runs": 15, "warmup": 200, "warm_variant": true, "note": "as cold_connect, after N connects in the same process (--warm-iterations=N): steady-state connect code"},
+    {"name": "snapshot_1k", "kind": "snapshot", "datasets": ["flat_1k"], "path": "bench/flat_1k", "runs": 20, "warmup": 2},
+    {"name": "snapshot_1k_warm", "kind": "snapshot", "datasets": ["flat_1k"], "path": "bench/flat_1k", "runs": 20, "warmup": 200, "warm_variant": true, "note": "as snapshot_1k, after N fresh-connection reads in the same process (--warm-iterations=N)"},
+    {"name": "snapshot_10k", "kind": "snapshot", "datasets": ["flat_10k"], "path": "bench/flat_10k", "runs": 10, "warmup": 1},
+    {"name": "snapshot_100k", "kind": "snapshot", "datasets": ["flat_100k"], "path": "bench/flat_100k", "runs": 5, "warmup": 1},
+    {"name": "write_set", "kind": "write", "op": "set", "path": "bench/w/set", "seq_ops": 200, "pipelined_ops": 1000, "runs": 3, "warmup": 20},
+    {"name": "set_ack_sequential", "kind": "write", "op": "set", "path": "bench/w/ack", "seq_ops": 300, "pipelined_ops": 0, "runs": 0, "warmup": 20, "rtts": [0, 50]},
+    {"name": "write_update", "kind": "write", "op": "update", "path": "bench/w/update", "seq_ops": 200, "pipelined_ops": 1000, "runs": 3, "warmup": 20, "note": "pipelined: 1000 in-flight multi-path updates of disjoint children under one parent (update(root, {i/i, i/name, i/pad}))"},
+    {"name": "write_update_spread", "kind": "write", "op": "update_spread", "path": "bench/w/update_spread", "seq_ops": 200, "pipelined_ops": 1000, "runs": 3, "warmup": 20, "note": "every update at a parent of its own (update(root/i, {i, name, pad}))"},
+    {"name": "write_update_same", "kind": "write", "op": "update_same", "path": "bench/w/update_same", "seq_ops": 200, "pipelined_ops": 1000, "runs": 3, "warmup": 20, "note": "every update writes the same child (update(root, {x/i, x/name, x/pad}))"},
+    {"name": "write_push", "kind": "write", "op": "push", "path": "bench/w/push", "seq_ops": 200, "pipelined_ops": 1000, "runs": 3, "warmup": 20},
+    {"name": "child_events", "kind": "child_events", "datasets": ["feed"], "path": "bench/feed", "writes": 2000, "runs": 3, "warmup": 0},
+    {"name": "query_last_50", "kind": "query", "datasets": ["flat_100k"], "path": "bench/flat_100k", "child": "score", "limit": 50, "limit_note": "run r asks for limit + r, so an SDK that keeps data in memory cannot answer from it", "runs": 20, "warmup": 3},
+    {"name": "transaction_2clients", "kind": "transaction", "path": "bench/counter", "clients": 2, "increments_per_client": 100, "runs": 3, "warmup": 0, "rtts": [0, 50]}
+  ],
+  "payload": {"bytes": 100, "note": "write payload {i, name, pad}: drivers build it identically from the op index"}
+}

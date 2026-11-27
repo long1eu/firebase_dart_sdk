@@ -1,0 +1,9 @@
+name: bench_rtdb_appsup
+description: Benchmark driver for appsup firebase_dart (pub.dev), kept apart so its dependency tree cannot touch ours.
+publish_to: none
+environment:
+  sdk: ^3.5.0
+dependencies:
+  firebase_dart: 2.0.0-dev.14
+  bench_rtdb:
+    path: ..

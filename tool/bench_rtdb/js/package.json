@@ -1,0 +1,6 @@
+{
+  "name": "bench-rtdb-js",
+  "private": true,
+  "type": "module",
+  "dependencies": {"firebase": "13.4.0"}
+}
