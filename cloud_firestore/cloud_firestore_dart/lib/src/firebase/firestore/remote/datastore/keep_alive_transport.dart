@@ -80,7 +80,7 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   KeepAliveTransportConnection? _connection;
 
   /// The links that are not closed yet, the current one and older ones that
-  /// gRPC finished: [shutdown] destroys them all.
+  /// gRPC finished: [destroyAll] destroys them all.
   final Set<_Link> _open = <_Link>{};
 
   /// The number of [connect] calls, and the one that made [_link]: [done]
@@ -102,6 +102,8 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     final int attempt = ++_attempts;
     final KeepAliveTransportConnection? previous = _connection;
     _connection = null;
+    // gRPC connects again only after it abandoned the previous connection.
+    previous?.abandon();
     if (previous != null &&
         !previous.wasUsed &&
         !previous.closedByClient &&
@@ -159,7 +161,25 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     connectionsOpened++;
     // Don't wait for io buffers to fill up before sending requests.
     socket.setOption(SocketOption.tcpNoDelay, true);
-    return _Link(socket, socket, socket.done, socket.destroy);
+    // Socket.done does not complete when the socket is destroyed (only when
+    // its sink is closed), and it can complete with an error.
+    final Completer<void> closed = Completer<void>();
+    void markClosed() {
+      if (!closed.isCompleted) {
+        closed.complete();
+      }
+    }
+
+    unawaited(
+      socket.done.then<void>(
+        (_) => markClosed(),
+        onError: (Object _) => markClosed(),
+      ),
+    );
+    return _Link(socket, socket, closed.future, () {
+      socket.destroy();
+      markClosed();
+    });
   }
 
   /// Connects and runs the TLS handshake within what is left of the connect
@@ -278,11 +298,21 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     return closed.future;
   }
 
+  /// Destroys the current connection. gRPC calls this when a connection
+  /// attempt races its shutdown; older connections that gRPC finished keep
+  /// their calls (a graceful shutdown lets them end).
   @override
   void shutdown() {
     _connection?.closedByClient = true;
-    // Older connections that gRPC finished are no longer known to it, and
-    // their finish can wait for the close bound; they go too.
+    _link?.destroy();
+  }
+
+  /// Destroys every connection that is not closed yet, the current one and
+  /// the older ones that gRPC finished or abandoned and no longer tracks.
+  /// For a channel that is terminated: gRPC terminates only its current
+  /// connection.
+  void destroyAll() {
+    _connection?.closedByClient = true;
     for (final _Link link in _open.toList()) {
       link.destroy();
     }
@@ -376,9 +406,10 @@ const Duration gracefulTerminateTimeout = Duration(seconds: 1);
 /// it has no active streams, before its socket is destroyed: the close bound
 /// of [RawSocketStreams].
 ///
-/// gRPC finishes a connection when it is idle, on `shutdown()`, and when the
-/// connection is older than its `connectionTimeout` (50 minutes), while the
-/// Listen and Write streams may still be running on it. Those streams are
+/// gRPC finishes a connection when it is idle, when the channel is shut down
+/// gracefully (`shutdown()`, which Firestore does not use: it terminates),
+/// and when the connection is older than its `connectionTimeout` (50
+/// minutes), while the Listen and Write streams may still be running on it. Those streams are
 /// not cut: the bound starts once they ended. A peer that stopped reading
 /// while an upload was on its way out would otherwise hold an idle
 /// connection open forever.
@@ -429,6 +460,12 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
 
   /// Whether gRPC finished the connection; see [finish].
   bool _finishing = false;
+
+  /// Whether gRPC abandoned the connection; see [abandon].
+  bool _abandoned = false;
+
+  /// Whether the socket of the connection closed.
+  bool _socketGone = false;
   Timer? _finishTimer;
   final Completer<void> _finished = Completer<void>();
 
@@ -447,17 +484,23 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
     } else {
       _cancelTimers();
     }
-    if (_finishing) {
-      // gRPC abandoned this connection when it finished it, and may run a
-      // newer one: a report from this one would start its idle timer while
-      // the newer one is busy.
-      if (!isActive) {
-        _startFinishBound();
-      }
+    if (_finishing && !isActive) {
+      _startFinishBound();
+    }
+    if (_finishing || _abandoned || _socketGone) {
+      // gRPC no longer uses this connection and may run a newer one: a report
+      // from this one would start gRPC's idle timer (five minutes) on the
+      // channel, while the newer one is busy or after the channel was
+      // terminated, which keeps the isolate alive.
       return;
     }
     _activeStateHandler?.call(isActive);
   }
+
+  /// Called by the connector when gRPC connects again: gRPC abandoned this
+  /// connection (after a GOAWAY, or because it was unhealthy). Calls that
+  /// still run on it go on.
+  void abandon() => _abandoned = true;
 
   void _onFrameReceived() {
     _sinceLastFrame
@@ -581,6 +624,7 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
 
   /// The socket is closed: nothing is left to ping or to wait for.
   void _onSocketDone() {
+    _socketGone = true;
     _cancelTimers();
     _endFinish();
   }

@@ -25,6 +25,8 @@ import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
 import 'package:http2/transport.dart';
 import 'package:test/test.dart';
 
+import '../../../../util/child_probe.dart';
+
 /// An HTTP/2 server that answers the first call with headers only and then sends GOAWAY, keeping
 /// that call open, and answers every later call (on a new connection) with an OK status.
 class _GoAwayServer {
@@ -143,4 +145,64 @@ void main() {
       );
     },
   );
+
+  test(
+    'after terminate, the isolate exits at once',
+    () async {
+      final _GoAwayServer server = await _GoAwayServer.start();
+      addTearDown(server.close);
+
+      final ChildProbeResult result = await runChildProbe(
+        _terminateProbe,
+        <String>['${server.port}'],
+        marker: 'probe-terminated',
+        timeout: const Duration(seconds: 30),
+      );
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'the probe did not exit (null) or failed:\n${result.output}',
+      );
+      expect(result.output, contains('probe-two-connections'));
+      // Well under the close bound (5 s): an abandoned connection left open keeps the isolate alive.
+      expect(result.afterMarker, lessThan(const Duration(seconds: 3)));
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }
+
+/// Run in a child VM. Argument: the port of a [_GoAwayServer]. Starts a call that never ends,
+/// makes a second call on the new connection, terminates the channel, prints `probe-terminated`
+/// and returns from main.
+const String _terminateProbe = r'''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/grpc_channel.dart';
+import 'package:grpc/grpc.dart';
+import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
+
+Future<void> main(List<String> args) async {
+  final ClientChannelBase channel = createGrpcChannel(
+    host: '127.0.0.1',
+    port: int.parse(args[0]),
+    sslEnabled: false,
+  );
+  final ClientMethod<List<int>, List<int>> method = ClientMethod<List<int>, List<int>>(
+    '/test.Probe/Call',
+    (List<int> value) => value,
+    (List<int> value) => value,
+  );
+  final StreamController<List<int>> requests = StreamController<List<int>>();
+  Client(channel).$createStreamingCall(method, requests.stream).listen((_) {}, onError: (Object _) {});
+  await Future<void>.delayed(const Duration(milliseconds: 500));
+  await Client(channel)
+      .$createStreamingCall(method, Stream<List<int>>.value(<int>[1]))
+      .toList()
+      .timeout(const Duration(seconds: 5));
+  stdout.writeln('probe-two-connections');
+  await channel.terminate();
+  stdout.writeln('probe-terminated');
+}
+''';

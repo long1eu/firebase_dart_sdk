@@ -432,9 +432,10 @@ void main() {
 
       test('close is bounded: against a peer that ended its side and does not read, the TCP socket '
           'is closed and done completes', () async {
-        // This test guards the close() path. The test of a stalled addStream without close
-        // guards the timer that the end of the peer's stream starts (removing it fails that
-        // one, not this one).
+        // This test guards the close() path. The timer that the end of the peer's stream
+        // starts is not pinned alone by any test: closing the input then cancels its listener,
+        // and _onCancel starts the same timer. The stalled-addStream and cancel tests fail
+        // only when both calls are removed.
         final Future<List<int>> fromPeer = collect(streams);
         // The bound counts from the end of the peer's stream, the first of the two ends.
         final Stopwatch stopwatch = Stopwatch()..start();

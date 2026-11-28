@@ -100,15 +100,20 @@ ClientChannelBase createGrpcChannel({
 /// (the Data Connect transport, unpublished, so Firestore cannot depend on
 /// it). A fix to one copy must be made in the other.
 final class _UntracedChannel extends ClientTransportConnectorChannel {
-  _UntracedChannel(super.transportConnector, {required super.options});
+  _UntracedChannel(
+    KeepAliveTransportConnector super.transportConnector, {
+    required super.options,
+  }) : _connector = transportConnector;
 
-  /// Also closes the connections that gRPC finished and no longer tracks
-  /// (see [KeepAliveTransportConnector.shutdown]): gRPC terminates only its
-  /// current one.
+  final KeepAliveTransportConnector _connector;
+
+  /// Also closes the connections that gRPC abandoned and no longer tracks
+  /// (see [KeepAliveTransportConnector.destroyAll]): gRPC terminates only
+  /// its current one.
   @override
   Future<void> terminate() async {
     await super.terminate();
-    transportConnector.shutdown();
+    _connector.destroyAll();
   }
 
   @override

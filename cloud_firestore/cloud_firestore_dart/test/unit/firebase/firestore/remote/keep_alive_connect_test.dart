@@ -261,6 +261,31 @@ void main() {
     );
 
     test(
+      'after its socket closed, a connection reports nothing more to gRPC',
+      () async {
+        final Completer<void> socketDone = Completer<void>();
+        final _ControllableTransport transport = _ControllableTransport();
+        final KeepAliveTransportConnection connection =
+            KeepAliveTransportConnection(
+              transport,
+              pingInterval: const Duration(seconds: 30),
+              pingTimeout: const Duration(seconds: 20),
+              destroySocket: () {},
+              socketDone: socketDone.future,
+            );
+        final List<bool> reported = <bool>[];
+        connection.onActiveStateChanged = reported.add;
+        transport.setActive(true);
+
+        socketDone.complete();
+        await Future<void>.delayed(Duration.zero);
+        transport.setActive(false);
+
+        expect(reported, <bool>[true]);
+      },
+    );
+
+    test(
       'when the socket closes, a pending finish ends and destroys nothing',
       () async {
         bool destroyed = false;
@@ -289,51 +314,6 @@ void main() {
       timeout: const Timeout(Duration(seconds: 30)),
     );
   });
-
-  test(
-    'shutdown closes the older connections that gRPC finished too',
-    () async {
-      final ServerSocket server = await ServerSocket.bind(
-        InternetAddress.loopbackIPv4,
-        0,
-      );
-      final List<Socket> accepted = <Socket>[];
-      final List<Completer<void>> closed = <Completer<void>>[];
-      server.listen((Socket socket) {
-        final Completer<void> done = Completer<void>();
-        accepted.add(socket);
-        closed.add(done);
-        socket.listen((_) {}, onError: (Object _) {}, onDone: done.complete);
-      });
-      addTearDown(() async {
-        for (final Socket socket in accepted) {
-          socket.destroy();
-        }
-        await server.close();
-      });
-      final KeepAliveTransportConnector connector = KeepAliveTransportConnector(
-        host: '127.0.0.1',
-        port: server.port,
-        credentials: const ChannelCredentials.insecure(),
-        pingInterval: const Duration(seconds: 30),
-        pingTimeout: const Duration(seconds: 20),
-        connectTimeout: const Duration(seconds: 5),
-        uselessConnectionWindow: Duration.zero,
-      );
-      // gRPC finished the first connection and connected again.
-      await connector.connect();
-      await connector.connect();
-      while (closed.length < 2) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-
-      connector.shutdown();
-
-      await Future.wait(
-        closed.map((Completer<void> done) => done.future),
-      ).timeout(const Duration(seconds: 5));
-    },
-  );
 
   test(
     'a late close of the previous connection while the next one is still in its TLS handshake '

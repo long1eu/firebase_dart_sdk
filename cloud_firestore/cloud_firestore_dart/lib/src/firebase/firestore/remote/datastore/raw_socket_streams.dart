@@ -36,9 +36,9 @@ import 'dart:typed_data';
 /// with [done]. Unlike a [Socket], [done] never completes with
 /// an error (an error goes to the listener, and the socket is destroyed).
 ///
-/// The graceful end is bounded by [closeTimeout], counted from [close] or
-/// from the end of the peer's stream, whichever comes first: after that the
-/// socket is destroyed. A peer that does not read would otherwise hold the
+/// The graceful end is bounded by [closeTimeout], counted from the first of
+/// [close], the end of the peer's stream and the cancel of the listener:
+/// after that the socket is destroyed. A peer that does not read would otherwise hold the
 /// connection open forever, and HTTP/2 never calls [close] while an upload
 /// is stalled (its pipe waits for [addStream], whose source stays paused).
 final class RawSocketStreams extends Stream<List<int>>
@@ -58,9 +58,9 @@ final class RawSocketStreams extends Stream<List<int>>
   final RawSocket _socket;
   final RawSocket? _underlying;
 
-  /// How long the end of the connection may take, from [close] or from the
-  /// end of the peer's stream, whichever comes first, before the socket is
-  /// destroyed: sending what is pending needs a peer that reads, and both
+  /// How long the end of the connection may take, from the first of [close],
+  /// the end of the peer's stream and the cancel of the listener, before the
+  /// socket is destroyed: sending what is pending needs a peer that reads, and both
   /// sides have to end.
   static const Duration closeTimeout = Duration(seconds: 5);
   Timer? _closeTimer;
@@ -229,7 +229,8 @@ final class RawSocketStreams extends Stream<List<int>>
 
   void _onCancel() {
     _readsCancelled = true;
-    // HTTP/2 cancels its input only when the connection fails or ends.
+    // HTTP/2 cancels its input only when the connection fails (a protocol
+    // error), and then never closes its output.
     _startCloseTimer();
     _disableReads();
     _closeWhenBothSidesDone();
