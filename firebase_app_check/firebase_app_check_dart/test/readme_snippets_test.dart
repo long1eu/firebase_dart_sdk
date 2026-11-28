@@ -53,9 +53,13 @@ String generate() {
         continue;
       }
       final int start = i + 1;
+      // A block inside a list item is indented like its fence; drop that indent.
+      final String indent = RegExp(r'^\s*').stringMatch(lines[i])!;
       final List<String> body = <String>[];
       for (i++; i < lines.length && !_close.hasMatch(lines[i]); i++) {
-        final String line = lines[i];
+        final String line = lines[i].startsWith(indent)
+            ? lines[i].substring(indent.length)
+            : lines[i];
         if (line.startsWith('import ')) {
           imports.add(line.trim());
         } else if (_classStart.hasMatch(line)) {

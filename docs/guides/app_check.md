@@ -240,6 +240,8 @@ state.
 ```dart
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
 
+// On the VM, a FileKeyValueStore of firebase_installations_dart; in a browser, an IndexedDbKeyValueStore.
+final KeyValueStore store = MemoryKeyValueStore();
 final FirebaseAppCheck appCheck = FirebaseAppCheck(
   app,
   provider: DebugAppCheckProvider(debugToken: '00000000-0000-4000-8000-000000000000'),

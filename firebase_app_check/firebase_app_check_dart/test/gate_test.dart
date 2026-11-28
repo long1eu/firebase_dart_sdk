@@ -428,6 +428,11 @@ void main() {
       final List<Future<AppCheckToken>> calls = <Future<AppCheckToken>>[
         for (int i = 0; i < 15; i++) rig.appCheck.getLimitedUseToken(),
       ];
+      // Read one by one below; mark them handled now so the ones not yet read are not
+      // unhandled errors when they fail. Each still delivers its error to the later listener.
+      for (final Future<AppCheckToken> call in calls) {
+        call.ignore();
+      }
       for (final Future<AppCheckToken> call in calls) {
         expect(_failureOf(async, call).code, 'fetch-status-error');
       }
