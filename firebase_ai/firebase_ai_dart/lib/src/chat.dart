@@ -48,6 +48,7 @@ final class ChatSession {
     Duration? timeout,
     Future<void>? abortTrigger,
   }) async {
+    abortTrigger?.ignore();
     final Content user = _checkedMessage(message);
     final AiCall call = _core.startCall(timeout, abortTrigger);
     final _Slot slot = _takeSlot();
@@ -77,7 +78,9 @@ final class ChatSession {
     Duration? timeout,
     Future<void>? abortTrigger,
   }) {
+    abortTrigger?.ignore();
     final Content user = _checkedMessage(message);
+    _core.checkProjectId();
     final AiCall call = _core.startCall(timeout, abortTrigger);
     return _ChatStream(this, user, call, timeout).stream;
   }
@@ -108,15 +111,28 @@ final class ChatSession {
     }
   }
 
+  /// Appends [user] and the reply of [response] when [canAppendTurn] holds and the reply keeps a
+  /// part once text parts with empty text and no thought signature are dropped. The same parts
+  /// are dropped when a stream's chunks are aggregated, so both send kinds append the same turn.
   void _appendTurn(Content user, GenerateContentResponse response) {
     if (!canAppendTurn(response)) {
       return;
     }
-    final Candidate first = response.candidates.first;
+    final Content reply = response.candidates.first.content;
+    final List<Part> parts = <Part>[
+      for (final Part part in reply.parts)
+        if (!_isEmptyTextPart(part)) part,
+    ];
+    if (parts.isEmpty) {
+      return;
+    }
     _history
       ..add(user)
-      ..add(Content(first.content.role ?? 'model', first.content.parts));
+      ..add(Content(reply.role ?? 'model', parts));
   }
+
+  static bool _isEmptyTextPart(Part part) =>
+      part is TextPart && part.text.isEmpty && part.thoughtSignature == null;
 }
 
 /// Creates a [ChatSession] of [core]; used by `GenerativeModel.startChat`.
@@ -218,11 +234,14 @@ final class _ChatStream {
   }
 
   void _onDone() {
-    if (_chunks.isNotEmpty) {
-      _chat._appendTurn(_message, aggregateResponses(_chunks));
+    try {
+      if (_chunks.isNotEmpty) {
+        _chat._appendTurn(_message, aggregateResponses(_chunks));
+      }
+    } finally {
+      _slot?.release();
+      unawaited(_controller.close());
     }
-    _slot?.release();
-    unawaited(_controller.close());
   }
 
   void _fail(Object error, [StackTrace? stackTrace]) {
@@ -238,6 +257,9 @@ final class _ChatStream {
     _cancelled = true;
     final StreamSubscription<GenerateContentResponse>? inner = _inner;
     _inner = null;
+    if (inner == null) {
+      _call.dispose();
+    }
     try {
       await inner?.cancel();
     } finally {

@@ -55,7 +55,7 @@ FirebaseAIException errorFromResponse(
   ErrorContext context, {
   String? appCheckOutcome,
 }) {
-  final Object? decoded = _decodeOrNull(response.body);
+  final (bool isJson, Object? decoded) = _decode(response.body);
   final _Envelope? envelope = _Envelope.of(decoded);
   final int status = response.statusCode;
   final bool apiNotEnabled = status == 403 && _namesAiServiceDisabled(envelope);
@@ -64,7 +64,10 @@ FirebaseAIException errorFromResponse(
       : _codeOf(envelope?.body.status, status);
   final List<String> notes = <String>[
     if (apiNotEnabled) _enableHint(context.projectId),
-    if (context.isAgentPlatform && status == 404 && decoded == null)
+    if (context.isAgentPlatform &&
+        status == 404 &&
+        !isJson &&
+        !response.truncated)
       'The body is not JSON; check the location.',
     if (appCheckOutcome != null && (status == 401 || status == 403))
       'App Check: $appCheckOutcome.',
@@ -136,7 +139,7 @@ FirebaseAIException errorFromFailure(
     TokenFetchException() => _ofTokenFailure(error),
     TimeoutException() => (
       'deadline-exceeded',
-      'The call took longer than its deadline.',
+      'A deadline passed: the call\'s timeout or, for a stream, its idle timeout.',
     ),
     TransportException() => _ofTransportFailure(error, cancelledBy),
     CapExceededException(:final int cap) => (
@@ -202,10 +205,13 @@ FirebaseAIException closedError() => aiClosedException();
       CancelSource.close => ('ai-closed', aiClosedException().message!),
       CancelSource.eventTimer => (
         'deadline-exceeded',
-        'No stream event arrived within streamIdleTimeout.',
+        'No stream event arrived within the idle timeout.',
       ),
-      CancelSource.abortTrigger ||
-      null => ('cancelled', 'The call was aborted by its abortTrigger.'),
+      CancelSource.abortTrigger => (
+        'cancelled',
+        'The call was aborted by its abortTrigger.',
+      ),
+      null => ('cancelled', 'The request was aborted.'),
     },
     TransportFailure.network => ('unavailable', 'A network failure$type.'),
     TransportFailure.redirected => (
@@ -248,11 +254,12 @@ String _serverAnswerMessage(
 String _wireNameOf(RpcStatus status) =>
     status.kebab.replaceAll('-', '_').toUpperCase();
 
-Object? _decodeOrNull(List<int> body) {
+/// Whether [body] is JSON within the depth limit, and its decoded value.
+(bool, Object?) _decode(List<int> body) {
   try {
-    return decodeGuardedBytes(body, maxDepth: maxAiJsonDepth);
+    return (true, decodeGuardedBytes(body, maxDepth: maxAiJsonDepth));
   } on FormatException {
-    return null;
+    return (false, null);
   }
 }
 

@@ -11,13 +11,15 @@
 // It runs the checks K1 to K14 of the specification (K8 was removed) for each backend asked for,
 // through the client where the client is what is checked and through plain HTTP requests where the
 // exact bytes, the timing or a request the client refuses to send is what is checked. It prints
-// PASS, FAIL, INCONCLUSIVE or SKIPPED for each. It never prints the API key or a token.
+// PASS, FAIL, INCONCLUSIVE or SKIPPED for each. It never prints the API key or a token; it prints
+// server messages cut to 160 characters (K7, K11).
 
 // ignore_for_file: avoid_print, public_member_api_docs
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
@@ -25,6 +27,8 @@ import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
 import 'package:args/args.dart';
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
 import 'package:firebase_ai_dart/src/backend.dart';
+import 'package:firebase_ai_dart/src/request.dart' show maxGenerateBodyBytes;
+import 'package:firebase_ai_dart/src/validation.dart';
 import 'package:firebase_ai_dart/src/version.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
@@ -96,13 +100,12 @@ class _Settings {
 
 /// One backend's run: the client objects and a plain HTTP client.
 class _Run {
-  _Run(this.settings, this.backendName, this.backend, this.app, this.ai)
+  _Run(this.settings, this.backendName, this.backend, this.ai)
     : model = ai.generativeModel(model: settings.model);
 
   final _Settings settings;
   final String backendName;
   final AIBackend backend;
-  final FirebaseApp app;
   final FirebaseAI ai;
   final GenerativeModel model;
   final http.Client raw = http.Client();
@@ -112,10 +115,9 @@ class _Run {
 
 /// A plain HTTP answer.
 class _RawAnswer {
-  _RawAnswer(this.status, this.headers, this.body, this.truncated);
+  _RawAnswer(this.status, this.body, this.truncated);
 
   final int status;
-  final Map<String, String> headers;
   final Uint8List body;
   final bool truncated;
 }
@@ -192,13 +194,16 @@ ArgParser _parser() {
     ..addFlag(
       'app-check-enforced',
       negatable: false,
-      help: 'The owner turned App Check enforcement on for AI Logic: runs K9.',
+      help:
+          'The owner turned App Check enforcement on for AI Logic: runs only K9, the other '
+          'checks are skipped.',
     )
     ..addFlag(
       'large-requests',
       negatable: false,
       help:
-          'Runs K11: a 21 MiB inline request and a history of about 1.2 million tokens.',
+          'Runs K11 (expensive): a 21 MiB inline image and a history of about 1.2 million '
+          'tokens.',
     )
     ..addFlag(
       'yes',
@@ -230,13 +235,20 @@ _Settings? _configure(ArgResults flags) {
     exitCode = 2;
     return null;
   }
+  final FirebaseOptions options = FirebaseOptions(
+    apiKey: apiKey!,
+    appId: appId!,
+    projectId: projectId,
+  );
+  final String? invalid = _invalidOption(flags, options, model!);
+  if (invalid != null) {
+    stderr.writeln(invalid);
+    exitCode = 2;
+    return null;
+  }
   return _Settings(
-    options: FirebaseOptions(
-      apiKey: apiKey!,
-      appId: appId!,
-      projectId: projectId,
-    ),
-    model: model!,
+    options: options,
+    model: model,
     backends: (flags['backend'] as List<String>).toSet().toList(),
     location: flags['location'] as String,
     imageModel: option('image-model'),
@@ -253,6 +265,36 @@ _Settings? _configure(ArgResults flags) {
   );
 }
 
+/// The problem with an option value, checked with the client's own rules, or null.
+String? _invalidOption(
+  ArgResults flags,
+  FirebaseOptions options,
+  String model,
+) {
+  final String? unconfigured = flags['unconfigured-project-id'] as String?;
+  final String? imageModel = flags['image-model'] as String?;
+  try {
+    checkAppOptions(options);
+    checkModelName(model);
+    checkLocation(flags['location'] as String);
+    if (imageModel != null && imageModel.isNotEmpty) {
+      checkModelName(imageModel);
+    }
+    if (unconfigured != null && unconfigured.isNotEmpty) {
+      checkAppOptions(
+        FirebaseOptions(
+          apiKey: 'unused',
+          appId: 'unused',
+          projectId: unconfigured,
+        ),
+      );
+    }
+  } on ArgumentError catch (error) {
+    return 'Invalid option: ${error.message}';
+  }
+  return null;
+}
+
 void _printPlan(_Settings settings) {
   print('Firebase AI Logic production verification kit');
   print(
@@ -266,18 +308,23 @@ void _printPlan(_Settings settings) {
     '  backends:    ${settings.backends.join(', ')} '
     '(location ${settings.location} for agent-platform)',
   );
-  print('  image model: ${settings.imageModel ?? 'none (K12 skipped)'}');
+  print(
+    '  image model: ${settings.imageModel ?? 'none (K12 skipped)'}'
+    '${settings.imageModel == null ? '' : ' (K12 asks for one 4K image)'}',
+  );
   print(
     '  K7 unconfigured project: ${settings.unconfiguredProjectId ?? 'none (skipped)'}',
   );
-  print(
-    '  K9 App Check enforced:   ${settings.appCheckEnforced ? 'yes' : 'no (skipped)'}',
-  );
+  final String appCheckRun = settings.appCheckEnforced
+      ? 'yes: only K9 runs, the other checks are skipped'
+      : 'no (skipped)';
+  print('  K9 App Check enforced:   $appCheckRun');
   print(
     '  K10 revoked ID token:    ${settings.revokedIdToken == null ? 'none (skipped)' : 'given'}',
   );
   print(
-    '  K11 large requests:      ${settings.largeRequests ? 'yes' : 'no (skipped)'}',
+    '  K11 large requests:      '
+    '${settings.largeRequests ? 'yes (expensive if the server accepts them)' : 'no (skipped)'}',
   );
 }
 
@@ -297,7 +344,6 @@ Future<bool> _runBackend(_Settings settings, String name) async {
     agentPlatform
         ? AIBackend.agentPlatform(settings.location)
         : const AIBackend.googleAI(),
-    app,
     ai,
   );
   print('\n== $name');
@@ -305,7 +351,12 @@ Future<bool> _runBackend(_Settings settings, String name) async {
   try {
     for (final (String, String, Future<CheckResult> Function(_Run)) check
         in _checks) {
-      final CheckResult result = await _runOne(run, check.$3);
+      final CheckResult result = settings.appCheckEnforced && check.$1 != 'K9'
+          ? const CheckResult(
+              Status.skipped,
+              'App Check run (--app-check-enforced): only K9 runs',
+            )
+          : await _runOne(run, check.$3);
       failed = failed || result.status == Status.fail;
       print(
         '${check.$1.padRight(4)} ${result.status.label.padRight(12)} '
@@ -327,8 +378,11 @@ Future<CheckResult> _runOne(
   _Run run,
   Future<CheckResult> Function(_Run) check,
 ) async {
+  final Future<CheckResult> running = check(run);
+  // A check that times out keeps running; its later failure must not end the kit.
+  running.ignore();
   try {
-    return await check(run).timeout(const Duration(minutes: 15));
+    return await running.timeout(const Duration(minutes: 15));
   } on FirebaseAIException catch (error) {
     return CheckResult(Status.fail, 'the client threw ${_describe(error)}');
   } on TimeoutException {
@@ -368,15 +422,18 @@ final List<(String, String, Future<CheckResult> Function(_Run))> _checks =
 // -------------------------------------------------------------------------------------------------
 // Plain HTTP helpers
 
+/// The headers the client sends; [withAppId] false leaves out the app id, for a request with
+/// another project's key.
 Map<String, String> _headers(
   _Run run, {
   String? apiKey,
   String? apiClient,
+  bool withAppId = true,
 }) => <String, String>{
   'content-type': 'application/json',
   'x-goog-api-key': apiKey ?? run.settings.options.apiKey,
   'x-goog-api-client': apiClient ?? apiClientHeader(sdkVersion: packageVersion),
-  'x-firebase-appid': run.settings.options.appId,
+  if (withAppId) 'x-firebase-appid': run.settings.options.appId,
 };
 
 Uri _url(_Run run, ModelTask task, {String? model, String? projectId}) =>
@@ -404,7 +461,7 @@ Future<_RawAnswer> _post(
   final http.Request request = http.Request('POST', url)
     ..followRedirects = false
     ..headers.addAll(headers ?? _headers(run))
-    ..body = jsonEncode(body);
+    ..bodyBytes = utf8.encode(jsonEncode(body));
   final http.StreamedResponse response = await run.raw
       .send(request)
       .timeout(_requestWait);
@@ -417,27 +474,27 @@ Future<_RawAnswer> _post(
     }
     bytes.add(chunk);
   }
-  return _RawAnswer(
-    response.statusCode,
-    response.headers,
-    bytes.takeBytes(),
-    truncated,
-  );
+  return _RawAnswer(response.statusCode, bytes.takeBytes(), truncated);
+}
+
+/// The `error` object of an error body, or null when the body holds none.
+Map<String, Object?>? _errorObject(_RawAnswer answer) {
+  try {
+    final Object? decoded = jsonDecode(utf8.decode(answer.body));
+    final Object? error = decoded is Map<String, Object?>
+        ? decoded['error']
+        : null;
+    return error is Map<String, Object?> ? error : null;
+  } on FormatException {
+    return null;
+  }
 }
 
 /// The `error.status`, the ErrorInfo `reason` and `domain` of an error body, as far as they parse.
 String _errorFacts(_RawAnswer answer) {
-  Object? decoded;
-  try {
-    decoded = jsonDecode(utf8.decode(answer.body));
-  } on FormatException {
-    return 'HTTP ${answer.status}, body is not JSON';
-  }
-  final Object? error = decoded is Map<String, Object?>
-      ? decoded['error']
-      : null;
-  if (error is! Map<String, Object?>) {
-    return 'HTTP ${answer.status}, no error envelope';
+  final Map<String, Object?>? error = _errorObject(answer);
+  if (error == null) {
+    return 'HTTP ${answer.status}, no JSON error envelope';
   }
   String? reason;
   String? domain;
@@ -446,8 +503,8 @@ String _errorFacts(_RawAnswer answer) {
       in details is List<Object?> ? details : const <Object?>[]) {
     if (detail is Map<String, Object?> &&
         detail['@type'] == 'type.googleapis.com/google.rpc.ErrorInfo') {
-      reason = detail['reason'] as String?;
-      domain = detail['domain'] as String?;
+      reason = detail['reason'] is String ? detail['reason'] as String : null;
+      domain = detail['domain'] is String ? detail['domain'] as String : null;
       break;
     }
   }
@@ -480,7 +537,8 @@ Future<CheckResult> _k1Generate(_Run run) async {
   );
 }
 
-/// The `fileUri` schemes of open item O5: a label, the URI and its MIME type (public sample files).
+/// The `fileUri` schemes whose acceptance K1 records: a label, the URI and its MIME type (public
+/// sample files).
 const List<(String, String, String)> _fileUris = <(String, String, String)>[
   (
     'gs://',
@@ -506,6 +564,8 @@ Future<String> _fileUriFact(_Run run, (String, String, String) file) async {
     return 'fileUri ${file.$1}: accepted';
   } on FirebaseAIException catch (error) {
     return 'fileUri ${file.$1}: refused, ${_describe(error)}';
+  } on Object catch (error) {
+    return 'fileUri ${file.$1}: failed in the kit with ${error.runtimeType}';
   }
 }
 
@@ -534,10 +594,19 @@ Future<CheckResult> _k2StreamBytes(_Run run) async {
   )) {
     clientChunks++;
   }
-  lines.add('the client emitted $clientChunks chunk(s) for the same prompt');
+  lines.add(
+    'the client emitted $clientChunks chunk(s) for the same prompt, in a second generation',
+  );
+  if (clientChunks == 0) {
+    return CheckResult(
+      Status.fail,
+      '${facts.events} raw events, but the client emitted no chunk',
+      lines,
+    );
+  }
   return CheckResult(
     Status.pass,
-    '${facts.events} events; the client decoded the same stream',
+    '${facts.events} raw events; the client emitted $clientChunks chunk(s)',
     lines,
   );
 }
@@ -633,6 +702,7 @@ Future<CheckResult> _k6StructuredOutput(_Run run) async {
     }),
   );
   final List<String> facts = <String>[];
+  bool allValid = true;
   for (final (String, GenerationConfig) variant in <(String, GenerationConfig)>[
     ('responseSchema', schemaConfig),
     ('responseJsonSchema', jsonSchemaConfig),
@@ -642,11 +712,11 @@ Future<CheckResult> _k6StructuredOutput(_Run run) async {
       generationConfig: variant.$2,
     );
     final bool valid = _hasAnswerField(response.text);
+    allValid = allValid && valid;
     facts.add(
       '${variant.$1}: ${valid ? 'a JSON object with "answer"' : 'not the requested JSON'}',
     );
   }
-  final bool allValid = facts.every((String fact) => fact.endsWith('"answer"'));
   return CheckResult(
     allValid ? Status.pass : Status.fail,
     allValid ? 'both forms' : 'see below',
@@ -685,8 +755,9 @@ Future<CheckResult> _k7Errors(_Run run) async {
           location: run.settings.location,
         )
       : FirebaseAI.googleAI(app: badKeyApp);
+  final bool invalidKeyOk;
   try {
-    await _expectCode(
+    invalidKeyOk = await _expectCode(
       badKeyAi.generativeModel(model: run.settings.model),
       null,
       'invalid key',
@@ -697,11 +768,16 @@ Future<CheckResult> _k7Errors(_Run run) async {
     await badKeyApp.delete();
   }
   facts.add(await _unconfiguredFact(run));
+  final List<String> problems = <String>[
+    if (!unknownModelOk)
+      'an unknown model did not give not-found from the server',
+    if (!invalidKeyOk) 'an invalid key was accepted or failed in the client',
+  ];
   return CheckResult(
-    unknownModelOk ? Status.pass : Status.fail,
-    unknownModelOk
-        ? 'recorded below (open item O6)'
-        : 'an unknown model did not give not-found',
+    problems.isEmpty ? Status.pass : Status.fail,
+    problems.isEmpty
+        ? 'the server answers are recorded below'
+        : problems.join('; '),
     facts,
   );
 }
@@ -725,23 +801,33 @@ Future<bool> _expectCode(
       '${message.length > 160 ? message.substring(0, 160) : message}',
     );
     return error.httpStatus != null && (code == null || error.code == code);
+  } on Object catch (error) {
+    facts.add('$label: failed in the kit with ${error.runtimeType}');
+    return false;
   }
 }
 
 Future<String> _unconfiguredFact(_Run run) async {
+  if (run.backend.isAgentPlatform) {
+    return 'Developer API not configured: skipped (Developer API only)';
+  }
   final String? projectId = run.settings.unconfiguredProjectId;
   final String? apiKey = run.settings.unconfiguredApiKey;
   if (projectId == null || apiKey == null) {
     return 'Developer API not configured: skipped (no --unconfigured-project-id and '
         'FIREBASE_AI_UNCONFIGURED_API_KEY)';
   }
-  final _RawAnswer answer = await _post(
-    run,
-    _url(run, ModelTask.generateContent, projectId: projectId),
-    _body(<Content>[Content.text('Hello')]),
-    headers: _headers(run, apiKey: apiKey),
-  );
-  return 'Developer API not configured: ${_errorFacts(answer)}';
+  try {
+    final _RawAnswer answer = await _post(
+      run,
+      _url(run, ModelTask.generateContent, projectId: projectId),
+      _body(<Content>[Content.text('Hello')]),
+      headers: _headers(run, apiKey: apiKey, withAppId: false),
+    );
+    return 'Developer API not configured: ${_errorFacts(answer)}';
+  } on Object catch (error) {
+    return 'Developer API not configured: failed in the kit with ${error.runtimeType}';
+  }
 }
 
 Future<CheckResult> _k9AppCheck(_Run run) async {
@@ -815,12 +901,21 @@ Future<CheckResult> _k10RevokedToken(_Run run) async {
   final bool billed = utf8
       .decode(answer.body, allowMalformed: true)
       .contains('usageMetadata');
+  final List<String> facts = <String>[_errorFacts(answer)];
+  if (answer.status != 401) {
+    return CheckResult(
+      Status.inconclusive,
+      'refused with HTTP ${answer.status}, not 401'
+      '${billed ? ', with usageMetadata' : ''}',
+      facts,
+    );
+  }
   return CheckResult(
     billed ? Status.fail : Status.pass,
     billed
-        ? 'the refusal carries usageMetadata: billed work can precede a 401 (open item K10)'
-        : 'refused without usageMetadata',
-    <String>[_errorFacts(answer)],
+        ? 'the 401 carries usageMetadata: billed work can precede a 401'
+        : '401 without usageMetadata',
+    facts,
   );
 }
 
@@ -832,20 +927,27 @@ Future<CheckResult> _k11Limits(_Run run) async {
     );
   }
   final List<String> facts = <String>[];
-  final Uint8List inline = Uint8List.fromList(
-    List<int>.filled(21 * 1024 * 1024, 0x61),
-  );
+  final Uint8List image = _noisePng(2710);
   final bool inlineOk = await _recordLargeRequest(
     run,
-    'inline text/plain of 21 MiB',
-    <Content>[Content.inlineData('text/plain', inline)],
+    'inline PNG image of ${image.length} bytes',
+    <Content>[
+      Content.multi(<Part>[
+        InlineDataPart('image/png', image),
+        const TextPart('Describe this image in one word.'),
+      ]),
+    ],
     facts,
   );
   final List<Content> history = <Content>[
     Content.text(List<String>.filled(1200000, 'word').join(' ')),
   ];
-  final CountTokensResponse count = await run.model.countTokens(history);
-  facts.add('long history: countTokens says ${count.totalTokens} tokens');
+  try {
+    final CountTokensResponse count = await run.model.countTokens(history);
+    facts.add('long history: countTokens says ${count.totalTokens} tokens');
+  } on FirebaseAIException catch (error) {
+    facts.add('long history: countTokens failed, ${_describe(error)}');
+  }
   final bool historyOk = await _recordLargeRequest(
     run,
     'long history',
@@ -854,7 +956,7 @@ Future<CheckResult> _k11Limits(_Run run) async {
   );
   return CheckResult(
     inlineOk && historyOk ? Status.pass : Status.fail,
-    'recorded below (open items O4 and O11)',
+    'the inline-size answer and the context-window answer are recorded below',
     facts,
   );
 }
@@ -875,9 +977,60 @@ Future<bool> _recordLargeRequest(
     facts.add('$label: accepted');
     return true;
   } on FirebaseAIException catch (error) {
-    facts.add('$label: ${_describe(error)}');
+    final String message = error.serverMessage ?? '';
+    facts.add(
+      '$label: ${_describe(error)}; server message: '
+      '${message.length > 160 ? message.substring(0, 160) : message}',
+    );
     return error.httpStatus != null;
   }
+}
+
+/// A valid PNG of [side] by [side] pixels of random RGB noise, stored without compression, so its
+/// size is about `3 * side * side` bytes and the server cannot shrink it.
+Uint8List _noisePng(int side) {
+  final Random random = Random(7);
+  final BytesBuilder rows = BytesBuilder(copy: false);
+  for (int y = 0; y < side; y++) {
+    final Uint8List row = Uint8List(1 + side * 3);
+    for (int i = 1; i < row.length; i++) {
+      row[i] = random.nextInt(256);
+    }
+    rows.add(row);
+  }
+  final ByteData header = ByteData(13)
+    ..setUint32(0, side)
+    ..setUint32(4, side)
+    ..setUint8(8, 8)
+    ..setUint8(9, 2);
+  final BytesBuilder png = BytesBuilder(copy: false)
+    ..add(const <int>[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    ..add(_pngChunk('IHDR', header.buffer.asUint8List()))
+    ..add(_pngChunk('IDAT', ZLibCodec(level: 0).encode(rows.takeBytes())))
+    ..add(_pngChunk('IEND', Uint8List(0)));
+  return png.takeBytes();
+}
+
+Uint8List _pngChunk(String type, List<int> data) {
+  final List<int> typed = <int>[...ascii.encode(type), ...data];
+  final ByteData length = ByteData(4)..setUint32(0, data.length);
+  final ByteData crc = ByteData(4)..setUint32(0, _crc32(typed));
+  return Uint8List.fromList(<int>[
+    ...length.buffer.asUint8List(),
+    ...typed,
+    ...crc.buffer.asUint8List(),
+  ]);
+}
+
+int _crc32(List<int> bytes) {
+  int crc = 0xffffffff;
+  for (final int byte in bytes) {
+    crc ^= byte;
+    for (int bit = 0; bit < 8; bit++) {
+      crc = (crc & 1) == 1 ? (crc >> 1) ^ 0xedb88320 : crc >> 1;
+    }
+  }
+  return crc ^ 0xffffffff;
 }
 
 Future<CheckResult> _k12ImageSize(_Run run) async {
@@ -904,7 +1057,7 @@ Future<CheckResult> _k12ImageSize(_Run run) async {
   if (answer.status != 200) {
     return CheckResult(Status.inconclusive, 'no image: ${_errorFacts(answer)}');
   }
-  const int clientCap = 64 * 1024 * 1024;
+  const int clientCap = maxGenerateBodyBytes;
   final int size = answer.body.length;
   final String measured = answer.truncated
       ? 'more than $_rawCap bytes'
@@ -912,7 +1065,7 @@ Future<CheckResult> _k12ImageSize(_Run run) async {
   if (answer.truncated || size > clientCap) {
     return CheckResult(
       Status.fail,
-      'the body is $measured, over the client cap of $clientCap (open item O10)',
+      'the body is $measured, over the client cap of $clientCap',
     );
   }
   return CheckResult(
@@ -930,15 +1083,21 @@ Future<CheckResult> _k13VersionHeader(_Run run) async {
     run,
     url,
     body,
-    headers: _headers(run, apiClient: 'gl-js/12.6.0 fire/3.1.0'),
+    headers: _headers(run, apiClient: apiClientHeader(sdkVersion: '3.1.0')),
   );
   final _RawAnswer ours = await _post(run, url, body);
   final String facts =
       'fire/3.1.0: HTTP ${js.status}; fire/$packageVersion: HTTP ${ours.status}';
   if (js.status != ours.status) {
+    final bool transient = <int>[
+      js.status,
+      ours.status,
+    ].any((int status) => status == 429 || status >= 500);
     return CheckResult(
-      Status.fail,
-      '$facts: the version is treated differently (open item O9)',
+      transient ? Status.inconclusive : Status.fail,
+      transient
+          ? '$facts: a transient answer; run the kit again'
+          : '$facts: the version is treated differently',
     );
   }
   return CheckResult(
@@ -974,10 +1133,19 @@ Future<CheckResult> _k14SafetyMethod(_Run run) async {
       'the server accepts SafetySetting.method: remove the client refusal (unsupported)',
     );
   }
+  final List<String> facts = <String>[_errorFacts(answer)];
+  if (answer.status == 400 &&
+      _errorObject(answer)?['status'] == 'INVALID_ARGUMENT') {
+    return CheckResult(
+      Status.pass,
+      'refused with INVALID_ARGUMENT, so the client refusal stays',
+      facts,
+    );
+  }
   return CheckResult(
-    Status.pass,
-    'refused, so the client refusal stays',
-    <String>[_errorFacts(answer)],
+    Status.inconclusive,
+    'refused for another reason; the server did not judge the field',
+    facts,
   );
 }
 
@@ -1002,7 +1170,7 @@ Future<_StreamFacts> _rawStream(_Run run, Map<String, Object?> body) async {
       http.Request('POST', _url(run, ModelTask.streamGenerateContent))
         ..followRedirects = false
         ..headers.addAll(_headers(run))
-        ..body = jsonEncode(body);
+        ..bodyBytes = utf8.encode(jsonEncode(body));
   final Stopwatch watch = Stopwatch()..start();
   final http.StreamedResponse response = await run.raw
       .send(request)
@@ -1013,7 +1181,7 @@ Future<_StreamFacts> _rawStream(_Run run, Map<String, Object?> body) async {
   if (response.statusCode != 200) {
     final Uint8List bytes = await response.stream.toBytes();
     facts.errorFacts = _errorFacts(
-      _RawAnswer(response.statusCode, response.headers, bytes, false),
+      _RawAnswer(response.statusCode, bytes, false),
     );
     return facts;
   }
@@ -1021,6 +1189,7 @@ Future<_StreamFacts> _rawStream(_Run run, Map<String, Object?> body) async {
   await for (final List<int> chunk in response.stream.timeout(_requestWait)) {
     scanner.add(chunk);
   }
+  scanner.close();
   return facts;
 }
 
@@ -1028,9 +1197,15 @@ Future<_StreamFacts> _rawStream(_Run run, Map<String, Object?> body) async {
 class _SseScanner {
   _SseScanner(this.facts, this.watch);
 
+  /// The most bytes of the first event kept for the report.
+  static const int _firstEventCap = 1024 * 1024;
+
   final _StreamFacts facts;
   final Stopwatch watch;
-  final List<int> _prefix = <int>[];
+  final List<int> _firstEvent = <int>[];
+  bool _capturing = true;
+  bool _awaitingLf = false;
+  bool _firstEventCut = false;
   final List<int> _line = <int>[];
   final StringBuffer _data = StringBuffer();
   bool _afterCr = false;
@@ -1039,28 +1214,59 @@ class _SseScanner {
 
   void add(List<int> chunk) {
     for (final int byte in chunk) {
-      if (facts.events == 0 && _prefix.length < 400) {
-        _prefix.add(byte);
-      }
+      _capture(byte);
       if (byte == 0x0a && _afterCr) {
         _afterCr = false;
         continue;
       }
       _afterCr = byte == 0x0d;
       if (byte == 0x0a || byte == 0x0d) {
-        _endLine();
+        _endLine(byte);
       } else {
         _line.add(byte);
       }
     }
   }
 
-  void _endLine() {
+  /// Ends the scan when the body ended, also when it ended right after a CR.
+  void close() {
+    if (_capturing && facts.events > 0) {
+      _stopCapture();
+    }
+  }
+
+  /// Keeps the body's bytes until the first event's terminator is complete: an LF that follows
+  /// the terminating CR belongs to it.
+  void _capture(int byte) {
+    if (!_capturing) {
+      return;
+    }
+    if (_awaitingLf) {
+      if (byte == 0x0a) {
+        _firstEvent.add(byte);
+      }
+      _stopCapture();
+    } else if (_firstEvent.length < _firstEventCap) {
+      _firstEvent.add(byte);
+    } else {
+      _firstEventCut = true;
+    }
+  }
+
+  void _stopCapture() {
+    _capturing = false;
+    _awaitingLf = false;
+    final String cut = _firstEventCut ? ' (cut at $_firstEventCap bytes)' : '';
+    facts.firstEventText =
+        '${_firstEvent.length} bytes$cut: ${_escaped(_firstEvent)}';
+  }
+
+  void _endLine(int terminator) {
     final String line = utf8.decode(_line, allowMalformed: true);
     _line.clear();
     if (line.isEmpty) {
       if (_hasData) {
-        _endEvent();
+        _endEvent(terminator);
       }
       return;
     }
@@ -1076,13 +1282,16 @@ class _SseScanner {
     }
   }
 
-  void _endEvent() {
+  void _endEvent(int terminator) {
     final Duration now = watch.elapsed;
     facts.events++;
     if (facts.events == 1) {
-      facts
-        ..firstEventAt = now
-        ..firstEventText = _escaped(_prefix);
+      facts.firstEventAt = now;
+      if (terminator == 0x0d) {
+        _awaitingLf = true;
+      } else {
+        _stopCapture();
+      }
     }
     final Duration? last = _lastEventAt;
     if (last != null && now - last > facts.longestGap) {
@@ -1107,9 +1316,9 @@ class _SseScanner {
     }
   }
 
-  /// The bytes up to the end of the first event, with CR, LF and other control bytes written as
-  /// escapes and the JSON cut to 120 characters, so the line ends and the `data:` spacing are
-  /// visible.
+  /// The bytes from the start of the body to the end of the first event's terminator, with CR, LF
+  /// and other control bytes written as escapes. A long event shows its first 120 and its last 80
+  /// characters, so the `data:` spacing and the line ends stay visible.
   static String _escaped(List<int> bytes) {
     final String text = utf8.decode(bytes, allowMalformed: true);
     final StringBuffer buffer = StringBuffer();
@@ -1122,9 +1331,9 @@ class _SseScanner {
       });
     }
     final String escaped = buffer.toString();
-    if (escaped.length <= 160) {
+    if (escaped.length <= 200) {
       return escaped;
     }
-    return '${escaped.substring(0, 120)} ... ${escaped.substring(escaped.length - 30)}';
+    return '${escaped.substring(0, 120)} ... ${escaped.substring(escaped.length - 80)}';
   }
 }
