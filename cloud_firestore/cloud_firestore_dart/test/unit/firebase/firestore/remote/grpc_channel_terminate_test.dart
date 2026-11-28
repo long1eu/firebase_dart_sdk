@@ -97,6 +97,30 @@ class _GoAwayServer {
   }
 }
 
+/// A service whose streaming call never answers: the client's deadline ends it.
+class _HangService extends Service {
+  _HangService() {
+    $addMethod(
+      ServiceMethod<List<int>, List<int>>(
+        'Hang',
+        (ServiceCall call, Stream<List<int>> requests) => _hanging.stream,
+        true,
+        true,
+        (List<int> value) => value,
+        (List<int> value) => value,
+      ),
+    );
+  }
+
+  final StreamController<List<int>> _hanging =
+      StreamController<List<int>>.broadcast();
+
+  Future<void> close() => _hanging.close();
+
+  @override
+  String get $name => 'test.Probe';
+}
+
 void main() {
   test(
     'terminate closes a connection that gRPC abandoned while a call still runs on it',
@@ -169,6 +193,49 @@ void main() {
       expect(result.afterMarker, lessThan(const Duration(seconds: 3)));
     },
     timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'after a call that hit its deadline, terminate lets a gRPC server shut down',
+    () async {
+      final _HangService service = _HangService();
+      final Server server = Server.create(services: <Service>[service]);
+      await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
+      final ClientChannelBase channel = createGrpcChannel(
+        host: '127.0.0.1',
+        port: server.port!,
+        sslEnabled: false,
+      );
+      final List<Object> errors = <Object>[];
+      await Client(channel)
+          .$createStreamingCall(
+            ClientMethod<List<int>, List<int>>(
+              '/test.Probe/Hang',
+              (List<int> value) => value,
+              (List<int> value) => value,
+            ),
+            Stream<List<int>>.value(<int>[1]),
+            options: CallOptions(timeout: const Duration(milliseconds: 300)),
+          )
+          .handleError(errors.add)
+          .toList()
+          .timeout(const Duration(seconds: 10));
+      expect(errors, <Matcher>[
+        isA<GrpcError>().having(
+          (GrpcError e) => e.code,
+          'code',
+          StatusCode.deadlineExceeded,
+        ),
+      ]);
+
+      await channel.terminate();
+      await service.close();
+
+      await server.shutdown().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => fail('the server did not shut down'),
+      );
+    },
   );
 }
 

@@ -172,10 +172,13 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     connectionsOpened++;
     // Don't wait for io buffers to fill up before sending requests.
     socket.setOption(SocketOption.tcpNoDelay, true);
-    // Socket.done can complete with an error. After destroy() it completes
-    // one turn later once something was written (HTTP/2 writes its preface
-    // at once), and never on a socket nothing was written to: completing on
-    // destroy is quicker and covers that case.
+    // Both are defensive; no test can tell them apart from the SDK's own
+    // behaviour today. After destroy(), Socket.done completes one turn later
+    // once something was written (HTTP/2 writes its preface at once), so
+    // completing on destroy only saves that turn (it would matter for a
+    // socket nothing was written to, which HTTP/2 never leaves). Socket.done
+    // completes with an error when a write fails; the handler keeps that from
+    // becoming an uncaught error, which a test cannot provoke portably.
     final Completer<void> closed = Completer<void>();
     void markClosed() {
       if (!closed.isCompleted) {
@@ -330,10 +333,13 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   /// isolate that long, as with the stock gRPC channel.
   void destroyAll() {
     _connection?.closedByClient = true;
+    // Only the open ones: the current link is in [_open] for as long as it is
+    // open. Destroying it after gRPC's terminate closed it (its sink is
+    // closed) cuts the HTTP/2 goodbye short, and a gRPC server then waits in
+    // its shutdown for a call that already hit its deadline.
     for (final _Link link in _open.toList()) {
       link.destroy();
     }
-    _link?.destroy();
   }
 
   /// The `:authority` of the requests: the host, with the port unless it is
