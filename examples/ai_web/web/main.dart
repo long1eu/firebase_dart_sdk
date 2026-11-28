@@ -106,6 +106,10 @@ Future<void> _send() async {
       _showError('${error.code}: ${error.message}');
       _setStatus('The request failed');
     }
+  } on Object catch (error) {
+    if (generation != _generation) return;
+    _showError('The request could not start: $error');
+    _setStatus('The request failed');
   } finally {
     if (generation == _generation) {
       _abort = null;

@@ -1,5 +1,5 @@
 // A loopback server for the tests of firebase_ai_dart (tool/test_browser_ai.sh starts it, and
-// the step 5 probe of the FlutterFire client uses it). It listens on 127.0.0.1 on a port the
+// the probe of the FlutterFire client uses it). It listens on 127.0.0.1 on a port the
 // system picks and prints that port, alone on one line, as the first line of its output. It
 // holds no state and logs to stderr.
 //
@@ -30,7 +30,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// The headers of the client (section 3.3 of the specification), plus the ones a browser adds.
+/// The headers the client sends, plus the ones a browser adds.
 const String _allowedHeaders =
     'Content-Type, Accept, Authorization, X-Goog-Api-Key, X-Goog-Api-Client, '
     'X-Firebase-AppId, X-Firebase-AppCheck';

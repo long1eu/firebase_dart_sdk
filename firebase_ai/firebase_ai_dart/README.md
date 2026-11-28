@@ -20,27 +20,24 @@ automatic function calling are planned for 0.2.0.
 
 ## Install
 
-Nothing of this change is on pub.dev yet. Depend on the packages from this repository:
+Depend on the package from pub.dev. `firebase_ai_dart` needs `firebase_app_dart` 0.2.4, which is not on pub.dev
+yet, so until it is, take that one package from this repository:
 
 ```yaml
 dependencies:
-  firebase_ai_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_ai/firebase_ai_dart
-  firebase_app_dart: ^0.2.3
+  firebase_ai_dart: ^0.1.0
+  firebase_app_dart: ^0.2.4
+# Temporary: remove this once firebase_app_dart 0.2.4 is on pub.dev.
 dependency_overrides:
-  _firebase_transport_dart:
+  firebase_app_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
-      path: firebase_core/_firebase_transport_dart
+      path: firebase_core/firebase_app_dart
 ```
 
-`_firebase_transport_dart` is an internal package of this repository (the token rule, the capped send and the
-stream decoder shared by the products); application code does not import it. Once the packages are published,
-`dart pub add firebase_ai_dart firebase_app_dart` does the same, and the override goes away.
+`firebase_ai_dart` also depends on `_firebase_transport_dart`, an internal package of this repository (the token
+rule, the capped send and the stream decoder shared by the products); application code does not import it.
 
 ## Set up
 
@@ -68,8 +65,8 @@ final GenerativeModel model = ai.generativeModel(model: '<a model name>');
   digits, `.`, `_` and `-`; a leading `models/` is accepted and removed.
 - For Agent Platform use `FirebaseAI.agentPlatform(app: app, location: 'us-central1')`. The location defaults to
   `global`.
-- A missing or empty API key, app id or project id is a `StateError` at the first call that needs it, not at
-  construction.
+- A missing or empty API key or project id is a `StateError` at the first call that needs it, not at
+  construction. `FirebaseApp.withOptions` itself refuses an empty app id.
 - `ai.close()` aborts the requests in flight (they fail with `ai-closed`), closes the HTTP client if the
   instance created it, and makes later calls fail with `ai-closed`. It runs by itself when the app is deleted.
 
@@ -148,10 +145,10 @@ with a blocking finish reason (`SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_
 `MALFORMED_FUNCTION_CALL`, the image reasons, `NO_IMAGE`, `LANGUAGE`, `UNEXPECTED_TOOL_CALL`,
 `TOO_MANY_TOOL_CALLS`, `MISSING_THOUGHT_SIGNATURE` and `MALFORMED_RESPONSE`). `MAX_TOKENS`, `OTHER` and `STOP`
 never throw: the answer is partial but usable and was billed. To react to a cut-off answer, read
-`response.candidates.first.finishReason`. Only the first candidate is examined; the others are in `candidates`.
+`response.candidates.firstOrNull?.finishReason`. Only the first candidate is examined; the others are in `candidates`.
 
-Settings of a model (`safetySettings`, `generationConfig`, `tools`, `toolConfig`, `systemInstruction`) can be
-given per call; a per-call value replaces the model's value instead of merging with it.
+The model's `safetySettings`, `generationConfig`, `tools` and `toolConfig` can be given per call; a per-call value
+replaces the model's value instead of merging with it. `systemInstruction` is set on the model only.
 
 ```dart
 final GenerativeModel concise = ai.generativeModel(
@@ -373,8 +370,9 @@ FlutterFire). It has:
 - `code`: `api-not-enabled` (the AI Logic service is not enabled for the project; the message names the console
   page), a canonical code from the server's status (`invalid-argument`, `permission-denied`, `not-found`,
   `resource-exhausted`, `unavailable` and so on), or one of the client's codes: `unauthenticated`,
-  `failed-precondition`, `deadline-exceeded`, `cancelled`, `parse-failed`, `response-too-large`, `response-error`,
-  `unsupported` and `ai-closed`. `firebaseAIExceptionCodes` lists them all;
+  `failed-precondition` (also a token over the length limit), `unavailable` (also a transport failure), `unknown`,
+  `deadline-exceeded`, `cancelled`, `parse-failed`, `response-too-large`, `response-error`, `unsupported` and
+  `ai-closed`. `firebaseAIExceptionCodes` lists them all;
 - `httpStatus`: the HTTP status, or null when the failure happened in the client. That is how you tell a local
   `deadline-exceeded` or `cancelled` from the same code answered by the server;
 - `serverStatus` and `serverMessage`: the status name and the text of the server's error (sanitized, at most

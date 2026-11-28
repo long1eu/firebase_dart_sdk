@@ -16,26 +16,25 @@ not run against a production project yet; the production kit
 
 ## What you add
 
-Nothing of this change is on pub.dev yet. Depend on the packages from this repository:
+Depend on the package from pub.dev. `firebase_ai_dart` needs `firebase_app_dart` 0.2.4, which is not on pub.dev yet,
+so until it is, take that one package from this repository:
 
 ```yaml
 dependencies:
-  firebase_ai_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_ai/firebase_ai_dart
-  firebase_app_dart: ^0.2.3
+  firebase_ai_dart: ^0.1.0
+  firebase_app_dart: ^0.2.4
+# Temporary: remove this once firebase_app_dart 0.2.4 is on pub.dev.
 dependency_overrides:
-  _firebase_transport_dart:
+  firebase_app_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
-      path: firebase_core/_firebase_transport_dart
+      path: firebase_core/firebase_app_dart
 ```
 
-`_firebase_transport_dart` is an internal package of this repository, which `firebase_ai_dart` uses for the token
-rule, the capped send and the stream decoder it shares with the other products. Application code does not import it.
+`firebase_ai_dart` also depends on `_firebase_transport_dart`, an internal package of this repository that it uses
+for the token rule, the capped send and the stream decoder it shares with the other products. Application code does
+not import it.
 
 ## Set up
 
@@ -65,8 +64,8 @@ final GenerativeModel model = ai.generativeModel(model: '<a model name>');
   names are not supported in 0.1.0.
 - **Nothing is sent by a constructor.** A malformed value (an API key that is not a valid header value, a project id
   or location that does not fit its pattern, a bad model name, a negative duration) is an `ArgumentError`. A missing
-  or empty API key, app id or project id is a `StateError` at the first call that needs it, so a program can
-  construct a `FirebaseAI` it does not call.
+  or empty API key or project id is a `StateError` at the first call that needs it, so a program can
+  construct a `FirebaseAI` it does not call (`FirebaseApp.withOptions` itself refuses an empty app id).
 - **No instance cache.** Two calls give two independent instances. `close()` aborts the requests in flight (they fail
   with `ai-closed`), closes the HTTP client if the instance created it, and makes later calls fail with `ai-closed`.
   It runs by itself when the app is deleted.
@@ -90,7 +89,7 @@ These packages do not attest a device: you supply the tokens. The sources a prog
   one token per request.
 
 ```dart
-class ServerTokenProvider extends AppCheckTokenProvider
+class GuideServerTokenProvider extends AppCheckTokenProvider
     implements LimitedUseAppCheckTokenProvider {
   @override
   Future<AppCheckTokenResult> getToken({required bool forceRefresh}) async {
@@ -110,7 +109,7 @@ class ServerTokenProvider extends AppCheckTokenProvider
 }
 
 void useProvider(FirebaseApp app) {
-  app.appCheckProvider = ServerTokenProvider();
+  app.appCheckProvider = GuideServerTokenProvider();
 }
 ```
 
@@ -173,10 +172,13 @@ candidate ends with one of these 16 finish reasons: `SAFETY`, `RECITATION`, `BLO
 `SPII`, `MALFORMED_FUNCTION_CALL`, `IMAGE_SAFETY`, `IMAGE_PROHIBITED_CONTENT`, `IMAGE_OTHER`, `NO_IMAGE`,
 `IMAGE_RECITATION`, `LANGUAGE`, `UNEXPECTED_TOOL_CALL`, `TOO_MANY_TOOL_CALLS`, `MISSING_THOUGHT_SIGNATURE` and
 `MALFORMED_RESPONSE`. `MAX_TOKENS`, `OTHER`, `STOP` and a finish reason this version does not know never throw.
-An app that wants the Android behaviour reads `response.candidates.first.finishReason` itself:
+An app that wants the Android behaviour reads `response.candidates.firstOrNull?.finishReason` itself:
 
 ```dart
-final FinishReason? reason = response.candidates.first.finishReason;
+final GenerateContentResponse response = await model.generateContent(
+  <Content>[Content.text('Summarize the plot of Hamlet.')],
+);
+final FinishReason? reason = response.candidates.firstOrNull?.finishReason;
 if (reason == FinishReason.maxTokens) {
   print('The answer was cut off, but it is usable: ${response.text}');
 }
@@ -270,8 +272,9 @@ print(chat.history.length); // 4
   model created with the chat's settings, then start a new session from a shorter or summarized history (below). A
   trimmed history must still start with a `user` content and alternate roles, so cut an even number of entries from
   the front.
-- **Media in a kept history.** Image and audio replies are held as base64 in `raw` plus decoded bytes (about 2.3 times
-  one copy) and are re-encoded on every later turn. Drop media turns from a history you keep if you do not need them.
+- **Media in a kept history.** Image and audio replies stay in the history and are re-encoded on every later turn; a
+  response you hold in memory takes about 2.3 times one copy (`raw` plus the decoded bytes). Drop media turns from a
+  history you keep if you do not need them.
 
 ```dart
 final int used = (await model.countTokens(chat.history)).totalTokens;

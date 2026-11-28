@@ -90,7 +90,7 @@ READMEs are short landing pages; the API reference is on pub.dev.
     development, not released): the relay or direct transport, the store, events and screen views, consent,
     delivery and retries, the errors it throws, and the Flutter adapter for Windows and Linux.
 35. [AI Logic](ai_logic.md): Gemini through Firebase with firebase_ai_dart: generate, stream, chat, function
-    calling, structured output
+    calling, structured output.
 
 Every Dart snippet in these guides is compiled against the current API by
 `cloud_firestore/cloud_firestore_dart/test/unit/api/readme_snippets_test.dart`, except the Realtime Database

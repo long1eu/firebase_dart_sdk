@@ -30,7 +30,7 @@ Future<void> main(List<String> arguments) async {
     // prompt or the answer was blocked; the finish reason says why an answer
     // ended.
     print(response.text);
-    final FinishReason? reason = response.candidates.first.finishReason;
+    final FinishReason? reason = response.candidates.firstOrNull?.finishReason;
     final UsageMetadata? usage = response.usageMetadata;
     print('finish reason: ${reason?.name}');
     print(

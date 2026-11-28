@@ -53,7 +53,11 @@ PORT=""
 for _ in $(seq 1 100); do
   PORT="$(head -n 1 "$SERVER_OUT" 2>/dev/null || true)"
   case "$PORT" in
-  '' | *[!0-9]*) PORT="" ;;
+  '') ;;
+  *[!0-9]*)
+    echo "the fake server printed '$PORT' instead of its port" >&2
+    exit 1
+    ;;
   *) break ;;
   esac
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then
