@@ -7,13 +7,14 @@ command line, and delete it in the console afterwards. None of these programs pr
 
 ```sh
 cd firebase_app_check/firebase_app_check_dart && dart pub get
+# keep the token out of shell history, e.g. read -rs FIREBASE_APPCHECK_DEBUG_TOKEN
 FIREBASE_APPCHECK_DEBUG_TOKEN=<debug token> \
   dart run example/debug_provider.dart --api-key <key> --app-id <app id> --project-id <project id>
 ```
 
 | File | Shows |
 |---|---|
-| `main.dart` | A custom provider whose callback returns a fixed token read from the command line; prints the token's length and expiry (the pub.dev example; contacts no server). |
+| `main.dart` | A custom provider whose callback returns a fixed token read from the environment variable `APP_CHECK_TOKEN`; prints the token's length and expiry (the pub.dev example; contacts no server). |
 | `debug_provider.dart` | `debugProviderFromEnvironment()`, one `getToken()`, `close()`. |
 | `limited_use.dart` | `getLimitedUseToken()`: never cached, one exchange per call. |
 | `custom_provider.dart` | A callback that asks an HTTP endpoint of your own server for a token, and what `limitedUse` and `forceRefresh` mean to it. |

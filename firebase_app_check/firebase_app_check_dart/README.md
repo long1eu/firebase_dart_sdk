@@ -26,15 +26,15 @@ The package is not on pub.dev. In a checkout of this repository, depend on it by
 ```yaml
 dependencies:
   firebase_app_check_dart:
-    path: firebase_app_check/firebase_app_check_dart
+    path: <checkout>/firebase_app_check/firebase_app_check_dart
 ```
 
 ## Use
 
 Create `FirebaseAppCheck` **before** Firestore, Auth and Database. Those three read the app's provider when they are
 created and keep it; one created earlier sends no App Check token and reports nothing, until it is created again.
-Storage, Analytics, Error Reporting, Functions, AI Logic and Data Connect read the provider at each request and have no
-such order.
+Storage, Analytics and Error Reporting read the provider at each request, as do the clients of Firebase products added
+later that use the shared token helper; they have no such order.
 
 ```dart
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
@@ -44,7 +44,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 Future<void> main() async {
   final FirebaseApp app = await Firebase.initializeApp(
     options: const FirebaseOptions(
-      apiKey: 'my-api-key',
+      apiKey: 'AIzaXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
       appId: '1:1234567890:web:0123456789abcdef',
       projectId: 'my-project',
     ),
@@ -79,8 +79,15 @@ tokens). Whoever holds it gets App Check tokens for that app until you delete it
 - `DebugAppCheckProvider.generateDebugToken()` returns a new random UUID for you to register. The package never logs
   or stores it, and nothing prints it for you.
 - Pass a `logger` while developing. Without one the package prints and logs nothing. With one it writes a warning that
-  a debug provider is in use, a debug line for each token received, and a warning for each failed request. No line
+  a debug provider is in use, a debug line for each token the refresher receives (with auto-refresh on), and a warning for each failed session
+  request. No line
   ever contains a token, the API key or a response body.
+
+```dart
+import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
+
+final String debugToken = DebugAppCheckProvider.generateDebugToken();
+```
 
 A web app has no environment: pass the token to the constructor. A token given through `--dart-define` is compiled into
 the JavaScript file, so such a build must never be deployed.
@@ -115,7 +122,7 @@ final FirebaseAppCheck appCheck = FirebaseAppCheck(
 - It is not called while a gate window is open (after a failure, calls fail with `throttled` until the window ends).
 - It has 7 seconds. After that the call fails with `provider-timeout`, but a **late answer to a session request is
   kept**: a valid token becomes the session token and is announced. A late answer to a limited-use request is dropped.
-- The token must be 1 to 8192 printable ASCII characters and expire at least 60 seconds from now; an expiry more than
+- The token must be 1 to 8192 characters from U+0021 to U+007E (printable ASCII without space) and expire at least 60 seconds from now; an expiry more than
   7 days away counts as 7 days. The package does not read the JWT.
 
 ## Limited-use tokens
@@ -123,6 +130,12 @@ final FirebaseAppCheck appCheck = FirebaseAppCheck(
 `getLimitedUseToken()` makes a new exchange on every call and returns a token meant to be consumed once by a backend
 with replay protection. It is never cached, never shared between callers and never announced on `onTokenChanged`.
 Each call costs one exchange; do not call it in a loop.
+
+```dart
+import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
+
+final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
+```
 
 ## Refresh, `close()` and the process
 
@@ -133,7 +146,7 @@ Each call costs one exchange; do not call it in a loop.
 - `onTokenChanged` emits each new session token. It does not replay to a new listener and never emits an error.
 - **An instance that holds a token keeps a timer, so the process does not exit until `close()` is called.** A
   command-line tool calls `close()` when done, or passes `autoRefresh: false`. After `close()`, services created
-  earlier send no App Check header until a new `FirebaseAppCheck` is created for the same app.
+  earlier send no App Check header until a new `FirebaseAppCheck` with `install: true` is created for the same app.
 - An idle process with auto-refresh on spends one exchange per refresh, every 35 minutes for a one-hour token.
 
 ## Errors
@@ -148,12 +161,12 @@ in a message, a `toString` or a log line.
 | `fetch-timeout` | No complete response in 7 seconds. |
 | `fetch-status-error` | The server answered with a status other than 200 (`httpStatus`, `serverStatus`, `serverMessage`). |
 | `fetch-parse-error` | A 200 whose body is oversized, not JSON, has no valid token or has an invalid `ttl`. |
-| `throttled` | A gate refused the call after a failure (`retryAfter`). |
+| `throttled` | A gate refused the call after a failure (`retryAfter`; it can be null on the `fetch-*` and `provider-*` codes when an older exchange's failure was ignored). |
 | `provider-error` | The custom callback threw or broke a rule (`cause`). |
 | `provider-timeout` | The custom callback did not answer in 7 seconds. |
 | `app-check-closed` | A call after `close()`. |
 
-A malformed API key, app id or project id is an `ArgumentError` in the constructor (it names the option, never the
+A malformed API key, app id or project id is an `ArgumentError` in the `FirebaseAppCheck` constructor (it names the option, never the
 value); a missing or empty one is a `StateError` at the first exchange. `firebaseAppCheckExceptionCodes` lists the
 codes.
 
@@ -193,8 +206,9 @@ passes both the same store object, because one process owns a file store's direc
 
 The Firebase CLI has no App Check emulator. A program that talks only to the emulators should create no
 `FirebaseAppCheck`, or use a `CustomAppCheckProvider` that returns a fixed string: a debug provider calls the real
-exchange endpoint. A fixed-string callback answers a forced refresh with the same token, which is a `provider-error`;
-the caller still gets the cached token.
+exchange endpoint. A fixed-string callback answers a forced refresh with the same token, which is a `provider-error`:
+a direct `getToken(forceRefresh: true)` throws it, while a service that reads the token through the app's provider keeps
+using the cached token as long as it is usable.
 
 ## Restricted API keys
 
