@@ -1,4 +1,4 @@
-// Spec 5.12 item 5 and 5.5 rule 4 (departure 6.1-7): the 16 MiB success cap and the 16 KiB error
+// Departure 7 of docs/data_connect_decisions.md: the 16 MiB success cap and the 16 KiB error
 // cap, and refused redirects on REST. The REST transport is plain Dart, so these run on the VM and
 // in a browser. The gRPC side of the 16 MiB cap is grpc_depth_test.dart's (an in-process server).
 import 'dart:convert';

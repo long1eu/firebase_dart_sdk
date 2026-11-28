@@ -21,14 +21,16 @@ against your own project, with the owner's approval, is planned; its program is 
 
 ## What you add
 
-The dependency is the pub.dev one. `firebase_app_dart` 0.2.3 and the three other packages are not on pub.dev yet, so the `dependency_overrides` entries
-point pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
+The dependency is the pub.dev one. `firebase_app_dart` 0.2.3 (the latest on pub.dev is 0.2.2) and the other three
+packages (`_firebase_transport_dart`, `_firebase_transport_grpc_dart` and this one) are not on pub.dev yet, so the
+`dependency_overrides` entries point pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.3
   firebase_data_connect_dart: ^0.1.0
-# Temporary: these packages are not on pub.dev yet. Remove each entry once it is published.
+# Temporary: firebase_app_dart 0.2.3 and the three other packages are not on pub.dev. Remove each entry once its
+# version is published.
 dependency_overrides:
   _firebase_transport_dart:
     git:
@@ -257,8 +259,9 @@ Future<void> readErrors(DataConnect dataConnect) async {
 ```
 
 A mutation that reports GraphQL errors may have written; read `rawData` before you run it again. A transport
-failure has no `cause`, and nothing in a message, `toString` or log line holds a token, the API key, a URL with its
-query, variables or result data.
+failure has no `cause`, and nothing in a `DataConnectException.message`, `toString` or log line holds a token, the API
+key, a URL with its query, variables or result data. A `GraphqlError` and `rawData` are the server's own text and
+data: treat them as untrusted.
 
 ## Authentication and App Check
 

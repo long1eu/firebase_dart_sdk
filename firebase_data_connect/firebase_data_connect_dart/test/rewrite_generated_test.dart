@@ -1,4 +1,4 @@
-// `dart run firebase_data_connect_dart:rewrite_generated [--check] <directory>` (spec 5.13.3):
+// `dart run firebase_data_connect_dart:rewrite_generated [--check] <directory>`:
 // the two import rewrites, repeated-import removal, idempotence, `--check`, every refusal, the
 // usage errors, and the all-or-nothing write.
 @TestOn('vm')

@@ -1,4 +1,4 @@
-// OperationRef.operationId (spec 5.8): the operation name, `|`, and the canonical JSON of the
+// OperationRef.operationId (the operation id of a reference): the operation name, `|`, and the canonical JSON of the
 // encoded variables, so equal variables give one id whatever the order their maps were filled in.
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';

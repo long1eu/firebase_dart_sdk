@@ -28,7 +28,7 @@ _executeMutation =
       decode: parseExecuteMutationResponse,
     );
 
-/// The transport of the VM: unary gRPC calls of `ConnectorService` (5.4).
+/// The transport of the VM: unary gRPC calls of `ConnectorService`.
 final class GrpcTransport implements OperationTransport {
   /// A transport for the target of `config`, on a [GrpcCaller] it creates, or on [caller] in tests.
   ///
@@ -120,9 +120,9 @@ final class GrpcTransport implements OperationTransport {
     );
   }
 
-  /// The metadata of 5.4 rule 4, in its order; the token headers are added by [GrpcCaller].
+  /// The metadata, in its order; the token headers are added by [GrpcCaller].
   ///
-  /// Throws the [StateError] or [ArgumentError] of [TransportConfig.checkedAppId] (5.6 rule 6).
+  /// Throws the [StateError] or [ArgumentError] of [TransportConfig.checkedAppId].
   Map<String, String> _headers() {
     return <String, String>{
       'x-goog-request-params': 'location=${_config.location}&frontend=data',
@@ -195,7 +195,7 @@ final class GrpcTransport implements OperationTransport {
     }
   }
 
-  /// 5.4 rule 5: a status the server sent keeps its sanitized message; a failure `package:grpc` made
+  /// A status the server sent keeps its sanitized message; a failure `package:grpc` made
   /// itself (connection, deadline, cancel) keeps nothing of its text, which can name the host (see
   /// [isFromServer]).
   ///

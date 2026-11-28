@@ -1,5 +1,5 @@
-// Spec 5.6 rule 4 and departure 6.1-1: the one retry after an Auth refusal, and the token failures
-// that are never retried. Lead ruling 6 (code review 1): a token failure on the second attempt is
+// Departure 1 of docs/data_connect_decisions.md: the one retry after an Auth refusal, and the token
+// failures that are never retried. A token failure on the second attempt is
 // returned as that token failure.
 import 'dart:async';
 

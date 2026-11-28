@@ -1,4 +1,4 @@
-// Spec 3.5, 5.4 rule 4, 5.5 rules 1 and 3, 5.6 rule 6, departures 6.1-8 and 6.2-11: the exact
+// Departures 8 and 11 of docs/data_connect_decisions.md: the exact
 // headers per platform and caller type, the API key only in the REST query, and the app id and
 // API key checks.
 //

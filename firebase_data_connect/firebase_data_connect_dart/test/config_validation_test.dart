@@ -1,4 +1,4 @@
-// What the DataConnect constructor refuses before anything is sent (spec 5.12 item 4, 5.6 rule 6):
+// What the DataConnect constructor refuses before anything is sent:
 // the three parts of the ConnectorConfig as host labels, the project id of the app, and the app
 // id and API key as header values. Every error names the option and never repeats its value.
 import 'package:firebase_app_dart/firebase_app_dart.dart';

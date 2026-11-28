@@ -1,4 +1,4 @@
-// The REST request and the reading of 2xx bodies (5.5 rules 1, 2, 4 and 5; P10).
+// The REST request and the reading of 2xx bodies (fact P10 of docs/data_connect_decisions.md).
 library;
 
 import 'dart:convert';

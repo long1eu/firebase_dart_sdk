@@ -1,4 +1,4 @@
-// Fetch policies without a cache (5.11; departure 6.1-4).
+// Fetch policies without a cache (departure 4 of docs/data_connect_decisions.md).
 library;
 
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';

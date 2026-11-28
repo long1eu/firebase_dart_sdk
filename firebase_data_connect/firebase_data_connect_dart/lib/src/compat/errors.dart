@@ -179,7 +179,7 @@ Object compatFailureOf<Data>(Object error) {
   return error;
 }
 
-/// The compat error of the core exception [error] (5.13.2 note 5).
+/// The compat error of the core exception [error].
 ///
 /// `unauthenticated` is [DataConnectErrorCode.unauthorized]; `unavailable` and
 /// `deadline-exceeded` are [DataConnectErrorCode.unavailable]; `codec-failed` and

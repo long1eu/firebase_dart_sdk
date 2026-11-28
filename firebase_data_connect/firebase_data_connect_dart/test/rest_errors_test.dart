@@ -1,4 +1,4 @@
-// Non-2xx answers of the REST transport (5.5 rule 6; departure 6.1-5): (a) a Google error body
+// Non-2xx answers of the REST transport (departure 5 of docs/data_connect_decisions.md): (a) a Google error body
 // with a known `error.status`, then (b) a grpc-gateway body with a whole-number `code` from 1 to 16
 // and no `error` key, then (c) the HTTP status by SHARED's table.
 library;

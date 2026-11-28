@@ -1,5 +1,5 @@
 // The two public libraries export through `show` lists only, and no list holds a name that the
-// code generator defines itself (spec 3.8, 5.13.2): generated code declares those names in its
+// code generator defines itself: generated code declares those names in its
 // own library, and a runtime export of one would blur the two namespaces.
 @TestOn('vm')
 library;
@@ -11,7 +11,7 @@ import 'package:test/test.dart';
 const String _compat = 'lib/flutterfire.dart';
 const String _core = 'lib/firebase_data_connect_dart.dart';
 
-/// The names the generator defines in every output (spec 3.8), besides each enum and its
+/// The names the generator defines in every output, besides each enum and its
 /// serializers, which the fixtures supply below.
 const List<String> _generatorDefined = <String>[
   'bigIntToJson',
@@ -22,7 +22,7 @@ const List<String> _generatorDefined = <String>[
   'Unknown',
 ];
 
-/// What generated code needs from the runtime (spec 3.8, the inventory).
+/// What generated code needs from the runtime (the inventory).
 const List<String> _inventory = <String>[
   'AnyValue',
   'CacheSettings',

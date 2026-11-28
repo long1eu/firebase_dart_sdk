@@ -1,4 +1,4 @@
-// Spec 5.6 rule 3 and departure 6.1-9: `requestTimeout` bounds each attempt, token wait included.
+// Departure 9 of docs/data_connect_decisions.md: `requestTimeout` bounds each attempt, token wait included.
 //
 // `FakeCall.timeLeft` is the timeout `execute` received. What `tokensFor` received is seen
 // through real `TokenSource` behaviour: with providers that hang, the call ends when the

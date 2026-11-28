@@ -1,9 +1,9 @@
-// The compat library `package:firebase_data_connect_dart/flutterfire.dart` (5.13.2).
+// The compat library `package:firebase_data_connect_dart/flutterfire.dart`.
 //
 // The groups "Optional", "Timestamp" and "AnyValue" are ported from FlutterFire
 // firebase_data_connect 0.4.2 (commit 6a80b1b), test/src/optional_test.dart, timestamp_test.dart
 // and any_test.dart. Copyright 2024 Google LLC, Apache License 2.0; see NOTICE. Changed: package
-// imports, explicit types, and the Timestamp departure of lead ruling 2 (left-padded fractions,
+// imports, explicit types, and the Timestamp departure 13 of docs/data_connect_decisions.md (left-padded fractions,
 // floored seconds before the epoch), pinned in its own group.
 library;
 

@@ -1,5 +1,5 @@
-// GraphQL error extensions on both decoders (5.9 "Extensions"; departure 6.1-12), and
-// `GraphqlError.code` as a kebab String, `internal` when absent (lead ruling 1).
+// GraphQL error extensions on both decoders (departure 12 of docs/data_connect_decisions.md), and
+// `GraphqlError.code` as a kebab String, `internal` when absent (departure 14).
 library;
 
 import 'dart:convert';

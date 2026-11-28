@@ -1,4 +1,4 @@
-// Spec 5.12 item 6 and SHARED §10 / T5b, repeated on `DataConnectException`: no exception text,
+// Departure 7 of docs/data_connect_decisions.md, repeated on `DataConnectException`: no exception text,
 // `serverMessage`, `cause` or log line holds the API key of the REST URL, an ID token or an App
 // Check token; a transport or token failure has a null `cause`; the `cause` is only what the
 // application's own `decode` threw.

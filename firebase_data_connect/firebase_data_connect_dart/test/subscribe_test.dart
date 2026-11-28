@@ -1,5 +1,5 @@
-// `QueryRef.subscribe()` in 0.1.0 (5.10 items 1-4), with fake time and the fake transport. The
-// hub fans out the raw data map and each listener's own ref decodes it (lead ruling).
+// `QueryRef.subscribe()` in 0.1.0 (the group names number its rules 1 to 4), with fake time and the fake transport. The
+// hub fans out the raw data map and each listener's own ref decodes it.
 library;
 
 import 'dart:async';

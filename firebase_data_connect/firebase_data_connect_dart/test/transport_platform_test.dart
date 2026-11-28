@@ -1,4 +1,4 @@
-// The transport factory picks the transport at compile time (spec 5.3, 5.15): gRPC on the VM, REST
+// The transport factory picks the transport at compile time: gRPC on the VM, REST
 // on the web. The test file compiles on both and tells them apart by what the interface promises:
 // `tokenUrl` is the origin of the channel on the VM and the request URL on the web.
 import 'package:firebase_data_connect_dart/src/api/connector_config.dart';

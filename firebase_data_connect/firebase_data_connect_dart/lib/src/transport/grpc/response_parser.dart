@@ -4,7 +4,7 @@ import 'package:firebase_data_connect_dart/src/transport/transport.dart'
 import 'package:grpc/grpc.dart';
 import 'package:protobuf/protobuf.dart';
 
-/// The recursion limit of the protobuf reader (5.4 rule 3).
+/// The recursion limit of the protobuf reader.
 ///
 /// Only nested message reads count toward it, and data depth d costs about 2d + 1, so depth 100
 /// needs about 201; protobuf's default of 100 would stop at about depth 49. 310 leaves a margin of

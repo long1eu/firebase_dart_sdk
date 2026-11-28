@@ -1,4 +1,4 @@
-// tool/check_web_imports.dart (spec 13.3, 5.15): follows the web branch of the import graph from
+// tool/check_web_imports.dart: follows the web branch of the import graph from
 // entry libraries and fails when `dart:io`, `dart:ffi` or a `--forbid` prefix is reached.
 //
 // Each case builds a temporary package with a hand-written `.dart_tool/package_config.json` (no

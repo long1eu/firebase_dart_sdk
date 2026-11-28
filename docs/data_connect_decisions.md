@@ -137,7 +137,7 @@ Implemented in: `compat/firebase_data_connect.dart` (`useDataConnectEmulator`, `
 ### 7. Security rules
 
 **What differs.** Response caps (16 MiB on success, 16 KiB for REST error bodies), refused redirects, a data depth
-limit of 100, redaction (no token, key, URL query, variables or result data in a message, `toString` or log line) and
+limit of 100, redaction (no token, key, URL query, variables or result data in a `DataConnectException.message`, `toString` or log line) and
 the shared token rules (providers read per call, tokens bound to one origin and single-use).
 
 **The failure it fixes.** JS reads `response.json()` with no cap (`JS/network/rest/fetch.ts:118`) and logs the whole

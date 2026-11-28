@@ -7,7 +7,7 @@ import 'package:firebase_data_connect_dart/src/proto/index.dart' as pb;
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 import 'package:protobuf/protobuf.dart' show ProtobufEnum;
 
-/// Encodes validated [variables] (5.7 rules 1 and 3) as a `Struct`.
+/// Encodes validated [variables] as a `Struct`.
 ///
 /// Numbers become `number_value`, `null` becomes `NULL_VALUE`. Throws an [ArgumentError] for a
 /// value that is not a JSON value; the variables are validated before they reach the transport, so
@@ -42,7 +42,7 @@ pb.Value _encodeValue(Object? value) {
   throw ArgumentError('a variable is not a JSON value');
 }
 
-/// Decodes [struct] into a fresh map (5.7 rules 4 and 6).
+/// Decodes [struct] into a fresh map.
 ///
 /// `number_value` becomes an `int` when it is finite, integral and within ±(2^53 - 1), else a
 /// `double`; `null_value` and an unset `Value` become null. Throws a [FormatException], holding no
@@ -95,8 +95,8 @@ void _checkDepth(int depth) {
 /// Converts the error [error] into the model of 5.9.
 ///
 /// `path` entries must be strings or integral non-negative numbers, otherwise `path` is empty and
-/// the error kept (5.7 rule 7). The extensions are a map with the proto3-JSON names, without
-/// default values (5.9).
+/// the error kept. The extensions are a map with the proto3-JSON names, without
+/// default values.
 GraphqlError decodeGraphqlError(pb.GraphqlError error) {
   return GraphqlError(
     message: error.message,
