@@ -200,6 +200,11 @@ void main() {
                 200,
                 body: _tokenBody(fakeDebugToken.toUpperCase()),
               ),
+          'an invalid token (the debug token inside a longer one)': () =>
+              ScriptStep.respond(
+                200,
+                body: _tokenBody('eyJ.${fakeDebugToken.toUpperCase()}.sig'),
+              ),
           'an invalid ttl (missing)': () =>
               ScriptStep.respond(200, body: '{"token":"$fakeAppCheckToken"}'),
           'an invalid ttl (no unit)': () =>
@@ -225,6 +230,8 @@ void main() {
       'an invalid token (8193 characters)': 'an invalid token',
       'an invalid token (the debug token)': 'an invalid token',
       'an invalid token (the debug token in upper case)': 'an invalid token',
+      'an invalid token (the debug token inside a longer one)':
+          'an invalid token',
       'an invalid ttl (missing)': 'an invalid ttl',
       'an invalid ttl (no unit)': 'an invalid ttl',
       'an invalid ttl (under 60 s)': 'an invalid ttl',
@@ -617,5 +624,83 @@ void main() {
         expect(token.token, fakeAppCheckToken);
       },
     );
+  });
+
+  test(
+    'firebaseAppCheckExceptionCodes is exactly the codes of 5.9, in order',
+    () {
+      expect(firebaseAppCheckExceptionCodes, <String>[
+        'fetch-network-error',
+        'fetch-timeout',
+        'fetch-status-error',
+        'fetch-parse-error',
+        'throttled',
+        'provider-error',
+        'provider-timeout',
+        'app-check-closed',
+      ]);
+    },
+  );
+
+  group('a body that stalls after the headers', () {
+    for (final int status in <int>[200, 403]) {
+      test('fails at 7 s from the send with fetch-timeout (status $status)', () {
+        fakeAsync((FakeAsync async) {
+          final PendingStep pending = PendingStep();
+          final AppCheckRig rig = AppCheckRig.debug(
+            script: <ScriptStep>[pending],
+            fakeTime: async,
+            useStore: false,
+          );
+          final StreamController<List<int>> body =
+              StreamController<List<int>>();
+
+          Object? outcome;
+          rig.appCheck.getToken().then<void>(
+            (AppCheckToken token) => outcome = token,
+            onError: (Object error) => outcome = error,
+          );
+          async.flushMicrotasks();
+          expect(pending.request, isNotNull, reason: 'the request was sent');
+
+          // The headers arrive at 5 s, with the first bytes of the body; then nothing.
+          async.elapse(const Duration(seconds: 5));
+          pending.completer.complete(
+            ScriptedResponse(
+              body.stream,
+              status,
+              url: pending.request!.url,
+              request: pending.request,
+            ),
+          );
+          body.add(utf8.encode('{"token":"fake-'));
+          async.flushMicrotasks();
+          expect(body.hasListener, isTrue, reason: 'the body is being read');
+
+          async.elapse(const Duration(milliseconds: 1999));
+          expect(outcome, isNull, reason: 'still inside the 7 s');
+
+          async.elapse(const Duration(milliseconds: 1));
+          expect(outcome, isA<FirebaseAppCheckException>());
+          final FirebaseAppCheckException error =
+              outcome! as FirebaseAppCheckException;
+          expect(error.code, 'fetch-timeout');
+          expect(error.message, 'The App Check token request timed out.');
+          expect(error.httpStatus, isNull);
+          expect(
+            rig.client.aborted.single,
+            isTrue,
+            reason: 'the request was aborted',
+          );
+          expect(
+            body.hasListener,
+            isFalse,
+            reason: 'the body is no longer read',
+          );
+
+          rig.tearDownInFake(async);
+        });
+      });
+    }
   });
 }
