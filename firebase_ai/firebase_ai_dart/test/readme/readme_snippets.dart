@@ -88,14 +88,11 @@ Future<void> aiReadmeLine168() async {
   final GenerativeModel concise = ai.generativeModel(
     model: '<a model name>',
     systemInstruction: Content.system('Answer in one short paragraph.'),
-    generationConfig: const GenerationConfig(
-      temperature: 0.4,
-      maxOutputTokens: 400,
-    ),
+    generationConfig: const GenerationConfig(temperature: 0.4, maxOutputTokens: 400),
   );
-  final CountTokensResponse count = await concise.countTokens(<Content>[
-    Content.text('How many tokens is this?'),
-  ]);
+  final CountTokensResponse count = await concise.countTokens(
+    <Content>[Content.text('How many tokens is this?')],
+  );
   print(count.totalTokens);
 }
 
@@ -127,14 +124,12 @@ Future<void> aiReadmeLine205() async {
 // README.md:244
 Future<void> aiReadmeLine244() async {
   final Uint8List png = Uint8List.fromList(<int>[/* the bytes of an image */]);
-  final GenerateContentResponse described = await model.generateContent(
-    <Content>[
-      Content.multi(<Part>[
-        const TextPart('What is in this picture?'),
-        InlineDataPart('image/png', png),
-      ]),
-    ],
-  );
+  final GenerateContentResponse described = await model.generateContent(<Content>[
+    Content.multi(<Part>[
+      const TextPart('What is in this picture?'),
+      InlineDataPart('image/png', png),
+    ]),
+  ]);
   print(described.text);
 }
 
@@ -162,9 +157,7 @@ Future<void> aiReadmeLine264() async {
   );
   for (final FunctionCall call in asked.functionCalls) {
     final GenerateContentResponse answered = await toolChat.sendMessage(
-      Content.functionResponse(call.name, <String, Object?>{
-        'sky': 'clear',
-      }, id: call.id),
+      Content.functionResponse(call.name, <String, Object?>{'sky': 'clear'}, id: call.id),
     );
     print(answered.text);
   }
@@ -194,10 +187,7 @@ Future<void> aiReadmeLine319() async {
       SafetySetting(HarmCategory.dangerousContent, HarmBlockThreshold.low),
     ],
     generationConfig: const GenerationConfig(
-      thinkingConfig: ThinkingConfig.withThinkingBudget(
-        1024,
-        includeThoughts: true,
-      ),
+      thinkingConfig: ThinkingConfig.withThinkingBudget(1024, includeThoughts: true),
     ),
     tools: <Tool>[Tool.googleSearch()],
   );
@@ -254,10 +244,7 @@ Future<void> aiGuideLine174() async {
   final GenerativeModel concise = ai.generativeModel(
     model: '<a model name>',
     systemInstruction: Content.system('Answer in one short paragraph.'),
-    generationConfig: const GenerationConfig(
-      temperature: 0.4,
-      maxOutputTokens: 400,
-    ),
+    generationConfig: const GenerationConfig(temperature: 0.4, maxOutputTokens: 400),
   );
 }
 
@@ -274,9 +261,9 @@ Future<void> aiGuideLine191() async {
 
 // ../../docs/guides/ai_logic.md:210
 Future<void> aiGuideLine210() async {
-  final CountTokensResponse count = await model.countTokens(<Content>[
-    Content.text('How many tokens is this?'),
-  ]);
+  final CountTokensResponse count = await model.countTokens(
+    <Content>[Content.text('How many tokens is this?')],
+  );
   print(count.totalTokens);
 }
 
@@ -319,14 +306,12 @@ Future<void> aiGuideLine294() async {
 // ../../docs/guides/ai_logic.md:306
 Future<void> aiGuideLine306() async {
   final Uint8List png = Uint8List.fromList(<int>[/* the bytes of an image */]);
-  final GenerateContentResponse described = await model.generateContent(
-    <Content>[
-      Content.multi(<Part>[
-        const TextPart('What is in this picture?'),
-        InlineDataPart('image/png', png),
-      ]),
-    ],
-  );
+  final GenerateContentResponse described = await model.generateContent(<Content>[
+    Content.multi(<Part>[
+      const TextPart('What is in this picture?'),
+      InlineDataPart('image/png', png),
+    ]),
+  ]);
   print(described.text);
 }
 
@@ -348,9 +333,7 @@ Future<void> aiGuideLine333() async {
       ]),
     ],
     toolConfig: const ToolConfig(
-      functionCallingConfig: FunctionCallingConfig(
-        mode: FunctionCallingMode.auto,
-      ),
+      functionCallingConfig: FunctionCallingConfig(mode: FunctionCallingMode.auto),
     ),
   );
   final ChatSession toolChat = withTools.startChat();
@@ -360,9 +343,7 @@ Future<void> aiGuideLine333() async {
   while (step.functionCalls.isNotEmpty) {
     final List<FunctionResponse> results = <FunctionResponse>[
       for (final FunctionCall call in step.functionCalls)
-        FunctionResponse(call.name, <String, Object?>{
-          'sky': 'clear',
-        }, id: call.id),
+        FunctionResponse(call.name, <String, Object?>{'sky': 'clear'}, id: call.id),
     ];
     step = await toolChat.sendMessage(Content.functionResponses(results));
   }
@@ -385,9 +366,9 @@ Future<void> aiGuideLine375() async {
       ),
     ),
   );
-  final GenerateContentResponse answer = await json.generateContent(<Content>[
-    Content.text('Give me one quick dinner idea.'),
-  ]);
+  final GenerateContentResponse answer = await json.generateContent(
+    <Content>[Content.text('Give me one quick dinner idea.')],
+  );
   print(answer.text);
 }
 
@@ -399,10 +380,7 @@ Future<void> aiGuideLine404() async {
       SafetySetting(HarmCategory.dangerousContent, HarmBlockThreshold.low),
     ],
     generationConfig: const GenerationConfig(
-      thinkingConfig: ThinkingConfig.withThinkingBudget(
-        1024,
-        includeThoughts: true,
-      ),
+      thinkingConfig: ThinkingConfig.withThinkingBudget(1024, includeThoughts: true),
     ),
     tools: <Tool>[Tool.googleSearch()],
   );
@@ -430,9 +408,7 @@ Future<void> aiGuideLine470() async {
     await model.generateContent(<Content>[Content.text('Hello')]);
   } on FirebaseAIException catch (e) {
     print('${e.code}: ${e.message}');
-    print(
-      'status ${e.httpStatus}, server ${e.serverStatus}, reason ${e.reason}',
-    );
+    print('status ${e.httpStatus}, server ${e.serverStatus}, reason ${e.reason}');
     if (e.code == 'resource-exhausted') {
       print('retry after ${e.retryAfter}');
     }
