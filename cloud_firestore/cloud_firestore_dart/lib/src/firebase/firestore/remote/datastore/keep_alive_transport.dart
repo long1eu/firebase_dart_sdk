@@ -481,7 +481,9 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
     final Duration remaining = pingInterval - _sinceLastFrame.elapsed;
     _pingTimer = Timer(remaining.isNegative ? Duration.zero : remaining, () {
       _pingTimer = null;
-      if (!_active || !_inner.isOpen) {
+      // Not `_inner.isOpen`: package:http2 reports a connection that is
+      // finishing as not open, and its remaining streams still need pings.
+      if (!_active) {
         return;
       }
       if (_sinceLastFrame.elapsed < pingInterval) {

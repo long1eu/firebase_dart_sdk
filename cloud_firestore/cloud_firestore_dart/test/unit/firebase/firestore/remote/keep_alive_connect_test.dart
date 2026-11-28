@@ -21,12 +21,7 @@ import 'dart:io';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/keep_alive_transport.dart';
 import 'package:grpc/grpc.dart';
-import 'package:http2/transport.dart'
-    show
-        ActiveStateHandler,
-        ClientTransportConnection,
-        ClientTransportStream,
-        Header;
+import 'package:http2/transport.dart';
 import 'package:test/test.dart';
 
 import '../../../../util/child_probe.dart';
@@ -415,6 +410,69 @@ void main() {
     skip: SelfSignedCertificate.unavailableReason,
   );
 
+  test(
+    'a finish waiting for a stream ends when the socket of the real link is destroyed',
+    () async {
+      // A server that accepts streams and never answers them: the client's stream stays
+      // active, so its finish waits.
+      final ServerSocket server = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final List<Socket> accepted = <Socket>[];
+      int streams = 0;
+      server.listen((Socket socket) {
+        accepted.add(socket);
+        ServerTransportConnection.viaSocket(socket).incomingStreams.listen((
+          ServerTransportStream stream,
+        ) {
+          streams++;
+          stream.incomingMessages.listen((_) {}, onError: (Object _) {});
+        }, onError: (Object _) {});
+      });
+      addTearDown(() async {
+        for (final Socket socket in accepted) {
+          socket.destroy();
+        }
+        await server.close();
+      });
+      final KeepAliveTransportConnector connector = KeepAliveTransportConnector(
+        host: '127.0.0.1',
+        port: server.port,
+        credentials: const ChannelCredentials.insecure(),
+        pingInterval: const Duration(seconds: 30),
+        pingTimeout: const Duration(seconds: 20),
+        connectTimeout: const Duration(seconds: 5),
+      );
+      final ClientTransportConnection connection = await connector.connect();
+      connection
+          .makeRequest(<Header>[
+            Header.ascii(':method', 'POST'),
+            Header.ascii(':scheme', 'http'),
+            Header.ascii(':path', '/test.Probe/Call'),
+            Header.ascii(':authority', connector.authority),
+          ])
+          .incomingMessages
+          .listen((_) {}, onError: (Object _) {});
+      final Stopwatch stopwatch = Stopwatch()..start();
+      while (streams < 1 && stopwatch.elapsed < const Duration(seconds: 5)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      bool finished = false;
+      unawaited(connection.finish().then((_) => finished = true));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(finished, isFalse, reason: 'the stream is still active');
+
+      connector.shutdown();
+
+      final Stopwatch closing = Stopwatch()..start();
+      while (!finished && closing.elapsed < const Duration(seconds: 3)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(finished, isTrue, reason: 'the finish outlived its socket');
+    },
+  );
+
   group('completeWithin', () {
     /// Runs [body] and collects the errors that nothing handled.
     Future<List<Object>> uncaughtErrorsOf(Future<void> Function() body) async {
@@ -713,8 +771,11 @@ class _ControllableTransport implements ClientTransportConnection {
   set onActiveStateChanged(ActiveStateHandler callback) =>
       _onActiveStateChanged = callback;
 
+  bool _finishing = false;
+
+  /// Like package:http2: a connection that is finishing is not open.
   @override
-  bool get isOpen => true;
+  bool get isOpen => !_finishing;
 
   @override
   ClientTransportStream makeRequest(
@@ -739,7 +800,10 @@ class _ControllableTransport implements ClientTransportConnection {
   Stream<void> get onFrameReceived => _frames.stream;
 
   @override
-  Future<void> finish() => finishAtOnce ? Future<void>.value() : _never.future;
+  Future<void> finish() {
+    _finishing = true;
+    return finishAtOnce ? Future<void>.value() : _never.future;
+  }
 
   @override
   Future<void> terminate([int? errorCode]) => _never.future;

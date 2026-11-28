@@ -102,6 +102,15 @@ ClientChannelBase createGrpcChannel({
 final class _UntracedChannel extends ClientTransportConnectorChannel {
   _UntracedChannel(super.transportConnector, {required super.options});
 
+  /// Also closes the connections that gRPC finished and no longer tracks
+  /// (see [KeepAliveTransportConnector.shutdown]): gRPC terminates only its
+  /// current one.
+  @override
+  Future<void> terminate() async {
+    await super.terminate();
+    transportConnector.shutdown();
+  }
+
   @override
   ClientCall<Q, R> createCall<Q, R>(
     ClientMethod<Q, R> method,
