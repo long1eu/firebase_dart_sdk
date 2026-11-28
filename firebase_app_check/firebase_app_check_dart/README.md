@@ -21,13 +21,39 @@ macOS use FlutterFire's `firebase_app_check`. A FlutterFire adapter for Linux an
 
 ## Install
 
-The package is not on pub.dev. In a checkout of this repository, depend on it by path:
+The package is not on pub.dev yet. Depend on it from this repository with a git entry, and override the packages it
+needs that are not on pub.dev yet either (a `pubspec_overrides.yaml` of a dependency is not applied to a git
+dependency, so the overrides must be in your own pubspec):
 
 ```yaml
 dependencies:
+  firebase_app_dart: ^0.2.3
   firebase_app_check_dart:
-    path: <checkout>/firebase_app_check/firebase_app_check_dart
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_app_check/firebase_app_check_dart
+# Temporary: remove these entries once the three packages are on pub.dev.
+dependency_overrides:
+  firebase_app_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_core/firebase_app_dart
+  _firebase_transport_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_core/_firebase_transport_dart
+  firebase_installations_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_installations/firebase_installations_dart
 ```
+
+The `ref: main` lines assume the packages have landed on `main`. In a checkout of this repository,
+`pubspec_overrides.yaml` resolves them from their sibling directories instead.
 
 ## Use
 
