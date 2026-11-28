@@ -651,6 +651,129 @@ void main() {
     });
   });
 
+  group('an abort that close() did not cause is fetch-network-error', () {
+    /// The ways a client can report an abort by itself: from `send`, or from the body stream
+    /// after the headers.
+    final Map<String, ScriptStep Function()> aborts =
+        <String, ScriptStep Function()>{
+          'from send': () => ScriptStep.fail(
+            http.RequestAbortedException(Uri.https('elsewhere.invalid')),
+          ),
+          // Answered in the test body, once the request is known.
+          'from the body stream': PendingStep.new,
+        };
+
+    for (final MapEntry<String, ScriptStep Function()> abort
+        in aborts.entries) {
+      test(abort.key, () {
+        fakeAsync((FakeAsync async) {
+          final ScriptStep step = abort.value();
+          final AppCheckRig rig = AppCheckRig.debug(
+            fakeTime: async,
+            autoRefresh: false,
+            script: <ScriptStep>[step, ScriptStep.token(fakeAppCheckToken)],
+          );
+          final List<String> announced = <String>[];
+          rig.appCheck.onTokenChanged.listen(
+            (AppCheckToken token) => announced.add(token.token),
+          );
+
+          final _Ended<AppCheckToken> call = _watch(rig.appCheck.getToken());
+          async.flushMicrotasks();
+          if (step is PendingStep) {
+            final http.BaseRequest request = step.request!;
+            step.completer.complete(
+              ScriptedResponse(
+                Stream<List<int>>.error(
+                  http.RequestAbortedException(request.url),
+                ),
+                200,
+                url: request.url,
+                request: request,
+              ),
+            );
+            async.flushMicrotasks();
+          }
+
+          expect(call.done, isTrue);
+          expect(
+            call.error,
+            isA<FirebaseAppCheckException>()
+                .having(
+                  (FirebaseAppCheckException e) => e.code,
+                  'code',
+                  'fetch-network-error',
+                )
+                .having(
+                  (FirebaseAppCheckException e) => e.message,
+                  'message',
+                  'The App Check token request could not reach the server.',
+                )
+                .having(
+                  (FirebaseAppCheckException e) => e.cause,
+                  'cause',
+                  isNull,
+                )
+                .having(
+                  (FirebaseAppCheckException e) => e.retryAfter,
+                  'retryAfter',
+                  rig.clocks.wallNow().add(const Duration(seconds: 1)),
+                ),
+          );
+
+          // No token is left behind: nothing stored, announced or handed to a service.
+          expect(rig.scriptedStore.callsOf(StoreOp.write), isEmpty);
+          expect(announced, isEmpty);
+          final AppCheckTokenResult seam = _valueOf(
+            async,
+            rig.appCheck.tokenProvider.getToken(forceRefresh: false),
+          );
+          expect(seam.token, AppCheckTokenResult.placeholderToken);
+          expect(seam.error, isA<FirebaseAppCheckException>());
+
+          // The instance is open, and the failure counted in the gate: one window of 1 s.
+          async.elapse(const Duration(seconds: 1));
+          expect(
+            _valueOf(async, rig.appCheck.getToken()).token,
+            fakeAppCheckToken,
+          );
+          expect(rig.client.requests, hasLength(2));
+          rig.tearDownInFake(async);
+        });
+      });
+    }
+
+    test('from send, for a limited-use token', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          autoRefresh: false,
+          script: <ScriptStep>[
+            ScriptStep.fail(
+              http.RequestAbortedException(Uri.https('elsewhere.invalid')),
+            ),
+          ],
+        );
+
+        final _Ended<AppCheckToken> call = _watch(
+          rig.appCheck.getLimitedUseToken(),
+        );
+        async.flushMicrotasks();
+
+        expect(
+          call.error,
+          isA<FirebaseAppCheckException>().having(
+            (FirebaseAppCheckException e) => e.code,
+            'code',
+            'fetch-network-error',
+          ),
+        );
+        expect(rig.scriptedStore.callsOf(StoreOp.write), isEmpty);
+        rig.tearDownInFake(async);
+      });
+    });
+  });
+
   group('a callback that calls close() synchronously', () {
     /// A custom rig whose callback closes the instance before it returns, and never answers.
     AppCheckRig closingRig(FakeAsync async) {
