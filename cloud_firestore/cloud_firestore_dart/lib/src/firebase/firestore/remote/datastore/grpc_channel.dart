@@ -2,10 +2,10 @@
 // io side of the transport may import this file.
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/firestore_settings.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/keep_alive_transport.dart';
 import 'package:grpc/grpc.dart';
-import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
-
-import 'keep_alive_transport.dart';
+import 'package:grpc/grpc_connection_interface.dart'
+    show ClientChannelBase, ClientConnection;
 
 /// How often a keepalive ping is sent while there are active calls.
 ///
@@ -46,6 +46,9 @@ ChannelOptions grpcChannelOptions({required bool sslEnabled}) {
 /// none. The Android and JS SDKs raise the 4 MiB default limit of their gRPC
 /// libraries to 17 MiB, for documents of up to 16 MiB.
 ///
+/// No call of the channel records anything on the Dart developer timeline (see
+/// [_UntracedChannel]).
+///
 /// [keepAlivePingInterval] and [keepAliveTimeout] can be overridden for tests.
 ClientChannelBase createGrpcChannel({
   required String host,
@@ -56,7 +59,7 @@ ClientChannelBase createGrpcChannel({
   int flowControlWindow = Settings.defaultGrpcFlowControlWindow,
 }) {
   final ChannelOptions options = grpcChannelOptions(sslEnabled: sslEnabled);
-  return ClientTransportConnectorChannel(
+  return _UntracedChannel(
     KeepAliveTransportConnector(
       host: host,
       port: port,
@@ -68,4 +71,40 @@ ClientChannelBase createGrpcChannel({
     ),
     options: options,
   );
+}
+
+/// A channel whose calls never record anything on the Dart developer timeline.
+///
+/// When an application or any package sets `package:grpc`'s global
+/// `isTimelineLoggingEnabled`, the stock channel gives every `ClientCall` a
+/// `TimelineTask`, and the call then records its metadata (which holds the
+/// Auth and App Check tokens), its requests and its responses on the timeline
+/// (grpc 5.2.0 `client/channel.dart:118-120`, `client/call.dart:297-306,
+/// 391-394`), where DevTools, the VM service or a saved trace can read them.
+/// This channel builds each call without a task; the rest is the stock
+/// `ClientChannelBase.createCall` of grpc 5.2.0, which is why pubspec.yaml
+/// holds grpc to 5.2.x. Re-check this override against the new `createCall`
+/// before widening that constraint.
+///
+/// Copied from `_UntracedChannel` in
+/// `firebase_core/_firebase_transport_grpc_dart/lib/src/grpc_channel.dart`
+/// (the Data Connect transport, unpublished, so Firestore cannot depend on
+/// it). A fix to one copy must be made in the other.
+final class _UntracedChannel extends ClientTransportConnectorChannel {
+  _UntracedChannel(super.transportConnector, {required super.options});
+
+  @override
+  ClientCall<Q, R> createCall<Q, R>(
+    ClientMethod<Q, R> method,
+    Stream<Q> requests,
+    CallOptions options,
+  ) {
+    final ClientCall<Q, R> call = ClientCall<Q, R>(method, requests, options);
+    getConnection().then((ClientConnection connection) {
+      if (!call.isCancelled) {
+        connection.dispatchCall(call);
+      }
+    }, onError: call.onConnectionError);
+    return call;
+  }
 }
