@@ -10,15 +10,14 @@
 /// * [checkedHashedNonce], [checkedIdToken]: the nonce checks before and after the native call.
 ///
 /// The generation contract. Every `signIn` call carries an integer `generation`, unique in the
-/// isolate (one counter shared by every channel, starting at a secure random value in a range of
-/// 2^31, so that a hot restart does not reuse the numbers of live native requests). The native
-/// side must keep it with the
-/// request it starts, answer a `cancel` only for the request of that generation, and start no
-/// second request while one may still be on screen (answer `busy`). A late answer of an old
-/// request cannot complete a newer sign-in in any case, because each method call has its own
-/// reply; what the generation protects is the cancel: without it, a cancel of an abandoned sign-in
-/// could close a newer one. A native side (or another caller of the channel) that ignores the
-/// generation gets no such protection.
+/// isolate: one counter shared by every channel, starting at a secure random value in a range of
+/// 2^31, so that a hot restart does not reuse the numbers of live native requests. The native side
+/// must keep it with the request it starts, answer a `cancel` only for the request of that
+/// generation, and start no second request while one may still be on screen (answer `busy`). A
+/// late answer of an old request cannot complete a newer sign-in in any case, because each method
+/// call has its own reply; what the generation protects is the cancel: without it, a cancel of an
+/// abandoned sign-in could close a newer one. A native side (or another caller of the channel)
+/// that ignores the generation gets no such protection.
 library;
 
 import 'package:secure_flow_flutter/src/provider_app_channel.dart';
