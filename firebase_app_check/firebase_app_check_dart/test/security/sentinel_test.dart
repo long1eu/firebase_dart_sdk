@@ -397,7 +397,7 @@ void _expectSentinelsSent(AppCheckRig rig) {
 }
 
 /// Every "request failed" line (L3) of [rig] is the exact text for [code], with no HTTP status;
-/// there is at least one. Spec 5.11 rule 7: the type or text of a cause never reaches the log.
+/// there is at least one. The type or text of a cause never reaches the log.
 void _expectExactRequestFailedLines(AppCheckRig rig, String code) {
   final List<String> lines = <String>[
     for (final String line in rig.logger.messages)

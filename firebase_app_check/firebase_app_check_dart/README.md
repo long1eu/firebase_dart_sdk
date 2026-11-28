@@ -106,8 +106,11 @@ tokens). Whoever holds it gets App Check tokens for that app until you delete it
 - `DebugAppCheckProvider.generateDebugToken()` returns a new random UUID for you to register. The package never logs
   or stores it, and nothing prints it for you.
 - Pass a `logger` while developing. Without one the package prints and logs nothing. With one it writes a warning that
-  a debug provider is in use, a debug line for each token the refresher receives (with auto-refresh on), and a warning for each failed session
-  request. No line ever contains a token, the API key or a response body.
+  a debug provider is in use, a debug line for each token the refresher receives (with auto-refresh on), a warning for
+  each failed session request, a warning once per window when the gate pauses requests, a warning when a closed
+  instance's services keep asking, a warning once per operation when the store fails (the package carries on in
+  memory) and an info line once per reason when a stored record is ignored. No line ever contains a token, the API key
+  or a response body.
 
 ```dart
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
