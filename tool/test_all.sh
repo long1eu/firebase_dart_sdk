@@ -28,6 +28,10 @@
 # cloud_functions_dart runs all of test/: its emulator tests skip themselves without FIREBASE_FUNCTIONS_EMULATOR_HOST
 # (the CI job "functions" sets it), its browser tests run only in a browser, and test/readme_snippets_test.dart
 # compiles the snippets of docs/guides/functions.md and of its README.
+# _firebase_transport_grpc_dart runs all of test/ (VM only).
+# firebase_data_connect_dart runs all of test/: its emulator tests skip themselves without
+# FIREBASE_DATA_CONNECT_EMULATOR_HOST (the CI job "data-connect" sets it) and its browser tests run
+# only in a browser (the CI job "data-connect-browser").
 # The example programs in examples/ are analyzed only (their tests need an emulator), except those with a
 # .test_without_emulator file, whose tests run too; select
 # them alone with the name "examples", or one with "examples/<name>". The web builds of the
@@ -59,6 +63,7 @@ PACKAGES=(
   "secure_flow|secure_flow/secure_flow|"
   "firebase_app_dart|firebase_core/firebase_app_dart|"
   "_firebase_transport_dart|firebase_core/_firebase_transport_dart|"
+  "_firebase_transport_grpc_dart|firebase_core/_firebase_transport_grpc_dart|"
   "firebase_auth_providers_dart|firebase_auth/firebase_auth_providers_dart|"
   "cloud_firestore_dart|cloud_firestore/cloud_firestore_dart|test/unit"
   "cloud_firestore_dart_sqlite|cloud_firestore/cloud_firestore_dart_sqlite|"
@@ -75,6 +80,7 @@ PACKAGES=(
   "firebase_app_check_dart|firebase_app_check/firebase_app_check_dart|"
   "verify_production_secure_flow|tool/verify_production_secure_flow|"
   "firebase_ai_dart|firebase_ai/firebase_ai_dart|"
+  "firebase_data_connect_dart|firebase_data_connect/firebase_data_connect_dart|"
 )
 
 summary=()

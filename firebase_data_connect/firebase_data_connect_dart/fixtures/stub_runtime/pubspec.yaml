@@ -1,0 +1,14 @@
+# A stand-in for FlutterFire's firebase_data_connect that declares only what generated code uses
+# (the symbol inventory of the Data Connect spec, 3.8), with FlutterFire 0.4.2's signatures and
+# bodies that throw. generated_compile_test.dart analyzes generated code against it, so the
+# inventory is complete when the code compiles here and against firebase_data_connect_dart.
+name: firebase_data_connect
+description: Test stand-in for the symbols generated Data Connect code uses.
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  meta: ^1.11.0

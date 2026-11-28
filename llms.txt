@@ -37,6 +37,7 @@ public API of the main library is the golden listing linked below.
 - [Cloud Functions](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/guides/functions.md): `cloud_functions_dart`: callable and streaming functions, values, errors, timeouts, the emulator, App Check
 - [App Check](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/guides/app_check.md): `firebase_app_check_dart`: debug and custom providers, limited-use tokens, stored tokens, refresh and backoff, the token-provider contract services read
 - [AI Logic](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/guides/ai_logic.md): `firebase_ai_dart`: generate, stream, chat, function calling, structured output, App Check, errors, limits
+- [Data Connect](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/guides/data_connect.md): `firebase_data_connect_dart`: untyped and typed calls, value rules, errors with partial data, tokens, the emulator, generated code, the web
 - [The emulator and testing](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/guides/emulator_and_testing.md): connecting to the emulator, mock users, tests with `package:test`, Enterprise edition differences
 - [Platforms](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/guides/platforms.md): the Dart VM on macOS, Linux and Windows, Flutter, the web transport and its limits
 - [Firestore Lite](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/guides/lite.md): the client without cache and listeners
@@ -58,6 +59,7 @@ public API of the main library is the golden listing linked below.
 - [cloud_functions_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/cloud_functions/cloud_functions_dart/README.md): callable Cloud Functions client (0.1.0, unreleased)
 - [firebase_app_check_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_app_check/firebase_app_check_dart/README.md): App Check client with debug and custom providers (0.1.0, unreleased)
 - [firebase_ai_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_ai/firebase_ai_dart/README.md): Firebase AI Logic client (0.1.0, not released)
+- [firebase_data_connect_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_data_connect/firebase_data_connect_dart/README.md): Data Connect client: gRPC on the VM, REST on the web, compat library for generated code (0.1.0, unreleased)
 - [cloud_firestore_dart_flutterfire README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/cloud_firestore/cloud_firestore_dart_flutterfire/README.md): the FlutterFire app options and `firebase_auth` user for `cloud_firestore_dart`
 - [firebase_admin_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_admin/firebase_admin_dart/README.md): admin calls for trusted code (`auth.dart`: custom tokens, users, claims, revocation, `verifyIdToken`)
 

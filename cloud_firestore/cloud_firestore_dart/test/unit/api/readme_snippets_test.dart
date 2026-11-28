@@ -51,11 +51,13 @@ const String _guides = '../../docs/guides';
 /// `readme_snippets_test.dart` of `firebase_remote_config_dart`; the Analytics
 /// guide by that of `firebase_analytics_dart`; the Functions guide by that of
 /// `cloud_functions_dart`; the App Check guide by that of `firebase_app_check_dart`;
-/// the AI Logic guide by that of `firebase_ai_dart`.
+/// the AI Logic guide by that of `firebase_ai_dart`; the Data Connect guide by
+/// that of `firebase_data_connect_dart`.
 const Set<String> _guidesCheckedElsewhere = <String>{
   'ai_logic.md',
   'analytics.md',
   'app_check.md',
+  'data_connect.md',
   'database.md',
   'database_flutter.md',
   'functions.md',
