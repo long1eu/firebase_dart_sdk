@@ -468,3 +468,38 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 | Identity headers for restricted keys | none | A `headers` option with the three names (as Installations has): a value typed by a non-mobile build is a false claim to the key restriction; the App Check client made the same choice |
 | Tuned and custom models | not supported in 0.1.0 | Passing `/` forms into the path as JS does: Android and iOS do not, nothing shows the proxy serves them, and per-segment validation can be added later |
 | Caps | fixed | Caps an app may change: a setting apps can set badly; raising a cap is a patch release |
+
+## FlutterFire firebase_ai on the shim: probe outcome
+
+Run on 2026-11-28 with `firebase_ai` 5.2.0 (with `firebase_core` 5.2.0, `firebase_auth` 7.1.0, `firebase_app_check`
+0.5.2) and Flutter 3.47.8 (Dart 3.13.7), as a throwaway macOS desktop app (this Mac has no Linux display). The Dart
+`firebase_core` came from `FirebaseRemoteConfigDart.use(useDartCore: true)` (`LinuxFirebaseCore`), the same core
+every `_platform` package of this repository installs on Linux. Requests went to `tool/ai_fake_server.dart` (project
+`demo`); nothing reached Google.
+
+**Pointing it at a server.** `firebase_ai` hard-codes `https://firebasevertexai.googleapis.com` (`base_model.dart`)
+and has no emulator setting. Its one seam is the `httpClient` argument of `generativeModel`; the probe passed a client
+that rewrote that host to the loopback port and refused every other host. Live (WebSocket) and template models take
+no client and were not tried.
+
+**Result.** With both `FirebaseAI.googleAI()` and `FirebaseAI.agentPlatform()`:
+
+- `generateContent`, `countTokens` and `generateContentStream` (`ok`, and `split`, an event split inside a UTF-8
+  sequence and the closing CR LF) worked on the shim's core with no extra code.
+- The request carried `x-goog-api-key`, `X-Firebase-AppId` and `x-goog-api-client`; on macOS the plugin's native code
+  added `x-ios-bundle-identifier`. On Linux `firebase_ai` has no native part: its header channel call fails and is
+  caught (answers `{}`).
+- With `FirebaseAuthDart.use()` (this repository's Auth shim) signed in anonymously against the Auth emulator,
+  `firebase_ai` found `FirebaseAuth` through `app.getService` and sent `Authorization: Firebase <ID token>`.
+- Errors: `bad-request` gave `ServerException`, `quota` gave `QuotaExceeded`. `disabled` gave `ServerException`, not
+  `ServiceApiNotEnabled`, because the fake server's `ErrorInfo` has no `consumer` field, which `firebase_ai` matches
+  on. `redirect` gave a `FormatException`: `dart:io` does not follow a 302 for a POST, and `firebase_ai` parses the
+  empty body.
+
+**Not covered.** App Check: this repository has no implementation of FlutterFire's `firebase_app_check` for Linux, so
+there `firebase_ai` sends no App Check token, and a project that enforces App Check on AI Logic refuses it. A Linux app
+that uses only `firebase_ai` also needs some package to install the Dart `firebase_core`; today one comes only with a
+product `_platform` package (Remote Config, Auth, Firestore, Storage, Database, Analytics).
+
+**Recommendation.** No `firebase_ai` adapter is needed: FlutterFire's package runs as is on the shim's core, Auth
+included. What a Linux FlutterFire AI app lacks is a way to get the Dart core without another product, and App Check.
