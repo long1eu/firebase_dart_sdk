@@ -14,7 +14,8 @@ topics:
 
 environment:
   sdk: ^3.8.0
-  flutter: '>=3.32.0'
+  # registrar.viewController (the anchor) exists from Flutter 3.38.0.
+  flutter: '>=3.38.0'
 
 dependencies:
   # SHA-256 of the raw nonce, to check the hashed nonce of a request.
@@ -24,8 +25,8 @@ dependencies:
   # Local development resolves this from ../secure_flow through
   # pubspec_overrides.yaml (not published). ProviderAppPresenter is the
   # interface the presenters implement.
-  # ProviderAppException and OAuthAppRequest.abandoned are unreleased (after
-  # 0.3.0): the path override provides them until secure_flow is published.
+  # ProviderAppException and OAuthAppRequest.abandoned come with secure_flow
+  # 0.4.0, which is not published yet: the path override provides it.
   secure_flow: ^0.4.0
 
 dev_dependencies:

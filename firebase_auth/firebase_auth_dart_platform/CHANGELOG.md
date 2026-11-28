@@ -1,9 +1,10 @@
 ## Unreleased
 
-- Needs `secure_flow` 0.4.0 (also through `firebase_auth_providers_dart`): the timeout of an OAuth loopback sign-in
-  bounds the code exchange too, and the `timeout` error says that the redirect did not come back or the exchange
-  did not finish. The package re-exports only `RecaptchaFlow` and `InPageRecaptchaPresenter` of `secure_flow`, and
-  they are unchanged.
+- Needs `secure_flow` 0.4.0 (not published yet), the version `firebase_auth_providers_dart` needs for
+  `ProviderAppException`. The re-exported `RecaptchaFlow` and `InPageRecaptchaPresenter` are unchanged.
+- Needs `secure_flow` 0.3.0 (through `firebase_auth_providers_dart` 0.4.1): the timeout of an OAuth loopback
+  sign-in now bounds the code exchange too, and the `timeout` error says that the redirect did not come back or
+  the exchange did not finish. The re-exported `RecaptchaFlow` and `InPageRecaptchaPresenter` are unchanged.
 
 ## 0.2.0
 
