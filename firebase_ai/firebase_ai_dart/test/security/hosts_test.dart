@@ -1,6 +1,5 @@
 // AI Logic specification v3, §5.9 rules 1-2 and §6 row 9: the server origin table, redirects
 // refused, and header values with CR or LF refused.
-@TestOn('vm')
 library;
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';

@@ -1,7 +1,6 @@
 // AI Logic specification v3, §5.7 (tokens and headers), with §6 rows 17a and 17b and the lead's
 // rulings of code review 1: AI Logic's use of `TokenSource`. The rule itself is tested in
 // `_firebase_transport_dart`; this file tests what reaches the request, the caller and the log.
-@TestOn('vm')
 library;
 
 import 'package:fake_async/fake_async.dart';

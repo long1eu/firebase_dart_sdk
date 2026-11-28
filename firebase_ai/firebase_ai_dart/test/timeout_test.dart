@@ -5,7 +5,6 @@
 // call ends and with which code, never those values. A check just before a deadline that the
 // transport also bounds keeps a 1 s margin, so real time spent before the send cannot end the
 // call early.
-@TestOn('vm')
 library;
 
 import 'dart:async';

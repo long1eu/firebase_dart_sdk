@@ -1,5 +1,4 @@
 // Errors (spec §5.8): the code, the fields and the message of every failure of a call.
-@TestOn('vm')
 library;
 
 import 'dart:convert';

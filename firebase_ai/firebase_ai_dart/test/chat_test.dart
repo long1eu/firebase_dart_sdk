@@ -1,5 +1,4 @@
 // ChatSession (spec §5.6): history rules, message rules, the send queue and the history update rule.
-@TestOn('vm')
 library;
 
 import 'dart:async';
