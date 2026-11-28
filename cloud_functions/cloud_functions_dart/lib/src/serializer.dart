@@ -18,13 +18,43 @@ final RegExp _unsignedDigits = RegExp(r'^[0-9]{1,20}$');
 final BigInt _int64Min = BigInt.parse('-9223372036854775808');
 final BigInt _int64Max = BigInt.parse('9223372036854775807');
 final BigInt _jsSafeMax = BigInt.parse('9007199254740991');
+final RegExp _plainKey = RegExp(r'^[A-Za-z0-9_$-]{1,40}$');
+
+/// Where a value sits in the encoded data, for error messages; built as a chain so the success
+/// path makes no strings.
+final class _Path {
+  const _Path(this._parent, this._segment);
+
+  static const _Path root = _Path(null, null);
+
+  final _Path? _parent;
+
+  /// An `int` list index, a `String` map key, or null for the root.
+  final Object? _segment;
+
+  /// `data.items[3].name`. A key that is not short plain text (letters, digits, `_`, `$`, `-`,
+  /// at most 40) is shown as `<key>`, so a message never repeats a long key or one that is data.
+  @override
+  String toString() {
+    final List<String> parts = <String>[];
+    for (_Path? path = this; path != null; path = path._parent) {
+      final Object? segment = path._segment;
+      if (segment is int) {
+        parts.add('[$segment]');
+      } else if (segment is String) {
+        parts.add(_plainKey.hasMatch(segment) ? '.$segment' : '.<key>');
+      }
+    }
+    return 'data${parts.reversed.join()}';
+  }
+}
 
 /// The UTF-8 bytes of `{"data": <data encoded>}`, the body of every call (§5.4 rule 3).
 ///
 /// Throws the [ArgumentError] of [encodeValue].
 Uint8List encodeRequestBody(Object? data) {
   final StringBuffer out = StringBuffer('{"data":');
-  _write(out, data, 'data', 0);
+  _write(out, data, _Path.root, 0);
   out.write('}');
   return utf8.encode(out.toString());
 }
@@ -33,18 +63,19 @@ Uint8List encodeRequestBody(Object? data) {
 ///
 /// Accepts `null`, `bool`, `String`, finite `num`, `List` and `Map` with `String` keys, nested at
 /// most [maxValueDepth] levels. A whole `double` whose absolute value is below 1e21 (and `-0.0`)
-/// is written as its integer digits, as `JSON.stringify` writes it, on every compiler; any other
-/// number goes through `jsonEncode`. No 64-bit wrapper is ever written.
+/// is written as the exact integer digits of the double on every compiler, which are
+/// `JSON.stringify`'s up to 2^53 (above it JS writes its shortest digits); any other number goes
+/// through `jsonEncode`. No 64-bit wrapper is ever written.
 ///
-/// Throws an [ArgumentError] naming the path (`data.items[3].name`) and the type, never the value,
-/// for anything else.
+/// Throws an [ArgumentError] naming the path (`data.items[3].name`, a key that is not short
+/// plain text shown as `<key>`) and the type, never a value, for anything else.
 String encodeValue(Object? value) {
   final StringBuffer out = StringBuffer();
-  _write(out, value, 'data', 0);
+  _write(out, value, _Path.root, 0);
   return out.toString();
 }
 
-void _write(StringBuffer out, Object? value, String path, int depth) {
+void _write(StringBuffer out, Object? value, _Path path, int depth) {
   switch (value) {
     case null:
       out.write('null');
@@ -67,7 +98,7 @@ void _write(StringBuffer out, Object? value, String path, int depth) {
 }
 
 /// Non-finite numbers are refused first: on dart2js an infinity passes `is int`.
-String _numberText(num value, String path) {
+String _numberText(num value, _Path path) {
   if (value.isNaN || value.isInfinite) {
     throw ArgumentError('Cannot encode a non-finite number at $path.');
   }
@@ -89,13 +120,13 @@ int _deeper(int depth) {
   return next;
 }
 
-void _writeList(StringBuffer out, List<Object?> list, String path, int depth) {
+void _writeList(StringBuffer out, List<Object?> list, _Path path, int depth) {
   out.write('[');
   for (int index = 0; index < list.length; index++) {
     if (index > 0) {
       out.write(',');
     }
-    _write(out, list[index], '$path[$index]', depth);
+    _write(out, list[index], _Path(path, index), depth);
   }
   out.write(']');
 }
@@ -103,7 +134,7 @@ void _writeList(StringBuffer out, List<Object?> list, String path, int depth) {
 void _writeMap(
   StringBuffer out,
   Map<Object?, Object?> map,
-  String path,
+  _Path path,
   int depth,
 ) {
   out.write('{');
@@ -120,7 +151,7 @@ void _writeMap(
     out
       ..write(jsonEncode(key))
       ..write(':');
-    _write(out, entry.value, '$path.$key', depth);
+    _write(out, entry.value, _Path(path, key), depth);
   }
   out.write('}');
 }

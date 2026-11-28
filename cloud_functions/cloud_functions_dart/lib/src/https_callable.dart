@@ -10,12 +10,6 @@ import 'package:cloud_functions_dart/src/serializer.dart';
 import 'package:cloud_functions_dart/src/streaming.dart';
 import 'package:meta/meta.dart';
 
-/// The largest unary 2xx body read: 32 MiB.
-const int _successCap = 32 * 1024 * 1024;
-
-/// The largest non-2xx body read: 1 MiB.
-const int _errorCap = 1024 * 1024;
-
 /// The options of one callable.
 final class HttpsCallableOptions {
   /// Options with [timeout] and [limitedUseAppCheckTokens].
@@ -84,9 +78,11 @@ final class HttpsCallable {
   /// failure, the timeout (which covers the token wait) and an invalid response. The function may
   /// still run to its end on the server after a timeout or a cancel.
   Future<HttpsCallableResult> call([Object? data, Future<void>? abortTrigger]) {
+    // Handled before anything can throw, so a trigger that fails later is never unhandled.
+    abortTrigger?.ignore();
     final CallRequest request = _request(data);
-    final InFlightCall call = _functions.startCall(abortTrigger);
-    return request.send(call);
+    final InFlightCall inFlight = _functions.startCall(abortTrigger);
+    return request.send(inFlight);
   }
 
   /// Calls a streaming function with [data]; emits each chunk as a [CallableMessage] and the
@@ -105,6 +101,8 @@ final class HttpsCallable {
     Object? data,
     Future<void>? abortTrigger,
   ]) {
+    // Handled before anything can throw, so a trigger that fails later is never unhandled.
+    abortTrigger?.ignore();
     return CallableStream(_request(data), abortTrigger).stream;
   }
 
@@ -219,12 +217,8 @@ final class CallRequest {
 
   /// After a bare transport 401 the next call forces an Auth refresh when this request carried an
   /// Auth token (§5.4 rule 6). Never for a callable envelope or an error frame.
-  void afterResponse(CappedResponse response, RequestTokens tokens) {
-    if (isBareUnauthorized(
-      response.statusCode,
-      response.body,
-      truncated: response.truncated,
-    )) {
+  void afterResponse(int statusCode, DecodedBody body, RequestTokens tokens) {
+    if (isBareUnauthorized(statusCode, body)) {
       functions.bareUnauthorized(tokens);
     }
   }
@@ -234,6 +228,13 @@ final class CallRequest {
   Future<HttpsCallableResult> send(InFlightCall call) async {
     try {
       final RequestTokens tokens = await tokensFor(call);
+      // In the same synchronous step as the send (sendCapped calls the client before its first
+      // await), so a cancel or close that landed as the tokens arrived sends nothing.
+      if (call.isAborted) {
+        throw call.reason == AbortReason.deadline
+            ? TimeoutException('The call ran out of time.', timeout)
+            : const TransportException(TransportFailure.cancelled);
+      }
       final CappedResponse response = await sendCapped(
         functions.httpClient,
         (Future<void> abort) => buildCallableRequest(
@@ -242,20 +243,18 @@ final class CallRequest {
           tokens: tokens,
           abort: abort,
         ),
-        successCap: _successCap,
-        errorCap: _errorCap,
+        successCap: successCap,
+        errorCap: errorCap,
         deadline: timeLeft(call),
         cancel: call.aborted,
       );
-      afterResponse(response, tokens);
-      return HttpsCallableResult(
-        valueOfResponse(
-          response.statusCode,
-          response.body,
-          truncated: response.truncated,
-        ),
+      final DecodedBody decoded = DecodedBody.of(
+        response.body,
+        truncated: response.truncated,
       );
-    } on Object catch (error) {
+      afterResponse(response.statusCode, decoded, tokens);
+      return HttpsCallableResult(valueOfResponse(response.statusCode, decoded));
+    } on Object catch (error, stackTrace) {
       if (error is TimeoutException) {
         call.abort(AbortReason.deadline);
       }
@@ -267,7 +266,7 @@ final class CallRequest {
       if (mapped == null) {
         rethrow;
       }
-      throw mapped;
+      Error.throwWithStackTrace(mapped, stackTrace);
     } finally {
       call.settle();
     }

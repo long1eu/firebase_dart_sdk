@@ -4,6 +4,7 @@ import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:cloud_functions_dart/src/platform.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart'
     show FirebaseException;
+import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 /// Thrown when a callable function call or stream fails.
@@ -42,8 +43,9 @@ final class FirebaseFunctionsException extends FirebaseException {
   /// The decoded `details` of the function's error, or null.
   final Object? details;
 
-  /// The HTTP status of the response, or null when there was none (a network error, a timeout, a
-  /// cancel or a token failure).
+  /// The HTTP status of the response, or null when no status is known: there was no response (a
+  /// network error, a timeout, a cancel or a token failure), or a 2xx body was stopped at its
+  /// 32 MiB cap, which the transport reports without the status.
   final int? httpStatus;
 
   /// Always null in this version.
@@ -51,6 +53,19 @@ final class FirebaseFunctionsException extends FirebaseException {
   /// A token failure is described only by the provider error's type name in [message]; a transport
   /// failure carries nothing, since the transport's text can print the request URL.
   final Object? cause;
+
+  /// Equal when [code], [message] and [httpStatus] are equal. [details] is not compared: decoded
+  /// maps and lists compare by identity.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FirebaseFunctionsException &&
+          other.code == code &&
+          other.message == message &&
+          other.httpStatus == httpStatus;
+
+  @override
+  int get hashCode => Object.hash(plugin, code, message, httpStatus);
 
   /// `[firebase_functions/<code>] <message>`, plus ` (HTTP <n>)` when [httpStatus] is set. It never
   /// holds [details] or [cause].
@@ -160,7 +175,7 @@ FirebaseFunctionsException? exceptionOfFailure(
     TransportException(failure: TransportFailure.cancelled) => cancelledError(
       closed: closed,
     ),
-    TransportException() => _networkError(),
+    TransportException() || http.ClientException() => _networkError(),
     CapExceededException() => internalError(tooLargeMessage),
     TokenFetchException() => _tokenError(error),
     _ => null,
