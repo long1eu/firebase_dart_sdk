@@ -21,20 +21,21 @@ macOS use FlutterFire's `firebase_app_check`. A FlutterFire adapter for Linux an
 
 ## Install
 
-The package is not on pub.dev yet. Depend on it from this repository with a git entry, and override the packages it
-needs that are not on pub.dev yet either (a `pubspec_overrides.yaml` of a dependency is not applied to a git
-dependency, so the overrides must be in your own pubspec):
+The package is not on pub.dev yet. Depend on it by version and override it, and the packages it needs that are not
+on pub.dev yet either, with git entries from this repository (a `pubspec_overrides.yaml` of a dependency is not
+applied to a git dependency, so the overrides must be in your own pubspec):
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.3
+  firebase_app_check_dart: ^0.1.0
+# Temporary: remove these entries once the four packages are on pub.dev.
+dependency_overrides:
   firebase_app_check_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
       path: firebase_app_check/firebase_app_check_dart
-# Temporary: remove these entries once the three packages are on pub.dev.
-dependency_overrides:
   firebase_app_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
@@ -105,9 +106,11 @@ tokens). Whoever holds it gets App Check tokens for that app until you delete it
 - `DebugAppCheckProvider.generateDebugToken()` returns a new random UUID for you to register. The package never logs
   or stores it, and nothing prints it for you.
 - Pass a `logger` while developing. Without one the package prints and logs nothing. With one it writes a warning that
-  a debug provider is in use, a debug line for each token the refresher receives (with auto-refresh on), and a warning for each failed session
-  request. No line
-  ever contains a token, the API key or a response body.
+  a debug provider is in use, a debug line for each token the refresher receives (with auto-refresh on), a warning for
+  each failed session request, a warning once per window when the gate pauses requests, a warning when a closed
+  instance's services keep asking, a warning once per operation when the store fails (the package carries on in
+  memory) and an info line once per reason when a stored record is ignored. No line ever contains a token, the API key
+  or a response body.
 
 ```dart
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
@@ -165,7 +168,7 @@ final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 
 ## Refresh, `close()` and the process
 
-- The session token is reused while it has at least `min(5 minutes, lifetime / 2)` left. Concurrent calls share one
+- The session token is reused while it has more than `min(5 minutes, lifetime / 2)` left. Concurrent calls share one
   exchange.
 - Auto-refresh is on by default and starts with the first token: about 35 minutes after a one-hour token was issued
   the instance gets a new one. `autoRefresh: false` or `setTokenAutoRefreshEnabled(false)` turns it off.
@@ -192,9 +195,9 @@ in a message, a `toString` or a log line.
 | `provider-timeout` | The custom callback did not answer in 7 seconds. |
 | `app-check-closed` | A call after `close()`. |
 
-A malformed API key, app id or project id is an `ArgumentError` in the `FirebaseAppCheck` constructor (it names the option, never the
-value); a missing or empty one is a `StateError` at the first exchange. `firebaseAppCheckExceptionCodes` lists the
-codes.
+With a debug provider, a malformed API key, app id or project id is an `ArgumentError` in the `FirebaseAppCheck`
+constructor (it names the option, never the value), and a missing or empty one is a `StateError` at the first
+exchange. A custom provider needs none of the three. `firebaseAppCheckExceptionCodes` lists the codes.
 
 ## Persistence
 

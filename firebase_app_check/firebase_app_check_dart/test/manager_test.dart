@@ -958,12 +958,19 @@ void main() {
     test('no timer is left after close() while the app is still alive', () {
       fakeAsync((FakeAsync async) {
         void expectNoTimerAfterClose(AppCheckRig rig, String reason) {
+          // The seam's stream lives as long as the app: it ends only when the app is deleted.
+          bool appDeleted = false;
+          rig.appCheck.tokenProvider.onTokenChanged.listen(
+            (AppCheckTokenResult _) {},
+            onDone: () => appDeleted = true,
+          );
           expect(async.pendingTimers, isNotEmpty, reason: reason);
           unawaited(rig.appCheck.close());
           async.flushMicrotasks();
           expect(async.pendingTimers, isEmpty, reason: reason);
-          expect(rig.app.name, isNotEmpty, reason: '$reason: the app is alive');
+          expect(appDeleted, isFalse, reason: '$reason: the app is alive');
           rig.tearDownInFake(async);
+          expect(appDeleted, isTrue, reason: '$reason: the app was deleted');
         }
 
         final AppCheckRig refresher = AppCheckRig.debug(
