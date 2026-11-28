@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow_flutter/secure_flow_flutter.dart';
+import 'package:secure_flow_flutter/provider_app.dart' show ProviderAppChannel;
 import 'package:secure_flow_flutter/src/apple_sign_in_presenter.dart'
     show appleScopes;
 
@@ -757,6 +758,68 @@ void main() {
         c.complete(credential('u'));
       }
       await Future.wait(<Future<OAuthResult>>[runA, runB]);
+    });
+
+    test('after a hot restart, a request left alive natively cannot complete '
+        'or be cancelled by a new one', () async {
+      // A native side like the real one: one request per engine, kept across a hot restart;
+      // busy while it lives; a cancel only for its generation.
+      int? active;
+      fake.onSignIn = (Map<Object?, Object?> args) {
+        if (active != null) {
+          throw PlatformException(code: 'busy');
+        }
+        final int generation = args['generation']! as int;
+        active = generation;
+        final Completer<Object?> answer = Completer<Object?>();
+        open[generation] = answer;
+        return answer.future;
+      };
+      final List<int> cancelled = <int>[];
+      fake.onCancel = (int generation) {
+        if (generation == active) {
+          cancelled.add(generation);
+        }
+      };
+
+      ProviderAppChannel.restartGenerations(); // the app starts
+      final AppleSignInPresenter before = await AppleSignInPresenter.create();
+      unawaited(
+        _flow()
+            .run(presenter: before)
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
+      await pumpEventQueue();
+      final int old = generations().single;
+
+      // Hot restart: new isolate state (a new presenter, the counter started again), the native
+      // request of `old` still alive, its reply going to a call that no longer listens.
+      ProviderAppChannel.restartGenerations();
+      final AppleSignInPresenter after = await AppleSignInPresenter.create();
+      await expectLater(
+        _flow().run(presenter: after),
+        throwsA(reason(ProviderAppFailureReason.busy)),
+      );
+      final int fresh = generations().last;
+      expect(fresh, isNot(old));
+
+      // The new isolate cancels a sign-in of its own: the old request is not touched.
+      final Future<OAuthResult> retry = _flow().run(presenter: after);
+      final Future<void> cancelling = after.cancelPending();
+      await expectLater(retry, throwsA(isA<Exception>()));
+      await cancelling;
+      expect(cancelled, isEmpty);
+
+      // The old sheet answers: its credential goes to the old call only.
+      open[old]!.complete(credential('user-before-restart'));
+      active = null;
+      final Future<OAuthResult> third = _flow().run(presenter: after);
+      await pumpEventQueue();
+      final int newest = generations().last;
+      expect(newest, isNot(old));
+      open[newest]!.complete(credential('user-after-restart'));
+      final OAuthTokens tokens = await third as OAuthTokens;
+      expect(after.detailsOf(tokens)!.user, 'user-after-restart');
     });
 
     test(

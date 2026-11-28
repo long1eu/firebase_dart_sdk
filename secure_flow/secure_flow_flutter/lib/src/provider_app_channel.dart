@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow_flutter/src/provider_app_exception.dart';
@@ -35,9 +36,16 @@ final class ProviderAppChannel {
   static const Duration cancelWait = Duration(seconds: 2);
 
   /// The last generation given out, shared by every channel of the isolate (the native side keeps
-  /// one request per engine). It starts at a random value, so that a hot restart, which resets it,
-  /// does not reuse the numbers of native requests that are still alive.
-  static int _generation = Random().nextInt(1 << 30);
+  /// one request per engine). It starts at a random value from a secure source, in a range of 2^31,
+  /// so that a hot restart, which resets it while the native side keeps its requests, does not
+  /// reuse the number of a native request that is still alive.
+  static int _generation = _randomStart();
+
+  static int _randomStart() => Random.secure().nextInt(1 << 31);
+
+  /// What a hot restart does to the counter: starts it again at a random value. For tests.
+  @visibleForTesting
+  static void restartGenerations() => _generation = _randomStart();
 
   /// The Firebase provider id of the sign-ins.
   final String providerId;
