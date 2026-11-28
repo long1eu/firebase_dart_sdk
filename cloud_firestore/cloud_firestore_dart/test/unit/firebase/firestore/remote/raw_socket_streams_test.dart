@@ -391,8 +391,10 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 200));
 
           final Stopwatch stopwatch = Stopwatch()..start();
-          await streams.close().timeout(
-            RawSocketStreams.closeTimeout + const Duration(seconds: 5),
+          unawaited(streams.close());
+          // done arrives within the bound (plus slack for a loaded machine).
+          await streams.done.timeout(
+            RawSocketStreams.closeTimeout + const Duration(seconds: 2),
           );
           expect(
             stopwatch.elapsed,
@@ -400,11 +402,11 @@ void main() {
               RawSocketStreams.closeTimeout - const Duration(milliseconds: 5),
             ),
           );
-          final Stopwatch closing = Stopwatch()..start();
-          while (_isOpen(raw) && closing.elapsed < const Duration(seconds: 5)) {
-            await Future<void>.delayed(const Duration(milliseconds: 10));
-          }
-          expect(_isOpen(raw), isFalse, reason: 'the TCP socket is still open');
+          expect(
+            _isOpen(raw),
+            isFalse,
+            reason: 'done arrived with the TCP socket still open',
+          );
         },
         timeout: const Timeout(Duration(minutes: 1)),
       );
