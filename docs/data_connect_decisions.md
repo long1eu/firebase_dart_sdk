@@ -8,12 +8,13 @@ has the rules every product client follows. The comparison with the official SDK
 [data_connect_parity.md](data_connect_parity.md); the user-facing description is the
 [guide](guides/data_connect.md).
 
-The document has four parts:
+The document has five parts:
 
-1. departures from the upstream SDKs (numbers 1 to 10 and 12 to 15);
-2. departures from the repository's shared rules (number 11), so the entries are numbers 1 to 15;
-3. the alternatives considered, D1 to D17;
-4. the facts still to be measured against a real service, P1 to P15.
+1. departures from the upstream SDKs (numbers 1 to 10, 12, 13 and 15);
+2. a departure from the repository's shared rules (number 11);
+3. a departure from the core client's first design (number 14), so the entries are numbers 1 to 15;
+4. the alternatives considered, D1 to D17;
+5. the facts still to be measured against a real service, P1 to P15.
 
 Which SDK each area follows:
 
@@ -55,10 +56,15 @@ A second refusal within 60 seconds of a forced refresh is not retried: the token
 tokens come back unchanged and the call ends `unauthenticated`. Mutations follow the same rule on the assumption that
 the server refuses before it runs the operation (Android does the same; the assumption is fact P14, still to be measured).
 
+If the forced Auth token cannot be had on the second attempt, the call ends with that token failure and no cause, not
+with the `unauthenticated` refusal of the first attempt: a forced token that is too long is `failed-precondition`, and a
+forced refresh that throws gives the code of that failure.
+
 **Pinned by.** `retry_test.dart`: "auth changed: sent once more with the new token", "unchanged (sameTokensAs): no
 second request", "second refusal within 60 s: no retry", "only TokenKind.auth is invalidated, never appCheck", "an app
 without an Auth provider". The 60-second rule: `_firebase_transport_dart/test/tokens_test.dart`. Mutations: "mutation
-retried once" in `retry_test.dart`; fact P14 is not measured.
+retried once" in `retry_test.dart`; fact P14 is not measured. The second-attempt token failure: the group "a token
+failure on the second attempt is returned as it is" in `retry_test.dart`.
 
 Implemented in: `retry.dart` (`OperationRunner.run`); the 60-second rule is `TokenSource.authForcedRefreshMinInterval` of `_firebase_transport_dart`.
 
@@ -142,7 +148,7 @@ secret in a message, `cause` or `toString`), `grpc_depth_test.dart` and `values_
 `_firebase_transport_grpc_dart/test/channel_test.dart` "with isTimelineLoggingEnabled, no timeline event records the
 token".
 
-Implemented in: `transport/rest/rest_transport.dart` and `transport/grpc/grpc_transport.dart` (caps, no redirects), `value/json_values.dart` (depth), `errors.dart` (messages), and the shared `TokenSource` and `applyTokens` of `_firebase_transport_dart`.
+Implemented in: `transport/rest/rest_transport.dart` (the REST caps, no redirects: gRPC has none), `transport/grpc/grpc_transport.dart` and `InboundLimitStream` of `_firebase_transport_grpc_dart` (the gRPC cap), `_UntracedChannel` in `_firebase_transport_grpc_dart/lib/src/grpc_channel.dart` (no timeline events), `value/json_values.dart` (depth), `errors.dart` (messages), and the shared `TokenSource` and `applyTokens` of `_firebase_transport_dart`.
 
 ### 8. Client identification headers
 
@@ -215,19 +221,7 @@ for this arithmetic.
 pads the fraction on the left: 12 ms is .012", "12 ms survives fromJson and toJson", "fromJson floors the seconds of a
 time before the epoch", "a negative time survives toJson and fromJson".
 
-Implemented in: `compat/timestamp.dart` (`Timestamp.toJson`).
-
-### 14. `GraphqlError.code` is a string
-
-**What differs.** The specification of the core client named an `RpcStatus` for a GraphQL error's code. The code is a
-kebab-case `String` (`internal` when the server sent none), because the shared transport package's types stay out of
-a product's public API.
-
-**Why.** An application would otherwise depend on an internal package's enum. The string carries the same value.
-
-**Pinned by.** `extensions_test.dart`: "a present code is its kebab name on both decoders", "absent code → internal".
-
-Implemented in: `errors.dart` (`GraphqlError.code`).
+Implemented in: `compat/timestamp.dart` (`Timestamp.toJson` pads on the left; `Timestamp.fromJson` floors).
 
 ### 15. A connection lost mid-call is `unavailable` on gRPC
 
@@ -237,15 +231,21 @@ non-gRPC error of the response stream in `GrpcError.unknown` (`client/call.dart`
 An `UNKNOWN` that `package:grpc` made itself (see `isFromServer`) becomes `unavailable`; an `UNKNOWN` the server sent
 stays `unknown` and keeps its sanitized message.
 
+`package:grpc` makes three more local `UNKNOWN` errors for a reply that is not a gRPC reply, and they are also
+`unavailable`: an HTTP 200 with a content-type that is not gRPC (a captive portal), a response with no content-type,
+and one with no HTTP status. A portal that answers with another status (302, 500) is different: `package:grpc` builds
+that error from the server's trailers, so it stays `unknown` and its message ("HTTP connection completed with N
+instead of 200") is kept as `serverMessage`. These four cases are not pinned yet.
+
 **The failure it fixes.** The same network failure would surface as `unavailable` or `unknown` depending on where in
 the call it struck, so an application could not treat a dropped connection as retryable with one check. The REST
 transport already reports a network failure as `unavailable`.
 
-**Pinned by.** `test/grpc_errors_test.dart`: "a keepalive timeout mid-call fails unavailable", "a connection reset
+**Pinned by.** `grpc_errors_test.dart`: "a keepalive timeout mid-call fails unavailable", "a connection reset
 mid-call fails unavailable" and "a server-sent UNKNOWN stays unknown with its message" (the group "each server status
 code" checks every code from 1 to 16 as well). The precondition, that `package:grpc` reports the keepalive timeout as
 a local `UNKNOWN` or `UNAVAILABLE`, is pinned by "a ping left unanswered terminates the connection and fails the call"
-in `firebase_core/_firebase_transport_grpc_dart/test/channel_test.dart`.
+in `_firebase_transport_grpc_dart/test/channel_test.dart`.
 
 Implemented in: `transport/grpc/grpc_transport.dart` (`GrpcTransport._failureOf`).
 
@@ -257,13 +257,27 @@ Implemented in: `transport/grpc/grpc_transport.dart` (`GrpcTransport._failureOf`
 into a message or log. The repository's shared rule for product clients is "no secret in a URL"; this is the one place the package departs from it.
 
 **Why.** JS sends it this way (`JS/util/url.ts:67-75`), and a header that JS does not send may fail the browser's CORS
-preflight. The key is dropped or moved to `X-Goog-Api-Key` if stage A of the production kit shows that the service
-accepts that (fact P4).
+preflight. The key is dropped or moved to `X-Goog-Api-Key` if stage A of the production kit (not written yet) shows that
+the service accepts that (fact P4).
 
 **Pinned by.** `metadata_test.dart`: "the REST URL carries the key as its only query parameter", "no API key on gRPC";
 `browser/cors_test.dart` (emulator only).
 
 Implemented in: `transport/rest/rest_transport.dart` (`execute`).
+
+## Departure from the first design
+
+### 14. `GraphqlError.code` is a string
+
+**What differs.** The first design of the core client gave a GraphQL error's code the type `RpcStatus`. The code is a
+kebab-case `String` (`internal` when the server sent none), because the shared transport package's types stay out of
+a product's public API.
+
+**Why.** An application would otherwise depend on an internal package's enum. The string carries the same value.
+
+**Pinned by.** `extensions_test.dart`: "a present code is its kebab name on both decoders", "absent code → internal".
+
+Implemented in: `errors.dart` (`GraphqlError.code`).
 
 ## Alternatives considered
 
@@ -292,7 +306,7 @@ Each row gives the reason against every candidate not chosen.
 ## Facts still to be measured
 
 Only the maintainer runs these, against a real project, with the owner's word (the
-[production kit](../tool/verify_production_data_connect/README.md)). None of them gates the first release except
+[production kit](../tool/verify_production_data_connect/README.md), not written yet). None of them gates the first release except
 as noted.
 
 | # | Fact | Stage | Blocks |

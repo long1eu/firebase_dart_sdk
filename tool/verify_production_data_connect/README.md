@@ -5,7 +5,8 @@ emulator answers differently from production in places the client has to get rig
 headers the service requires, whether it accepts the API key as a header, the WebSocket path, and what an
 `UNAUTHENTICATED` mutation did. This kit will run the client against a **real** Firebase project and prints `PASS`,
 `FAIL`, `INCONCLUSIVE` or `SKIPPED` with a one-line explanation for each item. It answers the facts P1 to P15 of
-the specification that the emulator cannot.
+[docs/data_connect_decisions.md](../../docs/data_connect_decisions.md) ("Facts still to be measured") that the
+emulator cannot.
 
 **Status: not written yet.** This README and `run.sh` describe the planned kit. The program
 `firebase_data_connect/firebase_data_connect_dart/tool/verify_production.dart` that `run.sh` runs does not exist yet;

@@ -1,7 +1,11 @@
 // Derived from cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/
-// grpc_channel.dart at commit b73a298d: the channel factory, with a GrpcTarget, its own window
-// default, the connect timeout as an argument, and the inbound message limit. The keepalive
-// defaults are Firestore's. A fix to one copy must be made in the other.
+// grpc_channel.dart at commit b73a298d, which Firestore's copy has not changed since (checked
+// against b9873e9f). Changed: the factory takes a GrpcTarget and no Firestore settings, so there
+// is no grpcChannelOptions; its own window default; the connect timeout as an argument; the
+// inbound message limit; checks of the arguments (ArgumentError); the channel is an
+// _UntracedChannel, which gives no call a timeline task and depends on grpc 5.2.x internals
+// (the pubspec pins them). The keepalive defaults are Firestore's. A fix to one copy must be
+// made in the other.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.

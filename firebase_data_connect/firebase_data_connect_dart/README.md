@@ -15,14 +15,14 @@ Not in 0.1.0: server-pushed (realtime) subscriptions and the normalised entity c
 
 ## Install
 
-The dependency is the pub.dev one. None of the packages is published yet, so the `dependency_overrides` entries
+The dependency is the pub.dev one. `firebase_app_dart` 0.2.3 and the three other packages are not on pub.dev yet, so the `dependency_overrides` entries
 point pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.3
   firebase_data_connect_dart: ^0.1.0
-# Temporary: none of these packages is on pub.dev yet. Remove each entry once it is published.
+# Temporary: these packages are not on pub.dev yet. Remove each entry once it is published.
 dependency_overrides:
   _firebase_transport_dart:
     git:
@@ -119,9 +119,11 @@ Future<void> handleErrors(DataConnect dataConnect) async {
 }
 ```
 
-A mutation that reports GraphQL errors may still have written: read `rawData` before you retry it. No message,
-`toString` or log line holds a token, the API key, a URL with a query, variables or result data. Server text
-reaches you only as `serverMessage`.
+A mutation that reports GraphQL errors may still have written: read `rawData` before you retry it. No
+`DataConnectException.message`, `toString` or log line holds a token, the API key, a URL with a query, variables or
+result data; the server's own text on such an exception reaches you only as `serverMessage`, with control characters
+removed. A `GraphqlError` in `errors`, and `rawData`, carry the server's own message and data, unsanitized: treat
+them as untrusted and do not log them blindly.
 
 ## The emulator
 
@@ -260,7 +262,9 @@ call retried after `unauthenticated` can take up to twice that.
   [docs/data_connect_parity.md](../../docs/data_connect_parity.md); why it differs and what was rejected:
   [docs/data_connect_decisions.md](../../docs/data_connect_decisions.md).
 - Examples in [example/](example): `main.dart` (VM, against the emulator), `web/main.dart` (browser) and
-  `generated_main.dart` (generated code on the VM).
+  `generated_main.dart` (generated code on the VM; it needs a connector named `probe-connector` in a service named
+  `probe-service`, which this repository does not ship, so against the fixture of `tool/data_connect_emulator/` it
+  answers `not-found`).
 - The production kit (not written yet; the plan is in its README): [tool/verify_production_data_connect](../../tool/verify_production_data_connect/README.md).
 
 This package is not affiliated with, endorsed by or supported by Google LLC or Firebase. "Firebase" is a trademark

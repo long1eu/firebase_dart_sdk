@@ -1,6 +1,6 @@
-// Spec 5.12 items 2 and 3 (SHARED 5.8 rule E, 5.9 step 9): the emulator host, the one clear-text
-// warning, `emulatorSecure`, and the environment getter. Lead ruling (NEXT_PRODUCTS_PLAN.md): a
-// TLS emulator's tokens are allowed through the origins, with no clear-text warning.
+// The emulator host (the shared rule E), the one clear-text warning, `emulatorSecure`, and the
+// environment getter. A TLS emulator's tokens are allowed through the origins, with no clear-text
+// warning.
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';

@@ -21,14 +21,14 @@ against your own project, with the owner's approval, is planned; its program is 
 
 ## What you add
 
-The dependency is the pub.dev one. None of the packages is published yet, so the `dependency_overrides` entries
+The dependency is the pub.dev one. `firebase_app_dart` 0.2.3 and the three other packages are not on pub.dev yet, so the `dependency_overrides` entries
 point pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.3
   firebase_data_connect_dart: ^0.1.0
-# Temporary: none of these packages is on pub.dev yet. Remove each entry once it is published.
+# Temporary: these packages are not on pub.dev yet. Remove each entry once it is published.
 dependency_overrides:
   _firebase_transport_dart:
     git:
@@ -220,7 +220,9 @@ Variables and results are JSON values: `null`, `bool`, `int`, `double`, `String`
 
 Everything the client throws about a call is a `DataConnectException` (a `FirebaseException` of `firebase_app_dart`
 with plugin `data_connect`): a kebab-case `code`, a `message` that names the failure, an optional `serverMessage`
-(the server's text, shortened and sanitised) and an optional `cause`.
+(the server's text, shortened and sanitised) and an optional `cause`. A `GraphqlError` in `errors`, and `rawData`, are
+different: they carry the server's own message and data as it sent them, so treat them as untrusted and do not log
+them blindly.
 
 | Code | When |
 |---|---|
@@ -304,15 +306,19 @@ This repository has a ready fixture under `tool/data_connect_emulator/dataconnec
 connector `test-connector`, a table `Item`, queries `ListItems` and `MyItems`, mutations `CreateItem` and
 `DeleteItem`) and the scripts that run it on a private port:
 
+    # from the repository root
     firebase setup:emulators:dataconnect          # once: downloads the emulator
     ./tool/start_data_connect_emulator.sh         # 127.0.0.1:9499, prints the export line
     export FIREBASE_DATA_CONNECT_EMULATOR_HOST=127.0.0.1:9499
-    dart run example/main.dart                    # in firebase_data_connect/firebase_data_connect_dart
+    cd firebase_data_connect/firebase_data_connect_dart
+    dart run example/main.dart
+    cd ../..
     ./tool/stop_data_connect_emulator.sh
 
 The integration tests of the package carry the tag `emulator` and skip themselves without the variable.
-`tool/test_browser_data_connect.sh <dart2js|dart2wasm>` runs the whole test tree in headless Chrome against the
-same emulator.
+`tool/test_browser_data_connect.sh <dart2js|dart2wasm>` runs the whole test tree in headless Chrome against an
+emulator of its own, which it starts on port 9499 and stops when it exits. Stop yours first: if one is already
+running there, the start script reports it as running and the browser script's exit trap then stops it.
 
 ## Generated code
 
@@ -387,7 +393,7 @@ verification kit measures. An `httpClient` can be passed for tests.
 
 | Symptom | Likely cause |
 |---|---|
-| `ArgumentError` naming `emulatorHost` | a scheme (`http://`), no port, or a Google production host; pass `host:port` |
+| `ArgumentError` with the message `emulator host: expected host:port` (or one that names the port or a production host) | a scheme (`http://`), no port, or a Google production host; pass `host:port` |
 | `StateError` naming the app id or the API key | the `FirebaseOptions` lack it; the web needs the key, every platform needs the app id |
 | `unauthenticated` against the emulator | the ID token has no `sub` or `user_id`; or an `@auth(level: USER)` operation was called with no token |
 | `not-found` on every call | wrong `location`, `serviceId` or connector name, or the operation is not in the deployed connector |

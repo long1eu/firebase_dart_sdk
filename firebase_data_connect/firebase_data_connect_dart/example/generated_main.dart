@@ -5,7 +5,8 @@
 // package:firebase_data_connect_dart/flutterfire.dart. The code is the generator's output for the probe
 // connector of the research service (service `probe-service`, connector `probe-connector`, a table
 // `Owner`), so it needs an emulator that serves that connector: tool/start_data_connect_emulator.sh
-// serves the `test-connector` fixture and answers `not-found` here.
+// serves the `test-connector` fixture and answers `not-found` here. This repository does not ship the
+// probe connector, so run the example against an emulator started from your own copy of it.
 //
 //     dart run example/generated_main.dart      # with FIREBASE_DATA_CONNECT_EMULATOR_HOST set
 
@@ -21,7 +22,7 @@ Future<void> main() async {
       Platform.environment['FIREBASE_DATA_CONNECT_EMULATOR_HOST'];
   if (emulatorHost == null) {
     stderr.writeln(
-      'Set FIREBASE_DATA_CONNECT_EMULATOR_HOST (for example 127.0.0.1:9399) to an emulator that '
+      'Set FIREBASE_DATA_CONNECT_EMULATOR_HOST (for example 127.0.0.1:9399, the port of `firebase emulators:start`) to an emulator that '
       'serves the probe connector.',
     );
     exit(64);

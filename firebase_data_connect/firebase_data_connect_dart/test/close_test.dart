@@ -1,7 +1,6 @@
-// Spec 5.8 `close()` and 5.4 rule 6: calls in flight and later calls end `client-closed`, the
-// streams of `subscribe()` end, `close()` is idempotent, and a deleted app closes the instance.
-// Lead ruling (NEXT_PRODUCTS_PLAN.md): `close()` during the token wait ends `client-closed` with
-// nothing sent.
+// `close()`: calls in flight and later calls end `client-closed`, the streams of `subscribe()` end,
+// `close()` is idempotent, a deleted app closes the instance, and `close()` during the token wait
+// ends `client-closed` with nothing sent.
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';

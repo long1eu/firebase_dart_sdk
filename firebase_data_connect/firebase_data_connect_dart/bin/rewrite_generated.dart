@@ -14,9 +14,9 @@
 // (exit 1, file and line named, nothing written) when a file imports any other package:flutter/
 // library, imports foundation.dart or a firebase_data_connect library in any other form (show,
 // hide, as, a trailing comment, more than one line), or imports another firebase_data_connect
-// library. If a write fails, no file changes, the temporary files are removed and the exit code
-// is 1. It is idempotent. With --check it
-// writes nothing and exits 1 when a file would change. Exit 2 is a usage error. The application
+// library. Each file is first written to a temporary file; if that fails, no file changes, the
+// temporary files are removed and the exit code is 1. The renames that follow are not rolled back
+// if one of them fails. It is idempotent. With --check it writes nothing and exits 1 when a file would change. Exit 2 is a usage error. The application
 // depends on firebase_data_connect_dart and meta.
 
 import 'dart:io';
