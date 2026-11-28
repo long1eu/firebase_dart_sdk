@@ -120,9 +120,15 @@ final class _EndlessServer {
     return out.takeBytes();
   }
 
-  /// Resolves once the server has written at least [bytes].
+  /// Resolves once the server has written at least [bytes]; fails after 10 s.
   Future<void> reached(int bytes) async {
+    final Stopwatch waited = Stopwatch()..start();
     while (written < bytes) {
+      if (waited.elapsed > const Duration(seconds: 10)) {
+        throw StateError(
+          'the server wrote ${written ~/ _mib} MiB, not $bytes bytes, in 10 s',
+        );
+      }
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
   }
@@ -266,7 +272,9 @@ void main() {
     test('a cancel after the headers releases the connection', () async {
       server = await _EndlessServer.start();
       final Completer<void> cancel = Completer<void>();
-      unawaited(server.reached(_mib).then((_) => cancel.complete()));
+      // 32 MiB is far past the socket buffers, so the client has parsed the headers and is reading
+      // the body when the cancel comes.
+      unawaited(server.reached(32 * _mib).then((_) => cancel.complete()));
       await expectLater(
         sendCapped(
           client,
@@ -322,6 +330,8 @@ void main() {
         cancel: cancel.future,
       );
       cancel.complete();
+      // Let the cancel end the body before anyone listens to it.
+      await Future<void>.delayed(Duration.zero);
       await expectLater(
         response.stream.drain<void>(),
         throwsA(isA<TransportException>()),

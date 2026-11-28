@@ -44,10 +44,13 @@ an emulator is given and it owns the URL. Every other URL is false.
 - A provider that ignores the limited-use contract and returns its session token cannot be detected by a caller.
 - Tokens sent to a configured emulator travel in clear text, also when the emulator is on another machine.
 - A body left before its end (cut at a cap, cancelled, aborted or timed out) is not read further by the package: it
-  cancels its subscription to the body and completes the request's abort future. Whether the connection closes is the
-  client's part. With `http.Client()` on the VM (`IOClient`), `dart:io` closes it at once: a server sending without end
-  gets a broken pipe after a few hundred KiB (`test/abandoned_body_io_test.dart`). A custom client that ignores the abort
-  and keeps reading the body after its listener cancels would hold the socket and the bandwidth until it is closed.
+  cancels its subscription to the body, and `sendCapped` and `sendStreaming` also complete the request's abort future
+  (`readCapped` only cancels, and a body of `sendStreaming` aborts its request when that subscription is cancelled).
+  Whether the connection closes is the client's part. With `http.Client()` on the VM (`IOClient`), `dart:io` closes it:
+  `test/abandoned_body_io_test.dart` checks that a server sending without end writes less than 16 MiB after the call
+  returns, then fails to write within a second. How much gets through first depends on the platform's socket buffers.
+  A custom client that ignores the abort and keeps reading the body after its listener cancels would hold the socket
+  and the bandwidth until it is closed.
 - Limited-use tokens cost one mint per attempt. Each attempt, each retry and each stream reconnect asks the provider
   for a new token, and the token is never kept. A mint is an attestation round trip and counts against the project's
   App Check quota. Concurrent requests are not coalesced: ten calls in flight are ten mints. When the caller's wait
