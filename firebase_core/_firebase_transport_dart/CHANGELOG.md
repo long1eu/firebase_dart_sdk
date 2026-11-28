@@ -11,7 +11,8 @@ application code.
 - Headers: `FirebaseHeaders`, `AuthHeaderStyle` and the header value checks.
 - Status mapping: `RpcStatus` and `RpcErrorBody`.
 - Capped send and read: `sendCapped`, `sendStreaming` and `readCapped` with `CappedResponse`, `TransportException` and
-  `CapExceededException`.
+  `CapExceededException`. A body left before its end has its subscription cancelled and its request aborted; with
+  `IOClient` the connection then closes, which a test against a server sending without end checks.
 - Bounded numbers, a JSON depth guard and a one-time log: `parseBoundedInt`, `decodeGuardedBytes`,
   `decodeGuardedText` and `LogOnce`.
 - Server-sent events: `SseDecoder`.
