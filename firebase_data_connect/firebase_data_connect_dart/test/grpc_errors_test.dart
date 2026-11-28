@@ -512,19 +512,22 @@ void main() {
   });
 
   group('a reply that is not a gRPC reply (departure 15)', () {
-    late RawH2Server raw;
+    RawH2Server? raw;
 
     tearDown(() async {
-      await raw.close();
+      // Null when the server did not start: the test then shows the start's own error.
+      await raw?.close();
+      raw = null;
     });
 
     Future<Object?> failureOf(List<(String, String)> headers) async {
-      raw = await RawH2Server.start(
+      final RawH2Server server = await RawH2Server.start(
         (RawStream stream) => stream.sendRawHeaders(headers, endStream: true),
       );
+      raw = server;
       try {
         await connect(
-          port: raw.port,
+          port: server.port,
         ).executeQuery('ok').timeout(const Duration(seconds: 10));
       } on DataConnectException catch (error) {
         return error;
