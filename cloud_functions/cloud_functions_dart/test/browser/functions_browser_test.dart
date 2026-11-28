@@ -78,11 +78,16 @@ void main() {
       await expectLater(
         functions.httpsCallable('doesNotExist').call(),
         throwsA(
-          isA<FirebaseFunctionsException>().having(
-            (e) => e.code,
-            'code',
-            'unavailable',
-          ),
+          isA<FirebaseFunctionsException>()
+              .having((e) => e.code, 'code', 'unavailable')
+              .having(
+                (e) => e.message,
+                'message',
+                endsWith(
+                  'On the web this is also how a response without CORS '
+                  'headers appears.',
+                ),
+              ),
         ),
       );
     },
