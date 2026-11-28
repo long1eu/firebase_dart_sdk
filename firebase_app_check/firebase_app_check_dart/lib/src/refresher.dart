@@ -16,6 +16,9 @@ const Duration _maxLead = Duration(minutes: 2);
 /// failed one.
 const Duration _floor = Duration(seconds: 30);
 
+/// Added to the gate's remaining time when the retry is scheduled: timers round to milliseconds.
+const Duration _timerSlack = Duration(milliseconds: 2);
+
 Duration _smaller(Duration a, Duration b) => a < b ? a : b;
 
 /// How long from now until [token] is due for its proactive refresh; zero when the time has
@@ -44,6 +47,9 @@ Duration refreshDelay(SessionToken token, Clocks clocks, double lead01) {
 /// depend on anyone listening. It has no backoff of its own: after a failure it runs again when
 /// the session gate opens, and not sooner than 30 s later. A timer that fires late delays only
 /// this proactive refresh: every call judges the cached token at the time of the call.
+///
+/// Closing is a method, [close], not a future given to the constructor: the owner calls it, and
+/// the timer is cancelled before it returns.
 @internal
 final class TokenRefresher {
   /// A refresher for [manager]'s token, switched on or off by [enabled]. [random] returns a
@@ -106,7 +112,11 @@ final class TokenRefresher {
     }
     final Duration delay = _schedule(event.token);
     if (event.origin == TokenOrigin.exchange) {
-      _logger?.call(AppCheckLogLevel.debug, tokenReceivedText(_appName, delay));
+      safeLog(
+        _logger,
+        AppCheckLogLevel.debug,
+        tokenReceivedText(_appName, delay),
+      );
     }
   }
 
@@ -139,10 +149,15 @@ final class TokenRefresher {
     }
     _running = true;
     final SessionToken? before = _manager.current;
-    if (!await _manager.adoptFromStore()) {
-      await _manager.refresh();
+    try {
+      // A token that arrived during the read of the store needs no exchange either.
+      if (!await _manager.adoptFromStore() &&
+          identical(_manager.current, before)) {
+        await _manager.refresh();
+      }
+    } finally {
+      _running = false;
     }
-    _running = false;
     if (_closed || !_enabled || _timer != null) {
       return;
     }
@@ -153,7 +168,9 @@ final class TokenRefresher {
       _schedule(after);
       return;
     }
-    final Duration gate = _manager.sessionGateRemaining;
+    // A timer may fire a moment early; the slack keeps the retry from finding the gate still
+    // closed and slipping by another 30 s.
+    final Duration gate = _manager.sessionGateRemaining + _timerSlack;
     _setTimer(gate > _floor ? gate : _floor);
   }
 }

@@ -67,7 +67,7 @@ RecordParse parseRecord(String value, Clocks clocks) {
     return const RecordParse.rejected('not JSON');
   }
   final Object? version = json['v'];
-  if (version is! num || version != 1) {
+  if (version is! int || version != 1) {
     return const RecordParse.rejected('unknown version');
   }
   final Object? token = json['token'];

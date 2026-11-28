@@ -12,7 +12,8 @@ import 'package:firebase_app_check_dart/src/token_store.dart';
 import 'package:meta/meta.dart';
 
 /// How long the calls that arrive during the first load of the stored record wait for it.
-const Duration _loadLimit = Duration(milliseconds: 500);
+@internal
+const Duration loadLimit = Duration(milliseconds: 500);
 
 /// The forced floor: a forced call gets the cached token while it is younger than this.
 const Duration _forcedFloor = Duration(seconds: 30);
@@ -40,12 +41,19 @@ SessionToken checkCustomResult(
   Clocks clocks, {
   String? replacing,
 }) {
-  final DateTime issuedWall = clocks.wallNow();
+  // Whole milliseconds, as the stored record keeps them: a token and its record then order the
+  // same way.
+  final DateTime issuedWall = DateTime.fromMillisecondsSinceEpoch(
+    clocks.wallNow().millisecondsSinceEpoch,
+    isUtc: true,
+  );
   final Duration issuedMono = clocks.monoNow();
   if (!isTokenText(answer.token)) {
     throw providerError(ProviderProblem.invalidToken);
   }
-  final Duration life = answer.expireTime.difference(issuedWall);
+  final Duration life = Duration(
+    milliseconds: answer.expireTime.difference(issuedWall).inMilliseconds,
+  );
   if (life < _minCustomLife) {
     throw providerError(ProviderProblem.expiresTooSoon);
   }
@@ -64,8 +72,9 @@ SessionToken checkCustomResult(
 /// a [failure].
 ///
 /// With both set, the exchange failed and the cached token has not expired. The token may still
-/// be usable (a forced call that could not replace it) or be in its last minutes: the reader
-/// checks `isUsable`.
+/// be usable (a forced call that could not replace it) or be in its last minutes. The seam object
+/// checks `isUsable` to decide whether the error goes with the token; the public `getToken`
+/// decides by whether the call was forced.
 @internal
 final class Outcome {
   /// The session token, with nothing to report.
@@ -95,8 +104,13 @@ final class _Flight {
 /// gates and the first load of the stored record. It runs the provider.
 ///
 /// Three controls bound how often it exchanges: a cached token is handed out while it is usable;
-/// a forced call gets the cached token while it is younger than 30 s; and after a failure a gate
-/// refuses exchanges for a while.
+/// a forced call gets the cached token while it is usable and younger than 30 s; and after a
+/// failure a gate refuses exchanges for a while.
+///
+/// Closing is a method, [close], not a future given to the constructor: the owner calls it, and
+/// it takes effect before it returns. Every pending wait registers what ends it and removes that
+/// when it is over, so a long-lived instance keeps nothing per call. Only the exchange client
+/// takes the close signal as a future, to abort its request.
 @internal
 final class TokenManager {
   /// A manager for [provider]. [exchangeClient] is needed with a debug provider only, and
@@ -231,7 +245,8 @@ final class TokenManager {
   }
 
   /// Reads the stored record and adopts it when it was issued later than the cached token (on the
-  /// wall clock), or when there is no cached token. True when the cached token was replaced.
+  /// wall clock), or when there is no cached token. True when the cached token was replaced. The
+  /// adopted token is announced only when it is usable.
   Future<bool> adoptFromStore() async {
     final TokenStore? store = _tokenStore;
     if (store == null || _closed) {
@@ -241,7 +256,7 @@ final class TokenManager {
     if (stored == null || _closed || !_isIssuedAfterCurrent(stored)) {
       return false;
     }
-    _replace(stored, TokenOrigin.adopt, announce: true);
+    _replace(stored, TokenOrigin.adopt, announce: stored.isUsable(_clocks));
     return true;
   }
 
@@ -267,14 +282,14 @@ final class TokenManager {
     unawaited(_events.close());
   }
 
-  /// True when [cached] is the answer without an exchange: usable for a call that is not forced,
-  /// inside the forced floor for one that is.
+  /// True when [cached] is the answer without an exchange: usable for a call that is not forced;
+  /// usable and inside the forced floor for one that is. A token that is not usable is never the
+  /// answer by itself: a result without an error is always a usable token.
   bool _answersWithoutExchange(SessionToken cached, bool forced) {
-    if (!forced) {
-      return cached.isUsable(_clocks);
+    if (!cached.isUsable(_clocks)) {
+      return false;
     }
-    return cached.isUnexpired(_clocks) &&
-        _clocks.monoNow() - cached.issuedMono < _forcedFloor;
+    return !forced || _clocks.monoNow() - cached.issuedMono < _forcedFloor;
   }
 
   /// The token of the exchange in flight, or of a new one when none is in flight and the session
@@ -294,6 +309,9 @@ final class TokenManager {
         return token;
       }
       flight = _flight;
+    }
+    if (_closed) {
+      throw appCheckClosed();
     }
     if (_sessionGate.isClosed) {
       throw _refusal(_sessionGate, _sessionPause);
@@ -318,7 +336,7 @@ final class TokenManager {
   }
 
   /// One session exchange: on success the token is cached, stored and announced; on failure the
-  /// gate is told and the line L3 is written.
+  /// gate is told and the "request failed" warning is logged.
   Future<SessionToken> _runSession({required bool forced}) async {
     final int generation = _sessionGate.begin();
     try {
@@ -342,7 +360,8 @@ final class TokenManager {
         generation,
         error,
       );
-      _logger?.call(
+      safeLog(
+        _logger,
         AppCheckLogLevel.warning,
         requestFailedText(_appName, failure, _sessionGate.remaining),
       );
@@ -375,8 +394,8 @@ final class TokenManager {
     return cached == null || token.issuedWall.isAfter(cached.issuedWall);
   }
 
-  /// The `throttled` failure of a call that [gate] refused; the first one of each window writes
-  /// the line L4.
+  /// The `throttled` failure of a call that [gate] refused; the first one of each window logs
+  /// the "requests are paused" warning.
   FirebaseAppCheckException _refusal(ExchangeGate gate, String id) {
     _paused(id, requestsPausedText(_appName, gate.remaining));
     return throttled(retryAfter: gate.retryAfter, httpStatus: gate.httpStatus);
@@ -408,6 +427,10 @@ final class TokenManager {
     required bool limitedUse,
     required bool forceRefresh,
   }) async {
+    if (_closed) {
+      // Nothing is started after the close: no request, and no callback that would run on.
+      throw appCheckClosed();
+    }
     final AppCheckProvider provider = _provider;
     if (provider is DebugAppCheckProvider) {
       final ExchangeClient? client = _exchangeClient;
@@ -443,6 +466,11 @@ final class TokenManager {
     required bool forceRefresh,
   }) {
     final Completer<SessionToken> done = Completer<SessionToken>();
+    // The token this call is asked to replace: the one cached now, not the one cached when the
+    // callback answers.
+    final String? replacing = forceRefresh && !limitedUse
+        ? _current?.token
+        : null;
     final Timer deadline = Timer(providerDeadline, () {
       if (!done.isCompleted) {
         done.completeError(providerTimeout(), StackTrace.current);
@@ -462,7 +490,7 @@ final class TokenManager {
             answer,
             done,
             limitedUse: limitedUse,
-            forceRefresh: forceRefresh,
+            replacing: replacing,
           );
         },
         onError: (Object error, StackTrace stack) {
@@ -485,7 +513,7 @@ final class TokenManager {
     AppCheckToken answer,
     Completer<SessionToken> done, {
     required bool limitedUse,
-    required bool forceRefresh,
+    required String? replacing,
   }) {
     if (_closed) {
       return;
@@ -495,7 +523,7 @@ final class TokenManager {
       final SessionToken token = checkCustomResult(
         answer,
         _clocks,
-        replacing: forceRefresh && !limitedUse ? _current?.token : null,
+        replacing: replacing,
       );
       if (!late) {
         done.complete(token);
@@ -506,6 +534,14 @@ final class TokenManager {
     } on FirebaseAppCheckException catch (error, stack) {
       if (!late) {
         done.completeError(error, stack);
+      }
+    } on Object catch (error, stack) {
+      // Nothing above is expected to throw anything else; if it does, the call must still end.
+      if (!late) {
+        done.completeError(
+          providerError(ProviderProblem.threw, cause: error),
+          stack,
+        );
       }
     }
   }
@@ -560,7 +596,7 @@ final class TokenManager {
     }
 
     _storeChanges = store.changed.listen((_) => unawaited(adoptFromStore()));
-    _loadTimer = Timer(_loadLimit, settle);
+    _loadTimer = Timer(loadLimit, settle);
     unawaited(
       store.load().then<void>((SessionToken? token) {
         _loadTimer?.cancel();
@@ -573,15 +609,15 @@ final class TokenManager {
     return wait;
   }
 
-  /// A record that arrived within the 500 ms becomes the cached token; it is announced only when
-  /// it is usable, because one in its last minutes is about to be replaced. A [slow] load counted
-  /// as "nothing stored" for the calls that waited, so its record is adopted only when it was
-  /// issued later than what is cached by now.
+  /// A record that arrived within the 500 ms becomes the cached token. A [slow] load counted as
+  /// "nothing stored" for the calls that waited, so its record is adopted only when it was issued
+  /// later than what is cached by now. Either way it is announced only when it is usable: one in
+  /// its last minutes is about to be replaced.
   void _applyLoaded(SessionToken token, {required bool slow}) {
     if (_current == null && !slow) {
       _replace(token, TokenOrigin.load, announce: token.isUsable(_clocks));
     } else if (_isIssuedAfterCurrent(token)) {
-      _replace(token, TokenOrigin.adopt, announce: true);
+      _replace(token, TokenOrigin.adopt, announce: token.isUsable(_clocks));
     }
   }
 }

@@ -38,6 +38,9 @@ final class TokenStore {
   final String _appName;
   final LogOnce _failed;
   final LogOnce _ignored;
+
+  /// What ends each adoption read that is still waiting, its timer included.
+  final Set<void Function()> _readEnders = <void Function()>{};
   bool _closed = false;
 
   /// The first read: the stored token, or null when there is none, when it was rejected or when
@@ -106,9 +109,13 @@ final class TokenStore {
     }
   }
 
-  /// Stops writing and logging. The store stays open and the record stays: it expires by itself.
+  /// Stops writing and logging, and ends every read that is waiting, so no timer is left. The
+  /// store stays open and the record stays: it expires by itself.
   void close() {
     _closed = true;
+    for (final void Function() end in _readEnders.toList()) {
+      end();
+    }
   }
 
   Future<String?> _read() async {
@@ -122,20 +129,22 @@ final class TokenStore {
 
   /// [_read], or null when it takes longer than [limit]. The late answer is dropped.
   Future<String?> _readWithin(Duration limit) {
+    if (_closed) {
+      return Future<String?>.value();
+    }
     final Completer<String?> done = Completer<String?>();
-    final Timer timer = Timer(limit, () {
+    late final Timer timer;
+    void end([String? value]) {
+      timer.cancel();
+      _readEnders.remove(end);
       if (!done.isCompleted) {
-        done.complete(null);
+        done.complete(value);
       }
-    });
-    unawaited(
-      _read().then<void>((String? value) {
-        timer.cancel();
-        if (!done.isCompleted) {
-          done.complete(value);
-        }
-      }),
-    );
+    }
+
+    timer = Timer(limit, end);
+    _readEnders.add(end);
+    unawaited(_read().then<void>(end));
     return done.future;
   }
 
