@@ -22,6 +22,11 @@ const String siteKey = '6LcFakeV2SiteKey_for_the_kit_tests000001';
 const String projectSiteKey = '6LcProjectV2SiteKey_of_the_fake_project01';
 const String enterpriseKey = '6LeFakeEnterpriseKey_for_the_kit_tests01';
 const String recaptchaToken = 'recaptcha-token-value-from-the-fake-page';
+const String facebookAppId = '1234567890123';
+const String facebookClientToken = 'fbclienttoken0123456789abcdef0000';
+const String facebookDeviceCode = 'the-facebook-device-code-0123';
+const String facebookUserCode = 'A1NWZ9';
+const String facebookAccessToken = 'EAAB-facebook-user-access-token';
 
 /// Every value the kit must never print.
 const List<String> secrets = <String>[
@@ -35,6 +40,9 @@ const List<String> secrets = <String>[
   'the-google-code',
   'the-github-code',
   'gho_github_access_token',
+  facebookClientToken,
+  facebookDeviceCode,
+  facebookAccessToken,
 ];
 
 /// The environment of a run with every check configured.
@@ -47,6 +55,8 @@ Map<String, String> fullEnvironment() => <String, String>{
   'GITHUB_CLIENT_SECRET': githubSecret,
   'RECAPTCHA_SITE_KEY': siteKey,
   'RECAPTCHA_ENTERPRISE_SITE_KEY': enterpriseKey,
+  'FACEBOOK_APP_ID': facebookAppId,
+  'FACEBOOK_CLIENT_TOKEN': facebookClientToken,
 };
 
 String _part(Object json) =>
@@ -181,6 +191,42 @@ final class FakeAccount {
 }
 
 /// Google's token endpoint, GitHub's, and Firebase Auth, behind one client.
+/// The Graph API of Facebook Login for Devices: `device/login` gives a code, the first
+/// `device/login_status` the access token (after the flow's five-second wait).
+final class FakeGraph {
+  /// The requests: their path and form.
+  final List<(String, Map<String, String>)> requests =
+      <(String, Map<String, String>)>[];
+
+  /// The answer to `device/login` other than the default, such as an error.
+  (int, Object)? loginAnswer;
+
+  Future<DeviceHttpResponse> post(
+    Uri url,
+    Map<String, String> form,
+    Future<void> abort,
+  ) async {
+    requests.add((url.path, Map<String, String>.of(form)));
+    final (int status, Object body) = url.path.endsWith('/device/login')
+        ? loginAnswer ??
+              (
+                200,
+                <String, Object?>{
+                  'code': facebookDeviceCode,
+                  'user_code': facebookUserCode,
+                  'verification_uri': 'https://www.facebook.com/device',
+                  'expires_in': 420,
+                  'interval': 5,
+                },
+              )
+        : (200, <String, Object?>{'access_token': facebookAccessToken});
+    return DeviceHttpResponse(
+      statusCode: status,
+      body: Stream<List<int>>.value(utf8.encode(jsonEncode(body))),
+    );
+  }
+}
+
 final class FakeServices {
   FakeServices(this.browser);
 

@@ -34,12 +34,22 @@
 library;
 
 // The presenters of the browser flows and their errors, so that one import is enough for
-// `signInWithOAuthLoopback`, `AppVerification.recaptchaV2Loopback` and a reCAPTCHA Enterprise token
-// source (`RecaptchaFlow.enterprise`), and the discovery of `OAuthLoopbackProvider.discover`.
+// `signInWithOAuthLoopback`, `signInWithFacebookDevice`, `AppVerification.recaptchaV2Loopback` and a
+// reCAPTCHA Enterprise token source (`RecaptchaFlow.enterprise`), and the discovery of
+// `OAuthLoopbackProvider.discover`.
 export 'package:secure_flow/secure_flow.dart'
     show
         CallbackPresenter,
         ConsolePresenter,
+        DeviceCode,
+        DeviceCodeCallbackPresenter,
+        DeviceCodePresenter,
+        DeviceHttpPost,
+        DeviceHttpResponse,
+        FacebookDeviceFailure,
+        FacebookDeviceFailureReason,
+        FacebookDeviceFlow,
+        FacebookDeviceToken,
         FileOidcConfigurationCache,
         InPageRecaptchaPresenter,
         LoopbackPresenter,
@@ -71,6 +81,8 @@ export 'package:secure_flow/secure_flow.dart'
         SecurePresenterKind,
         ShowUrl,
         SystemBrowserPresenter,
+        facebookDeviceDefaultTimeout,
+        facebookGraphApiVersion,
         openInSystemBrowser;
 
 // Imported for the references in the documentation above.

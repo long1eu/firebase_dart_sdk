@@ -1,5 +1,6 @@
 ## 0.1.0-dev.1
 
+- Needs `secure_flow` 0.4.0 (not published yet).
 - First version, not published: `AppleSignInPresenter`, a `ProviderAppPresenter` of `secure_flow` (kind
   `providerApp`) that runs native Sign in with Apple (`ASAuthorizationAppleIDProvider`) on iOS 13+ and macOS 10.15+.
   It sends the hashed nonce of the `OAuthFlow`, never the raw one, checks that the ID token carries it, and returns

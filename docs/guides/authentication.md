@@ -255,6 +255,25 @@ try {
 }
 ```
 
+### Facebook on desktop and command line
+
+For Facebook there is a flow that needs no browser on the machine: `signInWithFacebookDevice` runs Facebook Login
+for Devices. The person opens Facebook's device page on any device and types the code the app shows; the app polls
+Facebook (never more often than every five seconds) and signs in to Firebase with the access token.
+
+```dart
+final auth = await FirebaseUserAuth.forApp(app);
+final result = await auth.signInWithFacebookDevice(
+  FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>'),
+);
+print(result.user?.uid);
+```
+
+The client token is a public identifier: "Because client tokens are embedded in apps, they are not secret"
+(Facebook's access token guide). The app secret is secret, and goes only into the Firebase console. The Meta app needs "Login from Devices" set to Yes, and in live mode `email` and
+other permissions beyond `public_profile` may need App Review. See the
+[package README](../../firebase_auth/firebase_auth_providers_dart/README.md#facebook-on-desktop-and-command-line-login-for-devices).
+
 ### Tenants, language and the password policy
 
 - `auth.tenantId = 'tenant-1'` signs users in to an Identity Platform tenant: the id goes with the requests the

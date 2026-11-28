@@ -147,6 +147,7 @@ against the Firebase Auth emulator; nothing was run against the real service.
 | `setPersistence` (`inMemory`, `browserSession`, `browserLocal`, `indexedDBLocal`) | an `AuthStorage`: `InMemoryAuthStorage` (default), `WebAuthStorage.session()`, `WebAuthStorage.local()`, `IndexedDbAuthStorage()` and `BestWebAuthStorage()` (IndexedDB, else `localStorage`, else memory, like `getAuth`; see [Sessions in the browser](#sessions-in-the-browser)), and `FileAuthStorage(path)` on the VM, given to the constructor or switched later with `setStorage`, which moves the session | unit, Chrome |
 | `ActionCodeSettings` (`url`, `handleCodeInApp`, `iOS`, `android`, `linkDomain`) | `ActionCodeSettings` (flattened; no `dynamicLinkDomain`) | unit |
 | Popup and redirect flows on desktop and command line (no JS SDK equivalent) | `signInWithOAuthLoopback(OAuthLoopbackProvider.google(...))` / `.github(...)` / `.oidc(...)` / `.discover(...)`, `linkWithOAuthLoopback`, `reauthenticateWithOAuthLoopback`, or `authorizeWithOAuthLoopback(...)` for the credential (VM only; see below) | unit (fake identity provider); Google with a Desktop client against a real project |
+| Facebook on desktop and command line (no JS SDK equivalent) | `signInWithFacebookDevice(FacebookDeviceFlow(clientAccessToken: '<app id>\|<client token>'))`: Facebook Login for Devices, a code typed on any device (see below) | unit (fake Graph API) |
 | Popup and redirect flows in a browser, `signInWithProvider`, SAML | – (use a token from elsewhere with `signInWithCredential`) | |
 | `multiFactor(user).getSession()` + `TotpMultiFactorGenerator.generateSecret`, `TotpSecret.generateQrCodeUrl` | `startTotpEnrollment()`, `TotpSecret.otpauthUri(issuer:)` and its parameters (see below) | unit (fake backend) |
 | `multiFactor(user).enroll(TotpMultiFactorGenerator.assertionForEnrollment(...))`, `unenroll`, `enrolledFactors` | `finalizeTotpEnrollment(secret, code:, displayName:)`, `unenrollMultiFactor(uid)`, `AuthUser.enrolledFactors` | unit; real project, 2026-11-20 |
@@ -426,11 +427,59 @@ sign-in that creates a new account has not been run on a real project.
 Not offered by the loopback helper:
 
 - Facebook: its documentation does not cover `http` loopback redirects with an arbitrary port (Strict Mode wants an
-  exact match), and Firebase documents a Facebook ID token only for iOS Limited Login.
+  exact match), and Firebase documents a Facebook ID token only for iOS Limited Login. Use
+  `signInWithFacebookDevice` instead (next section).
 - Microsoft: Firebase does not support direct sign-in with Microsoft OAuth tokens
   ([Firebase docs](https://firebase.google.com/docs/auth/web/microsoft-oauth)).
 - Auth-domain options (`customAuthDomain`): the loopback flow builds no hosted auth-domain page, so they do not
   apply.
+
+### Facebook on desktop and command line (Login for Devices)
+
+`signInWithFacebookDevice` signs the user in with [Facebook Login for
+Devices](https://developers.facebook.com/docs/facebook-login/for-devices): the app shows a short code, the person
+opens Facebook's device page on any device (a phone is fine), signs in there and types the code, and the app polls
+Facebook until the sign-in is approved. The access token then signs in to Firebase (`signInWithIdp` with
+`access_token=...&providerId=facebook.com`). No browser on this machine, no loopback server and no Facebook SDK: it
+works on macOS, Windows and Linux, in a terminal, over SSH and in a container.
+
+```dart
+final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final UserCredential result = await auth.signInWithFacebookDevice(
+  FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>', scopes: <String>['public_profile']),
+  // Without a presenter the code goes to the terminal; a desktop app shows it itself:
+  presenter: DeviceCodeCallbackPresenter((DeviceCode code) => print(code)),
+);
+print(result.user?.uid);
+```
+
+- **The client token is not a secret.** Facebook's [access token
+  guide](https://developers.facebook.com/docs/facebook-login/guides/access-tokens) says: "Because client tokens are
+  embedded in apps, they are not secret." Facebook's own SDKs embed it in every app (`FacebookClientToken` in an iOS
+  `Info.plist`, `com.facebook.sdk.ClientToken` on Android). Find it in the Meta app dashboard under App
+  settings, Advanced, Security, Client token. The **app secret** is a secret: it belongs in the Firebase console
+  (Authentication, Sign-in method, Facebook) and never in an app. No API here has a secret parameter, and the value
+  must be the *client* token: `<app id>|<client token>`. A value without exactly one `|` is refused, but
+  `<app id>|<app secret>` (an app access token) has the same shape and passes: that is a misuse the library cannot
+  detect.
+- **Meta app settings.** Facebook Login, Settings: **Login from Devices** set to **Yes**. Without it Facebook answers
+  "Invalid API method" (error 3), which fails with `invalid-oauth-response` whose `cause` has the reason
+  `deviceLoginDisabled` and a message naming the setting. In live mode, permissions
+  other than `public_profile` need App Review, and `email` may need it too; check before you ship.
+- **Firebase.** The project's Facebook provider must be enabled with the same Meta app (app id and app secret).
+- **Waiting.** The flow polls at Facebook's interval, never more often than every five seconds, and adds five
+  seconds for good after each `slow_down`. It ends with `timeout` when the code expires (420 seconds at Facebook) or
+  `timeout:` passes, and with `user-cancelled` when `cancel:` completes; polling stops at once, with no request
+  left in flight. Other errors: `network-request-failed`, and `invalid-oauth-response` when Facebook refuses the
+  request (the `cause` is a `FacebookDeviceFailure` with Facebook's numeric error codes). Facebook documents no
+  error for a person who declines, so that ends in `timeout` when the code expires, or in whatever error Facebook
+  sends.
+- **A QR code.** `DeviceCode.verificationUriWithCode` is the device page with the code filled in
+  (`https://www.facebook.com/device?user_code=...`), a form Facebook documents for QR codes.
+- **Graph API version.** The endpoints are pinned to `facebookGraphApiVersion` (`v25.0`, supported until 2028-07-29);
+  the `secure_flow` README says how it moves forward.
+- **Not run against the real Facebook yet.** It is tested against a fake Graph API; the `facebook-device` check of
+  `tool/verify_production_secure_flow` runs it for real with your app.
 
 ### App verification and the loopback reCAPTCHA page
 

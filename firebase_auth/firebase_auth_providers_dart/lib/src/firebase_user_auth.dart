@@ -9,7 +9,13 @@ import 'package:firebase_auth_providers_dart/src/auth_constants.dart';
 import 'package:firebase_auth_providers_dart/src/phone_auth.dart';
 import 'package:firebase_auth_providers_dart/src/secure_flow_errors.dart';
 import 'package:secure_flow/secure_flow.dart'
-    show CodeEntryFlow, SecureEnvironment, SecurePresenter;
+    show
+        CodeEntryFlow,
+        FacebookDeviceFlow,
+        FacebookDeviceToken,
+        facebookDeviceDefaultTimeout,
+        SecureEnvironment,
+        SecurePresenter;
 
 import 'action_code.dart';
 import 'app_verification.dart';
@@ -1480,6 +1486,57 @@ class FirebaseUserAuth implements AuthTokenProvider {
       httpClient: httpClient ?? _http,
     );
     return reauthenticateWithCredential(result.credential);
+  }
+
+  /// Signs in with Facebook Login for Devices (desktop apps and command line tools on macOS, Windows and Linux):
+  /// runs [flow] (a `FacebookDeviceFlow` of `package:secure_flow`: the person opens Facebook's device page on any
+  /// device and types the code shown to them) and then [signInWithCredential] with
+  /// `FacebookAuthProvider.credential` of the access token it gets (`accounts:signInWithIdp` with
+  /// `access_token=...&providerId=facebook.com`). No browser on this machine, no loopback server, and no Facebook SDK.
+  ///
+  /// [presenter] shows the code: a `DeviceCodeCallbackPresenter` of the app (a dialog, a QR code), or the
+  /// `ConsolePresenter`, which the flow takes from [environment] when [presenter] is null and there is a terminal.
+  /// [timeout] bounds the whole wait; the code itself expires sooner (Facebook gives 420 seconds). [cancel] ends the
+  /// wait when it completes. Either way polling stops at once.
+  ///
+  /// The project's Facebook provider must be enabled with the same Meta app (its app id and app secret go into the
+  /// Firebase console, never into the app), and the Meta app needs "Login from Devices" set to Yes.
+  ///
+  /// Throws a [FirebaseAuthException]: `timeout` (the code expired, or [timeout] passed), `user-cancelled` ([cancel]
+  /// completed), `network-request-failed` (Facebook could not be reached), `invalid-oauth-response` (Facebook
+  /// refused the request, Login from Devices is off, or the answer is unusable; the cause is the
+  /// `FacebookDeviceFailure`, with its reason and Facebook's numeric error codes). Facebook documents no error for a
+  /// person who declines: the sign-in then ends with `timeout` when the code expires, or with whatever error Facebook
+  /// sends as `invalid-oauth-response`. Also `operation-not-supported-in-this-environment` (no presenter given and no
+  /// terminal), `argument-error` (a presenter that cannot show a code), and what [signInWithCredential] throws:
+  /// `invalid-credential` (expected when the project's Facebook provider is set up with another Meta app),
+  /// `operation-not-allowed`, `account-exists-with-different-credential`, ...
+  ///
+  /// ```dart
+  /// final UserCredential result = await auth.signInWithFacebookDevice(
+  ///   FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>'),
+  /// );
+  /// ```
+  Future<UserCredential> signInWithFacebookDevice(
+    FacebookDeviceFlow flow, {
+    SecurePresenter? presenter,
+    SecureEnvironment? environment,
+    Duration timeout = facebookDeviceDefaultTimeout,
+    Future<void>? cancel,
+  }) async {
+    _checkNotDisposed();
+    final FacebookDeviceToken token = await runSecureFlow<FacebookDeviceToken>(
+      flow,
+      presenter: presenter,
+      environment: environment,
+      timeout: timeout,
+      timeoutMessage:
+          'The Facebook device sign-in was not approved before the code expired or the wait ended.',
+      cancel: cancel,
+    );
+    return signInWithCredential(
+      FacebookAuthProvider.credential(token.accessToken),
+    );
   }
 
   /// Links [credential] to the signed-in user (`linkWithCredential`): the account can then sign in with it too. An

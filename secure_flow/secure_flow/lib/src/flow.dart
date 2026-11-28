@@ -9,7 +9,8 @@ import 'package:secure_flow/src/loopback_runner_stub.dart'
 import 'package:secure_flow/src/presenter.dart';
 
 /// What a flow is for. A presenter may use it to choose how it shows the flow, but a presenter
-/// that does not know a purpose (one added later) must still present the URL of the flow.
+/// that does not know a purpose (one added later) must still show what the flow hands it: the URL
+/// of a loopback flow, the code of a device flow.
 enum SecureFlowPurpose {
   /// An OAuth 2.0 authorization code request whose redirect comes back to the loopback server.
   oauth,
@@ -19,6 +20,11 @@ enum SecureFlowPurpose {
 
   /// A code typed by the person into a page of the loopback server.
   codeEntry,
+
+  /// A device sign-in (OAuth 2.0 device authorization, RFC 8628, or a provider's variant of it):
+  /// the person opens a page on another device and types a code there, while the flow polls the
+  /// provider. No loopback server.
+  deviceCode,
 }
 
 /// The host name the browser uses to reach the loopback server. The server checks that every
@@ -220,7 +226,9 @@ abstract class SecureFlow<T> {
   /// [map] included (an OAuth code exchange): when either comes while an answer is being parsed,
   /// [run] throws at once, the browser that sent the answer gets [failedPage], and the late
   /// result is dropped. The work itself is not stopped, so give a network call of [map] its own
-  /// timeout, shorter than this one, to keep it from outliving the run.
+  /// timeout, shorter than this one, to keep it from outliving the run. A flow that overrides
+  /// [presentDirectlyUntil] can stop its own work at that moment (a `FacebookDeviceFlow` stops
+  /// polling and aborts its request in flight).
   Future<T> run({
     SecurePresenter? presenter,
     SecureEnvironment? environment,

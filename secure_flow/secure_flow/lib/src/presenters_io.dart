@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:secure_flow/src/browser_command.dart';
+import 'package:secure_flow/src/device_code.dart';
 import 'package:secure_flow/src/flow.dart';
 import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/presenter.dart';
@@ -78,8 +79,11 @@ final class SystemBrowserPresenter extends LoopbackPresenter {
 /// * As a [PromptPresenter] (a `CodeEntryFlow`) it writes the prompt to the sink and reads one line
 ///   from the input (stdin by default): no browser at all. What is typed is visible on the
 ///   terminal.
+/// * As a [DeviceCodePresenter] (a `FacebookDeviceFlow`) it writes one line to the sink: the page
+///   to open on another device and the code to type there ([DeviceCode.toString]). Nothing else
+///   of the flow is written.
 final class ConsolePresenter extends LoopbackPresenter
-    implements PromptPresenter {
+    implements PromptPresenter, DeviceCodePresenter {
   /// A presenter that writes to [sink] (stderr when null) and reads lines from [input] (the lines
   /// of stdin when null). Each prompt takes the next line of [input]; pass a broadcast stream to
   /// prompt more than once.
@@ -108,6 +112,9 @@ final class ConsolePresenter extends LoopbackPresenter
       'it waits, forward the port of the URL it shows: '
       'ssh -L <port>:${session.host.hostName}:<port> <this machine>. This run is over and its '
       'port is closed; the next run listens on a new port unless the app fixes one.';
+
+  @override
+  void showDeviceCode(DeviceCode code) => (_sink ?? stderr).writeln(code);
 
   @override
   Future<String> prompt(String prompt) async {

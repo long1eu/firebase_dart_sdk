@@ -1,13 +1,14 @@
-/// The production verification kit of `secure_flow` and of the loopback sign-ins of
-/// `firebase_auth_providers_dart`: real browser round trips that the unit tests, which run against
-/// fake providers, cannot make.
+/// The production verification kit of `secure_flow` and of the loopback and device sign-ins of
+/// `firebase_auth_providers_dart`: real browser round trips (and a Facebook device sign-in) that the
+/// unit tests, which run against fake providers, cannot make.
 ///
 /// See `tool/verify_production_secure_flow/README.md` for what it needs and how to read its report.
 /// `bin/verify_production_secure_flow.dart` is the command line; [runKit] is the part the tests
 /// drive with fakes.
 ///
-/// Nothing here prints a credential: client secrets, site keys, codes, tokens and the API key are
-/// read from the environment and never written out. Lines show lengths, error codes, HTTP statuses
+/// Nothing here prints a credential: client secrets, client tokens, site keys, codes, tokens and the
+/// API key are read from the environment and never written out (the one exception is the short
+/// user code of the Facebook device sign-in, which the person must read to type it). Lines show lengths, error codes, HTTP statuses
 /// and host names.
 library;
 
@@ -70,9 +71,9 @@ final class CheckResult {
   String toString() => '${outcome.label.padRight(12)} $id: $summary';
 }
 
-/// A check of the kit: its id, the variables it needs, and what it shows in the browser.
+/// A check of the kit: its id, the variables it needs, and what the person sees.
 final class KitCheck {
-  const KitCheck._(this.id, this.variables, this.browser);
+  const KitCheck._(this.id, this.variables, this.shows);
 
   /// The id on the command line (`--only`) and in the report.
   final String id;
@@ -80,8 +81,8 @@ final class KitCheck {
   /// The environment variables it needs.
   final List<String> variables;
 
-  /// What the person sees, for the plan.
-  final String browser;
+  /// What the person sees, for the plan: a phrase that follows "runs; ".
+  final String shows;
 }
 
 /// The checks, in the order they run.
@@ -91,13 +92,13 @@ const List<KitCheck> checks = <KitCheck>[
     'GOOGLE_DESKTOP_CLIENT_SECRET',
     'FIREBASE_API_KEY',
     'FIREBASE_TEST_PROJECT_ID',
-  ], 'one Google sign-in page'),
+  ], 'the browser shows one Google sign-in page'),
   KitCheck._('google-discovery-cache', <String>[
     'GOOGLE_DESKTOP_CLIENT_ID',
     'GOOGLE_DESKTOP_CLIENT_SECRET',
     'FIREBASE_API_KEY',
     'FIREBASE_TEST_PROJECT_ID',
-  ], 'nothing'),
+  ], 'the browser shows nothing'),
   KitCheck._(
     'github',
     <String>[
@@ -106,15 +107,27 @@ const List<KitCheck> checks = <KitCheck>[
       'FIREBASE_API_KEY',
       'FIREBASE_TEST_PROJECT_ID',
     ],
-    'one GitHub sign-in page (and one Google sign-in page when it links to an existing account)',
+    'the browser shows one GitHub sign-in page (and one Google sign-in page when it links to an '
+        'existing account)',
   ),
   KitCheck._('recaptcha-v2', <String>[
     'RECAPTCHA_SITE_KEY',
-  ], 'one reCAPTCHA checkbox page on localhost'),
+  ], 'the browser shows one reCAPTCHA checkbox page on localhost'),
   KitCheck._(
     'recaptcha-enterprise',
     <String>['RECAPTCHA_ENTERPRISE_SITE_KEY'],
-    'one reCAPTCHA Enterprise page on localhost (no checkbox)',
+    'the browser shows one reCAPTCHA Enterprise page on localhost (no checkbox)',
+  ),
+  KitCheck._(
+    'facebook-device',
+    <String>[
+      'FACEBOOK_APP_ID',
+      'FACEBOOK_CLIENT_TOKEN',
+      'FIREBASE_API_KEY',
+      'FIREBASE_TEST_PROJECT_ID',
+    ],
+    'no browser here: the report shows a code to type on Facebook\'s device page, on any device, '
+        'within ten minutes',
   ),
 ];
 
@@ -140,6 +153,8 @@ final class KitConfig {
     'GITHUB_CLIENT_SECRET',
     'RECAPTCHA_SITE_KEY',
     'RECAPTCHA_ENTERPRISE_SITE_KEY',
+    'FACEBOOK_APP_ID',
+    'FACEBOOK_CLIENT_TOKEN',
   };
 
   final Map<String, String> _values;
@@ -196,7 +211,7 @@ List<String> planLines(KitConfig config, {Set<String>? only}) {
         when missing.isNotEmpty) {
       what = 'skipped (set ${missing.join(', ')})';
     } else {
-      what = 'runs; the browser shows ${check.browser}';
+      what = 'runs; ${check.shows}';
     }
     lines.add('  ${check.id.padRight(23)} $what');
   }
@@ -270,7 +285,9 @@ typedef _GoogleSignIn = ({String idToken, Uri tokenEndpoint, String fetched});
 /// The seams are for tests and default to the real thing: [client] for Firebase and the code
 /// exchanges (closed at the end only when the kit made it), [discoveryGet] for the discovery
 /// document (`dart:io`), [oauthPresenter] and [recaptchaPresenter] for the browser parts (the
-/// best presenter of the environment), [flowTimeout] for each browser round trip, and
+/// best presenter of the environment), [facebookPost] for the Graph API of the Facebook device
+/// sign-in (`dart:io`), [deviceCodePresenter] for its code (a line of [out]), [flowTimeout] for
+/// each browser round trip (the device sign-in waits `facebookDeviceDefaultTimeout`), and
 /// [temporaryRoot] for the directory of the discovery cache. When [cancel] completes, the running
 /// check stops with [KitInterrupted], the rest are not run, and the clean-up still runs; the
 /// results so far are returned.
@@ -285,6 +302,8 @@ Future<List<CheckResult>> runKit(
   OidcHttpGet? discoveryGet,
   SecurePresenter? oauthPresenter,
   SecurePresenter? recaptchaPresenter,
+  DeviceHttpPost? facebookPost,
+  SecurePresenter? deviceCodePresenter,
   Duration flowTimeout = const Duration(minutes: 5),
   Directory? temporaryRoot,
   Future<void>? cancel,
@@ -297,6 +316,8 @@ Future<List<CheckResult>> runKit(
     discoveryGet: discoveryGet ?? ioDiscoveryGet,
     oauthPresenter: oauthPresenter,
     recaptchaPresenter: recaptchaPresenter,
+    facebookPost: facebookPost,
+    deviceCodePresenter: deviceCodePresenter,
     flowTimeout: flowTimeout,
     temporaryRoot: temporaryRoot ?? Directory.systemTemp,
     cancel: cancel,
@@ -358,6 +379,8 @@ final class _Run {
     required OidcHttpGet discoveryGet,
     required this.oauthPresenter,
     required this.recaptchaPresenter,
+    required this.facebookPost,
+    required this.deviceCodePresenter,
     required this.flowTimeout,
     required this.temporaryRoot,
     required this.cancel,
@@ -375,6 +398,8 @@ final class _Run {
   final OidcHttpGet _discoveryGet;
   final SecurePresenter? oauthPresenter;
   final SecurePresenter? recaptchaPresenter;
+  final DeviceHttpPost? facebookPost;
+  final SecurePresenter? deviceCodePresenter;
   final Duration flowTimeout;
   final Directory temporaryRoot;
   final Future<void>? cancel;
@@ -529,6 +554,7 @@ final class _Run {
         'github' => _github(),
         'recaptcha-v2' => _recaptchaV2(),
         'recaptcha-enterprise' => _recaptchaEnterprise(),
+        'facebook-device' => _facebookDevice(),
         _ => throw ArgumentError.value(id, 'id', 'unknown check'),
       });
       return result;
@@ -849,6 +875,42 @@ final class _Run {
       );
       return false;
     }
+  }
+
+  // --- facebook-device --------------------------------------------------------------------------
+
+  /// Facebook Login for Devices (`FacebookDeviceFlow`) and a Firebase sign-in with its access
+  /// token (`signInWithFacebookDevice`). The code goes to [out]: the person types it on another
+  /// device.
+  Future<CheckResult> _facebookDevice() async {
+    const String id = 'facebook-device';
+    final FacebookDeviceFlow flow = FacebookDeviceFlow(
+      clientAccessToken:
+          '${config['FACEBOOK_APP_ID']}|${config['FACEBOOK_CLIENT_TOKEN']}',
+      post: facebookPost,
+    );
+    final FirebaseUserAuth auth = newAuth();
+    final UserCredential credential = await auth.signInWithFacebookDevice(
+      flow,
+      presenter:
+          deviceCodePresenter ??
+          DeviceCodeCallbackPresenter(
+            (DeviceCode code) => out(
+              '   $id: $code It expires in ${code.expiresIn.inSeconds} seconds.',
+            ),
+          ),
+      // Not flowTimeout: the device sign-in waits as long as signInWithFacebookDevice does by
+      // default, so that the code's own expiry (420 seconds at Facebook) ends it first.
+      timeout: facebookDeviceDefaultTimeout,
+      cancel: cancel,
+    );
+    final String account = await signedIn(id, auth, credential);
+    return CheckResult(
+      id,
+      Outcome.pass,
+      'Facebook Login for Devices (Graph API $facebookGraphApiVersion) gave an access token; '
+      'signInWithIdp: $account',
+    );
   }
 
   // --- recaptcha-v2 -----------------------------------------------------------------------------
@@ -1180,7 +1242,10 @@ String describe(Object error) {
       if (error.serverCode != null && error.serverCode != error.code)
         'server ${error.serverCode}',
       if (error.httpStatus != null) 'HTTP ${error.httpStatus}',
+      if (error.cause case final FacebookDeviceFailure failure)
+        _describeFacebook(failure),
     ].join(', '),
+    FacebookDeviceFailure() => _describeFacebook(error),
     OidcDiscoveryException() =>
       'discovery failed: ${error.reason.name}'
           '${error.statusCode == null ? '' : ' (HTTP ${error.statusCode})'}',
@@ -1198,13 +1263,21 @@ String describe(Object error) {
   };
 }
 
+String _describeFacebook(FacebookDeviceFailure failure) => <String>[
+  'Facebook ${failure.reason.name}',
+  if (failure.statusCode != null) 'HTTP ${failure.statusCode}',
+  if (failure.errorCode != null) 'error ${failure.errorCode}',
+  if (failure.errorSubcode != null) 'subcode ${failure.errorSubcode}',
+].join(' ');
+
 /// What to look at for [error], or an empty string.
 String hint(Object error) {
   final String? code = error is FirebaseAuthException ? error.code : null;
   if (error is SecureFlowTimeout || code == 'timeout') {
     return '. If the page said "Invalid domain for site key", add localhost to the key\'s domains; '
         'if it said "redirect_uri_mismatch" or "not associated with this application", see the '
-        'checklist of the README';
+        'checklist of the README; for facebook-device, enter the code on Facebook\'s device page '
+        'before it expires';
   }
   return switch (code) {
     'invalid-credential' =>
@@ -1214,6 +1287,20 @@ String hint(Object error) {
       '. The provider is not enabled in Firebase Authentication',
     'invalid-api-key' ||
     'api-key-not-valid' => '. Check FIREBASE_API_KEY and its API restrictions',
+    'invalid-oauth-response'
+        when error is FirebaseAuthException &&
+            error.cause is FacebookDeviceFailure &&
+            (error.cause! as FacebookDeviceFailure).reason ==
+                FacebookDeviceFailureReason.deviceLoginDisabled =>
+      '. Turn on Facebook Login, Settings, Login from Devices in the Meta app dashboard',
+    'invalid-oauth-response'
+        when error is FirebaseAuthException &&
+            error.cause is FacebookDeviceFailure =>
+      '. Facebook refused the device sign-in: check FACEBOOK_APP_ID, FACEBOOK_CLIENT_TOKEN (the '
+          'client token of App settings, Advanced, not the app secret) and that Facebook Login, '
+          'Settings, Login from Devices is Yes',
+    _ when error is ArgumentError && error.name == 'clientAccessToken' =>
+      '. FACEBOOK_APP_ID must be the app id (digits) and FACEBOOK_CLIENT_TOKEN the client token',
     _ => '',
   };
 }

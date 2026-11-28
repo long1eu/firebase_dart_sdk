@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Breaking: the package re-exports `secure_flow`, which is now 0.4.0: `SecureFlowPurpose` has a new value,
+  `deviceCode` (Facebook Login for Devices), so a `switch` over it without a `default` needs the new case. Needs
+  `secure_flow` 0.4.0.
 - Needs `secure_flow` 0.3.0 (through `firebase_auth_providers_dart` 0.4.1): the timeout of an OAuth loopback
   sign-in now bounds the code exchange too, and the `timeout` error says that the redirect did not come back or
   the exchange did not finish. The re-exported `RecaptchaFlow` and `InPageRecaptchaPresenter` are unchanged.

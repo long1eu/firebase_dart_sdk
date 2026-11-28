@@ -42,9 +42,12 @@ Future<T> runSecureFlow<T>(
 /// * a [ProviderAppException] (a provider app that failed, such as Sign in with Apple of
 ///   `secure_flow_flutter`) by its kind: a nonce mismatch into `missing-or-invalid-nonce`, an
 ///   invalid request into `argument-error` (as for the loopback flow), anything else into
-///   `internal-error`; with the presenter's message.
+///   `internal-error`; with the presenter's message;
+/// * a [FacebookDeviceFailure] into `network-request-failed` (Facebook could not be reached) or
+///   `invalid-oauth-response` (Facebook refused the request, Login from Devices is off, or the
+///   answer is unusable; the message says which).
 ///
-/// The last four keep the original error as [FirebaseAuthException.cause]. Other errors (of the
+/// The last five keep the original error as [FirebaseAuthException.cause]. Other errors (of the
 /// presenter itself) are rethrown as they are.
 Future<T> secureFlowErrorsToAuth<T>(
   Future<T> Function() body, {
@@ -86,6 +89,15 @@ Future<T> secureFlowErrorsToAuth<T>(
       RecaptchaFailureReason.widget => 'network-request-failed',
       RecaptchaFailureReason.noToken => 'missing-app-credential',
       RecaptchaFailureReason.superseded => 'cancelled',
+    };
+    _rethrowAs(code, e.message, e, stackTrace);
+  } on FacebookDeviceFailure catch (e, stackTrace) {
+    final String code = switch (e.reason) {
+      FacebookDeviceFailureReason.network => 'network-request-failed',
+      FacebookDeviceFailureReason.status ||
+      FacebookDeviceFailureReason.response ||
+      FacebookDeviceFailureReason.deviceLoginDisabled ||
+      FacebookDeviceFailureReason.refused => 'invalid-oauth-response',
     };
     _rethrowAs(code, e.message, e, stackTrace);
   }
