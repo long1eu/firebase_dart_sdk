@@ -16,17 +16,19 @@ tokens is not measured. Treat those parts as unverified.
 
 ```yaml
 dependencies:
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
+  firebase_app_dart: ^0.2.3
   cloud_functions_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
       path: cloud_functions/cloud_functions_dart
+# Temporary: remove both entries once firebase_app_dart 0.2.3 and _firebase_transport_dart are on pub.dev.
 dependency_overrides:
+  firebase_app_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_core/firebase_app_dart
   _firebase_transport_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
@@ -35,7 +37,7 @@ dependency_overrides:
 ```
 
 `cloud_functions_dart` depends on `_firebase_transport_dart`, the repository's internal request helpers, which is not
-on pub.dev yet; the override goes away when both are published, and `dart pub add cloud_functions_dart` does the
+on pub.dev yet; the overrides (which must be in your own pubspec, since a git dependency's `pubspec_overrides.yaml` is not applied) go away when `firebase_app_dart` 0.2.3 and it are published, and `dart pub add cloud_functions_dart` does the
 rest. For a signed-in user add `firebase_auth_providers_dart` ([Authentication](authentication.md)). No Flutter
 dependency; Dart 3.8 or later.
 

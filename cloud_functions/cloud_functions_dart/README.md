@@ -13,28 +13,26 @@ against a real project yet.
 
 ## Install
 
-Neither this package nor `firebase_app_dart` 0.2.3 is on pub.dev yet (0.2.2 is the latest there). Depend on both from this repository:
+`firebase_app_dart` 0.2.3 and this package are not on pub.dev yet (0.2.2 is the latest there). Depend on the
+pub.dev package and this repository's package, and, until 0.2.3 is published, override `firebase_app_dart` and the
+internal helper `_firebase_transport_dart` with git entries (a `pubspec_overrides.yaml` of a dependency is not
+applied to a git dependency, so the overrides must be in your own pubspec):
 
 ```yaml
 dependencies:
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
+  firebase_app_dart: ^0.2.3
   cloud_functions_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
       path: cloud_functions/cloud_functions_dart
-```
-
-The `ref: main` line assumes the package has landed on `main`. It depends on `_firebase_transport_dart`, an
-internal helper package of this repository that is not on pub.dev either; add the same kind of `git` entry as
-an override while neither is published:
-
-```yaml
+# Temporary: remove both entries once firebase_app_dart 0.2.3 and _firebase_transport_dart are on pub.dev.
 dependency_overrides:
+  firebase_app_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_core/firebase_app_dart
   _firebase_transport_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
@@ -42,7 +40,9 @@ dependency_overrides:
       path: firebase_core/_firebase_transport_dart
 ```
 
-Once both are published, `dart pub add cloud_functions_dart firebase_app_dart` does the same and the override goes
+The `ref: main` lines assume the packages have landed on `main`.
+
+Once both are published, `dart pub add cloud_functions_dart firebase_app_dart` does the same and the overrides go
 away. Dart 3.8 or later.
 
 ## Create an instance
