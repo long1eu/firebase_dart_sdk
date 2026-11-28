@@ -140,8 +140,17 @@ JSON
 (cd "$CFG" && exec nohup "$CLI" emulators:start --only dataconnect --project demo-test \
   --config "$CFG/firebase.json" >"$LOG" 2>&1) &
 echo $! >"$PID"
+# The port answers before the connector is served (503 or not-found for a few seconds), so ready
+# means a real query of the fixture returns 200.
+RESOURCE="projects/demo-test/locations/us-central1/services/test-service/connectors/test-connector"
+ready() {
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' \
+    -d "{\"name\": \"$RESOURCE\", \"operationName\": \"ListItems\"}" \
+    "http://127.0.0.1:$PORT/v1/$RESOURCE:executeQuery")" = 200 ]
+}
 for _ in $(seq 1 120); do
-  curl -s -o /dev/null "http://127.0.0.1:$PORT" && break
+  ready && break
   kill -0 "$(cat "$PID")" 2>/dev/null || {
     echo "The Data Connect emulator died, see $LOG"
     tail -20 "$LOG"
@@ -150,8 +159,8 @@ for _ in $(seq 1 120); do
   }
   sleep 1
 done
-curl -s -o /dev/null "http://127.0.0.1:$PORT" || {
-  echo "Timed out waiting for the Data Connect emulator, see $LOG"
+ready || {
+  echo "Timed out after 120 s waiting for ListItems to answer 200 on the Data Connect emulator, see $LOG"
   exit 1
 }
 echo "Data Connect emulator up on 127.0.0.1:$PORT, hub $HUB_PORT, logging $LOGGING_PORT, PGLite $POSTGRES_PORT (pid $(cat "$PID"), log $LOG)"
