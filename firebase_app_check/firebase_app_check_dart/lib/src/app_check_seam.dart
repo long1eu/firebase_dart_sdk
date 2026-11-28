@@ -8,8 +8,8 @@ import 'package:firebase_app_check_dart/src/token_manager.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:meta/meta.dart';
 
-/// How long a call may wait before it is answered: a little under the 8 s within which every
-/// provider must answer, so the answer is out before that limit.
+/// How much sooner than the 8 s within which every provider must answer a call here is answered,
+/// so the answer is out before that limit.
 const Duration _answerMargin = Duration(milliseconds: 250);
 
 /// What the seam object forwards to while it is bound.
@@ -35,10 +35,14 @@ final class _Binding {
 /// Every call is answered within [AppCheckTokenProvider.responseDeadline]. The manager's own
 /// waits add up to less (500 ms for the stored record, 7 s for an exchange), with one exception:
 /// a forced call that joined an exchange and then has to run its own. So each call has a timer of
-/// its own, 250 ms under the deadline. When it fires, [getToken] answers with the cached token and
-/// the error while that token has not expired, otherwise with the placeholder, and
-/// [getLimitedUseToken] with the placeholder. The work goes on in the background: a session token
-/// it brings is cached for the next call, and a limited-use token is dropped.
+/// its own, 250 ms under the deadline, started before any of the work. When it fires, [getToken]
+/// answers as after a failed exchange, with a `fetch-timeout` error: the cached token alone while
+/// it is usable, the cached token with the error in its last minutes, and the placeholder with
+/// the error when no token is cached or it has expired. [getLimitedUseToken] answers with the
+/// placeholder. The work goes on in the background: a session token it brings is cached for the
+/// next call, and a limited-use token is dropped.
+///
+/// A result without an error always carries a usable token.
 ///
 /// [onTokenChanged] is one broadcast stream across bindings; it ends when the app is deleted.
 @internal
@@ -85,6 +89,8 @@ final class AppCheckSeam extends AppCheckTokenProvider
     }
     _logger = logger;
     _appName = appName;
+    // A call of the instance that was closed before must not log through this one's logger.
+    _closeLogged = true;
     _binding = _Binding(
       manager: manager,
       clocks: clocks,
@@ -113,7 +119,7 @@ final class AppCheckSeam extends AppCheckTokenProvider
     final Outcome outcome;
     try {
       outcome = await _answeredInTime(
-        binding.manager.obtain(forceRefresh: forceRefresh),
+        () => binding.manager.obtain(forceRefresh: forceRefresh),
         () => _overdue(binding),
       );
     } on Object catch (error) {
@@ -136,7 +142,7 @@ final class AppCheckSeam extends AppCheckTokenProvider
     }
     try {
       final AppCheckTokenResult result = await _answeredInTime(
-        binding.manager.limitedUse().then(
+        () => binding.manager.limitedUse().then(
           (SessionToken token) => AppCheckTokenResult(token.token),
         ),
         () => AppCheckTokenResult.failure(fetchTimeout()),
@@ -156,20 +162,29 @@ final class AppCheckSeam extends AppCheckTokenProvider
   String toString() => 'AppCheckSeam(${isBound ? 'bound' : 'unbound'})';
 
   /// Completes like [work], or with [onDeadline]'s value when [work] is still running 250 ms
-  /// before the response deadline. [work] is not cancelled, and what it brings later is not
+  /// before the response deadline. The timer starts before [work] is called, so the synchronous
+  /// part of the work counts too. [work] is not cancelled, and what it brings later is not
   /// reported here.
-  Future<T> _answeredInTime<T>(Future<T> work, T Function() onDeadline) {
+  Future<T> _answeredInTime<T>(
+    Future<T> Function() work,
+    T Function() onDeadline,
+  ) {
     final Completer<T> done = Completer<T>();
     final Timer timer = Timer(
       AppCheckTokenProvider.responseDeadline - _answerMargin,
       () {
-        if (!done.isCompleted) {
+        if (done.isCompleted) {
+          return;
+        }
+        try {
           done.complete(onDeadline());
+        } on Object catch (error, stack) {
+          done.completeError(error, stack);
         }
       },
     );
     unawaited(
-      work.then<void>(
+      Future<T>.sync(work).then<void>(
         (T value) {
           timer.cancel();
           if (!done.isCompleted) {
@@ -218,11 +233,12 @@ final class AppCheckSeam extends AppCheckTokenProvider
   }
 
   /// The answer of a closed App Check: an empty token, so no header is sent. The first one after
-  /// each unbinding writes the line L5 through the logger of the instance that was bound.
+  /// each unbinding logs the "was closed" warning through the logger of the instance that was
+  /// bound.
   AppCheckTokenResult _closedResult() {
     if (!_closeLogged) {
       _closeLogged = true;
-      _logger?.call(AppCheckLogLevel.warning, closedText(_appName));
+      safeLog(_logger, AppCheckLogLevel.warning, closedText(_appName));
     }
     return AppCheckTokenResult(
       '',

@@ -56,13 +56,15 @@ class FirebaseAppCheck {
   ///   it. Pass false for a second instance of an app.
   /// - [httpClient]: the client of the debug provider's requests. It is not closed here; one
   ///   created here is closed by [close].
-  /// - [logger]: receives the log lines. Without it nothing is logged or printed.
+  /// - [logger]: receives the log lines. Without it nothing is logged or printed. What it throws
+  ///   is dropped.
   ///
   /// [serverOrigin], [clock] (the wall clock), [elapsed] (the time since an arbitrary start, which
   /// never goes back) and [random] (a number in [0, 1), for jitter) are for tests.
   ///
-  /// Throws an [ArgumentError], which never holds the rejected value, when [serverOrigin] is not
-  /// an `https` origin (or `http` to a loopback host) and, with a [DebugAppCheckProvider], when
+  /// Throws an [ArgumentError] when [serverOrigin] is not an `https` origin (or `http` to a
+  /// loopback host); its text names the scheme and the host that were refused. With a
+  /// [DebugAppCheckProvider] it also throws one, which names the option and never its value, when
   /// the `apiKey`, `appId` or `projectId` of the app is present but malformed. A missing or empty
   /// one is a [StateError] at the first token request instead; a [CustomAppCheckProvider] needs
   /// none of them.
@@ -126,6 +128,15 @@ class FirebaseAppCheck {
       logger: logger,
       appName: appName,
     );
+    if (debug) {
+      safeLog(
+        logger,
+        AppCheckLogLevel.warning,
+        debugProviderInUseText(appName),
+      );
+    }
+    // Installing and binding come last, and nothing after them can throw: a constructor that
+    // fails leaves no provider on the app and no bound seam object.
     final AppCheckSeam seam = leftBehind ?? AppCheckSeam(app);
     if (install) {
       app.appCheckProvider = seam;
@@ -137,9 +148,6 @@ class FirebaseAppCheck {
       logger: logger,
       appName: appName,
     );
-    if (debug && logger != null) {
-      logger(AppCheckLogLevel.warning, debugProviderInUseText(appName));
-    }
     return FirebaseAppCheck._(
       app: app,
       appName: appName,

@@ -6,15 +6,15 @@ import 'package:firebase_app_check_dart/src/logger.dart';
 import 'package:firebase_app_check_dart/src/token_manager.dart';
 import 'package:meta/meta.dart';
 
-/// The margin of the usable rule, and the time added to half the lifetime in the due time.
-const Duration _margin = Duration(minutes: 5);
-
 /// The largest lead: how much earlier than its due time a refresh may run.
 const Duration _maxLead = Duration(minutes: 2);
 
 /// No refresh runs sooner than this after the token's issue, and none sooner than this after a
 /// failed one.
 const Duration _floor = Duration(seconds: 30);
+
+/// Added to the gate's remaining time when the retry is scheduled: timers round to milliseconds.
+const Duration _timerSlack = Duration(milliseconds: 2);
 
 Duration _smaller(Duration a, Duration b) => a < b ? a : b;
 
@@ -30,7 +30,10 @@ Duration _smaller(Duration a, Duration b) => a < b ? a : b;
 Duration refreshDelay(SessionToken token, Clocks clocks, double lead01) {
   final Duration ttl = token.ttl;
   final Duration half = ttl ~/ 2;
-  final Duration due = _smaller(half + _margin, ttl - _smaller(_margin, half));
+  final Duration due = _smaller(
+    half + usableMargin,
+    ttl - _smaller(usableMargin, half),
+  );
   final double draw = lead01 >= 0 && lead01 < 1 ? lead01 : 0;
   final Duration lead = _smaller(_maxLead, ttl ~/ 10) * draw;
   final Duration afterIssue = due - lead < _floor ? _floor : due - lead;
@@ -44,6 +47,9 @@ Duration refreshDelay(SessionToken token, Clocks clocks, double lead01) {
 /// depend on anyone listening. It has no backoff of its own: after a failure it runs again when
 /// the session gate opens, and not sooner than 30 s later. A timer that fires late delays only
 /// this proactive refresh: every call judges the cached token at the time of the call.
+///
+/// Closing is a method, [close], not a future given to the constructor: the owner calls it, and
+/// the timer is cancelled before it returns.
 @internal
 final class TokenRefresher {
   /// A refresher for [manager]'s token, switched on or off by [enabled]. [random] returns a
@@ -106,7 +112,11 @@ final class TokenRefresher {
     }
     final Duration delay = _schedule(event.token);
     if (event.origin == TokenOrigin.exchange) {
-      _logger?.call(AppCheckLogLevel.debug, tokenReceivedText(_appName, delay));
+      safeLog(
+        _logger,
+        AppCheckLogLevel.debug,
+        tokenReceivedText(_appName, delay),
+      );
     }
   }
 
@@ -139,10 +149,15 @@ final class TokenRefresher {
     }
     _running = true;
     final SessionToken? before = _manager.current;
-    if (!await _manager.adoptFromStore()) {
-      await _manager.refresh();
+    try {
+      // A token that arrived during the read of the store needs no exchange either.
+      if (!await _manager.adoptFromStore() &&
+          identical(_manager.current, before)) {
+        await _manager.refresh();
+      }
+    } finally {
+      _running = false;
     }
-    _running = false;
     if (_closed || !_enabled || _timer != null) {
       return;
     }
@@ -153,7 +168,9 @@ final class TokenRefresher {
       _schedule(after);
       return;
     }
-    final Duration gate = _manager.sessionGateRemaining;
+    // A timer may fire a moment early; the slack keeps the retry from finding the gate still
+    // closed and slipping by another 30 s.
+    final Duration gate = _manager.sessionGateRemaining + _timerSlack;
     _setTimer(gate > _floor ? gate : _floor);
   }
 }
