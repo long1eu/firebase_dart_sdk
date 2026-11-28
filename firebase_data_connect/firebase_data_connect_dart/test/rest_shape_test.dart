@@ -282,8 +282,8 @@ void main() {
     // Valid JSON that would decode to data: only the size cap can make it invalid-response.
     final Uint8List body = Uint8List(maxResponseBytes + 1)
       ..fillRange(0, maxResponseBytes + 1, 0x61);
-    const List<int> prefix = <int>[...'{"data":{"x":"'.codeUnits];
-    const List<int> suffix = <int>[...'"}}'.codeUnits];
+    final List<int> prefix = '{"data":{"x":"'.codeUnits;
+    final List<int> suffix = '"}}'.codeUnits;
     body
       ..setRange(0, prefix.length, prefix)
       ..setRange(body.length - suffix.length, body.length, suffix);
