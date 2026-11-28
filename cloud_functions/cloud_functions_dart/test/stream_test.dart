@@ -317,7 +317,8 @@ void main() {
         expect(_carriesCallableEvents(sseCase), isTrue, reason: sseCase.name);
         expect(
           sseCase.expected.last,
-          startsWith('event:{"result":'),
+          // The "second leading space kept" twin keeps one space before the JSON.
+          matches(RegExp(r'^event: ?\{"result":')),
           reason: sseCase.name,
         );
       }
