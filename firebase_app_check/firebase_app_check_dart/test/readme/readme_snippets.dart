@@ -38,13 +38,13 @@ Future<void> appCheckReadmeLine66() async {
   }
 }
 
-// README.md:112
-Future<void> appCheckReadmeLine112() async {
+// README.md:115
+Future<void> appCheckReadmeLine115() async {
   final String debugToken = DebugAppCheckProvider.generateDebugToken();
 }
 
-// README.md:123
-Future<void> appCheckReadmeLine123() async {
+// README.md:126
+Future<void> appCheckReadmeLine126() async {
   Future<String> mintTokenOnMyServer({required bool limitedUse}) async {
     // Ask your own server; it decides who gets a token.
     return 'a-token-from-your-server';
@@ -64,8 +64,8 @@ Future<void> appCheckReadmeLine123() async {
   );
 }
 
-// README.md:160
-Future<void> appCheckReadmeLine160() async {
+// README.md:163
+Future<void> appCheckReadmeLine163() async {
   final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 }
 
