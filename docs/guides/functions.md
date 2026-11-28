@@ -107,8 +107,8 @@ print(report.timeout);
 ## Values
 
 A request value is `null`, `bool`, a finite `num`, `String`, a `List`, or a `Map` with `String` keys, nested at
-most 512 levels. Anything else is an `ArgumentError` thrown by `call` before sending, and its message names the path
-(`data.items[3].name`, so map keys appear) and the type, never a value. In particular `DateTime` is refused: send an ISO string.
+most 512 levels (the value's own levels, not the callable envelope around it). Anything else is an `ArgumentError` thrown by `call` before sending, and its message names the path
+(`data.items[3].name`) and the type, never a value; a map key that is short plain text (`[A-Za-z0-9_$-]{1,40}`) may name the failing path; any other key shows as `<key>`. In particular `DateTime` is refused: send an ISO string.
 
 - A whole `double` below 1e21 is written as an integer (`2.0` goes out as `2`), as JavaScript does, so a typed
   server (Go) can read it into an integer field.
@@ -170,8 +170,8 @@ Where a code comes from:
 | an answer with no callable body (a proxy's page, the router's 404, a 400 `text/html` for malformed JSON) | the HTTP status: 400 `invalid-argument`, 401 `unauthenticated`, 403 `permission-denied`, 404 `not-found`, 409 `aborted`, 429 `resource-exhausted`, 499 `cancelled`, 500 `internal`, 501 `unimplemented`, 416 `out-of-range`, 503 `unavailable`, 504 `deadline-exceeded`, others `unknown` |
 | an unknown status name in the body | `internal` |
 | socket, DNS, TLS or a broken body, a redirect | `unavailable` (on the web also a response without CORS headers) |
-| the timeout | `deadline-exceeded` |
-| `abortTrigger`, or `close()` | `cancelled` |
+| the timeout | `deadline-exceeded`; on a stream a timeout during the token wait or the headers says "No response arrived within <t>.", one while reading a non-2xx or JSON answer "The call did not finish within <t>." |
+| `abortTrigger`, or `close()` (also when the app is deleted during the call: "This FirebaseFunctions was closed.") | `cancelled` |
 | an Auth provider error | `unauthenticated`; an Auth provider that did not answer in 10 s: `unavailable`; an ID token over 8192 characters: `failed-precondition` |
 | a response that is not what the protocol says | `internal` |
 
@@ -325,8 +325,8 @@ above 2^53 − 1 cannot be held, so a wrapped 64-bit result beyond it is an `int
 ## Security notes
 
 - Redirects are never followed, so the `Authorization` header cannot reach a second host.
-- Tokens, request values and URLs with a query never appear in a message, `toString` or warning (an error path may name a map key).
-- Response sizes are capped and nesting is limited to 512 levels; a hostile server cannot make the client read an
+- Tokens, request values and URLs with a query never appear in a message, `toString` or warning (an error path may name a short plain map key; others show as `<key>`).
+- Response sizes are capped and nesting is limited to 512 levels of the value itself; a hostile server cannot make the client read an
   endless body.
 - A custom domain or a `httpsCallableFromUrl` host sees the user's ID token: only configure hosts you control.
 - The API key and the app id are not sent; a function is protected by Auth, App Check and its own checks, not by

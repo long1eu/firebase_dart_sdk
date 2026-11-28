@@ -95,7 +95,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Why.** JS has none: a half-open connection hangs forever. Android caps the whole stream at 70 s (`callTimeout` and `readTimeout`, `AND:HttpsCallOptions.kt:60-66`), which ends legitimate long streams such as model output.
 
-**What we gave up.** A function that sets `heartbeatSeconds` above the timeout fails with `deadline-exceeded`; the README says to keep the timeout above it.
+**What we gave up.** A function that sets `heartbeatSeconds` above the timeout fails with `deadline-exceeded`; the README says to keep the timeout above it. The message says which wait ran out: "No response arrived within <t>." (token wait and headers), "The call did not finish within <t>." (reading a non-2xx or JSON answer), "The stream sent nothing for <t>." (silence).
 
 **Pinned by.** `test/stream_test.dart`, "idle timeout, heartbeat resets it", "long stream with pings outlives the timeout". Owner: Functions.
 
@@ -115,7 +115,7 @@ Status: built; the pinning test is written in the test phase.
 
 ### D8. `close()` aborts streams too
 
-**Decision.** Closing the instance, or deleting the app, aborts every call and every stream in flight.
+**Decision.** Closing the instance, or deleting the app, aborts every call and every stream in flight. The call ends `cancelled` with "This FirebaseFunctions was closed."
 
 **Why.** JS's delete cancels only unary calls, so a stream keeps its connection open after the app is gone.
 

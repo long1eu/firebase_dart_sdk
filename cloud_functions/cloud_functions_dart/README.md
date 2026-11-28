@@ -128,8 +128,8 @@ print('${slow.url} ${slow.timeout}');
 ## Values and limits
 
 - Request values: `null`, `bool`, finite `num`, `String`, `List` and `Map` with `String` keys, nested at most 512
-  levels. Anything else (`DateTime`, `BigInt`, `Set`, your own classes) is an `ArgumentError`, thrown by `call`
-  before anything is sent; the message names the path (map keys included) and the type, never a value.
+  levels (counting the value's own levels, not the envelope around it). Anything else (`DateTime`, `BigInt`, `Set`, your own classes) is an `ArgumentError`, thrown by `call`
+  before anything is sent; the message names the path and the type, never a value; a map key that is short plain text (`[A-Za-z0-9_$-]{1,40}`) may name the failing path; any other key shows as `<key>`.
 - Large integers: on the VM and in dart2wasm an `int` beyond ±(2^53 − 1) is sent as its exact digits. What the
   server keeps depends on its language: a Node function reads it as a JavaScript number and rounds it, a Python
   function keeps it exact. Send such values as strings to a Node function.
@@ -170,14 +170,14 @@ The 16 codes (`firebaseFunctionsExceptionCodes`): `cancelled`, `unknown`, `inval
 | The function threw an `HttpsError` | its code, from the answer body (not the HTTP status: 409 serves both `already-exists` and `aborted`) |
 | An answer without a callable body (an HTML page, a proxy) | from the HTTP status: 400 `invalid-argument`, 404 `not-found`, ... |
 | The request did not reach the server, the connection broke, a redirect (on the web also a response without CORS headers) | `unavailable` |
-| The timeout ran out (token wait, headers, whole call, or silence on a stream) | `deadline-exceeded` |
-| `abortTrigger` completed, or the instance was closed | `cancelled` |
+| The timeout ran out (token wait, headers, whole call, or silence on a stream) | `deadline-exceeded`; on a stream the message is "No response arrived within <t>." for the token wait and the headers, "The call did not finish within <t>." while reading a non-2xx or JSON answer, "The stream sent nothing for <t>." for silence |
+| `abortTrigger` completed, or the instance was closed or its app deleted during the call ("This FirebaseFunctions was closed.") | `cancelled` |
 | The Auth provider failed | `unauthenticated` |
 | The Auth provider did not answer in 10 seconds | `unavailable` |
 | The ID token is longer than 8192 characters, or tokens may not go to the URL | `failed-precondition` |
 | The answer is not what the protocol says (not JSON, no result, invalid value, too large) | `internal` |
 
-Messages never hold a token, the request data or a URL with a query. A bad argument, an invalid region or a call
+Messages never hold a token, request values or a URL with a query (a short plain map key may appear in a path; see Values). A bad argument, an invalid region or a call
 after `close()` is an `ArgumentError` or a `StateError`, not a `FirebaseFunctionsException`.
 
 ## Timeouts and cancellation
