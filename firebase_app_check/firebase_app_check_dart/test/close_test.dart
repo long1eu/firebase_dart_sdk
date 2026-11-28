@@ -362,10 +362,46 @@ void main() {
 
         unawaited(appCheck.close());
         async.flushMicrotasks();
+        // The owned client is closed after a zero timer, once the abort has been delivered.
+        async.elapse(Duration.zero);
 
         _expectClosed(call);
         expect(client.aborted.single, isTrue);
         expect(pending.aborted, isTrue);
+        expect(client.closeCount, 1);
+        unawaited(app.delete());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('the owned client is closed only after its request saw the abort', () {
+      fakeAsync((FakeAsync async) {
+        final PendingStep pending = PendingStep();
+        final ScriptedClient client = ScriptedClient(<ScriptStep>[pending]);
+        final FirebaseApp app = _newApp();
+        final FakeClocks clocks = FakeClocks.following(async);
+        final FirebaseAppCheck appCheck = http.runWithClient(
+          () => FirebaseAppCheck(
+            app,
+            provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
+            clock: clocks.wallNow,
+            elapsed: clocks.elapsedNow,
+          ),
+          () => client,
+        );
+        _watch(appCheck.getToken());
+        async.flushMicrotasks();
+        int? closeCountAtAbort;
+        unawaited(
+          client.abortTriggers.single!.then<void>(
+            (_) => closeCountAtAbort = client.closeCount,
+          ),
+        );
+
+        unawaited(appCheck.close());
+        async.elapse(Duration.zero);
+
+        expect(closeCountAtAbort, 0, reason: 'the abort came first');
         expect(client.closeCount, 1);
         unawaited(app.delete());
         async.flushMicrotasks();
@@ -570,4 +606,165 @@ void main() {
       });
     });
   });
+
+  group('a callback that calls close() synchronously', () {
+    /// A custom rig whose callback closes the instance before it returns, and never answers.
+    AppCheckRig closingRig(FakeAsync async) {
+      late final AppCheckRig rig;
+      rig = AppCheckRig.custom(
+        fakeTime: async,
+        useStore: false,
+        getToken: ({required bool limitedUse, required bool forceRefresh}) {
+          unawaited(rig.appCheck.close());
+          return Completer<AppCheckToken>().future;
+        },
+      );
+      return rig;
+    }
+
+    test('getToken gets app-check-closed at once; no 7 s timer is left', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = closingRig(async);
+        final _Ended<AppCheckToken> call = _watch(rig.appCheck.getToken());
+        async.flushMicrotasks();
+
+        _expectClosed(call);
+        expect(async.pendingTimers, isEmpty);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('getLimitedUseToken gets app-check-closed at once', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = closingRig(async);
+        final _Ended<AppCheckToken> call = _watch(
+          rig.appCheck.getLimitedUseToken(),
+        );
+        async.flushMicrotasks();
+
+        _expectClosed(call);
+        expect(async.pendingTimers, isEmpty);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('a seam call gets the closed answer at once; no 7.75 s timer is '
+        'left', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = closingRig(async);
+        final _Ended<AppCheckTokenResult> call = _watch(
+          rig.appCheck.tokenProvider.getToken(forceRefresh: false),
+        );
+        async.flushMicrotasks();
+
+        _expectUnbound(call);
+        expect(async.pendingTimers, isEmpty);
+        rig.tearDownInFake(async);
+      });
+    });
+  });
+
+  group('a close() between the end of an exchange and the call resuming', () {
+    test('getToken throws app-check-closed (closed while the token is '
+        'stored)', () {
+      fakeAsync((FakeAsync async) {
+        late final AppCheckRig rig;
+        final _ClosingStore store = _ClosingStore(() => rig.appCheck.close());
+        rig = AppCheckRig.debug(
+          fakeTime: async,
+          store: store,
+          script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+        );
+        final _Ended<AppCheckToken> call = _watch(rig.appCheck.getToken());
+        async.flushMicrotasks();
+
+        expect(store.writes, 1, reason: 'the exchange ended and was stored');
+        expect(rig.client.requests, hasLength(1));
+        _expectClosed(call);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    for (final bool limitedUse in <bool>[false, true]) {
+      final String name = limitedUse ? 'getLimitedUseToken' : 'getToken';
+      test('$name throws app-check-closed (closed while the answer is '
+          'checked)', () {
+        fakeAsync((FakeAsync async) {
+          final FakeClocks clocks = FakeClocks.following(async);
+          bool closeOnRead = false;
+          late final FirebaseAppCheck appCheck;
+          final FirebaseApp app = _newApp();
+          appCheck = FirebaseAppCheck(
+            app,
+            provider: CustomAppCheckProvider(
+              getToken:
+                  ({required bool limitedUse, required bool forceRefresh}) {
+                    // The answer is checked against the clocks once it arrives.
+                    closeOnRead = true;
+                    return Future<AppCheckToken>.value(
+                      AppCheckToken(
+                        token: 'fake-custom-token',
+                        expireTime: clocks.wallNow().add(
+                          const Duration(hours: 1),
+                        ),
+                      ),
+                    );
+                  },
+            ),
+            clock: () {
+              if (closeOnRead) {
+                closeOnRead = false;
+                unawaited(appCheck.close());
+              }
+              return clocks.wallNow();
+            },
+            elapsed: clocks.elapsedNow,
+            random: fixedRandom(0.5),
+          );
+          final _Ended<AppCheckToken> call = _watch(
+            limitedUse ? appCheck.getLimitedUseToken() : appCheck.getToken(),
+          );
+          async.flushMicrotasks();
+
+          _expectClosed(call);
+          expect(async.pendingTimers, isEmpty);
+          unawaited(app.delete());
+          async.flushMicrotasks();
+        });
+      });
+    }
+  });
+}
+
+/// A store whose first write runs [onWrite] before it is stored: the moment an exchange has
+/// ended and its token is being kept, before the waiting call resumes.
+final class _ClosingStore implements KeyValueStore {
+  _ClosingStore(this.onWrite);
+
+  final Future<void> Function() onWrite;
+  final MemoryKeyValueStore _inner = MemoryKeyValueStore();
+  int writes = 0;
+
+  @override
+  Stream<String> get changes => _inner.changes;
+
+  @override
+  Future<void> close() => _inner.close();
+
+  @override
+  Future<String?> read(String key) => _inner.read(key);
+
+  @override
+  Future<String?> update(
+    String key,
+    String? Function(String? current) transform,
+  ) => _inner.update(key, transform);
+
+  @override
+  Future<void> write(String key, String? value) {
+    if (writes++ == 0) {
+      unawaited(onWrite());
+    }
+    return _inner.write(key, value);
+  }
 }
