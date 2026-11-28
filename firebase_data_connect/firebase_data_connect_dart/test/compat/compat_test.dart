@@ -29,7 +29,8 @@ const String _cacheWarning =
     'cache not supported in 0.1.0; queries go to the server';
 
 /// True when compiled to JavaScript.
-const bool _onWeb = identical(0, 0.0);
+const bool _onWeb = bool.fromEnvironment('dart.library.js_interop');
+const bool _bigIntDiffers = identical(0, 0.0);
 
 class _MyObject {
   String myStr = '1';
@@ -946,7 +947,7 @@ void _optionalGroup() {
           throwsUnsupportedError,
         );
       },
-      skip: _onWeb ? 'BigInt.isValidInt differs in JavaScript' : null,
+      skip: _bigIntDiffers ? 'BigInt.isValidInt differs in JavaScript' : null,
     );
 
     test('nativeToJson correctly serializes null primitive types', () {
