@@ -4,7 +4,7 @@
 // A real program asks its own server for a fresh token in the callback (see
 // custom_provider.dart); a fixed token is enough to see the package work.
 // There is no App Check emulator, and a custom provider sends no request, so
-// this example contacts no server, so any placeholder string works as the
+// this example contacts no server and any placeholder string works as the
 // token. A real token is a secret: keep it out of the command line.
 //
 //     APP_CHECK_TOKEN=<token> dart run example/main.dart <api key> <app id> <project id>
