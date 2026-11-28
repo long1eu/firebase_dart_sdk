@@ -508,7 +508,7 @@ Future<CheckResult> _heartbeat(Kit kit) async {
   return CheckResult(
     status,
     'The stream outlived its 5 s idle timeout; the late chunk came $gap ms after the first '
-    '(expected 7000 to 9000 ms).',
+    '(expected 6900 to 9000 ms: the fixture waits 7 s, 100 ms of jitter are allowed).',
   );
 }
 
@@ -718,8 +718,8 @@ const List<Check> checks = <Check>[
 class KitRun {
   const KitRun(this.exitCode, this.results);
 
-  /// 0: no check failed. 1: a check failed. 2: nothing was run (usage, or no `--yes`). 130: the
-  /// run was interrupted.
+  /// 0: no check failed. 1: a check failed, or the throwaway user could not be deleted. 2: nothing
+  /// was run (usage, no `--yes`, or the start failed). 130: the run was interrupted.
   final int exitCode;
   final Map<String, CheckResult> results;
 }
@@ -944,8 +944,9 @@ Future<Kit?> _startKit(Settings settings, String runId, StringSink sink) async {
         'Signing up the throwaway user failed: ${_describe(e)}. Nothing was called.',
       );
     } else {
-      sink.writeln('Starting the kit failed: ${_describe(e)}.');
+      // The deletion comes before any write: the output may be a closed pipe.
       await _deleteUser(auth, uid, sink);
+      sink.writeln('Starting the kit failed: ${_describe(e)}.');
     }
     await auth.dispose();
     await app.delete();
@@ -953,21 +954,24 @@ Future<Kit?> _startKit(Settings settings, String runId, StringSink sink) async {
   }
 }
 
-/// Deletes the signed-in throwaway user, or says how to do it by hand. Never throws.
-Future<void> _deleteUser(
+/// Deletes the signed-in throwaway user, or says how to do it by hand. Never throws. Nothing is
+/// written before the deletion was tried. False when the user could not be deleted.
+Future<bool> _deleteUser(
   FirebaseUserAuth auth,
   String? uid,
   StringSink sink,
 ) async {
   try {
     await auth.deleteCurrentUser().timeout(const Duration(seconds: 30));
-    sink.writeln('The throwaway user was deleted.');
   } on Object catch (e) {
     sink.writeln(
       'Deleting the throwaway user FAILED: ${_describe(e)}. Delete the user with uid $uid '
       'by hand (Authentication > Users in the console).',
     );
+    return false;
   }
+  sink.writeln('The throwaway user was deleted.');
+  return true;
 }
 
 /// Deletes the throwaway user and closes everything. Runs once: at the end of the run, or on
@@ -979,12 +983,16 @@ class CleanUp {
   final StringSink _sink;
   Future<void>? _done;
 
+  /// Whether the throwaway user is still in the project after the clean-up.
+  bool userLeft = false;
+
   Future<void> call() => _done ??= _run();
 
   Future<void> _run() async {
+    // The deletion comes first, before any write: the output may be a closed pipe.
     final FirebaseUserAuth? auth = _kit.userAuth;
     if (auth != null) {
-      await _deleteUser(auth, _kit.expectedUid, _sink);
+      userLeft = !await _deleteUser(auth, _kit.expectedUid, _sink);
     }
     try {
       await _kit.close().timeout(const Duration(seconds: 15));
@@ -1069,6 +1077,56 @@ Future<void> _runChecks(
   }
 }
 
+/// Passes writes on to [_inner] and drops every error of them: when the output is a pipe whose
+/// reader died (`| tee` after Ctrl-C), a failing write must not stop the clean-up.
+class SafeSink implements StringSink {
+  SafeSink(this._inner);
+
+  final StringSink _inner;
+  bool _broken = false;
+
+  void _try(void Function() write) {
+    if (_broken) {
+      return;
+    }
+    try {
+      write();
+    } on Object {
+      _broken = true;
+    }
+  }
+
+  @override
+  void write(Object? object) => _try(() => _inner.write(object));
+
+  @override
+  void writeAll(Iterable<Object?> objects, [String separator = '']) =>
+      _try(() => _inner.writeAll(objects, separator));
+
+  @override
+  void writeCharCode(int charCode) =>
+      _try(() => _inner.writeCharCode(charCode));
+
+  @override
+  void writeln([Object? object = '']) => _try(() => _inner.writeln(object));
+}
+
+/// The exit code of a finished run: 130 when it was interrupted, 1 when a check failed or the
+/// throwaway user could not be deleted, else 0.
+int _exitCodeOf(
+  Map<String, CheckResult> results, {
+  required bool interrupted,
+  required bool userLeft,
+}) {
+  if (interrupted) {
+    return 130;
+  }
+  final bool failed = results.values.any(
+    (CheckResult result) => result.status == Status.fail,
+  );
+  return failed || userLeft ? 1 : 0;
+}
+
 /// Runs the kit. [out] and [environment] are for the emulator test of the kit; [interrupts]
 /// emits when the run must stop and clean up (Ctrl-C).
 Future<KitRun> runKit(
@@ -1077,7 +1135,7 @@ Future<KitRun> runKit(
   Map<String, String>? environment,
   Stream<Object?>? interrupts,
 }) async {
-  final StringSink sink = out ?? stdout;
+  final StringSink sink = SafeSink(out ?? stdout);
   if (arguments.contains('--help') || arguments.contains('-h')) {
     sink.writeln(_parser().usage);
     return const KitRun(0, <String, CheckResult>{});
@@ -1117,34 +1175,46 @@ Future<KitRun> runKit(
   final Kit? kit = await _startKit(settings, runId, sink);
   if (kit == null) {
     unawaited(signals?.cancel());
-    return const KitRun(2, <String, CheckResult>{});
+    return KitRun(
+      interrupted.isCompleted ? 130 : 2,
+      const <String, CheckResult>{},
+    );
   }
   final CleanUp cleanUp = CleanUp(kit, sink);
   final Map<String, CheckResult> results = <String, CheckResult>{};
   try {
     await _runChecks(kit, interrupted, results, sink);
   } finally {
-    if (interrupted.isCompleted) {
-      sink.writeln('Interrupted: cleaning up.');
-    }
+    // Nothing is written between an interrupt and the deletion of the user.
     await cleanUp();
     unawaited(signals?.cancel());
   }
-  _writeSummary(settings, results, sink);
   if (interrupted.isCompleted) {
-    return KitRun(130, results);
+    sink.writeln('Interrupted: the run was stopped and cleaned up.');
   }
-  final bool failed = results.values.any(
-    (CheckResult result) => result.status == Status.fail,
+  _writeSummary(settings, results, sink);
+  return KitRun(
+    _exitCodeOf(
+      results,
+      interrupted: interrupted.isCompleted,
+      userLeft: cleanUp.userLeft,
+    ),
+    results,
   );
-  return KitRun(failed ? 1 : 0, results);
 }
 
 Future<void> main(List<String> arguments) async {
+  // A closed stdout (the reader of a pipe died) reports its error here; it is dropped, so that
+  // it never ends the process before the clean-up.
+  stdout.done.ignore();
   final KitRun run = await runKit(
     arguments,
     interrupts: ProcessSignal.sigint.watch(),
   );
-  await stdout.flush();
+  try {
+    await stdout.flush();
+  } on Object {
+    // The output is gone; the exit code still reports the run.
+  }
   exit(run.exitCode);
 }
