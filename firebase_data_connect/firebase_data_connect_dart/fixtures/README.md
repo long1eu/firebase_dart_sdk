@@ -8,17 +8,19 @@ generated folders are copies, byte for byte, of the generator's output.
 
 | Folder | Source | What it is |
 |---|---|---|
-| `generated/plain/` | `firebase_dart_sdk_revival_ref/rc/next/research/data_connect_generated/r-dc-gen_proj_gen_dart/` | Dart output of the Data Connect generator (firebase-tools 15.18.0, emulator 3.4.8) for the schema and operations in `r-dc-gen_dataconnect/`, without `clientCache` |
-| `generated/cache/` | `.../data_connect_generated/r-dc-gen_proj_gen_cache/` | the same connector with `clientCache`: adds `CacheSettings`, `CacheStorage.persistent`, `QueryFetchPolicy.preferCache` and `execute({fetchPolicy})` |
-| `generated/ffgen/` | `firebase_dart_sdk_revival_ref/sdk/flutterfire/packages/firebase_data_connect/firebase_data_connect/example/lib/generated/` (FlutterFire at 6a80b1b) | the generated code of FlutterFire's own example (the `movies` connector), a second, larger sample of the same generator |
+| `generated/plain/` | the output of the Data Connect generator (firebase-tools 15.18.0, emulator 3.4.8) for a probe connector, without `clientCache` | Dart output for the connector `probe-connector` of the service `probe-service` in `us-central1`: the operations `CreateEverything`, `CreateOwner`, `ListEverything`, `ListOwners` and `ListOwnersLive`, over a schema with `Any`, enum, list and optional fields |
+| `generated/cache/` | the same connector, generated with `clientCache` | adds `CacheSettings`, `CacheStorage.persistent`, `QueryFetchPolicy.preferCache` and `execute({fetchPolicy})` |
+| `generated/ffgen/` | `packages/firebase_data_connect/firebase_data_connect/example/lib/generated/` of FlutterFire at `6a80b1b` | the generated code of FlutterFire's own example (the `movies` connector), a second, larger sample of the same generator |
 
-The `plain` and `cache` folders come from `r-dc-gen_dataconnect/` (`schema/schema.gql`,
-`probe-connector/`): the connector `probe-connector` of the service `probe-service` in `us-central1`.
+The schema and the connector files of the probe are not in this repository. The generator's output
+is what the test needs; regenerate it with `firebase dataconnect:sdk:generate` from a connector
+whose `connector.yaml` asks for the Dart SDK, and copy the output byte for byte.
 
 ## stub_runtime/
 
 A package named `firebase_data_connect` (the name generated code imports) with `meta` as its only
-dependency. It declares the symbol inventory of generated code (spec 3.8) with FlutterFire 0.4.2's
+dependency. It declares the symbol inventory of generated code (the "Runtime contract for generated code" row of
+`docs/data_connect_parity.md`) with FlutterFire 0.4.2's
 signatures, and every body throws `UnimplementedError`. `generated_compile_test.dart` analyzes `plain`
 and `cache` against it unchanged (imports as the generator wrote them) to prove that the inventory
 is complete, then against `firebase_data_connect_dart` after `rewrite_generated`.

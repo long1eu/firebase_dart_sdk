@@ -11,7 +11,7 @@ has the rules every product client follows. The comparison with the official SDK
 The document has four parts:
 
 1. departures from the upstream SDKs (numbers 1 to 10 and 12 to 15);
-2. departures from the repository's shared rules (number 11);
+2. departures from the repository's shared rules (number 11), so the entries are numbers 1 to 15;
 3. the alternatives considered, D1 to D17;
 4. the facts still to be measured against a real service, P1 to P15.
 
@@ -22,8 +22,9 @@ Which SDK each area follows:
 - unary retry: none of them (see departure 1);
 - the generated-code surface: FlutterFire's `firebase_data_connect` 0.4.2, which is what the generator targets.
 
-Every entry ends with an "Implemented in" line that names the code that does what the entry says. The package's
-tests are not part of this document: where an entry mentions a test, it is a rule the code is written to keep.
+Every entry ends with a "Pinned by" line that names the tests that assert what the entry says, or says "not pinned
+yet", and an "Implemented in" line that names the code that does it. Tests are named by file and by the name of a
+test or group in it, under `firebase_data_connect/firebase_data_connect_dart/test/` unless a path says otherwise.
 
 Path shorthand for upstream code:
 
@@ -54,6 +55,11 @@ A second refusal within 60 seconds of a forced refresh is not retried: the token
 tokens come back unchanged and the call ends `unauthenticated`. Mutations follow the same rule on the assumption that
 the server refuses before it runs the operation (Android does the same; the assumption is fact P14, still to be measured).
 
+**Pinned by.** `retry_test.dart`: "auth changed: sent once more with the new token", "unchanged (sameTokensAs): no
+second request", "second refusal within 60 s: no retry", "only TokenKind.auth is invalidated, never appCheck", "an app
+without an Auth provider". The 60-second rule: `_firebase_transport_dart/test/tokens_test.dart`. Mutations: "mutation
+retried once" in `retry_test.dart`; fact P14 is not measured.
+
 Implemented in: `retry.dart` (`OperationRunner.run`); the 60-second rule is `TokenSource.authForcedRefreshMinInterval` of `_firebase_transport_dart`.
 
 ### 2. Integers beyond ±(2^53 − 1) in variables
@@ -64,6 +70,9 @@ and not the value.
 **The failure it fixes.** A `google.protobuf.Struct` holds numbers as doubles, so the value would be rounded on its
 way to the server. GraphQL `Int64` is not affected: generated helpers send it as a decimal string.
 
+**Pinned by.** `values_test.dart`: "2^53 + 1 throws, naming the path and not the value", "2^53 - 1 and -(2^53 - 1) are
+sent".
+
 Implemented in: `value/json_values.dart` (`checkVariables`), called by `api/refs.dart`.
 
 ### 3. Integral doubles become `int`
@@ -73,6 +82,8 @@ Implemented in: `value/json_values.dart` (`checkVariables`), called by `api/refs
 **The failure it fixes.** gRPC would give `3.0` where JSON gives `3`, so one app would decode differently on the VM
 and on the web. The rule makes both platforms agree; a `Float` is read as `(v as num).toDouble()`. Whether
 production writes `3` or `3.0` is fact P5; the rule handles both.
+
+**Pinned by.** `values_test.dart`: the group "results: numbers, on both decoders".
 
 Implemented in: `value/json_values.dart` (`resultNumber`, `normalizedResult`), used by both `transport/grpc/struct_codec.dart` and `transport/rest/rest_decode.dart`.
 
@@ -85,6 +96,9 @@ network call. `preferCache` and `serverOnly` go to the server and report `DataSo
 returns null data, which typed code cannot tell from an empty result. JS answers a later `preferCache` from an
 implicit last-result map that never expires (`JS/core/query/QueryManager.ts:77-91,262-271`); that is not done here.
 
+**Pinned by.** `fetch_policy_test.dart`: "cacheOnly throws cache-miss with no call", "preferCache asks the server
+again: no result is kept"; `compat/compat_test.dart`: "through a ref: cacheOnly is cacheMiss with no call".
+
 Implemented in: `api/refs.dart` (`QueryRef.execute`); the compat mapping is `compat/errors.dart`.
 
 ### 5. REST error codes from the body first
@@ -95,6 +109,8 @@ grpc-gateway form's integer `code`) before the HTTP status.
 **The failure it fixes.** JS maps every status but 401 to `other` (`JS/network/rest/fetch.ts:130-136`), so a caller
 cannot tell `not-found` from `permission-denied`.
 
+**Pinned by.** `rest_errors_test.dart`: the group "order" and "every row of SHARED's table".
+
 Implemented in: `transport/rest/rest_decode.dart` (`decodeErrorBody`).
 
 ### 6. Compat: refs made before `useDataConnectEmulator` use the emulator
@@ -104,6 +120,9 @@ operation creates one for the emulator; references made earlier use it.
 
 **The failure it fixes.** FlutterFire references keep the old transport (`FF/lib/src/firebase_data_connect.dart:184-199`),
 so a ref made at import time of generated code keeps talking to production after the emulator is selected.
+
+**Pinned by.** `compat/compat_emulator_test.dart`: the group "departure 6.1-6: refs made before the switch use the
+emulator".
 
 Implemented in: `compat/firebase_data_connect.dart` (`useDataConnectEmulator`, `coreClientOf`).
 
@@ -118,6 +137,11 @@ error body (`:131`). `package:http` prints the request URI in a `ClientException
 key, so no transport exception ever becomes a `cause`: for a transport failure `cause` is null and the message names
 only the failure.
 
+**Pinned by.** `security/limits_test.dart` (the caps and the refused redirects), `security/leakage_test.dart` (no
+secret in a message, `cause` or `toString`), `grpc_depth_test.dart` and `values_test.dart` (the depth limit), and
+`_firebase_transport_grpc_dart/test/channel_test.dart` "with isTimelineLoggingEnabled, no timeline event records the
+token".
+
 Implemented in: `transport/rest/rest_transport.dart` and `transport/grpc/grpc_transport.dart` (caps, no redirects), `value/json_values.dart` (depth), `errors.dart` (messages), and the shared `TokenSource` and `applyTokens` of `_firebase_transport_dart`.
 
 ### 8. Client identification headers
@@ -127,6 +151,9 @@ Implemented in: `transport/rest/rest_transport.dart` and `transport/grpc/grpc_tr
 **The failure it fixes.** FlutterFire writes its package version where the Dart version belongs
 (`FF/lib/src/common/common_library.dart:30-31`), and the headers say `flutter/` on a program that has no Flutter.
 Production's acceptance of `dart/<version>` is fact P8.
+
+**Pinned by.** `metadata_test.dart`: "exact headers, in order, for a" and "exact headers for a"; `version_test.dart`:
+"packageVersion is the version of pubspec.yaml". Production's acceptance (fact P8) is not measured.
 
 Implemented in: `transport/transport.dart` (`TransportConfig.apiClient`, `clientVersion`), `version.dart`.
 
@@ -138,6 +165,9 @@ call retried after `unauthenticated` can take up to twice that.
 **The failure it fixes.** No SDK sets a unary deadline. A REST request has no keepalive, so without a deadline its
 wait has no bound. A timed-out mutation may have run; it is never retried.
 
+**Pinned by.** `deadline_test.dart`: "60 s default", "zero or negative throws ArgumentError", "the token wait counts
+against the attempt", "a timed-out mutation is not retried".
+
 Implemented in: `api/data_connect.dart` (`requestTimeout`) and `retry.dart`.
 
 ### 10. Compat: subscribe streams across an emulator switch
@@ -145,6 +175,9 @@ Implemented in: `api/data_connect.dart` (`requestTimeout`) and `retry.dart`.
 **What differs.** Subscribe streams made before `useDataConnectEmulator` end with `client-closed`.
 
 **The failure it fixes.** FlutterFire's keep the old transport and stay attached to production.
+
+**Pinned by.** `compat/compat_emulator_test.dart`: the group "departure 6.1-10: subscribe streams from before the
+switch".
 
 Implemented in: `compat/firebase_data_connect.dart` (`useDataConnectEmulator`) and `compat/refs.dart` (`QueryRef.subscribe`).
 
@@ -155,19 +188,32 @@ JSON object) and not on the VM (gRPC drops fields newer than the copied protos).
 
 **Why it is listed.** It is not a fix: it is the cost of two decoders (D3 in the table below). It is listed so the asymmetry is
 known. For the six known keys (`file`, `code`, `debugDetails`, `resource`, `warningLevel`, `workarounds`) both
-platforms drop the default values and agree.
+platforms drop the default values and give the same map when the server writes names (`"code":"NOT_FOUND"`). They
+differ in two places: REST keeps a numeric `code` (`5`) as the number the server
+sent, where gRPC writes the name (`NOT_FOUND`); and REST keeps each `workarounds` entry as sent, including fields
+that hold their default, where gRPC leaves an empty field out of the entry. `GraphqlError.code` reads both forms and
+gives the same kebab string.
+
+**Pinned by.** `extensions_test.dart`: "unknown key, web only" (the asymmetry), "the six known keys" (the agreement).
+The two gaps in the paragraph above (a numeric `code`, a `workarounds` entry) are not pinned yet.
 
 Implemented in: `transport/grpc/struct_codec.dart` (`decodeGraphqlError`) and `transport/rest/rest_decode.dart` (`restExtensions`).
 
 ### 13. Compat: `Timestamp` writes fractions and negative times correctly
 
 **What differs.** FlutterFire's `Timestamp.toJson` pads the fraction on the right, so 12 ms is written as `.120`
-(120 ms), and it truncates negative times towards zero (−500 ms becomes 0 s). Every fraction below 0.1 s is
-corrupted when a mutation writes it. This package pads on the left to nine digits and uses floor division, so the
-value written is the value given.
+(120 ms): every fraction below 0.1 s is corrupted when a mutation writes it. Its `Timestamp.fromJson` truncates
+the seconds of a time before the epoch towards zero, so `1969-12-31T23:59:59.5Z` reads as second 0 instead of −1.
+This package's `toJson` pads on the left to nine digits, and its `fromJson` uses floor division, so the value
+written is the value given and the value read is the value written. Nanoseconds outside 0 to 999999999 given to the
+constructor are not checked.
 
 **Why.** A port that copies the bug writes wrong data silently. Parity with FlutterFire is kept for the API, not
 for this arithmetic.
+
+**Pinned by.** `compat/compat_test.dart`, the group "Timestamp departure from FlutterFire (lead ruling 2)": "toJson
+pads the fraction on the left: 12 ms is .012", "12 ms survives fromJson and toJson", "fromJson floors the seconds of a
+time before the epoch", "a negative time survives toJson and fromJson".
 
 Implemented in: `compat/timestamp.dart` (`Timestamp.toJson`).
 
@@ -178,6 +224,8 @@ kebab-case `String` (`internal` when the server sent none), because the shared t
 a product's public API.
 
 **Why.** An application would otherwise depend on an internal package's enum. The string carries the same value.
+
+**Pinned by.** `extensions_test.dart`: "a present code is its kebab name on both decoders", "absent code → internal".
 
 Implemented in: `errors.dart` (`GraphqlError.code`).
 
@@ -211,6 +259,9 @@ into a message or log. The repository's shared rule for product clients is "no s
 **Why.** JS sends it this way (`JS/util/url.ts:67-75`), and a header that JS does not send may fail the browser's CORS
 preflight. The key is dropped or moved to `X-Goog-Api-Key` if stage A of the production kit shows that the service
 accepts that (fact P4).
+
+**Pinned by.** `metadata_test.dart`: "the REST URL carries the key as its only query parameter", "no API key on gRPC";
+`browser/cors_test.dart` (emulator only).
 
 Implemented in: `transport/rest/rest_transport.dart` (`execute`).
 
