@@ -6,13 +6,13 @@
   `argument-error` for an invalid request, `internal-error` otherwise. A cancelled flow's `user-cancelled` message is now
   "The sign-in was cancelled." (it can be the person's cancel in a provider app, not only the app's). Needs `secure_flow`
   0.4.0 (not published yet), which adds `ProviderAppException`.
-- `FirebaseUserAuth.signInWithFacebookDevice(flow, presenter:, environment:, timeout:, cancel:)`: Facebook sign-in
-  for desktop apps and command line tools through Facebook Login for Devices (`FacebookDeviceFlow` of
-  `secure_flow`), then `signInWithCredential` with the access token. Errors: `timeout` (the code expired or the wait
-  ended), `user-cancelled` (the app cancelled), `network-request-failed`, `invalid-oauth-response` (the `cause` is
-  the `FacebookDeviceFailure`; its reason `deviceLoginDisabled` means Login from Devices is off). No API has a secret
-  parameter: the value must be the client token (`<app id>|<client token>`); `<app id>|<app secret>` has the same
-  shape, so passing it is a misuse the library cannot detect. Needs `secure_flow` 0.4.0 (not published yet).
+- `FirebaseUserAuth.signInWithFacebookDevice(flow, presenter:, environment:, timeout:, cancel:)`: Facebook sign-in for
+  desktop apps and command line tools through Facebook Login for Devices (`FacebookDeviceFlow` of `secure_flow`), then
+  `signInWithCredential` with the access token. Errors: `timeout` (the code expired or the wait ended),
+  `user-cancelled` (the app cancelled), `network-request-failed`, `invalid-oauth-response` (the `cause` is the
+  `FacebookDeviceFailure`; its reason `deviceLoginDisabled` means Login from Devices is off). Pass the client token,
+  never the app secret: both have the shape `<app id>|<value>`, so this API cannot tell them apart. A secret in an app
+  binary is exposed to anyone with the binary. Needs `secure_flow` 0.4.0 (not published yet).
 - Re-exports `FacebookDeviceFlow`, `FacebookDeviceToken`, `FacebookDeviceFailure`, `FacebookDeviceFailureReason`,
   `facebookGraphApiVersion`, `DeviceCode`, `DeviceCodePresenter`, `DeviceCodeCallbackPresenter`, `DeviceHttpPost`
   and `DeviceHttpResponse` of `secure_flow`.

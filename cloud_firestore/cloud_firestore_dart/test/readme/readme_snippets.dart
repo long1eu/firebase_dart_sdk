@@ -327,13 +327,13 @@ Future<void> authProvidersReadmeLine446() async {
   print(result.user?.uid);
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:503
-Future<void> authProvidersReadmeLine503() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:502
+Future<void> authProvidersReadmeLine502() async {
   final AppVerification verification = AppVerification.recaptchaV2Loopback();
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:532
-Future<void> authProvidersReadmeLine532() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:531
+Future<void> authProvidersReadmeLine531() async {
   final FirebaseUserAuth auth = FirebaseUserAuth(
     apiKey: '<the Web API key of the project>',
     recaptchaEnterprise: RecaptchaEnterpriseVerification(

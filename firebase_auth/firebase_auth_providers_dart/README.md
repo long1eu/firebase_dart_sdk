@@ -456,12 +456,11 @@ print(result.user?.uid);
 - **The client token is not a secret.** Facebook's [access token
   guide](https://developers.facebook.com/docs/facebook-login/guides/access-tokens) says: "Because client tokens are
   embedded in apps, they are not secret." Facebook's own SDKs embed it in every app (`FacebookClientToken` in an iOS
-  `Info.plist`, `com.facebook.sdk.ClientToken` on Android). Find it in the Meta app dashboard under App
-  settings, Advanced, Security, Client token. The **app secret** is a secret: it belongs in the Firebase console
-  (Authentication, Sign-in method, Facebook) and never in an app. No API here has a secret parameter, and the value
-  must be the *client* token: `<app id>|<client token>`. A value without exactly one `|` is refused, but
-  `<app id>|<app secret>` (an app access token) has the same shape and passes: that is a misuse the library cannot
-  detect.
+  `Info.plist`, `com.facebook.sdk.ClientToken` on Android). Find it in the Meta app dashboard under App settings,
+  Advanced, Security, Client token. The **app secret** is a secret: it belongs in the Firebase console
+  (Authentication, Sign-in method, Facebook) and never in an app. Pass the client token, never the app secret: both
+  have the shape `<app id>|<value>`, so this API cannot tell them apart. A secret in an app binary is exposed to anyone
+  with the binary.
 - **Meta app settings.** Facebook Login, Settings: **Login from Devices** set to **Yes**. Without it Facebook answers
   "Invalid API method" (error 3), which fails with `invalid-oauth-response` whose `cause` has the reason
   `deviceLoginDisabled` and a message naming the setting. In live mode, permissions
