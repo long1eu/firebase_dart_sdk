@@ -26,15 +26,20 @@ Path shorthand for upstream code:
 
 ## Departures from upstream
 
-### Row 1. Every non-2xx answer is an exception
+### Row 1. Every 4xx and 5xx answer is an exception
 
-**Decision.** Every non-2xx answer is a `FirebaseAIException` with the HTTP status, the server's status, the reason and
-a sanitized message.
+**Decision.** Every 4xx and 5xx answer is a `FirebaseAIException` with the HTTP status, the server's
+status, the reason and a sanitized message. A 3xx is never followed: on the VM it is `unavailable`
+with no HTTP status (row 9).
 
 **Why.** FlutterFire decodes any status below 500 as a response (`FF/client.dart:75-81`), so a non-JSON 4xx becomes a
 `FormatException`; its stream yields an error body as a chunk (`FF/client.dart:98`).
 
 **Rejected.** FlutterFire's decoding.
+
+**Pinned by.** `errors_test.dart`, group "each status class with a JSON, a non-JSON and a cut body"
+and group "a 3xx on the VM → unavailable with httpStatus null"; `stream_test.dart`, tests "stream
+400 is an exception" and "a non-JSON 500 on a stream is an exception with the status code".
 
 ### Row 2. The unary deadline covers the body
 
@@ -45,6 +50,9 @@ forever.
 
 **Rejected.** JS's timer.
 
+**Pinned by.** `timeout_test.dart`, tests "headers stalled: a unary call ends at its deadline" and
+"stalled unary body times out".
+
 ### Row 3. The aggregate keeps usage; every event is emitted
 
 **Decision.** The internal aggregate of a stream keeps the last `usageMetadata`, and every event that decodes is
@@ -54,6 +62,10 @@ emitted.
 usage-only events (`:164-172`), which hides the final usage event.
 
 **Rejected.** JS's filtering.
+
+**Pinned by.** `stream_test.dart`, tests "every event emitted, in order, also usage-only and
+promptFeedback-only events" and "usage of the last event"; `backend_mapping_test.dart`, group
+"promptFeedback and usageMetadata".
 
 ### Row 4. One history rule for unary and stream sends
 
@@ -68,6 +80,10 @@ blocking finish reason. The same rule holds for `sendMessage` and `sendMessageSt
 throws first (`AND/common/APIController.kt:493-502`); here `MAX_TOKENS` and `OTHER` replies are appended, because their
 accessors do not throw.
 
+**Pinned by.** `chat_test.dart`, group "history after success, error, cancel and timeout";
+`backend_mapping_test.dart`, test "a stream and a chat send the aggregate into the history: the same
+rules".
+
 ### Row 5. No per-role part table in history validation
 
 **Decision.** `startChat(history:)` checks the first role, the alternation of roles and that no content is empty. It
@@ -77,6 +93,8 @@ does not check which part types each role may carry.
 and code-execution replies put such parts in the history. A fixed table drifts from the server.
 
 **Rejected.** JS's table.
+
+**Pinned by.** `chat_test.dart`, group "the initial history rules".
 
 ### Row 6. `models/<name>` gives `models/<name>`
 
@@ -88,6 +106,10 @@ and code-execution replies put such parts in the history. A fixed table drifts f
 
 **Rejected.** Passing `/` forms into the path as JS does for Agent Platform: per-segment validation can be added later.
 
+**Pinned by.** `model_name_test.dart`, groups "name table, $backend" and test "Developer API:
+models/<name> does not double the prefix"; the refused forms in the test "${_describe(name)} is
+refused".
+
 ### Row 7. Missing safety fields stay null
 
 **Decision.** On the Developer API, a missing `severity`, `probabilityScore` or `severityScore` decodes as null.
@@ -96,6 +118,8 @@ and code-execution replies put such parts in the history. A fixed table drifts f
 `mapGenerateContentCandidates`).
 
 **Rejected.** JS's invented defaults.
+
+**Pinned by.** `backend_mapping_test.dart`, group "missing severity is null".
 
 ### Row 8. No code from message text
 
@@ -108,6 +132,9 @@ JS matches a link description (`JS/requests/request.ts:256-262`).
 
 **Rejected.** Matching message text or link descriptions.
 
+**Pinned by.** `errors_test.dart`, groups "api-not-enabled" and "reason from ErrorInfo", and test
+"no code is derived from message text".
+
 ### Row 9. Caps, a bounded SSE decoder, a depth guard, refused redirects, fixed origin, redaction
 
 **Decision.** Success bodies, error bodies, stream events and streams have size caps; JSON nesting over 128 levels is
@@ -118,6 +145,14 @@ logs carry no token, key, body, prompt or response text.
 
 **Rejected.** Caps an app may change: a setting apps can set badly. Raising a cap is a patch release.
 
+**Pinned by.** `security/limits_test.dart`, groups "each cap with an endless body", "a gzip body
+served by HttpServer stops at the cap", "exact SSE caps" and "the JSON depth guard";
+`sse_test.dart`, group "SseEventTooLarge and SseStreamTooLarge → response-too-large";
+`security/hosts_test.dart`, groups "the origin table" and "redirects refused";
+`security/leakage_test.dart`, groups "part 1: one marker through every token path" and "the API key,
+a prompt, a function argument and server text"; `errors_test.dart`, group "a 3xx on the VM →
+unavailable with httpStatus null".
+
 ### Row 11. An empty part object is dropped
 
 **Decision.** A part with no keys at all is dropped from a response instead of failing the whole stream.
@@ -126,6 +161,9 @@ logs carry no token, key, body, prompt or response text.
 shown.
 
 **Rejected.** JS's failure.
+
+**Pinned by.** `response_test.dart`, test "a part with no keys is dropped, one with any key is kept"
+and "empty part dropped: a unary reply keeps its other parts".
 
 ### Row 12. `countTokens` sends what the model sends
 
@@ -136,6 +174,8 @@ on the Developer API (iOS's bodies).
 tokens.
 
 **Rejected.** JS and FlutterFire bodies, which send contents only (and, on the Developer API, `model` and `contents`).
+
+**Pinned by.** `request_shape_test.dart`, test "count bodies per backend".
 
 ### Row 13. Two idle bounds for a stream
 
@@ -148,6 +188,9 @@ iOS bound a request by idle time (`AND/common/APIController.kt:153-156`; `IOS/Ge
 **Rejected.** Bytes only: a keep-alive comment keeps a stuck stream open. A separate total deadline: one more setting,
 and a long answer can legitimately run past any fixed total.
 
+**Pinned by.** `timeout_test.dart`, tests "stream idle timeout", "streamIdleTimeout: null disables
+both idle bounds" and group "keep-alive comment does not restart the timer".
+
 ### Row 14. `retryAfter`
 
 **Decision.** An exception carries `retryAfter` from `RetryInfo` or a `Retry-After` header, clamped to 24 hours. The
@@ -156,6 +199,9 @@ client never waits on it.
 **Why.** No SDK reads the server's delay, so a client cannot know how long to wait after a 429.
 
 **Rejected.** Automatic retry: a retried generation is billed again.
+
+**Pinned by.** `errors_test.dart`, group "retryAfter table" and tests "both: RetryInfo wins" and "a
+malformed RetryInfo falls back to the header".
 
 ### Row 15. Aggregation rules
 
@@ -171,6 +217,10 @@ drops the signature-bearing empty part (`:295`), and gives only candidate 0 an i
 
 **Rejected.** JS's aggregate.
 
+**Pinned by.** `backend_mapping_test.dart`, groups "aggregate field table", "role", "parts" and
+"candidates and indexes"; `response_test.dart`, test "a candidate without an index gets its
+position".
+
 ### Row 17a. A failed limited-use mint sends the placeholder
 
 **Decision.** When minting a limited-use App Check token fails, the call proceeds. A placeholder token that the provider
@@ -185,6 +235,10 @@ rule.
 **Rejected.** Failing locally: AI Logic would differ from the other products on one seam, and the client would decide
 what the project's enforcement setting decides.
 
+**Pinned by.** `tokens_test.dart`, tests "limited-use mint failure sends the placeholder" and "a
+limited-use mint that throws: no header, the call proceeds"; `tokens_test.dart` of
+`_firebase_transport_dart` for the shared rule.
+
 ### Row 17b. A provider that cannot mint limited-use tokens sends no header
 
 **Decision.** With `useLimitedUseAppCheckTokens`, a provider that does not implement `LimitedUseAppCheckTokenProvider`
@@ -193,6 +247,8 @@ gives no App Check header, and the call proceeds. The instance warns once.
 **Why.** iOS throws (`IOS/Types/Internal/AppCheck.swift:31-47`); the same reason as row 17a.
 
 **Rejected.** iOS's throw.
+
+**Pinned by.** `tokens_test.dart`, test "provider without limited-use support sends no header".
 
 ### Row 18. No-candidate accessors throw only with a block reason
 
@@ -204,6 +260,9 @@ chunks (`JS/requests/stream-reader.ts:164-172`). This client emits every event, 
 throw on a harmless chunk in a plain loop.
 
 **Rejected.** JS's rule.
+
+**Pinned by.** `finish_reason_test.dart`, group "no candidate" and test "no candidate and no
+promptFeedback gives null and empty".
 
 ### Row 19. The location is checked at construction
 
@@ -263,7 +322,9 @@ never holds a token, the key, a body, a prompt or a response.
 
 **Rejected.** A global log level.
 
-**Pinned by.** No test asserts the log lines yet; the token tests that will are pending.
+**Pinned by.** `tokens_test.dart`, group "logging" (the `info` line without a provider, logged once;
+a logger that throws changes nothing); `security/leakage_test.dart`, part 1 and part 2 (no marker in
+any logged line).
 
 ### Row 24. Input shortcuts without an image codec
 
@@ -360,9 +421,11 @@ Android `RequestTimeoutException`, iOS wraps it in `internalError`.
 
 ### Row 32. Values JSON cannot encode are refused before sending
 
-**Decision.** A NaN or infinite number, a cycle, a map key that is not text, or an object with no working `toJson` in
-a prompt, a function argument or response, a schema or the settings is an `ArgumentError` naming the field, never the
-value, thrown before anything is sent.
+**Decision.** A NaN or infinite number, a cycle, a map key that is not text, or an object with no
+working `toJson` in a prompt, a function argument or response, a schema or the settings is an
+`ArgumentError` naming the field, thrown before anything is sent. The message holds no value text,
+with two exceptions: the number itself (`NaN` or infinity) in a settings field, and the keys of the
+app's own maps in the path to a bad value.
 
 **Why.** JS's `JSON.stringify` writes `null` for NaN, so the server receives something else than the app wrote, and
 fails on a cycle only at send time.
