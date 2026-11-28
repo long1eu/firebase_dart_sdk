@@ -56,3 +56,4 @@ firebase_installations/firebase_installations_dart/test/browser/server_port.txt
 firebase_remote_config/firebase_remote_config_dart/test/browser/server_port.txt
 tool/functions_emulator/functions/node_modules/
 tool/functions_emulator/functions_emulator_*.json
+cloud_functions/cloud_functions_dart/test/browser/emulator_port.txt
