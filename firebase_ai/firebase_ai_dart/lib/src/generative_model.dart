@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:firebase_ai_dart/src/backend.dart';
 import 'package:firebase_ai_dart/src/chat.dart';
 import 'package:firebase_ai_dart/src/config.dart';
@@ -49,6 +47,7 @@ final class GenerativeModel {
     Duration? timeout,
     Future<void>? abortTrigger,
   }) async {
+    abortTrigger?.ignore();
     final List<Content> contents = checkPrompt(prompt);
     final RequestSettings settings = _core.settingsFor(
       safetySettings: safetySettings,
@@ -81,6 +80,7 @@ final class GenerativeModel {
     Duration? timeout,
     Future<void>? abortTrigger,
   }) {
+    abortTrigger?.ignore();
     final List<Content> contents = checkPrompt(prompt);
     final RequestSettings settings = _core.settingsFor(
       safetySettings: safetySettings,
@@ -103,6 +103,7 @@ final class GenerativeModel {
     Duration? timeout,
     Future<void>? abortTrigger,
   }) async {
+    abortTrigger?.ignore();
     final List<Content> checked = checkPrompt(contents, name: 'contents');
     final AiCall call = _core.startCall(timeout, abortTrigger);
     return _core.count(checked, call);
@@ -229,9 +230,10 @@ final class ModelCore {
 
   /// The settings of a request: each value given replaces the model's.
   ///
-  /// Throws [ArgumentError] for a NaN or an infinite number in the resulting generation or tool
-  /// configuration, or an unknown harm category; `FirebaseAIException` (`unsupported`) for a safety
-  /// setting with a method on the Gemini Developer API.
+  /// Throws [ArgumentError], naming the field, for a value of the resulting settings that cannot
+  /// be sent (a NaN or an infinite number, a value JSON cannot encode) or an unknown harm category;
+  /// `FirebaseAIException` (`unsupported`) for a safety setting with a method on the Gemini
+  /// Developer API.
   RequestSettings settingsFor({
     List<SafetySetting>? safetySettings,
     GenerationConfig? generationConfig,
@@ -247,6 +249,7 @@ final class ModelCore {
     checkRequestOptions(
       safetySettings: settings.safetySettings,
       generationConfig: settings.generationConfig,
+      tools: settings.tools,
       toolConfig: settings.toolConfig,
       developerApi: !backend.isAgentPlatform,
     );
@@ -264,6 +267,9 @@ final class ModelCore {
       abortTrigger: abortTrigger,
     );
   }
+
+  /// Throws [StateError] when the app's options hold no project id, which every URL needs.
+  void checkProjectId() => _url(ModelTask.generateContent);
 
   /// The checked URL and body of a stream of [contents] with [settings].
   ///

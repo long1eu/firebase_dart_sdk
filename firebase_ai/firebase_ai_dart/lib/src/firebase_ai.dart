@@ -94,13 +94,11 @@ final class FirebaseAI {
     required AILogger? logger,
     required Uri? serverOrigin,
   }) : _backend = backend,
+       _projectId = _checkedProjectId(app.options),
+       _origin = checkOrigin(serverOrigin ?? productionOrigin),
        _ownsClient = httpClient == null,
        _client = httpClient ?? http.Client() {
-    final FirebaseOptions options = app.options;
-    checkAppOptions(options);
-    _projectId = options.projectId;
-    final Uri origin = checkOrigin(serverOrigin ?? productionOrigin);
-    _origin = origin;
+    final Uri origin = _origin;
     _context = AiRequestContext(
       client: _client,
       headers: AiHeaders(
@@ -124,8 +122,8 @@ final class FirebaseAI {
   final AIBackend _backend;
   final bool _ownsClient;
   final http.Client _client;
-  late final String? _projectId;
-  late final Uri _origin;
+  final String? _projectId;
+  final Uri _origin;
   late final AiRequestContext _context;
   late final StreamSubscription<String> _deleteSubscription;
   Future<void>? _closing;
@@ -142,7 +140,10 @@ final class FirebaseAI {
   /// body is read (for a stream, until its headers arrive); [streamIdleTimeout] ends a stream that
   /// receives no bytes, or no event, for that long, and null disables both of those bounds.
   ///
-  /// Throws [ArgumentError] for a model name outside that rule, or a negative duration.
+  /// Throws [ArgumentError] for a model name outside that rule, a negative duration, or a value
+  /// that cannot be encoded as JSON in [systemInstruction] or in the request settings (naming the
+  /// field); `FirebaseAIException` (`unsupported`) for a safety setting with a method on the
+  /// Gemini Developer API.
   GenerativeModel generativeModel({
     required String model,
     List<SafetySetting>? safetySettings,
@@ -154,6 +155,7 @@ final class FirebaseAI {
     Duration? streamIdleTimeout = const Duration(seconds: 180),
   }) {
     final String name = checkModelName(model);
+    checkSystemInstruction(systemInstruction);
     checkTimeout(requestTimeout, 'requestTimeout');
     checkTimeout(streamIdleTimeout, 'streamIdleTimeout');
     return newGenerativeModel(
@@ -187,6 +189,12 @@ final class FirebaseAI {
     if (_ownsClient) {
       _client.close();
     }
+  }
+
+  /// Checks the options that are present, before anything is created that would need closing.
+  static String? _checkedProjectId(FirebaseOptions options) {
+    checkAppOptions(options);
+    return options.projectId;
   }
 
   static String _checkedLocation(String location) {

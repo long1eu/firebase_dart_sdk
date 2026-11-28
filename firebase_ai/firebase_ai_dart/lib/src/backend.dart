@@ -167,8 +167,8 @@ Map<String, Object?> countTokensBody(
 /// Decodes one success body, or the data of one SSE event, of a generate call on [backend].
 ///
 /// [json] is the decoded top-level object. On the Gemini Developer API,
-/// `citationMetadata.citationSources` of each candidate becomes `citations`; nothing else is
-/// renamed and no default is invented.
+/// `citationMetadata.citationSources` of each candidate becomes `citations`, also in the response's
+/// `raw`; nothing else is renamed and no default is invented.
 GenerateContentResponse decodeGenerateContentResponse(
   AIBackend backend,
   Map<String, Object?> json,
