@@ -914,6 +914,11 @@ void _timestampGroup() {
       expect(half.nanoseconds, 500000000);
       expect(half.toJson(), '1969-12-31T23:59:59.500000000Z');
 
+      final Timestamp oneDigit = Timestamp.fromJson('1969-12-31T23:59:59.5Z');
+      expect(oneDigit.seconds, -1);
+      expect(oneDigit.nanoseconds, 500000000);
+      expect(oneDigit.toJson(), '1969-12-31T23:59:59.500000000Z');
+
       final Timestamp whole = Timestamp.fromJson('1969-12-31T23:59:59Z');
       expect(whole.seconds, -1);
       expect(whole.nanoseconds, 0);
