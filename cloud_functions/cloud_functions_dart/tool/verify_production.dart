@@ -966,8 +966,12 @@ Future<Kit?> _startKit(Settings settings, String runId, StringSink sink) async {
       await _deleteUser(auth, uid, sink);
       sink.writeln('Starting the kit failed: ${_describe(e)}.');
     }
-    await auth.dispose();
-    await app.delete();
+    try {
+      await auth.dispose();
+      await app.delete();
+    } on Object catch (closeError) {
+      sink.writeln('Closing the kit failed: ${_describe(closeError)}.');
+    }
     return null;
   }
 }
@@ -1004,6 +1008,10 @@ class CleanUp {
   /// Whether the throwaway user is still in the project after the clean-up.
   bool userLeft = false;
 
+  /// Whether the deletion of the throwaway user was tried to its end (it succeeded or its
+  /// failure was written).
+  bool deletionTried = false;
+
   /// Whether the clean-up ran to its end.
   bool finished = false;
 
@@ -1015,6 +1023,7 @@ class CleanUp {
     if (auth != null) {
       userLeft = !await _deleteUser(auth, _kit.expectedUid, _sink);
     }
+    deletionTried = true;
     // Each step runs even when the one before it failed or timed out.
     await _step(() => _kit.close().timeout(const Duration(seconds: 15)));
     if (auth != null) {
@@ -1244,7 +1253,8 @@ Future<KitRun> _runWithKit(Kit kit, Interrupts presses, StringSink sink) async {
   }
   if (!cleanUp.finished) {
     sink.writeln(
-      kit.userAuth == null
+      // After the deletion was tried, its own line already said whether the user is gone.
+      kit.userAuth == null || cleanUp.deletionTried
           ? 'Stopped by a second Ctrl-C before the clean-up finished.'
           : 'Stopped by a second Ctrl-C before the clean-up finished: the throwaway user '
                 'functions-verify-${kit.runId}@example.com (uid ${kit.expectedUid}) may still '
@@ -1272,8 +1282,10 @@ Future<void> main(List<String> arguments) async {
     arguments,
     interrupts: ProcessSignal.sigint.watch(),
   );
+  // After a failed write (a reader that died, `| head`) the flush never completes; it is bounded
+  // so that exit is always reached with the run's code.
   try {
-    await stdout.flush();
+    await stdout.flush().timeout(const Duration(seconds: 1), onTimeout: () {});
   } on Object {
     // The output is gone; the exit code still reports the run.
   }

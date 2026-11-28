@@ -84,8 +84,10 @@ Object? valueOfResponse(int statusCode, DecodedBody decoded) {
 /// True when a response with [statusCode] and the [decoded] body is a 401 of the transport
 /// itself: no callable error envelope (§5.4 rule 6).
 ///
-/// A body too deep to decode is JSON a callable server sent, not a transport's 401, in the object
-/// and the list form alike, so it is not bare.
+/// A body too deep to decode is not taken as bare, in the object and the list form alike: the
+/// depth scan runs before the decode, so it does not prove the body is JSON, but a transport's
+/// own 401 page does not nest hundreds of levels, so such a body most likely came from the
+/// callable server.
 bool isBareUnauthorized(int statusCode, DecodedBody decoded) {
   if (statusCode != 401) {
     return false;
