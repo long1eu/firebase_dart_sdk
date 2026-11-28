@@ -44,12 +44,23 @@ class WriterProcess {
     return result;
   }
 
-  /// The next line of the protocol, without its prefix; fails with the output of the process when it ended.
+  /// The next line of the protocol, without its prefix; fails with the output of the process when it ended or went
+  /// quiet.
+  ///
+  /// The prefix is looked for anywhere in the line: `dart run` (Dart 3.11) prints `Running build hooks...` on stdout
+  /// without a line break, so the first line of the protocol comes after it.
   Future<String> next() async {
-    while (await _lines.moveNext().timeout(const Duration(minutes: 2))) {
+    while (await _lines.moveNext().timeout(
+      const Duration(minutes: 2),
+      onTimeout: () => fail(
+        'no protocol line from the writer in 2 minutes: $stderrText\n$logLines',
+      ),
+    )) {
       final String line = _lines.current;
-      if (line.startsWith(protocolPrefix)) {
-        return line.substring(protocolPrefix.length);
+      final int at = line.indexOf(protocolPrefix);
+      if (at >= 0) {
+        logLines.writeln(line.substring(0, at));
+        return line.substring(at + protocolPrefix.length);
       }
       logLines.writeln(line);
     }

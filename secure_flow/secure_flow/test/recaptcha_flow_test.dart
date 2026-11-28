@@ -262,7 +262,7 @@ void main() {
         throwsA(isA<SecureFlowRefused>()),
       );
       await expectLater(
-        OAuthFlow(
+        OAuthFlow.authorization(
           providerId: 'google.com',
           authorizationUrl: Uri.parse,
           state: 's',

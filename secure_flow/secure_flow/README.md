@@ -32,7 +32,7 @@ to drive each kind: a browser over the loopback server, a terminal prompt, or a 
 
 | Flow | Result | Presenter kinds, best first | Loopback host and answer |
 | --- | --- | --- | --- |
-| `OAuthFlow` | `OAuthResult`: `OAuthRedirect` (code or error, and the redirect URI) or `OAuthTokens` (from a provider app) | providerApp (if it can sign in to this provider), systemBrowser, inAppBrowser, console; never embeddedWebView or other | exactly `127.0.0.1`; GET on the redirect path, query |
+| `OAuthFlow.authorization`, and `OAuthFlow.discovery` (endpoints from the issuer's discovery document) | `OAuthResult`: `OAuthRedirect` (code or error, the redirect URI, and the discovery document) or `OAuthTokens` (from a provider app) | providerApp (if it can sign in to this provider), systemBrowser, inAppBrowser, console; never embeddedWebView or other | exactly `127.0.0.1`; GET on the redirect path, query |
 | `RecaptchaFlow` (v2 widget) and `RecaptchaFlow.enterprise` (an Enterprise token for an action) | the token | inPage (a `RecaptchaPresenter`: no server), embeddedWebView, systemBrowser, console | `localhost` (127.0.0.1 and ::1 bound); POST of the page's form, random path |
 | `CodeEntryFlow` | the code, trimmed | console (a prompt from the injected input: no browser, no server), systemBrowser | exactly `127.0.0.1`; POST of the page's form, random path |
 
@@ -55,7 +55,7 @@ they never look at a presenter's class, and presenters never look at a flow's.
 final SecureEnvironment environment = SecureEnvironment.current(
   registered: <SecurePresenter>[myFacebookSdkPresenter],
 );
-final OAuthResult result = await OAuthFlow(
+final OAuthResult result = await OAuthFlow.authorization(
   providerId: 'facebook.com',
   authorizationUrl: (String redirectUri) => buildAuthorizationUrl(redirectUri),
   state: state,
@@ -78,6 +78,67 @@ nonces to a provider app. Its redirect URI is `http://127.0.0.1:<port>` for the 
 trailing `/`, the form GitHub OAuth Apps with the callback `http://127.0.0.1` and Google Desktop
 clients accept). `flow.map(...)` runs work such as the code exchange while the browser waits, so
 that the page it gets says whether the sign-in worked.
+
+### OpenID Connect discovery
+
+`OAuthFlow.discovery` takes the issuer of an OpenID Connect provider instead of its endpoints. `run`
+fetches `<issuer>/.well-known/openid-configuration` before the loopback server starts, within the
+run's timeout and cancel, and hands the checked document to `authorizationUrl`; the caller still
+builds the query. The redirect carries the document, so `map` can exchange the code at its token
+endpoint. A provider app needs no document, and none is fetched.
+
+```dart
+final OAuthFlow flow = OAuthFlow.discovery(
+  providerId: 'oidc.example',
+  issuer: Uri.parse('https://accounts.google.com'),
+  discovery: OidcDiscovery(cache: FileOidcConfigurationCache(cachePath)),
+  authorizationUrl: (OidcConfiguration configuration, String redirectUri) =>
+      configuration.authorizationEndpoint.replace(
+        queryParameters: <String, String>{
+          'client_id': clientId,
+          'redirect_uri': redirectUri,
+          'response_type': 'code',
+          'scope': 'openid email',
+          'state': state,
+          'code_challenge': codeChallenge,
+          'code_challenge_method': 'S256',
+        },
+      ),
+  state: state,
+);
+final String idToken = await flow.map((OAuthResult result) async {
+  final OAuthRedirect redirect = result as OAuthRedirect;
+  return exchangeCode(redirect.configuration!.tokenEndpoint, redirect);
+}).run();
+```
+
+`OidcDiscovery` (also usable on its own: `fetch(issuer)`) checks and caches the document:
+
+- The issuer must be an `https` URL without user info, query or fragment. The document's `issuer`
+  must equal it exactly (OpenID Connect Discovery 1.0, section 4.3; a trailing `/` counts), and its
+  `authorization_endpoint` and `token_endpoint` must be `https` URLs. Other URLs of the document
+  (`OidcConfiguration.json`) are not checked.
+- One GET with `dart:io`'s `HttpClient` (certificates checked, redirects not followed), at most
+  64 KiB of body, within 30 seconds (`timeout`, or the run's deadline when it is sooner).
+- Freshness: `Cache-Control: max-age`, or else `Expires` minus `Date`, minus `Age`. Without either,
+  with `no-cache`, or with a value that does not parse, the copy is stale at once; `no-store` is not
+  stored. Google's document (`public, max-age=3600` with `Expires` and `Last-Modified`, no `ETag`)
+  is used for an hour, then revalidated.
+- A stale copy is revalidated with one conditional GET (`If-None-Match` from its `ETag`,
+  `If-Modified-Since` from its `Last-Modified`). A 304 renews it; a 200 replaces it, after the same
+  checks. When the revalidation fails (no connection, another status, a document that fails the
+  checks), `fetch` throws an `OidcDiscoveryException`: a stale copy is never used.
+- Caches, keyed by issuer: `MemoryOidcConfigurationCache` (the default; `OidcDiscovery.standard`,
+  which `OAuthFlow.discovery` uses without a `discovery`, keeps one for the program) and
+  `FileOidcConfigurationCache(path)`, one JSON file at a path the app chooses: the library never
+  picks a place on disk. A corrupt file is a miss; a write goes to a temporary file that is renamed
+  over it. A cached document is checked again every time it is used.
+- Whoever can write the cache chooses the endpoints, within those checks (an `https` URL of any
+  host). Keep the file in a directory only this user can write.
+- On the web there is no default HTTP layer (pass `httpGet`, an `OidcHttpGet`), and
+  `FileOidcConfigurationCache` throws an `UnsupportedError`. Tests pass their own `httpGet`.
+
+### Timeouts
 
 The timeout and `cancel` of `run` bound the whole run with every presenter, `map` included: when
 either comes while the code exchange runs, `run` throws at once, the browser gets the failed page,

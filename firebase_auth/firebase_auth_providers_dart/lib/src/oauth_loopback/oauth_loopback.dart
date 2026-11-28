@@ -1,7 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/secure_flow.dart'
+    show
+        OidcConfiguration,
+        OidcDiscovery,
+        OidcDiscoveryException,
+        OidcDiscoveryFailureReason,
+        OidcHttpGet,
+        OidcHttpResponse;
 
 import '../auth_credential.dart';
 import '../auth_exception.dart';
@@ -211,11 +218,23 @@ class OAuthLoopbackProvider {
   );
 
   /// An OpenID Connect provider whose endpoints are read from the discovery document of [issuer]
-  /// (`<issuer>/.well-known/openid-configuration`). The other arguments are those of [OAuthLoopbackProvider.oidc].
+  /// (`<issuer>/.well-known/openid-configuration`) by `OidcDiscovery` of `package:secure_flow`. The other arguments
+  /// are those of [OAuthLoopbackProvider.oidc].
+  ///
+  /// [issuer] must be an `https` URL without user info, query or fragment (otherwise an [ArgumentError] is thrown),
+  /// the document must name exactly [issuer] as its `issuer` (OpenID Connect Discovery 1.0, section 4.3: a trailing
+  /// `/` counts) and its endpoints must be `https` URLs. The request follows no redirect, reads at most 64 KiB and
+  /// may take 30 seconds.
+  ///
+  /// [discovery] fetches and caches the document; by default `OidcDiscovery.standard` (one memory cache per
+  /// program), or, with [httpClient], an `OidcDiscovery` that sends its request with [httpClient] (not closed) and
+  /// caches nothing beyond this call. Pass one or the other, not both. A cached document is used while its
+  /// `Cache-Control` or `Expires` says it is fresh; after that it is revalidated, and a failed revalidation fails
+  /// this call (a stale copy is never used).
   ///
   /// Throws a [FirebaseAuthException] with `network-request-failed` when the document cannot be fetched within 30
   /// seconds, and `invalid-oauth-provider` when it is not a discovery document of [issuer] or its endpoints are not
-  /// `https` URLs.
+  /// `https` URLs; [FirebaseAuthException.cause] is the `OidcDiscoveryException`.
   static Future<OAuthLoopbackProvider> discover({
     required Uri issuer,
     required String providerId,
@@ -229,69 +248,42 @@ class OAuthLoopbackProvider {
     String redirectPath = '/',
     int port = 0,
     http.Client? httpClient,
+    OidcDiscovery? discovery,
   }) async {
-    _checkEndpoint(issuer, 'issuer');
-    final String base = issuer.toString().replaceFirst(RegExp(r'/+$'), '');
-    final Uri url = Uri.parse('$base/.well-known/openid-configuration');
-    final http.Client client = httpClient ?? http.Client();
-    final http.Response response;
+    if (httpClient != null && discovery != null) {
+      throw ArgumentError('Pass httpClient or discovery, not both.');
+    }
+    final OidcConfiguration configuration;
     try {
-      response = await client.get(url).timeout(_networkTimeout);
-    } on TimeoutException {
-      throw FirebaseAuthException(
-        code: 'network-request-failed',
-        message:
-            'The discovery document of $issuer did not come within 30 seconds.',
+      configuration =
+          await (discovery ??
+                  (httpClient == null
+                      ? OidcDiscovery.standard
+                      : OidcDiscovery(httpGet: _httpGetOf(httpClient))))
+              .fetch(issuer);
+    } on OidcDiscoveryException catch (e, stackTrace) {
+      Error.throwWithStackTrace(
+        FirebaseAuthException(
+          code: switch (e.reason) {
+            OidcDiscoveryFailureReason.network ||
+            OidcDiscoveryFailureReason.timeout => 'network-request-failed',
+            OidcDiscoveryFailureReason.status ||
+            OidcDiscoveryFailureReason.document ||
+            OidcDiscoveryFailureReason.issuerMismatch ||
+            OidcDiscoveryFailureReason.insecureEndpoint =>
+              'invalid-oauth-provider',
+          },
+          message: e.message,
+          httpStatus: e.statusCode,
+          cause: e,
+        ),
+        stackTrace,
       );
-    } on http.ClientException catch (e) {
-      throw FirebaseAuthException(
-        code: 'network-request-failed',
-        message: 'Could not fetch the discovery document of $issuer: $e',
-      );
-    } finally {
-      if (httpClient == null) {
-        client.close();
-      }
-    }
-    FirebaseAuthException invalid(String why) => FirebaseAuthException(
-      code: 'invalid-oauth-provider',
-      message: 'The discovery document of $issuer is not usable: $why.',
-      httpStatus: response.statusCode,
-    );
-    if (response.statusCode != 200) {
-      throw invalid('HTTP ${response.statusCode}');
-    }
-    final Object? document;
-    try {
-      document = jsonDecode(response.body);
-    } on FormatException {
-      throw invalid('not JSON');
-    }
-    if (document is! Map<String, Object?>) {
-      throw invalid('not a JSON object');
-    }
-    final Object? issuerClaim = document['issuer'];
-    if (issuerClaim is! String ||
-        issuerClaim.replaceFirst(RegExp(r'/+$'), '') != base) {
-      throw invalid('its issuer is not $issuer');
-    }
-    final Object? authorization = document['authorization_endpoint'];
-    final Object? token = document['token_endpoint'];
-    if (authorization is! String || token is! String) {
-      throw invalid('no authorization_endpoint or token_endpoint');
-    }
-    final Uri? authorizationEndpoint = Uri.tryParse(authorization);
-    final Uri? tokenEndpoint = Uri.tryParse(token);
-    if (authorizationEndpoint == null ||
-        tokenEndpoint == null ||
-        !_isAllowedEndpoint(authorizationEndpoint) ||
-        !_isAllowedEndpoint(tokenEndpoint)) {
-      throw invalid('its endpoints are not https URLs');
     }
     return OAuthLoopbackProvider.oidc(
       providerId: providerId,
-      authorizationEndpoint: authorizationEndpoint,
-      tokenEndpoint: tokenEndpoint,
+      authorizationEndpoint: configuration.authorizationEndpoint,
+      tokenEndpoint: configuration.tokenEndpoint,
       clientId: clientId,
       clientSecret: clientSecret,
       exchangeCode: exchangeCode,
@@ -303,6 +295,21 @@ class OAuthLoopbackProvider {
       port: port,
     );
   }
+
+  /// The HTTP layer of an `OidcDiscovery` over [client]: one GET, no redirects followed.
+  static OidcHttpGet _httpGetOf(http.Client client) =>
+      (Uri url, Map<String, String> headers, Future<void> abort) async {
+        final http.StreamedResponse response = await client.send(
+          http.Request('GET', url)
+            ..followRedirects = false
+            ..headers.addAll(headers),
+        );
+        return OidcHttpResponse(
+          statusCode: response.statusCode,
+          headers: response.headers,
+          body: response.stream,
+        );
+      };
 
   /// The scopes requested by default: `openid`, `email` and `profile`.
   static const List<String> defaultScopes = <String>[
@@ -436,9 +443,6 @@ class OAuthLoopbackProvider {
     }
   }
 }
-
-/// How long the discovery request may take before it fails with `network-request-failed`.
-const Duration _networkTimeout = Duration(seconds: 30);
 
 /// What the browser sign-in of an [OAuthLoopbackProvider] returns: the provider's tokens and the [credential] for
 /// `FirebaseUserAuth.signInWithCredential`, `linkWithCredential` or `reauthenticateWithCredential`.

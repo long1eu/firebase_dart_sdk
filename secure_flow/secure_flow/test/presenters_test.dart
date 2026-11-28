@@ -43,7 +43,7 @@ void main() {
         final StringBuffer sink = StringBuffer();
         final Object error = await ConsolePresenter(sink: sink)
             .run(
-              OAuthFlow(
+              OAuthFlow.authorization(
                 providerId: 'oidc.fake',
                 authorizationUrl: (String redirectUri) =>
                     Uri.parse('$redirectUri/?state=secret-state'),
@@ -134,7 +134,7 @@ void main() {
               );
             },
           ).run(
-            OAuthFlow(
+            OAuthFlow.authorization(
               providerId: 'oidc.fake',
               authorizationUrl: (String redirectUri) => Uri.https(
                 'idp.example',

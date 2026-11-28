@@ -35,17 +35,27 @@ library;
 
 // The presenters of the browser flows and their errors, so that one import is enough for
 // `signInWithOAuthLoopback`, `AppVerification.recaptchaV2Loopback` and a reCAPTCHA Enterprise token
-// source (`RecaptchaFlow.enterprise`).
+// source (`RecaptchaFlow.enterprise`), and the discovery of `OAuthLoopbackProvider.discover`.
 export 'package:secure_flow/secure_flow.dart'
     show
         CallbackPresenter,
         ConsolePresenter,
+        FileOidcConfigurationCache,
         InPageRecaptchaPresenter,
         LoopbackPresenter,
+        MemoryOidcConfigurationCache,
         OAuthAppRequest,
         OAuthRedirect,
         OAuthResult,
         OAuthTokens,
+        OidcCacheEntry,
+        OidcConfiguration,
+        OidcConfigurationCache,
+        OidcDiscovery,
+        OidcDiscoveryException,
+        OidcDiscoveryFailureReason,
+        OidcHttpGet,
+        OidcHttpResponse,
         PromptPresenter,
         ProviderAppPresenter,
         RecaptchaFailure,
