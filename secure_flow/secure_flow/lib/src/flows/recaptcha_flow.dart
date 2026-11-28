@@ -95,8 +95,10 @@ abstract interface class RecaptchaPresenter implements SecurePresenter {
 /// With a [LoopbackPresenter], the check is a page served on
 /// `http://localhost:<port>/<random path>` that posts the token back:
 ///
-/// * Host `localhost` ([SecureFlowHost.localhost]): the domain that reCAPTCHA site keys (and
-///   Firebase projects) allow by default; 127.0.0.1 is not. The server binds 127.0.0.1 and ::1.
+/// * Host `localhost` ([SecureFlowHost.localhost]): reCAPTCHA keys (v2 and Enterprise) do not
+///   allow it by default; add `localhost` to the key's domain list (Google advises a separate key
+///   for development). Firebase projects list it among their authorized domains by default. The
+///   server binds 127.0.0.1 and ::1.
 /// * The page loads only Google's `api.js` (v2) or `enterprise.js` (Enterprise), under a content
 ///   security policy with a nonce, renders the v2 widget in [theme] (by default the system's light
 ///   or dark scheme), and posts `state` and `token` as a form to its own path ([SecureAnswer.form],
@@ -106,7 +108,8 @@ abstract interface class RecaptchaPresenter implements SecurePresenter {
 /// * An empty token is rejected ([SecureAnswerRejected]): the person can check the box again.
 ///
 /// Whether Google accepts a token made on a localhost page depends on the site key's allowed
-/// domains and on the project; this package has not checked it against Google.
+/// domains and on the project. Google issued a token on a localhost page for the project's own key
+/// (2026-11-28); whether Firebase accepts such a token has not been checked.
 final class RecaptchaFlow extends SecureFlow<String> {
   /// A reCAPTCHA v2 check with [siteKey] (letters, digits, `-` and `_`; otherwise an
   /// [ArgumentError] that does not repeat the value). [languageCode] becomes the widget's `hl`

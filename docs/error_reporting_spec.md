@@ -7,7 +7,7 @@ code exists, an `error_reporting_decisions.md` in the format of [storage_decisio
 replaces it.
 
 Statements marked **(measure)** are expectations the documentation does not settle. Section 11 lists them,
-and the production verification kit answers them before the first release.
+and section 11.1 gives the answers of a run against the real API (2026-11-28).
 
 ## 1. Why this package
 
@@ -91,7 +91,8 @@ No request was sent to any Google API to write this document.
 | `context.reportLocation` | "The location in the source code where the decision was made to report the error": `filePath`, `lineNumber` (1-based, 0 for unknown), `functionName`. "Required if no stack trace is provided." | [CONTEXT], [LOCATION], [FORMAT] |
 | `context.sourceReferences` | Repository and revision of the deployed code. | [CONTEXT] |
 
-No page gives a size limit for `message` or for the whole event **(measure)**.
+No page gives a size limit for `message` or for the whole event **(measure)**. A run accepted 64 KiB and
+refused 256 KiB (section 11.1, answer 6).
 
 ### 3.4 Stack trace formats
 
@@ -199,7 +200,8 @@ Decisions behind the proposal:
   the constructor. The user and the collection switch are runtime state, persisted in the store.
 - **`fatal`** has no field in the API. It means "the program is about to end": the event is written to the
   store and sent at once, without waiting for the batch delay. It is also recorded in the message header
-  (section 7), so fatal and non-fatal errors of the same type stay apart in the console **(measure)**.
+  (section 7), where the console shows it. It does not separate groups: a fatal and a non-fatal copy of one
+  error share a group (section 11.1, answer 5).
 - **No user id by default.** `context.user` is sent only after `setUser`. The client never reads the
   signed-in user on its own, because the console shows the value to everyone with access to the project.
 - **`beforeSend`** sees the event after it is formatted and before it is stored, and can scrub it (paths,
@@ -261,8 +263,10 @@ documentation names as the JavaScript format:
 - Header: `<runtime type of the error>: <error.toString()>`, plus `[fatal]` when `fatal` is set and
   ` (reason)` when a reason is given.
 - Frames: parsed with `package:stack_trace` (`Trace.from(stack)`), one `at member (uri:line:column)` line
-  per frame, `<asynchronous suspension>` markers removed, and frames of `dart:` libraries kept so the
-  location of a core error stays visible.
+  per frame, and `<asynchronous suspension>` markers removed. The frames of `dart:` and `package:flutter`
+  above the first frame of the program's own code are left out, and the header says how many (section 11.1,
+  run `29cje7`). `ErrorReporter.libraryFramePrefixes` sets the prefixes; an empty set keeps every frame. A
+  trace of library frames only is sent whole.
 - If the server parses it, events group by error type and the top five frames, which is what a developer
   expects.
 
@@ -365,8 +369,79 @@ Then it prints what to check in the console for each marker.
 8. What does the API answer for a key restricted to another API (status and body), so the transport's
    handling of that refusal is pinned by a test?
 
-Until the kit has run, the defaults above (format A, a 32 KiB cap, `reportLocation` always set) stand,
-and the README marks them as unverified.
+### 11.1 Answers, 2026-11-28
+
+The maintainer ran `tool/error_reporting_probe.dart` (run tag `bzmkx7`, with an access token) and the kit
+(run tag `ggeepw`) against a project of their own. The groups were read from the console and the
+`groupStats` and `events` API.
+
+Every probe request was accepted with 200 except B3, S256 and T1, which got 400. K1 was not sent (no second key).
+
+1. **Format A is parsed.** The console shows A1 as frames on its "Parsed" tab, from
+   `at .ListBase.first ( dart:collection/list.dart:79 )` down to `at .main ( package:probe_notes/main.dart:12 )`.
+   The column is dropped and member names get a leading `.`. The group's title is the top frame
+   (`ListBase.first`, `dart:collection/list.dart:79`). **Format B is not parsed.** The title of its group is the
+   raw `#0 …` text, and the location line comes from `reportLocation`.
+2. **Grouping.** With a parsed trace the message is ignored. A1's group holds A1, A2 (another message), A4,
+   F1, S16, S64 and U1, seven events in all. A3, with other top frames, is a group of its own. In format B, B1 and B2
+   (two messages, one location) share one group.
+3. **`reportLocation`** changes neither the group nor the display of a parsed trace: A4 is in A1's group.
+4. **Library frames are not skipped.** A5 (app frames under `dart:` and `package:flutter` frames) and A6 (the
+   app frames alone) are two groups, both apart from A1, and a group's title is its top frame even when that
+   is a `dart:` frame.
+5. **Fatal.** F1, with `[fatal]` after the colon (the client's header), is in A1's group. F2, with `[fatal]`
+   before the type, is a group of its own. A fatal error and a non-fatal one from the same place share a group.
+   Only the header in the text tells them apart.
+6. **Size.** 16 and 64 KiB were accepted. 256 KiB was refused with 400 `INVALID_ARGUMENT`,
+   "Reported Error too large."
+7. **`context.user` and `httpRequest`.** The request shows on the sample row as
+   `GET https://example.com/notes/42 500`, and the user counts toward "Users affected".
+8. **Refusals.** T1 (`eventTime` 25 hours ahead) got 400, "Time is over a day in the future: …". B3 (format B
+   without `reportLocation`) got 400. Its body was not kept, but the documentation gives the reason: an event
+   whose message has no stack trace in a supported format needs a `reportLocation`. A key for another API
+   is **not tested: it needs a key restricted to another API**, and none will be created for it (K1 and the
+   kit's `refused-key`). The transport drops a report on any 400 or 403 from the direct API, as its tests pin. O1 (obfuscated) was accepted and is a
+   group of its own, titled with the raw text.
+
+The kit's run `ggeepw` passed `direct-token-v8`, `direct-token-dart`, `direct-token-fatal` and `relay`, and
+skipped `direct-api-key` and `refused-key` (no keys). Its console groups were not checked. The process
+did not exit after the results. The cause was the relay's server: `HttpServer.close` leaves open a socket
+given to `HttpServer.listenOn`, and the connection deadlines kept their timers. `serveGuarded` now closes both,
+and tests check that an isolate running the kit ends within seconds.
+
+**Decisions.**
+
+- `MessageFormat.v8` stays the default: it is parsed, and it groups by type and frames.
+- The 32 KiB cap stays. 64 KiB is accepted, so there is room, and smaller reports are cheaper to log.
+- An error without frames now gets a placeholder `reportLocation` (`unknown`, line 0, `<unknown>`) in both
+  formats. Before this, such an event was refused (B3) and dropped.
+- `reportLocation` stays set with a parsed trace: it does no harm, and format B needs it.
+
+**Library frames on top, run `29cje7`, 2026-11-28** (`--only=A5,A6,L1,L2,L3,D1`, all six accepted with 200;
+the groups were read from the `events` API, each group's title being the top frame of its representative event):
+
+- A5 and L1 share a group, titled `ListBase.first (dart:collection/list.dart:79)`: a `reportLocation` at
+  the first app frame changes neither the group nor the title.
+- L2 (other library frames over the same app frames) is a group of its own, titled
+  `List.[] (dart:core-patch/growable_array.dart:264)`: the same app code reached through another library path
+  splits the group.
+- L3 (six library frames on top) is a group of its own, with the same title as L2.
+- A6 and D1 share a group, titled `NoteRepository.load (package:probe_notes/src/repository.dart:42)`: with the
+  leading library frames left out, the group is titled with app code and holds across library paths.
+
+So grouping keys on the top frames as sent, and `reportLocation` is ignored when the message has a parsed
+trace. **Decision:** the frames are not reordered, so the trace stays the one that ran. The V8 formatter
+leaves out the frames above the first app frame, and the header says `[N library frames omitted above]`. A frame
+is a library frame when its URI starts with `dart:` or `package:flutter/` (`defaultLibraryFramePrefixes`), and
+`ErrorReporter.libraryFramePrefixes` changes the set: an app adds the libraries it builds on, and an empty set
+sends every frame. When every frame is a library frame, all are sent. Format B is left as Dart printed it.
+
+**The header note, run `ytvpdy`, 2026-11-28** (`--only=A6,D1,H1`, all three accepted with 200). H1 is D1 with
+the header the client sends for L3, ending in `[6 library frames omitted above]`, and byte-identical to the
+formatter's output. A6, D1 and H1 are in one group, the same group as in runs `bzmkx7` and `29cje7`, titled
+`NoteRepository.load (package:probe_notes/src/repository.dart:42)`. So the note does not change grouping. H1's
+trace was parsed, by inference: unparsed traces (format B) group apart, and H1 grouped with parsed ones. Its
+own "Parsed" tab was not opened in the console. The note stays in the header.
 
 ## 12. Order of work, one PR each
 

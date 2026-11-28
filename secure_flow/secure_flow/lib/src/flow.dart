@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:secure_flow/src/deadline.dart';
 import 'package:secure_flow/src/environment.dart';
 import 'package:secure_flow/src/errors.dart';
+import 'package:secure_flow/src/flows/oauth_flow.dart';
 import 'package:secure_flow/src/loopback_runner_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/loopback_server.dart';
 import 'package:secure_flow/src/presenter.dart';
@@ -28,8 +29,8 @@ enum SecureFlowHost {
   loopbackIPv4('127.0.0.1'),
 
   /// `localhost`: 127.0.0.1 and, on the same port, ::1 are bound, so that a browser that resolves
-  /// `localhost` to ::1 first still reaches this server and no other process. The host that
-  /// reCAPTCHA site keys allow by default.
+  /// `localhost` to ::1 first still reaches this server and no other process. The host of a
+  /// reCAPTCHA page; the key must list `localhost` among its domains (not there by default).
   localhost('localhost');
 
   const SecureFlowHost(this.hostName);
@@ -203,8 +204,13 @@ abstract class SecureFlow<T> {
   /// Throws a [SecureFlowTimeout] when no answer came within [timeout] ([defaultTimeout] when null)
   /// and a [SecureFlowCancelled] when [cancel] completes (with a value or an error) first; the
   /// loopback server is closed in both cases, as in every other. An error of [parse], or of the
-  /// presenter, is rethrown as it is. The timeout and [cancel] apply until an answer is taken; the
-  /// work of the parser after that (see [map]) is not cut short.
+  /// presenter, is rethrown as it is.
+  ///
+  /// The timeout and [cancel] bound the whole run, with every presenter, the work of [parse] and
+  /// [map] included (an OAuth code exchange): when either comes while an answer is being parsed,
+  /// [run] throws at once, the browser that sent the answer gets [failedPage], and the late
+  /// result is dropped. The work itself is not stopped, so give a network call of [map] its own
+  /// timeout, shorter than this one, to keep it from outliving the run.
   Future<T> run({
     SecurePresenter? presenter,
     SecureEnvironment? environment,
@@ -224,8 +230,37 @@ abstract class SecureFlow<T> {
         'A ${purpose.name} flow cannot run with this ${chosen.kind.name} presenter.',
       );
     }
-    return runOnLoopback<T>(this, chosen, timeout: timeout, cancel: cancel);
+    final Stopwatch clock = Stopwatch()..start();
+    final Completer<void> stop = Completer<void>();
+    final SecureFlow<T> prepared;
+    try {
+      prepared = await withDeadline(
+        Future<SecureFlow<T>>.sync(() => prepare(cancel: stop.future)),
+        timeout: timeout,
+        cancel: cancel,
+      );
+    } finally {
+      stop.complete();
+    }
+    final Duration remaining = timeout - clock.elapsed;
+    if (remaining <= Duration.zero) {
+      throw timeoutError(timeout, null);
+    }
+    return runOnLoopback<T>(
+      prepared,
+      chosen,
+      timeout: remaining,
+      reportedTimeout: timeout,
+      cancel: cancel,
+    );
   }
+
+  /// The flow to run on the loopback server, made before the server starts: this flow (the
+  /// default), or one with what it had to fetch first (the discovery document of an
+  /// [OAuthFlow.discovery]). [run] bounds it by its timeout and cancel; [cancel] completes when
+  /// [run] no longer waits for it (stop the work then). Not called for a presenter that completes
+  /// the flow itself ([presentDirectly]).
+  Future<SecureFlow<T>> prepare({required Future<void> cancel}) async => this;
 
   /// The presenter of [environment] that fits best: the first one, in the order of
   /// [presenterKinds], that this flow can drive. Throws a [SecureFlowNoPresenter] when none does.
@@ -305,7 +340,8 @@ abstract class SecureFlow<T> {
 
   /// This flow, with [convert] applied to its result before the browser gets [donePage]: work that
   /// decides whether the round trip worked (an OAuth code exchange) runs while the browser waits,
-  /// and an error of [convert] gives the browser [failedPage].
+  /// and an error of [convert] gives the browser [failedPage]. [convert] runs within the timeout
+  /// and the cancel of [run]: when either ends the run first, its result is dropped.
   SecureFlow<R> map<R>(FutureOr<R> Function(T value) convert) =>
       _MappedFlow<T, R>(this, convert);
 }
@@ -329,6 +365,14 @@ final class _MappedFlow<T, R> extends SecureFlow<R> {
   Future<R>? presentDirectly(SecurePresenter presenter) {
     final Future<T>? direct = _flow.presentDirectly(presenter);
     return direct?.then<R>(_convert);
+  }
+
+  @override
+  Future<SecureFlow<R>> prepare({required Future<void> cancel}) async {
+    final SecureFlow<T> prepared = await _flow.prepare(cancel: cancel);
+    return identical(prepared, _flow)
+        ? this
+        : _MappedFlow<T, R>(prepared, _convert);
   }
 
   @override

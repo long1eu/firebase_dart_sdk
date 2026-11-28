@@ -1,5 +1,22 @@
 ## 0.4.1
 
+- Needs `secure_flow` 0.3.0, whose timeout bounds the code exchange of a loopback sign-in too: when the exchange
+  runs past the timeout of `signInWithOAuthLoopback` or `authorizeWithOAuthLoopback`, the sign-in fails with
+  `timeout`. Its message now says so ("no sign-in redirect came back, or the code exchange did not finish in
+  time"); it used to name only the redirect.
+- `OAuthLoopbackProvider.discover` reads the document with `OidcDiscovery` of `secure_flow`; its own request is
+  gone. What changes: the document's `issuer` must equal the requested issuer exactly (a trailing `/` counts;
+  before, trailing slashes were ignored); the issuer must be `https` (plain `http` on `127.0.0.1` and `::1` is no
+  longer accepted here, pass the endpoints to `.oidc` instead); redirects are not followed; the body may be at
+  most 64 KiB. Without `httpClient`, documents are cached for the program (`OidcDiscovery.standard`) while their
+  `Cache-Control` or `Expires` says they are fresh, then revalidated with a conditional GET; a failed
+  revalidation fails the call instead of using the stale copy. The new `discovery` parameter takes an
+  `OidcDiscovery` of your own (a `FileOidcConfigurationCache` at a path you choose, for example). The
+  `FirebaseAuthException` keeps the `OidcDiscoveryException` as its `cause`.
+- Re-exports `OidcDiscovery`, `OidcConfiguration`, `OidcDiscoveryException`, `OidcDiscoveryFailureReason`,
+  `OidcConfigurationCache`, `OidcCacheEntry`, `MemoryOidcConfigurationCache`, `FileOidcConfigurationCache`,
+  `OidcHttpGet` and `OidcHttpResponse` of `secure_flow`.
+
 - `FirebaseUserAuth` logs only the runtime type of an App Check provider's error
   (`Error while retrieving App Check token: StateError`). It logged the error's text, which is written by the
   provider and may quote a token. The request is sent as before.

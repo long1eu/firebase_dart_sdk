@@ -32,7 +32,7 @@ to drive each kind: a browser over the loopback server, a terminal prompt, or a 
 
 | Flow | Result | Presenter kinds, best first | Loopback host and answer |
 | --- | --- | --- | --- |
-| `OAuthFlow` | `OAuthResult`: `OAuthRedirect` (code or error, and the redirect URI) or `OAuthTokens` (from a provider app) | providerApp (if it can sign in to this provider), systemBrowser, inAppBrowser, console; never embeddedWebView or other | exactly `127.0.0.1`; GET on the redirect path, query |
+| `OAuthFlow.authorization`, and `OAuthFlow.discovery` (endpoints from the issuer's discovery document) | `OAuthResult`: `OAuthRedirect` (code or error, the redirect URI, and the discovery document) or `OAuthTokens` (from a provider app) | providerApp (if it can sign in to this provider), systemBrowser, inAppBrowser, console; never embeddedWebView or other | exactly `127.0.0.1`; GET on the redirect path, query |
 | `RecaptchaFlow` (v2 widget) and `RecaptchaFlow.enterprise` (an Enterprise token for an action) | the token | inPage (a `RecaptchaPresenter`: no server), embeddedWebView, systemBrowser, console | `localhost` (127.0.0.1 and ::1 bound); POST of the page's form, random path |
 | `CodeEntryFlow` | the code, trimmed | console (a prompt from the injected input: no browser, no server), systemBrowser | exactly `127.0.0.1`; POST of the page's form, random path |
 
@@ -48,6 +48,11 @@ they never look at a presenter's class, and presenters never look at a flow's.
 | `SystemBrowserPresenter()` | systemBrowser: `open`, `xdg-open` or `rundll32` (`openInSystemBrowser`) | macOS or Windows, or Linux with `DISPLAY` or `WAYLAND_DISPLAY`, not over SSH |
 | `ConsolePresenter(sink:, input:)` | console: writes only the URL to `sink` (stderr), which carries the state and the PKCE challenge (see [What it does not protect against](#what-it-does-not-protect-against)); prompts read a line from `input` (stdin) | stdin and stderr are terminals |
 | `CallbackPresenter(show, kind:)` | the kind you declare (systemBrowser by default; not providerApp or inPage) | you register it |
+
+**Pass the true `kind:`.** `CallbackPresenter` claims `systemBrowser` unless told otherwise. If `show` opens an
+embedded web view or an in-app browser and you leave `kind:` out, the presenter claims a system browser, which is
+the RFC 8252 bypass described in [What it does not protect against](#what-it-does-not-protect-against). Pass
+`SecurePresenterKind.embeddedWebView` or `SecurePresenterKind.inAppBrowser` as it is.
 | `InPageRecaptchaPresenter(containerId:, onVerified:, onExpired:, onError:)` | inPage: the reCAPTCHA in the page of a web app | on the web (`SecureEnvironment.current()`) |
 | a `ProviderAppPresenter` of yours | providerApp | you register it |
 
@@ -55,7 +60,7 @@ they never look at a presenter's class, and presenters never look at a flow's.
 final SecureEnvironment environment = SecureEnvironment.current(
   registered: <SecurePresenter>[myFacebookSdkPresenter],
 );
-final OAuthResult result = await OAuthFlow(
+final OAuthResult result = await OAuthFlow.authorization(
   providerId: 'facebook.com',
   authorizationUrl: (String redirectUri) => buildAuthorizationUrl(redirectUri),
   state: state,
@@ -79,8 +84,75 @@ trailing `/`, the form GitHub OAuth Apps with the callback `http://127.0.0.1` an
 clients accept). `flow.map(...)` runs work such as the code exchange while the browser waits, so
 that the page it gets says whether the sign-in worked.
 
+### OpenID Connect discovery
+
+`OAuthFlow.discovery` takes the issuer of an OpenID Connect provider instead of its endpoints. `run`
+fetches `<issuer>/.well-known/openid-configuration` before the loopback server starts, within the
+run's timeout and cancel, and hands the checked document to `authorizationUrl`; the caller still
+builds the query. The redirect carries the document, so `map` can exchange the code at its token
+endpoint. A provider app needs no document, and none is fetched.
+
+```dart
+final OAuthFlow flow = OAuthFlow.discovery(
+  providerId: 'oidc.example',
+  issuer: Uri.parse('https://accounts.google.com'),
+  discovery: OidcDiscovery(cache: FileOidcConfigurationCache(cachePath)),
+  authorizationUrl: (OidcConfiguration configuration, String redirectUri) =>
+      configuration.authorizationEndpoint.replace(
+        queryParameters: <String, String>{
+          'client_id': clientId,
+          'redirect_uri': redirectUri,
+          'response_type': 'code',
+          'scope': 'openid email',
+          'state': state,
+          'code_challenge': codeChallenge,
+          'code_challenge_method': 'S256',
+        },
+      ),
+  state: state,
+);
+final String idToken = await flow.map((OAuthResult result) async {
+  final OAuthRedirect redirect = result as OAuthRedirect;
+  return exchangeCode(redirect.configuration!.tokenEndpoint, redirect);
+}).run();
+```
+
+`OidcDiscovery` (also usable on its own: `fetch(issuer)`) checks and caches the document:
+
+- The issuer must be an `https` URL without user info, query or fragment. The document's `issuer`
+  must equal it exactly (OpenID Connect Discovery 1.0, section 4.3; a trailing `/` counts), and its
+  `authorization_endpoint` and `token_endpoint` must be `https` URLs. Other URLs of the document
+  (`OidcConfiguration.json`) are not checked.
+- One GET with `dart:io`'s `HttpClient` (certificates checked, redirects not followed), at most
+  64 KiB of body, within 30 seconds (`timeout`, or the run's deadline when it is sooner).
+- Freshness: `Cache-Control: max-age`, or else `Expires` minus `Date`, minus `Age`. Without either,
+  with `no-cache`, or with a value that does not parse, the copy is stale at once; `no-store` is not
+  stored. Google's document (`public, max-age=3600` with `Expires` and `Last-Modified`, no `ETag`)
+  is used for an hour, then revalidated.
+- A stale copy is revalidated with one conditional GET (`If-None-Match` from its `ETag`,
+  `If-Modified-Since` from its `Last-Modified`). A 304 renews it; a 200 replaces it, after the same
+  checks. When the revalidation fails (no connection, another status, a document that fails the
+  checks), `fetch` throws an `OidcDiscoveryException`: a stale copy is never used.
+- Caches, keyed by issuer: `MemoryOidcConfigurationCache` (the default; `OidcDiscovery.standard`,
+  which `OAuthFlow.discovery` uses without a `discovery`, keeps one for the program) and
+  `FileOidcConfigurationCache(path)`, one JSON file at a path the app chooses: the library never
+  picks a place on disk. A corrupt file is a miss; a write goes to a temporary file that is renamed
+  over it. A cached document is checked again every time it is used.
+- Whoever can write the cache chooses the endpoints, within those checks (an `https` URL of any
+  host). Keep the file in a directory only this user can write.
+- On the web there is no default HTTP layer (pass `httpGet`, an `OidcHttpGet`), and
+  `FileOidcConfigurationCache` throws an `UnsupportedError`. Tests pass their own `httpGet`.
+
+### Timeouts
+
+The timeout and `cancel` of `run` bound the whole run with every presenter, `map` included: when
+either comes while the code exchange runs, `run` throws at once, the browser gets the failed page,
+and the late result is dropped. The exchange itself is not stopped, so give it its own timeout,
+shorter than the run's.
+
 `run(presenter:, environment:, timeout:, cancel:)` throws `SecureFlowTimeout` (five minutes by
-default; a console presenter adds an `ssh -L` hint), `SecureFlowCancelled`, `SecureFlowRefused` or
+default; a console presenter adds a hint to forward the port of the next run over SSH),
+`SecureFlowCancelled`, `SecureFlowRefused` or
 `SecureFlowNoPresenter` (nothing in the environment fits: on Android, iOS and, except for reCAPTCHA,
 the web, register or pass one). Errors of the parser and of the presenter are rethrown as they are.
 
@@ -114,7 +186,8 @@ final String token = await RecaptchaFlow(
 
 Tested in Chrome (dart2js and dart2wasm) against a fake `grecaptcha`; Google's scripts were not loaded.
 On desktop and command line, `RecaptchaFlow.enterprise` serves a page on `localhost` that asks for the
-token as soon as `enterprise.js` is ready; the Enterprise key must allow `localhost`.
+token as soon as `enterprise.js` is ready. reCAPTCHA keys, v2 and Enterprise, do not allow `localhost`
+by default: add it to the key's domain list (Google advises doing so only on a development key).
 
 ## What the loopback server checks
 
@@ -139,9 +212,16 @@ token as soon as `enterprise.js` is ready; the Enterprise key must allow `localh
 
 ## What it does not protect against
 
-- **Other programs of the same user.** They can read the URL from the list of processes while the
-  browser starts, connect to the loopback port, or drive the browser. PKCE keeps an intercepted OAuth
-  code useless to them; nothing here hides a URL from them.
+- **Other local programs, and on Linux other local users.** The URL is in the arguments of the
+  opener (`xdg-open`, `open`, `rundll32`) and, when the browser was not running yet, in the
+  arguments of the browser for as long as it runs. On Linux `/proc/<pid>/cmdline` shows them to
+  every local account by default, so other users can read the state and, for OAuth, the code
+  challenge. Any local account can connect to the loopback port, and a program of the same user
+  can drive the browser. PKCE keeps an intercepted OAuth code useless to them, but someone who has
+  the state can send a code for an account of their own (see the console case below); nothing here
+  hides a URL from them. On a Linux machine shared with other people, mount `/proc` with
+  `hidepid=invisible` (or `hidepid=2`) so that other users cannot read the arguments, or start the
+  browser yourself before the flow so that only the short-lived opener carries the URL.
 - **Whoever sees the terminal or its logs** of a `ConsolePresenter`. The URL it prints carries the
   state of the run and, for an OAuth request with PKCE, the code challenge (and the nonce hash when
   one is sent).
@@ -161,8 +241,20 @@ token as soon as `enterprise.js` is ready; the Enterprise key must allow `localh
 - **A provider app.** Its result is trusted as the app returns it; the caller checks the nonce of an
   ID token, and Firebase checks the token. An access token alone carries no nonce, so nothing ties
   it to the request: `firebase_auth_providers_dart` refuses one unless its provider opts in.
-- **Google's verdict.** Whether a reCAPTCHA token made on a localhost page is accepted depends on the
-  site key and the project; it has not been checked against Google.
+- **Firebase's verdict on a localhost token.** Google issues a reCAPTCHA v2 token on a localhost page
+  (checked on 2026-11-28 with the project's own key). Whether Firebase accepts it was not checked: it
+  depends on the site key and the project, and the one request that takes a v2 token sends an SMS.
+
+## How it is tested
+
+The unit tests run the flows against fake identity providers and a fake `grecaptcha`. On 2026-11-28 the
+[production verification kit](../../tool/verify_production_secure_flow/README.md) ran against a real Firebase
+project with `secure_flow` 0.3.0: Google through `OAuthFlow.discovery`, the discovery cache on disk, the GitHub
+loopback sign-in and a reCAPTCHA v2 token on localhost passed; reCAPTCHA Enterprise was not run. See the
+[report](../../tool/verify_production_secure_flow/reports/2026-11-28.md).
+
+The fix that drains the request body before answering `413` on Windows (#131) has not been run on Windows
+since the fix.
 
 ## License
 

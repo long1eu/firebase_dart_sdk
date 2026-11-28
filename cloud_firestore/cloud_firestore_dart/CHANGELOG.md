@@ -13,6 +13,10 @@
   TLS handshake and the HTTP/2 settings. Before, it bounded only the TCP connection, so a server that accepted
   the connection and never answered the handshake held the attempt open indefinitely. A handshake that times out
   closes its connection.
+- Connections are closed when they are no longer needed. Closing a TLS connection whose peer stopped reading
+  gives up after 5 s; a connection gRPC refreshes keeps its live streams and its keepalive pings until those
+  streams end; terminating the client closes every connection, including ones gRPC already replaced, so the
+  isolate can exit at once.
 
 ## 0.3.2
 

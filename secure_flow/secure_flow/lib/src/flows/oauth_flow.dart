@@ -1,3 +1,4 @@
+import 'package:secure_flow/src/discovery.dart';
 import 'package:secure_flow/src/flow.dart';
 import 'package:secure_flow/src/presenter.dart';
 import 'package:secure_flow/src/environment.dart';
@@ -7,9 +8,18 @@ import 'package:secure_flow/src/secrets.dart';
 /// (`http://127.0.0.1:<port>` or `http://127.0.0.1:<port><path>`), known once the server is bound.
 typedef AuthorizationUrlBuilder = Uri Function(String redirectUri);
 
+/// Builds the authorization URL of an [OAuthFlow.discovery] from the checked discovery document of
+/// its issuer ([OidcConfiguration.authorizationEndpoint]) and the redirect URI of this run.
+typedef DiscoveryAuthorizationUrlBuilder =
+    Uri Function(OidcConfiguration configuration, String redirectUri);
+
 /// An OAuth sign-in with a provider. The result is an [OAuthResult]: the redirect of an
 /// authorization code request ([OAuthRedirect]), or the provider's tokens straight from its app or
 /// SDK ([OAuthTokens]). Named `OAuthFlow`, not after the code, because of that second case.
+///
+/// Two ways to make one: [OAuthFlow.authorization] with an authorization URL the caller builds
+/// from known endpoints, and [OAuthFlow.discovery] with the issuer of an OpenID Connect provider,
+/// whose discovery document is fetched in [run] before the loopback server starts.
 ///
 /// Presenters, best first ([presenterKinds]): the provider's app when one is available for
 /// [providerId] ([ProviderAppPresenter.canSignIn]), the system browser, an in-app browser tab, the
@@ -31,16 +41,17 @@ typedef AuthorizationUrlBuilder = Uri Function(String redirectUri);
 /// answer) and hands the nonces to a provider app. Use [map] to run the code exchange while the
 /// browser waits, so that its page says whether the sign-in worked.
 final class OAuthFlow extends SecureFlow<OAuthResult> {
-  /// A sign-in with [providerId] (`google.com`, `oidc.<name>`, ...).
+  /// A sign-in with [providerId] (`google.com`, `oidc.<name>`, ...) whose authorization URL
+  /// [authorizationUrl] builds.
   ///
   /// [authorizationUrl] makes the URL a loopback presenter shows; the redirect must carry [state]
   /// on [redirectPath] (it starts with `/`) of a server on [port] (0: any free port). [scopes],
   /// [rawNonce] and [hashedNonce] go to a provider app (an SDK binds its ID token to the nonce).
   /// [donePage] is what the browser gets once the result is taken (and once [map] finished, if
   /// used).
-  OAuthFlow({
+  OAuthFlow.authorization({
     required this.providerId,
-    required this.authorizationUrl,
+    required AuthorizationUrlBuilder authorizationUrl,
     required String state,
     this.scopes = const <String>[],
     this.rawNonce,
@@ -48,13 +59,75 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
     this.redirectPath = '/',
     int port = 0,
     SecurePage? donePage,
-  }) : _state = state,
+  }) : issuer = null,
+       configuration = null,
+       _authorizationUrl = authorizationUrl,
+       _discoveryUrl = null,
+       _discovery = null,
+       _state = state,
        _port = port,
        _donePage = donePage {
+    _check();
+  }
+
+  /// A sign-in with the OpenID Connect provider [providerId] whose endpoints come from the
+  /// discovery document of [issuer] (`<issuer>/.well-known/openid-configuration`).
+  ///
+  /// [run] fetches the document with [discovery] ([OidcDiscovery.standard], one per program with
+  /// a memory cache, when null) before the loopback server starts, within its timeout and cancel,
+  /// and then calls [authorizationUrl] with the checked document and the redirect URI: the caller
+  /// still builds the query. The [OAuthRedirect] it returns carries the document
+  /// ([OAuthRedirect.configuration]), so that [map] can exchange the code at its
+  /// [OidcConfiguration.tokenEndpoint]. A presenter that completes the flow itself (a provider app)
+  /// needs no document, and none is fetched.
+  ///
+  /// [issuer] must be an `https` URL without user info, query or fragment; otherwise an
+  /// [ArgumentError] is thrown. The document must name exactly [issuer] and have `https`
+  /// endpoints; otherwise [run] throws an [OidcDiscoveryException] (see [OidcDiscovery.fetch]).
+  /// The other arguments are those of [OAuthFlow.authorization].
+  OAuthFlow.discovery({
+    required this.providerId,
+    required Uri this.issuer,
+    required DiscoveryAuthorizationUrlBuilder authorizationUrl,
+    required String state,
+    OidcDiscovery? discovery,
+    this.scopes = const <String>[],
+    this.rawNonce,
+    this.hashedNonce,
+    this.redirectPath = '/',
+    int port = 0,
+    SecurePage? donePage,
+  }) : configuration = null,
+       _authorizationUrl = null,
+       _discoveryUrl = authorizationUrl,
+       _discovery = discovery ?? OidcDiscovery.standard,
+       _state = state,
+       _port = port,
+       _donePage = donePage {
+    checkIssuer(issuer!);
+    _check();
+  }
+
+  /// [flow] with the document it fetched.
+  OAuthFlow._discovered(OAuthFlow flow, OidcConfiguration this.configuration)
+    : providerId = flow.providerId,
+      issuer = flow.issuer,
+      scopes = flow.scopes,
+      rawNonce = flow.rawNonce,
+      hashedNonce = flow.hashedNonce,
+      redirectPath = flow.redirectPath,
+      _authorizationUrl = null,
+      _discoveryUrl = flow._discoveryUrl,
+      _discovery = null,
+      _state = flow._state,
+      _port = flow._port,
+      _donePage = flow._donePage;
+
+  void _check() {
     if (providerId.isEmpty) {
       throw ArgumentError.value('', 'providerId', 'must not be empty');
     }
-    if (state.isEmpty) {
+    if (_state.isEmpty) {
       throw ArgumentError.value('', 'state', 'must not be empty');
     }
     if (!redirectPath.startsWith('/')) {
@@ -64,16 +137,20 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
         'must start with /',
       );
     }
-    if (port < 0 || port > 65535) {
-      throw ArgumentError.value(port, 'port', 'must be between 0 and 65535');
+    if (_port < 0 || _port > 65535) {
+      throw ArgumentError.value(_port, 'port', 'must be between 0 and 65535');
     }
   }
 
   /// The Firebase provider id of the sign-in.
   final String providerId;
 
-  /// Makes the URL a loopback presenter shows.
-  final AuthorizationUrlBuilder authorizationUrl;
+  /// The issuer of an [OAuthFlow.discovery]; null for an [OAuthFlow.authorization].
+  final Uri? issuer;
+
+  /// The discovery document this flow runs with: set on the flow that [prepare] returns for an
+  /// [OAuthFlow.discovery], null otherwise.
+  final OidcConfiguration? configuration;
 
   /// The scopes of the request, for a provider app.
   final List<String> scopes;
@@ -87,9 +164,28 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   /// The path of the redirect on the loopback server.
   final String redirectPath;
 
+  final AuthorizationUrlBuilder? _authorizationUrl;
+  final DiscoveryAuthorizationUrlBuilder? _discoveryUrl;
+  final OidcDiscovery? _discovery;
   final String _state;
   final int _port;
   final SecurePage? _donePage;
+
+  /// Fetches the discovery document of an [OAuthFlow.discovery] (see [OidcDiscovery.fetch]) and
+  /// returns the flow that runs with it; returns this flow otherwise.
+  @override
+  Future<SecureFlow<OAuthResult>> prepare({
+    required Future<void> cancel,
+  }) async {
+    final OidcDiscovery? discovery = _discovery;
+    if (discovery == null) {
+      return this;
+    }
+    return OAuthFlow._discovered(
+      this,
+      await discovery.fetch(issuer!, cancel: cancel),
+    );
+  }
 
   @override
   SecureFlowPurpose get purpose => SecureFlowPurpose.oauth;
@@ -154,14 +250,32 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   @override
   String get state => _state;
 
+  /// The authorization URL for [session]. On an [OAuthFlow.discovery] that [prepare] has not
+  /// prepared it throws a [StateError].
   @override
-  Uri start(SecureFlowSession session) => authorizationUrl(session.address);
+  Uri start(SecureFlowSession session) {
+    final AuthorizationUrlBuilder? build = _authorizationUrl;
+    if (build != null) {
+      return build(session.address);
+    }
+    final OidcConfiguration? discovered = configuration;
+    if (discovered == null) {
+      throw StateError(
+        'The discovery document of this flow was not fetched: run the flow.',
+      );
+    }
+    return _discoveryUrl!(discovered, session.address);
+  }
 
   @override
   OAuthRedirect parse(
     Map<String, String> parameters,
     SecureFlowSession session,
-  ) => OAuthRedirect(parameters: parameters, redirectUri: session.address);
+  ) => OAuthRedirect(
+    parameters: parameters,
+    redirectUri: session.address,
+    configuration: configuration,
+  );
 
   @override
   SecurePage get notFoundPage => const SecurePage.message(
@@ -192,7 +306,9 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
 
   /// Leaves out the state and the nonces.
   @override
-  String toString() => 'OAuthFlow($providerId, redirectPath: $redirectPath)';
+  String toString() => issuer == null
+      ? 'OAuthFlow($providerId, redirectPath: $redirectPath)'
+      : 'OAuthFlow($providerId, issuer: $issuer, redirectPath: $redirectPath)';
 }
 
 /// What an [OAuthFlow] returns: [OAuthRedirect] or [OAuthTokens].
@@ -204,7 +320,11 @@ sealed class OAuthResult {
 /// URI it came to (the `redirect_uri` of the code exchange). The state was checked and removed.
 final class OAuthRedirect extends OAuthResult {
   /// A redirect.
-  const OAuthRedirect({required this.parameters, required this.redirectUri});
+  const OAuthRedirect({
+    required this.parameters,
+    required this.redirectUri,
+    this.configuration,
+  });
 
   /// The query parameters of the redirect, without `state`: `code`, or `error` and
   /// `error_description`, and whatever else the provider sent.
@@ -212,6 +332,10 @@ final class OAuthRedirect extends OAuthResult {
 
   /// The redirect URI of this run.
   final String redirectUri;
+
+  /// The discovery document of an [OAuthFlow.discovery] (its [OidcConfiguration.tokenEndpoint] is
+  /// where the code is exchanged); null for an [OAuthFlow.authorization] and for a provider app.
+  final OidcConfiguration? configuration;
 
   /// Leaves out the values (the code is a secret).
   @override

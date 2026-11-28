@@ -38,12 +38,12 @@ void main() {
     });
 
     test(
-      'a timeout names the ssh -L forward of the port, and no secret',
+      'a timeout tells to forward the port of the next run, not the closed one, and no secret',
       () async {
         final StringBuffer sink = StringBuffer();
         final Object error = await ConsolePresenter(sink: sink)
             .run(
-              OAuthFlow(
+              OAuthFlow.authorization(
                 providerId: 'oidc.fake',
                 authorizationUrl: (String redirectUri) =>
                     Uri.parse('$redirectUri/?state=secret-state'),
@@ -58,10 +58,17 @@ void main() {
           isA<SecureFlowTimeout>().having(
             (SecureFlowTimeout e) => e.hint,
             'hint',
-            contains('ssh -L ${url.port}:127.0.0.1:${url.port}'),
+            allOf(
+              contains('run the flow again'),
+              contains('while it waits'),
+              contains('ssh -L <port>:127.0.0.1:<port>'),
+              contains('the next run listens on a new port'),
+              isNot(contains('${url.port}')),
+              isNot(contains('open the URL again')),
+            ),
           ),
         );
-        expect(error.toString(), contains('ssh -L'));
+        expect(error.toString(), contains('ssh -L <port>'));
         expect(
           error.toString(),
           isNot(contains(url.queryParameters['state']!)),
@@ -80,7 +87,10 @@ void main() {
       final Uri url = Uri.parse(sink.toString().trim());
       expect(
         (error as SecureFlowTimeout).hint,
-        contains('ssh -L ${url.port}:localhost:${url.port}'),
+        allOf(
+          contains('ssh -L <port>:localhost:<port>'),
+          isNot(contains('${url.port}')),
+        ),
       );
     });
   });
@@ -124,7 +134,7 @@ void main() {
               );
             },
           ).run(
-            OAuthFlow(
+            OAuthFlow.authorization(
               providerId: 'oidc.fake',
               authorizationUrl: (String redirectUri) => Uri.https(
                 'idp.example',

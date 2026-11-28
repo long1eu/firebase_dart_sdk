@@ -62,8 +62,16 @@ jobs:
       errorreporting: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.errorreporting == 'true' }}
       # Whether the change touches firebase_analytics_dart or what it depends on.
       analytics: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.analytics == 'true' }}
+      # Whether the change touches cloud_functions_dart, the transport package or their scripts.
+      functions: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.functions == 'true' }}
+      # Whether the change touches firebase_app_check_dart or what it depends on.
+      appcheck: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.appcheck == 'true' }}
+      # Whether the change touches firebase_ai_dart or what it depends on.
+      ai: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.ai == 'true' }}
       # Whether the change touches _firebase_transport_dart, the seam test of firebase_app_dart or the web import check.
       transport: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.transport == 'true' }}
+      # Whether the change touches secure_flow.
+      secureflow: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.secureflow == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,7 +96,7 @@ jobs:
           # `browser` is true when any changed file is one of these: the library, the SQLite
           # opener package (the web opener and OPFS worker the tests use), the browser tests, and
           # what runs them.
-          # `indexeddb`, `securestorage`, `database`, `remoteconfig`, `transport` and `gallery` work the same way
+          # `indexeddb`, `securestorage`, `database`, `remoteconfig`, `functions`, `appcheck`, `ai`, `transport` and `gallery` work the same way
           # for their own jobs.
           filters: |
             browser:
@@ -149,7 +157,7 @@ jobs:
               - 'tool/build_gallery.sh'
               - 'tool/check_gallery.sh'
               - 'tool/smoke_gallery.mjs'
-              # What examples/web_app resolves by path (the rtdb examples are covered by `database`; remote_config_web resolves the two packages below).
+              # What examples/web_app resolves by path (the rtdb examples are covered by `database`; remote_config_web resolves the two packages below; ai_web resolves the last three, the AI client, the app core and the transport).
               - 'cloud_firestore/cloud_firestore_dart/lib/**'
               - 'cloud_firestore/cloud_firestore_dart/pubspec.yaml'
               - 'cloud_firestore/cloud_firestore_dart_sqlite/lib/**'
@@ -162,6 +170,10 @@ jobs:
               - 'firebase_remote_config/firebase_remote_config_dart/pubspec.yaml'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              - 'firebase_ai/firebase_ai_dart/lib/**'
+              - 'firebase_ai/firebase_ai_dart/pubspec.yaml'
+              - 'firebase_core/_firebase_transport_dart/lib/**'
+              - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
             errorreporting:
               - 'firebase_error_reporting/**'
               - 'firebase_core/firebase_app_dart/lib/**'
@@ -175,12 +187,56 @@ jobs:
               - 'tool/check_web_imports.dart'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
+            functions:
+              - 'cloud_functions/**'
+              - 'firebase_core/firebase_app_dart/lib/**'
+              - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              - 'firebase_core/_firebase_transport_dart/**'
+              # The kit (and kit_test) signs in with firebase_auth_providers_dart, which needs secure_flow.
+              - 'firebase_auth/firebase_auth_providers_dart/lib/**'
+              - 'firebase_auth/firebase_auth_providers_dart/pubspec.yaml'
+              - 'secure_flow/secure_flow/lib/**'
+              - 'secure_flow/secure_flow/pubspec.yaml'
+              - 'tool/check_web_imports.dart'
+              - 'tool/functions_emulator/**'
+              - 'tool/start_functions_emulator.sh'
+              - 'tool/stop_functions_emulator.sh'
+              - 'tool/test_browser_functions.sh'
+              - 'tool/verify_production_functions/**'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            appcheck:
+              - 'firebase_app_check/firebase_app_check_dart/**'
+              - 'firebase_core/firebase_app_dart/lib/**'
+              - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              - 'firebase_core/_firebase_transport_dart/lib/**'
+              - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
+              - 'firebase_installations/firebase_installations_dart/lib/**'
+              - 'firebase_installations/firebase_installations_dart/pubspec.yaml'
+              - 'tool/check_web_imports.dart'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            ai:
+              - 'firebase_ai/**'
+              - 'firebase_core/firebase_app_dart/lib/**'
+              - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              - 'firebase_core/_firebase_transport_dart/lib/**'
+              - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
+              - 'tool/test_browser_ai.sh'
+              - 'tool/ai_fake_server.dart'
+              - 'tool/check_web_imports.dart'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
             transport:
               - 'firebase_core/_firebase_transport_dart/**'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/test/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
               - 'tool/check_web_imports.dart'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            secureflow:
+              - 'secure_flow/**'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
 
@@ -211,6 +267,9 @@ jobs:
               firebase_admin_dart firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
+              cloud_functions_dart
+              firebase_app_check_dart verify_production_secure_flow
+              firebase_ai_dart
               examples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -304,6 +363,37 @@ jobs:
         run: |
           find lib test example -name '*.dart' -not -path 'test/readme/*' -print0 \
             | xargs -0 dart format --output=none --set-exit-if-changed
+      - name: Check formatting (cloud_functions_dart)
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: cloud_functions/cloud_functions_dart
+        # test/readme is generated by the snippet test and is not formatter-stable.
+        run: |
+          find lib test tool example -name '*.dart' -not -path 'test/readme/*' -print0 \
+            | xargs -0 dart format --output=none --set-exit-if-changed
+      - name: Check formatting (firebase_app_check_dart)
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_app_check/firebase_app_check_dart
+        # test/readme is generated by the snippet test and is not formatter-stable.
+        run: |
+          find lib test example tool -name '*.dart' -not -path 'test/readme/*' -print0 \
+            | xargs -0 dart format --output=none --set-exit-if-changed
+      - name: Check formatting (firebase_ai_dart)
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_ai/firebase_ai_dart
+        # test/readme is generated by the snippet test and is not formatter-stable.
+        run: |
+          find lib test example tool -name '*.dart' -not -path 'test/readme/*' -print0 \
+            | xargs -0 dart format --output=none --set-exit-if-changed
+      - name: Analyze example and tool (firebase_app_check_dart)
+        # test_all.sh analyzes lib only.
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_app_check/firebase_app_check_dart
+        run: dart analyze --fatal-infos example tool
+      - name: Analyze example and tool (firebase_ai_dart)
+        # test_all.sh analyzes lib only.
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_ai/firebase_ai_dart
+        run: dart analyze --fatal-infos example tool
       - name: Lowest versions of the dependencies (firebase_auth_providers_dart)
         # The package claims `googleapis_auth: ^2.0.0`, `http: ^1.2.0` and `crypto: ^3.0.3`: run its
         # tests with the lowest versions this SDK resolves (only the runtime dependencies are
@@ -334,6 +424,9 @@ jobs:
               firebase_admin_dart firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
+              cloud_functions_dart
+              firebase_app_check_dart verify_production_secure_flow
+              firebase_ai_dart
               examples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -722,6 +815,74 @@ jobs:
           dart test -p chrome
           dart test -p chrome -c dart2wasm
 
+  # cloud_functions_dart in headless Chrome, compiled with dart2js and with dart2wasm: its whole test tree
+  # (the @TestOn('vm') files are skipped; test/browser calls the Functions emulator that
+  # tool/test_browser_functions.sh starts), after a check that the main library reaches neither dart:io nor dart:ffi.
+  functions-browser:
+    name: Functions tests in Chrome (dart2js and dart2wasm)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.functions == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set the emulator work directory
+        # The `runner` context is not available in job-level `env`.
+        run: echo "EMULATOR_DIR=$RUNNER_TEMP/emulator" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - uses: ./.github/actions/emulators
+        with:
+          npm-lockfile: tool/functions_emulator/functions/package-lock.json
+      - name: Pin the Firebase CLI
+        # Replaces the unpinned CLI the emulators action installed.
+        run: npm install -g firebase-tools@15.18.0
+      - name: Install the fixture's packages
+        run: npm ci --prefix tool/functions_emulator/functions
+      - name: Check that the main library imports neither dart:io nor dart:ffi
+        run: |
+          (cd cloud_functions/cloud_functions_dart && dart pub get)
+          dart tool/check_web_imports.dart cloud_functions/cloud_functions_dart
+      - name: Run the tests in Chrome with dart2js
+        run: ./tool/test_browser_functions.sh dart2js
+      - name: Run the tests in Chrome with dart2wasm
+        run: ./tool/test_browser_functions.sh dart2wasm
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: functions-browser-log
+          path: ${{ runner.temp }}/emulator/*.log
+
+  # firebase_app_check_dart in headless Chrome, compiled with dart2js and with dart2wasm: its unit tests
+  # (a scripted http.Client, fake_async; nothing reaches the App Check service) except those marked
+  # @TestOn('vm'), after a check that the main library reaches neither dart:io nor dart:ffi.
+  app-check-browser:
+    name: App Check tests in Chrome (dart2js and dart2wasm)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.appcheck == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Check that the main library imports neither dart:io nor dart:ffi
+        run: |
+          (cd firebase_app_check/firebase_app_check_dart && dart pub get)
+          dart tool/check_web_imports.dart firebase_app_check/firebase_app_check_dart lib/firebase_app_check_dart.dart
+      - name: Run the tests in Chrome
+        working-directory: firebase_app_check/firebase_app_check_dart
+        run: |
+          dart test -p chrome
+          dart test -p chrome -c dart2wasm
+
   # _firebase_transport_dart in headless Chrome, compiled with dart2js and with dart2wasm, and the seam test of
   # firebase_app_dart (the only test of that package that runs in a browser), after a check that the transport
   # library reaches neither dart:io nor dart:ffi.
@@ -753,6 +914,29 @@ jobs:
           dart pub get
           dart test -p chrome test/app_check_seam_test.dart
           dart test -p chrome -c dart2wasm test/app_check_seam_test.dart
+
+  # The browser tests of secure_flow (test/browser: InPageRecaptchaPresenter against a fake grecaptcha) in
+  # headless Chrome, compiled with dart2js and with dart2wasm. The other tests of the package need dart:io and run
+  # in the unit jobs.
+  secure-flow-browser:
+    name: secure_flow tests in Chrome (dart2js and dart2wasm)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Run the browser tests in Chrome
+        working-directory: secure_flow/secure_flow
+        run: |
+          dart pub get
+          dart test -p chrome test/browser
+          dart test -p chrome -c dart2wasm test/browser
 
   # The IndexedDB cache engine against the official JS SDK in headless Chrome, both ways, on one database at a time:
   # tool/bench/web_idb/js_import/interop_check.sh (documents, pending writes of two users, indexes, bundles and garbage
@@ -857,6 +1041,68 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: storage-log
+          path: ${{ runner.temp }}/emulator/*.log
+
+  # cloud_functions_dart against the Functions emulator (test/integration), which tool/start_functions_emulator.sh
+  # starts on 9501 with the fixture functions of tool/functions_emulator/functions, then the verification kit in
+  # emulator mode. A skipped test means FIREBASE_FUNCTIONS_EMULATOR_HOST did not reach it: the step fails then.
+  # Runs only when a change touches the package, what it depends on or its scripts.
+  functions:
+    name: Functions emulator integration tests
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.functions == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set the emulator work directory
+        # The `runner` context is not available in job-level `env`.
+        run: echo "EMULATOR_DIR=$RUNNER_TEMP/emulator" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - uses: ./.github/actions/emulators
+        with:
+          npm-lockfile: tool/functions_emulator/functions/package-lock.json
+      - name: Pin the Firebase CLI
+        # Replaces the unpinned CLI the emulators action installed.
+        run: npm install -g firebase-tools@15.18.0
+      - name: Install the fixture's packages
+        run: npm ci --prefix tool/functions_emulator/functions
+      - name: Start the Functions emulator
+        run: ./tool/start_functions_emulator.sh 9501
+      - name: Run the emulator tests of cloud_functions_dart
+        working-directory: cloud_functions/cloud_functions_dart
+        env:
+          FIREBASE_FUNCTIONS_EMULATOR_HOST: 127.0.0.1:9501
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded test/integration 2>&1 | tee "$EMULATOR_DIR/functions_integration.log"
+          if grep -Eq ' ~[0-9]+' "$EMULATOR_DIR/functions_integration.log"; then
+            echo "::error::The Functions emulator tests skipped: FIREBASE_FUNCTIONS_EMULATOR_HOST did not reach them."
+            exit 1
+          fi
+      - name: Run the verification kit against the emulator
+        env:
+          FIREBASE_FUNCTIONS_EMULATOR_HOST: 127.0.0.1:9501
+        run: |
+          set -o pipefail
+          ./tool/verify_production_functions/run.sh --backend=emulator 2>&1 | tee "$EMULATOR_DIR/functions_kit.log"
+          if grep -Eq '^\[K[0-9]+\] FAIL:' "$EMULATOR_DIR/functions_kit.log"; then
+            echo "::error::The verification kit reported a FAIL line."
+            exit 1
+          fi
+      - name: Stop the Functions emulator
+        if: always()
+        run: ./tool/stop_functions_emulator.sh 9501
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: functions-log
           path: ${{ runner.temp }}/emulator/*.log
 
   # firebase_database_dart against the Realtime Database emulator (test/integration, tag
@@ -994,6 +1240,42 @@ jobs:
         with:
           name: remote-config-browser-log-${{ matrix.compiler }}
           path: ${{ runner.temp }}/remote_config_browser.log
+
+  # The whole test tree of firebase_ai_dart in headless Chrome, on both compilers, against the fake server of
+  # tool/ai_fake_server.dart (started and stopped by tool/test_browser_ai.sh). Files marked @TestOn('vm') are skipped.
+  ai-browser:
+    name: AI Logic tests in Chrome (${{ matrix.compiler }})
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.ai == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [dart2js, dart2wasm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Check that the library imports neither dart:io nor dart:ffi
+        run: |
+          (cd firebase_ai/firebase_ai_dart && dart pub get)
+          dart tool/check_web_imports.dart firebase_ai/firebase_ai_dart
+      - name: Run the test tree in Chrome
+        env:
+          COMPILER: ${{ matrix.compiler }}
+        run: |
+          set -o pipefail
+          ./tool/test_browser_ai.sh "$COMPILER" 2>&1 | tee "$RUNNER_TEMP/ai_browser.log"
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-browser-log-${{ matrix.compiler }}
+          path: ${{ runner.temp }}/ai_browser.log
 
   # The acceptance gate of firebase_database_dart_platform: FlutterFire's own firebase_database
   # example integration tests (77) against the shim and a Database emulator on 9100
