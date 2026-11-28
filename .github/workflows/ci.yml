@@ -268,7 +268,7 @@ jobs:
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
-              firebase_app_check_dart
+              firebase_app_check_dart verify_production_secure_flow
               firebase_ai_dart
               examples
     steps:
@@ -425,7 +425,7 @@ jobs:
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
-              firebase_app_check_dart
+              firebase_app_check_dart verify_production_secure_flow
               firebase_ai_dart
               examples
     steps:
