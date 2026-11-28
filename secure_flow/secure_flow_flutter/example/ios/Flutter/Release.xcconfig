@@ -1,0 +1,9 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
+#include "Generated.xcconfig"
+
+// Sign in with Apple needs the com.apple.developer.applesignin entitlement
+// (Runner/Runner.entitlements), which only a build signed by a team can carry.
+// The project names no team: write DEVELOPMENT_TEAM = <your team id> to
+// Signing.local.xcconfig next to this file (ignored by git), or pick the team
+// in Xcode. `flutter build ios --simulator --no-codesign` needs neither.
+#include? "Signing.local.xcconfig"

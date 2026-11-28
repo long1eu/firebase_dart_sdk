@@ -1,0 +1,92 @@
+/// Why a [ProviderAppSignInException] happened. Shared by the presenters of this package, so that a
+/// new provider adds no new error type.
+enum ProviderAppFailureReason {
+  /// Another sign-in of the same presenter is still on screen (an earlier run that timed out or was
+  /// cancelled leaves the system sheet open until the person closes it).
+  busy,
+
+  /// The app has no window to show the sign-in on.
+  noWindow,
+
+  /// The request was not valid: no hashed nonce, a value that is not a SHA-256 hash, or a scope the
+  /// provider does not know.
+  invalidRequest,
+
+  /// The provider's answer was not usable: no ID token, or one that is not a JWT.
+  invalidResponse,
+
+  /// The ID token does not carry the hashed nonce of the request: it was not issued for this sign-in.
+  nonceMismatch,
+
+  /// The provider did not handle the request (`ASAuthorizationError.notHandled`).
+  notHandled,
+
+  /// The provider reported a failure (`ASAuthorizationError.failed`).
+  failed,
+
+  /// The request needed interaction the app did not allow (`ASAuthorizationError.notInteractive`).
+  notInteractive,
+
+  /// The native side is missing (`MissingPluginException`): the app was not rebuilt after the
+  /// package was added, or the platform has no implementation.
+  missingPlugin,
+
+  /// Anything else (`ASAuthorizationError.unknown`, which is also what a missing entitlement or a
+  /// device without an Apple Account gives).
+  unknown,
+}
+
+/// A provider app of this package could not sign in. Not a `SecureFlowException`: it comes from the
+/// presenter, and `SecureFlow.run` rethrows it as it is. A cancel by the person is a
+/// `SecureFlowCancelled` instead, and a presenter that cannot run here is a `SecureFlowRefused`.
+///
+/// The message is written by this package from [reason]: it never contains a token, a nonce, an
+/// authorization code or text of the native side.
+final class ProviderAppSignInException implements Exception {
+  /// A failure of the sign-in with [providerId] for [reason]. [nativeCode] is the numeric code of the
+  /// native error, when there was one.
+  ProviderAppSignInException(this.providerId, this.reason, {this.nativeCode})
+    : message = _message(reason, nativeCode);
+
+  /// The Firebase provider id (`apple.com`).
+  final String providerId;
+
+  /// What went wrong.
+  final ProviderAppFailureReason reason;
+
+  /// The code of the native error (an `ASAuthorizationError.Code` for Apple), or null.
+  final int? nativeCode;
+
+  /// What happened, for a person.
+  final String message;
+
+  static String _message(ProviderAppFailureReason reason, int? nativeCode) {
+    final String text = switch (reason) {
+      ProviderAppFailureReason.busy =>
+        'Another sign-in is still on screen; close it and try again.',
+      ProviderAppFailureReason.noWindow =>
+        'The app has no window to show the sign-in on.',
+      ProviderAppFailureReason.invalidRequest =>
+        'The sign-in request is not valid.',
+      ProviderAppFailureReason.invalidResponse =>
+        'The provider returned no usable ID token.',
+      ProviderAppFailureReason.nonceMismatch =>
+        'The ID token was not issued for this sign-in (its nonce does not match).',
+      ProviderAppFailureReason.notHandled =>
+        'The provider did not handle the sign-in.',
+      ProviderAppFailureReason.failed => 'The provider reported a failure.',
+      ProviderAppFailureReason.notInteractive =>
+        'The sign-in needed interaction that was not allowed.',
+      ProviderAppFailureReason.missingPlugin =>
+        'The native part of secure_flow_flutter is missing: rebuild the app.',
+      ProviderAppFailureReason.unknown =>
+        'The sign-in failed. A missing capability or entitlement, or a device without an '
+            'account of the provider, also ends here.',
+    };
+    return nativeCode == null ? text : '$text (native code $nativeCode)';
+  }
+
+  @override
+  String toString() =>
+      'ProviderAppSignInException($providerId, ${reason.name}): $message';
+}

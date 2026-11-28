@@ -95,6 +95,7 @@ from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migratio
 | [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.3 | Every user of `cloud_firestore_dart`: the `FirebaseApp` and its options |
 | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) | 0.4.1 | Apps with signed-in users, and servers with a service account or Application Default Credentials |
 | [`secure_flow`](secure_flow/secure_flow/) | 0.2.0 | Desktop apps and command line tools with a browser step (OAuth sign-in, reCAPTCHA, a typed code); used by `firebase_auth_providers_dart` |
+| [`secure_flow_flutter`](secure_flow/secure_flow_flutter/) | 0.1.0-dev.1, not released | Flutter apps on iOS and macOS that sign in with Apple natively through `secure_flow`'s `OAuthFlow` |
 | [`cloud_firestore_dart_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) | 0.1.3 | Anyone who wants the offline cache on disk instead of in memory |
 | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) | 0.1.2 | Flutter apps written against the official `cloud_firestore` API, on Linux or by choice elsewhere |
 | [`cloud_firestore_dart_flutterfire`](cloud_firestore/cloud_firestore_dart_flutterfire/) | 0.1.3 | Flutter apps that sign in with `firebase_auth` and want `cloud_firestore_dart` to use that user |

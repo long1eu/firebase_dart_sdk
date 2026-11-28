@@ -1,0 +1,33 @@
+// Application-level settings for the Runner target.
+//
+// This may be replaced with something auto-generated from metadata (e.g., pubspec.yaml) in the
+// future. If not, the values below would default to using the project name when this becomes a
+// 'flutter create' template.
+
+// The application's name. By default this is also the title of the Flutter window.
+PRODUCT_NAME = secure_flow_flutter_example
+
+// The application's bundle identifier
+PRODUCT_BUNDLE_IDENTIFIER = dev.upcode.secureFlowFlutterExample
+
+// The copyright displayed in application information
+PRODUCT_COPYRIGHT = Copyright © 2026 the authors of firebase_dart_sdk.
+
+// The entitlements of the Runner target. Sign in with Apple needs the
+// com.apple.developer.applesignin entitlement, and ad-hoc signing ("Sign to Run
+// Locally", the default here, with no team) cannot carry it: so by default the
+// app is built without it, and the sheet fails with an unknown error. To run a
+// real sign-in, write Signing.local.xcconfig next to this file (ignored by
+// git), as the README of the package shows:
+//
+//   DEVELOPMENT_TEAM = <your team id>
+//   CODE_SIGN_STYLE = Automatic
+//   CODE_SIGN_IDENTITY = Apple Development
+//   SIGN_IN_WITH_APPLE_ENTITLEMENTS = -SignInWithApple
+SIGN_IN_WITH_APPLE_ENTITLEMENTS =
+ENTITLEMENTS_BASE_Debug = DebugProfile
+ENTITLEMENTS_BASE_Profile = Release
+ENTITLEMENTS_BASE_Release = Release
+CODE_SIGN_ENTITLEMENTS = Runner/$(ENTITLEMENTS_BASE_$(CONFIGURATION))$(SIGN_IN_WITH_APPLE_ENTITLEMENTS).entitlements
+
+#include? "Signing.local.xcconfig"

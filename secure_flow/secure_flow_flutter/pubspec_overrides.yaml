@@ -1,0 +1,5 @@
+# Local development only: use the sibling checkout instead of the hosted
+# package. Excluded from the published archive by .pubignore.
+dependency_overrides:
+  secure_flow:
+    path: ../secure_flow

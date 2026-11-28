@@ -1,0 +1,609 @@
+// Unit tests of AppleSignInPresenter against a fake of the plugin's method channel: the calls go
+// through the real MethodChannel, and errors come back as the PlatformExceptions the Swift side
+// sends.
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:secure_flow/secure_flow.dart';
+import 'package:secure_flow_flutter/secure_flow_flutter.dart';
+import 'package:secure_flow_flutter/src/apple_sign_in_presenter.dart'
+    show appleScopes;
+
+const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
+
+const String _rawNonce = 'raw-nonce-0123456789abcdefghijklmnopqrstuvwxyz';
+final String _hashedNonce = 'ab' * 32;
+const String _state = 'state-of-this-run';
+
+/// An unsigned JWT with [claims], enough for the presenter's nonce check.
+String _jwt(Map<String, Object?> claims) {
+  String part(Object value) =>
+      base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+  return '${part(<String, String>{'alg': 'RS256', 'kid': 'k'})}.${part(claims)}.c2lnbmF0dXJl';
+}
+
+/// The native side: its availability answer, the calls it received, and what `signIn` does.
+class FakeApple {
+  Map<String, Object?>? availability = <String, Object?>{
+    'platform': 'ios',
+    'major': 17,
+    'minor': 2,
+    'patch': 0,
+    'available': true,
+  };
+  final List<MethodCall> calls = <MethodCall>[];
+
+  /// The answer of `signIn`; by default one whose token carries the nonce of the call.
+  Future<Object?> Function(Map<Object?, Object?> args)? onSignIn;
+
+  Future<Object?> handle(MethodCall call) async {
+    calls.add(call);
+    switch (call.method) {
+      case 'availability':
+        return availability;
+      case 'signIn':
+        final Map<Object?, Object?> args =
+            call.arguments as Map<Object?, Object?>;
+        final Future<Object?> Function(Map<Object?, Object?>)? custom =
+            onSignIn;
+        if (custom != null) {
+          return custom(args);
+        }
+        return <String, Object?>{
+          'identityToken': _jwt(<String, Object?>{
+            'iss': 'https://appleid.apple.com',
+            'sub': 'user-1',
+            'nonce': args['nonce'],
+          }),
+          'authorizationCode': 'auth-code-secret',
+          'user': 'user-1',
+        };
+    }
+    throw MissingPluginException(call.method);
+  }
+
+  List<MethodCall> get signIns => <MethodCall>[
+    for (final MethodCall c in calls)
+      if (c.method == 'signIn') c,
+  ];
+}
+
+OAuthFlow _flow({
+  List<String> scopes = const <String>['email', 'name'],
+  String? rawNonce = _rawNonce,
+  String? hashedNonce,
+  bool useDefaultHash = true,
+}) => OAuthFlow.authorization(
+  providerId: 'apple.com',
+  authorizationUrl: (String _) =>
+      throw UnsupportedError('Sign in with Apple runs natively.'),
+  state: _state,
+  scopes: scopes,
+  rawNonce: rawNonce,
+  hashedNonce: useDefaultHash ? _hashedNonce : hashedNonce,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late FakeApple fake;
+
+  setUp(() {
+    fake = FakeApple();
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, fake.handle);
+  });
+
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, null);
+  });
+
+  group('canSignIn', () {
+    Future<bool> canSignIn(
+      TargetPlatform platform,
+      Map<String, Object?>? answer, [
+      String providerId = 'apple.com',
+    ]) async {
+      debugDefaultTargetPlatformOverride = platform;
+      fake.availability = answer;
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      return presenter.canSignIn(providerId);
+    }
+
+    Map<String, Object?> os(String platform, int major, int minor) =>
+        <String, Object?>{
+          'platform': platform,
+          'major': major,
+          'minor': minor,
+          'patch': 0,
+          'available': true,
+        };
+
+    test('iOS 13.0 and later', () async {
+      expect(await canSignIn(TargetPlatform.iOS, os('ios', 13, 0)), isTrue);
+      expect(await canSignIn(TargetPlatform.iOS, os('ios', 18, 1)), isTrue);
+    });
+
+    test('not iOS 12', () async {
+      expect(await canSignIn(TargetPlatform.iOS, os('ios', 12, 5)), isFalse);
+    });
+
+    test('macOS 10.15 and later', () async {
+      expect(
+        await canSignIn(TargetPlatform.macOS, os('macos', 10, 15)),
+        isTrue,
+      );
+      expect(await canSignIn(TargetPlatform.macOS, os('macos', 11, 0)), isTrue);
+      expect(await canSignIn(TargetPlatform.macOS, os('macos', 26, 0)), isTrue);
+    });
+
+    test('not macOS 10.14', () async {
+      expect(
+        await canSignIn(TargetPlatform.macOS, os('macos', 10, 14)),
+        isFalse,
+      );
+    });
+
+    test('not when the native #available check says no', () async {
+      expect(
+        await canSignIn(TargetPlatform.iOS, <String, Object?>{
+          ...os('ios', 17, 0),
+          'available': false,
+        }),
+        isFalse,
+      );
+    });
+
+    test(
+      'not when the native platform is not the one Flutter runs on',
+      () async {
+        expect(
+          await canSignIn(TargetPlatform.iOS, os('macos', 14, 0)),
+          isFalse,
+        );
+      },
+    );
+
+    test('not with a malformed answer', () async {
+      expect(await canSignIn(TargetPlatform.iOS, null), isFalse);
+      expect(
+        await canSignIn(TargetPlatform.iOS, <String, Object?>{
+          'platform': 'ios',
+          'major': '17',
+          'minor': 0,
+          'available': true,
+        }),
+        isFalse,
+      );
+    });
+
+    test('never on Android, Windows, Linux or Fuchsia, and the native side is '
+        'not asked', () async {
+      for (final TargetPlatform platform in <TargetPlatform>[
+        TargetPlatform.android,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+        TargetPlatform.fuchsia,
+      ]) {
+        expect(await canSignIn(platform, os('ios', 17, 0)), isFalse);
+      }
+      expect(fake.calls, isEmpty);
+    });
+
+    test('not without the native side', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, null);
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      expect(presenter.isAvailable, isFalse);
+      expect(presenter.canSignIn('apple.com'), isFalse);
+    });
+
+    test('only apple.com', () async {
+      final Map<String, Object?> ios = os('ios', 17, 0);
+      expect(await canSignIn(TargetPlatform.iOS, ios, 'google.com'), isFalse);
+      expect(await canSignIn(TargetPlatform.iOS, ios, 'facebook.com'), isFalse);
+      expect(await canSignIn(TargetPlatform.iOS, ios, 'Apple.com'), isFalse);
+    });
+
+    test('is a providerApp presenter that an OAuthFlow for another provider '
+        'refuses', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      expect(presenter.kind, SecurePresenterKind.providerApp);
+      final OAuthFlow google = OAuthFlow.authorization(
+        providerId: 'google.com',
+        authorizationUrl: (String uri) => Uri.parse('https://example.com'),
+        state: _state,
+      );
+      await expectLater(
+        google.run(presenter: presenter),
+        throwsA(isA<SecureFlowRefused>()),
+      );
+      expect(fake.signIns, isEmpty);
+    });
+  });
+
+  group('nonce', () {
+    test(
+      'the hashed nonce is sent as the nonce, and the raw nonce never is',
+      () async {
+        final AppleSignInPresenter presenter =
+            await AppleSignInPresenter.create();
+        final OAuthResult result = await _flow().run(presenter: presenter);
+        expect(result, isA<OAuthTokens>());
+        expect(fake.signIns, hasLength(1));
+        final Map<Object?, Object?> args =
+            fake.signIns.single.arguments as Map<Object?, Object?>;
+        expect(args['nonce'], _hashedNonce);
+        expect(args.keys.toSet(), <String>{'nonce', 'scopes'});
+        // Nowhere in what crosses the channel: not as a value, not inside another one.
+        for (final MethodCall call in fake.calls) {
+          expect(jsonEncode(call.arguments), isNot(contains(_rawNonce)));
+          expect(jsonEncode(call.arguments), isNot(contains(_state)));
+        }
+      },
+    );
+
+    test('a request without a hashed nonce fails before the sheet', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await expectLater(
+        _flow(useDefaultHash: false).run(presenter: presenter),
+        throwsA(
+          isA<ProviderAppSignInException>().having(
+            (ProviderAppSignInException e) => e.reason,
+            'reason',
+            ProviderAppFailureReason.invalidRequest,
+          ),
+        ),
+      );
+      expect(fake.signIns, isEmpty);
+    });
+
+    test(
+      'a raw nonce passed as the hashed nonce fails before the sheet',
+      () async {
+        final AppleSignInPresenter presenter =
+            await AppleSignInPresenter.create();
+        for (final String wrong in <String>[
+          _rawNonce,
+          'AB' * 32, // uppercase hex: Firebase would compare it to lowercase
+          'ab' * 31,
+          '',
+        ]) {
+          await expectLater(
+            _flow(
+              useDefaultHash: false,
+              hashedNonce: wrong,
+            ).run(presenter: presenter),
+            throwsA(isA<ProviderAppSignInException>()),
+          );
+        }
+        expect(fake.signIns, isEmpty);
+      },
+    );
+
+    test('an ID token for another nonce is refused', () async {
+      fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+        'identityToken': _jwt(<String, Object?>{'nonce': 'cd' * 32}),
+        'user': 'user-1',
+      };
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await expectLater(
+        _flow().run(presenter: presenter),
+        throwsA(
+          isA<ProviderAppSignInException>().having(
+            (ProviderAppSignInException e) => e.reason,
+            'reason',
+            ProviderAppFailureReason.nonceMismatch,
+          ),
+        ),
+      );
+    });
+
+    test('an ID token without a nonce, or not a JWT, is refused', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      for (final Object? token in <Object?>[
+        _jwt(<String, Object?>{'sub': 'user-1'}),
+        'not-a-jwt',
+        'a.%%%.c',
+        '',
+        null,
+      ]) {
+        fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+          'identityToken': token,
+          'user': 'user-1',
+        };
+        await expectLater(
+          _flow().run(presenter: presenter),
+          throwsA(isA<ProviderAppSignInException>()),
+        );
+      }
+    });
+  });
+
+  group('scopes', () {
+    test('email and name map to email and fullName', () {
+      expect(appleScopes(<String>['email', 'name']), <String>[
+        'email',
+        'fullName',
+      ]);
+      expect(appleScopes(<String>['fullName']), <String>['fullName']);
+      expect(appleScopes(<String>['openid', 'email', 'email']), <String>[
+        'email',
+      ]);
+      expect(appleScopes(const <String>[]), isEmpty);
+    });
+
+    test('an unknown scope is refused', () {
+      expect(
+        () => appleScopes(<String>['email', 'profile']),
+        throwsA(isA<ProviderAppSignInException>()),
+      );
+    });
+
+    test('the scopes of the flow reach the native side', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await _flow(scopes: <String>['name']).run(presenter: presenter);
+      await _flow(scopes: const <String>[]).run(presenter: presenter);
+      expect(
+        <Object?>[
+          for (final MethodCall c in fake.signIns)
+            (c.arguments as Map<Object?, Object?>)['scopes'],
+        ],
+        <Object?>[
+          <String>['fullName'],
+          <String>[],
+        ],
+      );
+    });
+
+    test('a flow with a scope Apple does not know does not reach the native '
+        'side', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await expectLater(
+        _flow(
+          scopes: <String>['https://www.googleapis.com/auth/drive'],
+        ).run(presenter: presenter),
+        throwsA(isA<ProviderAppSignInException>()),
+      );
+      expect(fake.signIns, isEmpty);
+    });
+  });
+
+  group('errors', () {
+    Future<Object> failWith(PlatformException e) async {
+      fake.onSignIn = (Map<Object?, Object?> args) async => throw e;
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      try {
+        await _flow().run(presenter: presenter);
+      } on Object catch (error) {
+        return error;
+      }
+      fail('no error');
+    }
+
+    test('canceled is SecureFlowCancelled', () async {
+      expect(
+        await failWith(
+          PlatformException(
+            code: 'canceled',
+            details: <String, Object>{'nativeCode': 1001},
+          ),
+        ),
+        isA<SecureFlowCancelled>(),
+      );
+    });
+
+    test('unavailable is SecureFlowRefused', () async {
+      expect(
+        await failWith(PlatformException(code: 'unavailable')),
+        isA<SecureFlowRefused>(),
+      );
+    });
+
+    test('the other codes map to their reasons', () async {
+      final Map<String, ProviderAppFailureReason> codes =
+          <String, ProviderAppFailureReason>{
+            'busy': ProviderAppFailureReason.busy,
+            'noWindow': ProviderAppFailureReason.noWindow,
+            'invalidRequest': ProviderAppFailureReason.invalidRequest,
+            'invalidResponse': ProviderAppFailureReason.invalidResponse,
+            'notHandled': ProviderAppFailureReason.notHandled,
+            'failed': ProviderAppFailureReason.failed,
+            'notInteractive': ProviderAppFailureReason.notInteractive,
+            'unknown': ProviderAppFailureReason.unknown,
+            'somethingNew': ProviderAppFailureReason.unknown,
+          };
+      for (final MapEntry<String, ProviderAppFailureReason> entry
+          in codes.entries) {
+        final Object error = await failWith(
+          PlatformException(
+            code: entry.key,
+            details: <String, Object>{'nativeCode': 1004},
+          ),
+        );
+        expect(error, isA<ProviderAppSignInException>(), reason: entry.key);
+        expect(
+          (error as ProviderAppSignInException).reason,
+          entry.value,
+          reason: entry.key,
+        );
+        expect(error.providerId, 'apple.com');
+      }
+    });
+
+    test('an error carries no token, code, nonce or native text', () async {
+      final String token = _jwt(<String, Object?>{'nonce': _hashedNonce});
+      for (final String code in <String>['failed', 'unknown', 'canceled']) {
+        final Object error = await failWith(
+          PlatformException(
+            code: code,
+            message: 'token $token code auth-code-secret nonce $_hashedNonce',
+            details: <String, Object>{
+              'nativeCode': 1000,
+              'identityToken': token,
+              'authorizationCode': 'auth-code-secret',
+            },
+          ),
+        );
+        for (final String text in <String>[
+          error.toString(),
+          if (error is ProviderAppSignInException) error.message,
+          if (error is SecureFlowException) error.message,
+        ]) {
+          expect(text, isNot(contains(token)), reason: code);
+          expect(text, isNot(contains('auth-code-secret')), reason: code);
+          expect(text, isNot(contains(_hashedNonce)), reason: code);
+          expect(text, isNot(contains(_rawNonce)), reason: code);
+          expect(text, isNot(contains('token ')), reason: code);
+        }
+      }
+    });
+
+    test(
+      'the native code is kept when it is an integer, and only then',
+      () async {
+        final Object withCode = await failWith(
+          PlatformException(
+            code: 'failed',
+            details: <String, Object>{'nativeCode': 1004},
+          ),
+        );
+        expect((withCode as ProviderAppSignInException).nativeCode, 1004);
+        expect(withCode.message, contains('1004'));
+        final Object withText = await failWith(
+          PlatformException(
+            code: 'failed',
+            details: <String, Object>{'nativeCode': 'secret'},
+          ),
+        );
+        expect((withText as ProviderAppSignInException).nativeCode, isNull);
+        expect(withText.toString(), isNot(contains('secret')));
+      },
+    );
+
+    test('the results print no secret', () async {
+      fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+        'identityToken': _jwt(<String, Object?>{'nonce': args['nonce']}),
+        'authorizationCode': 'auth-code-secret',
+        'user': 'user-1',
+        'email': 'person@example.com',
+        'fullName': <String, Object?>{'givenName': 'Given'},
+      };
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final OAuthTokens tokens =
+          await _flow().run(presenter: presenter) as OAuthTokens;
+      final String printed =
+          '$tokens ${presenter.detailsOf(tokens)} ${presenter.detailsOf(tokens)!.fullName} '
+          '$presenter';
+      expect(printed, isNot(contains(tokens.idToken!)));
+      expect(printed, isNot(contains('auth-code-secret')));
+      expect(printed, isNot(contains('person@example.com')));
+      expect(printed, isNot(contains('Given')));
+    });
+
+    test('a second sign-in while one is on screen is busy, and the native side '
+        'is not asked', () async {
+      final Completer<void> close = Completer<void>();
+      fake.onSignIn = (Map<Object?, Object?> args) async {
+        await close.future; // the sheet stays on screen
+        return <String, Object?>{
+          'identityToken': _jwt(<String, Object?>{'nonce': args['nonce']}),
+          'user': 'user-1',
+        };
+      };
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final Future<OAuthResult> first = _flow().run(presenter: presenter);
+      await expectLater(
+        _flow().run(presenter: presenter),
+        throwsA(
+          isA<ProviderAppSignInException>().having(
+            (ProviderAppSignInException e) => e.reason,
+            'reason',
+            ProviderAppFailureReason.busy,
+          ),
+        ),
+      );
+      close.complete();
+      expect(await first, isA<OAuthTokens>());
+      expect(fake.signIns, hasLength(1));
+      // Once the sheet is closed, the presenter takes a new sign-in.
+      expect(await _flow().run(presenter: presenter), isA<OAuthTokens>());
+    });
+  });
+
+  group('details', () {
+    test(
+      'the first sign-in carries the name, the email and the code',
+      () async {
+        fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+          'identityToken': _jwt(<String, Object?>{'nonce': args['nonce']}),
+          'authorizationCode': 'auth-code-1',
+          'user': 'user-1',
+          'email': 'person@privaterelay.appleid.com',
+          'fullName': <String, Object?>{
+            'givenName': 'Given',
+            'familyName': 'Family',
+            'middleName': null,
+          },
+        };
+        final AppleSignInPresenter presenter =
+            await AppleSignInPresenter.create();
+        final OAuthTokens tokens =
+            await _flow().run(presenter: presenter) as OAuthTokens;
+        expect(tokens.accessToken, isNull);
+        final AppleSignInDetails details = presenter.detailsOf(tokens)!;
+        expect(details.user, 'user-1');
+        expect(details.authorizationCode, 'auth-code-1');
+        expect(details.email, 'person@privaterelay.appleid.com');
+        expect(details.fullName!.givenName, 'Given');
+        expect(details.fullName!.familyName, 'Family');
+        expect(details.fullName!.middleName, isNull);
+        expect(details.fullName!.displayName, 'Given Family');
+      },
+    );
+
+    test('a later sign-in has no name and no email', () async {
+      fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+        'identityToken': _jwt(<String, Object?>{'nonce': args['nonce']}),
+        'authorizationCode': 'auth-code-2',
+        'user': 'user-1',
+        'fullName': <String, Object?>{},
+      };
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final OAuthTokens tokens =
+          await _flow().run(presenter: presenter) as OAuthTokens;
+      final AppleSignInDetails details = presenter.detailsOf(tokens)!;
+      expect(details.fullName, isNull);
+      expect(details.email, isNull);
+      expect(details.authorizationCode, 'auth-code-2');
+    });
+
+    test('the details belong to their result only', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final AppleSignInPresenter other = await AppleSignInPresenter.create();
+      final OAuthTokens tokens =
+          await _flow().run(presenter: presenter) as OAuthTokens;
+      expect(presenter.detailsOf(OAuthTokens(idToken: tokens.idToken)), isNull);
+      expect(other.detailsOf(tokens), isNull);
+    });
+  });
+}
