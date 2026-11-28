@@ -39,7 +39,7 @@ final class DeviceCode {
 }
 
 /// A presenter that shows a [DeviceCode] to the person; the flow polls the provider until the
-/// person approves, refuses, or the code expires. `ConsolePresenter` is one (it writes one line
+/// person approves, the provider answers with an error, or the code expires. `ConsolePresenter` is one (it writes one line
 /// to the terminal); [DeviceCodeCallbackPresenter] hands the code to the app.
 abstract interface class DeviceCodePresenter implements SecurePresenter {
   /// Shows [code]. Its errors end the flow and are rethrown by `SecureFlow.run`. It may return

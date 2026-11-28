@@ -278,6 +278,10 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
   bool canDrive(SecurePresenter presenter) => presenter is DeviceCodePresenter;
 
   /// [SecureFlow.run] with [facebookDeviceDefaultTimeout] when [timeout] is null.
+  ///
+  /// Only this flow's own [run] has that default: a mapped flow (`flow.map(...).run()`) is a
+  /// plain [SecureFlow], and without a timeout it waits [SecureFlow.defaultTimeout] (five
+  /// minutes), less than the code's lifetime. Pass a timeout to it.
   @override
   Future<FacebookDeviceToken> run({
     SecurePresenter? presenter,
@@ -437,7 +441,8 @@ final class _Reply {
       FacebookDeviceFailureReason.response,
       json == null
           ? 'Facebook answered the $request with something that is not a JSON object.'
-          : 'The answer of Facebook to the $request lacks a field the flow needs.',
+          : 'The answer of Facebook to the $request lacks a field the flow needs, or holds one '
+                'out of range.',
       statusCode: statusCode,
     );
   }

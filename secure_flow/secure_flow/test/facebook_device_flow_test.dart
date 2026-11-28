@@ -371,6 +371,25 @@ void main() {
     );
   });
 
+  test('the largest interval (60 s) and lifetime (one hour) are accepted', () {
+    fakeAsync((FakeAsync async) {
+      final _FakeGraph graph = _FakeGraph(
+        async,
+        login: _login(interval: 60, expiresIn: 3600),
+        statuses: <_Responder>[_pending, _granted],
+      );
+      final _Presenter presenter = _Presenter();
+      final _Outcome outcome = _start(_flow(graph), presenter);
+      async.elapse(const Duration(minutes: 3));
+      expect(outcome.token?.accessToken, _accessToken);
+      expect(presenter.shown.single.expiresIn, const Duration(hours: 1));
+      expect(graph.pollTimes, const <Duration>[
+        Duration(seconds: 60),
+        Duration(seconds: 120),
+      ]);
+    });
+  });
+
   group('expiry, timeout and cancel', () {
     test(
       'Facebook\'s "code expired" is a SecureFlowTimeout; polling stops',

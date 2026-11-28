@@ -270,7 +270,7 @@ print(result.user?.uid);
 ```
 
 The client token is a public identifier: "Because client tokens are embedded in apps, they are not secret"
-(Facebook's access token guide). The app secret is secret, and goes only into the Firebase console. The Meta app needs "Login from Devices" set to Yes, and in live mode `email` and
+([Facebook's access token guide](https://developers.facebook.com/docs/facebook-login/guides/access-tokens)). The app secret is secret, and goes only into the Firebase console. The Meta app needs "Login from Devices" set to Yes, and in live mode `email` and
 other permissions beyond `public_profile` may need App Review. See the
 [package README](../../firebase_auth/firebase_auth_providers_dart/README.md#facebook-on-desktop-and-command-line-login-for-devices).
 

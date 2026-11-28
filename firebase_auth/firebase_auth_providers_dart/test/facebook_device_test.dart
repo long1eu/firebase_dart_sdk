@@ -272,6 +272,42 @@ void main() {
     });
   });
 
+  test(
+    'without a timeout, the code\'s expiry at 420 s ends the sign-in with timeout',
+    () {
+      Object? outcome;
+      fakeAsync((FakeAsync async) {
+        auth
+            .signInWithFacebookDevice(
+              FacebookDeviceFlow(
+                clientAccessToken: _clientAccessToken,
+                post: _graph((int _) => _subcode(1349174)),
+              ),
+              presenter: _presenter,
+            )
+            .then<void>(
+              (UserCredential value) => outcome = value,
+              onError: (Object error) => outcome = error,
+            );
+        async.elapse(const Duration(seconds: 419));
+        expect(outcome, isNull);
+        async.elapse(const Duration(seconds: 1));
+      });
+      expect(
+        outcome,
+        isA<FirebaseAuthException>().having(
+          (FirebaseAuthException e) => e.code,
+          'code',
+          'timeout',
+        ),
+      );
+      expect(
+        facebookDeviceDefaultTimeout,
+        greaterThan(const Duration(seconds: 420)),
+      );
+    },
+  );
+
   test('signInWithFacebookDevice takes no secret', () {
     final ClassMirror type = reflectClass(FirebaseUserAuth);
     final MethodMirror method =
