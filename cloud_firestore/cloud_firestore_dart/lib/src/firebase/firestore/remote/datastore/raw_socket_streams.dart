@@ -58,8 +58,10 @@ final class RawSocketStreams extends Stream<List<int>>
   final RawSocket _socket;
   final RawSocket? _underlying;
 
-  /// How long [close] may take before the socket is destroyed: sending what
-  /// is pending needs a peer that reads, and the peer has to end its side.
+  /// How long the end of the connection may take, from [close] or from the
+  /// end of the peer's stream, whichever comes first, before the socket is
+  /// destroyed: sending what is pending needs a peer that reads, and both
+  /// sides have to end.
   static const Duration closeTimeout = Duration(seconds: 5);
   Timer? _closeTimer;
   late final StreamSubscription<RawSocketEvent> _events;
@@ -191,6 +193,8 @@ final class RawSocketStreams extends Stream<List<int>>
       _flush();
     } else if (event == RawSocketEvent.readClosed) {
       _closeIncoming();
+      // Closing the input also cancels its listener, and _onCancel starts the
+      // same timer: this call only makes the order explicit.
       _startCloseTimer();
       _closeWhenBothSidesDone();
     } else if (event == RawSocketEvent.closed) {
@@ -225,6 +229,8 @@ final class RawSocketStreams extends Stream<List<int>>
 
   void _onCancel() {
     _readsCancelled = true;
+    // HTTP/2 cancels its input only when the connection fails or ends.
+    _startCloseTimer();
     _disableReads();
     _closeWhenBothSidesDone();
   }
@@ -278,8 +284,9 @@ final class RawSocketStreams extends Stream<List<int>>
   /// packet the peer sends afterwards (a PING ACK, a WINDOW_UPDATE, a
   /// GOAWAY) makes the kernel reset the connection and drop what is still
   /// queued, which is harmless for the end of an HTTP/2 connection. Against a
-  /// peer that does not read, the bytes are never handed over; the timer that
-  /// [close] started then destroys the socket.
+  /// peer that does not read, the bytes are never handed over; the close timer
+  /// (started by [close], the end of the peer's stream or the cancel of the
+  /// listener) then destroys the socket.
   void _closeWhenBothSidesDone() {
     if (_closingGracefully ||
         !_sendShutdown ||

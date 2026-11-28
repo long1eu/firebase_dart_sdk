@@ -430,38 +430,37 @@ void main() {
         },
       );
 
-      test(
-        'close is bounded: against a peer that ended its side and does not read, the TCP socket '
-        'is closed and done completes',
-        () async {
-          final Future<List<int>> fromPeer = collect(streams);
-          // The bound counts from the end of the peer's stream, the first of the two ends.
-          final Stopwatch stopwatch = Stopwatch()..start();
-          await peer.close();
-          expect(await fromPeer.timeout(const Duration(seconds: 5)), isEmpty);
-          // The peer reads nothing more: this upload never drains.
-          streams.add(_payload(64 << 20, 7));
-          await Future<void>.delayed(const Duration(milliseconds: 200));
+      test('close is bounded: against a peer that ended its side and does not read, the TCP socket '
+          'is closed and done completes', () async {
+        // This test guards the close() path. The test of a stalled addStream without close
+        // guards the timer that the end of the peer's stream starts (removing it fails that
+        // one, not this one).
+        final Future<List<int>> fromPeer = collect(streams);
+        // The bound counts from the end of the peer's stream, the first of the two ends.
+        final Stopwatch stopwatch = Stopwatch()..start();
+        await peer.close();
+        expect(await fromPeer.timeout(const Duration(seconds: 5)), isEmpty);
+        // The peer reads nothing more: this upload never drains.
+        streams.add(_payload(64 << 20, 7));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
 
-          unawaited(streams.close());
-          // done arrives within the bound (plus slack for a loaded machine).
-          await streams.done.timeout(
-            RawSocketStreams.closeTimeout + const Duration(seconds: 2),
-          );
-          expect(
-            stopwatch.elapsed,
-            greaterThanOrEqualTo(
-              RawSocketStreams.closeTimeout - const Duration(milliseconds: 5),
-            ),
-          );
-          expect(
-            _isOpen(raw),
-            isFalse,
-            reason: 'done arrived with the TCP socket still open',
-          );
-        },
-        timeout: const Timeout(Duration(minutes: 1)),
-      );
+        unawaited(streams.close());
+        // done arrives within the bound (plus slack for a loaded machine).
+        await streams.done.timeout(
+          RawSocketStreams.closeTimeout + const Duration(seconds: 2),
+        );
+        expect(
+          stopwatch.elapsed,
+          greaterThanOrEqualTo(
+            RawSocketStreams.closeTimeout - const Duration(milliseconds: 5),
+          ),
+        );
+        expect(
+          _isOpen(raw),
+          isFalse,
+          reason: 'done arrived with the TCP socket still open',
+        );
+      }, timeout: const Timeout(Duration(minutes: 1)));
 
       test(
         'the end of the peer stream bounds the close while addStream is stalled, without close',
@@ -495,6 +494,42 @@ void main() {
             reason: 'done arrived with the TCP socket still open',
           );
           await added.timeout(const Duration(seconds: 1));
+        },
+        timeout: const Timeout(Duration(minutes: 1)),
+      );
+
+      test(
+        'cancelling the listener bounds the close while addStream is stalled, without close',
+        () async {
+          // HTTP/2 cancels its input on a protocol error (FrameReader, FlowControlWindow).
+          final StreamSubscription<List<int>> subscription = streams.listen(
+            (_) {},
+          );
+          final StreamController<List<int>> source =
+              StreamController<List<int>>();
+          for (int i = 0; i < 256; i++) {
+            source.add(_payload(256 << 10, i));
+          }
+          unawaited(source.close());
+          unawaited(streams.addStream(source.stream));
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+
+          final Stopwatch stopwatch = Stopwatch()..start();
+          await subscription.cancel();
+          await streams.done.timeout(
+            RawSocketStreams.closeTimeout + const Duration(seconds: 2),
+          );
+          expect(
+            stopwatch.elapsed,
+            greaterThanOrEqualTo(
+              RawSocketStreams.closeTimeout - const Duration(milliseconds: 5),
+            ),
+          );
+          expect(
+            _isOpen(raw),
+            isFalse,
+            reason: 'done arrived with the TCP socket still open',
+          );
         },
         timeout: const Timeout(Duration(minutes: 1)),
       );
