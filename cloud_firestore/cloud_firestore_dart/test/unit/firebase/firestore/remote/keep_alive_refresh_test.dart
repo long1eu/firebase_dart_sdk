@@ -308,29 +308,26 @@ void main() {
   );
 
   test(
-    'a connection that gRPC abandoned without finishing it closes after its last call',
+    'once the connector destroyed a connection, it reports nothing more to gRPC',
     () async {
+      // http2 reports the connection inactive when it notices that the socket's input ended;
+      // for gRPC that would start its idle timer (five minutes) on the channel.
       final KeepAliveTransportConnector connector = _connector(server.port);
-      final ClientTransportConnection first = await connector.connect();
-      final _Listen listen = _Listen(first, connector.authority);
+      final ClientTransportConnection connection = await connector.connect();
+      final List<bool> reported = <bool>[];
+      connection.onActiveStateChanged = reported.add;
+      final _Listen listen = _Listen(connection, connector.authority);
       await _waitFor(
         () => server.streams == 1,
         'the Listen stream reached the server',
       );
+      expect(reported, <bool>[true]);
 
-      // gRPC abandoned the first connection without finishing it (a GOAWAY that keeps the TCP
-      // connection open, or an unhealthy connection) and connects again.
-      await connector.connect();
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(listen.ended, isFalse, reason: 'the call on it was cut');
-      expect(server.closedByClient.first.isCompleted, isFalse);
+      connector.shutdown();
+      await _waitFor(() => listen.ended, 'the stream ended with the socket');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
 
-      // Its last call ends: it closes, long before the channel is terminated.
-      listen.stream.terminate();
-      await server.closedByClient.first.future.timeout(
-        const Duration(seconds: 3),
-        onTimeout: () => fail('the abandoned connection is still open'),
-      );
+      expect(reported, <bool>[true]);
     },
   );
 

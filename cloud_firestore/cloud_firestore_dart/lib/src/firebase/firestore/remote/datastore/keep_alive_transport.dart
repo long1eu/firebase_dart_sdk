@@ -40,6 +40,11 @@ import 'package:meta/meta.dart';
 /// instead of connecting: gRPC then fails the waiting calls with UNAVAILABLE,
 /// and the streams retry with their exponential backoff, like they do when
 /// the connection is refused.
+///
+/// Known limitation: a connection that gRPC abandons without finishing it (a
+/// GOAWAY after which the server keeps the TCP connection open, or stream
+/// saturation) stays open until the channel is terminated, also after its
+/// last call ended. gRPC does the same with its own connector.
 class KeepAliveTransportConnector implements ClientTransportConnector {
   KeepAliveTransportConnector({
     required this.host,
@@ -118,12 +123,6 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
         'use it; not reconnecting right away',
       );
     }
-    // The calls that still run on the abandoned connection go on; it closes
-    // after the last one (gRPC does not close a connection it abandons after
-    // a GOAWAY or when it was unhealthy, and would leave it open until the
-    // channel is terminated). After the fail-fast check, which reads
-    // closedByClient.
-    unawaited(previous?.finish());
 
     final Stopwatch sinceStart = Stopwatch()..start();
     Duration? remaining() {
@@ -160,10 +159,10 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
       pingInterval: pingInterval,
       pingTimeout: pingTimeout,
       destroySocket: link.destroy,
-      // Defensive: package:http2 (2.3.1) itself reports the connection
-      // inactive and completes its finish when the socket's input ends, so
-      // this changes nothing today; it keeps the timers from outliving the
-      // socket if it ever did not.
+      // Ends a pending finish and the timers with the socket, and keeps the
+      // connection from reporting to gRPC once its socket is gone: http2
+      // reports it inactive when it notices the end of the socket's input,
+      // which would start gRPC's idle timer on the channel.
       socketDone: link.done,
     );
   }
@@ -518,7 +517,7 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   /// Called by the connector when gRPC connects again: gRPC abandoned this
   /// connection, after a GOAWAY, because it was unhealthy or too old (the
   /// refresh), after an idle finish, or because its socket closed. Calls that
-  /// still run on it go on; the connector then finishes it.
+  /// still run on it go on.
   void abandon() => _abandoned = true;
 
   void _onFrameReceived() {
