@@ -54,6 +54,7 @@ two `dart:` frames on top (as a core error has), and a `package:flutter` frame w
 | L2 | L1 with other library frames above the same app frames | does a location keep one group when only the library path changes? (4) |
 | L3 | six library frames above the app frames, with `reportLocation` | the app frames start below the top five: title and group (4) |
 | D1 | L3 with the leading library frames dropped, with `reportLocation` | is a trace without them titled and grouped as A6? (4) |
+| H1 | D1 with the header the client sends for L3, ending in `[6 library frames omitted above]` | does that note keep the trace parsed and in A6's group? (4) |
 | F1, F2 | A1 with `[fatal]` after the colon, and before the type | can the header keep fatal errors apart? (5) |
 | B1, B2 | format B, two messages | how format B groups and shows (2) |
 | B3 | format B without `reportLocation` | refused, or kept without a trace? (8) |
@@ -77,10 +78,10 @@ and note which cases it holds. Groups can take a few minutes to appear. Then add
 2. Is A2 in A1's group, and A3 in its own? Are B1 and B2 in one group?
 3. Is A4 in A1's group, and does the location change what is shown?
 4. Are A5 and A6 in one group? For L1, L2, L3 and D1: the title and the group of each. Is L1 in A5's group, L2
-   in L1's, and D1 in A6's?
+   in L1's, and D1 and H1 in A6's? Is H1's trace parsed?
 5. Are F1 and F2 in A1's group or apart from it?
 6. The statuses of S16, S64 and S256.
 7. Where U1's user and request appear.
 8. The statuses and messages of B3, T1 and K1, and how O1 is shown.
 
-The 21 or 22 events leave a handful of groups in the project. They expire with the 30-day retention, or can be muted.
+The 22 or 23 events leave a handful of groups in the project. They expire with the 30-day retention, or can be muted.
