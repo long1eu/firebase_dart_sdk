@@ -7,7 +7,7 @@ This document compares the public API and the behaviour of the callable-function
 - **iOS**: `FirebaseFunctions` of firebase-ios-sdk at `cef246f`. It is the reference for the rule that tokens do not travel over clear text and for the separate custom-domain parameter.
 - **C++**: `functions` of firebase-cpp-sdk at `09d2e7a`. Its desktop code speaks the same HTTPS protocol itself; it has no streaming, no custom domain and no timeout.
 - **FlutterFire**: `cloud_functions` 7.1.0 and `cloud_functions_platform_interface` 6.2.0 at bbdc38e.
-- **Dart**: `cloud_functions_dart` 0.1.0 and the `FirebaseFunctions` it describes. The Dart column states the behaviour of the package as built at 5b2ce97c, and every cell was checked against the code; the package has not been run against a deployed project (see the Gaps list). Rows marked "planned, PR 2" describe the FlutterFire adapter, which is not built yet.
+- **Dart**: `cloud_functions_dart` 0.1.0 and the `FirebaseFunctions` it describes. The Dart column states the behaviour of the package as built, and every cell was checked against the code; the package has not been run against a deployed project (see the Gaps list). Rows marked "planned, PR 2" describe the FlutterFire adapter, which is not built yet.
 
 The five SDKs were read as source clones on 2026-11-28; their code was read, not run. The behaviour of a Node and a Python callable server was measured on the emulator the same day (firebase-tools 15.18.0, firebase-functions 7.4.0 and 0.6.0). Line numbers will drift. The reasons for each departure from upstream, the alternative that was rejected and the test that pins it are in [functions_decisions.md](functions_decisions.md); the notes below name the departures as D1 to D26 and the decisions as "decision n".
 

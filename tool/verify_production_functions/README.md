@@ -83,4 +83,4 @@ call a deployed function at all.
 Save the report: `... --yes | tee -i verify_functions_report.txt` (`-i` keeps `tee` alive on Ctrl-C, so the kit can finish its clean-up). It holds the project id and no
 credentials.
 
-`--help` prints the usage and exits 0. Exit code: 0 when no check failed, 1 when one is `FAIL`, 2 for a usage error (a missing or bad option, such as a bad `--region` or emulator host, which is refused before any sign-up), a missing `--yes` or a failed sign-up, 130 after Ctrl-C.
+`--help` prints the usage and exits 0. Exit code: 0 when no check failed, 1 when one is `FAIL` or the throwaway user could not be deleted, 2 for a usage error (a missing or bad option, such as a bad `--region` or emulator host, which is refused before any sign-up), a missing `--yes` or a failed sign-up, 130 after Ctrl-C.
