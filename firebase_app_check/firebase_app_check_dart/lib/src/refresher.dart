@@ -6,9 +6,6 @@ import 'package:firebase_app_check_dart/src/logger.dart';
 import 'package:firebase_app_check_dart/src/token_manager.dart';
 import 'package:meta/meta.dart';
 
-/// The margin of the usable rule, and the time added to half the lifetime in the due time.
-const Duration _margin = Duration(minutes: 5);
-
 /// The largest lead: how much earlier than its due time a refresh may run.
 const Duration _maxLead = Duration(minutes: 2);
 
@@ -33,7 +30,10 @@ Duration _smaller(Duration a, Duration b) => a < b ? a : b;
 Duration refreshDelay(SessionToken token, Clocks clocks, double lead01) {
   final Duration ttl = token.ttl;
   final Duration half = ttl ~/ 2;
-  final Duration due = _smaller(half + _margin, ttl - _smaller(_margin, half));
+  final Duration due = _smaller(
+    half + usableMargin,
+    ttl - _smaller(usableMargin, half),
+  );
   final double draw = lead01 >= 0 && lead01 < 1 ? lead01 : 0;
   final Duration lead = _smaller(_maxLead, ttl ~/ 10) * draw;
   final Duration afterIssue = due - lead < _floor ? _floor : due - lead;

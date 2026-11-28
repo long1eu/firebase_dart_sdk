@@ -3,16 +3,12 @@ import 'dart:convert';
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_app_check_dart/src/app_check_token.dart';
 import 'package:firebase_app_check_dart/src/clocks.dart';
+import 'package:firebase_app_check_dart/src/ttl.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:meta/meta.dart';
 
 /// The longest stored value that is looked at, in characters.
 const int _maxRecordLength = 16384;
-
-/// The shortest and the longest lifetime a record may carry, in milliseconds: 60 s and 7 days,
-/// the bounds every token of this package has.
-const int _minTtlMs = 60000;
-const int _maxTtlMs = 604800000;
 
 /// The reason of a record whose token is past its expiry. It is the one reason that is not
 /// logged: every record ends this way.
@@ -79,7 +75,12 @@ RecordParse parseRecord(String value, Clocks clocks) {
     min: 0,
     max: maxSafeInteger,
   );
-  final int? ttl = parseBoundedInt(json['ttl'], min: _minTtlMs, max: _maxTtlMs);
+  // The bounds every token of this package has: 60 s and 7 days.
+  final int? ttl = parseBoundedInt(
+    json['ttl'],
+    min: minTokenLifetime.inMilliseconds,
+    max: maxTokenLifetime.inMilliseconds,
+  );
   if (issuedAt == null || ttl == null) {
     return const RecordParse.rejected('invalid times');
   }

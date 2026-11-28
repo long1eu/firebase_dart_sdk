@@ -9,6 +9,7 @@ import 'package:firebase_app_check_dart/src/gate.dart';
 import 'package:firebase_app_check_dart/src/logger.dart';
 import 'package:firebase_app_check_dart/src/provider.dart';
 import 'package:firebase_app_check_dart/src/token_store.dart';
+import 'package:firebase_app_check_dart/src/ttl.dart';
 import 'package:meta/meta.dart';
 
 /// How long the calls that arrive during the first load of the stored record wait for it.
@@ -17,10 +18,6 @@ const Duration loadLimit = Duration(milliseconds: 500);
 
 /// The forced floor: a forced call gets the cached token while it is younger than this.
 const Duration _forcedFloor = Duration(seconds: 30);
-
-/// The shortest and the longest lifetime of a custom provider's token.
-const Duration _minCustomLife = Duration(seconds: 60);
-const Duration _maxCustomLife = Duration(days: 7);
 
 /// The ids of the two "requests are paused" lines, one per gate.
 const String _sessionPause = 'session';
@@ -54,7 +51,7 @@ SessionToken checkCustomResult(
   final Duration life = Duration(
     milliseconds: answer.expireTime.difference(issuedWall).inMilliseconds,
   );
-  if (life < _minCustomLife) {
+  if (life < minTokenLifetime) {
     throw providerError(ProviderProblem.expiresTooSoon);
   }
   if (answer.token == replacing) {
@@ -64,7 +61,7 @@ SessionToken checkCustomResult(
     token: answer.token,
     issuedWall: issuedWall,
     issuedMono: issuedMono,
-    ttl: life > _maxCustomLife ? _maxCustomLife : life,
+    ttl: life > maxTokenLifetime ? maxTokenLifetime : life,
   );
 }
 
