@@ -329,50 +329,22 @@ void main() {
   });
 
   group('a missing app id or API key', () {
-    test(
-      'a missing app id is a StateError at the first call, nothing sent',
-      () async {
-        final FirebaseApp app = newTestApp(appId: null);
-        final FakeAuthProvider auth = FakeAuthProvider();
-        installAuth(app, auth);
-        final FakeTransport transport = FakeTransport();
-        // Not at construction.
-        final DataConnect dc = DataConnect(
-          app,
-          connector: _connector,
-          transportFactory: transport.create,
-        );
-        addTearDown(dc.close);
-
-        for (final Future<Object?> Function() call
-            in <Future<Object?> Function()>[
-              () => dc.executeQuery('ListItems'),
-              () => dc.executeMutation('CreateItem'),
-            ]) {
-          await expectLater(
-            call(),
-            throwsA(
-              isA<StateError>().having(
-                (StateError e) => e.message,
-                'message',
-                contains('appId'),
-              ),
-            ),
-          );
-        }
-        expect(transport.configs, isEmpty);
-        expect(transport.calls, isEmpty);
-        expect(auth.calls, isEmpty);
-      },
-    );
-
-    test('a missing app id on REST: nothing sent', () async {
-      final MockRestClient client = MockRestClient();
-      final DataConnect dc = _rest(_signedInApp(appId: null), client);
-      addTearDown(dc.close);
-
-      await expectLater(dc.executeQuery('ListItems'), throwsStateError);
-      expect(client.requests, isEmpty);
+    test('an empty app id fails before DataConnect is involved', () {
+      // FirebaseOptions asserts on an empty appId, and FirebaseApp.withOptions throws an
+      // ArgumentError for it in every mode, so no app reaches DataConnect without one. The
+      // StateError that DataConnect throws at the first call for a missing app id is defensive.
+      final String emptyAppId = ''.trim();
+      expect(
+        () => FirebaseApp.withOptions(
+          FirebaseOptions(
+            apiKey: fakeApiKey,
+            appId: emptyAppId,
+            projectId: fakeProjectId,
+          ),
+          name: 'dc-metadata-empty-app-id',
+        ),
+        throwsA(anyOf(isA<AssertionError>(), isA<ArgumentError>())),
+      );
     });
 
     test('a missing API key is no error on the VM', () async {

@@ -83,6 +83,9 @@ void main() {
       expect(client.requests, hasLength(1));
       await dc.close();
       await result;
+      // The mock counts the abort when the abort trigger's future completes, which is one turn
+      // after the call has already ended client-closed.
+      await pumpEventQueue();
       expect(client.abortCount, 1);
       expect(client.closeCount, 0, reason: 'an injected client is not closed');
     });
