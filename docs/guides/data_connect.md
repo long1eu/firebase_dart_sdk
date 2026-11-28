@@ -208,7 +208,9 @@ Variables and results are JSON values: `null`, `bool`, `int`, `double`, `String`
 
 - A variable that is another type, a map with a non-`String` key, a non-finite `double`, or an `int` outside
   ±(2^53 − 1) throws `ArgumentError` from `execute()` before anything is sent. The message names the path
-  (`variables.items[3].count`) and never the value. Nesting deeper than 100 levels is refused as well.
+  (`variables.items[3].count`) and never the value. Nesting deeper than 100 levels is refused as well. On dart2js a
+  JSON number beyond ±(2^53 − 1) cannot be told from a `double`, so it is sent as the finite `double` it is, and only
+  an infinite one is refused; the VM and dart2wasm refuse the `int`.
 - A number in a result is an `int` when it is integral and within ±(2^53 − 1), otherwise a `double`. So a
   GraphQL `Float` holding `3.0` arrives as `3`: read it with `(value as num).toDouble()`.
 - An integer beyond ±(2^53 − 1) in a result arrives rounded, on both platforms. A schema that needs such values
@@ -384,7 +386,7 @@ verification kit measures. An `httpClient` can be passed for tests.
 - One `DataConnect` is one connector. Two instances are two connections (one HTTP/2 connection each on the VM).
 - Bodies over 16 MiB, nesting deeper than 100 levels and non-finite numbers fail with `invalid-response`.
 - No realtime subscriptions, no entity cache, no `Vector` values.
-- Integers beyond ±(2^53 − 1) are refused in variables and arrive rounded in results.
+- Integers beyond ±(2^53 − 1) are refused in variables (on dart2js a number that large is sent as a `double`) and arrive rounded in results.
 - Generated code on the VM needs the rewrite command after each generate.
 - Realtime and the cache need production measurements first; the facts to probe are P1, P2 and P12 in
   [data_connect_decisions.md](../data_connect_decisions.md).

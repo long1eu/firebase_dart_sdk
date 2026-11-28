@@ -241,7 +241,7 @@ call retried after `unauthenticated` can take up to twice that.
 - Response bodies over 16 MiB fail with `invalid-response`. On the VM the check runs on the announced length before
   allocation, where the HTTP/2 library lets the wrapper see it. Results deeper than data depth 100 fail with
   `invalid-response`.
-- Integers in variables must lie within ±(2^53 − 1); a larger one throws `ArgumentError`. GraphQL `Int64` travels
+- Integers in variables must lie within ±(2^53 − 1); a larger one throws `ArgumentError`. On dart2js a JSON number beyond that bound cannot be told from a `double`, so it is sent as the finite `double` it is (only an infinite one is refused). GraphQL `Int64` travels
   as a decimal string through generated helpers, so it is not affected.
 - Numbers in results arrive as `int` when integral and `double` otherwise. Read a `Float` as
   `(v as num).toDouble()`.
