@@ -436,6 +436,13 @@ is a library frame when its URI starts with `dart:` or `package:flutter/` (`defa
 `ErrorReporter.libraryFramePrefixes` changes the set: an app adds the libraries it builds on, and an empty set
 sends every frame. When every frame is a library frame, all are sent. Format B is left as Dart printed it.
 
+**The header note, run `ytvpdy`, 2026-11-28** (`--only=A6,D1,H1`, all three accepted with 200). H1 is D1 with
+the header the client sends for L3, ending in `[6 library frames omitted above]`, and byte-identical to the
+formatter's output. A6, D1 and H1 are in one group, the same group as in runs `bzmkx7` and `29cje7`, titled
+`NoteRepository.load (package:probe_notes/src/repository.dart:42)`. So the note does not change grouping. H1's
+trace was parsed, by inference: unparsed traces (format B) group apart, and H1 grouped with parsed ones. Its
+own "Parsed" tab was not opened in the console. The note stays in the header.
+
 ## 12. Order of work, one PR each
 
 1. **This specification** and the platform guide (`docs/guides/crash_reporting.md`). Documentation only.
