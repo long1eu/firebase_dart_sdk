@@ -955,6 +955,9 @@ final class FakeExchange {
   void _abort() {
     _headersTimer?.cancel();
     if (!_response.isCompleted) {
+      // A scripted send failure never awaits this future; mark its error handled so a late abort
+      // is not an unhandled error. A listener that does await it still receives the error.
+      _response.future.ignore();
       _response.completeError(http.RequestAbortedException(request.url));
     }
     body.abort();

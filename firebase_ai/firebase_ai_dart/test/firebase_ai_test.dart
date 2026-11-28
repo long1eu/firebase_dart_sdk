@@ -521,10 +521,14 @@ void main() {
         Content.text('x'),
       );
 
-      await expectLater(unary, throwsA(_code('ai-closed')));
-      await expectLater(count, throwsA(_code('ai-closed')));
-      await expectLater(stream, throwsA(_code('ai-closed')));
-      await expectLater(send, throwsA(_code('ai-closed')));
+      // All four listened to at once: one awaited after another would leave the later ones
+      // failing with no listener.
+      await Future.wait(<Future<void>>[
+        expectLater(unary, throwsA(_code('ai-closed'))),
+        expectLater(count, throwsA(_code('ai-closed'))),
+        expectLater(stream, throwsA(_code('ai-closed'))),
+        expectLater(send, throwsA(_code('ai-closed'))),
+      ]);
       expect(env.server.requests, isEmpty);
     });
   });
