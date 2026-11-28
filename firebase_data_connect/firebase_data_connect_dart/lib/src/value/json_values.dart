@@ -109,7 +109,9 @@ Map<String, Object?> normalizedResult(Map<Object?, Object?> data) {
 
 Object? _normalizedValue(Object? value, int depth) {
   return switch (value) {
-    null || bool() || String() || int() => value,
+    // On dart2js JSON.parse gives Infinity for 1e400, and Infinity passes `is int` there; the
+    // isFinite guard sends it to the double arm, which refuses it as on the VM.
+    null || bool() || String() || int(isFinite: true) => value,
     double() => resultNumber(value),
     Map<Object?, Object?>() => _normalizedMap(value, depth),
     List<Object?>() => _normalizedList(value, depth),
