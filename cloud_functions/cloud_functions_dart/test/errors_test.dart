@@ -421,6 +421,7 @@ void main() {
         call,
         throwsA(_error(code: 'cancelled', message: 'The call was cancelled.')),
       );
+      await Future<void>.delayed(Duration.zero);
       expect(waiting.requests.single.aborted, isTrue);
 
       // While the body is read.
@@ -442,6 +443,7 @@ void main() {
         second,
         throwsA(_error(code: 'cancelled', message: 'The call was cancelled.')),
       );
+      await Future<void>.delayed(Duration.zero);
       expect(reading.requests.single.aborted, isTrue);
     },
   );
@@ -468,6 +470,7 @@ void main() {
         ),
       );
       await closing;
+      await Future<void>.delayed(Duration.zero);
       expect(server.requests.single.aborted, isTrue);
 
       // The mapping picks the message by the reason the call recorded.

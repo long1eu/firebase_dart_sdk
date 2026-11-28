@@ -483,11 +483,8 @@ void main() {
       final _Outcome outcome = await _sseOf(
         'data: {"message":0}\n\ndata: $data\n\ndata: {"result":1}\n\n',
       );
-      if (data.isEmpty) {
-        // `data: ` with nothing after it dispatches no event (the shared decoder's rule).
-        expect(outcome.events, <List<Object?>>[_message(0), _result(1)]);
-        continue;
-      }
+      // `data: ` with nothing after it dispatches an event with empty data (the SSE algorithm checks
+      // for an empty buffer before it removes the trailing line feed); empty data is not JSON.
       expect(outcome.events, <List<Object?>>[_message(0)], reason: data);
       expect(outcome.errors, <Matcher>[_internal(_invalidEvent)], reason: data);
     }
