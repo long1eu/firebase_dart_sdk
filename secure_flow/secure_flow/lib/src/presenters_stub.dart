@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:secure_flow/src/device_code.dart';
 import 'package:secure_flow/src/presenter.dart';
 
 Never _unsupported() => throw UnsupportedError(
@@ -26,10 +27,10 @@ final class SystemBrowserPresenter extends LoopbackPresenter {
   FutureOr<void> show(Uri url) => _unsupported();
 }
 
-/// A terminal. Needs `dart:io`; on this platform [show] and [prompt] throw an
+/// A terminal. Needs `dart:io`; on this platform [show], [prompt] and [showDeviceCode] throw an
 /// [UnsupportedError].
 final class ConsolePresenter extends LoopbackPresenter
-    implements PromptPresenter {
+    implements PromptPresenter, DeviceCodePresenter {
   /// See the `dart:io` implementation.
   // The arguments are used by the dart:io implementation only; the signature must match it.
   // ignore: avoid_unused_constructor_parameters
@@ -43,6 +44,9 @@ final class ConsolePresenter extends LoopbackPresenter
 
   @override
   Future<String> prompt(String prompt) async => _unsupported();
+
+  @override
+  void showDeviceCode(DeviceCode code) => _unsupported();
 }
 
 /// Shows a flow with a function the app supplies. Needs `dart:io` for the loopback server; on

@@ -2,6 +2,31 @@
 
 Not published yet.
 
+- **Breaking:** `SecureFlowPurpose.deviceCode`, the purpose of a device sign-in. A `switch` over
+  `SecureFlowPurpose` without a `default` (or a wildcard) no longer compiles until it handles the new case.
+- `FacebookDeviceFlow`: Facebook Login for Devices, for desktop apps and command line tools.
+  `POST graph.facebook.com/<facebookGraphApiVersion>/device/login` with `access_token=<app id>|<client token>` and
+  `scope`; the user code and the verification URL go to a `DeviceCodePresenter`, and polling of
+  `device/login_status` starts at once (it does not wait for the presenter to return; an error of the presenter
+  ends the run). Polls come at Facebook's interval, never more often than every five seconds, plus five seconds
+  for good after each `slow_down`. The result is a `FacebookDeviceToken`. A code that expires (Facebook's subcode or
+  its `expires_in`) is a `SecureFlowTimeout`, the app's cancel or the run's timeout a `SecureFlowCancelled` or
+  `SecureFlowTimeout`; on each, the wait and the expiry timer are cancelled, the request in flight is aborted, and
+  nothing is sent afterwards (the flow overrides `SecureFlow.presentDirectlyUntil`). A granted sign-in leaves no
+  timer behind. Facebook's documented errors are matched on the subcode, or the code without one (1349174 / 31
+  pending, 1349172 / 17 too fast, 1349152 / 463 expired). An interval above 60 seconds or a lifetime above one hour
+  is refused as an unusable answer. Other failures are a `FacebookDeviceFailure` (`network`, `status`, `response`,
+  `deviceLoginDisabled` for "Invalid API method" (error 3), `refused`) whose message holds the HTTP status and
+  Facebook's numeric codes, never the body or a token. No API takes a secret parameter: the value must be
+  `<app id>|<client token>`, and one without exactly one `|` is refused. An app access token
+  (`<app id>|<app secret>`) has the same shape, so passing one is a misuse the library cannot detect. The Graph API
+  version is pinned (`facebookGraphApiVersion`, `v25.0`). The HTTP layer is `dart:io`'s `HttpClient` and can be
+  replaced (`post`, a `DeviceHttpPost`); on the web there is none, so `run` fails with an `UnsupportedError` unless
+  `post` is given.
+- `DeviceCode`, `DeviceCodePresenter` and `DeviceCodeCallbackPresenter` (kind `other`): a code for the person to
+  type on another device; `DeviceCode.verificationUriWithCode` is the page with the code filled in, for a QR code.
+  `ConsolePresenter` is a `DeviceCodePresenter` too: it writes one line with the page and the code.
+- Dev dependency: `fake_async`.
 - `OAuthAppRequest(abandoned:)` and `OAuthAppRequest.abandoned`: a future that completes when `SecureFlow.run` gives
   up on a provider-app sign-in because its timeout or cancel came first (never after a result or an error), so that
   the presenter can close its sheet and free itself for the next sign-in. It completes before `run` throws its

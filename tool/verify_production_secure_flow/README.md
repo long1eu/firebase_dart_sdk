@@ -11,7 +11,9 @@ sign-ins, and prints `PASS`, `FAIL`, `INCONCLUSIVE` or `SKIPPED` for each check 
 - the GitHub loopback sign-in of `firebase_auth_providers_dart` and a Firebase sign-in with its access token;
 - `AppVerification.recaptchaV2Loopback`: whether Google issues a reCAPTCHA v2 token on a `localhost` page;
 - reCAPTCHA Enterprise on a `localhost` page, and whether Firebase accepts the token, when the project protects email
-  and password sign-in with it.
+  and password sign-in with it;
+- Facebook Login for Devices (`FacebookDeviceFlow`) and a Firebase sign-in with its access token
+  (`signInWithFacebookDevice`): no browser on this machine, a code you type on any device.
 
 Results of real runs are kept in `reports/` (latest: [2026-11-28](reports/2026-11-28.md)).
 
@@ -24,8 +26,8 @@ The kit creates nothing in the cloud. Each check needs what its line below lists
 set up only the checks you want. Use a Firebase project you can spare (placeholders below: `my-project` for the
 project id).
 
-**Every check that signs in to Firebase** (`google-discovery`, `github`, and the Firebase part of the reCAPTCHA
-checks):
+**Every check that signs in to Firebase** (`google-discovery`, `github`, `facebook-device`, and the Firebase part of
+the reCAPTCHA checks):
 
 - [ ] Firebase console, Project settings, General: note the **project id** and the **Web API key**. The key must
       have no application restriction (a program on a desktop sends no referrer, package name or bundle id); an API
@@ -78,6 +80,20 @@ checks):
       (the kit reads that key from `v2/recaptchaConfig`) or to that same key. The kit signs up one account with a
       random `@example.com` address and a random password, which it deletes again.
 
+**`facebook-device`**:
+
+- [ ] Meta for Developers, a Meta app of type Consumer (or one with Facebook Login) you can spare. Note its **app id**
+      (App settings, Basic) and its **client token** (App settings, Advanced, Security, Client token). "Because client
+      tokens are embedded in apps, they are not secret" ([Facebook's access token
+      guide](https://developers.facebook.com/docs/facebook-login/guides/access-tokens)); the **app secret** never goes
+      into the kit.
+- [ ] Facebook Login, Settings: **Login from Devices** set to **Yes**.
+- [ ] In development mode, the Facebook account you sign in with must have a role in the app (admin, developer or
+      tester). `public_profile` is the only permission asked for, so no App Review is needed for the check. (A live
+      app that asks for `email` or more may need App Review.)
+- [ ] Firebase console, Authentication, Sign-in method: **Facebook** enabled with the same app id and its **app
+      secret** (the secret stays in the console).
+
 ## Commands
 
 From the repository root. Put every value in the environment: the kit reads credentials from nowhere else, since a
@@ -92,6 +108,8 @@ keeps a secret out of the shell history.
     read -rs GITHUB_CLIENT_SECRET && export GITHUB_CLIENT_SECRET
     export RECAPTCHA_SITE_KEY=project                 # or the site key of a v2 checkbox key
     export RECAPTCHA_ENTERPRISE_SITE_KEY=project      # optional; or the site key of an Enterprise website key
+    export FACEBOOK_APP_ID=1234567890123
+    read -rs FACEBOOK_CLIENT_TOKEN && export FACEBOOK_CLIENT_TOKEN   # the client token, never the app secret
 
     tool/verify_production_secure_flow/run.sh                  # prints the plan, does nothing
     tool/verify_production_secure_flow/run.sh --yes            # runs every check whose variables are set
@@ -99,14 +117,17 @@ keeps a secret out of the shell history.
 
 Options: `--yes`, `--only=<check>,...`, `--help`. Run it on a machine with a desktop: each check opens your default
 browser (the plan says how many pages). Sign in, tick the checkbox, and come back to the terminal; each page tells
-you when it is done. A page that gets no answer ends its check after five minutes.
+you when it is done. A page that gets no answer ends its check after five minutes. `facebook-device` opens nothing:
+it prints `Open https://www.facebook.com/device on any device and enter the code ABC123.`; do that (a phone is
+fine) before the code expires (seven minutes at Facebook; the check waits up to ten).
 
 Save the report: `... --yes 2>&1 | tee verify_secure_flow_report.txt`. It holds the project id, lengths and error
-codes, and no credentials, codes or tokens.
+codes, and no credentials, codes or tokens, except the short Facebook user code you have to read to type it; that
+code is useless once the check has ended (it expires within minutes and was already used).
 
 ## What it does to your project
 
-- For `google-discovery`, `github` and a protected `recaptcha-enterprise`, one sign-in each to Firebase
+- For `google-discovery`, `github`, `facebook-device` and a protected `recaptcha-enterprise`, one sign-in each to Firebase
   Authentication. When the backend says the account is new (`isNewUser`), the kit deletes it right after the check
   (`accounts:delete` with the account's ID token), so that the next check does not run into it. An account that
   existed before the run is never deleted, and the line says so; a missing `isNewUser` counts as existing. If a
@@ -126,6 +147,7 @@ codes, and no credentials, codes or tokens.
 | `github` | `authorizeWithOAuthLoopback(OAuthLoopbackProvider.github(...))`: the browser sign-in and the code exchange with the client secret; then `signInWithCredential` (`signInWithIdp`) with the access token. When Firebase answers `account-exists-with-different-credential`, it links GitHub to the existing account and unlinks it again (next section). | `PASS` with the account's state; `PASS ... linked to the existing account <uid>, then unlinked`; or `PASS ... linking needs the google check's credentials` without the Google variables. `INCONCLUSIVE` when the Google sign-in was with another email, landed on a new account, or the account has another GitHub identity linked (`provider-already-linked`): nothing was linked. `FAIL` when the link returns another uid, github.com is missing from the providers afterwards, or the unlink failed. `invalid-credential` from Firebase: the project's GitHub provider has another app's id or secret. |
 | `recaptcha-v2` | The token source of `AppVerification.recaptchaV2Loopback()`, called as a phone request would call it, with `RECAPTCHA_SITE_KEY` (or the project's key). | `PASS`: Google issued a token on `localhost`; the line says whether the key is the project's. If the page shows "ERROR for site owner: Invalid domain for site key", `localhost` is missing from the key's domains, and the check ends after the timeout. |
 | `recaptcha-enterprise` | `RecaptchaFlow.enterprise` on a `localhost` page. With the Firebase variables, it reads `v2/recaptchaConfig`; when the key is the project's and email and password is under `ENFORCE` or `AUDIT`, the token comes from the client's `recaptchaEnterprise` source during `createUserWithEmailAndPassword`. | `PASS ... Firebase accepted it` under `ENFORCE`: the backend verified the token. Under `AUDIT` the sign-up passes whatever the token, and the line says acceptance is not proven. Otherwise `PASS` means only that Google issued a token, and the line says why Firebase did not check it. `FAIL` with `invalid-recaptcha-token` or `invalid-recaptcha-action`: Firebase refused it. |
+| `facebook-device` | `signInWithFacebookDevice(FacebookDeviceFlow(clientAccessToken: '<FACEBOOK_APP_ID>\|<FACEBOOK_CLIENT_TOKEN>'))` with `public_profile`: `device/login` of the pinned Graph API version, the code on the terminal, polling of `device/login_status` (at least every five seconds), then `signInWithIdp` with the access token. | `PASS` names the Graph API version and the account's state. `FAIL` with `invalid-oauth-response, Facebook deviceLoginDisabled ... error 3`: Login from Devices is off. `invalid-oauth-response, Facebook refused HTTP 400 error <n>`: Facebook refused the app id or client token (`error 190` is a wrong token). `timeout`: the code was not entered in time. `ArgumentError (clientAccessToken)`: the app id is not digits, or the client token is malformed. `invalid-credential` from Firebase is expected when the project's Facebook provider is set up with another Meta app (another app id or secret): the backend checks the token against that app. |
 
 ## One account per email
 
@@ -162,5 +184,8 @@ What to send back: the whole report, to the maintainer who asked you to run the 
   issued"; checking acceptance needs one SMS to a real number, by hand.
 - A sign-in that goes through a provider app (`ProviderAppPresenter`) or the console presenter over SSH: the kit
   uses the system browser.
+- `facebook-device` with a live-mode Meta app and permissions beyond `public_profile` (App Review), and a person who
+  declines on Facebook's page: Facebook documents no error for that, so the check then fails with whatever error
+  Facebook sends, or with `timeout` when the code expires.
 - Browsers on Windows and Linux: the kit was written on macOS; run it there too if those matter.
 - Other OpenID Connect issuers than Google, and `OAuthLoopbackProvider.discover` with Identity Platform providers.

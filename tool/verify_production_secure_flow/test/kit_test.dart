@@ -25,6 +25,7 @@ final class Harness {
   final FakeDiscovery discovery;
   final FakeBrowser browser = FakeBrowser();
   final FakeRecaptcha recaptcha = FakeRecaptcha();
+  final FakeGraph graph = FakeGraph();
   late final FakeServices services;
   final List<String> lines = <String>[];
   late final Directory root = Directory.systemTemp.createTempSync(
@@ -42,6 +43,7 @@ final class Harness {
     discoveryGet: discovery.get,
     oauthPresenter: browser.presenter,
     recaptchaPresenter: recaptcha,
+    facebookPost: graph.post,
     flowTimeout: flowTimeout,
     temporaryRoot: root,
     cancel: cancel,
@@ -79,6 +81,7 @@ void main() {
       'github': Outcome.pass,
       'recaptcha-v2': Outcome.pass,
       'recaptcha-enterprise': Outcome.pass,
+      'facebook-device': Outcome.pass,
     }, reason: harness.output);
     expect(results[0].summary, contains('oauth2.googleapis.com/token'));
     expect(results[0].summary, contains('a new account'));
@@ -518,6 +521,140 @@ void main() {
     },
   );
 
+  group('Facebook device sign-in', () {
+    test(
+      'the code goes to the report; signInWithIdp with the access token; the account is deleted',
+      () async {
+        harness = created = Harness();
+        final List<CheckResult> results = await harness.run(
+          only: <String>{'facebook-device'},
+        );
+
+        expect(results[5].outcome, Outcome.pass, reason: harness.output);
+        expect(results[5].summary, contains('Graph API v'));
+        expect(results[5].summary, contains('a new account'));
+        final (String path, Map<String, String> form) =
+            harness.graph.requests.first;
+        expect(path, endsWith('/device/login'));
+        expect(form['access_token'], '$facebookAppId|$facebookClientToken');
+        expect(form['scope'], 'public_profile');
+        expect(
+          Uri.splitQueryString(
+            harness.services
+                    .bodiesOf('accounts:signInWithIdp')
+                    .single['postBody']!
+                as String,
+          ),
+          <String, String>{
+            'access_token': facebookAccessToken,
+            'providerId': 'facebook.com',
+          },
+        );
+        expect(harness.services.methods, contains('accounts:delete'));
+        expect(
+          harness.output,
+          contains(
+            'facebook-device: Open https://www.facebook.com/device on any device and enter the '
+            'code $facebookUserCode. It expires in 420 seconds.',
+          ),
+        );
+        for (final String secret in secrets) {
+          expect(harness.output, isNot(contains(secret)));
+        }
+      },
+    );
+
+    test(
+      'Facebook refuses: FAIL with the numeric codes and a hint, nothing of the answer',
+      () async {
+        harness = created = Harness();
+        harness.graph.loginAnswer = (
+          400,
+          <String, Object?>{
+            'error': <String, Object?>{
+              'message': 'Invalid OAuth access token $facebookClientToken',
+              'type': 'OAuthException',
+              'code': 190,
+            },
+          },
+        );
+        final List<CheckResult> results = await harness.run(
+          only: <String>{'facebook-device'},
+        );
+
+        expect(results[5].outcome, Outcome.fail);
+        expect(
+          results[5].summary,
+          startsWith(
+            'invalid-oauth-response, Facebook refused HTTP 400 error 190',
+          ),
+        );
+        expect(results[5].summary, contains('Login from Devices'));
+        expect(harness.output, isNot(contains('Invalid OAuth')));
+        expect(harness.output, isNot(contains(facebookClientToken)));
+        expect(
+          harness.services.methods,
+          isNot(contains('accounts:signInWithIdp')),
+        );
+      },
+    );
+
+    test(
+      'Login from Devices off (code 3): FAIL that names the setting',
+      () async {
+        harness = created = Harness();
+        harness.graph.loginAnswer = (
+          400,
+          <String, Object?>{
+            'error': <String, Object?>{
+              'message': 'Invalid API method',
+              'code': 3,
+            },
+          },
+        );
+        final List<CheckResult> results = await harness.run(
+          only: <String>{'facebook-device'},
+        );
+
+        expect(results[5].outcome, Outcome.fail);
+        expect(
+          results[5].summary,
+          startsWith(
+            'invalid-oauth-response, Facebook deviceLoginDisabled HTTP 400 error 3',
+          ),
+        );
+        expect(
+          results[5].summary,
+          contains('Turn on Facebook Login, Settings, Login from Devices'),
+        );
+      },
+    );
+
+    test('a malformed FACEBOOK_APP_ID is refused before any request', () async {
+      harness = created = Harness(
+        environment: <String, String>{
+          ...fullEnvironment(),
+          'FACEBOOK_APP_ID': 'my-app',
+        },
+      );
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'facebook-device'},
+      );
+
+      expect(results[5].outcome, Outcome.fail);
+      expect(
+        results[5].summary,
+        startsWith('ArgumentError (clientAccessToken)'),
+      );
+      expect(
+        results[5].summary,
+        contains('FACEBOOK_APP_ID must be the app id'),
+      );
+      expect(harness.graph.requests, isEmpty);
+      expect(harness.output, isNot(contains(facebookClientToken)));
+    });
+  });
+
   test(
     'checks without their variables are skipped and say which ones',
     () async {
@@ -532,6 +669,7 @@ void main() {
         'github': Outcome.skipped,
         'recaptcha-v2': Outcome.pass,
         'recaptcha-enterprise': Outcome.skipped,
+        'facebook-device': Outcome.skipped,
       });
       expect(results[2].summary, contains('GITHUB_CLIENT_SECRET'));
       // Without Firebase, the v2 check does not ask for the project's key.
@@ -613,6 +751,7 @@ Future<void> _runKitAgainstFakes(String root) async {
     discoveryGet: FakeDiscovery().get,
     oauthPresenter: browser.presenter,
     recaptchaPresenter: FakeRecaptcha(),
+    facebookPost: FakeGraph().post,
     temporaryRoot: Directory(root),
     out: (String _) {},
   );
