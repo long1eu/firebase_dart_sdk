@@ -83,11 +83,18 @@ Object? valueOfResponse(int statusCode, DecodedBody decoded) {
 
 /// True when a response with [statusCode] and the [decoded] body is a 401 of the transport
 /// itself: no callable error envelope (§5.4 rule 6).
+///
+/// A body too deep to decode is JSON a callable server sent, not a transport's 401, in the object
+/// and the list form alike, so it is not bare.
 bool isBareUnauthorized(int statusCode, DecodedBody decoded) {
   if (statusCode != 401) {
     return false;
   }
-  return decoded is! Json || rpcErrorBodyOf(decoded.value) == null;
+  return switch (decoded) {
+    NotJson() => true,
+    TooDeep() => false,
+    Json(:final Object? value) => rpcErrorBodyOf(value) == null,
+  };
 }
 
 /// §5.7 rule 1.

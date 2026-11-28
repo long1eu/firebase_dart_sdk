@@ -2,7 +2,7 @@
 
 The decisions behind `cloud_functions_dart` (`cloud_functions/cloud_functions_dart`): where the package differs from the official SDKs and why, and which alternatives were considered and rejected. [remote_config_decisions.md](remote_config_decisions.md) and [storage_decisions.md](storage_decisions.md) are the models of this document; [contributing_a_product.md](contributing_a_product.md) has the rules every product client follows. The comparison with the official SDKs, feature by feature, is in [functions_parity.md](functions_parity.md).
 
-The first part lists the departures from upstream, D1 to D26, then D27, a departure from the specification's own fixture source. The second part lists what is kept on purpose. The third part lists the design decisions, 1 to 32. The fourth part lists the alternatives rejected. A departure needs a written failure that it fixes.
+The first part lists the departures from upstream, D1 to D26, then D27 and D28, departures from the specification's own fixture source and kit. The second part lists what is kept on purpose. The third part lists the design decisions, 1 to 32. The fourth part lists the alternatives rejected. A departure needs a written failure that it fixes.
 
 Which SDK each area follows:
 
@@ -343,13 +343,25 @@ Status: built; the pinning test is written in the test phase.
 
 ### D27. The fixture logs no data, auth object or token
 
-**Decision.** `echo` in `tool/functions_emulator/functions/index.js` logs only `uid`, `hasInstanceIdToken` and `accepts` (whether the request accepts streaming). No function of the fixture logs the request data, `req.auth` or a token. `fail` also checks the requested code against the 16 canonical codes and answers `invalid-argument` with a fixed message otherwise, because firebase-functions logs the text of an unknown code and so would log caller text.
+**Decision.** `echo` in `tool/functions_emulator/functions/index.js` logs only `uid`, `hasInstanceIdToken` and `accepts` (whether the request accepts streaming), and `stream` logs only `accepts` and `canStream` (both booleans). No function of the fixture logs the request data, `req.auth` or a token. `fail` also checks the requested code against the 16 canonical codes and answers `invalid-argument` with a fixed message otherwise, because firebase-functions logs the text of an unknown code and so would log caller text.
 
 **Why.** The specification says to copy the emulator probe's functions unchanged, and the probe's `echo` logged `JSON.stringify(req.auth)` and the data. In firebase-functions 7.4.0 the auth object can carry the raw ID token, so a deployed `echo` (the production kit calls it with a throwaway user's token) would write live ID tokens to Cloud Logging, and any other signed-in caller of the public function the same.
 
 **What we gave up.** The fixture's log no longer shows the data and claims of a call, which the probe used for debugging; `context` still returns what the server saw, to the caller only.
 
 **Pinned by.** No test: reviewed by reading the fixture. Owner: Functions.
+
+Status: built.
+
+### D28. Kit check K6 allows 100 ms under the 7 s gap
+
+**Decision.** Check K6 of the production kit (`tool/verify_production.dart`) passes when the late chunk of `streamHb` arrives 6900 to 9000 ms after the first: below 6900 ms is `FAIL`, above 9000 ms `INCONCLUSIVE`. The specification says "between 7 s and 9 s".
+
+**Why.** The kit measures the gap on its own clock, as `7000 + d2 - d1` where d1 and d2 are the delivery delays of the two chunks; a first chunk that arrives late, or a Node timer that fires early, gives 6998-6999 ms on the emulator although nothing was buffered, so a strict 7000 ms bound would fail a correct front end at random. A front end that buffers the chunks delivers them together, far below 6900 ms, so the allowance hides nothing.
+
+**What we gave up.** A front end that delivered the late chunk up to 100 ms early would pass; no such front end is known.
+
+**Pinned by.** No test: the kit's own thresholds, reviewed by reading `_heartbeat` in the kit. Owner: Functions.
 
 Status: built.
 
@@ -393,7 +405,7 @@ These are not departures; the parity is deliberate:
 | 24 | FCM header | never; adapter-only from `firebase_messaging` | never in 0.1.0 | There is no Messaging package; the parity gap is listed. |
 | 25 | Errors for bad input | `ArgumentError` thrown synchronously; `FirebaseFunctionsException('invalid-argument')` | `ArgumentError` | Programmer errors are not server errors; the adapter maps them to `invalid-argument`. |
 | 26 | A non-JSON error body | the HTTP status table; always `internal` | the HTTP status table | The status is the only information in such a body, and in both measured cases (the body parser's 400 and the router's 404) it names the cause; JS does the same. |
-| 27 | Shared helpers | the shared package with `decodeGuardedBytes(maxDepth:)` and `rpcErrorBodyOf`; per-package copies; a Functions decode path built from lower-level helpers | the shared package | Two hooks in the shared helpers mean Functions carries no second decode path. |
+| 27 | Shared helpers | the shared package with `decodeGuardedBytes(maxDepth:)` and `rpcErrorBodyOf`; per-package copies; a Functions decode path built from lower-level helpers | the shared package: `exceedsJsonDepth`, `rpcErrorBodyOf` and the strict UTF-8 rule of `decodeGuardedBytes`, which Functions runs as one scan and one decode per body so that a body too deep is told apart from one that is not JSON | The shared helpers keep the guard and the envelope rules in one place. The body scan allows 512 levels plus the envelope (3); the value's own 512 is then checked while it is decoded, so a 513-level value is refused by the decoder, not by the scan, with the same code and message. |
 | 28 | Adapter platforms | Linux and Windows; Linux only (Storage) | Linux and Windows | `cloud_functions` has no Windows implementation, unlike Storage. |
 | 29 | `webAbortSignal` in the adapter | honoured on every platform with `TimeLimit` folded into the timeout; web only | every platform | The adapter is the only implementation on desktop and would otherwise drop a cancel the app asked for. |
 | 30 | Whole doubles in requests | integers within ±(2^53 − 1), as JS writes them; `jsonEncode`'s `1.0` | integers below 1e21 (an `int` beyond ±(2^53 − 1) keeps its exact digits) | A typed server (Go) cannot unmarshal `2.0` into an `int`; JS sends `2`; one rule for every compiler. |
