@@ -591,4 +591,97 @@ void main() {
     expect(events.single.text, 'a');
     expect(env.server.requests, hasLength(1));
   });
+
+  group('an error event with no error.code (E-N1)', () {
+    /// Streams one chunk and then [event]; returns what the stream emitted and how it failed.
+    Future<_Drained> failWith(Map<String, Object?> event) async {
+      final AiTestEnv env = AiTestEnv();
+      env.server.enqueue(
+        sseBody(<Object?>[generateResponseJson(text: 'a'), event]),
+      );
+      return _drain(
+        env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContentStream(_prompt),
+      );
+    }
+
+    test('the status name gives the code and httpStatus is null', () async {
+      final _Drained drained = await failWith(<String, Object?>{
+        'error': <String, Object?>{
+          'status': 'UNAVAILABLE',
+          'message': 'try again',
+        },
+      });
+      expect(drained.events, hasLength(1));
+      final FirebaseAIException error = drained.exception;
+      expect(error.code, 'unavailable');
+      expect(error.httpStatus, isNull);
+      expect(error.serverStatus, 'UNAVAILABLE');
+      expect(error.serverMessage, 'try again');
+      expect(error.message, contains('error event'));
+      expect(error.response?.text, 'a');
+    });
+
+    test(
+      'no status either: the code is unknown and httpStatus is null',
+      () async {
+        final _Drained drained = await failWith(<String, Object?>{
+          'error': <String, Object?>{'message': 'something broke'},
+        });
+        final FirebaseAIException error = drained.exception;
+        expect(error.code, 'unknown');
+        expect(error.httpStatus, isNull);
+        expect(error.serverStatus, isNull);
+        expect(error.serverMessage, 'something broke');
+      },
+    );
+
+    test('an empty error object, and one that is not an object', () async {
+      for (final Object? error in <Object?>[
+        <String, Object?>{},
+        'boom',
+        5,
+        null,
+      ]) {
+        final _Drained drained = await failWith(<String, Object?>{
+          'error': error,
+        });
+        expect(drained.events, hasLength(1), reason: '$error');
+        expect(drained.exception.code, 'unknown', reason: '$error');
+        expect(drained.exception.httpStatus, isNull, reason: '$error');
+      }
+    });
+
+    test('a code that is not an HTTP status counts as no code', () async {
+      for (final Object code in <Object>[99, 600, 0, -1, 'fifty', 429.5]) {
+        final _Drained drained = await failWith(<String, Object?>{
+          'error': <String, Object?>{'code': code, 'status': 'ABORTED'},
+        });
+        expect(drained.exception.httpStatus, isNull, reason: '$code');
+        expect(drained.exception.code, 'aborted', reason: '$code');
+      }
+    });
+
+    test(
+      'a code alone still gives the status and the code of that status',
+      () async {
+        final _Drained drained = await failWith(<String, Object?>{
+          'error': <String, Object?>{'code': 429},
+        });
+        expect(drained.exception.httpStatus, 429);
+        expect(drained.exception.code, 'resource-exhausted');
+        expect(drained.exception.serverStatus, isNull);
+      },
+    );
+
+    test('the stream still closes after the error', () async {
+      final _Drained drained = await failWith(<String, Object?>{
+        'error': <String, Object?>{'status': 'INTERNAL'},
+      });
+      expect(drained.errors, hasLength(1));
+      expect(drained.exception.code, 'internal');
+    });
+  });
 }

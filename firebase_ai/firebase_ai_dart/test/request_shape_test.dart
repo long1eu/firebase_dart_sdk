@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
 import 'package:http/http.dart' as http;
@@ -803,5 +804,815 @@ void main() {
         expect(seen.containsKey(claim), isFalse, reason: claim);
       }
     });
+  });
+
+  group('generation configuration fields, per backend', () {
+    /// Sends generate, stream and count on both backends with [config] on the model and returns the
+    /// `generationConfig` of each of the six bodies: Developer API (generate, stream, count nested),
+    /// then Agent Platform (generate, stream, count flat).
+    Future<List<Object?>> sendAll(GenerationConfig config) async {
+      final AiTestEnv env = AiTestEnv(server: _okServer());
+      for (final FirebaseAI ai in <FirebaseAI>[
+        env.googleAI(),
+        env.agentPlatform(),
+      ]) {
+        final GenerativeModel model = ai.generativeModel(
+          model: 'ok',
+          generationConfig: config,
+        );
+        await model.generateContent(_prompt);
+        await model.generateContentStream(_prompt).toList();
+        await model.countTokens(_prompt);
+      }
+      final List<RecordedRequest> sent = env.server.requests;
+      expect(sent, hasLength(6));
+      return <Object?>[
+        for (final (int index, RecordedRequest request) in sent.indexed)
+          switch (index) {
+            2 =>
+              ((request.json!
+                      as Map<String, Object?>)['generateContentRequest']!
+                  as Map<String, Object?>)['generationConfig'],
+            _ => (request.json! as Map<String, Object?>)['generationConfig'],
+          },
+      ];
+    }
+
+    Future<void> expectEverywhere(
+      GenerationConfig config,
+      Map<String, Object?> expected,
+    ) async {
+      final List<Object?> bodies = await sendAll(config);
+      for (final (int index, Object? body) in bodies.indexed) {
+        expect(body, expected, reason: 'request $index');
+      }
+    }
+
+    group('thinking', () {
+      test('a budget with includeThoughts', () async {
+        await expectEverywhere(
+          const GenerationConfig(
+            thinkingConfig: ThinkingConfig.withThinkingBudget(
+              1024,
+              includeThoughts: true,
+            ),
+          ),
+          <String, Object?>{
+            'thinkingConfig': <String, Object?>{
+              'thinkingBudget': 1024,
+              'includeThoughts': true,
+            },
+          },
+        );
+      });
+
+      test(
+        'a budget of 0 and of -1 are written, includeThoughts false too',
+        () async {
+          await expectEverywhere(
+            const GenerationConfig(
+              thinkingConfig: ThinkingConfig.withThinkingBudget(
+                0,
+                includeThoughts: false,
+              ),
+            ),
+            <String, Object?>{
+              'thinkingConfig': <String, Object?>{
+                'thinkingBudget': 0,
+                'includeThoughts': false,
+              },
+            },
+          );
+          await expectEverywhere(
+            const GenerationConfig(
+              thinkingConfig: ThinkingConfig.withThinkingBudget(-1),
+            ),
+            <String, Object?>{
+              'thinkingConfig': <String, Object?>{'thinkingBudget': -1},
+            },
+          );
+        },
+      );
+
+      const Map<ThinkingLevel, String> levels = <ThinkingLevel, String>{
+        ThinkingLevel.minimal: 'MINIMAL',
+        ThinkingLevel.low: 'LOW',
+        ThinkingLevel.medium: 'MEDIUM',
+        ThinkingLevel.high: 'HIGH',
+      };
+      levels.forEach((ThinkingLevel level, String wire) {
+        test('the level $wire has no budget', () async {
+          await expectEverywhere(
+            GenerationConfig(
+              thinkingConfig: ThinkingConfig.withThinkingLevel(level),
+            ),
+            <String, Object?>{
+              'thinkingConfig': <String, Object?>{'thinkingLevel': wire},
+            },
+          );
+        });
+      });
+
+      test('a level with includeThoughts', () async {
+        await expectEverywhere(
+          const GenerationConfig(
+            thinkingConfig: ThinkingConfig.withThinkingLevel(
+              ThinkingLevel.low,
+              includeThoughts: true,
+            ),
+          ),
+          <String, Object?>{
+            'thinkingConfig': <String, Object?>{
+              'thinkingLevel': 'LOW',
+              'includeThoughts': true,
+            },
+          },
+        );
+      });
+    });
+
+    group('image configuration', () {
+      test('an aspect ratio and a size', () async {
+        await expectEverywhere(
+          const GenerationConfig(
+            imageConfig: ImageConfig(aspectRatio: '16:9', imageSize: '2K'),
+          ),
+          <String, Object?>{
+            'imageConfig': <String, Object?>{
+              'aspectRatio': '16:9',
+              'imageSize': '2K',
+            },
+          },
+        );
+      });
+
+      test('one of the two, and a value the client does not know', () async {
+        await expectEverywhere(
+          const GenerationConfig(imageConfig: ImageConfig(imageSize: '512')),
+          <String, Object?>{
+            'imageConfig': <String, Object?>{'imageSize': '512'},
+          },
+        );
+        await expectEverywhere(
+          const GenerationConfig(imageConfig: ImageConfig(aspectRatio: '7:5')),
+          <String, Object?>{
+            'imageConfig': <String, Object?>{'aspectRatio': '7:5'},
+          },
+        );
+      });
+    });
+
+    group('response modalities', () {
+      test('every modality, in the order given', () async {
+        await expectEverywhere(
+          const GenerationConfig(
+            responseModalities: <ResponseModality>[
+              ResponseModality.text,
+              ResponseModality.image,
+              ResponseModality.audio,
+            ],
+          ),
+          <String, Object?>{
+            'responseModalities': <Object?>['TEXT', 'IMAGE', 'AUDIO'],
+          },
+        );
+        await expectEverywhere(
+          const GenerationConfig(
+            responseModalities: <ResponseModality>[
+              ResponseModality.audio,
+              ResponseModality.text,
+            ],
+          ),
+          <String, Object?>{
+            'responseModalities': <Object?>['AUDIO', 'TEXT'],
+          },
+        );
+      });
+
+      test('an empty list is written, a null list is not', () async {
+        await expectEverywhere(
+          const GenerationConfig(responseModalities: <ResponseModality>[]),
+          <String, Object?>{'responseModalities': <Object?>[]},
+        );
+        await expectEverywhere(
+          const GenerationConfig(maxOutputTokens: 5),
+          <String, Object?>{'maxOutputTokens': 5},
+        );
+      });
+    });
+
+    group('speech configuration', () {
+      test('a language and a voice nest the voice name', () async {
+        await expectEverywhere(
+          const GenerationConfig(
+            speechConfig: SpeechConfig(
+              languageCode: 'ro-RO',
+              voiceName: 'Kore',
+            ),
+          ),
+          <String, Object?>{
+            'speechConfig': <String, Object?>{
+              'languageCode': 'ro-RO',
+              'voiceConfig': <String, Object?>{
+                'prebuiltVoiceConfig': <String, Object?>{'voiceName': 'Kore'},
+              },
+            },
+          },
+        );
+      });
+
+      test('a voice alone, a language alone, and neither', () async {
+        await expectEverywhere(
+          const GenerationConfig(speechConfig: SpeechConfig(voiceName: 'Puck')),
+          <String, Object?>{
+            'speechConfig': <String, Object?>{
+              'voiceConfig': <String, Object?>{
+                'prebuiltVoiceConfig': <String, Object?>{'voiceName': 'Puck'},
+              },
+            },
+          },
+        );
+        await expectEverywhere(
+          const GenerationConfig(
+            speechConfig: SpeechConfig(languageCode: 'en-US'),
+          ),
+          <String, Object?>{
+            'speechConfig': <String, Object?>{'languageCode': 'en-US'},
+          },
+        );
+        await expectEverywhere(
+          const GenerationConfig(speechConfig: SpeechConfig()),
+          <String, Object?>{'speechConfig': <String, Object?>{}},
+        );
+      });
+    });
+
+    group('responseJsonSchema', () {
+      test('is sent verbatim, beside the MIME type', () async {
+        const Map<String, Object?> schema = <String, Object?>{
+          r'$schema': 'http://json-schema.org/draft-07/schema#',
+          'type': 'object',
+          'properties': <String, Object?>{
+            'title': <String, Object?>{'type': 'string', 'maxLength': 40},
+            'tags': <String, Object?>{
+              'type': 'array',
+              'items': <String, Object?>{'type': 'string'},
+            },
+          },
+          'required': <Object?>['title'],
+          'additionalProperties': false,
+        };
+        await expectEverywhere(
+          const GenerationConfig(
+            responseMimeType: 'application/json',
+            responseJsonSchema: JsonSchema(schema),
+          ),
+          <String, Object?>{
+            'responseMimeType': 'application/json',
+            'responseJsonSchema': schema,
+          },
+        );
+      });
+
+      test(
+        'is not turned into a Schema: no upper-case types, no required',
+        () async {
+          final List<Object?> bodies = await sendAll(
+            const GenerationConfig(
+              responseJsonSchema: JsonSchema(<String, Object?>{
+                'type': 'string',
+                'enum': <Object?>['a', 'b'],
+              }),
+            ),
+          );
+          for (final Object? body in bodies) {
+            expect(
+              (body! as Map<String, Object?>)['responseJsonSchema'],
+              <String, Object?>{
+                'type': 'string',
+                'enum': <Object?>['a', 'b'],
+              },
+            );
+            expect(
+              (body as Map<String, Object?>).containsKey('responseSchema'),
+              isFalse,
+            );
+          }
+        },
+      );
+
+      test('a responseSchema beside it is sent too', () async {
+        final List<Object?> bodies = await sendAll(
+          GenerationConfig(
+            responseSchema: Schema.enumString(
+              enumValues: const <String>['x', 'y'],
+            ),
+            responseJsonSchema: const JsonSchema(<String, Object?>{
+              'type': 'string',
+            }),
+          ),
+        );
+        for (final Object? body in bodies) {
+          expect(body, <String, Object?>{
+            'responseSchema': <String, Object?>{
+              'type': 'STRING',
+              'format': 'enum',
+              'enum': <Object?>['x', 'y'],
+            },
+            'responseJsonSchema': <String, Object?>{'type': 'string'},
+          });
+        }
+      });
+    });
+
+    group('numbers keep their JSON form', () {
+      test('topK and the counts are integers, the rest are doubles', () async {
+        final AiTestEnv env = AiTestEnv(server: _okServer());
+        for (final FirebaseAI ai in <FirebaseAI>[
+          env.googleAI(),
+          env.agentPlatform(),
+        ]) {
+          final GenerativeModel model = ai.generativeModel(
+            model: 'ok',
+            generationConfig: const GenerationConfig(
+              topK: 40,
+              candidateCount: 1,
+              maxOutputTokens: 100,
+              topP: 1.0,
+              temperature: 0.0,
+              presencePenalty: 2.0,
+              frequencyPenalty: -1.0,
+            ),
+          );
+          await model.generateContent(_prompt);
+          await model.generateContentStream(_prompt).toList();
+          await model.countTokens(_prompt);
+        }
+        expect(env.server.requests, hasLength(6));
+        for (final RecordedRequest request in env.server.requests) {
+          final String body = request.body;
+          expect(body, contains('"topK":40,'), reason: body);
+          expect(body, isNot(contains('"topK":40.0')));
+          expect(body, contains('"candidateCount":1,'));
+          expect(body, contains('"maxOutputTokens":100,'));
+          expect(body, contains('"topP":1.0,'));
+          expect(body, contains('"temperature":0.0,'));
+          expect(body, contains('"presencePenalty":2.0,'));
+          expect(body, contains('"frequencyPenalty":-1.0'));
+        }
+      });
+
+      test('a per-call configuration keeps them too', () async {
+        final AiTestEnv env = AiTestEnv(server: _okServer());
+        await env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContent(
+              _prompt,
+              generationConfig: const GenerationConfig(topK: 1, topP: 0.0),
+            );
+        final String body = env.server.requests.single.body;
+        expect(body, contains('"topP":0.0,"topK":1}'));
+        expect(body, isNot(contains('"topK":1.0')));
+      });
+    });
+  });
+
+  group('tools and tool configuration, per backend', () {
+    /// Sends the three calls on both backends and returns the six JSON bodies (same order as above).
+    Future<List<Map<String, Object?>>> sendAll({
+      List<Tool>? tools,
+      ToolConfig? toolConfig,
+    }) async {
+      final AiTestEnv env = AiTestEnv(server: _okServer());
+      for (final FirebaseAI ai in <FirebaseAI>[
+        env.googleAI(),
+        env.agentPlatform(),
+      ]) {
+        final GenerativeModel model = ai.generativeModel(
+          model: 'ok',
+          tools: tools,
+          toolConfig: toolConfig,
+        );
+        await model.generateContent(_prompt);
+        await model.generateContentStream(_prompt).toList();
+        await model.countTokens(_prompt);
+      }
+      return <Map<String, Object?>>[
+        for (final RecordedRequest request in env.server.requests)
+          request.json! as Map<String, Object?>,
+      ];
+    }
+
+    /// Expects [tools] and [toolConfig] (each null: absent) in the generate and stream bodies of
+    /// both backends and the Developer API count body, and no `toolConfig` in the Agent Platform
+    /// count body.
+    void expectShape(
+      List<Map<String, Object?>> bodies, {
+      required Object? tools,
+      required Object? toolConfig,
+    }) {
+      Map<String, Object?> nested(Map<String, Object?> body) =>
+          body['generateContentRequest']! as Map<String, Object?>;
+      for (final int index in <int>[0, 1, 3, 4]) {
+        expect(bodies[index]['tools'], tools, reason: 'request $index');
+        expect(
+          bodies[index]['toolConfig'],
+          toolConfig,
+          reason: 'request $index',
+        );
+      }
+      expect(nested(bodies[2])['tools'], tools);
+      expect(nested(bodies[2])['toolConfig'], toolConfig);
+      expect(bodies[5]['tools'], tools);
+      expect(bodies[5].containsKey('toolConfig'), isFalse);
+    }
+
+    test('the four built-in tools are empty objects', () async {
+      final List<Map<String, Object?>> bodies = await sendAll(
+        tools: <Tool>[
+          Tool.googleSearch(),
+          Tool.codeExecution(),
+          Tool.urlContext(),
+          Tool.googleMaps(),
+        ],
+      );
+      expectShape(
+        bodies,
+        tools: <Object?>[
+          <String, Object?>{'googleSearch': <String, Object?>{}},
+          <String, Object?>{'codeExecution': <String, Object?>{}},
+          <String, Object?>{'urlContext': <String, Object?>{}},
+          <String, Object?>{'googleMaps': <String, Object?>{}},
+        ],
+        toolConfig: null,
+      );
+    });
+
+    test('a retrieval configuration with a position and a language', () async {
+      final List<Map<String, Object?>> bodies = await sendAll(
+        tools: <Tool>[Tool.googleMaps()],
+        toolConfig: const ToolConfig(
+          retrievalConfig: RetrievalConfig(
+            latLng: LatLng(latitude: 46.77, longitude: 23.59),
+            languageCode: 'ro',
+          ),
+        ),
+      );
+      expectShape(
+        bodies,
+        tools: <Object?>[
+          <String, Object?>{'googleMaps': <String, Object?>{}},
+        ],
+        toolConfig: <String, Object?>{
+          'retrievalConfig': <String, Object?>{
+            'latLng': <String, Object?>{'latitude': 46.77, 'longitude': 23.59},
+            'languageCode': 'ro',
+          },
+        },
+      );
+    });
+
+    test(
+      'a retrieval configuration with a language only, and with a position only',
+      () async {
+        expectShape(
+          await sendAll(
+            toolConfig: const ToolConfig(
+              retrievalConfig: RetrievalConfig(languageCode: 'en'),
+            ),
+          ),
+          tools: null,
+          toolConfig: <String, Object?>{
+            'retrievalConfig': <String, Object?>{'languageCode': 'en'},
+          },
+        );
+        expectShape(
+          await sendAll(
+            toolConfig: const ToolConfig(
+              retrievalConfig: RetrievalConfig(
+                latLng: LatLng(latitude: -33.5, longitude: 151.25),
+              ),
+            ),
+          ),
+          tools: null,
+          toolConfig: <String, Object?>{
+            'retrievalConfig': <String, Object?>{
+              'latLng': <String, Object?>{
+                'latitude': -33.5,
+                'longitude': 151.25,
+              },
+            },
+          },
+        );
+      },
+    );
+
+    const Map<FunctionCallingMode, String> modes =
+        <FunctionCallingMode, String>{
+          FunctionCallingMode.auto: 'AUTO',
+          FunctionCallingMode.any: 'ANY',
+          FunctionCallingMode.none: 'NONE',
+        };
+    modes.forEach((FunctionCallingMode mode, String wire) {
+      test('the function calling mode $wire', () async {
+        expectShape(
+          await sendAll(
+            toolConfig: ToolConfig(
+              functionCallingConfig: FunctionCallingConfig(mode: mode),
+            ),
+          ),
+          tools: null,
+          toolConfig: <String, Object?>{
+            'functionCallingConfig': <String, Object?>{'mode': wire},
+          },
+        );
+      });
+    });
+
+    test('function calling and retrieval together', () async {
+      expectShape(
+        await sendAll(
+          toolConfig: const ToolConfig(
+            functionCallingConfig: FunctionCallingConfig(
+              mode: FunctionCallingMode.any,
+              allowedFunctionNames: <String>['a', 'b'],
+            ),
+            retrievalConfig: RetrievalConfig(languageCode: 'de'),
+          ),
+        ),
+        tools: null,
+        toolConfig: <String, Object?>{
+          'functionCallingConfig': <String, Object?>{
+            'mode': 'ANY',
+            'allowedFunctionNames': <Object?>['a', 'b'],
+          },
+          'retrievalConfig': <String, Object?>{'languageCode': 'de'},
+        },
+      );
+    });
+
+    test('an empty list of tools is written as an empty list', () async {
+      final List<Map<String, Object?>> bodies = await sendAll(tools: <Tool>[]);
+      expectShape(bodies, tools: <Object?>[], toolConfig: null);
+    });
+  });
+
+  group('part bodies', () {
+    // 00 01 02 FA FB.
+    final Uint8List bytes = Uint8List.fromList(<int>[0, 1, 2, 250, 251]);
+    const String base64Bytes = 'AAEC+vs=';
+
+    final List<Content> conversation = <Content>[
+      Content.multi(<Part>[
+        const TextPart('what is this'),
+        InlineDataPart('image/png', bytes),
+        const FileData('application/pdf', 'gs://bucket/doc.pdf'),
+      ]),
+      Content.model(<Part>[
+        const FunctionCall(
+          'lookup',
+          <String, Object?>{'word': 'dart'},
+          id: 'call-1',
+          thoughtSignature: 'sig-1',
+        ),
+        const ExecutableCodePart(language: 'PYTHON', code: 'print(1)'),
+        const CodeExecutionResultPart(outcome: 'OUTCOME_OK', output: '1'),
+        const TextPart('thinking', isThought: true),
+      ]),
+      Content.functionResponse('lookup', <String, Object?>{
+        'result': 'a language',
+      }, id: 'call-1'),
+      const Content('function', <Part>[
+        FunctionResponse('lookup', <String, Object?>{'ok': true, 'n': 2}),
+      ]),
+      Content.inlineData('audio/wav', bytes),
+      const Content(null, <Part>[
+        UnknownPart(<String, Object?>{
+          'videoMetadata': <String, Object?>{'startOffset': '1s'},
+          'thoughtSignature': 'sig-2',
+        }),
+      ]),
+    ];
+
+    final List<List<Object?>> partsJson = <List<Object?>>[
+      <Object?>[
+        <String, Object?>{'text': 'what is this'},
+        <String, Object?>{
+          'inlineData': <String, Object?>{
+            'mimeType': 'image/png',
+            'data': base64Bytes,
+          },
+        },
+        <String, Object?>{
+          'fileData': <String, Object?>{
+            'mimeType': 'application/pdf',
+            'fileUri': 'gs://bucket/doc.pdf',
+          },
+        },
+      ],
+      <Object?>[
+        <String, Object?>{
+          'functionCall': <String, Object?>{
+            'id': 'call-1',
+            'name': 'lookup',
+            'args': <String, Object?>{'word': 'dart'},
+          },
+          'thoughtSignature': 'sig-1',
+        },
+        <String, Object?>{
+          'executableCode': <String, Object?>{
+            'language': 'PYTHON',
+            'code': 'print(1)',
+          },
+        },
+        <String, Object?>{
+          'codeExecutionResult': <String, Object?>{
+            'outcome': 'OUTCOME_OK',
+            'output': '1',
+          },
+        },
+        <String, Object?>{'text': 'thinking', 'thought': true},
+      ],
+      <Object?>[
+        <String, Object?>{
+          'functionResponse': <String, Object?>{
+            'id': 'call-1',
+            'name': 'lookup',
+            'response': <String, Object?>{'result': 'a language'},
+          },
+        },
+      ],
+      <Object?>[
+        <String, Object?>{
+          'functionResponse': <String, Object?>{
+            'name': 'lookup',
+            'response': <String, Object?>{'ok': true, 'n': 2},
+          },
+        },
+      ],
+      <Object?>[
+        <String, Object?>{
+          'inlineData': <String, Object?>{
+            'mimeType': 'audio/wav',
+            'data': base64Bytes,
+          },
+        },
+      ],
+      <Object?>[
+        <String, Object?>{
+          'videoMetadata': <String, Object?>{'startOffset': '1s'},
+          'thoughtSignature': 'sig-2',
+        },
+      ],
+    ];
+
+    const List<String?> roles = <String?>[
+      'user',
+      'model',
+      'user',
+      'function',
+      'user',
+      null,
+    ];
+
+    List<Object?> contentsJson({required bool withRoles}) => <Object?>[
+      for (final (int index, List<Object?> parts) in partsJson.indexed)
+        <String, Object?>{
+          if (withRoles && roles[index] != null) 'role': roles[index],
+          'parts': parts,
+        },
+    ];
+
+    test('generate and stream send every part kind on both backends', () async {
+      final AiTestEnv env = AiTestEnv(server: _okServer());
+      for (final FirebaseAI ai in <FirebaseAI>[
+        env.googleAI(),
+        env.agentPlatform(),
+      ]) {
+        final GenerativeModel model = ai.generativeModel(model: 'ok');
+        await model.generateContent(conversation);
+        await model.generateContentStream(conversation).toList();
+      }
+      expect(env.server.requests, hasLength(4));
+      for (final RecordedRequest request in env.server.requests) {
+        expect(request.json, <String, Object?>{
+          'contents': contentsJson(withRoles: true),
+        });
+      }
+    });
+
+    test(
+      'count: roles are removed on the Developer API only, parts are the same',
+      () async {
+        final AiTestEnv env = AiTestEnv(server: _okServer());
+        await env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .countTokens(conversation);
+        await env
+            .agentPlatform()
+            .generativeModel(model: 'ok')
+            .countTokens(conversation);
+        final Map<String, Object?> developer =
+            env.server.requests[0].json! as Map<String, Object?>;
+        expect(developer, <String, Object?>{
+          'generateContentRequest': <String, Object?>{
+            'model': 'models/ok',
+            'contents': contentsJson(withRoles: false),
+          },
+        });
+        expect(env.server.requests[1].json, <String, Object?>{
+          'contents': contentsJson(withRoles: true),
+        });
+      },
+    );
+
+    test(
+      'a chat send writes the function response of a tool round trip',
+      () async {
+        final AiTestEnv env = AiTestEnv(server: _okServer());
+        final ChatSession chat = env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .startChat(
+              history: <Content>[
+                Content.text('weather?'),
+                Content.model(<Part>[
+                  const FunctionCall('weather', <String, Object?>{
+                    'city': 'Cluj',
+                  }, id: 'w1'),
+                ]),
+              ],
+            );
+        await chat.sendMessage(
+          Content.functionResponses(<FunctionResponse>[
+            const FunctionResponse('weather', <String, Object?>{
+              'temp': 3,
+            }, id: 'w1'),
+          ]),
+        );
+        final List<Object?> contents =
+            (env.server.requests.single.json!
+                    as Map<String, Object?>)['contents']!
+                as List<Object?>;
+        expect(contents, hasLength(3));
+        expect(contents[1], <String, Object?>{
+          'role': 'model',
+          'parts': <Object?>[
+            <String, Object?>{
+              'functionCall': <String, Object?>{
+                'id': 'w1',
+                'name': 'weather',
+                'args': <String, Object?>{'city': 'Cluj'},
+              },
+            },
+          ],
+        });
+        expect(contents[2], <String, Object?>{
+          'role': 'user',
+          'parts': <Object?>[
+            <String, Object?>{
+              'functionResponse': <String, Object?>{
+                'id': 'w1',
+                'name': 'weather',
+                'response': <String, Object?>{'temp': 3},
+              },
+            },
+          ],
+        });
+      },
+    );
+
+    test(
+      'thought is written only when true, the signature when present',
+      () async {
+        final AiTestEnv env = AiTestEnv(server: _okServer());
+        await env.googleAI().generativeModel(model: 'ok').generateContent(
+          <Content>[
+            Content.multi(<Part>[
+              const TextPart('a', isThought: false),
+              const TextPart('b', isThought: true, thoughtSignature: 's'),
+              const TextPart('c', thoughtSignature: 's2'),
+            ]),
+          ],
+        );
+        final Map<String, Object?> content =
+            ((env.server.requests.single.json!
+                            as Map<String, Object?>)['contents']!
+                        as List<Object?>)
+                    .single!
+                as Map<String, Object?>;
+        expect(content['parts'], <Object?>[
+          <String, Object?>{'text': 'a'},
+          <String, Object?>{
+            'text': 'b',
+            'thought': true,
+            'thoughtSignature': 's',
+          },
+          <String, Object?>{'text': 'c', 'thoughtSignature': 's2'},
+        ]);
+      },
+    );
   });
 }
