@@ -30,8 +30,8 @@ class CreateItemVariables {
   final String name;
 }
 
-// README.md:59
-Future<void> dataConnectReadmeLine59() async {
+// README.md:61
+Future<void> dataConnectReadmeLine61() async {
   Future<void> readAndWrite() async {
     final FirebaseApp app = FirebaseApp.withOptions(
       const FirebaseOptions(
@@ -64,8 +64,8 @@ Future<void> dataConnectReadmeLine59() async {
   }
 }
 
-// README.md:108
-Future<void> dataConnectReadmeLine108() async {
+// README.md:110
+Future<void> dataConnectReadmeLine110() async {
   Future<void> handleErrors(DataConnect dataConnect) async {
     try {
       await dataConnect.executeQuery('ListItems');
@@ -77,8 +77,8 @@ Future<void> dataConnectReadmeLine108() async {
   }
 }
 
-// README.md:134
-Future<void> dataConnectReadmeLine134() async {
+// README.md:136
+Future<void> dataConnectReadmeLine136() async {
   DataConnect emulatorClient(FirebaseApp app) => DataConnect(
     app,
     connector: const ConnectorConfig(
@@ -90,8 +90,8 @@ Future<void> dataConnectReadmeLine134() async {
   );
 }
 
-// README.md:194
-Future<void> dataConnectReadmeLine194() async {
+// README.md:196
+Future<void> dataConnectReadmeLine196() async {
   Future<void> useGeneratedCode() async {
     await Firebase.initializeApp(
       options: const FirebaseOptions(
@@ -107,8 +107,8 @@ Future<void> dataConnectReadmeLine194() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:73
-Future<void> dataConnectGuideLine73() async {
+// ../../docs/guides/data_connect.md:75
+Future<void> dataConnectGuideLine75() async {
   DataConnect createClient() {
     final FirebaseApp app = FirebaseApp.withOptions(
       const FirebaseOptions(
@@ -128,8 +128,8 @@ Future<void> dataConnectGuideLine73() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:108
-Future<void> dataConnectGuideLine108() async {
+// ../../docs/guides/data_connect.md:110
+Future<void> dataConnectGuideLine110() async {
   Future<void> untyped(FirebaseApp app) async {
     final DataConnect dataConnect = DataConnect(
       app,
@@ -153,8 +153,8 @@ Future<void> dataConnectGuideLine108() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:140
-Future<void> dataConnectGuideLine140() async {
+// ../../docs/guides/data_connect.md:142
+Future<void> dataConnectGuideLine142() async {
   Future<void> typed(DataConnect dataConnect) async {
     final QueryRef<List<Item>, void> listItems = dataConnect.query<List<Item>, void>(
       'ListItems',
@@ -179,8 +179,8 @@ Future<void> dataConnectGuideLine140() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:242
-Future<void> dataConnectGuideLine242() async {
+// ../../docs/guides/data_connect.md:244
+Future<void> dataConnectGuideLine244() async {
   Future<void> readErrors(DataConnect dataConnect) async {
     try {
       await dataConnect.executeMutation('DeleteItem', variables: <String, Object?>{'id': 'not-a-uuid'});
@@ -195,8 +195,8 @@ Future<void> dataConnectGuideLine242() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:288
-Future<void> dataConnectGuideLine288() async {
+// ../../docs/guides/data_connect.md:291
+Future<void> dataConnectGuideLine291() async {
   DataConnect testClient(FirebaseApp app) => DataConnect(
     app,
     connector: const ConnectorConfig(
@@ -208,8 +208,8 @@ Future<void> dataConnectGuideLine288() async {
   );
 }
 
-// ../../docs/guides/data_connect.md:342
-Future<void> dataConnectGuideLine342() async {
+// ../../docs/guides/data_connect.md:345
+Future<void> dataConnectGuideLine345() async {
   Future<void> generatedSetup() async {
     await Firebase.initializeApp(
       options: const FirebaseOptions(
