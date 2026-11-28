@@ -279,7 +279,15 @@ void main() {
   });
 
   test('a 16 MiB + 1 body gives invalid-response', () async {
-    client.bytes(200, Uint8List(maxResponseBytes + 1));
+    // Valid JSON that would decode to data: only the size cap can make it invalid-response.
+    final Uint8List body = Uint8List(maxResponseBytes + 1)
+      ..fillRange(0, maxResponseBytes + 1, 0x61);
+    const List<int> prefix = <int>[...'{"data":{"x":"'.codeUnits];
+    const List<int> suffix = <int>[...'"}}'.codeUnits];
+    body
+      ..setRange(0, prefix.length, prefix)
+      ..setRange(body.length - suffix.length, body.length, suffix);
+    client.bytes(200, body);
     await expectLater(
       dataConnect.executeQuery('Op'),
       throwsA(_code('invalid-response')),
