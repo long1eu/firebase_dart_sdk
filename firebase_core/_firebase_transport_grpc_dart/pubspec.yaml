@@ -20,9 +20,12 @@ environment:
 
 dependencies:
   _firebase_transport_dart: ^0.1.0
-  # The same ranges as cloud_firestore_dart: grpc 5.2 requires http2 ^2.3.1, and the keepalive
-  # transport implements an http2 interface, so both move to http2 3.x together with Firestore.
-  grpc: ^5.1.0
+  # grpc 5.2 requires http2 ^2.3.1, and the keepalive transport implements an http2 interface, so
+  # both move to http2 3.x together with Firestore. grpc is held to 5.2.x: the untraced channel
+  # (lib/src/grpc_channel.dart) copies ClientChannelBase.createCall line for line, and
+  # firebase_data_connect_dart tells a server status from a local one by grpc's trailer maps
+  # (isFromServer). Both are grpc internals; re-check them before widening the range.
+  grpc: '>=5.2.0 <5.3.0'
   http2: ^2.3.1
   meta: ^1.11.0
   protobuf: ^6.1.0

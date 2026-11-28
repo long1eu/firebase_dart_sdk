@@ -101,7 +101,8 @@ final class MockRestClient extends http.BaseClient {
 
   final List<MockReply> _script = <MockReply>[];
 
-  /// Whether [close] was called.
+  /// Whether [close] was called; a later [send] throws an `http.ClientException`, as `IOClient`
+  /// does, and records nothing.
   bool get isClosed => closeCount > 0;
 
   /// The scripted replies not yet used.
@@ -202,6 +203,13 @@ final class MockRestClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (isClosed) {
+      // As `IOClient`: a closed client sends nothing.
+      throw http.ClientException(
+        'HTTP request failed. Client is already closed.',
+        request.url,
+      );
+    }
     final Uint8List body = await request.finalize().toBytes();
     requests.add(RecordedRequest._(request, body));
     final MockReply reply = _script.isEmpty ? fallback : _script.removeAt(0);

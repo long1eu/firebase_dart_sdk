@@ -281,11 +281,13 @@ jobs:
         run: dart format --output=none --set-exit-if-changed lib test
       - name: Check formatting (firebase_data_connect_dart)
         # The generator's output (fixtures/, example/generated/) is not formatted: the directories are named.
+        # Without test/readme: readme_snippets_test.dart generates it and the formatter does not leave it unchanged.
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_data_connect/firebase_data_connect_dart
         run: |
-          dart format --output=none --set-exit-if-changed lib bin tool test \
-            example/main.dart example/web example/generated_main.dart
+          find lib bin tool test example/web -name '*.dart' -not -path 'test/readme/*' -print0 \
+            | xargs -0 dart format --output=none --set-exit-if-changed \
+              example/main.dart example/generated_main.dart
       - name: Check formatting (cloud_firestore_dart)
         if: ${{ !cancelled() && matrix.leg == 'cloud_firestore_dart' }}
         working-directory: cloud_firestore/cloud_firestore_dart
@@ -1109,7 +1111,10 @@ jobs:
           (cd firebase_data_connect/firebase_data_connect_dart && dart pub get)
           dart tool/check_web_imports.dart firebase_data_connect/firebase_data_connect_dart \
             lib/firebase_data_connect_dart.dart lib/flutterfire.dart \
-            --forbid package:grpc/ --forbid package:protobuf/ --forbid package:fixnum/
+            --forbid package:grpc/ --forbid package:protobuf/ --forbid package:fixnum/ \
+            --forbid package:_firebase_transport_grpc_dart/ \
+            --forbid package:firebase_data_connect_dart/src/proto/ \
+            --forbid package:firebase_data_connect_dart/src/transport/grpc/
       - name: Run the tests in Chrome
         env:
           COMPILER: ${{ matrix.compiler }}

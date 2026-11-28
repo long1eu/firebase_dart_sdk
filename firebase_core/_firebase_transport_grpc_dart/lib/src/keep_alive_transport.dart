@@ -75,7 +75,8 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   /// terminated.
   final Duration pingTimeout;
 
-  /// The timeout of a single connection attempt.
+  /// The timeout of each step of a connection attempt: the TCP connect, the TLS handshake and
+  /// the acknowledgement of a non-default HTTP/2 window.
   final Duration? connectTimeout;
 
   /// A new connection is asked for this soon after the previous one was
@@ -121,15 +122,7 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     socket.setOption(SocketOption.tcpNoDelay, true);
     final SecurityContext? context = credentials.securityContext;
     if (context != null) {
-      socket = await SecureSocket.secure(
-        socket,
-        host: credentials.authority ?? host,
-        context: context,
-        onBadCertificate: (X509Certificate certificate) {
-          final BadCertificateHandler? handler = credentials.onBadCertificate;
-          return handler != null && handler(certificate, authority);
-        },
-      );
+      socket = await _secure(socket, context);
     }
     _socket = socket;
     final ClientTransportConnection transport = await _openTransport(socket);
@@ -142,6 +135,35 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
       pingTimeout: pingTimeout,
       maxInboundMessageBytes: maxInboundMessageBytes,
       destroySocket: socket.destroy,
+    );
+  }
+
+  /// Runs the TLS handshake on [socket], bounded by [connectTimeout]: a server that accepts the
+  /// TCP connection and never answers the handshake fails the attempt instead of holding the call
+  /// until its deadline.
+  Future<Socket> _secure(Socket socket, SecurityContext context) {
+    final Future<SecureSocket> handshake = SecureSocket.secure(
+      socket,
+      host: credentials.authority ?? host,
+      context: context,
+      onBadCertificate: (X509Certificate certificate) {
+        final BadCertificateHandler? handler = credentials.onBadCertificate;
+        return handler != null && handler(certificate, authority);
+      },
+    );
+    final Duration? timeout = connectTimeout;
+    if (timeout == null) {
+      return handshake;
+    }
+    return handshake.timeout(
+      timeout,
+      onTimeout: () {
+        handshake.ignore();
+        socket.destroy();
+        throw SocketException(
+          'The TLS handshake with $host:$port did not finish within $timeout',
+        );
+      },
     );
   }
 

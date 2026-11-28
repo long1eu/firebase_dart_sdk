@@ -29,7 +29,7 @@ enum DataConnectErrorCode {
 /// [code] is `dataConnectErrorCode.toString()`, as in FlutterFire. It extends the
 /// `FirebaseException` of `firebase_app_dart`, not the one of `firebase_core`.
 class DataConnectError extends FirebaseException {
-  /// An error of kind [dataConnectErrorCode] with [message]; [cause] is the core exception.
+  /// An error of kind [dataConnectErrorCode] with [message]; [cause] is what it was made from.
   DataConnectError(this.dataConnectErrorCode, String? message, {this.cause})
     : super(
         plugin: 'Data Connect',
@@ -40,7 +40,8 @@ class DataConnectError extends FirebaseException {
   /// The kind of error.
   final DataConnectErrorCode dataConnectErrorCode;
 
-  /// The core `DataConnectException` this error was made from, if any.
+  /// The core `DataConnectException`, or the `StateError` or `ArgumentError`, this error was made
+  /// from, if any (see [compatFailureOf]).
   final Object? cause;
 }
 
@@ -146,6 +147,37 @@ typedef Deserializer<Data> = Data Function(String data);
 
 /// Turns JSON into a value.
 typedef DynamicDeserializer<Data> = Data Function(dynamic data);
+
+/// What a compat operation reports for [error]: [compatErrorOf] of a core exception; a
+/// [DataConnectError] of kind [DataConnectErrorCode.other] for a [StateError] or an
+/// [ArgumentError] (a configuration or variables the client refuses, a deleted app), with the
+/// error's own message, which never holds a value; any other error unchanged.
+///
+/// FlutterFire's `execute()` reports the failures of an operation as a [DataConnectError] (its
+/// REST transport wraps every exception in one of kind `other`), and generated code and
+/// applications catch that type.
+Object compatFailureOf<Data>(Object error) {
+  if (error is core.DataConnectException) {
+    return compatErrorOf<Data>(error);
+  }
+  if (error is StateError) {
+    return DataConnectError(
+      DataConnectErrorCode.other,
+      error.message,
+      cause: error,
+    );
+  }
+  if (error is ArgumentError) {
+    final String? name = error.name;
+    final String message = '${error.message ?? 'invalid argument'}';
+    return DataConnectError(
+      DataConnectErrorCode.other,
+      name == null ? message : '$name: $message',
+      cause: error,
+    );
+  }
+  return error;
+}
 
 /// The compat error of the core exception [error] (5.13.2 note 5).
 ///

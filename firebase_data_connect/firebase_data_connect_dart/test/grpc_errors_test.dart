@@ -4,6 +4,8 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show RequestTokens;
 import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
@@ -70,9 +72,12 @@ final class _ConnectorService extends Service {
       ServiceMethod<pb.ExecuteQueryRequest, List<int>>(
         'ExecuteQuery',
         (ServiceCall call, Future<pb.ExecuteQueryRequest> request) =>
-            Stream<pb.ExecuteQueryRequest>.fromFuture(request).asyncExpand(
-              (pb.ExecuteQueryRequest r) => _answer(r.operationName),
-            ),
+            Stream<pb.ExecuteQueryRequest>.fromFuture(request).asyncExpand((
+              pb.ExecuteQueryRequest r,
+            ) {
+              queryRequests.add(r);
+              return _answer(r.operationName);
+            }),
         false,
         true,
         pb.ExecuteQueryRequest.fromBuffer,
@@ -83,9 +88,12 @@ final class _ConnectorService extends Service {
       ServiceMethod<pb.ExecuteMutationRequest, List<int>>(
         'ExecuteMutation',
         (ServiceCall call, Future<pb.ExecuteMutationRequest> request) =>
-            Stream<pb.ExecuteMutationRequest>.fromFuture(request).asyncExpand(
-              (pb.ExecuteMutationRequest r) => _answer(r.operationName),
-            ),
+            Stream<pb.ExecuteMutationRequest>.fromFuture(request).asyncExpand((
+              pb.ExecuteMutationRequest r,
+            ) {
+              mutationRequests.add(r);
+              return _answer(r.operationName);
+            }),
         false,
         true,
         pb.ExecuteMutationRequest.fromBuffer,
@@ -96,6 +104,11 @@ final class _ConnectorService extends Service {
 
   /// How many calls reached the service.
   int calls = 0;
+
+  /// The query and mutation requests that reached the service, in order.
+  final List<pb.ExecuteQueryRequest> queryRequests = <pb.ExecuteQueryRequest>[];
+  final List<pb.ExecuteMutationRequest> mutationRequests =
+      <pb.ExecuteMutationRequest>[];
 
   /// The streams of `hang`, closed by [close].
   final List<StreamController<List<int>>> _hanging =
@@ -425,10 +438,16 @@ void main() {
   group('local failures keep no text', () {
     test('a secure channel to the plaintext server fails unavailable '
         '(TLS failure)', () async {
-      await expectLater(
-        connect(emulatorSecure: true).executeQuery('ok'),
-        throwsA(_failure('unavailable')),
-      );
+      Object? error;
+      try {
+        await connect(emulatorSecure: true).executeQuery('ok');
+      } on DataConnectException catch (e) {
+        error = e;
+      }
+
+      expect(error, _failure('unavailable'));
+      expect(error.toString(), isNot(contains('${server.port}')));
+      expect(error.toString(), isNot(contains('127.0.0.1')));
     });
 
     test('a closed port fails unavailable (socket failure)', () async {
@@ -458,6 +477,71 @@ void main() {
         stopwatch.elapsed,
         greaterThanOrEqualTo(const Duration(milliseconds: 900)),
       );
+    });
+  });
+
+  group('the request on the wire', () {
+    const String resource =
+        'projects/demo-grpc-errors/locations/us-central1/services/grpc-errors/'
+        'connectors/tests';
+
+    test('a query without variables sends the resource name, the operation '
+        'name and no variables field', () async {
+      await connect().executeQuery('ok');
+
+      final pb.ExecuteQueryRequest request = service.queryRequests.single;
+      expect(request.name, resource);
+      expect(request.operationName, 'ok');
+      expect(request.hasVariables(), isFalse);
+    });
+
+    test('a mutation with variables sends them as a Struct', () async {
+      await connect().executeMutation(
+        'ok',
+        variables: <String, Object?>{'id': 'x'},
+      );
+
+      final pb.ExecuteMutationRequest request = service.mutationRequests.single;
+      expect(request.name, resource);
+      expect(request.operationName, 'ok');
+      expect(request.hasVariables(), isTrue);
+      expect(request.variables.fields['id']!.stringValue, 'x');
+    });
+  });
+
+  group('GrpcTransport', () {
+    test('a StateError of startCall (tokens for another origin) is rethrown, '
+        'not mapped', () async {
+      final GrpcTransport transport = GrpcTransport(
+        TransportConfig(
+          host: '127.0.0.1',
+          port: server.port!,
+          secure: false,
+          connectorResourceName:
+              'projects/p/locations/l/services/s/connectors/c',
+          location: 'l',
+          projectId: 'p',
+          serviceId: 's',
+          appId: '1:1234567890:web:grpcerrors',
+          apiKey: null,
+          callerSdkType: CallerSdkType.base,
+        ),
+      );
+      addTearDown(transport.close);
+
+      await expectLater(
+        transport.execute(
+          OperationKind.query,
+          'ok',
+          null,
+          RequestTokens.forTesting(
+            origin: Uri.parse('https://other.example.test'),
+          ),
+          timeout: const Duration(seconds: 5),
+        ),
+        throwsStateError,
+      );
+      expect(service.calls, 0);
     });
   });
 

@@ -182,9 +182,8 @@ class FirebaseDataConnect {
     final String id;
     try {
       id = ref.operationId;
-    } on ArgumentError {
-      return ref;
-    } on FormatException {
+    } on Object {
+      // Whatever the variables or their serializer throw is an error of the first operation.
       return ref;
     }
     final QueryRef<Object?, Object?>? tracked = _trackedQueries[id]?.ref;

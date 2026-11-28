@@ -228,5 +228,54 @@ void main() {
         );
       },
     );
+
+    test('the stub declares exactly the inventory and the types its '
+        'signatures name, nothing more', () {
+      final String stub = File(
+        'fixtures/stub_runtime/lib/firebase_data_connect.dart',
+      ).readAsStringSync();
+      final Set<String> declared = <String>{
+        for (final RegExpMatch match in RegExp(
+          r'^(?:abstract\s+)?(?:class|enum|typedef)\s+(\w+)',
+          multiLine: true,
+        ).allMatches(stub))
+          match.group(1)!,
+        for (final RegExpMatch match in RegExp(
+          r'^[A-Za-z][\w<>?, ]*\s(\w+)(?:<\w+>)?\(',
+          multiLine: true,
+        ).allMatches(stub))
+          match.group(1)!,
+      };
+      expect(declared, <String>{
+        // The inventory of spec 3.8.
+        'AnyValue',
+        'CacheSettings',
+        'CacheStorage',
+        'CallerSDKType',
+        'ConnectorConfig',
+        'Deserializer',
+        'FirebaseDataConnect',
+        'MutationRef',
+        'Optional',
+        'OptionalState',
+        'OperationResult',
+        'QueryFetchPolicy',
+        'QueryRef',
+        'QueryResult',
+        'Serializer',
+        'Timestamp',
+        'defaultSerializer',
+        'emptySerializer',
+        'listDeserializer',
+        'listSerializer',
+        'nativeFromJson',
+        'nativeToJson',
+        // Named by the signatures of the inventory.
+        'DataSource',
+        'DynamicDeserializer',
+        'DynamicSerializer',
+        'OperationRef',
+      });
+    });
   });
 }

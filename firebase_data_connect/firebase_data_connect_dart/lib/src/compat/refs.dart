@@ -9,7 +9,6 @@ import 'package:firebase_data_connect_dart/src/api/refs.dart' as core;
 import 'package:firebase_data_connect_dart/src/compat/cache_types.dart';
 import 'package:firebase_data_connect_dart/src/compat/errors.dart';
 import 'package:firebase_data_connect_dart/src/compat/firebase_data_connect.dart';
-import 'package:firebase_data_connect_dart/src/errors.dart' as core;
 import 'package:firebase_data_connect_dart/src/value/canonical_json.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 
@@ -125,7 +124,8 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
 
   /// Executes the query. With no cache in 0.1.0, [QueryFetchPolicy.preferCache] and
   /// [QueryFetchPolicy.serverOnly] go to the server, and [QueryFetchPolicy.cacheOnly] throws a
-  /// [DataConnectError] of kind [DataConnectErrorCode.cacheMiss].
+  /// [DataConnectError] of kind [DataConnectErrorCode.cacheMiss]. Every failure is a
+  /// [DataConnectError] (see [compatFailureOf]).
   @override
   Future<QueryResult<Data, Variables>> execute({
     QueryFetchPolicy fetchPolicy = QueryFetchPolicy.preferCache,
@@ -134,16 +134,22 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
       final core.QueryResult<Data, Map<String, Object?>> result =
           await _coreRef().execute(fetchPolicy: _corePolicy(fetchPolicy));
       return _resultOf(result);
-    } on core.DataConnectException catch (error) {
-      throw compatErrorOf<Data>(error);
+    } on Object catch (error, stackTrace) {
+      Error.throwWithStackTrace(compatFailureOf<Data>(error), stackTrace);
     }
   }
 
   /// The results of this query that this client fetches: the first from a call on the first
   /// listen, then every successful execution of a reference with the same [operationId]. 0.1.0
   /// has no server push; the first call logs that once per client.
+  ///
+  /// A broadcast stream, as FlutterFire's; each listener gets its own subscription to the core
+  /// stream.
   Stream<QueryResult<Data, Variables>> subscribe() {
-    return Stream<QueryResult<Data, Variables>>.multi(_listen);
+    return Stream<QueryResult<Data, Variables>>.multi(
+      _listen,
+      isBroadcast: true,
+    );
   }
 
   void _listen(MultiStreamController<QueryResult<Data, Variables>> controller) {
@@ -152,7 +158,7 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
       source = _coreRef().subscribe();
     } on Object catch (error, stackTrace) {
       controller
-        ..addError(error, stackTrace)
+        ..addError(compatFailureOf<Data>(error), stackTrace)
         ..close();
       return;
     }
@@ -169,10 +175,8 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
     subscription = source.listen(
       (core.QueryResult<Data, Map<String, Object?>> result) =>
           controller.add(_resultOf(result)),
-      onError: (Object error, StackTrace stackTrace) => controller.addError(
-        error is core.DataConnectException ? compatErrorOf<Data>(error) : error,
-        stackTrace,
-      ),
+      onError: (Object error, StackTrace stackTrace) =>
+          controller.addError(compatFailureOf<Data>(error), stackTrace),
       onDone: () {
         stop();
         controller.close();
@@ -230,7 +234,7 @@ class MutationRef<Data, Variables> extends OperationRef<Data, Variables> {
     super.variables,
   );
 
-  /// Executes the mutation.
+  /// Executes the mutation. Every failure is a [DataConnectError] (see [compatFailureOf]).
   @override
   Future<OperationResult<Data, Variables>> execute() async {
     try {
@@ -242,8 +246,8 @@ class MutationRef<Data, Variables> extends OperationRef<Data, Variables> {
         DataSource.server,
         this,
       );
-    } on core.DataConnectException catch (error) {
-      throw compatErrorOf<Data>(error);
+    } on Object catch (error, stackTrace) {
+      Error.throwWithStackTrace(compatFailureOf<Data>(error), stackTrace);
     }
   }
 

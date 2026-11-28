@@ -198,6 +198,38 @@ import 'stub.dart'
       }
     });
 
+    test('of two web branches, the first is followed', () {
+      ws.lib(
+        'app',
+        'app.dart',
+        "import 'stub.dart' if (dart.library.html) 'a.dart' "
+            "if (dart.library.js_interop) 'b.dart';\n",
+      );
+      ws.lib('app', 'stub.dart', '');
+      ws.lib('app', 'a.dart', '');
+      ws.lib('app', 'b.dart', "import 'dart:io';\n");
+      ws.finish();
+      final _Run run = _check(<String>[ws.app]);
+      expect(run.exitCode, 0, reason: '${run.out}${run.err}');
+    });
+
+    test('a raw-string URI is read (CG-4)', () {
+      ws.lib('app', 'app.dart', "import r'dart:io';\n");
+      ws.finish();
+      final _Run run = _check(<String>[ws.app]);
+      expect(run.exitCode, 1, reason: '${run.out}${run.err}');
+      expect(run.out, contains('dart:io'));
+    });
+
+    test('a directive after a `;` on the same line is read (CG-4)', () {
+      ws.lib('app', 'app.dart', "import 'a.dart'; import 'dart:io';\n");
+      ws.lib('app', 'a.dart', '');
+      ws.finish();
+      final _Run run = _check(<String>[ws.app]);
+      expect(run.exitCode, 1, reason: '${run.out}${run.err}');
+      expect(run.out, contains('dart:io'));
+    });
+
     test('without a web branch the default URI is the one the web uses', () {
       ws.lib(
         'app',

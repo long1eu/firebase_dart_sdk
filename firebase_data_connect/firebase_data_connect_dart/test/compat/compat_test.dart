@@ -69,6 +69,19 @@ Matcher _compatError(DataConnectErrorCode kind, {String? causeCode}) =>
                 ),
         );
 
+/// A [DataConnectError] of kind `other` made from an error of type [T] (not a core exception).
+TypeMatcher<DataConnectError> _otherFrom<T>() => isA<DataConnectError>()
+    .having(
+      (DataConnectError e) => e.dataConnectErrorCode,
+      'dataConnectErrorCode',
+      DataConnectErrorCode.other,
+    )
+    .having((DataConnectError e) => e.cause, 'cause', isA<T>());
+
+class _ThrowingToJson {
+  Object? toJson() => throw StateError('no JSON for this one');
+}
+
 void main() {
   tearDown(FirebaseDataConnect.resetInstancesForTesting);
 
@@ -458,7 +471,7 @@ void main() {
         <String, Object?>{'b': 2.0, 'a': 1},
       );
       expect(ref.operationId, 'ListItems|{"a":1,"b":2}');
-      await expectLater(ref.execute(), throwsArgumentError);
+      await expectLater(ref.execute(), throwsA(_otherFrom<ArgumentError>()));
     });
 
     test(
@@ -477,10 +490,127 @@ void main() {
           (String vars) => vars,
           '[1, 2]',
         );
-        await expectLater(ref.execute(), throwsArgumentError);
+        await expectLater(ref.execute(), throwsA(_otherFrom<ArgumentError>()));
         expect(transport.calls, isEmpty);
       },
     );
+
+    test('a varsSerializer that throws anything leaves query() returning a '
+        'reference while a query is tracked (NEW-7)', () async {
+      final FakeTransport transport = FakeTransport();
+      final FirebaseDataConnect dc = FirebaseDataConnect.instanceFor(
+        app: newTestApp(),
+        connectorConfig: _config(),
+        transportFactory: transport.create,
+        logger: (_) {},
+      );
+      final StreamSubscription<QueryResult<Map<String, Object?>, void>>
+      subscription = dc
+          .query('Tracked', _decodeMap, emptySerializer, null)
+          .subscribe()
+          .listen((_) {}, onError: (Object _) {});
+      await pumpEventQueue();
+      addTearDown(subscription.cancel);
+
+      for (final Error thrown in <Error>[
+        StateError('serializer state'),
+        TypeError(),
+        UnsupportedError('serializer'),
+      ]) {
+        final QueryRef<Map<String, Object?>, String> ref = dc.query(
+          'Op',
+          _decodeMap,
+          (String _) => throw thrown,
+          'vars',
+        );
+        expect(ref.operationName, 'Op', reason: '${thrown.runtimeType}');
+      }
+    });
+  });
+
+  group('execute() reports every failure as a DataConnectError (C6)', () {
+    FirebaseDataConnect connectWith(FakeTransport transport) =>
+        FirebaseDataConnect.instanceFor(
+          app: newTestApp(),
+          connectorConfig: _config(),
+          transportFactory: transport.create,
+          logger: (_) {},
+        );
+
+    test(
+      'a StateError from a query is other, with the error as cause',
+      () async {
+        final FakeTransport transport = FakeTransport()
+          ..throwError(StateError('FirebaseOptions.appId is empty'));
+        final QueryRef<Map<String, Object?>, void> ref = connectWith(
+          transport,
+        ).query('Op', _decodeMap, emptySerializer, null);
+
+        await expectLater(
+          ref.execute(),
+          throwsA(
+            _otherFrom<StateError>().having(
+              (DataConnectError e) => e.message,
+              'message',
+              'FirebaseOptions.appId is empty',
+            ),
+          ),
+        );
+      },
+    );
+
+    test('an ArgumentError from a mutation is other, named but without the '
+        'value', () async {
+      final FakeTransport transport = FakeTransport()
+        ..throwError(
+          ArgumentError.value('SECRET-VALUE', 'projectId', 'is not valid'),
+        );
+      final MutationRef<Map<String, Object?>, void> ref = connectWith(
+        transport,
+      ).mutation('Op', _decodeMap, emptySerializer, null);
+
+      Object? error;
+      try {
+        await ref.execute();
+      } on Object catch (e) {
+        error = e;
+      }
+
+      expect(error, _otherFrom<ArgumentError>());
+      expect((error! as DataConnectError).message, 'projectId: is not valid');
+      expect(error.toString(), isNot(contains('SECRET-VALUE')));
+    });
+
+    test('a StateError on subscribe reaches the listener as other', () async {
+      final FakeTransport transport = FakeTransport()
+        ..throwError(StateError('FirebaseOptions.appId is empty'));
+      final QueryRef<Map<String, Object?>, void> ref = connectWith(
+        transport,
+      ).query('Op', _decodeMap, emptySerializer, null);
+      final Completer<Object> failure = Completer<Object>();
+      final StreamSubscription<QueryResult<Map<String, Object?>, void>>
+      subscription = ref.subscribe().listen(
+        (_) {},
+        onError: (Object e) {
+          if (!failure.isCompleted) {
+            failure.complete(e);
+          }
+        },
+      );
+      addTearDown(subscription.cancel);
+
+      expect(await failure.future, _otherFrom<StateError>());
+    });
+
+    test('another error type passes through unchanged', () async {
+      final FakeTransport transport = FakeTransport()
+        ..throwError(UnsupportedError('a defect'));
+      final QueryRef<Map<String, Object?>, void> ref = connectWith(
+        transport,
+      ).query('Op', _decodeMap, emptySerializer, null);
+
+      await expectLater(ref.execute(), throwsUnsupportedError);
+    });
   });
 
   group('useDataConnectEmulator: Android host mapping', () {
@@ -654,6 +784,39 @@ void main() {
       await pumpEventQueue();
       await again.cancel();
       expect(logs, <String>[_subscribeWarning]);
+    });
+
+    test('subscribe() is a broadcast stream, as FlutterFire\'s (C4)', () async {
+      final FakeTransport transport = FakeTransport()
+        ..respond(<String, Object?>{'n': 1})
+        ..respond(<String, Object?>{'n': 1});
+      final FirebaseDataConnect dc = FirebaseDataConnect.instanceFor(
+        app: newTestApp(),
+        connectorConfig: _config(),
+        transportFactory: transport.create,
+        logger: (_) {},
+      );
+      final Stream<QueryResult<Map<String, Object?>, void>> stream = dc
+          .query('A', _decodeMap, emptySerializer, null)
+          .subscribe();
+
+      expect(stream.isBroadcast, isTrue);
+      final List<Object?> first = <Object?>[];
+      final List<Object?> second = <Object?>[];
+      final StreamSubscription<QueryResult<Map<String, Object?>, void>> a =
+          stream.listen((QueryResult<Map<String, Object?>, void> r) {
+            first.add(r.data);
+          }, onError: first.add);
+      final StreamSubscription<QueryResult<Map<String, Object?>, void>> b =
+          stream.listen((QueryResult<Map<String, Object?>, void> r) {
+            second.add(r.data);
+          }, onError: second.add);
+      await pumpEventQueue();
+      await a.cancel();
+      await b.cancel();
+
+      expect(first, isNotEmpty, reason: 'a second listen does not throw');
+      expect(second, isNotEmpty);
     });
 
     test('subscribe() results arrive as compat results', () async {
@@ -959,6 +1122,12 @@ void _anyValueGroup() {
 
     test('constructor serializes custom object type', () {
       expect(AnyValue(_MyObject()).toJson(), equals(_MyObject().toJson()));
+    });
+
+    // Not ported: FlutterFire catches every error of `toJson()` (C10).
+    test('an object whose toJson throws is used as it is', () {
+      final _ThrowingToJson value = _ThrowingToJson();
+      expect(AnyValue(value).toJson(), same(value));
     });
 
     test('constructor serializes custom map type', () {

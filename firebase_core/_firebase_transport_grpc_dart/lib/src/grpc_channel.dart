@@ -26,6 +26,15 @@ import 'package:grpc/grpc_connection_interface.dart'
 /// `grpcFlowControlWindow` of the Android and JS SDKs.
 const int defaultFlowControlWindow = 262144;
 
+/// How long one connection attempt of a channel may take by default: 15 s, as Firestore's.
+const Duration defaultConnectTimeout = Duration(seconds: 15);
+
+/// How often a channel pings by default while there are active calls: 30 s, as Firestore's.
+const Duration defaultKeepAlivePingInterval = Duration(seconds: 30);
+
+/// How long a channel waits by default for any frame after a ping: 20 s, as Firestore's.
+const Duration defaultKeepAliveTimeout = Duration(seconds: 20);
+
 /// Creates a gRPC channel to [target], with keepalive pings, a limit on the size of each response
 /// message, and an HTTP/2 flow-control window of [flowControlWindow] bytes.
 ///
@@ -44,9 +53,9 @@ const int defaultFlowControlWindow = 262144;
 ClientChannelBase createGrpcChannel(
   GrpcTarget target, {
   required int maxInboundMessageBytes,
-  Duration connectTimeout = const Duration(seconds: 15),
-  Duration keepAlivePingInterval = const Duration(seconds: 30),
-  Duration keepAliveTimeout = const Duration(seconds: 20),
+  Duration connectTimeout = defaultConnectTimeout,
+  Duration keepAlivePingInterval = defaultKeepAlivePingInterval,
+  Duration keepAliveTimeout = defaultKeepAliveTimeout,
   int flowControlWindow = defaultFlowControlWindow,
 }) {
   if (maxInboundMessageBytes < 1) {

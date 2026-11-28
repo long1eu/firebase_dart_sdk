@@ -13,8 +13,8 @@ class AnyValue {
   dynamic value;
 
   /// The value as a JSON value: booleans, numbers and strings as they are, lists and maps
-  /// converted element by element, any other object through its `toJson()` when it has one, and
-  /// otherwise unchanged.
+  /// converted element by element, any other object through its `toJson()`, and unchanged when it
+  /// has none or its `toJson()` throws.
   dynamic toJson() {
     final dynamic current = value;
     if (current is bool || current is num || current is String) {
@@ -26,9 +26,10 @@ class AnyValue {
     if (current is Map) {
       return convertMap(current as Map<String, dynamic>);
     }
+    // As FlutterFire: whatever `toJson()` throws, the value is used as it is.
     try {
       return current.toJson();
-    } on NoSuchMethodError {
+    } on Object {
       return current;
     }
   }

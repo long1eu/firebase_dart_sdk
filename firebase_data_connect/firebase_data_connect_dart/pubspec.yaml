@@ -28,9 +28,10 @@ dependencies:
   _firebase_transport_dart: ^0.1.0
   _firebase_transport_grpc_dart: ^0.1.0
   firebase_app_dart: ^0.2.3
-  # GrpcError types; the same range as cloud_firestore_dart. Imported only behind
-  # dart.library.io; the web import check forbids package:grpc/.
-  grpc: ^5.1.0
+  # GrpcError types. Imported only behind dart.library.io; the web import check forbids
+  # package:grpc/. Held to 5.2.x, as in _firebase_transport_grpc_dart: isFromServer
+  # (lib/src/transport/grpc/response_parser.dart) reads grpc 5.2.0's trailer maps.
+  grpc: '>=5.2.0 <5.3.0'
   # 1.6.0: AbortableRequest, and BrowserClient streams response bodies.
   http: ^1.6.0
   meta: ^1.11.0

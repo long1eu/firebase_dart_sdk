@@ -67,6 +67,9 @@ void main() {
   group('createGrpcChannel', () {
     test('has the documented defaults', () {
       expect(defaultFlowControlWindow, 262144);
+      expect(defaultConnectTimeout, const Duration(seconds: 15));
+      expect(defaultKeepAlivePingInterval, const Duration(seconds: 30));
+      expect(defaultKeepAliveTimeout, const Duration(seconds: 20));
     });
 
     test('refuses a maxInboundMessageBytes below 1', () {
@@ -313,6 +316,44 @@ void main() {
   group('connect timeout', () {
     late RawH2Server server;
     late GrpcCaller caller;
+
+    test('a server that never answers the TLS handshake fails the call '
+        'after the connect timeout, not at the deadline', () async {
+      const Duration connectTimeout = Duration(milliseconds: 300);
+      server = await RawH2Server.start((RawStream _) {}, silent: true);
+      final GrpcTarget target = GrpcTarget(
+        host: '127.0.0.1',
+        port: server.port,
+        secure: true,
+      );
+      caller = GrpcCaller(
+        target,
+        maxInboundMessageBytes: 1 << 20,
+        channel: createGrpcChannel(
+          target,
+          maxInboundMessageBytes: 1 << 20,
+          connectTimeout: connectTimeout,
+        ),
+      );
+
+      final Stopwatch stopwatch = Stopwatch()..start();
+      final List<Object> errors = <Object>[];
+      await _call(
+        caller,
+      ).handleError(errors.add).toList().timeout(const Duration(seconds: 10));
+
+      expect(server.connections, greaterThanOrEqualTo(1));
+      expect(errors, hasLength(1));
+      expect(
+        errors.single,
+        isA<GrpcError>().having(
+          (GrpcError e) => e.code,
+          'code',
+          StatusCode.unavailable,
+        ),
+      );
+      expect(stopwatch.elapsed, greaterThanOrEqualTo(connectTimeout));
+    });
 
     tearDown(() async {
       await caller.shutdown();

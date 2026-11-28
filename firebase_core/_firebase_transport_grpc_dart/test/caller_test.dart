@@ -150,12 +150,16 @@ void main() {
       },
     );
 
-    test('tokens fetched for another port throw a StateError', () async {
+    test('tokens fetched for another port throw a StateError and nothing is '
+        'sent', () async {
       final Uri origin = caller.target.origin.replace(
         port: caller.target.port == 1 ? 2 : caller.target.port - 1,
       );
 
       expect(() => start(tokens(origin: origin)), throwsStateError);
+
+      await callThrough();
+      expect(service.metadata, hasLength(1));
     });
 
     test('the target origin is http for plaintext and https for TLS', () {
@@ -338,7 +342,24 @@ void main() {
     test('the deadline reaches the server as grpc-timeout', () async {
       await start(tokens(), timeout: const Duration(seconds: 5)).toList();
 
-      expect(service.metadata.single['grpc-timeout'], isNotNull);
+      final String? header = service.metadata.single['grpc-timeout'];
+      expect(header, isNotNull);
+      // TimeoutValue of the gRPC HTTP/2 protocol: up to 8 digits and a unit.
+      final RegExpMatch? match = RegExp(
+        r'^(\d{1,8})([HMSmun])$',
+      ).firstMatch(header!);
+      expect(match, isNotNull, reason: header);
+      final int value = int.parse(match!.group(1)!);
+      final Duration sent = switch (match.group(2)!) {
+        'H' => Duration(hours: value),
+        'M' => Duration(minutes: value),
+        'S' => Duration(seconds: value),
+        'm' => Duration(milliseconds: value),
+        'u' => Duration(microseconds: value),
+        _ => Duration(microseconds: value ~/ 1000),
+      };
+      expect(sent, lessThanOrEqualTo(const Duration(seconds: 5)));
+      expect(sent, greaterThan(const Duration(seconds: 4)));
     });
   });
 
