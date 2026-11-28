@@ -28,6 +28,10 @@ import 'package:meta/meta.dart';
 ///
 /// A response without a callable error body takes its code from the HTTP status (404 is
 /// `not-found`, 500 is `internal`, and so on); see [httpStatus].
+///
+/// Equality is [FirebaseException]'s: [plugin], [code] and [message]. [httpStatus], [details] and
+/// [cause] are not compared, so equality stays symmetric with a plain [FirebaseException]; compare
+/// those fields directly when they matter.
 final class FirebaseFunctionsException extends FirebaseException {
   /// Creates an exception with [code] and [message]. The package creates them; you need this only
   /// in tests.
@@ -53,19 +57,6 @@ final class FirebaseFunctionsException extends FirebaseException {
   /// A token failure is described only by the provider error's type name in [message]; a transport
   /// failure carries nothing, since the transport's text can print the request URL.
   final Object? cause;
-
-  /// Equal when [code], [message] and [httpStatus] are equal. [details] is not compared: decoded
-  /// maps and lists compare by identity.
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is FirebaseFunctionsException &&
-          other.code == code &&
-          other.message == message &&
-          other.httpStatus == httpStatus;
-
-  @override
-  int get hashCode => Object.hash(plugin, code, message, httpStatus);
 
   /// `[firebase_functions/<code>] <message>`, plus ` (HTTP <n>)` when [httpStatus] is set. It never
   /// holds [details] or [cause].
