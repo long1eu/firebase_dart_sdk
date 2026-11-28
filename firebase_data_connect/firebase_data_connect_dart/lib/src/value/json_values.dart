@@ -11,7 +11,10 @@ const int maxDataDepth = 100;
 /// [variables] checked against the value rules, as a fresh map.
 ///
 /// Allowed values are `null`, `bool`, `int` within ±(2^53 − 1), finite `double`, `String`,
-/// `List<Object?>` and `Map<String, Object?>`, nested at most [maxDataDepth] deep. Throws an
+/// `List<Object?>` and `Map<String, Object?>`, nested at most [maxDataDepth] deep. On the web
+/// (dart2js), where every integral number is an `int` (`jsonDecode('1e20') is int`), a number
+/// beyond ±(2^53 − 1) is a finite double and is allowed, as it is on the VM and with dart2wasm;
+/// only the bound of a real `int` is checked there. Throws an
 /// [ArgumentError] naming the path of the first value that breaks a rule
 /// (`variables.items[3].count`), never the value.
 Map<String, Object?> checkVariables(Map<Object?, Object?> variables) {
@@ -21,7 +24,8 @@ Map<String, Object?> checkVariables(Map<Object?, Object?> variables) {
 Object? _checkedValue(Object? value, String path, int depth) {
   return switch (value) {
     null || bool() || String() => value,
-    int() => _checkedInt(value, path),
+    int() =>
+      _jsNumbers ? _checkedJsNumber(value, path) : _checkedInt(value, path),
     double() => _checkedDouble(value, path),
     Map<Object?, Object?>() => _checkedMap(value, path, depth),
     List<Object?>() => _checkedList(value, path, depth),
@@ -30,6 +34,19 @@ Object? _checkedValue(Object? value, String path, int depth) {
       path,
     ),
   };
+}
+
+/// Whether numbers are JavaScript numbers (dart2js), where `1.0 is int` and a large double such as
+/// 1e20 is an `int` too.
+const bool _jsNumbers = identical(0, 0.0);
+
+/// A JavaScript number that `is int`: within ±(2^53 − 1) it is an integer; beyond, it cannot be
+/// told from a double, so it is checked as one (dart2js also counts the infinities as `int`).
+num _checkedJsNumber(int value, String path) {
+  if (value <= maxSafeInteger && value >= -maxSafeInteger) {
+    return value;
+  }
+  return _checkedDouble(value.toDouble(), path);
 }
 
 int _checkedInt(int value, String path) {
