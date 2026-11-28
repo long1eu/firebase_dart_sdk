@@ -3,6 +3,13 @@
 - A client that cannot reach the backend at all logs the warning "Could not reach Cloud Firestore backend" once,
   as the JS and Android SDKs do. Before, the message was only written at debug level, so it was not shown by
   default.
+- The gRPC channel no longer records calls on the Dart timeline. With `package:grpc`'s
+  `isTimelineLoggingEnabled` set, the stock channel recorded each call's metadata (the Auth and App Check
+  tokens), requests and responses there, where DevTools and saved traces can read them. `grpc` is held to
+  5.2.x because the channel copies grpc 5.2.0's `createCall`.
+- The `:authority` of an IPv6 host is put in brackets (`[::1]:8080`, not `::1:8080`).
+- The TLS handshake fails after the connect timeout (15 s) like the TCP connection does. Before, a server that
+  accepted the connection and never answered the handshake held the connection attempt open indefinitely.
 
 ## 0.3.2
 
