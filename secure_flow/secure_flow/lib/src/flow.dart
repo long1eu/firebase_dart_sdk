@@ -194,6 +194,16 @@ abstract class SecureFlow<T> {
   /// default) to run it on the server. [SecureFlow.run] applies the timeout and the cancel.
   Future<T>? presentDirectly(SecurePresenter presenter) => null;
 
+  /// [presentDirectly] with a signal: [abandoned] completes when [run] gives up on the result
+  /// because its timeout or its cancel came first (never when the result, or an error, came
+  /// first). A flow passes it on to a presenter that can stop (a provider app closing its sheet).
+  /// [run] calls this one; by default it calls [presentDirectly] and ignores the signal, so a flow
+  /// that overrides only [presentDirectly] works as before.
+  Future<T>? presentDirectlyUntil(
+    SecurePresenter presenter, {
+    required Future<void> abandoned,
+  }) => presentDirectly(presenter);
+
   /// Runs the flow and returns its result.
   ///
   /// [presenter], when given, must be of a kind in [presenterKinds] that the flow can drive;
@@ -221,9 +231,18 @@ abstract class SecureFlow<T> {
     final SecurePresenter chosen = presenter == null
         ? choosePresenter(environment ?? SecureEnvironment.current())
         : _accepted(presenter);
-    final Future<T>? direct = presentDirectly(chosen);
+    final Completer<void> abandoned = Completer<void>();
+    final Future<T>? direct = presentDirectlyUntil(
+      chosen,
+      abandoned: abandoned.future,
+    );
     if (direct != null) {
-      return withDeadline(direct, timeout: timeout, cancel: cancel);
+      return withDeadline(
+        direct,
+        timeout: timeout,
+        cancel: cancel,
+        onAbandon: abandoned.complete,
+      );
     }
     if (chosen is! LoopbackPresenter) {
       throw SecureFlowRefused(
@@ -364,6 +383,18 @@ final class _MappedFlow<T, R> extends SecureFlow<R> {
   @override
   Future<R>? presentDirectly(SecurePresenter presenter) {
     final Future<T>? direct = _flow.presentDirectly(presenter);
+    return direct?.then<R>(_convert);
+  }
+
+  @override
+  Future<R>? presentDirectlyUntil(
+    SecurePresenter presenter, {
+    required Future<void> abandoned,
+  }) {
+    final Future<T>? direct = _flow.presentDirectlyUntil(
+      presenter,
+      abandoned: abandoned,
+    );
     return direct?.then<R>(_convert);
   }
 

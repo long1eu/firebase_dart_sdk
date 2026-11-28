@@ -500,6 +500,79 @@ void main() {
       expect(kind, 'OAuthTokens');
     });
 
+    group('abandoned', () {
+      Future<bool> completes(Future<void>? signal) async {
+        if (signal == null) {
+          return false;
+        }
+        bool done = false;
+        unawaited(signal.then((_) => done = true));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return done;
+      }
+
+      test('completes when the run times out', () async {
+        final _RecordingApp app = _RecordingApp();
+        await expectLater(
+          _oauth().run(
+            presenter: app,
+            timeout: const Duration(milliseconds: 50),
+          ),
+          throwsA(isA<SecureFlowTimeout>()),
+        );
+        expect(await completes(app.request!.abandoned), isTrue);
+      });
+
+      test('completes when the run is cancelled, through map too', () async {
+        final _RecordingApp app = _RecordingApp();
+        final Completer<void> cancel = Completer<void>();
+        final Future<String> run = _oauth()
+            .map((OAuthResult r) => 'mapped')
+            .run(presenter: app, cancel: cancel.future);
+        await Future<void>.delayed(Duration.zero);
+        expect(await completes(app.request!.abandoned), isFalse);
+        cancel.complete();
+        await expectLater(run, throwsA(isA<SecureFlowCancelled>()));
+        expect(await completes(app.request!.abandoned), isTrue);
+      });
+
+      test('never completes when the result came first', () async {
+        final _RecordingApp app = _RecordingApp();
+        final Completer<void> cancel = Completer<void>();
+        final Future<OAuthResult> run = _oauth().run(
+          presenter: app,
+          cancel: cancel.future,
+          timeout: const Duration(milliseconds: 50),
+        );
+        await Future<void>.delayed(Duration.zero);
+        app.result.complete(OAuthTokens(idToken: 'x'));
+        expect(await run, isA<OAuthTokens>());
+        cancel.complete(); // a cancel after the result changes nothing
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(await completes(app.request!.abandoned), isFalse);
+      });
+
+      test('never completes when the presenter failed first', () async {
+        final _RecordingApp app = _RecordingApp();
+        final Future<OAuthResult> run = _oauth().run(
+          presenter: app,
+          timeout: const Duration(milliseconds: 50),
+        );
+        await Future<void>.delayed(Duration.zero);
+        app.result.completeError(const SecureFlowCancelled('person'));
+        await expectLater(run, throwsA(isA<SecureFlowCancelled>()));
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(await completes(app.request!.abandoned), isFalse);
+      });
+
+      test('a flow that overrides only presentDirectly still runs', () async {
+        final _RecordingApp app = _RecordingApp();
+        app.result.complete(OAuthTokens(idToken: 'x'));
+        expect(await _LegacyFlow(_oauth()).run(presenter: app), 'OAuthTokens');
+        expect(app.request!.abandoned, isNull);
+      });
+    });
+
     test('tokens need an ID token or an access token', () {
       expect(() => OAuthTokens(), throwsArgumentError);
       expect(
@@ -538,4 +611,61 @@ final class _SlowApp implements ProviderAppPresenter {
 
   @override
   Future<OAuthResult> signIn(OAuthAppRequest request) => _result;
+}
+
+/// A provider app that records its request and answers with [result].
+final class _RecordingApp implements ProviderAppPresenter {
+  final Completer<OAuthResult> result = Completer<OAuthResult>();
+  OAuthAppRequest? request;
+
+  @override
+  SecurePresenterKind get kind => SecurePresenterKind.providerApp;
+
+  @override
+  bool canSignIn(String providerId) => true;
+
+  @override
+  Future<OAuthResult> signIn(OAuthAppRequest request) {
+    this.request = request;
+    return result.future;
+  }
+}
+
+/// A flow written for 0.3.0: it overrides presentDirectly only.
+final class _LegacyFlow extends SecureFlow<String> {
+  _LegacyFlow(this._inner);
+
+  final OAuthFlow _inner;
+
+  @override
+  SecureFlowPurpose get purpose => _inner.purpose;
+
+  @override
+  List<SecurePresenterKind> get presenterKinds => _inner.presenterKinds;
+
+  @override
+  bool canDrive(SecurePresenter presenter) => _inner.canDrive(presenter);
+
+  @override
+  Future<String>? presentDirectly(SecurePresenter presenter) => _inner
+      .presentDirectly(presenter)
+      ?.then((OAuthResult r) => r.runtimeType.toString());
+
+  @override
+  SecureFlowHost get host => _inner.host;
+
+  @override
+  int get port => _inner.port;
+
+  @override
+  SecureAnswer get answer => _inner.answer;
+
+  @override
+  Uri start(SecureFlowSession session) => _inner.start(session);
+
+  @override
+  Future<String> parse(
+    Map<String, String> parameters,
+    SecureFlowSession session,
+  ) async => 'parsed';
 }

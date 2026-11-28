@@ -31,7 +31,9 @@ missing on. With the Xcode used to test this package, apps themselves need iOS 1
 
 ```yaml
 dependencies:
-  secure_flow: ^0.3.0
+  crypto: ^3.0.3                       # the SHA-256 of the raw nonce
+  firebase_auth_providers_dart: ^0.4.1 # the Firebase sign-in
+  secure_flow: ^0.3.0                  # OAuthFlow (needs the unreleased version after 0.3.0)
   secure_flow_flutter: ^0.1.0-dev.1
 ```
 
@@ -81,9 +83,9 @@ also be registered (`SecureEnvironment.current(registered: [apple])`), and `OAut
 
 ### What the presenter does
 
-- **Nonce.** It sends `OAuthAppRequest.hashedNonce` as `request.nonce` and never reads `rawNonce`. A request with
-  no hashed nonce, or one that is not 64 lowercase hex digits (a raw nonce passed by mistake), fails before the
-  sheet opens. When the token comes back, its `nonce` claim must be the hashed nonce, or the sign-in fails with
+- **Nonce.** It sends `OAuthAppRequest.hashedNonce` as `request.nonce` and never sends `rawNonce`. A request with
+  no hashed nonce, with one that is not 64 lowercase hex digits, or, when the raw nonce is in the request, with one
+  that is not the SHA-256 of the raw nonce, fails before the sheet opens. When the token comes back, its `nonce` claim must be the hashed nonce, or the sign-in fails with
   `nonceMismatch`. Firebase then checks the signature and that the raw nonce hashes to that claim.
 - **Scopes.** `email` asks for `.email`; `name` (Apple's web scope) or `fullName` asks for `.fullName`; `openid`
   is dropped. Any other scope fails the request (`invalidRequest`).
@@ -91,8 +93,8 @@ also be registered (`SecureEnvironment.current(registered: [apple])`), and `OAut
   `apple.detailsOf(tokens)` returns an `AppleSignInDetails`: the stable user identifier, the authorization code,
   and, on the first sign-in only, the email and the name. The details belong to that one result object, so a late
   answer of an earlier run cannot be mistaken for the current one.
-- **Window.** The sheet opens on the app's key window (iOS) or main window (macOS); with no window the sign-in
-  fails with `noWindow`.
+- **Window.** The sheet opens on the key window of a foreground-active scene (iOS) or on the main or key window
+  (macOS). With none, the sign-in fails with `noWindow` rather than present on a window that may not show.
 
 ### Errors
 
@@ -107,8 +109,15 @@ The messages are written by this package from the reason. The text of the native
 message holds a token, a nonce or the authorization code. A missing entitlement, or a device signed in to no
 Apple Account, comes back from Apple as `unknown` (native code 1000).
 
-A run that times out or is cancelled does not close the sheet (Apple has no API for that). Until the person closes
-it, another sign-in with the same presenter fails with `busy`, and the late result is dropped.
+### Timeouts and cancels
+
+When `run`'s timeout or `cancel` future ends the run, the presenter cancels the native sign-in itself (through
+`OAuthAppRequest.abandoned` of `secure_flow`); `apple.cancelPending()` does the same on demand. On iOS 16 and macOS
+13 and later this closes the sheet (`ASAuthorizationController.cancel()`). On iOS 15 and macOS 12 Apple has no API
+for that: the sheet may stay visible until the person closes it (or, if Apple never calls back, until the app restarts), and until then a new sign-in fails with `busy`
+instead of opening a second sheet beside it. Each sign-in carries a generation number on both sides, so a late
+answer from an old sheet never completes a newer sign-in, and a cancel that arrives after Apple's answer keeps the
+credential.
 
 ### The name and the email come once
 
@@ -213,6 +222,10 @@ What it takes, on either platform:
 5. Tap **Sign in with Apple**. The first time, share the name and choose an email; the page shows the Firebase
    uid and the display name. Sign in again: the name is not sent, and the display name stays.
 6. Optional, against the Auth emulator: add `--dart-define=AUTH_EMULATOR_HOST=127.0.0.1:9099`.
+7. Owed from the real run: which native code Apple returns on a device or simulator signed in to no Apple
+   Account. The package assumes `unknown` (1000); if Apple sends `canceled` (1001), that case reads as the person's
+   cancel. Also to watch: the sheet after backgrounding the app, and a timeout on iOS 15 or macOS 12 (the sheet
+   stays, later sign-ins are `busy` until it is closed).
 
 Without `FIREBASE_API_KEY` the app stops after the Apple step and says whether an ID token came back.
 
@@ -220,11 +233,13 @@ Without `FIREBASE_API_KEY` the app stops after the Apple step and says whether a
 
 - `flutter test`: the presenter against a fake of its method channel (`secure_flow_flutter/apple`): `canSignIn`
   per platform and version, the hashed nonce sent and the raw nonce never, the nonce check of the returned token,
-  the scope mapping, the error mapping (cancel, refusal, every reason), no token, code or native text in any error,
-  the busy guard, and the details of a first and a later sign-in.
+  the nonce pairing, the scope mapping, the error mapping (cancel, refusal, every reason), no token, code or native
+  text in any error, the busy guard, the cancel of a timed-out or cancelled run and `cancelPending`, a cancel after
+  the result, a late answer of an abandoned sign-in, and the details of a first and a later sign-in.
 - XCTest (`example/ios/RunnerTests` and `example/macos/RunnerTests`, the same file): the scope and error mappings,
-  the nonce check, the answer for a credential, the refusals of the channel before any sheet opens.
-- CI builds the example for macOS and the iOS simulator and runs the XCTests on macOS (`secure-flow-flutter-apple`).
+  the nonce check, the answer for a credential, the refusals of the channel before any sheet opens, `busy` and
+  `noWindow`, a cancel for its generation only, one answer per request, and a late delegate callback dropped.
+- CI builds the example for macOS and the iOS simulator and runs the XCTests on both (`secure-flow-flutter-apple`).
 
 The native side logs nothing: no `print`, `NSLog` or `os_log`.
 

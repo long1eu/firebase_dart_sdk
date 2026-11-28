@@ -18,11 +18,13 @@ String _describe(Duration timeout) => timeout.inSeconds >= 1
 
 /// [work], or a [SecureFlowTimeout] after [timeout], or a [SecureFlowCancelled] when [cancel]
 /// completes first. [work] itself is not stopped (an SDK call cannot be); its late result is
-/// dropped.
+/// dropped. [onAbandon], when given, is called once if the timeout or [cancel] ends the wait
+/// before [work] completes (never when [work] completes first, with a value or an error).
 Future<T> withDeadline<T>(
   Future<T> work, {
   required Duration timeout,
   Future<void>? cancel,
+  void Function()? onAbandon,
 }) {
   final Completer<T> result = Completer<T>();
   void fail(Object error, StackTrace stackTrace) {
@@ -31,13 +33,20 @@ Future<T> withDeadline<T>(
     }
   }
 
+  void abandon(Object error, StackTrace stackTrace) {
+    if (!result.isCompleted) {
+      result.completeError(error, stackTrace);
+      onAbandon?.call();
+    }
+  }
+
   final Timer timer = Timer(
     timeout,
-    () => fail(timeoutError(timeout, null), StackTrace.current),
+    () => abandon(timeoutError(timeout, null), StackTrace.current),
   );
   if (cancel != null) {
     void cancelled([Object? _]) =>
-        fail(const SecureFlowCancelled(), StackTrace.current);
+        abandon(const SecureFlowCancelled(), StackTrace.current);
     unawaited(cancel.then<void>(cancelled, onError: cancelled));
   }
   work.then<void>((T value) {

@@ -1,5 +1,11 @@
 ## Unreleased
 
+- `OAuthAppRequest.abandoned`: a future that completes when `SecureFlow.run` gives up on a provider-app sign-in
+  because its timeout or cancel came first, so that the presenter can close its sheet and free itself for the next
+  sign-in. It comes from `SecureFlow.presentDirectlyUntil`, which `run` now calls; its default calls
+  `presentDirectly`, so flows and presenters written for 0.3.0 work unchanged. `ProviderAppException`: an interface
+  for the errors of provider apps, for callers to map. `SecureFlowCancelled` also covers a person's cancel in a
+  provider app.
 - Documentation only: the README and the `RecaptchaFlow` dartdoc record the real runs of 2026-11-28 (Google through
   `OAuthFlow.discovery`, the discovery cache, GitHub, a reCAPTCHA v2 token on localhost); the README warns that
   `CallbackPresenter` defaults to `kind: systemBrowser`, so an embedded web view must pass its true kind; and it

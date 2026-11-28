@@ -24,7 +24,9 @@ final class SecureFlowTimeout extends SecureFlowException {
   final String? hint;
 }
 
-/// The `cancel` future given to `SecureFlow.run` completed before an answer came back.
+/// The flow was cancelled: the `cancel` future given to `SecureFlow.run` completed before an
+/// answer came back, or the person cancelled in a provider app (closed the Sign in with Apple
+/// sheet, for example), which the presenter reports with this error and its own message.
 final class SecureFlowCancelled extends SecureFlowException {
   /// A cancelled flow.
   const SecureFlowCancelled([super.message = 'The app cancelled the flow.']);
@@ -43,6 +45,19 @@ final class SecureFlowRefused extends SecureFlowException {
 final class SecureFlowNoPresenter extends SecureFlowException {
   /// No default presenter.
   const SecureFlowNoPresenter(super.message);
+}
+
+/// An error of a provider app (a `ProviderAppPresenter`) that is neither a cancel nor a refusal:
+/// presenters outside this package implement it, so that callers such as
+/// `firebase_auth_providers_dart` can map it without knowing the presenter.
+///
+/// [message] must never contain a token, a nonce or an authorization code.
+abstract interface class ProviderAppException implements Exception {
+  /// The Firebase provider id of the sign-in (`apple.com`).
+  String get providerId;
+
+  /// What happened, for a person.
+  String get message;
 }
 
 /// Why a [RecaptchaFailure] happened.

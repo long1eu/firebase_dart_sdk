@@ -17,11 +17,15 @@ environment:
   flutter: '>=3.32.0'
 
 dependencies:
+  # SHA-256 of the raw nonce, to check the hashed nonce of a request.
+  crypto: ^3.0.3
   flutter:
     sdk: flutter
   # Local development resolves this from ../secure_flow through
   # pubspec_overrides.yaml (not published). ProviderAppPresenter is the
   # interface the presenters implement.
+  # ProviderAppException and OAuthAppRequest.abandoned are unreleased (after
+  # 0.3.0): the path override provides them until secure_flow is published.
   secure_flow: ^0.3.0
 
 dev_dependencies:

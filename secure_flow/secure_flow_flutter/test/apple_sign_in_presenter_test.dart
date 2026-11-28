@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,7 @@ import 'package:secure_flow_flutter/src/apple_sign_in_presenter.dart'
 const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 
 const String _rawNonce = 'raw-nonce-0123456789abcdefghijklmnopqrstuvwxyz';
-final String _hashedNonce = 'ab' * 32;
+final String _hashedNonce = sha256.convert(utf8.encode(_rawNonce)).toString();
 const String _state = 'state-of-this-run';
 
 /// An unsigned JWT with [claims], enough for the presenter's nonce check.
@@ -40,6 +41,9 @@ class FakeApple {
   /// The answer of `signIn`; by default one whose token carries the nonce of the call.
   Future<Object?> Function(Map<Object?, Object?> args)? onSignIn;
 
+  /// What `cancel` does with the generation it names; by default nothing.
+  void Function(int generation)? onCancel;
+
   Future<Object?> handle(MethodCall call) async {
     calls.add(call);
     switch (call.method) {
@@ -62,6 +66,11 @@ class FakeApple {
           'authorizationCode': 'auth-code-secret',
           'user': 'user-1',
         };
+      case 'cancel':
+        final Map<Object?, Object?> args =
+            call.arguments as Map<Object?, Object?>;
+        onCancel?.call(args['generation']! as int);
+        return null;
     }
     throw MissingPluginException(call.method);
   }
@@ -243,7 +252,7 @@ void main() {
         final Map<Object?, Object?> args =
             fake.signIns.single.arguments as Map<Object?, Object?>;
         expect(args['nonce'], _hashedNonce);
-        expect(args.keys.toSet(), <String>{'nonce', 'scopes'});
+        expect(args.keys.toSet(), <String>{'nonce', 'scopes', 'generation'});
         // Nowhere in what crosses the channel: not as a value, not inside another one.
         for (final MethodCall call in fake.calls) {
           expect(jsonEncode(call.arguments), isNot(contains(_rawNonce)));
@@ -545,6 +554,267 @@ void main() {
       expect(fake.signIns, hasLength(1));
       // Once the sheet is closed, the presenter takes a new sign-in.
       expect(await _flow().run(presenter: presenter), isA<OAuthTokens>());
+    });
+  });
+
+  group('nonce pairing', () {
+    test('a hashed nonce that is not the hash of the raw nonce fails before '
+        'the sheet', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      // 64 lowercase hex digits, but of another value: a raw nonce that is itself hex passes the
+      // shape check, so the pair is checked too.
+      final String other = sha256.convert(utf8.encode('other')).toString();
+      await expectLater(
+        _flow(
+          useDefaultHash: false,
+          hashedNonce: other,
+        ).run(presenter: presenter),
+        throwsA(isA<ProviderAppSignInException>()),
+      );
+      final String hexRaw = 'ab' * 32;
+      await expectLater(
+        _flow(
+          rawNonce: hexRaw,
+          useDefaultHash: false,
+          hashedNonce: hexRaw,
+        ).run(presenter: presenter),
+        throwsA(isA<ProviderAppSignInException>()),
+      );
+      expect(fake.signIns, isEmpty);
+    });
+
+    test(
+      'without the raw nonce in the request, a well-formed hash is sent',
+      () async {
+        final AppleSignInPresenter presenter =
+            await AppleSignInPresenter.create();
+        await _flow(rawNonce: null).run(presenter: presenter);
+        expect(
+          (fake.signIns.single.arguments as Map<Object?, Object?>)['nonce'],
+          _hashedNonce,
+        );
+      },
+    );
+  });
+
+  group('cancel', () {
+    /// signIn answers stay open until the test completes them, per generation.
+    late Map<int, Completer<Object?>> open;
+
+    setUp(() {
+      open = <int, Completer<Object?>>{};
+      fake.onSignIn = (Map<Object?, Object?> args) {
+        final Completer<Object?> answer = Completer<Object?>();
+        open[args['generation']! as int] = answer;
+        return answer.future;
+      };
+    });
+
+    Map<String, Object?> credential(int generation, String user) =>
+        <String, Object?>{
+          'identityToken': _jwt(<String, Object?>{
+            'sub': user,
+            'nonce': _hashedNonce,
+          }),
+          'user': user,
+        };
+
+    PlatformException canceled() => PlatformException(
+      code: 'canceled',
+      message: 'Sign in with Apple failed.',
+    );
+
+    List<int> cancels() => <int>[
+      for (final MethodCall c in fake.calls)
+        if (c.method == 'cancel')
+          (c.arguments as Map<Object?, Object?>)['generation']! as int,
+    ];
+
+    test(
+      'a timeout cancels the native sign-in, and a new sign-in then works',
+      () async {
+        // The native side answers `canceled` when it is cancelled (it closes the sheet on iOS 16+).
+        fake.onCancel = (int generation) =>
+            open[generation]?.completeError(canceled());
+        final AppleSignInPresenter presenter =
+            await AppleSignInPresenter.create();
+        await expectLater(
+          _flow().run(
+            presenter: presenter,
+            timeout: const Duration(milliseconds: 50),
+          ),
+          throwsA(isA<SecureFlowTimeout>()),
+        );
+        await pumpEventQueue();
+        expect(cancels(), <int>[1]);
+        final Future<OAuthResult> second = _flow().run(presenter: presenter);
+        await pumpEventQueue();
+        open[2]!.complete(credential(2, 'user-2'));
+        final OAuthTokens tokens = await second as OAuthTokens;
+        expect(presenter.detailsOf(tokens)!.user, 'user-2');
+      },
+    );
+
+    test("the run's cancel future cancels the native sign-in", () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final Completer<void> stop = Completer<void>();
+      final Future<OAuthResult> run = _flow().run(
+        presenter: presenter,
+        cancel: stop.future,
+      );
+      await pumpEventQueue();
+      stop.complete();
+      await expectLater(run, throwsA(isA<SecureFlowCancelled>()));
+      await pumpEventQueue();
+      expect(cancels(), <int>[1]);
+    });
+
+    test('cancelPending cancels the sign-in in progress', () async {
+      fake.onCancel = (int generation) =>
+          open[generation]?.completeError(canceled());
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final Future<OAuthResult> run = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      await presenter.cancelPending();
+      await expectLater(run, throwsA(isA<SecureFlowCancelled>()));
+      expect(cancels(), <int>[1]);
+      // Nothing pending: a second call sends nothing.
+      await presenter.cancelPending();
+      expect(cancels(), <int>[1]);
+    });
+
+    test(
+      'a cancel that comes after the native result keeps the credential',
+      () async {
+        // The native side already answered: its cancel finds nothing to cancel.
+        final AppleSignInPresenter presenter =
+            await AppleSignInPresenter.create();
+        final Future<OAuthResult> run = _flow().run(presenter: presenter);
+        await pumpEventQueue();
+        open[1]!.complete(credential(1, 'user-1')); // the answer is on its way
+        final Future<void> cancelling = presenter.cancelPending();
+        final OAuthTokens tokens = await run as OAuthTokens;
+        await cancelling;
+        expect(presenter.detailsOf(tokens)!.user, 'user-1');
+      },
+    );
+
+    test('a run that ends with its result sends no cancel', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final Completer<void> stop = Completer<void>();
+      final Future<OAuthResult> run = _flow().run(
+        presenter: presenter,
+        cancel: stop.future,
+        timeout: const Duration(milliseconds: 100),
+      );
+      await pumpEventQueue();
+      open[1]!.complete(credential(1, 'user-1'));
+      expect(await run, isA<OAuthTokens>());
+      stop.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await presenter.cancelPending();
+      expect(cancels(), isEmpty);
+    });
+
+    test(
+      'a late answer of an abandoned sign-in never completes a newer one',
+      () async {
+        // iOS 15 / macOS 12: no cancel API. The native side answers the old call `canceled` at
+        // once, keeps the old sheet, and returns busy until its delegate fires.
+        bool oldSheetUp = false;
+        fake.onCancel = (int generation) {
+          oldSheetUp = true;
+          open[generation]?.completeError(canceled());
+        };
+        final Future<Object?> Function(Map<Object?, Object?>) answering =
+            fake.onSignIn!;
+        fake.onSignIn = (Map<Object?, Object?> args) async {
+          if (oldSheetUp) {
+            throw PlatformException(code: 'busy');
+          }
+          return answering(args);
+        };
+        final AppleSignInPresenter presenter =
+            await AppleSignInPresenter.create();
+        await expectLater(
+          _flow().run(
+            presenter: presenter,
+            timeout: const Duration(milliseconds: 50),
+          ),
+          throwsA(isA<SecureFlowTimeout>()),
+        );
+        await pumpEventQueue();
+        // The old sheet is still up: no second sheet, busy instead.
+        await expectLater(
+          _flow().run(presenter: presenter),
+          throwsA(
+            isA<ProviderAppSignInException>().having(
+              (ProviderAppSignInException e) => e.reason,
+              'reason',
+              ProviderAppFailureReason.busy,
+            ),
+          ),
+        );
+        // The person closes it; a new sign-in works and gets its own answer.
+        oldSheetUp = false;
+        final Future<OAuthResult> third = _flow().run(presenter: presenter);
+        await pumpEventQueue();
+        final int newest = open.keys.reduce((int a, int b) => a > b ? a : b);
+        expect(newest, greaterThan(1));
+        // A stale answer for generation 1 has nowhere to go: its call is over.
+        expect(open[1]!.isCompleted, isTrue);
+        open[newest]!.complete(credential(newest, 'user-new'));
+        final OAuthTokens tokens = await third as OAuthTokens;
+        expect(presenter.detailsOf(tokens)!.user, 'user-new');
+        final Set<Object?> generations = <Object?>{
+          for (final MethodCall c in fake.signIns)
+            (c.arguments as Map<Object?, Object?>)['generation'],
+        };
+        expect(generations.length, fake.signIns.length); // each sign-in its own
+      },
+    );
+  });
+
+  group('native side', () {
+    test('missing during signIn is missingPlugin', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      fake.onSignIn = (Map<Object?, Object?> args) async =>
+          throw MissingPluginException();
+      await expectLater(
+        _flow().run(presenter: presenter),
+        throwsA(
+          isA<ProviderAppSignInException>().having(
+            (ProviderAppSignInException e) => e.reason,
+            'reason',
+            ProviderAppFailureReason.missingPlugin,
+          ),
+        ),
+      );
+    });
+
+    test('an availability error means unavailable', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            _channel,
+            (MethodCall call) async => throw PlatformException(code: 'x'),
+          );
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      expect(presenter.isAvailable, isFalse);
+    });
+
+    test('the exception is a ProviderAppException of secure_flow', () {
+      final ProviderAppException e = ProviderAppSignInException(
+        'apple.com',
+        ProviderAppFailureReason.failed,
+      );
+      expect(e.providerId, 'apple.com');
+      expect(e.message, isNotEmpty);
     });
   });
 

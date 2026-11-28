@@ -7,7 +7,9 @@ import XCTest
 
 #if os(iOS)
   import Flutter
+  import UIKit
 #else
+  import AppKit
   import FlutterMacOS
 #endif
 
@@ -105,7 +107,7 @@ class RunnerTests: XCTestCase {
     #else
       XCTAssertEqual(answer["platform"] as? String, "macos")
     #endif
-    XCTAssertEqual(answer["available"] as? Bool, true)
+    XCTAssertEqual(answer["available"] as? Bool, true)  // guaranteed by the deployment targets
     XCTAssertNotNil(answer["major"] as? Int)
   }
 
@@ -125,6 +127,105 @@ class RunnerTests: XCTestCase {
         done.fulfill()
       }
       wait(for: [done], timeout: 1)
+    }
+  }
+
+  private func call(
+    _ plugin: SecureFlowFlutterPlugin, _ method: String, _ arguments: Any?
+  ) -> Any? {
+    var answer: Any?
+    let done = expectation(description: method)
+    plugin.handle(FlutterMethodCall(methodName: method, arguments: arguments)) { result in
+      answer = result
+      done.fulfill()
+    }
+    wait(for: [done], timeout: 1)
+    return answer
+  }
+
+  private func validSignIn(_ generation: Int) -> [String: Any] {
+    ["nonce": hashedNonce, "scopes": ["email"], "generation": generation]
+  }
+
+  private func anchor() -> ASPresentationAnchor {
+    #if os(iOS)
+      return UIWindow()
+    #else
+      return NSWindow()
+    #endif
+  }
+
+  func testNoWindowIsReportedInsteadOfAGuess() {
+    let plugin = SecureFlowFlutterPlugin(anchorProvider: { nil })
+    let answer = call(plugin, "signIn", validSignIn(1))
+    XCTAssertEqual((answer as? FlutterError)?.code, "noWindow")
+    XCTAssertNil(plugin.active)
+  }
+
+  func testBusyWhileAControllerMayBeOnScreen() {
+    let plugin = SecureFlowFlutterPlugin(anchorProvider: { nil })
+    plugin.active = AppleSignInRequest(generation: 1, anchor: anchor()) { _ in }
+    let answer = call(plugin, "signIn", validSignIn(2))
+    XCTAssertEqual((answer as? FlutterError)?.code, "busy")
+  }
+
+  func testCancelAnswersOnceAndOnlyForItsGeneration() {
+    let plugin = SecureFlowFlutterPlugin(anchorProvider: { nil })
+    var answers: [Result<[String: Any], AppleSignInFailure>] = []
+    let request = AppleSignInRequest(generation: 7, anchor: anchor()) { answers.append($0) }
+    request.onFinished = { [unowned plugin] in plugin.active = nil }
+    plugin.active = request
+
+    // Another generation: nothing happens.
+    XCTAssertNil(call(plugin, "cancel", ["generation": 6]))
+    XCTAssertTrue(answers.isEmpty)
+    XCTAssertNotNil(plugin.active)
+
+    // Its generation: answered `canceled` once; never started, so it is finished too.
+    XCTAssertNil(call(plugin, "cancel", ["generation": 7]))
+    XCTAssertEqual(answers.count, 1)
+    if case .failure(let failure) = answers[0] {
+      XCTAssertEqual(failure.code, "canceled")
+    } else {
+      XCTFail("expected canceled")
+    }
+    XCTAssertNil(plugin.active)
+    request.cancel()
+    XCTAssertEqual(answers.count, 1)
+  }
+
+  func testALateDelegateCallbackAfterACancelIsDropped() {
+    var answers = 0
+    var finished = 0
+    let request = AppleSignInRequest(generation: 1, anchor: anchor()) { _ in answers += 1 }
+    request.onFinished = { finished += 1 }
+    let controller = ASAuthorizationController(
+      authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+    request.cancel()
+    XCTAssertEqual(answers, 1)
+    XCTAssertTrue(request.isAnswered)
+    // The old sheet's delegate fires later (iOS 15 / macOS 12): no second answer.
+    request.authorizationController(
+      controller: controller,
+      didCompleteWithError: NSError(domain: ASAuthorizationError.errorDomain, code: 1001))
+    XCTAssertEqual(answers, 1)
+    XCTAssertEqual(finished, 1)
+  }
+
+  func testTheDelegateAnswerComesFirstAndACancelAfterItChangesNothing() {
+    var answers: [Result<[String: Any], AppleSignInFailure>] = []
+    let request = AppleSignInRequest(generation: 1, anchor: anchor()) { answers.append($0) }
+    let controller = ASAuthorizationController(
+      authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+    request.authorizationController(
+      controller: controller,
+      didCompleteWithError: NSError(domain: ASAuthorizationError.errorDomain, code: 1004))
+    request.cancel()
+    XCTAssertEqual(answers.count, 1)
+    if case .failure(let failure) = answers[0] {
+      XCTAssertEqual(failure.code, "failed")
+    } else {
+      XCTFail("expected failed")
     }
   }
 

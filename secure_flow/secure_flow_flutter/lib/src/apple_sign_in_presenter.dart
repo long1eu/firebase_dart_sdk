@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:secure_flow/secure_flow.dart';
 
 import 'provider_app_exception.dart';
@@ -32,9 +34,10 @@ const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 ///
 /// The sign-in:
 ///
-/// * sends [OAuthAppRequest.hashedNonce] as `request.nonce`. It never reads
+/// * sends [OAuthAppRequest.hashedNonce] as `request.nonce`, and never sends
 ///   [OAuthAppRequest.rawNonce]: that one goes to Firebase only. A request without a hashed nonce,
-///   or with one that is not 64 lowercase hex digits (a raw nonce passed by mistake), fails with
+///   with one that is not 64 lowercase hex digits, or (when the raw nonce is in the request) with
+///   one that is not the SHA-256 of the raw nonce, fails with
 ///   [ProviderAppFailureReason.invalidRequest] before anything is shown.
 /// * asks for the scopes of the request: `email` is `.email`, `name` (Apple's web name) or
 ///   `fullName` is `.fullName`, `openid` is implied and dropped; any other scope fails with
@@ -50,9 +53,12 @@ const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 /// Apple gives the name and the email only on the first sign-in of a person to the app; later
 /// sign-ins have neither (see [AppleSignInDetails.fullName]).
 ///
-/// A run that times out or is cancelled ([SecureFlow.run]) does not close the system sheet: Apple
-/// has no API for that. Until the person closes it, a new sign-in with the same presenter fails with
-/// [ProviderAppFailureReason.busy], and the late result is dropped.
+/// When [SecureFlow.run] gives up (its timeout or its cancel; [OAuthAppRequest.abandoned]), the
+/// presenter cancels the sign-in itself, and [cancelPending] does it on demand. On iOS 16 and
+/// macOS 13 and later that closes the sheet (`ASAuthorizationController.cancel()`). Before that
+/// Apple has no API for it: the sheet stays until the person closes it, and until then a new
+/// sign-in fails with [ProviderAppFailureReason.busy] rather than open a second sheet. Either way
+/// the late result of the abandoned sign-in is dropped, and can never complete a newer one.
 final class AppleSignInPresenter implements ProviderAppPresenter {
   AppleSignInPresenter._(this.isAvailable);
 
@@ -62,8 +68,12 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
   /// Asks the native side whether Sign in with Apple is available and returns a presenter that knows
   /// the answer ([isAvailable]). On a platform other than iOS and macOS the native side is not asked
   /// and the presenter is unavailable; so it is when the native side is missing.
-  static Future<AppleSignInPresenter> create() async =>
-      AppleSignInPresenter._(await _available());
+  ///
+  /// Calls [WidgetsFlutterBinding.ensureInitialized], so it may run before `runApp`.
+  static Future<AppleSignInPresenter> create() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    return AppleSignInPresenter._(await _available());
+  }
 
   static Future<bool> _available() async {
     if (kIsWeb) {
@@ -102,7 +112,6 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     }
     final bool recentEnough =
         major > minimum[0] || (major == minimum[0] && minor >= minimum[1]);
-    // Both the version and the native `#available` check must agree.
     return recentEnough && answer['available'] == true;
   }
 
@@ -113,7 +122,10 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     'AppleSignInDetails',
   );
 
-  bool _busy = false;
+  int _generation = 0;
+
+  /// The sign-in the native side is answering, or null.
+  _Attempt? _pending;
 
   @override
   SecurePresenterKind get kind => SecurePresenterKind.providerApp;
@@ -136,25 +148,35 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
       );
     }
     final String? hashedNonce = request.hashedNonce;
-    if (hashedNonce == null || !_sha256Hex.hasMatch(hashedNonce)) {
+    final String? rawNonce = request.rawNonce;
+    if (hashedNonce == null ||
+        !_sha256Hex.hasMatch(hashedNonce) ||
+        (rawNonce != null &&
+            sha256.convert(utf8.encode(rawNonce)).toString() != hashedNonce)) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.invalidRequest,
       );
     }
     final List<String> scopes = appleScopes(request.scopes);
-    if (_busy) {
+    if (_pending != null) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.busy,
       );
     }
-    _busy = true;
+    final _Attempt attempt = _Attempt(++_generation);
+    _pending = attempt;
+    unawaited(request.abandoned?.then((_) => _cancel(attempt)));
     final Map<Object?, Object?>? answer;
     try {
       answer = await _channel.invokeMapMethod<Object?, Object?>(
         'signIn',
-        <String, Object>{'nonce': hashedNonce, 'scopes': scopes},
+        <String, Object>{
+          'nonce': hashedNonce,
+          'scopes': scopes,
+          'generation': attempt.generation,
+        },
       );
     } on PlatformException catch (e) {
       throw _failure(e);
@@ -164,9 +186,39 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
         ProviderAppFailureReason.missingPlugin,
       );
     } finally {
-      _busy = false;
+      if (identical(_pending, attempt)) {
+        _pending = null;
+      }
     }
     return _tokens(answer, hashedNonce);
+  }
+
+  /// Cancels the sign-in in progress, if any: its [signIn] then fails with a [SecureFlowCancelled],
+  /// unless Apple's answer was already on its way, which is kept. On iOS 16 and macOS 13 and later
+  /// the sheet closes; before that it stays until the person closes it, and a new sign-in fails
+  /// with [ProviderAppFailureReason.busy] until then. [SecureFlow.run] does this by itself when its
+  /// timeout or cancel ends the run.
+  Future<void> cancelPending() async {
+    final _Attempt? attempt = _pending;
+    if (attempt != null) {
+      await _cancel(attempt);
+    }
+  }
+
+  Future<void> _cancel(_Attempt attempt) async {
+    if (!identical(_pending, attempt)) {
+      return; // answered already: nothing to cancel, and the result stands
+    }
+    _pending = null;
+    try {
+      await _channel.invokeMethod<void>('cancel', <String, Object>{
+        'generation': attempt.generation,
+      });
+    } on PlatformException {
+      // Nothing to do: the sign-in is no longer this presenter's.
+    } on MissingPluginException {
+      // Same.
+    }
   }
 
   OAuthTokens _tokens(Map<Object?, Object?>? answer, String hashedNonce) {
@@ -258,6 +310,14 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
 }
 
 final RegExp _sha256Hex = RegExp(r'^[0-9a-f]{64}$');
+
+/// One sign-in of a presenter; its generation goes to the native side, which ties its request and
+/// a cancel to it.
+final class _Attempt {
+  _Attempt(this.generation);
+
+  final int generation;
+}
 
 /// The native scopes (`email`, `fullName`) for the OAuth [scopes] of a request, without duplicates:
 /// `email` is `email`; `name` (Apple's web scope) and `fullName` are `fullName`; `openid` is implied

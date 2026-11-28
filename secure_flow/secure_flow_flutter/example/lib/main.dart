@@ -55,7 +55,13 @@ class _SignInPageState extends State<SignInPage> {
       _running = true;
       _status = 'Signing in...';
     });
-    final String status = await _run(_apple!);
+    String status;
+    try {
+      status = await _run(_apple!);
+    } on Object catch (e) {
+      // An unexpected error (the network, for example) must not leave the button disabled.
+      status = 'Sign-in failed: ${e.runtimeType}.';
+    }
     if (mounted) {
       setState(() {
         _running = false;

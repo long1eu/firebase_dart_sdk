@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
+import 'package:secure_flow/secure_flow.dart' show ProviderAppException;
 import 'package:test/test.dart';
 
 import 'harness.dart';
@@ -222,6 +223,49 @@ void main() {
   );
 
   test(
+    "a provider app's failure is internal-error with its message, and a cancel is user-cancelled",
+    () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      const _AppFailure failure = _AppFailure();
+      await expectLater(
+        auth.signInWithOAuthLoopback(
+          _oidc(),
+          presenter: _FakeProviderApp(<String>{
+            'oidc.fake',
+          }, (_) => throw failure),
+        ),
+        throwsA(
+          _authError('internal-error')
+              .having(
+                (FirebaseAuthException e) => e.message,
+                'message',
+                failure.message,
+              )
+              .having((FirebaseAuthException e) => e.cause, 'cause', failure),
+        ),
+      );
+      await expectLater(
+        auth.signInWithOAuthLoopback(
+          _oidc(),
+          presenter: _FakeProviderApp(<String>{
+            'oidc.fake',
+          }, (_) => throw const SecureFlowCancelled('The person cancelled.')),
+        ),
+        throwsA(
+          _authError('user-cancelled').having(
+            (FirebaseAuthException e) => e.message,
+            'message',
+            'The sign-in was cancelled.',
+          ),
+        ),
+      );
+      expect(backend.methods, isNot(contains('accounts:signInWithIdp')));
+    },
+  );
+
+  test(
     'an ID token with another nonce is refused by the client before Firebase is called',
     () async {
       final FakeBackend backend = FakeBackend();
@@ -334,4 +378,14 @@ void main() {
       );
     },
   );
+}
+
+final class _AppFailure implements ProviderAppException {
+  const _AppFailure();
+
+  @override
+  String get providerId => 'oidc.fake';
+
+  @override
+  String get message => 'The provider reported a failure.';
 }

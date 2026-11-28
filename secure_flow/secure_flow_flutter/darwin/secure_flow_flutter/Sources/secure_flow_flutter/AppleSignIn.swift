@@ -96,7 +96,9 @@ enum AppleSignInMapping {
     return .success(answer)
   }
 
-  /// The platform and version the Dart side checks, and the result of the `#available` check.
+  /// The platform and version the Dart side checks. `available` is always true: the plugin only
+  /// builds for iOS 13 and macOS 10.15 or later (Package.swift and the podspec), where
+  /// ASAuthorizationAppleIDProvider exists.
   static func availability() -> [String: Any] {
     let version = ProcessInfo.processInfo.operatingSystemVersion
     #if os(iOS)
@@ -104,49 +106,60 @@ enum AppleSignInMapping {
     #else
       let platform = "macos"
     #endif
-    var available = false
-    if #available(iOS 13.0, macOS 10.15, *) {
-      available = true
-    }
     return [
       "platform": platform,
       "major": version.majorVersion,
       "minor": version.minorVersion,
       "patch": version.patchVersion,
-      "available": available,
+      "available": true,
     ]
   }
 
-  /// The window to show the sheet on: the key window of the app (iOS), its main window (macOS).
+  /// The window to show the sheet on: the key window of a foreground-active scene (iOS), the main
+  /// or key window (macOS). Nil when there is none: a sheet on a background or hidden window might
+  /// never show, so the sign-in fails with `noWindow` instead.
   static func anchor() -> ASPresentationAnchor? {
     #if os(iOS)
-      let windows = UIApplication.shared.connectedScenes
+      return UIApplication.shared.connectedScenes
         .compactMap { $0 as? UIWindowScene }
+        .filter { $0.activationState == .foregroundActive }
         .flatMap { $0.windows }
-      return windows.first { $0.isKeyWindow } ?? windows.first
+        .first { $0.isKeyWindow }
     #else
       return NSApplication.shared.mainWindow ?? NSApplication.shared.keyWindow
-        ?? NSApplication.shared.windows.first
     #endif
   }
 }
 
-/// One Sign in with Apple request: its controller's delegate and presentation context. Calls
-/// [completion] exactly once. Logs nothing.
+/// One Sign in with Apple request: its controller's delegate and presentation context.
+///
+/// [completion] is called at most once: with the delegate's answer, or with `canceled` by
+/// [cancel], whichever comes first; a later delegate callback is dropped. [onFinished] is called
+/// once the controller is done with this request (its delegate fired, or it never started), so the
+/// plugin starts no second controller alongside one that may still be on screen. Logs nothing.
 final class AppleSignInRequest: NSObject, ASAuthorizationControllerDelegate,
   ASAuthorizationControllerPresentationContextProviding
 {
+  /// The number the Dart side gave this sign-in; a `cancel` names it.
+  let generation: Int
+  var onFinished: (() -> Void)?
   private let anchor: ASPresentationAnchor
   private var completion: ((Result<[String: Any], AppleSignInFailure>) -> Void)?
   private var controller: ASAuthorizationController?
+  private var finished = false
 
   init(
+    generation: Int,
     anchor: ASPresentationAnchor,
     completion: @escaping (Result<[String: Any], AppleSignInFailure>) -> Void
   ) {
+    self.generation = generation
     self.anchor = anchor
     self.completion = completion
   }
+
+  /// Whether the Dart side has had its answer.
+  var isAnswered: Bool { completion == nil }
 
   func start(hashedNonce: String, scopes: [ASAuthorization.Scope]) {
     let request = ASAuthorizationAppleIDProvider().createRequest()
@@ -159,6 +172,20 @@ final class AppleSignInRequest: NSObject, ASAuthorizationControllerDelegate,
     controller.performRequests()
   }
 
+  /// Answers `canceled` now (unless the answer already went), and closes the sheet where Apple
+  /// allows it (iOS 16, macOS 13). Before that the sheet stays until the person closes it, and
+  /// [onFinished] waits for its delegate.
+  func cancel() {
+    answer(.failure(AppleSignInFailure("canceled")))
+    guard let controller = controller else {
+      finish()
+      return
+    }
+    if #available(iOS 16.0, macOS 13.0, *) {
+      controller.cancel()
+    }
+  }
+
   func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
     anchor
   }
@@ -167,29 +194,39 @@ final class AppleSignInRequest: NSObject, ASAuthorizationControllerDelegate,
     controller: ASAuthorizationController,
     didCompleteWithAuthorization authorization: ASAuthorization
   ) {
-    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
-      finish(.failure(AppleSignInFailure("invalidResponse")))
-      return
+    if let credential = authorization.credential as? ASAuthorizationAppleIDCredential {
+      answer(
+        AppleSignInMapping.answer(
+          identityToken: credential.identityToken,
+          authorizationCode: credential.authorizationCode,
+          user: credential.user,
+          email: credential.email,
+          fullName: credential.fullName))
+    } else {
+      answer(.failure(AppleSignInFailure("invalidResponse")))
     }
-    finish(
-      AppleSignInMapping.answer(
-        identityToken: credential.identityToken,
-        authorizationCode: credential.authorizationCode,
-        user: credential.user,
-        email: credential.email,
-        fullName: credential.fullName))
+    finish()
   }
 
   func authorizationController(
     controller: ASAuthorizationController, didCompleteWithError error: Error
   ) {
-    finish(.failure(AppleSignInMapping.failure(for: error)))
+    answer(.failure(AppleSignInMapping.failure(for: error)))
+    finish()
   }
 
-  private func finish(_ result: Result<[String: Any], AppleSignInFailure>) {
+  private func answer(_ result: Result<[String: Any], AppleSignInFailure>) {
     let completion = self.completion
     self.completion = nil
-    controller = nil
     completion?(result)
+  }
+
+  private func finish() {
+    guard !finished else { return }
+    finished = true
+    controller = nil
+    let onFinished = self.onFinished
+    self.onFinished = nil
+    onFinished?()
   }
 }

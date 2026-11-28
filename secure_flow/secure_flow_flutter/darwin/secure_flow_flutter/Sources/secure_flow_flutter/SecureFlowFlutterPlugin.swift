@@ -11,10 +11,17 @@ import Foundation
 /// (`secure_flow_flutter/<provider>`); this version has Apple's only.
 ///
 /// Nothing here logs: no print, NSLog or os_log, so no token, code, nonce or name reaches the
-/// system log.
+/// system log. The channel's calls and the controller's delegate run on the main thread.
 public class SecureFlowFlutterPlugin: NSObject, FlutterPlugin {
-  /// The request on screen, kept alive until its delegate answers. One at a time.
-  private var pending: AppleSignInRequest?
+  /// The request whose controller may still be on screen. Kept until its delegate fires, even
+  /// after its answer went (a cancel), so that no second controller starts alongside it.
+  var active: AppleSignInRequest?
+
+  private let anchorProvider: () -> ASPresentationAnchor?
+
+  init(anchorProvider: @escaping () -> ASPresentationAnchor? = AppleSignInMapping.anchor) {
+    self.anchorProvider = anchorProvider
+  }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     #if os(iOS)
@@ -32,39 +39,47 @@ public class SecureFlowFlutterPlugin: NSObject, FlutterPlugin {
       result(AppleSignInMapping.availability())
     case "signIn":
       signIn(call.arguments, result: result)
+    case "cancel":
+      if let args = call.arguments as? [String: Any], let generation = args["generation"] as? Int,
+        let request = active, request.generation == generation
+      {
+        request.cancel()
+      }
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 
   private func signIn(_ arguments: Any?, result: @escaping FlutterResult) {
-    guard #available(iOS 13.0, macOS 10.15, *) else {
-      result(Self.error(AppleSignInFailure("unavailable")))
-      return
-    }
-    guard pending == nil else {
+    guard active == nil else {
       result(Self.error(AppleSignInFailure("busy")))
       return
     }
     guard let args = arguments as? [String: Any],
+      let generation = args["generation"] as? Int,
       let nonce = args["nonce"] as? String, AppleSignInMapping.isHashedNonce(nonce),
       let names = args["scopes"] as? [String], let scopes = AppleSignInMapping.scopes(names)
     else {
       result(Self.error(AppleSignInFailure("invalidRequest")))
       return
     }
-    guard let anchor = AppleSignInMapping.anchor() else {
+    guard let anchor = anchorProvider() else {
       result(Self.error(AppleSignInFailure("noWindow")))
       return
     }
-    let request = AppleSignInRequest(anchor: anchor) { [weak self] outcome in
-      self?.pending = nil
+    let request = AppleSignInRequest(generation: generation, anchor: anchor) { outcome in
       switch outcome {
       case .success(let answer): result(answer)
       case .failure(let failure): result(Self.error(failure))
       }
     }
-    pending = request
+    request.onFinished = { [weak self, unowned request] in
+      if self?.active === request {
+        self?.active = nil
+      }
+    }
+    active = request
     request.start(hashedNonce: nonce, scopes: scopes)
   }
 

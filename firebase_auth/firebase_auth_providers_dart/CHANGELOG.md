@@ -1,3 +1,11 @@
+## Unreleased
+
+- A provider app's failure (`ProviderAppException` of `secure_flow`, such as the Sign in with Apple presenter of
+  `secure_flow_flutter`) becomes a `FirebaseAuthException` with code `internal-error`, the presenter's message and
+  the original error as `cause`, instead of escaping as it was. A cancelled flow's `user-cancelled` message is now
+  "The sign-in was cancelled." (it can be the person's cancel in a provider app, not only the app's). Needs the
+  unreleased `secure_flow` that adds `ProviderAppException`.
+
 ## 0.4.1
 
 - Needs `secure_flow` 0.3.0, whose timeout bounds the code exchange of a loopback sign-in too: when the exchange

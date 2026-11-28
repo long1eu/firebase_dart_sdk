@@ -1,3 +1,5 @@
+import 'package:secure_flow/secure_flow.dart' show ProviderAppException;
+
 /// Why a [ProviderAppSignInException] happened. Shared by the presenters of this package, so that a
 /// new provider adds no new error type.
 enum ProviderAppFailureReason {
@@ -37,18 +39,20 @@ enum ProviderAppFailureReason {
 }
 
 /// A provider app of this package could not sign in. Not a `SecureFlowException`: it comes from the
-/// presenter, and `SecureFlow.run` rethrows it as it is. A cancel by the person is a
+/// presenter, and `SecureFlow.run` rethrows it as it is. It is a [ProviderAppException], which
+/// `firebase_auth_providers_dart` turns into a `FirebaseAuthException` (`internal-error`). A cancel by the person is a
 /// `SecureFlowCancelled` instead, and a presenter that cannot run here is a `SecureFlowRefused`.
 ///
 /// The message is written by this package from [reason]: it never contains a token, a nonce, an
 /// authorization code or text of the native side.
-final class ProviderAppSignInException implements Exception {
+final class ProviderAppSignInException implements ProviderAppException {
   /// A failure of the sign-in with [providerId] for [reason]. [nativeCode] is the numeric code of the
   /// native error, when there was one.
   ProviderAppSignInException(this.providerId, this.reason, {this.nativeCode})
     : message = _message(reason, nativeCode);
 
   /// The Firebase provider id (`apple.com`).
+  @override
   final String providerId;
 
   /// What went wrong.
@@ -58,6 +62,7 @@ final class ProviderAppSignInException implements Exception {
   final int? nativeCode;
 
   /// What happened, for a person.
+  @override
   final String message;
 
   static String _message(ProviderAppFailureReason reason, int? nativeCode) {
