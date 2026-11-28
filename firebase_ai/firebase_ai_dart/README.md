@@ -94,8 +94,9 @@ first request (when you pass a `logger`): with App Check enforced for AI Logic s
 A pure-Dart program has no device attestation of its own. These packages do not attest a device: you supply the
 tokens. The sources a program can use:
 
-- the App Check client of this repository, with a debug provider on machines you control, or a custom provider
-  (reCAPTCHA on the web);
+- the App Check client of this repository (`firebase_app_check_dart`, see the
+  [App Check guide](../../docs/guides/app_check.md)), with a debug provider on machines you control, or a custom
+  provider backed by your own server; it has no reCAPTCHA or other attestation provider;
 - an `AppCheckTokenProvider` you write, that asks your own server for a token;
 - for limited-use tokens (`useLimitedUseAppCheckTokens: true`), a provider that also implements
   `LimitedUseAppCheckTokenProvider` and asks your server for one token per request.
@@ -282,15 +283,19 @@ final ChatSession toolChat = withTools.startChat();
 final GenerateContentResponse asked = await toolChat.sendMessage(
   Content.text('What is the weather in Cluj-Napoca?'),
 );
-for (final FunctionCall call in asked.functionCalls) {
+if (asked.functionCalls.isNotEmpty) {
   final GenerateContentResponse answered = await toolChat.sendMessage(
-    Content.functionResponse(call.name, <String, Object?>{'sky': 'clear'}, id: call.id),
+    Content.functionResponses(<FunctionResponse>[
+      for (final FunctionCall call in asked.functionCalls)
+        FunctionResponse(call.name, <String, Object?>{'sky': 'clear'}, id: call.id),
+    ]),
   );
   print(answered.text);
 }
 ```
 
-Function calling is manual: the program runs the function and sends a function response. Automatic function
+Function calling is manual: the program runs the functions and sends their responses. The model may ask for several
+functions in one reply; answer all of them in one `Content.functionResponses`. Automatic function
 calling arrives in 0.2.0. Send the model's reply back with its thought signatures: a model reply that loses its
 signature can end with `MISSING_THOUGHT_SIGNATURE`; the chat session keeps replies as received.
 

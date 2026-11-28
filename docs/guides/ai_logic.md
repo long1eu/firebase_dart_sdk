@@ -96,8 +96,9 @@ provider set after the instance was created is used from the next request.
 
 These packages do not attest a device: you supply the tokens. The sources a program can use:
 
-- the App Check client of this repository: a debug provider on a machine you control, a custom provider, or
-  reCAPTCHA on the web;
+- the App Check client of this repository (`firebase_app_check_dart`, see the [App Check guide](app_check.md)): a
+  debug provider on a machine you control, or a custom provider backed by your own server; it has no reCAPTCHA or
+  other attestation provider;
 - an `AppCheckTokenProvider` of your own, that asks your server for a token;
 - for limited-use tokens, a provider that also implements `LimitedUseAppCheckTokenProvider` and asks your server for
   one token per request.
