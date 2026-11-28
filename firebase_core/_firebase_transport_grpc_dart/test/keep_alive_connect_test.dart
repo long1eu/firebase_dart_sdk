@@ -1,6 +1,6 @@
 // The :authority of an IPv6 host and the connect deadline of KeepAliveTransportConnector (Data
 // Connect review G-N1 and G-N2; Firestore untraced review 1). Ported from Firestore's
-// test/unit/.../remote/keep_alive_connect_test.dart at 9cdb9e55, which pins the same code in
+// test/unit/.../remote/keep_alive_connect_test.dart at 42aa44f2, which pins the same code in
 // Firestore's copy of the connector. Changed: the connector and the connection take
 // maxInboundMessageBytes, and the exit probe builds this package's channel.
 
@@ -12,12 +12,7 @@ import 'dart:io';
 
 import 'package:_firebase_transport_grpc_dart/src/keep_alive_transport.dart';
 import 'package:grpc/grpc.dart';
-import 'package:http2/transport.dart'
-    show
-        ActiveStateHandler,
-        ClientTransportConnection,
-        ClientTransportStream,
-        Header;
+import 'package:http2/transport.dart';
 import 'package:test/test.dart';
 
 import 'support/child_probe.dart';
@@ -75,6 +70,9 @@ class _StalledServer {
 }
 
 void main() {
+  // The TLS tests below make a certificate; on CI they must run.
+  setUpAll(SelfSignedCertificate.ensureAvailable);
+
   group('authority', () {
     test('an IPv6 literal is put in brackets', () {
       expect(_connector('::1', 8080).authority, '[::1]:8080');
@@ -262,6 +260,81 @@ void main() {
     );
 
     test(
+      'after its socket closed, a connection reports nothing more to gRPC',
+      () async {
+        final Completer<void> socketDone = Completer<void>();
+        final _ControllableTransport transport = _ControllableTransport();
+        final KeepAliveTransportConnection connection =
+            KeepAliveTransportConnection(
+              transport,
+              pingInterval: const Duration(seconds: 30),
+              pingTimeout: const Duration(seconds: 20),
+              maxInboundMessageBytes: 1 << 20,
+              destroySocket: () {},
+              socketDone: socketDone.future,
+            );
+        final List<bool> reported = <bool>[];
+        connection.onActiveStateChanged = reported.add;
+        transport.setActive(true);
+
+        socketDone.complete();
+        await Future<void>.delayed(Duration.zero);
+        transport.setActive(false);
+
+        expect(reported, <bool>[true]);
+      },
+    );
+
+    test(
+      'terminating a connection that already finished destroys its socket',
+      () async {
+        bool destroyed = false;
+        final _ControllableTransport transport = _ControllableTransport()
+          ..finishAtOnce = true
+          ..terminateThrows = true;
+        final KeepAliveTransportConnection connection =
+            KeepAliveTransportConnection(
+              transport,
+              pingInterval: const Duration(seconds: 30),
+              pingTimeout: const Duration(seconds: 20),
+              maxInboundMessageBytes: 1 << 20,
+              destroySocket: () => destroyed = true,
+            );
+        await connection.finish();
+
+        await connection.terminate().timeout(const Duration(seconds: 2));
+        expect(destroyed, isTrue);
+      },
+    );
+
+    test(
+      'a ping that throws at once still arms the ping timeout, which terminates the connection',
+      () async {
+        bool destroyed = false;
+        final _ControllableTransport transport = _ControllableTransport()
+          ..pingThrows = true;
+        final KeepAliveTransportConnection connection =
+            KeepAliveTransportConnection(
+              transport,
+              pingInterval: const Duration(milliseconds: 50),
+              pingTimeout: const Duration(milliseconds: 100),
+              maxInboundMessageBytes: 1 << 20,
+              destroySocket: () => destroyed = true,
+            );
+        connection.onActiveStateChanged = (bool _) {};
+        transport.setActive(true);
+
+        // The fake's terminate never completes: the terminate bound (1 s) destroys the socket.
+        final Stopwatch stopwatch = Stopwatch()..start();
+        while (!destroyed && stopwatch.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(transport.pings, greaterThanOrEqualTo(1));
+        expect(destroyed, isTrue, reason: 'the ping timeout was never armed');
+      },
+    );
+
+    test(
       'when the socket closes, a pending finish ends and destroys nothing',
       () async {
         bool destroyed = false;
@@ -291,52 +364,6 @@ void main() {
       timeout: const Timeout(Duration(seconds: 30)),
     );
   });
-
-  test(
-    'shutdown closes the older connections that gRPC finished too',
-    () async {
-      final ServerSocket server = await ServerSocket.bind(
-        InternetAddress.loopbackIPv4,
-        0,
-      );
-      final List<Socket> accepted = <Socket>[];
-      final List<Completer<void>> closed = <Completer<void>>[];
-      server.listen((Socket socket) {
-        final Completer<void> done = Completer<void>();
-        accepted.add(socket);
-        closed.add(done);
-        socket.listen((_) {}, onError: (Object _) {}, onDone: done.complete);
-      });
-      addTearDown(() async {
-        for (final Socket socket in accepted) {
-          socket.destroy();
-        }
-        await server.close();
-      });
-      final KeepAliveTransportConnector connector = KeepAliveTransportConnector(
-        host: '127.0.0.1',
-        port: server.port,
-        credentials: const ChannelCredentials.insecure(),
-        pingInterval: const Duration(seconds: 30),
-        pingTimeout: const Duration(seconds: 20),
-        maxInboundMessageBytes: 1 << 20,
-        connectTimeout: const Duration(seconds: 5),
-        uselessConnectionWindow: Duration.zero,
-      );
-      // gRPC finished the first connection and connected again.
-      await connector.connect();
-      await connector.connect();
-      while (closed.length < 2) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-
-      connector.shutdown();
-
-      await Future.wait(
-        closed.map((Completer<void> done) => done.future),
-      ).timeout(const Duration(seconds: 5));
-    },
-  );
 
   test(
     'a late close of the previous connection while the next one is still in its TLS handshake '
@@ -411,7 +438,71 @@ void main() {
       await expectLater(second, throwsA(isA<SocketException>()));
       expect(firstDone, isFalse);
     },
-    skip: SelfSignedCertificate.unavailableReason,
+    skip: SelfSignedCertificate.skipReason,
+  );
+
+  test(
+    'a finish waiting for a stream ends when the socket of the real link is destroyed',
+    () async {
+      // A server that accepts streams and never answers them: the client's stream stays
+      // active, so its finish waits.
+      final ServerSocket server = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final List<Socket> accepted = <Socket>[];
+      int streams = 0;
+      server.listen((Socket socket) {
+        accepted.add(socket);
+        ServerTransportConnection.viaSocket(socket).incomingStreams.listen((
+          ServerTransportStream stream,
+        ) {
+          streams++;
+          stream.incomingMessages.listen((_) {}, onError: (Object _) {});
+        }, onError: (Object _) {});
+      });
+      addTearDown(() async {
+        for (final Socket socket in accepted) {
+          socket.destroy();
+        }
+        await server.close();
+      });
+      final KeepAliveTransportConnector connector = KeepAliveTransportConnector(
+        host: '127.0.0.1',
+        port: server.port,
+        credentials: const ChannelCredentials.insecure(),
+        pingInterval: const Duration(seconds: 30),
+        pingTimeout: const Duration(seconds: 20),
+        maxInboundMessageBytes: 1 << 20,
+        connectTimeout: const Duration(seconds: 5),
+      );
+      final ClientTransportConnection connection = await connector.connect();
+      connection
+          .makeRequest(<Header>[
+            Header.ascii(':method', 'POST'),
+            Header.ascii(':scheme', 'http'),
+            Header.ascii(':path', '/test.Probe/Call'),
+            Header.ascii(':authority', connector.authority),
+          ])
+          .incomingMessages
+          .listen((_) {}, onError: (Object _) {});
+      final Stopwatch stopwatch = Stopwatch()..start();
+      while (streams < 1 && stopwatch.elapsed < const Duration(seconds: 5)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      bool finished = false;
+      unawaited(connection.finish().then((_) => finished = true));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(finished, isFalse, reason: 'the stream is still active');
+
+      connector.shutdown();
+
+      final Stopwatch closing = Stopwatch()..start();
+      while (!finished && closing.elapsed < const Duration(seconds: 3)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(finished, isTrue, reason: 'the finish outlived its socket');
+    },
   );
 
   group('completeWithin', () {
@@ -652,7 +743,7 @@ void main() {
       );
       expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 5500)));
     },
-    skip: SelfSignedCertificate.unavailableReason,
+    skip: SelfSignedCertificate.skipReason,
   );
 }
 
@@ -701,6 +792,14 @@ class _ControllableTransport implements ClientTransportConnection {
   /// Whether finish completes at once.
   bool finishAtOnce = false;
 
+  /// Whether terminate throws at once, like package:http2 on a connection
+  /// that already finished.
+  bool terminateThrows = false;
+
+  /// Whether ping throws at once, like package:http2 on a finishing
+  /// connection whose writer already closed.
+  bool pingThrows = false;
+
   /// The number of pings sent.
   int pings = 0;
 
@@ -711,8 +810,11 @@ class _ControllableTransport implements ClientTransportConnection {
   set onActiveStateChanged(ActiveStateHandler callback) =>
       _onActiveStateChanged = callback;
 
+  bool _finishing = false;
+
+  /// Like package:http2: a connection that is finishing is not open.
   @override
-  bool get isOpen => true;
+  bool get isOpen => !_finishing;
 
   @override
   ClientTransportStream makeRequest(
@@ -723,6 +825,9 @@ class _ControllableTransport implements ClientTransportConnection {
   @override
   Future<void> ping() {
     pings++;
+    if (pingThrows) {
+      throw StateError('Cannot add event after closing');
+    }
     scheduleMicrotask(() => _frames.add(null));
     return Future<void>.value();
   }
@@ -737,8 +842,16 @@ class _ControllableTransport implements ClientTransportConnection {
   Stream<void> get onFrameReceived => _frames.stream;
 
   @override
-  Future<void> finish() => finishAtOnce ? Future<void>.value() : _never.future;
+  Future<void> finish() {
+    _finishing = true;
+    return finishAtOnce ? Future<void>.value() : _never.future;
+  }
 
   @override
-  Future<void> terminate([int? errorCode]) => _never.future;
+  Future<void> terminate([int? errorCode]) {
+    if (terminateThrows) {
+      throw StateError('Cannot add event after closing');
+    }
+    return _never.future;
+  }
 }

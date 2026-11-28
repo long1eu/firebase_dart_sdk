@@ -44,12 +44,9 @@ final class _SizedService extends Service {
 const RpcMethod<Int32Value, BytesValue> _read =
     RpcMethod<Int32Value, BytesValue>('/test.Limit/Read', BytesValue.new);
 
-/// Why the test cannot run here (openssl is missing), or null.
+/// Why the test cannot run here (openssl is missing), or null. On CI the test runs regardless and
+/// [SelfSignedCertificate.ensureAvailable] fails it.
 final String? _unavailable = SelfSignedCertificate.unavailableReason;
-
-/// Whether the test runs on CI (GitHub Actions sets `CI`). There a missing openssl fails the test
-/// instead of skipping it, so the TLS case cannot pass unnoticed.
-final bool _onCi = Platform.environment['CI'] != null;
 
 void main() {
   late SelfSignedCertificate certificate;
@@ -57,7 +54,7 @@ void main() {
   late GrpcCaller caller;
 
   setUpAll(() async {
-    if (_unavailable != null) {
+    if (!SelfSignedCertificate.ensureAvailable()) {
       return;
     }
     certificate = SelfSignedCertificate.create(
@@ -142,10 +139,6 @@ void main() {
     'over TLS, a message within the limit is delivered and one over it ends the stream with '
     'InboundLimitExceeded',
     () async {
-      final String? unavailable = _unavailable;
-      if (unavailable != null) {
-        fail('On CI this test must run: $unavailable');
-      }
       // A BytesValue of n bytes is n + 3 bytes on the wire (tag and a two-byte length).
       final List<Object> within = await read(limit - 3);
       expect(within, hasLength(1));
@@ -164,6 +157,6 @@ void main() {
             ),
       );
     },
-    skip: _onCi ? null : _unavailable,
+    skip: SelfSignedCertificate.skipReason,
   );
 }
