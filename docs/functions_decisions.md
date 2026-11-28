@@ -343,7 +343,7 @@ Status: built; the pinning test is written in the test phase.
 
 ### D27. The fixture logs no data, auth object or token
 
-**Decision.** `echo` in `tool/functions_emulator/functions/index.js` logs only `uid`, `hasInstanceIdToken` and `acceptsStreaming`. No function of the fixture logs the request data, `req.auth` or a token.
+**Decision.** `echo` in `tool/functions_emulator/functions/index.js` logs only `uid`, `hasInstanceIdToken` and `accepts` (whether the request accepts streaming). No function of the fixture logs the request data, `req.auth` or a token. `fail` also checks the requested code against the 16 canonical codes and answers `invalid-argument` with a fixed message otherwise, because firebase-functions logs the text of an unknown code and so would log caller text.
 
 **Why.** The specification says to copy the emulator probe's functions unchanged, and the probe's `echo` logged `JSON.stringify(req.auth)` and the data. In firebase-functions 7.4.0 the auth object can carry the raw ID token, so a deployed `echo` (the production kit calls it with a throwaway user's token) would write live ID tokens to Cloud Logging, and any other signed-in caller of the public function the same.
 
