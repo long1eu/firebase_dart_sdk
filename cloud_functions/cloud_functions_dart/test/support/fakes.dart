@@ -1,7 +1,8 @@
 /// Shared test doubles for `cloud_functions_dart`: a fake server ([FakeServer]) that records each
 /// request and answers it from a script ([ScriptedAnswer]), SSE frame builders, fake Auth and App
-/// Check providers, an unsigned-JWT helper, an app factory and a [Probe] for futures driven by
-/// fake time.
+/// Check providers, an unsigned-JWT helper, an app factory, a [Probe] for futures driven by fake
+/// time, microtask-hop helpers ([afterHops], [hopsUntil]) and a stream harness on fake time
+/// ([FakeTimeStream]).
 ///
 /// A unary call:
 ///
@@ -9,7 +10,7 @@
 /// final FirebaseApp app = testApp();
 /// final FakeServer server = FakeServer()..enqueue(ScriptedAnswer.result(<String, Object?>{'a': 1}));
 /// final FirebaseFunctions functions = FirebaseFunctions(app, httpClient: server);
-/// final HttpsCallableResult<Object?> result = await functions.httpsCallable('f').call(<String, Object?>{});
+/// final HttpsCallableResult result = await functions.httpsCallable('f').call(<String, Object?>{});
 /// expect(server.requests.single.json, <String, Object?>{'data': <String, Object?>{}});
 /// ```
 ///
@@ -34,6 +35,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cloud_functions_dart/cloud_functions_dart.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
@@ -986,4 +989,206 @@ final class StreamRecorder<T> {
 
   /// True once the stream ended.
   bool done = false;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Microtask hops
+// ---------------------------------------------------------------------------------------------
+
+/// Runs [action] after [hops] microtasks, each scheduled behind the ones already queued; with 0
+/// hops at once.
+void afterHops(int hops, void Function() action) {
+  if (hops == 0) {
+    action();
+    return;
+  }
+  scheduleMicrotask(() => afterHops(hops - 1, action));
+}
+
+/// The fewest hops, counted as [afterHops] counts them from now, after which [condition] holds,
+/// or null when it does not hold within [maxHops]. Flushes the microtasks of [async].
+///
+/// Use it to calibrate a later run with the same setup: an action [afterHops] one hop fewer
+/// lands on the last hop before [condition] became true.
+int? hopsUntil(
+  FakeAsync async,
+  bool Function() condition, {
+  int maxHops = 200,
+}) {
+  int? found;
+  void step(int hop) {
+    if (condition()) {
+      found = hop;
+      return;
+    }
+    if (hop < maxHops) {
+      scheduleMicrotask(() => step(hop + 1));
+    }
+  }
+
+  step(0);
+  async.flushMicrotasks();
+  return found;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A stream on fake time
+// ---------------------------------------------------------------------------------------------
+
+/// One stream of the function `f` on fake time: a new app, a [FirebaseFunctions] on [server]
+/// whose timeout runs on the fake clock, and helpers to feed the body.
+///
+/// Create it inside `fakeAsync` and end with [dispose].
+final class FakeTimeStream {
+  /// A stream harness on [async] over [server], with the given call timeout and an optional Auth
+  /// provider (installed with [installAuth]).
+  FakeTimeStream(
+    this.async,
+    this.server, {
+    Duration timeout = const Duration(seconds: 5),
+    FakeAuthProvider? auth,
+  }) : app = newTestApp() {
+    if (auth != null) {
+      installAuth(app, auth);
+    }
+    functions = FirebaseFunctions(
+      app,
+      httpClient: server,
+      timeout: timeout,
+      elapsed: () => async.elapsed,
+    );
+  }
+
+  /// The fake time.
+  final FakeAsync async;
+
+  /// The client of [functions].
+  final FakeServer server;
+
+  /// The app of [functions].
+  final FirebaseApp app;
+
+  /// The instance under test.
+  late final FirebaseFunctions functions;
+
+  /// Listens to a stream of `f` with [abortTrigger] and lets the request reach the server.
+  StreamRecorder<CallableStreamEvent> listen([Future<void>? abortTrigger]) {
+    final StreamRecorder<CallableStreamEvent> recorder =
+        StreamRecorder<CallableStreamEvent>(
+          functions.httpsCallable('f').stream(null, abortTrigger),
+        );
+    async.flushMicrotasks();
+    return recorder;
+  }
+
+  /// The body of the one exchange.
+  FakeBody get body => server.exchanges.single.body;
+
+  /// Feeds [text] to the body, then lets [time] pass.
+  void feed(String text, [Duration time = Duration.zero]) {
+    body.addText(text);
+    async.elapse(time);
+  }
+
+  /// Closes the instance and deletes the app without awaiting in the fake zone.
+  void dispose() {
+    unawaited(functions.close());
+    unawaited(app.delete());
+    async.flushMicrotasks();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// An abort as the tokens arrive
+// ---------------------------------------------------------------------------------------------
+
+/// One call, or one stream, of the function `f` on fake time whose Auth token waits for the
+/// test ([answerToken]): for landing an abort a chosen number of microtask hops after the token
+/// arrives (§5.9 "No send after a cancel").
+///
+/// The abort trigger is a synchronous completer, so completing it aborts the call in the same
+/// step. [sendHop] measures, on a run without an abort, the hop at which the request reaches the
+/// server; an abort [afterHops] `sendHop - 1` lands on the last hop before the send, after the
+/// token has arrived.
+final class TokenArrival {
+  /// A call (or, with [stream], a stream) on [async] whose token fetch has started.
+  TokenArrival(this.async, {required this.stream})
+    : app = newTestApp(),
+      auth = FakeAuthProvider()..holdCalls(),
+      server = FakeServer(
+        answer: stream
+            ? ScriptedAnswer.live(headers: sseHeaders, holdHeaders: true)
+            : ScriptedAnswer.live(holdHeaders: true),
+      ) {
+    installAuth(app, auth);
+    functions = FirebaseFunctions(
+      app,
+      httpClient: server,
+      elapsed: () => async.elapsed,
+    );
+    final HttpsCallable callable = functions.httpsCallable('f');
+    if (stream) {
+      recorder = StreamRecorder<CallableStreamEvent>(
+        callable.stream(null, trigger.future),
+      );
+    } else {
+      call = Probe<HttpsCallableResult>(callable.call(null, trigger.future));
+    }
+    async.flushMicrotasks();
+    expect(auth.waiting, hasLength(1));
+  }
+
+  /// The hop, counted from [answerToken], at which the request of a run without an abort
+  /// reaches the server.
+  static int sendHop({required bool stream}) {
+    int? hop;
+    fakeAsync((FakeAsync async) {
+      final TokenArrival arrival = TokenArrival(async, stream: stream);
+      arrival.answerToken();
+      hop = hopsUntil(async, () => arrival.server.requests.isNotEmpty);
+      arrival.dispose();
+    });
+    return hop ?? fail('the request never reached the server');
+  }
+
+  /// The fake time.
+  final FakeAsync async;
+
+  /// Whether this is a stream rather than a call.
+  final bool stream;
+
+  /// The app; its Auth provider is [auth].
+  final FirebaseApp app;
+
+  /// The Auth provider, holding its calls.
+  final FakeAuthProvider auth;
+
+  /// The client; it holds the response headers.
+  final FakeServer server;
+
+  /// The instance under test.
+  late final FirebaseFunctions functions;
+
+  /// The abort trigger of the call or stream; synchronous.
+  final Completer<void> trigger = Completer<void>.sync();
+
+  /// The call, when not [stream].
+  Probe<HttpsCallableResult>? call;
+
+  /// The stream, when [stream].
+  StreamRecorder<CallableStreamEvent>? recorder;
+
+  /// Hands the Auth token to the waiting fetch.
+  void answerToken() =>
+      auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+
+  /// The one error the call or the stream ended with.
+  Object get error => stream ? recorder!.errors.single : call!.error;
+
+  /// Closes the instance and deletes the app without awaiting in the fake zone.
+  void dispose() {
+    unawaited(functions.close());
+    unawaited(app.delete());
+    async.flushMicrotasks();
+  }
 }

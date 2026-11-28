@@ -688,13 +688,10 @@ void main() {
       });
     });
 
-    for (final bool triggerFirst in <bool>[true, false]) {
-      final String order = triggerFirst
-          ? 'just before the token'
-          : 'just after the token';
-
-      test('abortTrigger completed $order, in one step → nothing sent '
-          '(call)', () {
+    test(
+      'abortTrigger completed just before the token, in one step → nothing sent '
+      '(call)',
+      () {
         fakeAsync((FakeAsync async) {
           final FirebaseApp app = newTestApp();
           final FakeAuthProvider auth = _heldAuth(app);
@@ -713,22 +710,20 @@ void main() {
           );
           async.flushMicrotasks();
 
-          if (triggerFirst) {
-            trigger.complete();
-            auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-          } else {
-            auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-            trigger.complete();
-          }
+          trigger.complete();
+          auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
           async.elapse(const Duration(seconds: 1));
           expect(call.error, _cancelled);
           expect(server.requests, isEmpty);
           _end(async, app);
         });
-      });
+      },
+    );
 
-      test('abortTrigger completed $order, in one step → nothing sent '
-          '(stream)', () {
+    test(
+      'abortTrigger completed just before the token, in one step → nothing sent '
+      '(stream)',
+      () {
         fakeAsync((FakeAsync async) {
           final FirebaseApp app = newTestApp();
           final FakeAuthProvider auth = _heldAuth(app);
@@ -748,20 +743,51 @@ void main() {
               );
           async.flushMicrotasks();
 
-          if (triggerFirst) {
-            trigger.complete();
-            auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-          } else {
-            auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-            trigger.complete();
-          }
+          trigger.complete();
+          auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
           async.elapse(const Duration(seconds: 1));
           expect(stream.errors, <Matcher>[_cancelled]);
           expect(stream.events, isEmpty);
           expect(server.requests, isEmpty);
           _end(async, app);
         });
-      });
+      },
+    );
+
+    for (final bool stream in <bool>[false, true]) {
+      final String kind = stream ? 'stream' : 'call';
+
+      // The trigger completes after the token arrived, on the last two hops before the request
+      // would reach the server: only the checks made after the token wait can stop the send.
+      test(
+        'abortTrigger completed after the token, on the last hops before the send → '
+        'nothing sent ($kind)',
+        () {
+          final int sendHop = TokenArrival.sendHop(stream: stream);
+          expect(sendHop, greaterThanOrEqualTo(2));
+          for (final int hop in <int>[sendHop - 1, sendHop - 2]) {
+            fakeAsync((FakeAsync async) {
+              final TokenArrival arrival = TokenArrival(async, stream: stream);
+              bool landed = false;
+              arrival.answerToken();
+              afterHops(hop, () {
+                expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+                arrival.trigger.complete();
+                landed = true;
+              });
+              async.elapse(const Duration(seconds: 1));
+              expect(landed, isTrue, reason: 'hop: $hop');
+              expect(arrival.error, _cancelled, reason: 'hop: $hop');
+              expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+              if (stream) {
+                expect(arrival.recorder!.events, isEmpty, reason: 'hop: $hop');
+                expect(arrival.recorder!.done, isTrue, reason: 'hop: $hop');
+              }
+              arrival.dispose();
+            });
+          }
+        },
+      );
     }
 
     test('close() during the token wait → cancelled, no request, and close() '
@@ -902,15 +928,24 @@ void main() {
           async.flushMicrotasks();
 
           int? sent;
+          Probe<void>? closing;
           auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
           _afterHops(hops, () {
             sent = server.requests.length;
-            unawaited(functions.close());
+            closing = Probe<void>(functions.close());
           });
           async.elapse(const Duration(seconds: 1));
           expect(server.requests, hasLength(sent!), reason: 'hops: $hops');
           expect(stream.errors, <Matcher>[_closed], reason: 'hops: $hops');
           expect(stream.done, isTrue, reason: 'hops: $hops');
+          expect(closing!.isDone, isTrue, reason: 'hops: $hops');
+          if (sent == 1) {
+            expect(
+              server.requests.single.aborted,
+              isTrue,
+              reason: 'hops: $hops',
+            );
+          }
           sentAtClose.add(sent!);
           _end(async, app);
         });

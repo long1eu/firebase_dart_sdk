@@ -93,6 +93,19 @@ void _expectClientError(
 
 FakeServer _okServer() => FakeServer(answer: ScriptedAnswer.result('ok'));
 
+/// Closes [functions] and deletes [app] inside the fake zone without awaiting, then checks that
+/// no timer of the call is left behind.
+void _endAndCheckTimers(
+  FakeAsync async,
+  FirebaseFunctions functions,
+  FirebaseApp app,
+) {
+  unawaited(functions.close());
+  unawaited(app.delete());
+  async.flushMicrotasks();
+  expect(async.pendingTimers, isEmpty, reason: '${async.pendingTimers}');
+}
+
 void main() {
   group('§0.4 row 1: no header, the call proceeds', () {
     test('no provider', () async {
@@ -383,6 +396,7 @@ void main() {
         auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
         async.elapse(const Duration(seconds: 30));
         expect(server.requests, isEmpty);
+        _endAndCheckTimers(async, functions, app);
       });
     });
 
@@ -413,6 +427,7 @@ void main() {
           server.requests.single.header('Authorization'),
           'Bearer $fakeAuthToken',
         );
+        _endAndCheckTimers(async, functions, app);
       });
     });
 
@@ -449,6 +464,7 @@ void main() {
         expect(_probeFailure(next).code, 'unavailable');
         expect(auth.callCount, 1);
         expect(server.requests, isEmpty);
+        _endAndCheckTimers(async, functions, app);
       });
     });
 
@@ -484,6 +500,7 @@ void main() {
             message: 'The auth token provider did not answer within 10 s.',
           );
           expect(server.requests, isEmpty);
+          _endAndCheckTimers(async, functions, app);
         });
       },
     );
@@ -516,6 +533,7 @@ void main() {
         expect(warnings, <String>[
           'App Check: FakeAppCheckProvider did not answer in 10 s; $_sentWithout',
         ]);
+        _endAndCheckTimers(async, functions, app);
       });
     });
   });
@@ -758,6 +776,7 @@ void main() {
           expect(server.requests, hasLength(5));
           // getToken(forceRefresh: true) of App Check is never called.
           expect(appCheck.calls, <bool>[false, false, false, false, false]);
+          _endAndCheckTimers(async, functions, app);
         });
       });
     }
@@ -1017,77 +1036,72 @@ void main() {
   });
 
   group('§5.9, rulings: aborts that land as the tokens arrive', () {
-    test('a cancel that lands as the tokens arrive → nothing sent', () {
-      fakeAsync((FakeAsync async) {
-        final FirebaseApp app = newTestApp();
-        final FakeAuthProvider auth = FakeAuthProvider()..holdCalls();
-        installAuth(app, auth);
-        final FakeServer server = _okServer();
-        final FirebaseFunctions functions = _functions(
-          app,
-          server,
-          elapsed: () => async.elapsed,
-        );
-        final Completer<void> trigger = Completer<void>();
-        final Probe<HttpsCallableResult> probe = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(null, trigger.future),
-        );
-        async.elapse(Duration.zero);
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-        trigger.complete();
-        async.elapse(Duration.zero);
-        _expectClientError(
-          _probeFailure(probe),
-          code: 'cancelled',
-          message: 'The call was cancelled.',
-        );
-        async.elapse(const Duration(seconds: 1));
-        expect(server.requests, isEmpty);
-      });
-    });
+    // The abort lands after the token arrived, on the last two hops before the request would
+    // reach the server (measured by TokenArrival.sendHop), so only the checks made after the token
+    // wait can stop the send.
+    for (final bool stream in <bool>[false, true]) {
+      final String kind = stream ? 'stream' : 'call';
 
-    test('close() that lands as the tokens arrive → nothing sent', () {
-      fakeAsync((FakeAsync async) {
-        final FirebaseApp app = newTestApp();
-        final FakeAuthProvider auth = FakeAuthProvider()..holdCalls();
-        installAuth(app, auth);
-        final FakeServer server = _okServer();
-        final FirebaseFunctions functions = _functions(
-          app,
-          server,
-          elapsed: () => async.elapsed,
-        );
-        final Probe<HttpsCallableResult> probe = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(),
-        );
-        final StreamRecorder<CallableStreamEvent> stream =
-            StreamRecorder<CallableStreamEvent>(
-              functions.httpsCallable('g').stream(),
-            );
-        async.elapse(Duration.zero);
-        expect(auth.waiting, hasLength(2));
-        for (final Completer<GetTokenResult> waiting in auth.waiting) {
-          waiting.complete(GetTokenResult(fakeAuthToken));
-        }
-        final Probe<void> closed = Probe<void>(functions.close());
-        async.elapse(Duration.zero);
-        _expectClientError(
-          _probeFailure(probe),
-          code: 'cancelled',
-          message: 'This FirebaseFunctions was closed.',
-        );
-        expect(stream.events, isEmpty);
-        _expectClientError(
-          stream.errors.single as FirebaseFunctionsException,
-          code: 'cancelled',
-          message: 'This FirebaseFunctions was closed.',
-        );
-        expect(stream.done, isTrue);
-        expect(closed.isDone, isTrue);
-        async.elapse(const Duration(seconds: 1));
-        expect(server.requests, isEmpty);
-      });
-    });
+      test(
+        'a cancel that lands as the tokens arrive → nothing sent ($kind)',
+        () {
+          final int sendHop = TokenArrival.sendHop(stream: stream);
+          expect(sendHop, greaterThanOrEqualTo(2));
+          for (final int hop in <int>[sendHop - 1, sendHop - 2]) {
+            fakeAsync((FakeAsync async) {
+              final TokenArrival arrival = TokenArrival(async, stream: stream);
+              arrival.answerToken();
+              afterHops(hop, () {
+                expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+                arrival.trigger.complete();
+              });
+              async.elapse(Duration.zero);
+              _expectClientError(
+                arrival.error as FirebaseFunctionsException,
+                code: 'cancelled',
+                message: 'The call was cancelled.',
+              );
+              async.elapse(const Duration(seconds: 1));
+              expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+              _endAndCheckTimers(async, arrival.functions, arrival.app);
+            });
+          }
+        },
+      );
+
+      test(
+        'close() that lands as the tokens arrive → nothing sent ($kind)',
+        () {
+          final int sendHop = TokenArrival.sendHop(stream: stream);
+          expect(sendHop, greaterThanOrEqualTo(2));
+          for (final int hop in <int>[sendHop - 1, sendHop - 2]) {
+            fakeAsync((FakeAsync async) {
+              final TokenArrival arrival = TokenArrival(async, stream: stream);
+              Probe<void>? closed;
+              arrival.answerToken();
+              afterHops(hop, () {
+                expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+                closed = Probe<void>(arrival.functions.close());
+              });
+              async.elapse(Duration.zero);
+              _expectClientError(
+                arrival.error as FirebaseFunctionsException,
+                code: 'cancelled',
+                message: 'This FirebaseFunctions was closed.',
+              );
+              if (stream) {
+                expect(arrival.recorder!.events, isEmpty);
+                expect(arrival.recorder!.done, isTrue);
+              }
+              expect(closed!.isDone, isTrue, reason: 'hop: $hop');
+              async.elapse(const Duration(seconds: 1));
+              expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+              _endAndCheckTimers(async, arrival.functions, arrival.app);
+            });
+          }
+        },
+      );
+    }
 
     test(
       'an app deleted mid-call → cancelled "This FirebaseFunctions was closed."',
@@ -1119,6 +1133,11 @@ void main() {
           expect(server.requests, isEmpty);
           expect(() => callable.call(), throwsStateError);
           expect(() => functions.httpsCallable('f'), throwsStateError);
+          expect(
+            async.pendingTimers,
+            isEmpty,
+            reason: '${async.pendingTimers}',
+          );
         });
       },
     );

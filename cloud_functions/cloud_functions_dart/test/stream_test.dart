@@ -111,58 +111,6 @@ Matcher _outcome(List<List<Object?>> events, List<Object> errors) =>
         .having((_Outcome o) => o.events, 'events', events)
         .having((_Outcome o) => o.errors, 'errors', errors);
 
-/// One stream on fake time: an app, an instance with a timeout on the fake clock, and the
-/// [server].
-final class _FakeTimeStream {
-  _FakeTimeStream(
-    this.async,
-    this.server, {
-    Duration timeout = const Duration(seconds: 5),
-    FakeAuthProvider? auth,
-  }) : app = newTestApp() {
-    if (auth != null) {
-      installAuth(app, auth);
-    }
-    functions = FirebaseFunctions(
-      app,
-      httpClient: server,
-      timeout: timeout,
-      elapsed: () => async.elapsed,
-    );
-  }
-
-  final FakeAsync async;
-  final FakeServer server;
-  final FirebaseApp app;
-  late final FirebaseFunctions functions;
-
-  /// Listens to a stream of `f` and lets the request reach the server.
-  StreamRecorder<CallableStreamEvent> listen([Future<void>? abortTrigger]) {
-    final StreamRecorder<CallableStreamEvent> recorder =
-        StreamRecorder<CallableStreamEvent>(
-          functions.httpsCallable('f').stream(null, abortTrigger),
-        );
-    async.flushMicrotasks();
-    return recorder;
-  }
-
-  /// The body of the one exchange.
-  FakeBody get body => server.exchanges.single.body;
-
-  /// Feeds [text] to the body, then lets [time] pass.
-  void feed(String text, [Duration time = Duration.zero]) {
-    body.addText(text);
-    async.elapse(time);
-  }
-
-  /// Closes the instance and deletes the app without awaiting in the fake zone.
-  void dispose() {
-    unawaited(functions.close());
-    unawaited(app.delete());
-    async.flushMicrotasks();
-  }
-}
-
 /// Whether [sseCase] is one Functions runs: a body that ends, every item an event, every event a
 /// JSON object (§5.10 rule 4). Cases about caps and arbitrary `data` text are the transport's.
 bool _carriesCallableEvents(SseCase sseCase) {
@@ -204,6 +152,158 @@ bool _carriesCallableEvents(SseCase sseCase) {
   return (events: events, error: equals(<Matcher>[_internal(_endedEarly)]));
 }
 
+List<int> _utf8(String text) => utf8.encode(text);
+
+/// JSON twins of the shared framing cases (`sse_cases.dart`), whose data is plain letters: the
+/// same framing, with events that carry callable objects, so each case gives messages and a
+/// result through `stream()`. Same shape and runner as the shared cases.
+final List<SseCase> _functionsFramingCases = <SseCase>[
+  (
+    name: 'JSON: LF line ends',
+    chunks: <List<int>>[_utf8('data: {"message":1}\n\ndata: {"result":2}\n\n')],
+    close: true,
+    expected: <String>['event:{"message":1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: CR line ends',
+    chunks: <List<int>>[_utf8('data: {"message":1}\r\rdata: {"result":2}\r\r')],
+    close: true,
+    expected: <String>['event:{"message":1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: CR LF line ends with multi-line data',
+    chunks: <List<int>>[
+      _utf8('data: {"message":\r\ndata: 1}\r\n\r\ndata: {"result":2}\r\n\r\n'),
+    ],
+    close: true,
+    expected: <String>['event:{"message":\n1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: CR and LF split across chunks are one line end',
+    chunks: <List<int>>[
+      _utf8('data: {"message":\r'),
+      _utf8('\ndata: 1}\r'),
+      _utf8('\n\r\ndata: {"result":2}\n\n'),
+    ],
+    close: true,
+    expected: <String>['event:{"message":\n1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: a multi-byte character split across chunks',
+    chunks: <List<int>>[
+      for (final int byte in _utf8(
+        'data: {"message":"é€😀"}\n\ndata: {"result":"ü"}\n\n',
+      ))
+        <int>[byte],
+    ],
+    close: true,
+    expected: <String>['event:{"message":"é€😀"}', 'event:{"result":"ü"}'],
+  ),
+  (
+    name: 'JSON: a byte-order mark',
+    chunks: <List<int>>[
+      <int>[0xef, 0xbb, 0xbf, ..._utf8('data: {"result":1}\n\n')],
+    ],
+    close: true,
+    expected: <String>['event:{"result":1}'],
+  ),
+  (
+    name: 'JSON: a byte-order mark split across chunks',
+    chunks: <List<int>>[
+      <int>[0xef],
+      <int>[0xbb, 0xbf],
+      _utf8('data: {"result":1}\n\n'),
+    ],
+    close: true,
+    expected: <String>['event:{"result":1}'],
+  ),
+  (
+    name: 'JSON: comments',
+    chunks: <List<int>>[
+      _utf8(
+        ': hello\ndata: {"message":1}\n: between\n\n:\n\ndata: {"result":2}\n\n',
+      ),
+    ],
+    close: true,
+    expected: <String>['event:{"message":1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: no space after the colon',
+    chunks: <List<int>>[_utf8('data:{"message":1}\n\ndata:{"result":2}\n\n')],
+    close: true,
+    expected: <String>['event:{"message":1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: one leading space removed and a second kept',
+    chunks: <List<int>>[_utf8('data:  {"result":1}\n\n')],
+    close: true,
+    expected: <String>['event: {"result":1}'],
+  ),
+  (
+    name: 'JSON: event, id, retry and unknown fields ignored',
+    chunks: <List<int>>[
+      _utf8(
+        'event: e\nid: 1\nretry: 10\ndata: {"message":1}\nfoo: bar\n\n'
+        'event: result\ndata: {"result":2}\n\n',
+      ),
+    ],
+    close: true,
+    expected: <String>['event:{"message":1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: field names are exact',
+    chunks: <List<int>>[
+      _utf8(
+        'Data: {"result":9}\ndata : {"result":8}\ndatax: x\ndata: {"result":1}\n\n',
+      ),
+    ],
+    close: true,
+    expected: <String>['event:{"result":1}'],
+  ),
+  (
+    name: 'JSON: mixed line ends in one event',
+    chunks: <List<int>>[
+      _utf8(
+        'data: {"message":\rdata: [1,\ndata: 2\r\ndata: ]}\n\ndata: {"result":0}\n\n',
+      ),
+    ],
+    close: true,
+    expected: <String>['event:{"message":\n[1,\n2\n]}', 'event:{"result":0}'],
+  ),
+  (
+    name: 'JSON: empty events between',
+    chunks: <List<int>>[
+      _utf8(
+        '\n\n\r\n\rid: 1\nevent: e\n\ndata: {"message":1}\n\n\n\ndata: {"result":2}\n\n',
+      ),
+    ],
+    close: true,
+    expected: <String>['event:{"message":1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: a CR at the end of a chunk followed by text',
+    chunks: <List<int>>[
+      _utf8('data: {"message":\r'),
+      _utf8('data: 1}\r\r'),
+      _utf8('data: {"result":2}\n\n'),
+    ],
+    close: true,
+    expected: <String>['event:{"message":\n1}', 'event:{"result":2}'],
+  ),
+  (
+    name: 'JSON: the edges of valid UTF-8 in a value',
+    chunks: <List<int>>[
+      _utf8(
+        'data: {"result":"\u{80}\u{800}\u{d7ff}\u{e000}\u{10000}\u{10ffff}"}\n\n',
+      ),
+    ],
+    close: true,
+    expected: <String>[
+      'event:{"result":"\u{80}\u{800}\u{d7ff}\u{e000}\u{10000}\u{10ffff}"}',
+    ],
+  ),
+];
+
 void main() {
   group('the framing cases of the shared list', () {
     final List<SseCase> cases = sseCases.where(_carriesCallableEvents).toList();
@@ -212,7 +312,21 @@ void main() {
       expect(cases, isNotEmpty);
     });
 
-    for (final SseCase sseCase in cases) {
+    test('the Functions twins carry messages and a result', () {
+      for (final SseCase sseCase in _functionsFramingCases) {
+        expect(_carriesCallableEvents(sseCase), isTrue, reason: sseCase.name);
+        expect(
+          sseCase.expected.last,
+          startsWith('event:{"result":'),
+          reason: sseCase.name,
+        );
+      }
+    });
+
+    for (final SseCase sseCase in <SseCase>[
+      ...cases,
+      ..._functionsFramingCases,
+    ]) {
       test(sseCase.name, () async {
         final _Outcome outcome = await _streamOf(
           ScriptedAnswer.chunks(sseCase.chunks, headers: sseHeaders),
@@ -592,7 +706,7 @@ void main() {
 
   test(': ping restarts the idle timeout', () {
     fakeAsync((FakeAsync async) {
-      final _FakeTimeStream call = _FakeTimeStream(
+      final FakeTimeStream call = FakeTimeStream(
         async,
         FakeServer(answer: ScriptedAnswer.live()),
       );
@@ -616,7 +730,7 @@ void main() {
 
   test('idle timeout, heartbeat resets it', () {
     fakeAsync((FakeAsync async) {
-      final _FakeTimeStream call = _FakeTimeStream(
+      final FakeTimeStream call = FakeTimeStream(
         async,
         FakeServer(answer: ScriptedAnswer.live()),
       );
@@ -642,7 +756,7 @@ void main() {
 
   test('idle timeout fires: "The stream sent nothing"', () {
     fakeAsync((FakeAsync async) {
-      final _FakeTimeStream call = _FakeTimeStream(
+      final FakeTimeStream call = FakeTimeStream(
         async,
         FakeServer(answer: ScriptedAnswer.live()),
         timeout: const Duration(milliseconds: 1500),
@@ -664,7 +778,7 @@ void main() {
       call.dispose();
     });
     fakeAsync((FakeAsync async) {
-      final _FakeTimeStream call = _FakeTimeStream(
+      final FakeTimeStream call = FakeTimeStream(
         async,
         FakeServer(answer: ScriptedAnswer.live()),
         timeout: const Duration(milliseconds: 800),
@@ -684,7 +798,7 @@ void main() {
 
   test('headers later than the timeout: "No response arrived"', () {
     fakeAsync((FakeAsync async) {
-      final _FakeTimeStream call = _FakeTimeStream(
+      final FakeTimeStream call = FakeTimeStream(
         async,
         FakeServer(answer: ScriptedAnswer.live(holdHeaders: true)),
       );
@@ -710,7 +824,7 @@ void main() {
   test('a token wait that runs out is "No response arrived"', () {
     fakeAsync((FakeAsync async) {
       final FakeAuthProvider auth = FakeAuthProvider();
-      final _FakeTimeStream call = _FakeTimeStream(
+      final FakeTimeStream call = FakeTimeStream(
         async,
         FakeServer(answer: ScriptedAnswer.live()),
         auth: auth,
@@ -739,7 +853,7 @@ void main() {
         ScriptedAnswer.live(headers: jsonHeaders),
       ]) {
         fakeAsync((FakeAsync async) {
-          final _FakeTimeStream call = _FakeTimeStream(
+          final FakeTimeStream call = FakeTimeStream(
             async,
             FakeServer(answer: answer),
           );
@@ -767,7 +881,7 @@ void main() {
 
   test('pausing the stream() subscription pauses the idle timeout', () {
     fakeAsync((FakeAsync async) {
-      final _FakeTimeStream call = _FakeTimeStream(
+      final FakeTimeStream call = FakeTimeStream(
         async,
         FakeServer(answer: ScriptedAnswer.live()),
       );
@@ -792,9 +906,39 @@ void main() {
     });
   });
 
+  test('the idle timer runs again after a pause', () {
+    fakeAsync((FakeAsync async) {
+      final FakeTimeStream call = FakeTimeStream(
+        async,
+        FakeServer(answer: ScriptedAnswer.live()),
+      );
+      final StreamRecorder<CallableStreamEvent> recorder = call.listen();
+      call.feed('data: {"message":1}\n\n', const Duration(seconds: 2));
+      recorder.subscription.pause();
+      async.elapse(const Duration(seconds: 30));
+      expect(recorder.errors, isEmpty);
+      recorder.subscription.resume();
+      // A full timeout from the resume, with no bytes.
+      async.elapse(const Duration(milliseconds: 4999));
+      expect(recorder.errors, isEmpty);
+      async.elapse(const Duration(milliseconds: 1));
+      expect(recorder.events.map(_describe), <List<Object?>>[_message(1)]);
+      expect(recorder.errors, <Matcher>[
+        _error(
+          code: 'deadline-exceeded',
+          message: 'The stream sent nothing for 5 s.',
+          httpStatus: null,
+        ),
+      ]);
+      expect(recorder.done, isTrue);
+      expect(call.server.requests.single.aborted, isTrue);
+      call.dispose();
+    });
+  });
+
   test('long stream with pings outlives the timeout', () {
     fakeAsync((FakeAsync async) {
-      final _FakeTimeStream call = _FakeTimeStream(
+      final FakeTimeStream call = FakeTimeStream(
         async,
         FakeServer(answer: ScriptedAnswer.live()),
       );
@@ -1003,6 +1147,9 @@ void main() {
     final FakeBody body = server.exchanges.single.body;
     expect(body.bytesRead, greaterThan(1024 * 1024 * 1024));
     expect(body.bytesRead, lessThan(1026 * 1024 * 1024));
+    // The request stopped: the client aborted it, which ends the body.
+    expect(server.requests.single.aborted, isTrue);
+    expect(body.isClosed, isTrue);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('cancel subscription aborts and emits nothing', () async {
