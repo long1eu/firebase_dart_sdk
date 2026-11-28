@@ -342,7 +342,8 @@ void main() {
         'aborted', () {
       fakeAsync((FakeAsync async) {
         final PendingStep pending = PendingStep();
-        final ScriptedClient client = ScriptedClient(<ScriptStep>[pending]);
+        final ScriptedClient scripted = ScriptedClient(<ScriptStep>[pending]);
+        final _ClosingWatch client = _ClosingWatch(scripted);
         final FirebaseApp app = _newApp();
         final FakeClocks clocks = FakeClocks.following(async);
         // http.Client() inside the instance returns the test's client.
@@ -357,8 +358,8 @@ void main() {
         );
         final _Ended<AppCheckToken> call = _watch(appCheck.getToken());
         async.flushMicrotasks();
-        expect(client.requests, hasLength(1), reason: 'the instance used it');
-        expect(client.closeCount, 0);
+        expect(scripted.requests, hasLength(1), reason: 'the instance used it');
+        expect(client.abortedAtClose, isEmpty);
 
         unawaited(appCheck.close());
         async.flushMicrotasks();
@@ -366,9 +367,13 @@ void main() {
         async.elapse(Duration.zero);
 
         _expectClosed(call);
-        expect(client.aborted.single, isTrue);
         expect(pending.aborted, isTrue);
-        expect(client.closeCount, 1);
+        expect(client.abortedAtClose, hasLength(1), reason: 'closed once');
+        expect(
+          client.abortedAtClose.single,
+          <bool>[true],
+          reason: 'the request was aborted before the client was closed',
+        );
         unawaited(app.delete());
         async.flushMicrotasks();
       });
@@ -766,5 +771,26 @@ final class _ClosingStore implements KeyValueStore {
       unawaited(onWrite());
     }
     return _inner.write(key, value);
+  }
+}
+
+/// Forwards to a [ScriptedClient] and records, at each [close], which of its requests had been
+/// aborted by then.
+final class _ClosingWatch extends http.BaseClient {
+  _ClosingWatch(this.inner);
+
+  final ScriptedClient inner;
+
+  /// One entry per [close] call: a copy of [ScriptedClient.aborted] at that moment.
+  final List<List<bool>> abortedAtClose = <List<bool>>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      inner.send(request);
+
+  @override
+  void close() {
+    abortedAtClose.add(List<bool>.of(inner.aborted));
+    inner.close();
   }
 }
