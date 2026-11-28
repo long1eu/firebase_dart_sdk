@@ -34,7 +34,7 @@ class DataConnectException extends FirebaseException {
 ///
 /// A mutation that reports errors may have written: [rawData] and [data] carry what the server
 /// returned.
-class DataConnectOperationException<Data> extends DataConnectException {
+final class DataConnectOperationException<Data> extends DataConnectException {
   /// An exception for [errors], with the data the server returned alongside them.
   DataConnectOperationException({
     required List<GraphqlError> errors,
@@ -48,7 +48,7 @@ class DataConnectOperationException<Data> extends DataConnectException {
              : 'The operation returned ${errors.length} GraphQL errors.',
        );
 
-  /// The GraphQL errors, never empty.
+  /// The GraphQL errors the server returned.
   final List<GraphqlError> errors;
 
   /// The `data` object of the response; null when the server sent none.
@@ -87,10 +87,15 @@ final class GraphqlError {
   /// 'INVALID_ARGUMENT'}`.
   final Map<String, Object?> extensions;
 
-  /// The kebab-case status of `extensions['code']` (`invalid-argument`, `not-found`, ...);
-  /// `internal` when it is absent, `OK` or not a status name.
+  /// The kebab-case status of `extensions['code']` (`invalid-argument`, `not-found`, ...), read
+  /// as a status name or as a whole-number code from 1 to 16; `internal` when it is absent, `OK`
+  /// (or 0) or neither.
   String get code {
-    final RpcStatus? status = RpcStatus.fromWireName(extensions['code']);
+    final Object? raw = extensions['code'];
+    final RpcStatus? status =
+        raw is num && raw.isFinite && raw == raw.truncateToDouble()
+        ? (raw >= 1 && raw <= 16 ? RpcStatus.fromCode(raw.toInt()) : null)
+        : RpcStatus.fromWireName(raw);
     if (status == null || status == RpcStatus.ok) {
       return RpcStatus.internal.kebab;
     }

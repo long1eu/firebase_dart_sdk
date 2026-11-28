@@ -8,8 +8,7 @@ import 'dart:io';
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
     as transport;
 
-/// The trimmed value of the environment variable [name], or null when it is unset or empty (SHARED
-/// `environmentVariable`).
+/// The trimmed value of the environment variable [name], or null when it is unset or empty.
 String? environmentVariable(String name) => transport.environmentVariable(name);
 
 /// Whether the process runs on Android, where an emulator on the host is reached through

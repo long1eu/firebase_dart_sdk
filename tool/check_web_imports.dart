@@ -25,11 +25,14 @@ const Set<String> _webConditions = <String>{
   'dart.library.js',
 };
 
+// A directive starts a line or follows a `;` on the same line; its URIs may be raw strings (r'...').
 final RegExp _directive = RegExp(
-  r'''^[ \t]*(?:import|export)\s+(['"])(.+?)\1((?:\s+if\s*\([^)]*\)\s*(['"]).+?\4)*)''',
+  r'''(?:^|;)[ \t]*(?:import|export)\s+r?(['"])(.+?)\1((?:\s+if\s*\([^)]*\)\s*r?(['"]).+?\4)*)''',
   multiLine: true,
 );
-final RegExp _branch = RegExp(r'''if\s*\(\s*([\w.]+)[^)]*\)\s*(['"])(.+?)\2''');
+final RegExp _branch = RegExp(
+  r'''if\s*\(\s*([\w.]+)[^)]*\)\s*r?(['"])(.+?)\2''',
+);
 
 /// The URIs that [source] imports or exports when compiled for the web.
 List<String> webDirectives(String source) {
@@ -207,11 +210,18 @@ void main(List<String> args) {
     entries.add(file.uri);
   }
 
-  final Map<String, List<String>> found = forbiddenFrom(
-    entries,
-    packageRoots(packageDir),
-    forbiddenPrefixes: parsed.prefixes.toSet(),
-  );
+  final Map<String, List<String>> found;
+  try {
+    found = forbiddenFrom(
+      entries,
+      packageRoots(packageDir),
+      forbiddenPrefixes: parsed.prefixes.toSet(),
+    );
+  } on StateError catch (error) {
+    // No package config, or an import of a package it does not know: a usage error.
+    stderr.writeln(error.message);
+    exit(2);
+  }
   if (found.isEmpty) {
     stdout.writeln(_okLine(entryPaths, name, parsed.prefixes));
     return;
