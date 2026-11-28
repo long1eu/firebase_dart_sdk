@@ -13,21 +13,21 @@ emulator; the kit has passed against the emulator and has not been run against a
 
 ## Install
 
-`firebase_app_dart` 0.2.3 and this package are not on pub.dev yet (0.2.2 is the latest there). Depend on the
-pub.dev package and this repository's package, and, until 0.2.3 is published, override `firebase_app_dart` and the
-internal helper `_firebase_transport_dart` with git entries (a `pubspec_overrides.yaml` of a dependency is not
-applied to a git dependency, so the overrides must be in your own pubspec):
+This package, `firebase_app_dart` 0.2.3 (0.2.2 is the latest on pub.dev) and the internal helper
+`_firebase_transport_dart` are not on pub.dev yet. Depend on them by version and override all three with git entries
+of this repository; the overrides must be in your own pubspec:
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.3
+  cloud_functions_dart: ^0.1.0
+# Temporary: remove these entries once the three packages are on pub.dev.
+dependency_overrides:
   cloud_functions_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
       path: cloud_functions/cloud_functions_dart
-# Temporary: remove both entries once firebase_app_dart 0.2.3 and _firebase_transport_dart are on pub.dev.
-dependency_overrides:
   firebase_app_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
@@ -42,8 +42,8 @@ dependency_overrides:
 
 The `ref: main` lines assume the packages have landed on `main`.
 
-Once both are published, `dart pub add cloud_functions_dart firebase_app_dart` does the same and the overrides go
-away. Dart 3.8 or later.
+Once the three are published, the overrides go away and `dart pub add cloud_functions_dart firebase_app_dart` does
+the same. Dart 3.8 or later.
 
 ## Create an instance
 

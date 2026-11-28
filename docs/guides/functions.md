@@ -17,13 +17,14 @@ tokens is not measured. Treat those parts as unverified.
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.3
+  cloud_functions_dart: ^0.1.0
+# Temporary: remove these entries once the three packages are on pub.dev.
+dependency_overrides:
   cloud_functions_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
       path: cloud_functions/cloud_functions_dart
-# Temporary: remove both entries once firebase_app_dart 0.2.3 and _firebase_transport_dart are on pub.dev.
-dependency_overrides:
   firebase_app_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
@@ -36,9 +37,9 @@ dependency_overrides:
       path: firebase_core/_firebase_transport_dart
 ```
 
-`cloud_functions_dart` depends on `_firebase_transport_dart`, the repository's internal request helpers, which is not
-on pub.dev yet; the overrides (which must be in your own pubspec, since a git dependency's `pubspec_overrides.yaml` is not applied) go away when `firebase_app_dart` 0.2.3 and it are published, and `dart pub add cloud_functions_dart` does the
-rest. For a signed-in user add `firebase_auth_providers_dart` ([Authentication](authentication.md)). No Flutter
+`cloud_functions_dart`, `firebase_app_dart` 0.2.3 and `_firebase_transport_dart` (the repository's internal request
+helpers) are not on pub.dev yet, so the overrides take all three from this repository; they must be in your own
+pubspec. They go away when the three are published, and `dart pub add cloud_functions_dart` does the rest. For a signed-in user add `firebase_auth_providers_dart` ([Authentication](authentication.md)). No Flutter
 dependency; Dart 3.8 or later.
 
 On Flutter, Windows and Linux have no FlutterFire `cloud_functions` implementation; use this package directly on

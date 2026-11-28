@@ -2,7 +2,9 @@
 
 The decisions behind `cloud_functions_dart` (`cloud_functions/cloud_functions_dart`): where the package differs from the official SDKs and why, and which alternatives were considered and rejected. [remote_config_decisions.md](remote_config_decisions.md) and [storage_decisions.md](storage_decisions.md) are the models of this document; [contributing_a_product.md](contributing_a_product.md) has the rules every product client follows. The comparison with the official SDKs, feature by feature, is in [functions_parity.md](functions_parity.md).
 
-The first part lists the departures from upstream, D1 to D26, then D27 and D28, departures from the specification's own fixture source and kit. The second part lists what is kept on purpose. The third part lists the design decisions, 1 to 32. The fourth part lists the alternatives rejected. A departure needs a written failure that it fixes.
+The first part lists the departures from upstream, D1 to D26, then D27 and D28, departures from the project's design document for this package (kept outside the repository) in the fixture source and the kit. The second part lists what is kept on purpose. The third part lists the design decisions, 1 to 32. The fourth part lists the alternatives rejected. A departure needs a written failure that it fixes.
+
+The FlutterFire adapter named below ("the adapter") is planned for a later release and is not built: what this document says it does is its design, not code in the repository. Section numbers such as "§5.2" in code comments and test names refer to the same design document; the rule each one names is stated where it is used.
 
 Which SDK each area follows:
 
@@ -271,11 +273,11 @@ Status: built.
 
 ### D21. `region` and `customDomain` are separate parameters
 
-**Decision.** A region is one DNS label; a custom domain is a validated URL. The FlutterFire adapter does the URL sniffing.
+**Decision.** A region is one DNS label; a custom domain is a validated URL. The FlutterFire adapter (planned) is to do the URL sniffing.
 
 **Why.** JS and Android parse a URL out of the region string (`J:service.ts:129-138`); a typo silently becomes a host that receives the user's tokens.
 
-**What we gave up.** The call site is a little longer; the adapter keeps FlutterFire's one-string form.
+**What we gave up.** The call site is a little longer; the planned adapter keeps FlutterFire's one-string form.
 
 **Pinned by.** `test/urls_test.dart`, the group "§5.2 URL rule 4: region table" ("us-central1 ok", "region $label refused"). Owner: Functions.
 
@@ -337,7 +339,7 @@ Status: built.
 
 **What we gave up.** Whether a production front end ever answers that way is unmeasured (kit check K12 measures it); until then the rule may never fire.
 
-**Pinned by.** `test/tokens_test.dart`, "bare 401 forces an Auth refresh on the next call", "a bare 401 to a stream forces the refresh too", "401 envelope does not", "a bare 401 with no Auth token sent → no forced refresh". A 401 whose body is too deep to decode is not bare (`isBareUnauthorized` in `lib/src/response.dart`); not pinned yet: no test sends such a body. Owner: Functions (the call; the limit is S's).
+**Pinned by.** `test/tokens_test.dart`, "bare 401 forces an Auth refresh on the next call", "a bare 401 to a stream forces the refresh too", "401 envelope does not", "a bare 401 with no Auth token sent → no forced refresh". A 401 whose body is too deep to decode is not bare (`isBareUnauthorized` in `lib/src/response.dart`): "a 401 envelope too deep to decode is not a bare 401". Owner: Functions (the call; the limit is S's).
 
 Status: built.
 
@@ -345,7 +347,7 @@ Status: built.
 
 **Decision.** `echo` in `tool/functions_emulator/functions/index.js` logs only `uid`, `hasInstanceIdToken` and `accepts` (whether the request accepts streaming), and `stream` logs only `accepts` and `canStream` (both booleans). No function of the fixture logs the request data, `req.auth` or a token. `fail` also checks the requested code against the 16 canonical codes and answers `invalid-argument` with a fixed message otherwise, because firebase-functions logs the text of an unknown code and so would log caller text.
 
-**Why.** The specification says to copy the emulator probe's functions unchanged, and the probe's `echo` logged `JSON.stringify(req.auth)` and the data. In firebase-functions 7.4.0 the auth object can carry the raw ID token, so a deployed `echo` (the production kit calls it with a throwaway user's token) would write live ID tokens to Cloud Logging, and any other signed-in caller of the public function the same.
+**Why.** The design document says to copy the emulator probe's functions unchanged, and the probe's `echo` logged `JSON.stringify(req.auth)` and the data. In firebase-functions 7.4.0 the auth object can carry the raw ID token, so a deployed `echo` (the production kit calls it with a throwaway user's token) would write live ID tokens to Cloud Logging, and any other signed-in caller of the public function the same.
 
 **What we gave up.** The fixture's log no longer shows the data and claims of a call, which the probe used for debugging; `context` still returns what the server saw, to the caller only.
 
@@ -355,7 +357,7 @@ Status: built.
 
 ### D28. Kit check K6 allows 100 ms under the 7 s gap
 
-**Decision.** Check K6 of the production kit (`tool/verify_production.dart`) passes when the late chunk of `streamHb` arrives 6900 to 9000 ms after the first: below 6900 ms is `FAIL`, above 9000 ms `INCONCLUSIVE`. The specification says "between 7 s and 9 s".
+**Decision.** Check K6 of the production kit (`tool/verify_production.dart`) passes when the late chunk of `streamHb` arrives 6900 to 9000 ms after the first: below 6900 ms is `FAIL`, above 9000 ms `INCONCLUSIVE`. The design document says "between 7 s and 9 s".
 
 **Why.** The kit measures the gap on its own clock, as `7000 + d2 - d1` where d1 and d2 are the delivery delays of the two chunks; a first chunk that arrives late, or a Node timer that fires early, gives 6998-6999 ms on the emulator although nothing was buffered, so a strict 7000 ms bound would fail a correct front end at random. A front end that buffers the chunks delivers them together, far below 6900 ms, so the allowance hides nothing.
 
