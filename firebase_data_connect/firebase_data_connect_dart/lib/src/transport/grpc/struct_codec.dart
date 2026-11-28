@@ -92,7 +92,7 @@ void _checkDepth(int depth) {
   }
 }
 
-/// Converts the error [error] into the model of 5.9.
+/// Converts the error [error] into the model of `GraphqlError`.
 ///
 /// `path` entries must be strings or integral non-negative numbers, otherwise `path` is empty and
 /// the error kept. The extensions are a map with the proto3-JSON names, without

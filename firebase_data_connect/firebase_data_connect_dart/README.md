@@ -17,7 +17,8 @@ Not in 0.1.0: server-pushed (realtime) subscriptions and the normalised entity c
 
 The dependency is the pub.dev one. `firebase_app_dart` 0.2.3 (the latest on pub.dev is 0.2.2) and the other three
 packages (`_firebase_transport_dart`, `_firebase_transport_grpc_dart` and this one) are not on pub.dev yet, so the
-`dependency_overrides` entries point pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
+`dependency_overrides` entries point pub at this repository (a `pubspec_overrides.yaml` would not apply to git
+dependencies):
 
 ```yaml
 dependencies:
@@ -243,8 +244,10 @@ call retried after `unauthenticated` can take up to twice that.
 - Response bodies over 16 MiB fail with `invalid-response`. On the VM the check runs on the announced length before
   allocation, where the HTTP/2 library lets the wrapper see it. Results deeper than data depth 100 fail with
   `invalid-response`.
-- Integers in variables must lie within ±(2^53 − 1); a larger one throws `ArgumentError`. On dart2js a JSON number beyond that bound cannot be told from a `double`, so it is
-  sent as the finite `double` it is (only an infinite one is refused). GraphQL `Int64` travels as a decimal string through generated helpers, so it is not affected.
+- Integers in variables must lie within ±(2^53 − 1); a larger one throws `ArgumentError`. On dart2js a JSON
+  number beyond that bound cannot be told from a `double`, so it is sent as the finite `double` it is (only an
+  infinite one is refused). GraphQL `Int64` travels as a decimal string through generated helpers, so it is not
+  affected.
 - Numbers in results arrive as `int` when integral and `double` otherwise. Read a `Float` as
   `(v as num).toDouble()`.
 - Integers in results beyond ±(2^53 − 1) arrive rounded on both platforms (on the VM through gRPC, as a `Struct`

@@ -137,7 +137,8 @@ Implemented in: `compat/firebase_data_connect.dart` (`useDataConnectEmulator`, `
 ### 7. Security rules
 
 **What differs.** Response caps (16 MiB on success, 16 KiB for REST error bodies), refused redirects, a data depth
-limit of 100, redaction (no token, key, URL query, variables or result data in a `DataConnectException.message`, `toString` or log line) and
+limit of 100, redaction (no token, key, URL query, variables or result data in a
+`DataConnectException.message`, `toString` or log line) and
 the shared token rules (providers read per call, tokens bound to one origin and single-use).
 
 **The failure it fixes.** JS reads `response.json()` with no cap (`JS/network/rest/fetch.ts:118`) and logs the whole
@@ -246,7 +247,8 @@ transport already reports a network failure as `unavailable`.
 **Pinned by.** `grpc_errors_test.dart`: "a keepalive timeout mid-call fails unavailable", "a connection reset
 mid-call fails unavailable" and "a server-sent UNKNOWN stays unknown with its message" (the group "each server status
 code" checks every code from 1 to 16 as well); the group "a reply that is not a gRPC reply (departure 15)" for the
-200 with another content-type, the missing content-type, the missing status, and the 302 and 500 portals. The precondition, that `package:grpc` reports the keepalive timeout as
+200 with another content-type, the missing content-type, the missing status, and the 302 and 500 portals. The
+precondition, that `package:grpc` reports the keepalive timeout as
 a local `UNKNOWN` or `UNAVAILABLE`, is pinned by "a ping left unanswered terminates the connection and fails the call"
 in `_firebase_transport_grpc_dart/test/channel_test.dart`.
 

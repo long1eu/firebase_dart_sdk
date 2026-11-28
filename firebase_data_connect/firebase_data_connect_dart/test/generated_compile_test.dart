@@ -1,5 +1,5 @@
-// Generated code compiles (see docs/data_connect_decisions.md, D10 and D11): each output of the Data Connect generator in
-// fixtures/generated is copied to a temporary application, rewritten with `rewrite_generated`,
+// Generated code compiles (see docs/data_connect_decisions.md, D10 and D11): each output of the Data Connect
+// generator in fixtures/generated is copied to a temporary application, rewritten with `rewrite_generated`,
 // given a pubspec with path dependencies on this package and path overrides for the three internal
 // packages, resolved offline and analyzed with `--fatal-infos`.
 //

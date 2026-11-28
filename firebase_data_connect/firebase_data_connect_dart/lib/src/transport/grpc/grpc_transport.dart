@@ -180,7 +180,7 @@ final class GrpcTransport implements OperationTransport {
     return WireFailure(RpcStatus.internal);
   }
 
-  /// Decodes a response's [data] and [errors]; a value the rules of 5.7 refuse is
+  /// Decodes a response's [data] and [errors]; a value the value rules refuse is
   /// `invalid-response`.
   WireResult _decode(pb.Struct? data, List<pb.GraphqlError> errors) {
     try {

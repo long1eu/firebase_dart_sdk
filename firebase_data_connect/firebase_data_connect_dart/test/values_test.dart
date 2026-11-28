@@ -1,4 +1,4 @@
-// The value rules of 5.7, run as one table against both result decoders (gRPC `decodeStruct`, REST
+// The value rules, run as one table against both result decoders (gRPC `decodeStruct`, REST
 // `decodeSuccessBody`) and both variable encoders (gRPC `encodeStruct`, the REST request body).
 // The REST code is plain Dart, so the whole table runs on the VM; in a browser the checks that
 // tell an `int` from a `double` are skipped, since JavaScript numbers cannot.

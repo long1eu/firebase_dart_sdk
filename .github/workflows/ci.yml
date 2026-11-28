@@ -1369,8 +1369,8 @@ jobs:
   # tool/test_browser_data_connect.sh starts and stops. The REST transport is the only one the web build
   # reaches; the import check first proves that neither dart:io, dart:ffi, package:grpc, package:protobuf,
   # package:fixnum, package:_firebase_transport_grpc_dart nor the client's own src/proto/ and
-  # src/transport/grpc/ is reachable from the web libraries. The run of the emulator-tagged tests goes one file at a time (-j 1).
-  # Same gating as the job above. Required: no other job runs the client on the web.
+  # src/transport/grpc/ is reachable from the web libraries. The run of the emulator-tagged tests goes one file at a time
+  # (-j 1). Same gating as the job above. Required: no other job runs the client on the web.
   data-connect-browser:
     name: Data Connect tests in Chrome (${{ matrix.compiler }})
     needs: changes

@@ -1,5 +1,5 @@
-// The first browser test (see the `x-goog-api-client` row of docs/data_connect_parity.md): a REST call from Chrome that carries every header
-// of the request passes the CORS preflight of the emulator, which handles CORS as the service does
+// The first browser test (see the `x-goog-api-client` row of docs/data_connect_parity.md): a REST call from
+// Chrome that carries every header of the request passes the CORS preflight of the emulator, which handles CORS as the service does
 // (PROBE, REST). Only headers the JS SDK also sends may be on the request: one more can fail the
 // preflight. If this test fails, the web emulator leg is recorded as unsupported and removed, and
 // the unit browser leg stays.
