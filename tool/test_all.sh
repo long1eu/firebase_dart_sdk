@@ -18,6 +18,8 @@
 # firebase_error_reporting_dart runs all of test/ (MockClient, no emulator); the CI job
 # "error-reporting-browser" runs it in Chrome as well.
 # firebase_analytics_dart runs all of test/ (MockClient only; nothing reaches Google Analytics).
+# firebase_app_check_dart runs all of test/ (a scripted http.Client only; nothing reaches the App Check
+# service).
 # _firebase_transport_dart runs all of test/; its browser run is the CI job transport-browser.
 # cloud_functions_dart runs all of test/: its emulator tests skip themselves without FIREBASE_FUNCTIONS_EMULATOR_HOST
 # (the CI job "functions" sets it), its browser tests run only in a browser, and test/readme_snippets_test.dart
@@ -66,6 +68,7 @@ PACKAGES=(
   "firebase_error_reporting_dart|firebase_error_reporting/firebase_error_reporting_dart|"
   "firebase_analytics_dart|firebase_analytics/firebase_analytics_dart|"
   "cloud_functions_dart|cloud_functions/cloud_functions_dart|"
+  "firebase_app_check_dart|firebase_app_check/firebase_app_check_dart|"
 )
 
 summary=()
