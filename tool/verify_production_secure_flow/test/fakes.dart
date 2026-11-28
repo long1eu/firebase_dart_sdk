@@ -1,0 +1,320 @@
+// Fakes for the kit: Google, GitHub and Firebase Auth behind one MockClient, the discovery layer,
+// a browser that follows the OAuth redirect itself, and a reCAPTCHA presenter that returns a
+// token. No request leaves the process; the only sockets are the kit's own loopback servers.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:secure_flow/secure_flow.dart'
+    show RecaptchaPresenter, RecaptchaRequest;
+
+const String projectId = 'demo-kit';
+const String apiKey = 'AIzaFakeKitKey0123456789';
+const String googleClientId = 'google-client.apps.googleusercontent.com';
+const String googleSecret = 'GOCSPX-google-secret-value';
+const String githubClientId = 'Iv1.github-client';
+const String githubSecret = 'github-secret-value-0123456789';
+const String siteKey = '6LcFakeV2SiteKey_for_the_kit_tests000001';
+const String projectSiteKey = '6LcProjectV2SiteKey_of_the_fake_project01';
+const String enterpriseKey = '6LeFakeEnterpriseKey_for_the_kit_tests01';
+const String recaptchaToken = 'recaptcha-token-value-from-the-fake-page';
+
+/// Every value the kit must never print.
+const List<String> secrets = <String>[
+  apiKey,
+  googleSecret,
+  githubSecret,
+  siteKey,
+  projectSiteKey,
+  enterpriseKey,
+  recaptchaToken,
+  'the-google-code',
+  'the-github-code',
+  'gho_github_access_token',
+];
+
+/// The environment of a run with every check configured.
+Map<String, String> fullEnvironment() => <String, String>{
+  'FIREBASE_API_KEY': apiKey,
+  'FIREBASE_TEST_PROJECT_ID': projectId,
+  'GOOGLE_DESKTOP_CLIENT_ID': googleClientId,
+  'GOOGLE_DESKTOP_CLIENT_SECRET': googleSecret,
+  'GITHUB_CLIENT_ID': githubClientId,
+  'GITHUB_CLIENT_SECRET': githubSecret,
+  'RECAPTCHA_SITE_KEY': siteKey,
+  'RECAPTCHA_ENTERPRISE_SITE_KEY': enterpriseKey,
+};
+
+String _part(Object json) =>
+    base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+
+/// An unsigned JWT with [claims].
+String jwt(Map<String, Object?> claims) =>
+    '${_part(<String, Object?>{'alg': 'none', 'typ': 'JWT'})}.${_part(claims)}.sig';
+
+/// The discovery document of Google, as the fake serves it.
+const Map<String, Object?> googleDocument = <String, Object?>{
+  'issuer': 'https://accounts.google.com',
+  'authorization_endpoint': 'https://accounts.google.com/o/oauth2/v2/auth',
+  'token_endpoint': 'https://oauth2.googleapis.com/token',
+  'jwks_uri': 'https://www.googleapis.com/oauth2/v3/certs',
+};
+
+/// The discovery endpoint: answers with [headers] (Google's by default: an hour of freshness, no
+/// ETag), and 304 to a conditional request when [notModified] is set.
+final class FakeDiscovery {
+  FakeDiscovery({Map<String, String>? headers, this.notModified = false})
+    : headers =
+          headers ??
+          <String, String>{
+            'cache-control': 'public, max-age=3600',
+            'content-type': 'application/json; charset=utf-8',
+          };
+
+  final Map<String, String> headers;
+  final bool notModified;
+  final List<Map<String, String>> requests = <Map<String, String>>[];
+
+  Future<OidcHttpResponse> get(
+    Uri url,
+    Map<String, String> requestHeaders,
+    Future<void> abort,
+  ) async {
+    requests.add(requestHeaders);
+    final bool conditional =
+        requestHeaders.containsKey('if-none-match') ||
+        requestHeaders.containsKey('if-modified-since');
+    if (conditional && notModified) {
+      return OidcHttpResponse(
+        statusCode: 304,
+        headers: <String, String>{'cache-control': headers['cache-control']!},
+        body: const Stream<List<int>>.empty(),
+      );
+    }
+    return OidcHttpResponse(
+      statusCode: 200,
+      headers: headers,
+      body: Stream<List<int>>.value(utf8.encode(jsonEncode(googleDocument))),
+    );
+  }
+}
+
+/// A browser that follows each authorization URL itself: it answers the redirect with a code and
+/// the state of the request, as Google and GitHub do after the person signs in.
+final class FakeBrowser {
+  /// The authorization URLs shown, in order.
+  final List<Uri> shown = <Uri>[];
+
+  /// The query of the redirect, from the authorization URL. By default a code and the state.
+  Map<String, String> Function(Uri authorization) redirect = (Uri a) =>
+      <String, String>{
+        'code': a.host == 'github.com' ? 'the-github-code' : 'the-google-code',
+        'state': a.queryParameters['state']!,
+      };
+
+  /// When false, the browser shows the page and never answers.
+  bool answers = true;
+
+  /// The status of each redirect page the loopback server answered.
+  final List<int> pages = <int>[];
+
+  late final CallbackPresenter presenter = CallbackPresenter(_show);
+
+  void _show(Uri url) {
+    shown.add(url);
+    if (answers) {
+      unawaited(_follow(url));
+    }
+  }
+
+  Future<void> _follow(Uri url) async {
+    final Uri target = Uri.parse(
+      url.queryParameters['redirect_uri']!,
+    ).replace(queryParameters: redirect(url));
+    final HttpClient client = HttpClient();
+    try {
+      final HttpClientRequest request = await client.getUrl(target);
+      final HttpClientResponse response = await request.close();
+      await response.drain<void>();
+      pages.add(response.statusCode);
+    } on Object {
+      pages.add(-1);
+    } finally {
+      client.close(force: true);
+    }
+  }
+}
+
+/// A reCAPTCHA presenter that returns [recaptchaToken] for every request, as the page would.
+final class FakeRecaptcha implements RecaptchaPresenter {
+  final List<RecaptchaRequest> requests = <RecaptchaRequest>[];
+
+  @override
+  SecurePresenterKind get kind => SecurePresenterKind.embeddedWebView;
+
+  @override
+  Future<String> recaptcha(RecaptchaRequest request) async {
+    requests.add(request);
+    return recaptchaToken;
+  }
+}
+
+/// Google's token endpoint, GitHub's, and Firebase Auth, behind one client.
+final class FakeServices {
+  FakeServices(this.browser);
+
+  final FakeBrowser browser;
+
+  /// The `nonce` claim of Google's ID token, from the authorization URL. By default the one sent.
+  String? Function(Uri authorization) nonceClaim = (Uri a) =>
+      a.queryParameters['nonce'];
+
+  /// Whether signInWithIdp says the account is new.
+  bool isNewUser = true;
+
+  /// An answer of Firebase to signInWithIdp other than the default, such as an error.
+  http.Response? signInWithIdpAnswer;
+
+  /// The answer of `v2/recaptchaConfig`.
+  Map<String, Object?> recaptchaConfig = <String, Object?>{
+    'recaptchaKey': 'projects/$projectId/keys/$enterpriseKey',
+    'recaptchaEnforcementState': <Object?>[
+      <String, Object?>{
+        'provider': 'EMAIL_PASSWORD_PROVIDER',
+        'enforcementState': 'ENFORCE',
+      },
+    ],
+  };
+
+  final List<http.Request> requests = <http.Request>[];
+  int _users = 0;
+
+  /// The last path segment of each request (`token`, `access_token`, `accounts:signInWithIdp`, ...).
+  List<String> get methods => <String>[
+    for (final http.Request r in requests) r.url.pathSegments.last,
+  ];
+
+  /// The bodies of the requests to [method], decoded.
+  List<Map<String, Object?>> bodiesOf(String method) => <Map<String, Object?>>[
+    for (final http.Request r in requests)
+      if (r.url.pathSegments.last == method)
+        r.headers['content-type']!.startsWith('application/json')
+            ? jsonDecode(r.body) as Map<String, Object?>
+            : r.bodyFields,
+  ];
+
+  late final http.Client client = MockClient((http.Request request) async {
+    requests.add(request);
+    return _answer(request);
+  });
+
+  http.Response _json(Object body, [int status = 200]) => http.Response(
+    jsonEncode(body),
+    status,
+    headers: <String, String>{'content-type': 'application/json'},
+  );
+
+  String _firebaseToken(String uid, String provider) => jwt(<String, Object?>{
+    'iss': 'https://securetoken.google.com/$projectId',
+    'aud': projectId,
+    'user_id': uid,
+    'sub': uid,
+    'iat': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    'exp': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+    'firebase': <String, Object?>{'sign_in_provider': provider},
+  });
+
+  Map<String, Object?> _session(String provider) {
+    _users += 1;
+    final String uid = 'fake-uid-${_users.toString().padLeft(20, '0')}';
+    return <String, Object?>{
+      'localId': uid,
+      'idToken': _firebaseToken(uid, provider),
+      'refreshToken': 'refresh:$uid',
+      'expiresIn': '3600',
+    };
+  }
+
+  Future<http.Response> _answer(http.Request request) async {
+    final Uri url = request.url;
+    if (url.host == 'oauth2.googleapis.com' && url.path == '/token') {
+      final Uri authorization = browser.shown.lastWhere(
+        (Uri u) => u.host == 'accounts.google.com',
+      );
+      return _json(<String, Object?>{
+        'access_token': 'ya29.google-access-token',
+        'expires_in': 3599,
+        'token_type': 'Bearer',
+        'id_token': jwt(<String, Object?>{
+          'iss': 'https://accounts.google.com',
+          'aud': googleClientId,
+          'sub': '1234567890',
+          'email': 'person@example.com',
+          'nonce': nonceClaim(authorization),
+        }),
+      });
+    }
+    if (url.host == 'github.com' && url.path == '/login/oauth/access_token') {
+      return _json(<String, Object?>{
+        'access_token': 'gho_github_access_token',
+        'token_type': 'bearer',
+        'scope': 'read:user,user:email',
+      });
+    }
+    final String method = url.pathSegments.last;
+    switch (method) {
+      case 'accounts:signInWithIdp':
+        final http.Response? answer = signInWithIdpAnswer;
+        if (answer != null) {
+          return answer;
+        }
+        final Map<String, Object?> body =
+            jsonDecode(request.body) as Map<String, Object?>;
+        final String provider = Uri.splitQueryString(
+          body['postBody']! as String,
+        )['providerId']!;
+        return _json(<String, Object?>{
+          ..._session(provider),
+          'providerId': provider,
+          'isNewUser': isNewUser,
+        });
+      case 'accounts:signUp':
+        return _json(<String, Object?>{
+          'kind': 'identitytoolkit#SignupNewUserResponse',
+          ..._session('password'),
+        });
+      case 'accounts:lookup':
+        final Map<String, Object?> body =
+            jsonDecode(request.body) as Map<String, Object?>;
+        final Map<String, Object?> claims = _claims(body['idToken']! as String);
+        return _json(<String, Object?>{
+          'users': <Object?>[
+            <String, Object?>{'localId': claims['sub']},
+          ],
+        });
+      case 'accounts:delete':
+        return _json(<String, Object?>{
+          'kind': 'identitytoolkit#DeleteAccountResponse',
+        });
+      case 'recaptchaParams':
+        return _json(<String, Object?>{'recaptchaSiteKey': projectSiteKey});
+      case 'recaptchaConfig':
+        return _json(recaptchaConfig);
+    }
+    return _json(<String, Object?>{
+      'error': <String, Object?>{'code': 404, 'message': 'NOT_FOUND'},
+    }, 404);
+  }
+
+  static Map<String, Object?> _claims(String token) =>
+      jsonDecode(
+            utf8.decode(
+              base64Url.decode(base64Url.normalize(token.split('.')[1])),
+            ),
+          )
+          as Map<String, Object?>;
+}

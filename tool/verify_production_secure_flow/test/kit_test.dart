@@ -1,0 +1,469 @@
+// The kit against fakes of Google, GitHub, reCAPTCHA and Firebase Auth: which outcome each answer
+// gives, what is cleaned up, and that nothing secret is printed. No request leaves the process.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+import 'package:verify_production_secure_flow/verify_production_secure_flow.dart';
+
+import 'fakes.dart';
+
+/// One run of the kit against the fakes.
+final class Harness {
+  Harness({Map<String, String>? environment, FakeDiscovery? discovery})
+    : environment = environment ?? fullEnvironment(),
+      discovery = discovery ?? FakeDiscovery() {
+    services = FakeServices(browser);
+  }
+
+  final Map<String, String> environment;
+  final FakeDiscovery discovery;
+  final FakeBrowser browser = FakeBrowser();
+  final FakeRecaptcha recaptcha = FakeRecaptcha();
+  late final FakeServices services;
+  final List<String> lines = <String>[];
+  late final Directory root = Directory.systemTemp.createTempSync(
+    'secure_flow_kit_test_',
+  );
+
+  Future<List<CheckResult>> run({
+    Set<String>? only,
+    Future<void>? cancel,
+    Duration flowTimeout = const Duration(seconds: 20),
+  }) => runKit(
+    KitConfig.fromEnvironment(environment),
+    only: only,
+    client: services.client,
+    discoveryGet: discovery.get,
+    oauthPresenter: browser.presenter,
+    recaptchaPresenter: recaptcha,
+    flowTimeout: flowTimeout,
+    temporaryRoot: root,
+    cancel: cancel,
+    out: lines.add,
+  );
+
+  String get output => lines.join('\n');
+
+  void dispose() {
+    services.client.close();
+    root.deleteSync(recursive: true);
+  }
+}
+
+Map<String, Outcome> outcomes(List<CheckResult> results) => <String, Outcome>{
+  for (final CheckResult r in results) r.id: r.outcome,
+};
+
+void main() {
+  late Harness harness;
+  Harness? created;
+
+  tearDown(() {
+    created?.dispose();
+    created = null;
+  });
+
+  test('every check passes against well-behaved services', () async {
+    harness = created = Harness();
+    final List<CheckResult> results = await harness.run();
+
+    expect(outcomes(results), <String, Outcome>{
+      'google-discovery': Outcome.pass,
+      'google-discovery-cache': Outcome.pass,
+      'github': Outcome.pass,
+      'recaptcha-v2': Outcome.pass,
+      'recaptcha-enterprise': Outcome.pass,
+    }, reason: harness.output);
+    expect(results[0].summary, contains('oauth2.googleapis.com/token'));
+    expect(results[0].summary, contains('a new account'));
+    expect(results[1].summary, contains('fresh from the cache file'));
+    expect(results[3].summary, contains('not the project\'s key'));
+    expect(results[3].summary, contains('sends an SMS'));
+    expect(results[4].summary, contains('Firebase accepted it'));
+    // Each browser page was answered with the kit's done page.
+    expect(harness.browser.pages, <int>[200, 200]);
+  });
+
+  test(
+    'the Google request: discovery, PKCE and a nonce; the exchange at the document\'s endpoint',
+    () async {
+      harness = created = Harness();
+      await harness.run(only: <String>{'google-discovery'});
+
+      final Uri authorization = harness.browser.shown.single;
+      expect(authorization.host, 'accounts.google.com');
+      expect(authorization.path, '/o/oauth2/v2/auth');
+      final Map<String, String> query = authorization.queryParameters;
+      expect(query['client_id'], googleClientId);
+      expect(query['code_challenge_method'], 'S256');
+      expect(query['scope'], 'openid email');
+      expect(
+        query['redirect_uri'],
+        matches(RegExp(r'^http://127\.0\.0\.1:\d+$')),
+      );
+      expect(query['nonce'], hasLength(64));
+
+      final Map<String, Object?> form = harness.services
+          .bodiesOf('token')
+          .single;
+      expect(form['code'], 'the-google-code');
+      expect(form['client_secret'], googleSecret);
+      expect(form['redirect_uri'], query['redirect_uri']);
+      final String verifier = form['code_verifier']! as String;
+      expect(
+        base64Url
+            .encode(sha256.convert(ascii.encode(verifier)).bytes)
+            .replaceAll('=', ''),
+        query['code_challenge'],
+      );
+      // signInWithIdp with the Google ID token, then the account was deleted with its ID token.
+      final Map<String, Object?> idp = harness.services
+          .bodiesOf('accounts:signInWithIdp')
+          .single;
+      expect(idp['postBody'], contains('providerId=google.com'));
+      expect(
+        harness.services.bodiesOf('accounts:delete').single['idToken'],
+        isA<String>(),
+      );
+      // The first fetch was one unconditional GET.
+      expect(harness.discovery.requests, hasLength(1));
+    },
+  );
+
+  test(
+    'an ID token with another nonce fails before Firebase; the cache check still runs',
+    () async {
+      harness = created = Harness();
+      harness.services.nonceClaim = (Uri _) => 'f' * 64;
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'google-discovery', 'google-discovery-cache'},
+      );
+
+      expect(results[0].outcome, Outcome.fail);
+      expect(results[0].summary, contains('another nonce'));
+      expect(
+        harness.services.methods,
+        isNot(contains('accounts:signInWithIdp')),
+      );
+      expect(results[1].outcome, Outcome.pass);
+      // The browser was told that the sign-in failed.
+      expect(harness.browser.pages.single, isNot(200));
+    },
+  );
+
+  test(
+    'a stale cached document is revalidated: a 304 passes and is named',
+    () async {
+      harness = created = Harness(
+        discovery: FakeDiscovery(
+          headers: <String, String>{
+            'cache-control': 'no-cache',
+            'etag': '"v1"',
+          },
+          notModified: true,
+        ),
+      );
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'google-discovery', 'google-discovery-cache'},
+      );
+
+      expect(outcomes(results)['google-discovery-cache'], Outcome.pass);
+      expect(results[1].summary, contains('HTTP 304'));
+      expect(harness.discovery.requests.last['if-none-match'], '"v1"');
+    },
+  );
+
+  group('cacheVerdict', () {
+    test('no request passes', () {
+      expect(
+        cacheVerdict('c', const <DiscoveryRequest>[]).outcome,
+        Outcome.pass,
+      );
+    });
+
+    test('a 200 to a conditional request is inconclusive', () {
+      expect(
+        cacheVerdict('c', const <DiscoveryRequest>[
+          DiscoveryRequest(conditional: true, status: 200),
+        ]).outcome,
+        Outcome.inconclusive,
+      );
+    });
+
+    test('an unconditional request fails: the cache was not read', () {
+      final CheckResult result = cacheVerdict('c', const <DiscoveryRequest>[
+        DiscoveryRequest(conditional: false, status: 200),
+      ]);
+      expect(result.outcome, Outcome.fail);
+      expect(result.summary, contains('unconditional HTTP 200'));
+    });
+  });
+
+  test(
+    'the cache check alone is skipped: there is no cached document',
+    () async {
+      harness = created = Harness();
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'google-discovery-cache'},
+      );
+      expect(results[1].outcome, Outcome.skipped);
+      expect(results[1].summary, contains('google-discovery must fetch it'));
+      expect(harness.discovery.requests, isEmpty);
+    },
+  );
+
+  test('an account that existed before is not deleted', () async {
+    harness = created = Harness();
+    harness.services.isNewUser = false;
+    final List<CheckResult> results = await harness.run(
+      only: <String>{'google-discovery', 'github'},
+    );
+
+    expect(results[0].outcome, Outcome.pass);
+    expect(results[0].summary, contains('existed before'));
+    expect(harness.services.methods, isNot(contains('accounts:delete')));
+    expect(harness.output, contains('left in place'));
+  });
+
+  test(
+    'GitHub: the loopback sign-in, signInWithIdp with the access token, then the account is deleted',
+    () async {
+      harness = created = Harness();
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'github'},
+      );
+
+      expect(results[2].outcome, Outcome.pass, reason: harness.output);
+      final Uri authorization = harness.browser.shown.single;
+      expect(authorization.host, 'github.com');
+      expect(authorization.queryParameters['client_id'], githubClientId);
+      expect(
+        harness.services.bodiesOf('access_token').single['client_secret'],
+        githubSecret,
+      );
+      expect(
+        harness.services.bodiesOf('accounts:signInWithIdp').single['postBody'],
+        contains('providerId=github.com'),
+      );
+      expect(harness.services.methods, contains('accounts:delete'));
+    },
+  );
+
+  test(
+    'GitHub: an email that has an account under another provider is inconclusive',
+    () async {
+      harness = created = Harness();
+      harness.services.signInWithIdpAnswer = http.Response(
+        jsonEncode(<String, Object?>{
+          'needConfirmation': true,
+          'email': 'person@example.com',
+          'providerId': 'github.com',
+        }),
+        200,
+        headers: <String, String>{'content-type': 'application/json'},
+      );
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'github'},
+      );
+      expect(results[2].outcome, Outcome.inconclusive, reason: harness.output);
+      expect(
+        results[2].summary,
+        contains('account-exists-with-different-credential'),
+      );
+      expect(harness.services.methods, isNot(contains('accounts:delete')));
+    },
+  );
+
+  test(
+    'GitHub: another error of Firebase is a FAIL with its code only',
+    () async {
+      harness = created = Harness();
+      harness.services.signInWithIdpAnswer = http.Response(
+        jsonEncode(<String, Object?>{
+          'error': <String, Object?>{
+            'code': 400,
+            'message': 'INVALID_IDP_RESPONSE : the token of person@example.com',
+          },
+        }),
+        400,
+        headers: <String, String>{'content-type': 'application/json'},
+      );
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'github'},
+      );
+      expect(results[2].outcome, Outcome.fail);
+      expect(results[2].summary, startsWith('invalid-credential'));
+      expect(harness.output, isNot(contains('person@example.com')));
+    },
+  );
+
+  test(
+    'reCAPTCHA v2 with RECAPTCHA_SITE_KEY=project uses the project\'s key',
+    () async {
+      harness = created = Harness(
+        environment: <String, String>{
+          ...fullEnvironment(),
+          'RECAPTCHA_SITE_KEY': 'project',
+        },
+      );
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'recaptcha-v2'},
+      );
+
+      expect(results[3].outcome, Outcome.pass, reason: harness.output);
+      expect(results[3].summary, contains('the project\'s own key'));
+      expect(harness.recaptcha.requests.single.siteKey, projectSiteKey);
+      expect(harness.recaptcha.requests.single.isEnterprise, isFalse);
+    },
+  );
+
+  test(
+    'reCAPTCHA Enterprise: the sign-up carries the token; the account is deleted',
+    () async {
+      harness = created = Harness();
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'recaptcha-enterprise'},
+      );
+
+      expect(results[4].outcome, Outcome.pass, reason: harness.output);
+      expect(harness.recaptcha.requests.single.siteKey, enterpriseKey);
+      expect(
+        harness.recaptcha.requests.single.enterpriseAction,
+        'signUpPassword',
+      );
+      final Map<String, Object?> signUp = harness.services
+          .bodiesOf('accounts:signUp')
+          .single;
+      expect(signUp['captchaResponse'], recaptchaToken);
+      expect(signUp['recaptchaVersion'], 'RECAPTCHA_ENTERPRISE');
+      expect(harness.services.methods, contains('accounts:delete'));
+    },
+  );
+
+  test(
+    'reCAPTCHA Enterprise without protection of email and password: the token alone',
+    () async {
+      harness = created = Harness();
+      harness.services.recaptchaConfig = <String, Object?>{
+        'recaptchaKey': 'projects/$projectId/keys/$enterpriseKey',
+      };
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'recaptcha-enterprise'},
+      );
+
+      expect(results[4].outcome, Outcome.pass);
+      expect(results[4].summary, contains('was not checked'));
+      expect(harness.services.methods, isNot(contains('accounts:signUp')));
+      expect(harness.recaptcha.requests, hasLength(1));
+    },
+  );
+
+  test(
+    'checks without their variables are skipped and say which ones',
+    () async {
+      harness = created = Harness(
+        environment: <String, String>{'RECAPTCHA_SITE_KEY': siteKey},
+      );
+      final List<CheckResult> results = await harness.run();
+
+      expect(outcomes(results), <String, Outcome>{
+        'google-discovery': Outcome.skipped,
+        'google-discovery-cache': Outcome.skipped,
+        'github': Outcome.skipped,
+        'recaptcha-v2': Outcome.pass,
+        'recaptcha-enterprise': Outcome.skipped,
+      });
+      expect(results[2].summary, contains('GITHUB_CLIENT_SECRET'));
+      // Without Firebase, the v2 check does not ask for the project's key.
+      expect(harness.services.requests, isEmpty);
+    },
+  );
+
+  test(
+    'nothing secret is printed, and the temporary directory is removed',
+    () async {
+      harness = created = Harness();
+      await harness.run();
+      final String printed = <String>[
+        ...planLines(KitConfig.fromEnvironment(harness.environment)),
+        harness.output,
+      ].join('\n');
+      for (final String secret in secrets) {
+        expect(printed, isNot(contains(secret)));
+      }
+      expect(harness.root.listSync(), isEmpty);
+      expect(harness.output, contains('removed the temporary cache directory'));
+    },
+  );
+
+  test(
+    'a cancel stops the waiting sign-in, skips the rest and cleans up',
+    () async {
+      harness = created = Harness();
+      harness.browser.answers = false;
+      final Completer<void> cancel = Completer<void>();
+      final Stopwatch watch = Stopwatch()..start();
+      final Future<List<CheckResult>> run = harness.run(cancel: cancel.future);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      cancel.complete();
+      final List<CheckResult> results = await run;
+
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+      expect(results, isEmpty);
+      expect(harness.output, contains('(interrupted)'));
+      expect(harness.root.listSync(), isEmpty);
+    },
+  );
+
+  test(
+    'a run ends: nothing it opened keeps the process alive afterwards',
+    () async {
+      harness = created = Harness();
+      final ReceivePort exit = ReceivePort();
+      final ReceivePort errors = ReceivePort();
+      final List<Object?> failures = <Object?>[];
+      errors.listen(failures.add);
+      addTearDown(() {
+        exit.close();
+        errors.close();
+      });
+      final Stopwatch watch = Stopwatch()..start();
+      await Isolate.spawn(
+        _runKitAgainstFakes,
+        harness.root.path,
+        onExit: exit.sendPort,
+        onError: errors.sendPort,
+      );
+      await exit.first.timeout(const Duration(seconds: 60));
+      expect(failures, isEmpty);
+      // The loopback servers, the discovery fetches, the Auth clients and their timers are all closed:
+      // the isolate does not wait for the five-minute flow timeout or a 30-second request timeout.
+      expect(watch.elapsed, lessThan(const Duration(seconds: 15)));
+    },
+  );
+}
+
+/// Runs every check in its own isolate, which ends only when the kit left nothing open.
+Future<void> _runKitAgainstFakes(String root) async {
+  final FakeBrowser browser = FakeBrowser();
+  final FakeServices services = FakeServices(browser);
+  final List<CheckResult> results = await runKit(
+    KitConfig.fromEnvironment(fullEnvironment()),
+    client: services.client,
+    discoveryGet: FakeDiscovery().get,
+    oauthPresenter: browser.presenter,
+    recaptchaPresenter: FakeRecaptcha(),
+    temporaryRoot: Directory(root),
+    out: (String _) {},
+  );
+  if (results.any((CheckResult r) => r.outcome != Outcome.pass)) {
+    throw StateError('a check did not pass: $results');
+  }
+  services.client.close();
+}
