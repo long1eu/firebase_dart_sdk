@@ -25,6 +25,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/raw
 import 'package:grpc/grpc.dart';
 import 'package:test/test.dart';
 
+import '../../../../util/child_probe.dart';
 import '../../../../util/self_signed_certificate.dart';
 
 final ClientMethod<List<int>, List<int>> _echo =
@@ -169,6 +170,56 @@ void main() {
       skip: SelfSignedCertificate.unavailableReason,
     );
   }
+
+  test(
+    'a close after destroy (http2 closing its side after the keepalive teardown) leaves no timer '
+    'that keeps the isolate alive',
+    () async {
+      final SecureServerSocket tlsServer = await SecureServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+        SecurityContext()
+          ..useCertificateChainBytes(certificate.certificate)
+          ..usePrivateKeyBytes(certificate.privateKey),
+      );
+      final List<SecureSocket> accepted = <SecureSocket>[];
+      tlsServer.listen(
+        (SecureSocket socket) {
+          accepted.add(socket);
+          socket.listen((_) {}, onError: (Object _) {});
+        },
+        // The probe destroys its side right after the handshake; the server may still be
+        // finishing it.
+        onError: (Object _) {},
+      );
+      addTearDown(() async {
+        for (final SecureSocket socket in accepted) {
+          socket.destroy();
+        }
+        await tlsServer.close();
+      });
+
+      final ChildProbeResult result = await runChildProbe(
+        _destroyThenCloseProbe,
+        <String>['${tlsServer.port}', certificate.certificatePath],
+        marker: 'probe-destroyed',
+      );
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'the probe did not exit (null) or failed:\n${result.output}',
+      );
+      expect(
+        result.afterMarker,
+        lessThan(RawSocketStreams.closeTimeout - const Duration(seconds: 2)),
+        reason:
+            'a close timer armed after destroy keeps the isolate alive for closeTimeout',
+      );
+    },
+    skip: SelfSignedCertificate.unavailableReason,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   group(
     'RawSocketStreams on a TLS connection',
@@ -493,3 +544,27 @@ bool _isOpen(RawSocket socket) {
     return false;
   }
 }
+
+/// Run in a child VM. Arguments: the port of a TLS server and the path of its certificate. Opens
+/// a RawSocketStreams on a TLS connection, destroys it, then closes it, prints `probe-destroyed`
+/// and returns from main: the VM exits at once unless something (a timer) keeps it alive.
+const String _destroyThenCloseProbe = r'''
+import 'dart:io';
+
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/raw_socket_streams.dart';
+
+Future<void> main(List<String> args) async {
+  final RawSocket raw = await RawSocket.connect(InternetAddress.loopbackIPv4, int.parse(args[0]));
+  final RawSecureSocket secure = await RawSecureSocket.secure(
+    raw,
+    host: 'localhost',
+    context: SecurityContext(withTrustedRoots: false)
+      ..setTrustedCertificatesBytes(File(args[1]).readAsBytesSync()),
+  );
+  final RawSocketStreams streams = RawSocketStreams(secure, underlying: raw);
+  streams.listen((_) {}, onError: (Object _) {});
+  streams.destroy();
+  await streams.close();
+  stdout.writeln('probe-destroyed');
+}
+''';

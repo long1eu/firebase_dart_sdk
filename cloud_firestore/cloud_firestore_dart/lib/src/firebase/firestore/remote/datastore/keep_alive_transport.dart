@@ -344,6 +344,17 @@ Future<T> completeWithin<T>(
 /// `awaitTermination(1, SECONDS)`, then `shutdownNow()`).
 const Duration gracefulTerminateTimeout = Duration(seconds: 1);
 
+/// How long [KeepAliveTransportConnection.finish] waits for the HTTP/2
+/// connection to close before it destroys the socket: the close bound of
+/// [RawSocketStreams].
+///
+/// gRPC finishes a connection when it is idle, and on `shutdown()`. A peer
+/// that stopped reading while an upload was on its way out would otherwise
+/// hold the connection open forever. A call still running after this time
+/// fails; Firestore shuts its channel down with `terminate()`, not
+/// `shutdown()`.
+const Duration gracefulFinishTimeout = RawSocketStreams.closeTimeout;
+
 /// Decorates a [ClientTransportConnection] with the keepalive logic of
 /// [KeepAliveTransportConnector].
 class KeepAliveTransportConnection implements ClientTransportConnection {
@@ -479,7 +490,9 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   Future<void> finish() {
     closedByClient = true;
     _cancelTimers();
-    return _inner.finish();
+    // The future of package:http2 is not a Future<void> at runtime.
+    final Future<void> finished = _inner.finish().then((_) {});
+    return finished.timeout(gracefulFinishTimeout, onTimeout: _destroySocket);
   }
 
   @override
