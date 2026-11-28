@@ -78,6 +78,9 @@ class _StalledServer {
 }
 
 void main() {
+  // The TLS tests below make a certificate; on CI they must run.
+  setUpAll(SelfSignedCertificate.ensureAvailable);
+
   group('authority', () {
     test('an IPv6 literal is put in brackets', () {
       expect(_connector('::1', 8080).authority, '[::1]:8080');
@@ -387,7 +390,7 @@ void main() {
       await expectLater(second, throwsA(isA<SocketException>()));
       expect(firstDone, isFalse);
     },
-    skip: SelfSignedCertificate.unavailableReason,
+    skip: SelfSignedCertificate.skipReason,
   );
 
   test(
@@ -691,7 +694,7 @@ void main() {
       );
       expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 5500)));
     },
-    skip: SelfSignedCertificate.unavailableReason,
+    skip: SelfSignedCertificate.skipReason,
   );
 }
 
