@@ -30,9 +30,19 @@ exports.context = onCall(opts, (req) => ({
   dataUndefined: req.data === undefined,
 }));
 
-// Throws an HttpsError built from the request: {code, message?, details?}.
+const codes = new Set([
+  "cancelled", "unknown", "invalid-argument", "deadline-exceeded", "not-found", "already-exists",
+  "permission-denied", "resource-exhausted", "failed-precondition", "aborted", "out-of-range",
+  "unimplemented", "internal", "unavailable", "data-loss", "unauthenticated",
+]);
+
+// Throws an HttpsError built from the request: {code, message?, details?}. firebase-functions logs the text of
+// an unknown code, so a code outside the 16 canonical ones gets a fixed code and message instead.
 exports.fail = onCall(opts, (req) => {
   const d = req.data || {};
+  if (typeof d.code !== "string" || !codes.has(d.code)) {
+    throw new HttpsError("invalid-argument", "fail: not a canonical code");
+  }
   throw new HttpsError(d.code, d.message ?? "msg for " + d.code, d.details);
 });
 
