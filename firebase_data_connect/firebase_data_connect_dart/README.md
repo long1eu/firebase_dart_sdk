@@ -8,23 +8,21 @@ without Flutter.
 
 Status: 0.1.0, first release, not published yet. The client was built against the emulator and the official SDKs'
 source; it has not run against a production service yet. The production verification kit
-(`tool/verify_production_data_connect/`) checks a real project, and only after the owner's approval.
+(`tool/verify_production_data_connect/`) will check a real project, only after the owner's approval; its program,
+`tool/verify_production.dart`, is not written yet.
 
 Not in 0.1.0: server-pushed (realtime) subscriptions and the normalised entity cache. See [Limits](#limits).
 
 ## Install
 
-Only `firebase_app_dart` may already be on pub.dev; the two internal transport packages are not. Depend on
-all of them from this repository:
+The dependency is the pub.dev one. None of the packages is published yet, so the `dependency_overrides` entries
+point pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.3
-  firebase_data_connect_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_data_connect/firebase_data_connect_dart
+  firebase_data_connect_dart: ^0.1.0
+# Temporary: none of these packages is on pub.dev yet. Remove each entry once it is published.
 dependency_overrides:
   _firebase_transport_dart:
     git:
@@ -41,11 +39,15 @@ dependency_overrides:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
       path: firebase_core/firebase_app_dart
+  firebase_data_connect_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_data_connect/firebase_data_connect_dart
 ```
 
 The `ref: main` lines assume the packages have landed on `main` with this change (until then, use the branch that
-carries them). The overrides are needed because pub refuses one package from two sources; once the packages are
-published, `dart pub add firebase_data_connect_dart` does the same and the overrides go away.
+carries them). Once the packages are published, drop the overrides.
 
 Dart 3.8 or later. No Flutter dependency.
 
@@ -97,7 +99,8 @@ app id is sent on every call and the API key on the web.
 
 ### Errors
 
-Every failure is a `DataConnectException` with a kebab-case `code`: the gRPC status names (`unauthenticated`,
+Every failure of a call is a `DataConnectException` with a kebab-case `code` (a bad argument is an `ArgumentError`
+and a missing app id or API key a `StateError`, both before anything is sent): the gRPC status names (`unauthenticated`,
 `not-found`, `unavailable`, ...), and `partial-error`, `invalid-response`, `codec-failed`, `cache-miss` and
 `client-closed`. GraphQL errors in a successful response arrive as a `DataConnectOperationException` with code
 `partial-error`, the `errors`, and the data the server returned:
@@ -143,7 +146,7 @@ DataConnect emulatorClient(FirebaseApp app) => DataConnect(
 
 `DataConnect.emulatorHostFromEnvironment` reads `FIREBASE_DATA_CONNECT_EMULATOR_HOST` (null on the web). The
 emulator does not check token signatures: an ID token whose payload has `sub` or `user_id` is accepted, a token
-without it is `unauthenticated`, and no token is accepted for an operation with `@auth(level: PUBLIC)`. A test can
+without it is `unauthenticated`, and an operation with `@auth(level: PUBLIC)` is accepted with no token at all. A test can
 therefore use an app with a test token provider. `emulatorSecure: true` uses TLS; a non-loopback host without it
 sends tokens in clear text and the client logs one warning.
 
@@ -182,7 +185,7 @@ and `package:flutter/foundation.dart`. Two ways to run it with this package:
 `package:firebase_data_connect_dart/flutterfire.dart` provides the symbols the generator uses with FlutterFire
 0.4.2's names (`FirebaseDataConnect`, `ConnectorConfig`, `CallerSDKType`, `QueryRef`, `MutationRef`,
 `OperationResult`, `Optional`, `Timestamp`, `AnyValue`, the serializers and `DataConnectError`). Both libraries
-define `ConnectorConfig`, `QueryRef`, `MutationRef`, `QueryResult`, `QueryFetchPolicy` and `DataSource`: import one,
+define `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef`, `QueryResult`, `QueryFetchPolicy` and `DataSource`: import one,
 or the other with a prefix. `FirebaseDataConnect.instanceFor` uses the default app of `firebase_app_dart`
 (`Firebase.app()`), so initialise it first.
 
@@ -258,7 +261,7 @@ call retried after `unauthenticated` can take up to twice that.
   [docs/data_connect_decisions.md](../../docs/data_connect_decisions.md).
 - Examples in [example/](example): `main.dart` (VM, against the emulator), `web/main.dart` (browser) and
   `generated_main.dart` (generated code on the VM).
-- The production kit: [tool/verify_production_data_connect](../../tool/verify_production_data_connect/README.md).
+- The production kit (not written yet; the plan is in its README): [tool/verify_production_data_connect](../../tool/verify_production_data_connect/README.md).
 
 This package is not affiliated with, endorsed by or supported by Google LLC or Firebase. "Firebase" is a trademark
 of Google LLC.

@@ -34,9 +34,10 @@ Future<void> main() async {
     ),
   );
   final int separator = emulatorHost.lastIndexOf(':');
+  final String host = emulatorHost.substring(0, separator);
   final ProbeConnectorConnector connector = ProbeConnectorConnector.instance;
   connector.dataConnect.useDataConnectEmulator(
-    emulatorHost.substring(0, separator),
+    host.startsWith('[') ? host.substring(1, host.length - 1) : host,
     int.parse(emulatorHost.substring(separator + 1)),
   );
   try {

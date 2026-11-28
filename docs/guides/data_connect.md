@@ -16,21 +16,19 @@ What 0.1.0 does not do: server-pushed (realtime) subscriptions, and the normalis
 SDKs have. The emulator never pushes after the first result and sends no entity metadata, so neither could be
 tested here. `QueryRef.subscribe()` exists and emits the results this instance fetched
 ([below](#subscribe)). The client was written against the emulator and the SDK sources; it has not run against a
-production project yet. The [production kit](../../tool/verify_production_data_connect/README.md) runs checks
-against your own project, with the owner's approval.
+production project yet. A [production kit](../../tool/verify_production_data_connect/README.md) that runs checks
+against your own project, with the owner's approval, is planned; its program is not written yet.
 
 ## What you add
 
-The two internal transport packages are not on pub.dev. Depend on all of them from this repository:
+The dependency is the pub.dev one. None of the packages is published yet, so the `dependency_overrides` entries
+point pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.3
-  firebase_data_connect_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_data_connect/firebase_data_connect_dart
+  firebase_data_connect_dart: ^0.1.0
+# Temporary: none of these packages is on pub.dev yet. Remove each entry once it is published.
 dependency_overrides:
   _firebase_transport_dart:
     git:
@@ -47,10 +45,15 @@ dependency_overrides:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
       path: firebase_core/firebase_app_dart
+  firebase_data_connect_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_data_connect/firebase_data_connect_dart
 ```
 
 The `ref: main` lines assume the packages have landed on `main` with this change (until then, use the branch that
-carries them). Dart 3.8 or later; no Flutter dependency.
+carries them). Once the packages are published, drop the overrides. Dart 3.8 or later; no Flutter dependency.
 
 ## Set up
 
@@ -229,8 +232,8 @@ with plugin `data_connect`): a kebab-case `code`, a `message` that names the fai
 | `client-closed` | the call was running when `close()` was called, or came after it |
 
 `partial-error` is a `DataConnectOperationException<Data>`: its `errors` (`GraphqlError` with `message`, `path`
-made of field names and list indexes, `locations` and `extensions`, and a `code` getter for the status in
-`extensions`), the `rawData` map the server returned and the decoded `data` when `decode` accepted it.
+made of field names and list indexes, `locations` and `extensions`, and a `code` getter: the status name in
+`extensions`, as a kebab-case string), the `rawData` map the server returned and the decoded `data` when `decode` accepted it.
 
 ```dart
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
@@ -240,7 +243,7 @@ Future<void> readErrors(DataConnect dataConnect) async {
     await dataConnect.executeMutation('DeleteItem', variables: <String, Object?>{'id': 'not-a-uuid'});
   } on DataConnectOperationException<Object?> catch (e) {
     for (final GraphqlError error in e.errors) {
-      print('${error.path.join('.')}: ${error.message} (${error.code.name})');
+      print('${error.path.join('.')}: ${error.message} (${error.code})');
     }
     print('the server also returned: ${e.rawData}');
   } on DataConnectException catch (e) {
@@ -255,8 +258,8 @@ query, variables or result data.
 
 ## Authentication and App Check
 
-Before each attempt the client asks the app for the Auth ID token and the App Check token (SHARED's `TokenSource`
-of `firebase_app_dart`); tokens are never cached by the client and each is sent to one request only. They travel
+Before each attempt the client asks the app for the Auth ID token and the App Check token (the shared `TokenSource` of
+`_firebase_transport_dart`); tokens are never cached by the client and each is sent to one request only. They travel
 as `x-firebase-auth-token` and `x-firebase-appcheck`. See [authentication.md](authentication.md) for giving the app
 a token provider.
 
@@ -294,7 +297,7 @@ DataConnect testClient(FirebaseApp app) => DataConnect(
 ```
 
 The emulator checks no signature: an ID token whose payload has `sub` or `user_id` is accepted, a token without
-it is refused with `unauthenticated`, and an operation with `@auth(level: PUBLIC)` accepts no token. The project
+it is refused with `unauthenticated`, and an operation with `@auth(level: PUBLIC)` is accepted with no token at all. The project
 id in the path is not checked. A test therefore needs an app with a test token provider, not the Auth emulator.
 
 This repository has a ready fixture under `tool/data_connect_emulator/dataconnect/` (service `test-service`,
@@ -325,7 +328,7 @@ refuses (exit 1, nothing written) a file that imports any other `package:flutter
 would change. Your app then depends on `firebase_data_connect_dart` and `meta`.
 
 The generated connector class finds its instance with `FirebaseDataConnect.instanceFor`, which uses the default app
-of `firebase_app_dart`; initialise it first. Both libraries define `ConnectorConfig`, `QueryRef`, `MutationRef`,
+of `firebase_app_dart`; initialise it first. Both libraries define `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef`,
 `QueryResult`, `QueryFetchPolicy` and `DataSource`; an app imports one, or the other with a prefix.
 
 ```dart

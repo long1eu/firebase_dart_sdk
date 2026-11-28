@@ -62,6 +62,12 @@ if [ ! -d "$FIXTURE" ]; then
   echo "The fixture $FIXTURE does not exist."
   exit 2
 fi
+case "$FIXTURE$EMU" in
+*[\"\\]*)
+  echo "The repository path must not contain a double quote or a backslash (it goes into firebase.json)."
+  exit 2
+  ;;
+esac
 PID="$EMU/data_connect_emulator_$PORT.pid"
 LOG="$EMU/data_connect_emulator_$PORT.log"
 CFG="$EMU/data_connect_emulator_$PORT"

@@ -3,12 +3,13 @@
 `firebase_data_connect_dart` was built against the Data Connect emulator and the source of the official SDKs. The
 emulator answers differently from production in places the client has to get right: the REST error body, which
 headers the service requires, whether it accepts the API key as a header, the WebSocket path, and what an
-`UNAUTHENTICATED` mutation did. This kit runs the client against a **real** Firebase project and prints `PASS`,
+`UNAUTHENTICATED` mutation did. This kit will run the client against a **real** Firebase project and prints `PASS`,
 `FAIL`, `INCONCLUSIVE` or `SKIPPED` with a one-line explanation for each item. It answers the facts P1 to P15 of
 the specification that the emulator cannot.
 
-The code is `firebase_data_connect/firebase_data_connect_dart/tool/verify_production.dart`; `run.sh` here runs it
-from the right directory. It is modelled on the other kits (`tool/verify_production_storage`,
+**Status: not written yet.** This README and `run.sh` describe the planned kit. The program
+`firebase_data_connect/firebase_data_connect_dart/tool/verify_production.dart` that `run.sh` runs does not exist yet;
+it is written together with the real-project steps, so `run.sh` fails with a file-not-found until then. It is modelled on the other kits (`tool/verify_production_storage`,
 `tool/verify_production_remote_config`).
 
 **Do not run it without the owner's approval.** It contacts a real Firebase project. Stage A sends requests to a

@@ -56,7 +56,7 @@ if ! (cd "$PKG" && dart test --reporter expanded -p chrome -c "$COMPILER" -x emu
 fi
 
 echo "=== firebase_data_connect_dart: dart test -p chrome -c $COMPILER -t emulator"
-if ! (cd "$PKG" && dart test -p chrome -c "$COMPILER" -t emulator --reporter expanded) | tee "$OUT"; then
+if ! (cd "$PKG" && dart test -p chrome -c "$COMPILER" -j 1 -t emulator --reporter expanded) | tee "$OUT"; then
   failed=1
 fi
 if grep -Eq ' ~[0-9]+' "$OUT"; then

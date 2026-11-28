@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs the Data Connect production verification kit. See README.md next to this file.
+# NOT WRITTEN YET: tool/verify_production.dart of the package does not exist, so this fails until it does.
 #
 #   tool/verify_production_data_connect/run.sh --stage a --project-id=my-project --app-id=1:123:web:abc --api-key=...   # the plan only
 #   tool/verify_production_data_connect/run.sh --yes --stage a --project-id=... --app-id=... --api-key=... \
