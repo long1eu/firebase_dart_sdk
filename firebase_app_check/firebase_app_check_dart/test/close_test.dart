@@ -1,0 +1,573 @@
+// close() of 5.5.6: waiting calls end, late results are dropped, the request is aborted, an owned
+// client is closed after it, no provider runs afterwards and no timer is left.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
+import 'package:firebase_app_check_dart/src/token_record.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:http/http.dart' as http;
+import 'package:test/test.dart';
+
+import 'support/fakes.dart';
+import 'support/rig.dart';
+
+/// What a call ended with, once it ended.
+final class _Ended<T> {
+  bool done = false;
+  T? value;
+  Object? error;
+}
+
+/// Watches [call] without awaiting it.
+_Ended<T> _watch<T>(Future<T> call) {
+  final _Ended<T> ended = _Ended<T>();
+  unawaited(
+    call.then<void>(
+      (T v) {
+        ended.value = v;
+        ended.done = true;
+      },
+      onError: (Object e) {
+        ended.error = e;
+        ended.done = true;
+      },
+    ),
+  );
+  return ended;
+}
+
+/// Ends [call] in fake time and returns its value.
+T _valueOf<T>(FakeAsync async, Future<T> call) {
+  final _Ended<T> ended = _watch(call);
+  async.flushMicrotasks();
+  expect(ended.done, isTrue, reason: 'the call did not end');
+  expect(ended.error, isNull);
+  return ended.value as T;
+}
+
+void _expectClosed(_Ended<Object?> ended) {
+  expect(ended.done, isTrue, reason: 'the call did not end at close()');
+  expect(
+    ended.error,
+    isA<FirebaseAppCheckException>().having(
+      (FirebaseAppCheckException e) => e.code,
+      'code',
+      'app-check-closed',
+    ),
+  );
+}
+
+void _expectUnbound(_Ended<AppCheckTokenResult> ended) {
+  expect(ended.done, isTrue, reason: 'the seam call did not end at close()');
+  expect(ended.value!.token, isEmpty);
+  expect(ended.value!.error, isA<StateError>());
+}
+
+/// An HTTP client that never looks at the abort trigger: its answer comes when the test says.
+final class _DeafClient extends http.BaseClient {
+  final List<http.BaseRequest> requests = <http.BaseRequest>[];
+  final List<Completer<http.StreamedResponse>> answers =
+      <Completer<http.StreamedResponse>>[];
+  int closeCount = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    requests.add(request);
+    final Completer<http.StreamedResponse> answer =
+        Completer<http.StreamedResponse>();
+    answers.add(answer);
+    return answer.future;
+  }
+
+  /// Answers request [index] with a 200 that carries [token].
+  void answerWithToken(int index, String token) {
+    answers[index].complete(
+      ScriptedResponse(
+        Stream<List<int>>.value(
+          utf8.encode('{"token":"$token","ttl":"3600s"}'),
+        ),
+        200,
+        url: requests[index].url,
+        request: requests[index],
+      ),
+    );
+  }
+
+  @override
+  void close() => closeCount++;
+}
+
+FirebaseApp _newApp() =>
+    FirebaseApp.withOptions(fakeOptions(), name: uniqueAppName());
+
+void main() {
+  group('a waiting call completes at close()', () {
+    test('with a debug provider', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          useStore: false,
+          script: <ScriptStep>[
+            ScriptStep.pending(),
+            ScriptStep.pending(),
+            ScriptStep.pending(),
+          ],
+        );
+        final _Ended<AppCheckToken> session = _watch(rig.appCheck.getToken());
+        final _Ended<AppCheckToken> limited = _watch(
+          rig.appCheck.getLimitedUseToken(),
+        );
+        final _Ended<AppCheckTokenResult> seam = _watch(
+          rig.appCheck.tokenProvider.getToken(forceRefresh: false),
+        );
+        final _Ended<AppCheckTokenResult> seamLimited = _watch(
+          (rig.appCheck.tokenProvider as LimitedUseAppCheckTokenProvider)
+              .getLimitedUseToken(),
+        );
+        async.flushMicrotasks();
+        // The seam's session call joins the exchange in flight; each limited-use call sends.
+        expect(rig.client.requests, hasLength(3));
+        expect(
+          session.done || limited.done || seam.done || seamLimited.done,
+          isFalse,
+        );
+
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+
+        _expectClosed(session);
+        _expectClosed(limited);
+        _expectUnbound(seam);
+        _expectUnbound(seamLimited);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('with a custom provider whose callback is still running', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.custom(
+          fakeTime: async,
+          useStore: false,
+          getToken: ({required bool limitedUse, required bool forceRefresh}) =>
+              Completer<AppCheckToken>().future,
+        );
+        final _Ended<AppCheckToken> session = _watch(rig.appCheck.getToken());
+        final _Ended<AppCheckToken> limited = _watch(
+          rig.appCheck.getLimitedUseToken(),
+        );
+        async.flushMicrotasks();
+
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+
+        _expectClosed(session);
+        _expectClosed(limited);
+        rig.tearDownInFake(async);
+        expect(async.pendingTimers, isEmpty, reason: 'the 7 s deadline too');
+      });
+    });
+  });
+
+  group(
+    'the late response sets no token, announces nothing and logs nothing',
+    () {
+      test('from a client that ignores the abort', () {
+        fakeAsync((FakeAsync async) {
+          final FirebaseApp app = _newApp();
+          final _DeafClient client = _DeafClient();
+          final ScriptedStore store = ScriptedStore();
+          final RecordingLogger logger = RecordingLogger();
+          final FakeClocks clocks = FakeClocks.following(async);
+          final FirebaseAppCheck appCheck = FirebaseAppCheck(
+            app,
+            provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
+            store: store,
+            httpClient: client,
+            logger: logger.log,
+            clock: clocks.wallNow,
+            elapsed: clocks.elapsedNow,
+            random: fixedRandom(0.5),
+          );
+          final List<AppCheckToken> announced = <AppCheckToken>[];
+          final List<AppCheckTokenResult> seamAnnounced =
+              <AppCheckTokenResult>[];
+          appCheck.onTokenChanged.listen(announced.add);
+          appCheck.tokenProvider.onTokenChanged.listen(seamAnnounced.add);
+
+          final _Ended<AppCheckToken> call = _watch(appCheck.getToken());
+          async.flushMicrotasks();
+          expect(client.requests, hasLength(1));
+          final int linesAtClose = logger.lines.length;
+
+          unawaited(appCheck.close());
+          async.flushMicrotasks();
+          _expectClosed(call);
+
+          client.answerWithToken(0, 'fake-app-check-token-late');
+          async.elapse(const Duration(seconds: 10));
+
+          expect(announced, isEmpty);
+          expect(seamAnnounced, isEmpty);
+          expect(logger.lines, hasLength(linesAtClose));
+          expect(store.callsOf(StoreOp.write), isEmpty);
+          expect(store.values, isEmpty);
+          expect(async.pendingTimers, isEmpty);
+          unawaited(app.delete());
+          async.flushMicrotasks();
+        });
+      });
+
+      test('from a custom callback, session and limited-use', () {
+        fakeAsync((FakeAsync async) {
+          final List<Completer<AppCheckToken>> answers =
+              <Completer<AppCheckToken>>[];
+          final AppCheckRig rig = AppCheckRig.custom(
+            fakeTime: async,
+            getToken: ({required bool limitedUse, required bool forceRefresh}) {
+              final Completer<AppCheckToken> answer =
+                  Completer<AppCheckToken>();
+              answers.add(answer);
+              return answer.future;
+            },
+          );
+          final List<AppCheckToken> announced = <AppCheckToken>[];
+          final List<AppCheckTokenResult> seamAnnounced =
+              <AppCheckTokenResult>[];
+          rig.appCheck.onTokenChanged.listen(announced.add);
+          rig.appCheck.tokenProvider.onTokenChanged.listen(seamAnnounced.add);
+
+          final _Ended<AppCheckToken> session = _watch(rig.appCheck.getToken());
+          final _Ended<AppCheckToken> limited = _watch(
+            rig.appCheck.getLimitedUseToken(),
+          );
+          async.flushMicrotasks();
+          expect(answers, hasLength(2));
+          final int linesAtClose = rig.logger.lines.length;
+
+          unawaited(rig.appCheck.close());
+          async.flushMicrotasks();
+          _expectClosed(session);
+          _expectClosed(limited);
+
+          final DateTime expiry = rig.clocks.wallNow().add(
+            const Duration(hours: 1),
+          );
+          answers[0].complete(
+            AppCheckToken(token: 'fake-custom-token-late', expireTime: expiry),
+          );
+          answers[1].complete(
+            AppCheckToken(
+              token: 'fake-custom-limited-late',
+              expireTime: expiry,
+            ),
+          );
+          async.elapse(const Duration(seconds: 10));
+
+          expect(announced, isEmpty);
+          expect(seamAnnounced, isEmpty);
+          expect(rig.logger.lines, hasLength(linesAtClose));
+          expect(rig.scriptedStore.callsOf(StoreOp.write), isEmpty);
+          expect(async.pendingTimers, isEmpty);
+          rig.tearDownInFake(async);
+        });
+      });
+    },
+  );
+
+  group('the request is aborted', () {
+    test('the client sees the abort trigger complete', () {
+      fakeAsync((FakeAsync async) {
+        final PendingStep pending = PendingStep();
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          useStore: false,
+          script: <ScriptStep>[pending],
+        );
+        final _Ended<AppCheckToken> call = _watch(rig.appCheck.getToken());
+        async.flushMicrotasks();
+        expect(rig.client.abortTriggers.single, isNotNull);
+        expect(rig.client.aborted.single, isFalse);
+
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+
+        expect(rig.client.aborted.single, isTrue);
+        expect(pending.aborted, isTrue);
+        _expectClosed(call);
+        expect(async.pendingTimers, isEmpty);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('a client that ignores the abort gives the same visible outcome', () {
+      fakeAsync((FakeAsync async) {
+        final FirebaseApp app = _newApp();
+        final _DeafClient client = _DeafClient();
+        final FakeClocks clocks = FakeClocks.following(async);
+        final FirebaseAppCheck appCheck = FirebaseAppCheck(
+          app,
+          provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
+          httpClient: client,
+          clock: clocks.wallNow,
+          elapsed: clocks.elapsedNow,
+          random: fixedRandom(0.5),
+        );
+        final _Ended<AppCheckToken> session = _watch(appCheck.getToken());
+        final _Ended<AppCheckToken> limited = _watch(
+          appCheck.getLimitedUseToken(),
+        );
+        final _Ended<AppCheckTokenResult> seam = _watch(
+          appCheck.tokenProvider.getToken(forceRefresh: true),
+        );
+        async.flushMicrotasks();
+        expect(client.requests, hasLength(2));
+
+        unawaited(appCheck.close());
+        async.flushMicrotasks();
+
+        _expectClosed(session);
+        _expectClosed(limited);
+        _expectUnbound(seam);
+        expect(async.pendingTimers, isEmpty);
+        unawaited(app.delete());
+        async.flushMicrotasks();
+      });
+    });
+  });
+
+  group('the http.Client', () {
+    test('a client created by the instance is closed, and its request '
+        'aborted', () {
+      fakeAsync((FakeAsync async) {
+        final PendingStep pending = PendingStep();
+        final ScriptedClient client = ScriptedClient(<ScriptStep>[pending]);
+        final FirebaseApp app = _newApp();
+        final FakeClocks clocks = FakeClocks.following(async);
+        // http.Client() inside the instance returns the test's client.
+        final FirebaseAppCheck appCheck = http.runWithClient(
+          () => FirebaseAppCheck(
+            app,
+            provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
+            clock: clocks.wallNow,
+            elapsed: clocks.elapsedNow,
+          ),
+          () => client,
+        );
+        final _Ended<AppCheckToken> call = _watch(appCheck.getToken());
+        async.flushMicrotasks();
+        expect(client.requests, hasLength(1), reason: 'the instance used it');
+        expect(client.closeCount, 0);
+
+        unawaited(appCheck.close());
+        async.flushMicrotasks();
+
+        _expectClosed(call);
+        expect(client.aborted.single, isTrue);
+        expect(pending.aborted, isTrue);
+        expect(client.closeCount, 1);
+        unawaited(app.delete());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a client passed in is never closed', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          useStore: false,
+          script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+        );
+        _valueOf(async, rig.appCheck.getToken());
+
+        rig.tearDownInFake(async);
+        async.elapse(const Duration(seconds: 1));
+        expect(rig.client.closeCount, 0);
+      });
+    });
+
+    test('a custom provider sends nothing on the client and closes none', () {
+      fakeAsync((FakeAsync async) {
+        late final AppCheckRig rig;
+        rig = AppCheckRig.custom(
+          fakeTime: async,
+          useStore: false,
+          getToken: ({required bool limitedUse, required bool forceRefresh}) =>
+              Future<AppCheckToken>.value(
+                AppCheckToken(
+                  token: 'fake-custom-token',
+                  expireTime: rig.clocks.wallNow().add(
+                    const Duration(hours: 1),
+                  ),
+                ),
+              ),
+        );
+        _valueOf(async, rig.appCheck.getToken());
+
+        rig.tearDownInFake(async);
+        expect(rig.client.requests, isEmpty);
+        expect(rig.client.closeCount, 0);
+      });
+    });
+  });
+
+  test('close() twice', () async {
+    final ScriptedClient client = ScriptedClient(<ScriptStep>[
+      ScriptStep.token(fakeAppCheckToken),
+    ]);
+    final FirebaseApp app = _newApp();
+    addTearDown(app.delete);
+    final FirebaseAppCheck appCheck = http.runWithClient(
+      () => FirebaseAppCheck(
+        app,
+        provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
+      ),
+      () => client,
+    );
+    expect((await appCheck.getToken()).token, fakeAppCheckToken);
+
+    await appCheck.close();
+    await appCheck.close();
+
+    expect(client.closeCount, 1);
+    await expectLater(
+      appCheck.getToken(),
+      throwsA(
+        isA<FirebaseAppCheckException>().having(
+          (FirebaseAppCheckException e) => e.code,
+          'code',
+          'app-check-closed',
+        ),
+      ),
+    );
+    final AppCheckTokenResult seam = await appCheck.tokenProvider.getToken(
+      forceRefresh: false,
+    );
+    expect(seam.token, isEmpty);
+    expect(seam.error, isA<StateError>());
+    expect(client.requests, hasLength(1));
+  });
+
+  group('no provider run after close()', () {
+    test('calls after close() reach no provider', () {
+      fakeAsync((FakeAsync async) {
+        int calls = 0;
+        final AppCheckRig rig = AppCheckRig.custom(
+          fakeTime: async,
+          useStore: false,
+          getToken: ({required bool limitedUse, required bool forceRefresh}) {
+            calls++;
+            return Completer<AppCheckToken>().future;
+          },
+        );
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+
+        final _Ended<AppCheckToken> session = _watch(rig.appCheck.getToken());
+        final _Ended<AppCheckToken> forced = _watch(
+          rig.appCheck.getToken(forceRefresh: true),
+        );
+        final _Ended<AppCheckToken> limited = _watch(
+          rig.appCheck.getLimitedUseToken(),
+        );
+        async.flushMicrotasks();
+
+        _expectClosed(session);
+        _expectClosed(forced);
+        _expectClosed(limited);
+        expect(calls, 0);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('a call waiting on the stored record when close() runs', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+        );
+        final Completer<void> held = rig.scriptedStore.hold(StoreOp.read);
+        final _Ended<AppCheckToken> call = _watch(rig.appCheck.getToken());
+        async.flushMicrotasks();
+        expect(call.done, isFalse);
+
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+        _expectClosed(call);
+
+        held.complete();
+        async.elapse(const Duration(seconds: 1));
+        expect(rig.client.requests, isEmpty);
+        rig.tearDownInFake(async);
+      });
+    });
+  });
+
+  group('close() cancels the 500 ms adoption timer', () {
+    test('of the first load', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+        );
+        rig.scriptedStore.hold(StoreOp.read);
+        _watch(rig.appCheck.getToken());
+        async.flushMicrotasks();
+        expect(
+          async.pendingTimers.map((FakeTimer t) => t.duration),
+          contains(const Duration(milliseconds: 500)),
+        );
+
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('of the read on a change event', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+        );
+        _valueOf(async, rig.appCheck.getToken());
+        rig.scriptedStore.hold(StoreOp.read);
+        rig.scriptedStore.emitChange(recordKey(rig.app));
+        async.flushMicrotasks();
+        expect(
+          async.pendingTimers.map((FakeTimer t) => t.duration),
+          contains(const Duration(milliseconds: 500)),
+        );
+
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('of the read before a proactive refresh', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+        );
+        _valueOf(async, rig.appCheck.getToken());
+        rig.scriptedStore.hold(StoreOp.read);
+        async.elapse(const Duration(minutes: 34));
+        expect(
+          async.pendingTimers.map((FakeTimer t) => t.duration),
+          contains(const Duration(milliseconds: 500)),
+        );
+
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty);
+        expect(rig.client.requests, hasLength(1));
+        rig.tearDownInFake(async);
+      });
+    });
+  });
+}
