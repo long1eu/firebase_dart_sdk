@@ -168,7 +168,9 @@ and "empty part dropped: a unary reply keeps its other parts".
 ### Row 12. `countTokens` sends what the model sends
 
 **Decision.** `countTokens` sends the model's system instruction, tools and generation configuration, and strips roles
-on the Developer API (iOS's bodies).
+on the Developer API (iOS's bodies). On the Developer API the body is a `generateContentRequest` that also carries the
+tool configuration and the safety settings, as `generateContent` sends them; Agent Platform's body leaves those two
+out.
 
 **Why.** The count otherwise leaves out what `generateContent` sends. The Developer API counts the role text as prompt
 tokens.
@@ -277,8 +279,9 @@ blank value or one with `/`, and iOS stops with `fatalError`.
 
 ### Row 20. Missing app options fail at the first call
 
-**Decision.** A missing or empty API key, app id or project id is a `StateError` at the first call that needs it. A
-malformed one is an `ArgumentError` at construction. There is no `invalid-app-config` code.
+**Decision.** A missing or empty API key or project id is a `StateError` at the first call that needs it. A
+malformed one is an `ArgumentError` at construction. There is no `invalid-app-config` code. An empty app id cannot
+reach the client: `FirebaseApp.withOptions` refuses it first.
 
 **Why.** An app can construct an instance it never calls. JS fails with `no-api-key`, `no-project-id` or `no-app-id`
 when the model is made, and iOS stops with `fatalError`.
@@ -298,8 +301,10 @@ internal. A retrying client bills a generation twice.
 
 **Rejected.** A client hidden inside the package: no fake server in tests, no proxy.
 
-**Pinned by.** `firebase_ai_test.dart`, "only an owned client is closed". That a client must abort, not retry and not
-redirect is a requirement on the caller; no test pins it.
+**Pinned by.** Only partly. `firebase_ai_test.dart`, "only an owned client is closed", shows that an injected client
+stays usable after `close()`; that the client the instance created is closed is not observed, because the package has
+no hook to see it. That a client must abort, not retry and not redirect is a requirement on the caller; no test pins
+it.
 
 ### Row 22. A public `close()`
 
@@ -310,7 +315,9 @@ instance created. It runs when the app is deleted.
 
 **Rejected.** No way to stop an instance's requests other than deleting the app.
 
-**Pinned by.** `firebase_ai_test.dart`, groups "close()" and "the app deletion".
+**Pinned by.** `firebase_ai_test.dart`, groups "close()" and "the app deletion": idempotence, `ai-closed` for the
+requests in flight and later calls, and the close on app deletion. That the client the instance created is closed is
+not observed (row 21).
 
 ### Row 23. An `AILogger` argument
 

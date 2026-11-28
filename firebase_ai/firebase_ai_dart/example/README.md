@@ -16,7 +16,7 @@ The model name is required and has no default: model names change between releas
 
 | File | Shows |
 |---|---|
-| `main.dart` | One answer, with positional arguments (the pub.dev example). |
+| `main.dart` | One answer, with the app id, project id and model name as positional arguments and the key in `FIREBASE_API_KEY` (the pub.dev example). |
 | `generate.dart` | `generateContent` with a system instruction and a generation configuration, `text`, the finish reason, `usageMetadata` and `countTokens`. |
 | `stream.dart` | `generateContentStream`: chunks as they arrive, and the usage of the last one. |
 | `chat.dart` | `startChat`, `sendMessage`, `sendMessageStream` and the history. |

@@ -75,8 +75,9 @@ final GenerativeModel model = ai.generativeModel(model: '<a model name>');
 ```
 
 - The constructors send nothing. Two calls give two independent instances: there is no instance cache.
-- `model` is required and has no default, because model names change between releases. A name is letters,
-  digits, `.`, `_` and `-`; a leading `models/` is accepted and removed.
+- `model` is required and has no default, because model names change between releases. A name starts with a letter or
+  digit, then letters, digits, `.`, `_` and `-`, up to 128 characters in all; a leading `models/` is accepted and
+  removed.
 - For Agent Platform use `FirebaseAI.agentPlatform(app: app, location: 'us-central1')`. The location defaults to
   `global`.
 - A missing or empty API key or project id is a `StateError` at the first call that needs it, not at
@@ -137,10 +138,10 @@ call (`unauthenticated`, or `unavailable` when the provider does not answer in t
 
 ### Keys per platform
 
-An API key restricted to Android or iOS apps is refused from desktop, server and web. Use one key per platform,
-restricted to the Firebase AI Logic API, with HTTP referrer restrictions on the web. The client sends no
-`X-Android-Package`, `X-Android-Cert` or `X-Ios-Bundle-Identifier`: a value typed by a desktop, server or web
-build would be a false claim to the key restriction.
+An API key restricted to Android or iOS apps is refused for this client on every platform, Android and iOS (through
+Flutter) included: the client sends no `X-Android-Package`, `X-Android-Cert` or `X-Ios-Bundle-Identifier`, because a
+value typed into a build would be a false claim to the key restriction. Use a key restricted to the Firebase AI Logic
+API instead, with HTTP referrer restrictions on the web.
 
 `X-Firebase-AppId` is sent only while `app.isAutomaticDataCollectionEnabled` is true, checked at each request.
 

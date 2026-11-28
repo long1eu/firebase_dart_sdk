@@ -73,9 +73,9 @@ final GenerativeModel model = ai.generativeModel(model: '<a model name>');
 
 - **Two backends.** `FirebaseAI.googleAI` uses the Gemini Developer API. `FirebaseAI.agentPlatform` uses Agent
   Platform and takes a `location` (`global` by default, or for example `us-central1`).
-- **No default model.** Model names change between releases, so `model` is required. A name is letters, digits, `.`,
-  `_` and `-`, up to 128 characters; a leading `models/` is accepted and removed. Tuned and custom model resource
-  names are not supported in 0.1.0.
+- **No default model.** Model names change between releases, so `model` is required. A name starts with a letter or
+  digit, then letters, digits, `.`, `_` and `-`, up to 128 characters in all; a leading `models/` is accepted and
+  removed. Tuned and custom model resource names are not supported in 0.1.0.
 - **Nothing is sent by a constructor.** A malformed value (an API key that is not a valid header value, a project id
   or location that does not fit its pattern, a bad model name, a negative duration) is an `ArgumentError`. A missing
   or empty API key or project id is a `StateError` at the first call that needs it, so a program can
@@ -148,10 +148,10 @@ void useProvider(FirebaseApp app) {
 
 ### Keys per platform
 
-An API key restricted to Android or iOS apps is refused from desktop, server and web. Use one key per platform,
-restricted to the Firebase AI Logic API, with HTTP referrer restrictions on the web. The client sends no
-`X-Android-Package`, `X-Android-Cert` or `X-Ios-Bundle-Identifier`: a value typed by a desktop, server or web build
-would be a false claim to the key restriction.
+An API key restricted to Android or iOS apps is refused for this client on every platform, Android and iOS (through
+Flutter) included: the client sends no `X-Android-Package`, `X-Android-Cert` or `X-Ios-Bundle-Identifier`, because a
+value typed into a build would be a false claim to the key restriction. Use a key restricted to the Firebase AI Logic
+API instead, with HTTP referrer restrictions on the web.
 
 ## Generate
 
@@ -163,7 +163,8 @@ print(response.text);
 print(response.usageMetadata?.totalTokenCount);
 ```
 
-A `Content` is a role (`user` by default, or `model`) and a list of parts. `Content.text`, `Content.multi`,
+A `Content` is a role and a list of parts; the constructor has no default role, and the factories below set
+`user` (`Content.model` sets `model`). `Content.text`, `Content.multi`,
 `Content.model`, `Content.inlineData`, `Content.functionResponse` and `Content.functionResponses` build the common
 ones. Roles in a prompt are `user`, `model`, `function` or null; a `system` content is refused with a message that
 names `systemInstruction`, which is where it belongs.
@@ -187,7 +188,8 @@ candidate ends with one of these 16 finish reasons: `SAFETY`, `RECITATION`, `BLO
 `SPII`, `MALFORMED_FUNCTION_CALL`, `IMAGE_SAFETY`, `IMAGE_PROHIBITED_CONTENT`, `IMAGE_OTHER`, `NO_IMAGE`,
 `IMAGE_RECITATION`, `LANGUAGE`, `UNEXPECTED_TOOL_CALL`, `TOO_MANY_TOOL_CALLS`, `MISSING_THOUGHT_SIGNATURE` and
 `MALFORMED_RESPONSE`. `MAX_TOKENS`, `OTHER`, `STOP` and a finish reason this version does not know never throw.
-An app that wants the Android behaviour reads `response.candidates.firstOrNull?.finishReason` itself:
+An app that wants to treat other finish reasons as failures (Android and iOS throw on receipt for any reason but
+`STOP`) reads `response.candidates.firstOrNull?.finishReason` itself:
 
 ```dart
 final GenerateContentResponse response = await model.generateContent(
@@ -202,9 +204,10 @@ if (reason == FinishReason.maxTokens) {
 Only the first candidate is examined by the accessors; the others are in `candidates`. `text` joins the text parts
 that are not thoughts with an empty string.
 
-**Reading what the library does not model.** Every response type has `raw`, the decoded JSON object, so a field this
-version does not model is still readable. Decoding is lenient: a field of the wrong type is treated as absent, and an
-unknown enum string becomes `unknown`.
+**Reading what the library does not model.** The response types have `raw`, the decoded JSON object, so a field this
+version does not model is still readable; a few small nested types (the grounding chunk bodies and segments, URL
+metadata, modality token counts) have none, and their data is in the `raw` of the type that holds them. Decoding is
+lenient: a field of the wrong type is treated as absent, and an unknown enum string becomes `unknown`.
 
 ### Count tokens
 
@@ -286,8 +289,10 @@ print(chat.history.length); // 4
 - **Trimming.** There is no cap and no automatic trimming: the model's context window bounds a request, and the
   server is expected to answer `invalid-argument` beyond it. To check the size, call `countTokens(chat.history)` on a
   model created with the chat's settings once the history is not empty (an empty one is an `ArgumentError`), then
-  start a new session from a shorter or summarized history (below). A trimmed
-  history must still start with a `user` content and alternate roles, so cut an even number of entries from the front.
+  start a new session from a shorter or summarized history (below). A trimmed history must still start with a `user`
+  content and alternate roles, so cut an even number of entries from the front. With function calling, a `user`
+  entry can be a function response: move the cut past it, since the model turn that asked for it is gone. The
+  example below assumes a chat without function calls.
 - **Media in a kept history.** Image and audio replies stay in the history and are re-encoded on every later turn; a
   response you hold in memory takes about 2.3 times one copy (`raw` plus the decoded bytes). Drop media turns from a
   history you keep if you do not need them.
@@ -525,7 +530,7 @@ API key, a request body, a prompt or a URL with a query.
 - Chat history lives in memory only.
 - Request size: the client sends what you give it.
 - There are no automatic retries.
-- An API key restricted to Android or iOS apps is refused from desktop, server and web.
+- An API key restricted to Android or iOS apps is refused on every platform, Android and iOS included.
 - Live on the web will not be able to send App Check or Auth tokens (0.2.0).
 
 ## Security
