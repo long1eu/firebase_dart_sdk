@@ -19,7 +19,7 @@ This package does three things:
 
 1. It gets tokens from a provider, caches them and replaces them before they expire.
 2. It plugs into the `FirebaseApp`: the other clients of this repository (Firestore, Auth, Database, Storage,
-   Analytics, Error Reporting, Functions, AI Logic, Data Connect) read the token through
+   Analytics, Error Reporting and the clients built after them) read the token through
    `FirebaseApp.appCheckProvider`, so you create `FirebaseAppCheck` once and nothing else needs to know about it.
 3. It backs off after failures, so a misconfigured app does not hammer the App Check service.
 
@@ -40,8 +40,8 @@ providers on mobile.
 
 Create `FirebaseAppCheck` **before** Firestore, Auth and Database. Those three read the app's provider when they are
 created and keep it, so one created earlier sends no App Check token and reports nothing, until it is created again.
-Storage, Analytics, Error Reporting, Functions, AI Logic and Data Connect read the provider at each request and have
-no such order.
+Storage, Analytics and Error Reporting read the provider at each request, as do clients of other products that use
+the shared token helper; they have no such order.
 
 ```dart
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
@@ -94,8 +94,8 @@ is open.
    a token compiled in with `--dart-define` is in the JavaScript file, so such a build must never be deployed.
 
 4. Pass a `logger` while you develop. Without one the package prints nothing. With one you see a warning that a
-   debug provider is in use, a debug line for each token received and when the next refresh is, and a warning for
-   each failed request, with the error code and the next attempt.
+   debug provider is in use, a debug line for each token the refresher receives and when the next refresh is (with
+   auto-refresh on), and a warning for each failed session request, with the error code and the next attempt.
 
 5. Delete the token in the console when you are done.
 
@@ -143,12 +143,12 @@ The rules of the callback:
   about to stop being usable, or when a forced refresh needs a new one.
 - `limitedUse` is true when the token is for `getLimitedUseToken()` and must be minted for one use. `forceRefresh` is
   true when a service says the backend refused the previous token: return a different one. A callback that returns
-  the token it was asked to replace gets a `provider-error`, and the caller keeps the cached token while it is still
-  usable.
+  the token it was asked to replace gets a `provider-error`: a direct `getToken(forceRefresh: true)` throws it, while a service that reads the token
+  through the app's provider keeps using the cached token as long as it is usable.
 - It has **7 seconds** to answer. A callback that does not answer in time causes a `provider-timeout`. Its late
   answer to a session request is not wasted: when it is a valid token it becomes the session token and is announced.
   A late answer to a limited-use request is dropped, because nobody is waiting for it.
-- A token must be 1 to 8192 printable ASCII characters and must expire at least 60 seconds from now. An expiry more
+- A token must be 1 to 8192 characters from U+0021 to U+007E (printable ASCII without space) and must expire at least 60 seconds from now. An expiry more
   than 7 days ahead is treated as 7 days. The package does not read the JWT.
 - A callback that throws gives a `provider-error`; the thrown object is kept in the exception's `cause` and is never
   put into a message.
@@ -156,14 +156,14 @@ The rules of the callback:
   fail with `throttled` until the window ends.
 
 For tests, and for apps that talk only to the emulators, a callback that returns a fixed string is enough. It
-answers a forced refresh with the same token, which is a `provider-error` by the rule above; the caller still gets
-the cached token.
+answers a forced refresh with the same token, which is a `provider-error` by the rule above: a direct forced `getToken` throws it, and a service that reads the token
+through the app's provider keeps using the cached token as long as it is usable.
 
 ## Limited-use tokens
 
 A limited-use token is for one request to a backend that does replay protection: it is consumed when the backend
 checks it. `getLimitedUseToken()` always makes a new exchange, never reads or replaces the session token, is never
-cached and is never announced on `onTokenChanged`. The Functions client asks for one when it is configured to use
+cached and is never announced on `onTokenChanged`. A client such as Functions can ask for one when it is set to use
 limited-use App Check tokens; the package does not send it anywhere by itself.
 
 ```dart
@@ -216,7 +216,7 @@ try {
 
 `close()` cancels the timer, answers pending calls with `app-check-closed`, aborts a request in flight and closes the
 stream. It is idempotent, never closes a `store` you passed in, and also runs when the app is deleted. After it,
-services created earlier send **no** App Check header until you create a new `FirebaseAppCheck` for the same app: the
+services created earlier send **no** App Check header until you create a new `FirebaseAppCheck` with `install: true` for the same app: the
 package keeps its seam object on the app, and the next instance binds it again.
 
 ### Keeping the token across restarts
@@ -265,13 +265,13 @@ the message or in `toString`. `firebaseAppCheckExceptionCodes` lists the codes.
 | `fetch-timeout` | No complete response in 7 seconds. | Retry later; the gate does it for you. |
 | `fetch-status-error` | The server answered with a status other than 200. `httpStatus`, `serverStatus` and `serverMessage` (with the debug token replaced by `<redacted>`) say more. | 400 or 403: check the app id, the API key and its restrictions (an unrestricted key works from a desktop; a restricted one may refuse it), and that the debug token is registered for this app and not deleted. 404: check the project id and app id. |
 | `fetch-parse-error` | A 200 whose body is oversized, not JSON, has no valid token, or has an invalid `ttl` (under 60 seconds is refused). | Report it; the server did not answer as documented. |
-| `throttled` | A gate refused the call: an exchange failed recently and the window is not over. `retryAfter` says when it is expected to end. | Wait, or fix the cause. After repeated refusals the window grows up to 4 hours, also after the cause was fixed on the server; closing the instance and creating a new one starts open. |
+| `throttled` | A gate refused the call: an exchange failed recently and the window is not over. `retryAfter` says when it is expected to end (it can be null on the `fetch-*` and `provider-*` codes when an older exchange's failure was ignored). | Wait, or fix the cause. After repeated refusals the window grows up to 4 hours, also after the cause was fixed on the server; closing the instance and creating a new one starts open. |
 | `provider-error` | The custom callback threw, returned an invalid token, returned a token that expires within 60 seconds, or returned the token it was asked to replace. The thrown object is `cause`. | Fix the callback or your server. |
 | `provider-timeout` | The custom callback did not answer in 7 seconds. | Make your server faster, or answer from a cache; a late answer to a session request is still kept. |
 | `app-check-closed` | A call after `close()`. | Create a new `FirebaseAppCheck`. |
 
 Two further failures are not `FirebaseAppCheckException`s, because they are mistakes in the program: a **malformed**
-API key, app id or project id is an `ArgumentError` when the debug provider is constructed, and a **missing or empty**
+API key, app id or project id is an `ArgumentError` when `FirebaseAppCheck` is constructed with a debug provider, and a **missing or empty**
 one is a `StateError` at the first exchange, before any request is sent.
 
 The services that use the token never see these exceptions. For them the package answers through the app's provider:

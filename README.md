@@ -109,8 +109,8 @@ from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migratio
 | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) | 0.1.0 | Dart programs, servers and web apps that fetch Remote Config values and listen for realtime updates ([guide](docs/guides/remote_config.md), [parity](docs/remote_config_parity.md)) |
 | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) | 0.1.0 | Flutter apps written against the official `firebase_remote_config` API, on Linux or by choice elsewhere; realtime updates on desktop |
 | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) | in development, not released | Dart programs, servers and desktop apps that send events to a GA4 web stream over the Measurement Protocol ([guide](docs/guides/analytics.md), [parity](docs/analytics_parity.md)) |
-| [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | in development, not released | Dart programs, servers and web apps that need App Check tokens for their Firebase requests, from a debug token or their own server ([guide](docs/guides/app_check.md), [parity](docs/app_check_parity.md)) |
 | [`firebase_analytics_dart_platform`](firebase_analytics/firebase_analytics_dart_platform/) | in development, not released | Flutter apps written against the official `firebase_analytics` API, on Windows and Linux |
+| [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | in development, not released | Dart programs, servers and web apps that need App Check tokens for their Firebase requests, from a debug token or their own server ([guide](docs/guides/app_check.md), [parity](docs/app_check_parity.md)) |
 
 ## How it fits together
 

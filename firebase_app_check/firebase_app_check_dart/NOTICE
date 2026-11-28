@@ -7,6 +7,6 @@ protocol behaviour follows the Firebase JavaScript SDK
 port of a Firebase SDK.
 
 This package is not affiliated with, endorsed by or supported by Google LLC or
-Firebase. "Firebase" and "App Check" are trademarks of Google LLC.
+Firebase. "Firebase" is a trademark of Google LLC.
 
 Licensed under the Apache License, Version 2.0; see the LICENSE file.

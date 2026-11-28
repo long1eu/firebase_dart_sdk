@@ -42,7 +42,7 @@ From the repository root (the folder that holds `tool/` and `firebase_app_check/
     export FIREBASE_TEST_PROJECT_ID=my-project
     export FIREBASE_TEST_APP_ID=1:123456789:web:abc123
     export FIREBASE_API_KEY=...                                  # or --api-key=
-    export FIREBASE_APPCHECK_DEBUG_TOKEN=...                     # the secret; only from the environment
+    read -rs FIREBASE_APPCHECK_DEBUG_TOKEN && export FIREBASE_APPCHECK_DEBUG_TOKEN   # the secret: not typed into shell history
 
     tool/verify_production_app_check/run.sh                      # prints the plan, does nothing
     tool/verify_production_app_check/run.sh --yes                # runs the checks

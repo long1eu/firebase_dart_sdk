@@ -4,9 +4,10 @@
 // A real program asks its own server for a fresh token in the callback (see
 // custom_provider.dart); a fixed token is enough to see the package work.
 // There is no App Check emulator, and a custom provider sends no request, so
-// this example contacts no server:
+// this example contacts no server, so any placeholder string works as the
+// token. A real token is a secret: keep it out of the command line.
 //
-//     dart run example/main.dart <api key> <app id> <project id> <token>
+//     APP_CHECK_TOKEN=<token> dart run example/main.dart <api key> <app id> <project id>
 
 import 'dart:io';
 
@@ -14,10 +15,12 @@ import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 Future<void> main(List<String> arguments) async {
-  if (arguments.length != 4) {
+  final String? fixedToken = Platform.environment['APP_CHECK_TOKEN'];
+  if (arguments.length != 3 || fixedToken == null || fixedToken.isEmpty) {
     stderr.writeln(
-      'Usage: dart run example/main.dart '
-      '<api key> <app id> <project id> <token>',
+      'Usage: APP_CHECK_TOKEN=<token> dart run example/main.dart '
+      '<api key> <app id> <project id>\n'
+      'The environment variable APP_CHECK_TOKEN is missing or empty.',
     );
     exit(64);
   }
@@ -28,7 +31,6 @@ Future<void> main(List<String> arguments) async {
       projectId: arguments[2],
     ),
   );
-  final String fixedToken = arguments[3];
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
