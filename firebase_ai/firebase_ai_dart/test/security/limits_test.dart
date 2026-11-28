@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
 import 'package:http/http.dart' as http;
@@ -16,6 +17,9 @@ import '../support/fakes.dart';
 const int _mib = 1024 * 1024;
 const int _generateCap = 64 * _mib;
 const int _countCap = _mib;
+
+/// The bound of the tests that push 256 MiB through the SSE decoder.
+const Timeout _slow = Timeout(Duration(minutes: 2));
 
 final List<Content> _prompt = <Content>[Content.text('Say hi')];
 
@@ -317,6 +321,192 @@ void main() {
     }
   });
 
+  group('exact SSE caps', () {
+    const int eventCap = 64 * _mib;
+    const int streamCap = 256 * _mib;
+
+    /// One event whose `data:` line is [lineBytes] long, fed lazily in 1 MiB pieces:
+    /// `data: {"pad":"aaa…"}` and its blank line.
+    Iterable<List<int>> eventOfLine(int lineBytes) sync* {
+      const String head = 'data: {"pad":"';
+      const String tail = '"}';
+      yield utf8.encode(head);
+      int left = lineBytes - head.length - tail.length;
+      while (left > 0) {
+        final int size = left < _mib ? left : _mib;
+        yield size == _mib ? _megabyte : List<int>.filled(size, 0x61);
+        left -= size;
+      }
+      yield utf8.encode('$tail\n\n');
+    }
+
+    test('one event of exactly 64 MiB is delivered', () async {
+      final AiTestEnv env = AiTestEnv(
+        server: FakeServer(
+          answer: ScriptedAnswer.generated(
+            () => eventOfLine(eventCap),
+            headers: sseHeaders,
+          ),
+        ),
+      );
+      final List<GenerateContentResponse> chunks = await env
+          .googleAI()
+          .generativeModel(model: 'ok')
+          .generateContentStream(_prompt)
+          .toList();
+      expect(chunks, hasLength(1));
+      expect(
+        (chunks.single.raw['pad']! as String).length,
+        eventCap - 'data: {"pad":"'.length - '"}'.length,
+      );
+    });
+
+    test('one event of 64 MiB + 1 byte is response-too-large', () async {
+      final AiTestEnv env = AiTestEnv(
+        server: FakeServer(
+          answer: ScriptedAnswer.generated(
+            () => eventOfLine(eventCap + 1),
+            headers: sseHeaders,
+          ),
+        ),
+      );
+      _expectTooLarge(
+        await _failure(
+          env
+              .googleAI()
+              .generativeModel(model: 'ok')
+              .generateContentStream(_prompt)
+              .toList(),
+        ),
+        'A stream event is longer than its cap of 64 MiB.',
+      );
+    });
+
+    /// A stream of exactly [total] bytes, fed lazily: one small event, then comment lines of at
+    /// most 1 MiB each.
+    Iterable<List<int>> streamOf(int total) sync* {
+      final List<int> event = utf8.encode('data: {}\n\n');
+      final Uint8List commentLine = _comment(_mib);
+      yield event;
+      int left = total - event.length;
+      while (left > 0) {
+        final int size = left < _mib ? left : _mib;
+        yield size == _mib ? commentLine : _comment(size);
+        left -= size;
+      }
+    }
+
+    test('a stream of exactly 256 MiB completes', timeout: _slow, () async {
+      final AiTestEnv env = AiTestEnv(
+        server: FakeServer(
+          answer: ScriptedAnswer.generated(
+            () => streamOf(streamCap),
+            headers: sseHeaders,
+          ),
+        ),
+      );
+      final List<GenerateContentResponse> chunks = await env
+          .googleAI()
+          .generativeModel(model: 'ok')
+          .generateContentStream(_prompt)
+          .toList();
+      expect(chunks, hasLength(1));
+      expect(env.server.exchanges.single.body.bytesRead, streamCap);
+    });
+
+    test(
+      'a stream of 256 MiB + 1 byte is response-too-large',
+      timeout: _slow,
+      () async {
+        final AiTestEnv env = AiTestEnv(
+          server: FakeServer(
+            answer: ScriptedAnswer.generated(
+              () => streamOf(streamCap + 1),
+              headers: sseHeaders,
+            ),
+          ),
+        );
+        final FirebaseAIException error = await _failure(
+          env
+              .googleAI()
+              .generativeModel(model: 'ok')
+              .generateContentStream(_prompt)
+              .toList(),
+        );
+        _expectTooLarge(error, 'The stream is longer than its cap of 256 MiB.');
+        expect(
+          error.response,
+          isNotNull,
+          reason: 'the first event was emitted',
+        );
+      },
+    );
+  });
+
+  group('request encoding depth', () {
+    const String args = 'prompt[0].parts[0].functionCall.args';
+
+    /// [leaf] inside [lists] nested lists.
+    Object? nest(int lists, Object? leaf) {
+      Object? value = leaf;
+      for (int i = 0; i < lists; i++) {
+        value = <Object?>[value];
+      }
+      return value;
+    }
+
+    List<Content> promptWith(Object? value) => <Content>[
+      Content.model(<Part>[
+        FunctionCall('f', <String, Object?>{'v': value}),
+      ]),
+    ];
+
+    Future<ArgumentError> refusal(List<Content> prompt) async {
+      final AiTestEnv env = AiTestEnv(
+        server: FakeServer(answer: ScriptedAnswer.json(generateResponseJson())),
+      );
+      try {
+        await env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContent(prompt);
+      } on ArgumentError catch (error) {
+        expect(env.server.requests, isEmpty);
+        return error;
+      }
+      fail('expected an ArgumentError');
+    }
+
+    test('a value nested 128 deep encodes and is sent', () async {
+      final AiTestEnv env = AiTestEnv(
+        server: FakeServer(answer: ScriptedAnswer.json(generateResponseJson())),
+      );
+      // args is level 0 and args.v level 1: 127 lists put the leaf at level 128.
+      await env
+          .googleAI()
+          .generativeModel(model: 'ok')
+          .generateContent(promptWith(nest(127, 'leaf')));
+      expect(env.server.requests, hasLength(1));
+    });
+
+    test('a NaN at level 128 is named by its full path', () async {
+      final ArgumentError error = await refusal(
+        promptWith(nest(127, double.nan)),
+      );
+      expect(error.name, '$args.v${'[0]' * 127}');
+    });
+
+    test(
+      'a NaN below level 128 is named by its path cut at level 129',
+      () async {
+        final ArgumentError error = await refusal(
+          promptWith(nest(200, double.nan)),
+        );
+        expect(error.name, '$args.v${'[0]' * 128}');
+      },
+    );
+  });
+
   group('the JSON depth guard', () {
     test('depth 129 refused in a generateContent body; 128 accepted', () async {
       final FakeServer server = FakeServer.answering(<ScriptedAnswer>[
@@ -431,3 +621,9 @@ final class _CountingSink implements Sink<List<int>> {
   @override
   void close() {}
 }
+
+/// A comment line of [size] bytes: `:`, `a` repeated, and a line feed.
+Uint8List _comment(int size) => Uint8List(size)
+  ..fillRange(0, size, 0x61)
+  ..[0] = 0x3a
+  ..[size - 1] = 0x0a;
