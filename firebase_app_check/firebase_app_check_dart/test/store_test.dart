@@ -684,6 +684,80 @@ void main() {
     }
   });
 
+  group('a token issued inside a millisecond orders like its record', () {
+    // The wall clock reads 200 µs into a millisecond. The issue time is cut to whole
+    // milliseconds, as the record keeps it, so the token and its record agree: the expiry has
+    // no sub-millisecond part, and a record of another instance issued in the same millisecond
+    // (at 700 µs, stored as the whole millisecond) is not later.
+    final DateTime inside = fakeWallStart.add(
+      const Duration(microseconds: 200),
+    );
+    final Object skip = identical(1, 1.0)
+        ? 'dart2js and dart2wasm keep no microseconds in a DateTime'
+        : false;
+
+    test('with a debug provider', () {
+      fakeAsync((FakeAsync async) {
+        final AppCheckRig rig = AppCheckRig.debug(
+          clocks: FakeClocks.following(async, wall: inside),
+          autoRefresh: false,
+          script: <ScriptStep>[ScriptStep.token(_tokenA)],
+        );
+        final (List<String> events, List<String> _) = _listen(rig);
+
+        final AppCheckToken token = _run(async, rig.appCheck.getToken()).value;
+        expect(token.expireTime, fakeWallStart.add(_hour));
+        expect(token.expireTime.microsecond, 0);
+        final Map<String, Object?> record =
+            jsonDecode(rig.scriptedStore.values[_key(rig)]!)
+                as Map<String, Object?>;
+        expect(record['issuedAt'], fakeWallStart.millisecondsSinceEpoch);
+
+        // Another instance's token, issued 700 µs into the same millisecond.
+        rig.scriptedStore.values[_key(rig)] = _record(_tokenB, fakeWallStart);
+        rig.scriptedStore.emitChange(_key(rig));
+        async.flushMicrotasks();
+        expect(_run(async, rig.appCheck.getToken()).value.token, _tokenA);
+        expect(events, <String>[_tokenA]);
+
+        // One issued in the next millisecond is later.
+        rig.scriptedStore.values[_key(rig)] = _record(
+          _stored,
+          fakeWallStart.add(const Duration(milliseconds: 1)),
+        );
+        rig.scriptedStore.emitChange(_key(rig));
+        async.flushMicrotasks();
+        expect(_run(async, rig.appCheck.getToken()).value.token, _stored);
+        expect(rig.client.requests, hasLength(1));
+        rig.tearDownInFake(async);
+      });
+    }, skip: skip);
+
+    test('with a custom provider', () {
+      fakeAsync((FakeAsync async) {
+        late final AppCheckRig rig;
+        rig = AppCheckRig.custom(
+          clocks: FakeClocks.following(async, wall: inside),
+          autoRefresh: false,
+          useStore: false,
+          getToken: ({required bool limitedUse, required bool forceRefresh}) =>
+              Future<AppCheckToken>.value(
+                AppCheckToken(
+                  token: _tokenA,
+                  expireTime: fakeWallStart.add(
+                    _hour + const Duration(microseconds: 700),
+                  ),
+                ),
+              ),
+        );
+
+        final AppCheckToken token = _run(async, rig.appCheck.getToken()).value;
+        expect(token.expireTime, fakeWallStart.add(_hour));
+        rig.tearDownInFake(async);
+      });
+    }, skip: skip);
+  });
+
   test('no store, no writes', () {
     fakeAsync((FakeAsync async) {
       final AppCheckRig rig = _rig(async);

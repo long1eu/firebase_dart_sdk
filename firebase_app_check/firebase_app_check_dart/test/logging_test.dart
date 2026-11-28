@@ -75,6 +75,19 @@ int _count(RecordingLogger logger, String message) =>
     logger.messages.where((String line) => line == message).length;
 
 void main() {
+  test('firebaseAppCheckExceptionCodes is the exact list of 5.9, in order', () {
+    expect(firebaseAppCheckExceptionCodes, <String>[
+      'fetch-network-error',
+      'fetch-timeout',
+      'fetch-status-error',
+      'fetch-parse-error',
+      'throttled',
+      'provider-error',
+      'provider-timeout',
+      'app-check-closed',
+    ]);
+  });
+
   group('L1', () {
     test('once with a logger and a debug provider', () {
       fakeAsync((FakeAsync async) {
@@ -442,6 +455,38 @@ void main() {
         });
       });
     }
+
+    test('a throwing logger at L7 and at L6 (remove) changes nothing', () {
+      fakeAsync((FakeAsync async) {
+        final ScriptedStore store = ScriptedStore()
+          ..failures[StoreOp.update] = Exception('fake store failure');
+        final AppCheckRig rig = AppCheckRig.debug(
+          fakeTime: async,
+          store: store,
+          autoRefresh: false,
+          script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+        );
+        store.values[recordKey(rig.app)] = 'fake value that is not JSON';
+        rig.logger.throwing = StateError('fake logger failure');
+
+        expect(
+          _valueOf(async, rig.appCheck.getToken()).token,
+          fakeAppCheckToken,
+        );
+        final String name = rig.app.name;
+        expect(
+          rig.logger.messages,
+          containsAll(<String>[
+            'Stored App Check token for app $name ignored: not JSON.',
+            'App Check token store failed for app $name (remove); '
+                'continuing in memory.',
+          ]),
+        );
+        expect(rig.client.requests, hasLength(1));
+        expect(store.callsOf(StoreOp.write), hasLength(1));
+        rig.tearDownInFake(async);
+      });
+    });
 
     test('a logger that returns a failing future changes nothing', () {
       fakeAsync((FakeAsync async) {

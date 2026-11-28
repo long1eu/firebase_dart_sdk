@@ -139,7 +139,10 @@ void main() {
       async.elapse(_ms);
       expect(first.client.requests, hasLength(2));
 
-      async.elapse(const Duration(seconds: 2088 - 1992));
+      // The second instance adopts at its own due time, not before it.
+      async.elapse(const Duration(seconds: 2088 - 1992) - _ms);
+      expect(secondSaw, <String>[fakeAppCheckToken]);
+      async.elapse(_ms);
       expect(secondSaw, <String>[fakeAppCheckToken, 'fake-app-check-token-2']);
       expect(
         _valueOf(async, second.getToken()).token,
@@ -183,10 +186,11 @@ void main() {
           );
         }
 
-        // Failure 6 set a window of 32 s: no retry before it ends, one right after.
-        async.elapse(const Duration(seconds: 32) - _ms);
+        // Failure 6 set a window of 32 s: the retry comes when it ends, plus the 2 ms slack that
+        // keeps a timer firing a moment early from finding the gate still closed.
+        async.elapse(const Duration(seconds: 32) + _ms);
         expect(rig.client.requests, hasLength(7));
-        async.elapse(const Duration(milliseconds: 11));
+        async.elapse(_ms);
         expect(rig.client.requests, hasLength(8));
         expect(
           _valueOf(async, rig.appCheck.getToken()).token,
@@ -479,8 +483,10 @@ void main() {
         _valueOf(async, rig.appCheck.getToken());
         expect(async.pendingTimers, isNotEmpty);
 
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty, reason: 'close() alone');
         rig.tearDownInFake(async);
-        expect(async.pendingTimers, isEmpty);
         async.elapse(const Duration(hours: 2));
         expect(rig.client.requests, hasLength(1));
       });
@@ -501,8 +507,10 @@ void main() {
         expect(rig.client.requests, hasLength(2));
         expect(async.pendingTimers, isNotEmpty);
 
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty, reason: 'close() alone');
         rig.tearDownInFake(async);
-        expect(async.pendingTimers, isEmpty);
       });
     });
 
@@ -518,8 +526,10 @@ void main() {
         async.elapse(const Duration(minutes: 34));
         expect(pending.request, isNotNull);
 
+        unawaited(rig.appCheck.close());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty, reason: 'close() alone');
         rig.tearDownInFake(async);
-        expect(async.pendingTimers, isEmpty);
         expect(pending.aborted, isTrue);
       });
     });

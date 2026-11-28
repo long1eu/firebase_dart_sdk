@@ -453,41 +453,80 @@ void main() {
     });
   });
 
-  test('close() twice', () async {
-    final ScriptedClient client = ScriptedClient(<ScriptStep>[
-      ScriptStep.token(fakeAppCheckToken),
-    ]);
-    final FirebaseApp app = _newApp();
-    addTearDown(app.delete);
-    final FirebaseAppCheck appCheck = http.runWithClient(
-      () => FirebaseAppCheck(
-        app,
-        provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
-      ),
-      () => client,
-    );
-    expect((await appCheck.getToken()).token, fakeAppCheckToken);
-
-    await appCheck.close();
-    await appCheck.close();
-
-    expect(client.closeCount, 1);
-    await expectLater(
-      appCheck.getToken(),
-      throwsA(
-        isA<FirebaseAppCheckException>().having(
-          (FirebaseAppCheckException e) => e.code,
-          'code',
-          'app-check-closed',
+  test('close() twice', () {
+    fakeAsync((FakeAsync async) {
+      final ScriptedClient client = ScriptedClient(<ScriptStep>[
+        ScriptStep.token(fakeAppCheckToken),
+      ]);
+      final FirebaseApp app = _newApp();
+      final FakeClocks clocks = FakeClocks.following(async);
+      final FirebaseAppCheck appCheck = http.runWithClient(
+        () => FirebaseAppCheck(
+          app,
+          provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
+          clock: clocks.wallNow,
+          elapsed: clocks.elapsedNow,
+          random: fixedRandom(0.5),
         ),
-      ),
-    );
-    final AppCheckTokenResult seam = await appCheck.tokenProvider.getToken(
-      forceRefresh: false,
-    );
-    expect(seam.token, isEmpty);
-    expect(seam.error, isA<StateError>());
-    expect(client.requests, hasLength(1));
+        () => client,
+      );
+      expect(_valueOf(async, appCheck.getToken()).token, fakeAppCheckToken);
+
+      final _Ended<void> first = _watch(appCheck.close());
+      final _Ended<void> second = _watch(appCheck.close());
+      async.elapse(Duration.zero);
+
+      expect(first.done && second.done, isTrue);
+      expect(first.error, isNull);
+      expect(second.error, isNull);
+      expect(client.closeCount, 1);
+      final _Ended<AppCheckToken> after = _watch(appCheck.getToken());
+      async.flushMicrotasks();
+      _expectClosed(after);
+      final AppCheckTokenResult seam = _valueOf(
+        async,
+        appCheck.tokenProvider.getToken(forceRefresh: false),
+      );
+      expect(seam.token, isEmpty);
+      expect(seam.error, isA<StateError>());
+      expect(client.requests, hasLength(1));
+      expect(async.pendingTimers, isEmpty);
+      unawaited(app.delete());
+      async.flushMicrotasks();
+    });
+  });
+
+  test('onTokenChanged ends at close()', () {
+    fakeAsync((FakeAsync async) {
+      final AppCheckRig rig = AppCheckRig.debug(
+        fakeTime: async,
+        useStore: false,
+        script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+      );
+      final List<String> tokens = <String>[];
+      bool ended = false;
+      rig.appCheck.onTokenChanged.listen(
+        (AppCheckToken token) => tokens.add(token.token),
+        onDone: () => ended = true,
+      );
+      bool seamEnded = false;
+      rig.appCheck.tokenProvider.onTokenChanged.listen(
+        (AppCheckTokenResult _) {},
+        onDone: () => seamEnded = true,
+      );
+      _valueOf(async, rig.appCheck.getToken());
+      expect(tokens, <String>[fakeAppCheckToken]);
+      expect(ended, isFalse);
+
+      unawaited(rig.appCheck.close());
+      async.flushMicrotasks();
+
+      expect(ended, isTrue);
+      // The seam's stream lives as long as the app: it ends only when the app is deleted.
+      expect(seamEnded, isFalse);
+      rig.tearDownInFake(async);
+      expect(seamEnded, isTrue);
+    });
   });
 
   group('no provider run after close()', () {

@@ -38,16 +38,14 @@ Future<void> _deleteDatabase(String name) {
   return done.future;
 }
 
-/// Polls [store] until [key] has a value: the instance's write is not awaited by anyone.
-Future<void> _untilStored(IndexedDbKeyValueStore store, String key) async {
-  for (int i = 0; i < 200; i++) {
-    if (await store.read(key) != null) {
-      return;
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-  fail('The record was never written.');
-}
+/// Completes when [store] hears that another store committed a write of [key].
+///
+/// The instance's write is not awaited by anyone. The writing store announces the key on its
+/// `BroadcastChannel` once the IndexedDB transaction has completed, so this is an event, not a
+/// poll: no test here waits in real time, and the test's own timeout bounds a write that never
+/// comes. Call it before the write starts, so that the channel listens in time.
+Future<void> _nextWrite(IndexedDbKeyValueStore store, String key) =>
+    store.changes.firstWhere((String changed) => changed == key);
 
 /// Two "tabs": one app, one instance installed with its store and client, one private instance
 /// with its own store on the same database and a client with an empty script. Both read
@@ -109,9 +107,10 @@ void main() {
     'the second instance answers from the first one\'s record with no request',
     () async {
       final _Tabs tabs = _Tabs(FakeClocks());
+      final Future<void> stored = _nextWrite(tabs.secondStore, tabs.key);
 
       expect((await tabs.first.getToken()).token, _first);
-      await _untilStored(tabs.secondStore, tabs.key);
+      await stored;
 
       final AppCheckToken token = await tabs.second.getToken();
       expect(token.token, _first);
@@ -125,8 +124,9 @@ void main() {
     () async {
       final FakeClocks clocks = FakeClocks();
       final _Tabs tabs = _Tabs(clocks);
+      final Future<void> stored = _nextWrite(tabs.secondStore, tabs.key);
       expect((await tabs.first.getToken()).token, _first);
-      await _untilStored(tabs.secondStore, tabs.key);
+      await stored;
       expect((await tabs.second.getToken()).token, _first);
 
       final Future<AppCheckToken> reached = tabs.second.onTokenChanged
@@ -134,11 +134,8 @@ void main() {
       clocks.advance(const Duration(seconds: 31));
       expect((await tabs.first.getToken(forceRefresh: true)).token, _second);
 
-      // A bound, not a wait: the change arrives as soon as IndexedDB commits.
-      expect(
-        (await reached.timeout(const Duration(seconds: 10))).token,
-        _second,
-      );
+      // An event: the change arrives as soon as IndexedDB commits and the channel delivers it.
+      expect((await reached).token, _second);
       expect((await tabs.second.getToken()).token, _second);
       expect(tabs.secondClient.requests, isEmpty);
       expect(tabs.firstClient.requests, hasLength(2));
