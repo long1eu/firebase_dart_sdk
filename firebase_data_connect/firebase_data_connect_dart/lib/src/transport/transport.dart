@@ -19,12 +19,6 @@ enum OperationKind {
   mutation,
 }
 
-/// The production host of Data Connect.
-const String productionHost = 'firebasedataconnect.googleapis.com';
-
-/// The production port.
-const int productionPort = 443;
-
 /// The largest response body or message either transport accepts: 16 MiB.
 const int maxResponseBytes = 16 * 1024 * 1024;
 
@@ -46,7 +40,7 @@ final class TransportConfig {
     this.httpClient,
   });
 
-  /// The host: [productionHost], or the emulator's host (an IPv6 address without brackets).
+  /// The host: the production host, or the emulator's host (an IPv6 address without brackets).
   final String host;
 
   /// The port.

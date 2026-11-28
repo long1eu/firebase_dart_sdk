@@ -21,10 +21,13 @@ https://github.com/firebase/firebase-android-sdk, folder
 numbers agree with these files, so the two copies are wire-compatible; it lacks the error-extension
 fields after `file` and the `extensions` field of `ExecuteMutationResponse`.
 
-Generated Dart code: `tool/gen_protos.sh` writes `lib/src/proto/` from these files (messages only, no
-service stubs). Only `lib/src/transport/grpc/` imports it.
+Generated Dart code: `tool/gen_protos.sh` writes `lib/src/proto/` from these files with protoc 36.2 and
+protoc_plugin 25.1.0 (the script refuses another plugin version). It keeps the message classes and the
+`ConnectorServiceApi` client class that the plugin always writes into `connector_service.pb.dart`;
+nothing calls that class, and the server bases (`*.pbserver.dart`) are not kept. Only
+`lib/src/transport/grpc/` imports `lib/src/proto/`.
 
-Drift check: `tool/check_data_connect_protos.sh` (run by hand, not in CI) starts the emulator, runs
-`grpcurl -plaintext 127.0.0.1:<port> describe` for `google.firebase.dataconnect.v1.ConnectorService` and
-its message types, reduces both sides to sorted `Message.field = number` lines and diffs them. It reports
-and changes nothing.
+Drift check (planned; the script is not in the repository yet): `tool/check_data_connect_protos.sh`,
+run by hand and not in CI, starts the emulator, runs `grpcurl -plaintext 127.0.0.1:<port> describe`
+for `google.firebase.dataconnect.v1.ConnectorService` and its message types, reduces both sides to
+sorted `Message.field = number` lines and diffs them. It reports and changes nothing.

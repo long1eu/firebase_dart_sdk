@@ -136,7 +136,7 @@ sealed class OperationRef<Data, Variables> {
     } on Object catch (error) {
       throw DataConnectException(
         'codec-failed',
-        message: 'The decode function of the operation $operationName threw.',
+        message: 'The decode function of the reference threw.',
         cause: error,
       );
     }
@@ -158,7 +158,7 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
 
   /// Runs the query on the server and returns its result.
   ///
-  /// [fetchPolicy] [QueryFetchPolicy.cacheOnly] throws `cache-miss`; the other policies ask the
+  /// With [QueryFetchPolicy.cacheOnly] it throws `cache-miss`; the other fetch policies ask the
   /// server (this version has no cache). A successful result also reaches the streams of
   /// [subscribe] for this [operationId].
   Future<QueryResult<Data, Variables>> execute({
@@ -175,12 +175,14 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
 
   /// A stream of this query's results: on the first listener of this [operationId] on the instance,
   /// the query runs once; after that every successful [execute] of a reference with the same id
-  /// reaches it, read by this reference's `decode`. See `DataConnect` for the full rules.
+  /// reaches it, read by this reference's `decode`. A listener that joins while others listen gets
+  /// the last data, unless the signed-in user changed since; when the last listener cancels,
+  /// nothing is kept. After `DataConnect.close()` the stream ends with `client-closed`.
   Stream<QueryResult<Data, Variables>> subscribe() =>
       dataConnect.subscriptions.subscribe(this);
 
-  /// Runs the query on the server, hands its data to the subscription streams of its id, and
-  /// returns it (a fresh map) without decoding it.
+  /// Runs the query on the server, hands its data to the subscription streams of its id (each
+  /// gets its own copy), and returns it without decoding it.
   @internal
   Future<Map<String, Object?>> fetchForSubscription() async {
     final Map<String, Object?>? variables = _checkedVariables();

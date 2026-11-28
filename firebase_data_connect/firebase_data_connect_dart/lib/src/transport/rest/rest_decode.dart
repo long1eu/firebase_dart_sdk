@@ -1,11 +1,12 @@
-/// Reading the REST transport's response bodies (spec 5.5 rules 5 and 6, 5.9 extensions rule).
+/// Reading the REST transport's response bodies: success bodies, error extensions and error bodies.
 ///
 /// Plain Dart: the unit tests run it on the VM against the same table as the gRPC decoder.
 library;
 
 import 'dart:typed_data';
 
-import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    hide maxSafeInteger;
 import 'package:firebase_data_connect_dart/src/errors.dart';
 import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
@@ -16,14 +17,16 @@ const int _successDepth = maxDataDepth + 1;
 /// The JSON depth read from an error body.
 const int _errorDepth = maxJsonDepth;
 
-/// The six known keys of `GraphqlErrorExtensions` whose default values are removed.
-const Set<String> _extensionKeys = <String>{
-  'file',
-  'code',
-  'debugDetails',
-  'resource',
-  'warningLevel',
-  'workarounds',
+/// The six known keys of `GraphqlErrorExtensions` and, for each, the values that mean its proto3
+/// default (the gRPC decoder omits a field that holds its default). `null` is a default of every
+/// key; an empty list is the default of `workarounds`.
+const Map<String, Set<Object>> _extensionDefaults = <String, Set<Object>>{
+  'file': <Object>{''},
+  'code': <Object>{'OK', 0},
+  'debugDetails': <Object>{''},
+  'resource': <Object>{''},
+  'warningLevel': <Object>{'WARNING_LEVEL_UNKNOWN', 0},
+  'workarounds': <Object>{},
 };
 
 const WireFailure _invalid = WireFailure(
@@ -83,8 +86,8 @@ GraphqlError _errorOf(Object? error) {
   );
 }
 
-/// The source locations of [raw]: `[]` unless it is a list of objects, each with an integer `line`
-/// and `column`.
+/// The source locations of [raw]: `[]` unless it is a list of objects, each with a whole-number
+/// `line` and `column`.
 List<SourceLocation> _locationsOf(Object? raw) {
   if (raw is! List<Object?>) {
     return const <SourceLocation>[];
@@ -94,9 +97,9 @@ List<SourceLocation> _locationsOf(Object? raw) {
     if (entry is! Map<String, Object?>) {
       return const <SourceLocation>[];
     }
-    final Object? line = entry['line'];
-    final Object? column = entry['column'];
-    if (line is! int || column is! int) {
+    final int? line = _wholeNumber(entry['line']);
+    final int? column = _wholeNumber(entry['column']);
+    if (line == null || column == null) {
       return const <SourceLocation>[];
     }
     locations.add(SourceLocation(line, column));
@@ -105,15 +108,16 @@ List<SourceLocation> _locationsOf(Object? raw) {
 }
 
 /// The extensions of an error from the decoded [raw]: every key kept with its value, except that
-/// the six known keys are dropped when they hold a default value (`""`, `[]`, `null`, `0`, `false`,
-/// `WARNING_LEVEL_UNKNOWN`, `OK`). Anything but an object gives `{}`.
+/// each of the six known keys is dropped when it holds its own default value (`file`,
+/// `debugDetails` and `resource` `""`; `code` `OK` or 0; `warningLevel` `WARNING_LEVEL_UNKNOWN` or
+/// 0; `workarounds` `[]`; any of them `null`). Anything but an object gives `{}`.
 Map<String, Object?> restExtensions(Object? raw) {
   if (raw is! Map<String, Object?>) {
     return const <String, Object?>{};
   }
   final Map<String, Object?> extensions = <String, Object?>{};
   for (final MapEntry<String, Object?> entry in raw.entries) {
-    if (_extensionKeys.contains(entry.key) && _isDefault(entry.value)) {
+    if (_isDefault(entry.key, entry.value)) {
       continue;
     }
     extensions[entry.key] = copyJson(entry.value);
@@ -121,16 +125,34 @@ Map<String, Object?> restExtensions(Object? raw) {
   return extensions;
 }
 
-bool _isDefault(Object? value) {
+bool _isDefault(String key, Object? value) {
+  final Set<Object>? defaults = _extensionDefaults[key];
+  if (defaults == null) {
+    return false;
+  }
   return switch (value) {
-    null || '' || 0 || false || 'WARNING_LEVEL_UNKNOWN' || 'OK' => true,
-    List<Object?>() => value.isEmpty,
-    _ => false,
+    null => true,
+    List<Object?>() => key == 'workarounds' && value.isEmpty,
+    _ => defaults.contains(value),
+  };
+}
+
+/// [value] as an `int` when it is a whole number within ±(2^53 − 1), whether the decoder gave an
+/// `int` or a `double` (`16` and `16.0` read the same on the VM and the web); null otherwise.
+int? _wholeNumber(Object? value) {
+  return switch (value) {
+    int() when value.abs() <= maxSafeInteger => value,
+    double()
+        when value.isFinite &&
+            value == value.truncateToDouble() &&
+            value.abs() <= maxSafeInteger =>
+      value.toInt(),
+    _ => null,
   };
 }
 
 /// The failure of a non-2xx answer with [statusCode] and [body], in this order: a Google error body
-/// with a known `error.status`; a grpc-gateway body (an object with an integer `code` from 1 to 16
+/// with a known `error.status`; a grpc-gateway body (an object with a whole-number `code` from 1 to 16
 /// and no `error` key); else the HTTP status. The server's message is `error.message`, else
 /// `message`, through `sanitizeServerText`.
 WireFailure decodeErrorBody(int statusCode, Uint8List body) {
@@ -139,18 +161,18 @@ WireFailure decodeErrorBody(int statusCode, Uint8List body) {
     maxDepth: _errorDepth,
   );
   final RpcStatus? status = errorBody?.status;
-  if (status != null) {
-    return WireFailure(status, serverMessage: errorBody?.message);
+  if (errorBody != null && status != null) {
+    return WireFailure(status, serverMessage: errorBody.message);
   }
   final Map<String, Object?>? gateway = _objectOf(body);
-  final Object? code = gateway?['code'];
+  final int? code = _wholeNumber(gateway?['code']);
   final Object? message = gateway?['message'];
   final String? serverMessage =
       errorBody?.message ??
       (message is String ? sanitizeServerText(message) : null);
   if (gateway != null &&
       !gateway.containsKey('error') &&
-      code is int &&
+      code != null &&
       code >= 1 &&
       code <= 16) {
     return WireFailure(RpcStatus.fromCode(code), serverMessage: serverMessage);

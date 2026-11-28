@@ -1,4 +1,4 @@
-/// The REST transport, used on the web (spec 5.5).
+/// The REST transport, used on the web.
 library;
 
 import 'dart:async';

@@ -1,5 +1,5 @@
-/// `QueryRef.subscribe()` in 0.1.0 (spec 5.10): streams of the results this instance fetches. There
-/// is no server push.
+/// `QueryRef.subscribe()` in 0.1.0: streams of the results this instance fetches. There is no
+/// server push.
 library;
 
 import 'dart:async';
@@ -28,8 +28,9 @@ final class SubscriptionHub {
   /// A broadcast stream of [ref]'s results.
   ///
   /// The group is joined when the stream gets its first listener and left when its last one
-  /// cancels. Variables that break the value rules end the stream with their [ArgumentError]; after
-  /// [close] it ends with `client-closed`.
+  /// cancels. Variables that break the value rules end the stream with their [ArgumentError], and
+  /// an `encodeVariables` that throws ends it with what it threw; after [close] it ends with
+  /// `client-closed`.
   Stream<QueryResult<Data, Variables>> subscribe<Data, Variables>(
     QueryRef<Data, Variables> ref,
   ) {
@@ -51,7 +52,9 @@ final class SubscriptionHub {
     final String id;
     try {
       id = listener.ref.operationId;
-    } on ArgumentError catch (error) {
+    } on Object catch (error) {
+      // Variables that break the value rules (ArgumentError), or an encodeVariables that threw:
+      // either ends this stream instead of escaping from onListen.
       listener.end(error);
       return;
     }

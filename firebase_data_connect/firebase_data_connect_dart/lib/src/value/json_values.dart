@@ -1,5 +1,5 @@
-/// The JSON value rules shared by both transports (spec 5.7): variables are checked before anything
-/// is sent, results are normalised the same way on the VM and the web. No protobuf here.
+/// The JSON value rules shared by both transports: variables are checked before anything is sent,
+/// results are normalised the same way on the VM and the web. No protobuf here.
 library;
 
 /// The largest integer a JSON number or a proto3 `Struct` double holds exactly: 2^53 − 1.
@@ -99,7 +99,7 @@ num resultNumber(double value) {
 }
 
 /// A decoded JSON [data] object as a fresh `Map<String, Object?>`, with every integral double
-/// within ±(2^53 − 1) turned into an `int` (spec 5.7 rule 4).
+/// within ±(2^53 − 1) turned into an `int`.
 ///
 /// Throws a [FormatException] when it nests deeper than [maxDataDepth] or holds a value that is not
 /// JSON.
@@ -143,13 +143,15 @@ List<Object?> _normalizedList(List<Object?> list, int depth) {
 
 void _checkResultDepth(int depth) {
   if (depth > maxDataDepth) {
-    throw const FormatException('The response nests deeper than 100 levels.');
+    throw const FormatException(
+      'The response nests deeper than $maxDataDepth levels.',
+    );
   }
 }
 
 /// A GraphQL error path from [raw]: each entry a `String` or an integral, non-negative number
 /// within ±(2^53 − 1) (as an `int`). Anything else, including a [raw] that is not a list, gives
-/// `[]`, and the error is kept (spec 5.7 rule 7).
+/// `[]`, and the error is kept.
 List<Object> errorPathOf(Object? raw) {
   if (raw is! List<Object?>) {
     return const <Object>[];
@@ -177,12 +179,12 @@ bool _isIndex(double value) =>
     value == value.truncateToDouble();
 
 /// A deep copy of the JSON value [value]: fresh maps and lists, so that no two callers share one
-/// (spec 5.7 rule 8).
+/// (each listener and each caller gets its own).
 Object? copyJson(Object? value) {
   return switch (value) {
     Map<Object?, Object?>() => <String, Object?>{
       for (final MapEntry<Object?, Object?> entry in value.entries)
-        entry.key! as String: copyJson(entry.value),
+        entry.key as String: copyJson(entry.value),
     },
     List<Object?>() => <Object?>[
       for (final Object? item in value) copyJson(item),
@@ -193,4 +195,4 @@ Object? copyJson(Object? value) {
 
 /// A deep copy of the JSON object [data]; see [copyJson].
 Map<String, Object?> copyJsonObject(Map<String, Object?> data) =>
-    copyJson(data)! as Map<String, Object?>;
+    copyJson(data) as Map<String, Object?>;
