@@ -5,14 +5,16 @@
 // fails with an exception whose text carries the request URL and a marker. Part two provokes
 // every failure of 5.9 with sentinel strings as the debug token, the API key, the App Check token,
 // the server message and the text of the custom callback's exception, and searches everything a
-// caller can print. Every sentinel except the debug token (which must be a UUID) holds the word
-// SENTINEL; the debug token is searched by its two distinctive groups too, so a partial copy is
-// caught. None of them is a real token or key.
+// caller can print. The sentinels are unpadded random-looking strings, and every 6-character
+// window of each one is searched for (in any case), so a part of a secret is caught as well as the
+// whole (5.11 rule 7: "or part of one"). Print output is captured and must stay empty, and no store
+// write may hold the debug token or the API key. None of them is a real token or key.
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
+import 'package:firebase_app_check_dart/src/app_check_token.dart';
 import 'package:firebase_app_check_dart/src/token_record.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
@@ -21,29 +23,71 @@ import 'package:test/test.dart';
 import '../support/fakes.dart';
 import '../support/rig.dart';
 
-/// The debug token: a version 4 UUID, searched for in any case and by its groups.
-const String _debugSentinel = 'feedface-5e17-4e1a-8bad-5e171e15e171';
+/// The debug token: a version 4 UUID.
+const String _debugSentinel = '9f3c7a1e-4b2d-4e8f-a6c5-1d7b3e9f2a4c';
 
-/// The API key: "A" and 38 more characters.
-final String _apiKeySentinel = 'ASENTINELAPIKEY'.padRight(39, 'x');
+/// The API key: "A" and 38 more characters, with no padding.
+const String _apiKeySentinel = 'AsNtLq7Zw2Xk9Vb4Rm8Ty3Hp6Jd5Gf1Cu0Ne_Yo';
 
 /// The App Check token the server or the callback returns.
-const String _tokenSentinel = 'SENTINEL-APP-CHECK-TOKEN';
+const String _tokenSentinel = 'Tk7qXz2Lw9Rv4Pn8Hs3Jm';
 
 /// The text of the server's error message.
-const String _serverSentinel = 'SENTINEL-SERVER-MESSAGE';
+const String _serverSentinel = 'Sm5vQ8xW2kZ7rT4yN9pL';
 
 /// The text of the custom callback's exception.
-const String _callbackSentinel = 'SENTINEL-CALLBACK-ERROR';
+const String _callbackSentinel = 'Cb3hY7nQ2wX9zK5rV8mT';
+
+/// The marker in the text of the client's exception (T5b).
+const String _markerSentinel = 'Mk4tB9xQ7wZ2jF6d';
+
+const List<String> _sentinels = <String>[
+  _debugSentinel,
+  _apiKeySentinel,
+  _tokenSentinel,
+  _serverSentinel,
+  _callbackSentinel,
+  _markerSentinel,
+];
+
+/// The window length: a part of a secret this long is a leak.
+const int _window = 6;
+
+/// Every [_window]-character window of each of [secrets], in lower case.
+List<String> _windowsOf(List<String> secrets) {
+  final Set<String> windows = <String>{};
+  for (final String secret in secrets) {
+    final String lower = secret.toLowerCase();
+    for (int start = 0; start + _window <= lower.length; start++) {
+      windows.add(lower.substring(start, start + _window));
+    }
+  }
+  return windows.toList();
+}
 
 /// What no printable text may contain, compared in lower case.
-const List<String> _needles = <String>[
-  'sentinel',
+final List<String> _needles = _windowsOf(_sentinels);
+
+/// What no store write may contain: the debug token and the API key. (The store keeps the App
+/// Check token by design.)
+final List<String> _storeNeedles = _windowsOf(<String>[
   _debugSentinel,
-  'feedface',
-  '5e171e15e171',
-  '5e17-4e1a-8bad',
-];
+  _apiKeySentinel,
+]);
+
+/// The labels of [texts] that hold one of [needles], with the needle.
+List<String> _hits(Iterable<(String, String)> texts, List<String> needles) {
+  final List<String> hits = <String>[];
+  for (final (String label, String value) in texts) {
+    final String lower = value.toLowerCase();
+    for (final String needle in needles) {
+      if (lower.contains(needle)) {
+        hits.add('$label holds "$needle": $value');
+      }
+    }
+  }
+  return hits;
+}
 
 final Uri _exchangeUrl = Uri.parse(
   'https://firebaseappcheck.googleapis.com/v1/projects/$fakeProjectId/apps/'
@@ -141,17 +185,44 @@ final class _Exposure {
   /// Fails when any collected text holds a needle.
   void expectClean() {
     expect(texts, isNotEmpty);
-    for (final (String label, String value) in texts) {
-      final String lower = value.toLowerCase();
-      for (final String needle in _needles) {
-        expect(
-          lower,
-          isNot(contains(needle.toLowerCase())),
-          reason: '$label holds "$needle": $value',
-        );
-      }
-    }
+    expect(_hits(texts, _needles), isEmpty);
   }
+}
+
+/// Fails when a store call or a stored value holds the debug token or the API key, or a part of
+/// either.
+void _expectStoreClean(KeyValueStore? store) {
+  if (store is! ScriptedStore) {
+    return;
+  }
+  expect(
+    _hits(<(String, String)>[
+      for (final StoreCall call in store.calls)
+        if (call.value != null)
+          ('store ${call.op.name} ${call.key}', call.value!),
+      for (final MapEntry<String, String> entry in store.values.entries)
+        ('stored ${entry.key}', entry.value),
+    ], _storeNeedles),
+    isEmpty,
+  );
+}
+
+ZoneSpecification _capturing(List<String> printed) => ZoneSpecification(
+  print: (Zone _, ZoneDelegate _, Zone _, String line) => printed.add(line),
+);
+
+/// Runs [body] with `print` captured, then fails when anything was printed.
+void _withoutPrint(void Function() body) {
+  final List<String> printed = <String>[];
+  runZoned(body, zoneSpecification: _capturing(printed));
+  expect(printed, isEmpty, reason: 'the package printed');
+}
+
+/// Runs [body] to its end with `print` captured, then fails when anything was printed.
+Future<void> _withoutPrintAsync(Future<void> Function() body) async {
+  final List<String> printed = <String>[];
+  await runZoned(body, zoneSpecification: _capturing(printed));
+  expect(printed, isEmpty, reason: 'the package printed');
 }
 
 /// Runs [future] to its end in fake time, in steps of 100 ms, for at most 20 s.
@@ -261,33 +332,36 @@ void _scenario({
   void Function(AppCheckRig rig, _Exposure exposure)? after,
   Duration beforeForced = Duration.zero,
 }) {
-  fakeAsync((FakeAsync async) {
-    final AppCheckRig rig = build(async);
-    final List<AppCheckToken> events = <AppCheckToken>[];
-    final List<AppCheckTokenResult> seamEvents = <AppCheckTokenResult>[];
-    rig.appCheck.onTokenChanged.listen(events.add);
-    rig.appCheck.tokenProvider.onTokenChanged.listen(seamEvents.add);
-    final _Exposure exposure = _Exposure();
+  _withoutPrint(
+    () => fakeAsync((FakeAsync async) {
+      final AppCheckRig rig = build(async);
+      final List<AppCheckToken> events = <AppCheckToken>[];
+      final List<AppCheckTokenResult> seamEvents = <AppCheckTokenResult>[];
+      rig.appCheck.onTokenChanged.listen(events.add);
+      rig.appCheck.tokenProvider.onTokenChanged.listen(seamEvents.add);
+      final _Exposure exposure = _Exposure();
 
-    before?.call(async, rig, exposure);
-    _probe(async, rig, exposure, beforeForced: beforeForced);
-    _collectObjects(rig, exposure, events, seamEvents);
+      before?.call(async, rig, exposure);
+      _probe(async, rig, exposure, beforeForced: beforeForced);
+      _collectObjects(rig, exposure, events, seamEvents);
 
-    expect(exposure.codes, containsAll(expectedCodes));
-    expect(
-      exposure.codes,
-      contains('app-check-closed'),
-      reason: 'the calls after close',
-    );
-    expect(rig.logger.at(AppCheckLogLevel.warning), isNotEmpty);
-    after?.call(rig, exposure);
-    exposure.expectClean();
-    rig.tearDownInFake(async);
-  });
+      expect(exposure.codes, containsAll(expectedCodes));
+      expect(
+        exposure.codes,
+        contains('app-check-closed'),
+        reason: 'the calls after close',
+      );
+      expect(rig.logger.at(AppCheckLogLevel.warning), isNotEmpty);
+      after?.call(rig, exposure);
+      exposure.expectClean();
+      _expectStoreClean(rig.store);
+      rig.tearDownInFake(async);
+    }),
+  );
 }
 
-/// A debug rig with the sentinel debug token and API key, no store, and [steps] copies of
-/// [step] in its script.
+/// A debug rig with the sentinel debug token and API key, a [ScriptedStore] unless [store] is
+/// given, and [steps] copies of [step] in its script.
 AppCheckRig _debugRig(
   FakeAsync async,
   ScriptStep Function() step, {
@@ -298,8 +372,7 @@ AppCheckRig _debugRig(
   debugToken: _debugSentinel,
   options: _sentinelOptions(),
   fakeTime: async,
-  useStore: store != null,
-  store: store,
+  store: store ?? ScriptedStore(),
   autoRefresh: autoRefresh,
   script: <ScriptStep>[for (int i = 0; i < steps; i++) step()],
 );
@@ -324,25 +397,147 @@ String _tokenBody(String token, {String ttl = '3600s'}) =>
     jsonEncode(<String, String>{'token': token, 'ttl': ttl});
 
 void main() {
-  test('the leak check finds a sentinel (it can fail)', () {
-    for (final String leak in <String>[
-      'x $_tokenSentinel',
-      'x ${_debugSentinel.toUpperCase()}',
-      'x feedface-',
-      'x 5e171e15e171',
-      'x $_apiKeySentinel',
-      'x $_serverSentinel',
-      'x $_callbackSentinel',
-    ]) {
-      final _Exposure exposure = _Exposure()..text('planted', leak);
-      expect(exposure.expectClean, throwsA(isA<TestFailure>()), reason: leak);
+  test('the sentinels are unpadded and valid where they must be', () {
+    expect(_apiKeySentinel, hasLength(39));
+    expect(_apiKeySentinel, matches(RegExp(r'^A[A-Za-z0-9_-]{38}$')));
+    expect(
+      DebugAppCheckProvider(debugToken: _debugSentinel),
+      isA<DebugAppCheckProvider>(),
+    );
+    for (final String sentinel in _sentinels) {
+      expect(sentinel, isNot(matches(RegExp(r'(.)\1\1'))), reason: sentinel);
     }
-    final _Exposure clean = _Exposure()..text('clean', 'nothing here');
-    expect(clean.expectClean, returnsNormally);
+  });
+
+  test('the leak check finds every 6-character part of every sentinel', () {
+    for (final String sentinel in _sentinels) {
+      for (int start = 0; start + _window <= sentinel.length; start++) {
+        final String part = sentinel.substring(start, start + _window);
+        for (final String leak in <String>[part, part.toUpperCase()]) {
+          final _Exposure exposure = _Exposure()..text('planted', 'x${leak}y');
+          expect(
+            exposure.expectClean,
+            throwsA(isA<TestFailure>()),
+            reason: leak,
+          );
+        }
+      }
+      final String short = sentinel.substring(0, _window - 1);
+      expect(
+        (_Exposure()..text('short', short)).expectClean,
+        returnsNormally,
+        reason: 'five characters are not a leak',
+      );
+    }
+    expect(
+      () => _expectStoreClean(
+        ScriptedStore(<String, String>{
+          'k': 'a${_debugSentinel.substring(9, 15)}b',
+        }),
+      ),
+      throwsA(isA<TestFailure>()),
+    );
+  });
+
+  test('the fixed texts hold no needle (the windows give no false alarm)', () {
+    final List<(String, String)> texts = <(String, String)>[
+      for (final String code in firebaseAppCheckExceptionCodes) ('code', code),
+      ('placeholder', AppCheckTokenResult.placeholderToken),
+      ('wall', fakeWallStart.add(const Duration(hours: 1)).toIso8601String()),
+      ('app id', fakeAppId),
+      ('project id', fakeProjectId),
+    ];
+    expect(_hits(texts, _needles), isEmpty);
+  });
+
+  group('toString, exactly', () {
+    final DateTime issued = DateTime.utc(2026);
+    final SessionToken session = SessionToken(
+      token: _tokenSentinel,
+      issuedWall: issued,
+      issuedMono: const Duration(minutes: 3),
+      ttl: const Duration(hours: 1),
+    );
+
+    test('AppCheckToken', () {
+      expect(
+        '${AppCheckToken(token: _tokenSentinel, expireTime: issued.add(const Duration(hours: 1)))}',
+        'AppCheckToken(<redacted>, expireTime: 2026-01-01T01:00:00.000Z)',
+      );
+    });
+
+    test('AppCheckToken with a local expireTime prints it in UTC', () {
+      final DateTime local = DateTime.utc(2026, 1, 1, 1).toLocal();
+      expect(
+        '${AppCheckToken(token: _tokenSentinel, expireTime: local)}',
+        'AppCheckToken(<redacted>, expireTime: 2026-01-01T01:00:00.000Z)',
+      );
+    });
+
+    test('SessionToken', () {
+      expect(
+        '$session',
+        'SessionToken(<redacted>, issued: 2026-01-01T00:00:00.000Z, ttl: 3600 s)',
+      );
+    });
+
+    test('TokenEvent', () {
+      expect(
+        '${TokenEvent(session, TokenOrigin.exchange, announce: true)}',
+        'TokenEvent(SessionToken(<redacted>, issued: 2026-01-01T00:00:00.000Z, '
+            'ttl: 3600 s), exchange, announce: true)',
+      );
+      expect(
+        '${TokenEvent(session, TokenOrigin.load, announce: false)}',
+        'TokenEvent(SessionToken(<redacted>, issued: 2026-01-01T00:00:00.000Z, '
+            'ttl: 3600 s), load, announce: false)',
+      );
+    });
+
+    test('FirebaseAppCheckException with every field set', () {
+      final FirebaseAppCheckException error = FirebaseAppCheckException(
+        code: 'fetch-status-error',
+        message: 'The App Check server refused the token request.',
+        httpStatus: 403,
+        serverStatus: 'PERMISSION_DENIED',
+        serverMessage: _serverSentinel,
+        retryAfter: issued,
+        cause: const _LeakyError('a cause'),
+      );
+      expect(
+        '$error',
+        '[firebase_app_check/fetch-status-error] The App Check server refused '
+            'the token request. (HTTP 403)',
+      );
+    });
+
+    test('FirebaseAppCheckException without a status', () {
+      const FirebaseAppCheckException error = FirebaseAppCheckException(
+        code: 'provider-error',
+        message: 'The custom App Check provider threw.',
+        cause: _LeakyError('a cause'),
+      );
+      expect(
+        '$error',
+        '[firebase_app_check/provider-error] The custom App Check provider '
+            'threw.',
+      );
+    });
+
+    test('AppCheckTokenResult', () {
+      expect(
+        '${const AppCheckTokenResult(_tokenSentinel)}',
+        'AppCheckTokenResult(token: <redacted>)',
+      );
+      expect(
+        '${AppCheckTokenResult(_tokenSentinel, error: StateError(_tokenSentinel))}',
+        'AppCheckTokenResult(token: <redacted>, error: StateError)',
+      );
+    });
   });
 
   group('T5b: the client fails with its URL and a marker in its text', () {
-    const String marker = 'T5B-MARKER-SENTINEL';
+    const String marker = _markerSentinel;
     final Map<String, Object> failures = <String, Object>{
       'an http.ClientException': http.ClientException(
         'Connection failed for $_exchangeUrl?key=$_apiKeySentinel ($marker)',
@@ -352,59 +547,62 @@ void main() {
       'an Error': StateError('$marker at $_exchangeUrl'),
     };
     failures.forEach((String name, Object failure) {
-      test(name, () async {
-        final AppCheckRig rig = AppCheckRig.debug(
-          debugToken: _debugSentinel,
-          options: _sentinelOptions(),
-          useStore: false,
-          script: <ScriptStep>[
-            ScriptStep.fail(failure),
-            ScriptStep.fail(failure),
-          ],
-        );
-        addTearDown(rig.tearDown);
-        final _Exposure exposure = _Exposure();
-        final AppCheckTokenProvider seam = rig.appCheck.tokenProvider;
-
-        Future<({Object? value, Object? error})> settle(
-          Future<Object?> call,
-        ) async {
-          try {
-            return (value: await call, error: null);
-          } on Object catch (error) {
-            return (value: null, error: error);
-          }
-        }
-
-        exposure
-          ..outcome('getToken', await settle(rig.appCheck.getToken()))
-          ..outcome(
-            'seam getToken',
-            await settle(seam.getToken(forceRefresh: false)),
-          )
-          ..outcome(
-            'getLimitedUseToken',
-            await settle(rig.appCheck.getLimitedUseToken()),
+      test(
+        name,
+        () => _withoutPrintAsync(() async {
+          final AppCheckRig rig = AppCheckRig.debug(
+            debugToken: _debugSentinel,
+            options: _sentinelOptions(),
+            useStore: false,
+            script: <ScriptStep>[
+              ScriptStep.fail(failure),
+              ScriptStep.fail(failure),
+            ],
           );
-        _collectObjects(
-          rig,
-          exposure,
-          const <AppCheckToken>[],
-          const <AppCheckTokenResult>[],
-        );
+          addTearDown(rig.tearDown);
+          final _Exposure exposure = _Exposure();
+          final AppCheckTokenProvider seam = rig.appCheck.tokenProvider;
 
-        expect(exposure.codes, contains('fetch-network-error'));
-        for (final FirebaseAppCheckException error in exposure.exceptions) {
-          expect(error.cause, isNull);
-          expect(error.serverMessage, isNull);
-        }
-        for (final (String label, String text) in exposure.texts) {
-          expect(text, isNot(contains('exchangeDebugToken')), reason: label);
-          expect(text, isNot(contains('googleapis')), reason: label);
-        }
-        expect(rig.logger.text, contains('fetch-network-error'));
-        exposure.expectClean();
-      });
+          Future<({Object? value, Object? error})> settle(
+            Future<Object?> call,
+          ) async {
+            try {
+              return (value: await call, error: null);
+            } on Object catch (error) {
+              return (value: null, error: error);
+            }
+          }
+
+          exposure
+            ..outcome('getToken', await settle(rig.appCheck.getToken()))
+            ..outcome(
+              'seam getToken',
+              await settle(seam.getToken(forceRefresh: false)),
+            )
+            ..outcome(
+              'getLimitedUseToken',
+              await settle(rig.appCheck.getLimitedUseToken()),
+            );
+          _collectObjects(
+            rig,
+            exposure,
+            const <AppCheckToken>[],
+            const <AppCheckTokenResult>[],
+          );
+
+          expect(exposure.codes, contains('fetch-network-error'));
+          for (final FirebaseAppCheckException error in exposure.exceptions) {
+            expect(error.cause, isNull);
+            expect(error.serverMessage, isNull);
+          }
+          for (final (String label, String text) in exposure.texts) {
+            expect(text, isNot(contains('exchangeDebugToken')), reason: label);
+            expect(text, isNot(contains('googleapis')), reason: label);
+          }
+          expect(rig.logger.text, contains('fetch-network-error'));
+          exposure.expectClean();
+        }),
+      );
     });
   });
 
@@ -490,6 +688,13 @@ void main() {
             () => ScriptStep.respond(200, body: _tokenBody(_debugSentinel)),
             'an invalid token',
           ),
+          'the debug token inside a longer token': (
+            () => ScriptStep.respond(
+              200,
+              body: _tokenBody('eyJ.${_debugSentinel.toUpperCase()}.sig'),
+            ),
+            'an invalid token',
+          ),
           'an invalid ttl': (
             () => ScriptStep.respond(
               200,
@@ -560,6 +765,11 @@ void main() {
             contains('fetch-status-error (HTTP 503)'),
             reason: 'the exchange in the last minutes failed',
           );
+          expect(
+            rig.scriptedStore.values.values.join(),
+            contains(_tokenSentinel),
+            reason: 'the store received a write, so its check saw one',
+          );
         },
       );
     });
@@ -595,64 +805,70 @@ void main() {
     });
 
     test('app-check-closed while an exchange waits', () {
-      fakeAsync((FakeAsync async) {
-        final AppCheckRig rig = _debugRig(async, ScriptStep.pending);
-        final _Exposure exposure = _Exposure();
-        final AppCheckTokenProvider seam = rig.appCheck.tokenProvider;
-        ({Object? value, Object? error})? public;
-        ({Object? value, Object? error})? fromSeam;
-        rig.appCheck.getToken().then<void>(
-          (AppCheckToken token) => public = (value: token, error: null),
-          onError: (Object error) => public = (value: null, error: error),
-        );
-        seam
-            .getToken(forceRefresh: false)
-            .then<void>(
-              (AppCheckTokenResult result) =>
-                  fromSeam = (value: result, error: null),
-            );
-        async.elapse(const Duration(seconds: 1));
-        _run(async, rig.appCheck.close());
+      _withoutPrint(
+        () => fakeAsync((FakeAsync async) {
+          final AppCheckRig rig = _debugRig(async, ScriptStep.pending);
+          final _Exposure exposure = _Exposure();
+          final AppCheckTokenProvider seam = rig.appCheck.tokenProvider;
+          ({Object? value, Object? error})? public;
+          ({Object? value, Object? error})? fromSeam;
+          rig.appCheck.getToken().then<void>(
+            (AppCheckToken token) => public = (value: token, error: null),
+            onError: (Object error) => public = (value: null, error: error),
+          );
+          seam
+              .getToken(forceRefresh: false)
+              .then<void>(
+                (AppCheckTokenResult result) =>
+                    fromSeam = (value: result, error: null),
+              );
+          async.elapse(const Duration(seconds: 1));
+          _run(async, rig.appCheck.close());
 
-        exposure
-          ..outcome('waiting getToken', public!)
-          ..outcome('waiting seam getToken', fromSeam!);
-        _collectObjects(
-          rig,
-          exposure,
-          const <AppCheckToken>[],
-          const <AppCheckTokenResult>[],
-        );
+          exposure
+            ..outcome('waiting getToken', public!)
+            ..outcome('waiting seam getToken', fromSeam!);
+          _collectObjects(
+            rig,
+            exposure,
+            const <AppCheckToken>[],
+            const <AppCheckTokenResult>[],
+          );
 
-        expect(exposure.codes, contains('app-check-closed'));
-        _expectSentinelsSent(rig);
-        exposure.expectClean();
-        rig.tearDownInFake(async);
-      });
+          expect(exposure.codes, contains('app-check-closed'));
+          _expectSentinelsSent(rig);
+          exposure.expectClean();
+          _expectStoreClean(rig.store);
+          rig.tearDownInFake(async);
+        }),
+      );
     });
 
     test('a missing option (StateError)', () {
-      fakeAsync((FakeAsync async) {
-        final AppCheckRig rig = AppCheckRig.debug(
-          debugToken: _debugSentinel,
-          options: FirebaseOptions(apiKey: _apiKeySentinel, appId: fakeAppId),
-          fakeTime: async,
-          useStore: false,
-        );
-        final _Exposure exposure = _Exposure();
-        _probe(async, rig, exposure);
-        _collectObjects(
-          rig,
-          exposure,
-          const <AppCheckToken>[],
-          const <AppCheckTokenResult>[],
-        );
+      _withoutPrint(
+        () => fakeAsync((FakeAsync async) {
+          final AppCheckRig rig = AppCheckRig.debug(
+            debugToken: _debugSentinel,
+            options: FirebaseOptions(apiKey: _apiKeySentinel, appId: fakeAppId),
+            fakeTime: async,
+            useStore: false,
+          );
+          final _Exposure exposure = _Exposure();
+          _probe(async, rig, exposure);
+          _collectObjects(
+            rig,
+            exposure,
+            const <AppCheckToken>[],
+            const <AppCheckTokenResult>[],
+          );
 
-        expect(exposure.thrown.whereType<StateError>(), isNotEmpty);
-        expect(rig.client.requests, isEmpty);
-        exposure.expectClean();
-        rig.tearDownInFake(async);
-      });
+          expect(exposure.thrown.whereType<StateError>(), isNotEmpty);
+          expect(rig.client.requests, isEmpty);
+          exposure.expectClean();
+          _expectStoreClean(rig.store);
+          rig.tearDownInFake(async);
+        }),
+      );
     });
 
     test('a malformed option (ArgumentError)', () {
@@ -885,9 +1101,10 @@ void main() {
           expect(error?.code, 'fetch-status-error');
           final String message = error!.serverMessage!;
           expect(message, 'Unknown debug token "<redacted>".');
-          for (final String needle in _needles) {
-            expect(message.toLowerCase(), isNot(contains(needle)));
-          }
+          expect(
+            _hits(<(String, String)>[('serverMessage', message)], _needles),
+            isEmpty,
+          );
         });
       });
 
@@ -925,6 +1142,9 @@ void main() {
   );
 }
 
-/// The debug sentinel with [separator] inside each of its groups' boundaries and in its middle.
+/// The debug sentinel with [separator] after its 4th, 21st and 30th characters.
 String _split(String separator) =>
-    'feed${separator}face-5e17-4e1a-8b${separator}ad-5e171e${separator}15e171';
+    '${_debugSentinel.substring(0, 4)}$separator'
+    '${_debugSentinel.substring(4, 21)}$separator'
+    '${_debugSentinel.substring(21, 30)}$separator'
+    '${_debugSentinel.substring(30)}';
