@@ -66,6 +66,8 @@ jobs:
       appcheck: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.appcheck == 'true' }}
       # Whether the change touches _firebase_transport_dart, the seam test of firebase_app_dart or the web import check.
       transport: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.transport == 'true' }}
+      # Whether the change touches secure_flow.
+      secureflow: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.secureflow == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -194,6 +196,10 @@ jobs:
               - 'firebase_core/firebase_app_dart/test/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
               - 'tool/check_web_imports.dart'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            secureflow:
+              - 'secure_flow/**'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
 
@@ -806,6 +812,29 @@ jobs:
           dart pub get
           dart test -p chrome test/app_check_seam_test.dart
           dart test -p chrome -c dart2wasm test/app_check_seam_test.dart
+
+  # The browser tests of secure_flow (test/browser: InPageRecaptchaPresenter against a fake grecaptcha) in
+  # headless Chrome, compiled with dart2js and with dart2wasm. The other tests of the package need dart:io and run
+  # in the unit jobs.
+  secure-flow-browser:
+    name: secure_flow tests in Chrome (dart2js and dart2wasm)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Run the browser tests in Chrome
+        working-directory: secure_flow/secure_flow
+        run: |
+          dart pub get
+          dart test -p chrome test/browser
+          dart test -p chrome -c dart2wasm test/browser
 
   # The IndexedDB cache engine against the official JS SDK in headless Chrome, both ways, on one database at a time:
   # tool/bench/web_idb/js_import/interop_check.sh (documents, pending writes of two users, indexes, bundles and garbage

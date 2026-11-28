@@ -1,3 +1,21 @@
+## 0.3.0
+
+- Changed behaviour: the timeout and the `cancel` of `SecureFlow.run` now bound the work of `map` (and
+  of `parse`) on the loopback server too, as they already did with a direct presenter. When either
+  comes while an answer is being parsed, `run` throws `SecureFlowTimeout` or `SecureFlowCancelled` at
+  once, the browser that sent the answer gets the failed page, and the late result is dropped (the
+  work itself is not stopped: give a code exchange its own, shorter timeout). Before, the timeout
+  waited for the parser, so a hanging exchange hung `run`, while the cancel did not wait; the
+  dartdoc said neither applied.
+- `ConsolePresenter`'s timeout hint no longer tells the person to forward the port of the run that
+  just ended and open its URL again (that server is closed, and the next run gets a new port): it
+  says to run the flow again and forward the port of the new URL while it waits.
+- Docs: the security scope names other local programs and, on Linux, other local users (the URL is
+  in the opener's and a freshly started browser's arguments, which `/proc` shows to every local
+  account by default), with `hidepid` as a mitigation. reCAPTCHA keys, v2 and Enterprise, do not
+  allow `localhost` by default: add it to the key's domain list.
+- The browser tests (`test/browser`) run in CI, in Chrome with dart2js and dart2wasm.
+
 ## 0.2.0
 
 - Breaking for exhaustive `switch` statements: `SecurePresenterKind` has the new value `inPage`, and

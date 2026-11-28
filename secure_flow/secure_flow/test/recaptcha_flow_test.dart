@@ -2,6 +2,8 @@
 // page, the size and theme of the v2 widget, the script addresses, and a RecaptchaPresenter that
 // returns the token itself.
 
+import 'dart:async';
+
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/recaptcha_scripts.dart';
 import 'package:test/test.dart';
@@ -233,6 +235,25 @@ void main() {
           .run(presenter: _FakeRecaptchaPresenter('four'));
       expect(length, 4);
     });
+
+    test(
+      'a map that hangs is cut short by the timeout, as on the loopback',
+      () async {
+        final Completer<void> never = Completer<void>();
+        await expectLater(
+          RecaptchaFlow(siteKey: _siteKey)
+              .map((String token) async {
+                await never.future;
+                return token;
+              })
+              .run(
+                presenter: _FakeRecaptchaPresenter('tok'),
+                timeout: const Duration(milliseconds: 100),
+              ),
+          throwsA(isA<SecureFlowTimeout>()),
+        );
+      },
+    );
 
     test('OAuth and code entry refuse it', () async {
       final _FakeRecaptchaPresenter presenter = _FakeRecaptchaPresenter('tok');
