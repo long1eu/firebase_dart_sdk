@@ -104,8 +104,10 @@ import 'environment_stub.dart'
 /// throw a [StateError].
 ///
 /// **Emulator.** Pass `emulatorHost` (for example from [emulatorHostFromEnvironment]) to talk to the Firebase
-/// Auth emulator. Only Google sign-in through [signInWithOAuthLoopback] with a "Desktop app" client was run against
-/// a real Firebase project (on 2026-11-20); the rest was tested with unit tests and against the emulator.
+/// Auth emulator. Against a real Firebase project were run: Google sign-in through [signInWithOAuthLoopback] with
+/// a "Desktop app" client (2026-11-20); and, on 2026-11-28, Google through `OAuthFlow.discovery`, the GitHub
+/// loopback sign-in and a reCAPTCHA v2 token on localhost (Firebase's acceptance of that token was not checked).
+/// The rest was tested with unit tests and against the emulator.
 ///
 /// Account management follows the REST-backed operations of the JS SDK: password reset, email verification and
 /// action codes, email, password and profile updates, reauthentication, account deletion, the sign-in methods of
