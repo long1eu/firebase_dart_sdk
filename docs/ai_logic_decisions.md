@@ -1,7 +1,7 @@
 # AI Logic decisions
 
 The decisions behind `firebase_ai_dart` (`firebase_ai/firebase_ai_dart`): where the package differs from the official
-SDKs and FlutterFire, why, which alternatives were considered and rejected, and which test pins each decision.
+SDKs and FlutterFire, why, and which alternatives were considered and rejected.
 [remote_config_decisions.md](remote_config_decisions.md) is the model of this document. The comparison with the other
 SDKs, feature by feature, is in [ai_logic_parity.md](ai_logic_parity.md); the guide is
 [guides/ai_logic.md](guides/ai_logic.md).
@@ -10,17 +10,10 @@ The rule behind every row: protocol, request shapes and response shapes follow t
 follows FlutterFire; token handling follows the shared App Check seam of `firebase_app_dart` and
 `_firebase_transport_dart`. A departure needs a written reason.
 
-The first part lists the departures from upstream, numbered as in the specification (rows 10 and 16 belong to phase 2
-and are in the second part). The second part lists the decisions that bind phase 2 (0.2.0). The third part lists the
-alternatives that were considered for the rest of the design.
-
-Every row ends with a status line:
-
-- **designed**: the behaviour is specified and the pinning test is not written yet (tests are written after the
-  closing review);
-- **built**: the code does this, and the test named under "Pinned by" passes.
-
-All rows are **designed** when this document is written; the lead updates the status lines when the tests are run.
+The first part lists the departures from upstream. Row numbers are stable and the parity page links to them; rows 10
+and 16 are not used, because the decisions that carried those numbers concern Live and are now P1 and P2 in the second
+part. The second part lists the decisions that bind Live in 0.2.0. The third part lists the alternatives that were
+considered for the rest of the design. Each row describes what the code in 0.1.0 does.
 
 Path shorthand for upstream code:
 
@@ -30,8 +23,6 @@ Path shorthand for upstream code:
 | `AND/` | `ai-logic/firebase-ai/src/main/kotlin/com/google/firebase/ai/` of firebase-android-sdk, firebase-ai 18.2.1 (`2cfdd03`) |
 | `IOS/` | `FirebaseAI/Sources/` of firebase-ios-sdk, FirebaseAILogic 13.3.0 (`cef246f`) |
 | `FF/` | `packages/firebase_ai/firebase_ai/lib/src/` of FlutterFire, firebase_ai 5.2.0 (`bbdc38e`) |
-
-"Pinned by" names a test file and test name, relative to `firebase_ai/firebase_ai_dart/test/`.
 
 ## Departures from upstream
 
@@ -45,10 +36,6 @@ a sanitized message.
 
 **Rejected.** FlutterFire's decoding.
 
-**Pinned by.** `errors_test.dart`: "404 with an HTML body"; `stream_test.dart`: "stream 400 is an exception".
-
-Status: designed.
-
 ### Row 2. The unary deadline covers the body
 
 **Decision.** The deadline of a unary call lasts until the whole body is read.
@@ -57,10 +44,6 @@ Status: designed.
 forever.
 
 **Rejected.** JS's timer.
-
-**Pinned by.** `timeout_test.dart`: "stalled unary body times out".
-
-Status: designed.
 
 ### Row 3. The aggregate keeps usage; every event is emitted
 
@@ -71,10 +54,6 @@ emitted.
 usage-only events (`:164-172`), which hides the final usage event.
 
 **Rejected.** JS's filtering.
-
-**Pinned by.** `stream_test.dart`: "usage of the last event".
-
-Status: designed.
 
 ### Row 4. One history rule for unary and stream sends
 
@@ -89,10 +68,6 @@ blocking finish reason. The same rule holds for `sendMessage` and `sendMessageSt
 throws first (`AND/common/APIController.kt:493-502`); here `MAX_TOKENS` and `OTHER` replies are appended, because their
 accessors do not throw.
 
-**Pinned by.** `chat_test.dart`: "blocked prompt leaves history unchanged", "SAFETY reply is not appended".
-
-Status: designed.
-
 ### Row 5. No per-role part table in history validation
 
 **Decision.** `startChat(history:)` checks the first role, the alternation of roles and that no content is empty. It
@@ -102,10 +77,6 @@ does not check which part types each role may carry.
 and code-execution replies put such parts in the history. A fixed table drifts from the server.
 
 **Rejected.** JS's table.
-
-**Pinned by.** `chat_test.dart`: "restored history with an image reply".
-
-Status: designed.
 
 ### Row 6. `models/<name>` gives `models/<name>`
 
@@ -117,10 +88,6 @@ Status: designed.
 
 **Rejected.** Passing `/` forms into the path as JS does for Agent Platform: per-segment validation can be added later.
 
-**Pinned by.** `model_name_test.dart`: "name table".
-
-Status: designed.
-
 ### Row 7. Missing safety fields stay null
 
 **Decision.** On the Developer API, a missing `severity`, `probabilityScore` or `severityScore` decodes as null.
@@ -129,10 +96,6 @@ Status: designed.
 `mapGenerateContentCandidates`).
 
 **Rejected.** JS's invented defaults.
-
-**Pinned by.** `backend_mapping_test.dart`: "missing severity is null".
-
-Status: designed.
 
 ### Row 8. No code from message text
 
@@ -145,10 +108,6 @@ JS matches a link description (`JS/requests/request.ts:256-262`).
 
 **Rejected.** Matching message text or link descriptions.
 
-**Pinned by.** `errors_test.dart`: "reason from ErrorInfo", "SERVICE_DISABLED for another service".
-
-Status: designed.
-
 ### Row 9. Caps, a bounded SSE decoder, a depth guard, refused redirects, fixed origin, redaction
 
 **Decision.** Success bodies, error bodies, stream events and streams have size caps; JSON nesting over 128 levels is
@@ -159,10 +118,6 @@ logs carry no token, key, body, prompt or response text.
 
 **Rejected.** Caps an app may change: a setting apps can set badly. Raising a cap is a patch release.
 
-**Pinned by.** `security/limits_test.dart`, `security/hosts_test.dart`, `security/leakage_test.dart`: every case.
-
-Status: designed.
-
 ### Row 11. An empty part object is dropped
 
 **Decision.** A part with no keys at all is dropped from a response instead of failing the whole stream.
@@ -171,10 +126,6 @@ Status: designed.
 shown.
 
 **Rejected.** JS's failure.
-
-**Pinned by.** `response_test.dart`: "empty part dropped".
-
-Status: designed.
 
 ### Row 12. `countTokens` sends what the model sends
 
@@ -185,10 +136,6 @@ on the Developer API (iOS's bodies).
 tokens.
 
 **Rejected.** JS and FlutterFire bodies, which send contents only (and, on the Developer API, `model` and `contents`).
-
-**Pinned by.** `request_shape_test.dart`: "count bodies per backend".
-
-Status: designed.
 
 ### Row 13. Two idle bounds for a stream
 
@@ -201,10 +148,6 @@ iOS bound a request by idle time (`AND/common/APIController.kt:153-156`; `IOS/Ge
 **Rejected.** Bytes only: a keep-alive comment keeps a stuck stream open. A separate total deadline: one more setting,
 and a long answer can legitimately run past any fixed total.
 
-**Pinned by.** `timeout_test.dart`: "stream idle timeout", "keep-alive comment does not restart the timer".
-
-Status: designed.
-
 ### Row 14. `retryAfter`
 
 **Decision.** An exception carries `retryAfter` from `RetryInfo` or a `Retry-After` header, clamped to 24 hours. The
@@ -214,14 +157,13 @@ client never waits on it.
 
 **Rejected.** Automatic retry: a retried generation is billed again.
 
-**Pinned by.** `errors_test.dart`: "retryAfter table".
-
-Status: designed.
-
 ### Row 15. Aggregation rules
 
-**Decision.** Per field, the aggregate keeps the last non-null value; the role defaults to `model`; an empty text part
-carrying a `thoughtSignature` is kept; every candidate gets an `index`.
+**Decision.** Candidates are grouped by `index` (absent counts as 0). Per candidate, the finish reason, finish message,
+safety ratings, citation metadata and grounding metadata keep the last non-null value, and the URL context metadata the
+first non-empty one. Parts are concatenated and text parts are not merged. An empty text part is dropped unless it
+carries a `thoughtSignature`. The role is the first non-null one seen, else `model`. A candidate in a response with no
+`index` gets its list position.
 
 **Why.** JS overwrites with undefined (`JS/requests/stream-reader.ts:257-265`), defaults the role to `'user'` (`:287`),
 drops the signature-bearing empty part (`:295`), and gives only candidate 0 an index
@@ -229,13 +171,11 @@ drops the signature-bearing empty part (`:295`), and gives only candidate 0 an i
 
 **Rejected.** JS's aggregate.
 
-**Pinned by.** `backend_mapping_test.dart`: "aggregate field table".
-
-Status: designed.
-
 ### Row 17a. A failed limited-use mint sends the placeholder
 
-**Decision.** When minting a limited-use App Check token fails, the call proceeds with the placeholder token.
+**Decision.** When minting a limited-use App Check token fails, the call proceeds. A placeholder token that the provider
+returns together with its error is sent; a provider that throws sends no App Check header. The call is never failed
+for an App Check reason.
 
 **Why.** JS fails the call (the headers are awaited before `fetch`, `JS/requests/request.ts:231`; the limited-use call
 rejects, `JS/models/utils.ts:63-65`). Android and iOS send the placeholder, as this client does. Enforcement is the
@@ -245,10 +185,6 @@ rule.
 **Rejected.** Failing locally: AI Logic would differ from the other products on one seam, and the client would decide
 what the project's enforcement setting decides.
 
-**Pinned by.** `tokens_test.dart`: "limited-use mint failure sends the placeholder".
-
-Status: designed.
-
 ### Row 17b. A provider that cannot mint limited-use tokens sends no header
 
 **Decision.** With `useLimitedUseAppCheckTokens`, a provider that does not implement `LimitedUseAppCheckTokenProvider`
@@ -257,10 +193,6 @@ gives no App Check header, and the call proceeds. The instance warns once.
 **Why.** iOS throws (`IOS/Types/Internal/AppCheck.swift:31-47`); the same reason as row 17a.
 
 **Rejected.** iOS's throw.
-
-**Pinned by.** `tokens_test.dart`: "provider without limited-use support sends no header".
-
-Status: designed.
 
 ### Row 18. No-candidate accessors throw only with a block reason
 
@@ -272,10 +204,6 @@ chunks (`JS/requests/stream-reader.ts:164-172`). This client emits every event, 
 throw on a harmless chunk in a plain loop.
 
 **Rejected.** JS's rule.
-
-**Pinned by.** `finish_reason_test.dart`: "promptFeedback without blockReason does not throw".
-
-Status: designed.
 
 ## Choices against Android and iOS that are not departures
 
@@ -291,8 +219,8 @@ JS is the reference for these, so they are rows of [ai_logic_parity.md](ai_logic
 
 ## Decisions that bind phase 2 (0.2.0)
 
-Phase 2 (Live over WebSocket, server prompt templates, automatic function calling) has its own specification. These
-decisions are made now so that 0.1.0 does not contradict them. They have no 0.1.0 code and no 0.1.0 test.
+Phase 2 (Live over WebSocket, server prompt templates, automatic function calling) is planned for 0.2.0. These
+decisions are made now so that 0.1.0 does not contradict them. They have no code in 0.1.0.
 
 ### P1. Live puts the API key in a header on the VM
 
@@ -310,10 +238,10 @@ asks for its own limited-use token.
 
 **Why.** A browser cannot set WebSocket upgrade headers, and the proxy is not known to accept the key in the first
 frame. JS does the same (`JS/requests/request.ts:118-123`, `JS/websocket.ts:86`); FlutterFire's web connector drops
-its headers (`FF/web_socket_connect_web.dart:17-22`). The shared specification allows this as one of two departures
-from "no secret in a URL", and it concerns the API key only. The phase-2 specification first checks whether the proxy
-accepts the key in the first frame; if it does, this departure goes away. Whether a project that enforces App Check
-refuses such a session is assumed, not verified (open item O2).
+its headers (`FF/web_socket_connect_web.dart:17-22`). This is the one exception to "no secret in a URL", and it
+concerns the API key only. Before building Live, 0.2.0 first checks whether the proxy accepts the key in the first
+frame; if it does, this departure goes away. Whether a project that enforces App Check refuses such a session is
+assumed, not verified.
 
 **Rejected.** A VM-only Live, because the web would lose a feature JS ships. A token in the URL, because the proxy
 documents no such parameter and it would land in logs.
@@ -331,23 +259,13 @@ leak local data.
 **Decision.** 0.1.0 has no dependency on `package:web`. The WebSocket connector arrives with 0.2.0, moved from the
 Realtime Database package into `_firebase_transport_dart`; there is no product copy.
 
-## FlutterFire probe (step 5)
-
-The lead runs FlutterFire's own `firebase_ai` example on Linux with `firebase_core` resolved to the shim, against
-`tool/ai_fake_server.dart` through a rewriting `http.Client`, and records the outcome here: (a) it works, so the docs
-say to use FlutterFire `firebase_ai` with the Dart core on Linux; (b) it works without App Check and Auth, so a later
-`firebase_ai_dart_platform` registers those services backed by this SDK's providers; or (c) it fails, so apps use
-`firebase_ai_dart` directly. Phase 1 ships no adapter in any case.
-
-Outcome: not recorded yet. The lead fills this in.
-
 ## Alternatives considered
 
 | Question | Chosen | Rejected, and why |
 |---|---|---|
 | Transport | REST and server-sent events; WebSocket for Live | gRPC: no published protos, no SDK uses it, unknown metadata handling, no web |
 | Public API shape | FlutterFire's names and call shapes, without its static cache | (a) The JS shape (`getAI`, `getGenerativeModel`, `{stream, response}`): written for promises and async generators, and FlutterFire apps would rewrite every call. (b) A fresh design: the same rewrite, with no gain |
-| FlutterFire adapter | none in 0.1.0; the step 5 probe first | An adapter now: `firebase_ai` is Dart over `package:http`, and its only native call answers `{}` when no plugin exists (`FF/platform_header_helper.dart:38-51`), so the probe may show no adapter is needed |
+| FlutterFire adapter | none in 0.1.0; the package is used directly | An adapter now: `firebase_ai` is Dart over `package:http`, and its only native call answers `{}` when no plugin exists (`FF/platform_header_helper.dart:38-51`), so an adapter may not be needed |
 | Instances | named constructors, one instance per call | FlutterFire's static map (`FF/firebase_ai.dart:62,76`) and JS's `already-initialized` (`JS/api.ts:102-118`): no global state |
 | Model layer | hand-written immutable classes with `raw` | (a) Generated from protos: the proxy's protos are not published. (b) Plain maps: no type checks, and FlutterFire apps expect classes |
 | Unknown response data | lenient decoding, `raw`, `unknown` enum values, `UnknownPart` | Strict decoding: the API adds fields and enum values between releases, and a strict client breaks on each |
@@ -360,7 +278,7 @@ Outcome: not recorded yet. The lead fills this in.
 | Stream liveness | two bounds from `streamIdleTimeout`: no bytes (shared helper), no event (this client) | (a) Bytes only: a keep-alive comment keeps a stuck stream open. (b) A separate total deadline: one more setting, and a long answer can legitimately run past any fixed total |
 | Chat stream queue slot | taken on listen | Taken at call time: a stream that is never listened to blocks every later send |
 | Per-call cancel | `abortTrigger` and `timeout` on every call | `close()` only: stopping one request kills every request of the instance |
-| 401 | `invalidate(TokenKind.auth)` when an Auth token was sent; no resend | One resend: could bill twice if the proxy answers 401 after generation (unknown, kit check K10); no SDK resends |
+| 401 | `invalidate(TokenKind.auth)` when an Auth token was sent; no resend | One resend: could bill twice if the proxy answers 401 after generation (unknown; the production verification kit, check K10, asks); no SDK resends |
 | Retries | none; `retryAfter` exposed | Automatic retry: a retried generation is billed again |
 | Token failures | the shared rule of the App Check seam | (a) Fail locally when a limited-use token cannot be had (JS on a failed mint, iOS on a missing capability): AI Logic would differ from Functions and Data Connect on one seam, and the client would decide what the project's enforcement setting decides. (b) Android's single 10 s budget for both tokens: a slow App Check provider would also remove the user's identity |
 | Finish reasons | JS: accessors throw | Android and iOS: throw on receipt, `MAX_TOKENS` included. That loses billed partial answers, fails streams after their chunks were shown, and throws on any finish reason it does not know |
