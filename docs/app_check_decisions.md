@@ -62,7 +62,7 @@ be overruled; the debug token sources are the first to revisit.
 | Debug token sources | Constructor, plus one explicit environment helper (`debugProviderFromEnvironment`) | Constructor only: every server would write the same three lines. The CLI's configstore file, a page global, generate-and-store: hidden sources of a secret |
 | Persistence (owner, 2026-11-28) | An optional `store`; null means memory | Memory only: one exchange per start and per tab. A required store (as Installations): the token is an optimization, not an identity, so memory is a valid choice |
 | Usable margin | `min(5 min, ttl/2)` | 0 (JS): a token can expire on the way. A flat 5 min: a token living under 5 minutes would never be usable |
-| Auto-refresh | On by default; starts after the first token | Off (JS's code): every token is then fetched inside a request. Eager at construction (JS, Android): a constructor that uses the network, and an exchange spent by a tool that never needs a token |
+| Auto-refresh | On by default; starts after the first token | Off (JS's code): every token is then fetched inside a request. Eager at construction (JS): a constructor that uses the network, and an exchange spent by a tool that never needs a token |
 | Failure on the seam | Placeholder and error | An empty token (C++): callers then send no header, and the token-provider contract requires the placeholder |
 | What feeds a gate | Every failed exchange, both providers | Statuses only (JS, Android, iOS): a fast transport error or a throwing callback repeats at the app's request rate. Not the debug path (JS, iOS): the same for a refused debug token |
 | Forced-refresh floor | 30 s, the only forced-refresh limit for App Check | None: one exchange per request against a backend that rejects everything. A limit in each caller instead: Firestore and Database have none, and several callers would each spend their own |
@@ -101,7 +101,7 @@ Reference per area: protocol JS; token validity Android and iOS; expiry origin i
 
 | Area | Departure | Failure it fixes |
 |---|---|---|
-| Secrets | the debug token is never logged, printed or stored | JS, Android and C++ log it |
+| Secrets | the debug token is never logged, printed or stored. A server message that echoes it is cleaned before it is kept: control characters and invisible Unicode characters (format and separator characters such as U+200B, U+00AD, U+202E, U+2028) are removed first, then the token is redacted, so a character inserted into the echoed token cannot hide it | JS, Android and C++ log it. Redacting before removing those characters lets a split token survive |
 | Secrets | explicit sources only | a production page enters debug mode from a global |
 | Gate | every failure counts, for both providers | JS and iOS do not throttle debug exchanges; no SDK counts transport errors |
 | Gate | no day-long block | a 400 or 404 blocks Android and iOS for a day with no exit |
