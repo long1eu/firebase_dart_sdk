@@ -7,7 +7,8 @@ build the app without one.
 
 ```sh
 cd firebase_ai/firebase_ai_dart && dart pub get
-dart run example/generate.dart --api-key <key> --app-id <app id> --project-id <project id> --model <model name>
+read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the API key; it is not echoed or kept in history
+dart run example/generate.dart --app-id <app id> --project-id <project id> --model <model name>
 ```
 
 The model name is required and has no default: model names change between releases. Use `--backend agent-platform`

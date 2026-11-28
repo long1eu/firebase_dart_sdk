@@ -2,7 +2,8 @@
 // and sends all of it with each message, so the cost of a turn grows with the
 // length of the conversation.
 //
-//     dart run example/chat.dart --api-key <key> --app-id <id> \
+//     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
+//     dart run example/chat.dart --app-id <id> \
 //         --project-id <project> --model <model>
 
 import 'dart:io';

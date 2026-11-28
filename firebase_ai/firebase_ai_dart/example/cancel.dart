@@ -3,7 +3,8 @@
 // future completes. An abort stops this program's work only; the service may
 // still finish the request and bill it.
 //
-//     dart run example/cancel.dart --api-key <key> --app-id <id> \
+//     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
+//     dart run example/cancel.dart --app-id <id> \
 //         --project-id <project> --model <model>
 
 import 'dart:async';

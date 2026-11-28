@@ -1,7 +1,8 @@
 // A streamed answer: each chunk is printed as it arrives. The last chunk has
 // the finish reason and the usage numbers.
 //
-//     dart run example/stream.dart --api-key <key> --app-id <id> \
+//     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
+//     dart run example/stream.dart --app-id <id> \
 //         --project-id <project> --model <model> ["your prompt"]
 
 import 'dart:io';

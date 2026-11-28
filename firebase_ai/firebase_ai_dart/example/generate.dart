@@ -1,7 +1,8 @@
 // One answer: a system instruction, a generation configuration, the usage
 // numbers, the finish reason, and a token count of the prompt.
 //
-//     dart run example/generate.dart --api-key <key> --app-id <id> \
+//     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
+//     dart run example/generate.dart --app-id <id> \
 //         --project-id <project> --model <model> ["your prompt"]
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';

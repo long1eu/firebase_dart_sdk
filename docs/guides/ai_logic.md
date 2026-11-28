@@ -130,9 +130,9 @@ void useProvider(FirebaseApp app) {
 
 - **A debug token is a secret** that passes App Check for the whole project. Use it only on machines you control and
   never inside a binary you ship. A distributed app uses a custom provider backed by your own server.
-- **Without a provider** the instance logs one `info` line at its first request ("No App Check provider: requests
-  carry no App Check token; with App Check enforced for AI Logic they will be refused."). That is a log line and not
-  a refusal: whether to enforce App Check is a project setting.
+- **Without an App Check provider** the instance logs one `info` line at its first request ("No App Check provider:
+  requests carry no App Check token; with App Check enforced for AI Logic they will be refused."). That is a log line
+  and not a refusal: whether to enforce App Check is a project setting.
 - **Limited-use tokens.** `FirebaseAI.googleAI(app: app, useLimitedUseAppCheckTokens: true)` asks for one token per
   request, every chat send included. A failed mint sends the placeholder token (the service can then tell a failed
   attestation from an app without App Check), and a provider that cannot mint limited-use tokens sends no App Check
@@ -293,12 +293,15 @@ print(chat.history.length); // 4
   history you keep if you do not need them.
 
 ```dart
-final int used = (await model.countTokens(chat.history)).totalTokens;
-if (used > 20000) {
-  final ChatSession shorter = model.startChat(
-    history: chat.history.sublist(chat.history.length - 6),
-  );
-  print(shorter.history.length);
+final List<Content> turns = chat.history;
+if (turns.length > 6) {
+  final int used = (await model.countTokens(turns)).totalTokens;
+  if (used > 20000) {
+    final ChatSession shorter = model.startChat(
+      history: turns.sublist(turns.length - 6),
+    );
+    print(shorter.history.length);
+  }
 }
 ```
 
