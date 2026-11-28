@@ -35,8 +35,7 @@ enum AbortReason {
 /// `FirebaseFunctions.startCall` creates it and keeps it until [settle], so that `close()` can
 /// abort it and wait for it.
 final class InFlightCall {
-  /// A call that started at [startedAt] on the clock [elapsed]. [onSettled] runs once, at
-  /// [settle].
+  /// A call that starts now on the clock [elapsed]. [onSettled] runs once, at [settle].
   InFlightCall({
     required Duration Function() elapsed,
     required void Function(InFlightCall call) onSettled,

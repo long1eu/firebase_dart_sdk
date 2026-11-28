@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:cloud_functions_dart/src/exception.dart' show closedMessage;
 import 'package:cloud_functions_dart/src/https_callable.dart';
 import 'package:cloud_functions_dart/src/request.dart';
 import 'package:cloud_functions_dart/src/urls.dart';
@@ -9,7 +10,6 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
-const String _closedMessage = 'This FirebaseFunctions was closed.';
 const String _emulatorHostVariable = 'FIREBASE_FUNCTIONS_EMULATOR_HOST';
 
 /// The callable Cloud Functions of one Firebase project, in one region or behind one custom
@@ -220,10 +220,6 @@ final class FirebaseFunctions {
   @internal
   http.Client get httpClient => _client;
 
-  /// The monotonic clock of this instance, the one its token source uses.
-  @internal
-  Duration Function() get elapsed => _elapsed;
-
   /// Whether [close] was called.
   @internal
   bool get isClosed => _closing != null;
@@ -309,12 +305,19 @@ final class FirebaseFunctions {
         }
       }),
     );
+    final RequestTokens tokens;
     try {
-      return await result.future;
+      tokens = await result.future;
     } on TimeoutException {
       call.abort(AbortReason.deadline);
       rethrow;
     }
+    // An abort that came after the tokens arrived and before this point found the result
+    // already completed. The caller repeats this check in the step that sends.
+    if (call.isAborted) {
+      throw cancelled;
+    }
+    return tokens;
   }
 
   /// Records that the transport itself answered HTTP 401, without a callable error body, to the
@@ -333,7 +336,7 @@ final class FirebaseFunctions {
 
   void _throwIfClosed() {
     if (isClosed) {
-      throw StateError(_closedMessage);
+      throw StateError(closedMessage);
     }
   }
 

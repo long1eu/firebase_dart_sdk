@@ -13,15 +13,18 @@
 // the end, also on Ctrl-C. It never prints a token, a request body or a response body: only codes,
 // HTTP statuses, counts and durations.
 
-// ignore_for_file: avoid_print, public_member_api_docs
+// ignore_for_file: public_member_api_docs
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show EmulatorHost;
 import 'package:args/args.dart';
 import 'package:cloud_functions_dart/cloud_functions_dart.dart';
+import 'package:cloud_functions_dart/src/urls.dart' show checkRegion;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:http/http.dart' as http;
@@ -286,13 +289,21 @@ class Kit {
 /// server.
 String _describe(Object error) {
   if (error is FirebaseFunctionsException) {
-    return '${error.code} (HTTP ${error.httpStatus})';
+    final int? status = error.httpStatus;
+    return status == null ? error.code : '${error.code} (HTTP $status)';
   }
   if (error is FirebaseException) {
-    return '${error.runtimeType}: ${error.code}';
+    return '${error.runtimeType}: ${_safeCode(error.code)}';
   }
   return '${error.runtimeType}';
 }
+
+final RegExp _codeShape = RegExp(r'^[a-z0-9-]{1,40}$');
+
+/// [code] when it looks like a code. The Auth client can turn text of the server into a code;
+/// such text is not printed.
+String _safeCode(String code) =>
+    _codeShape.hasMatch(code) ? code : 'unknown-code';
 
 /// Deep equality of decoded values; numbers compare by value, so `2` equals `2.0`.
 bool _same(Object? a, Object? b) {
@@ -447,10 +458,11 @@ Future<CheckResult> _stream(Kit kit) async {
     3,
   ];
   final bool resultLast = events.isNotEmpty && events.last is CallableResult;
-  final bool ok = resultLast && events.length == 4 && _same(messages, expected);
+  final bool expectedMessages = _same(messages, expected);
+  final bool ok = resultLast && events.length == 4 && expectedMessages;
   return CheckResult(
     ok ? Status.pass : Status.fail,
-    '${messages.length} messages${_same(messages, expected) ? '' : ' (not the expected ones)'}, '
+    '${messages.length} messages${expectedMessages ? '' : ' (not the expected ones)'}, '
     '${resultLast ? 'the result last' : 'no result as the last event'}.',
   );
 }
@@ -486,9 +498,15 @@ Future<CheckResult> _heartbeat(Kit kit) async {
     );
   }
   final int gap = messageTimes[1] - messageTimes[0];
-  final bool inWindow = gap >= 7000 && gap <= 9000;
+  // The fixture waits 7 s between its two chunks; 100 ms allow for timer and clock jitter. A
+  // shorter gap means the chunks were buffered and delivered together; a longer one is latency.
+  final Status status = gap < 6900
+      ? Status.fail
+      : gap <= 9000
+      ? Status.pass
+      : Status.inconclusive;
   return CheckResult(
-    inWindow ? Status.pass : Status.inconclusive,
+    status,
     'The stream outlived its 5 s idle timeout; the late chunk came $gap ms after the first '
     '(expected 7000 to 9000 ms).',
   );
@@ -626,6 +644,12 @@ Future<CheckResult> _forgedToken(Kit kit) async {
       '${envelope ? 'with' : 'without'} a callable error body '
       '(${error == null ? 'the call succeeded' : 'code ${error.code}'}): $meaning.',
     );
+  } on Object catch (e) {
+    // A measurement: whatever happens, the check does not fail the run.
+    return CheckResult(
+      Status.inconclusive,
+      'The forged-token call ended with ${_describe(e)}.',
+    );
   } finally {
     await functions.close();
     client.close();
@@ -737,10 +761,13 @@ Settings? _settingsOf(
   try {
     final ArgResults args = parser.parse(arguments);
     final String? backend = args.option('backend');
-    if (args.flag('help') || backend == null) {
+    if (backend == null) {
       throw const UsageError(
         '--backend=production or --backend=emulator is required.',
       );
+    }
+    if (args.rest.isNotEmpty) {
+      throw const UsageError('The kit takes options only, no other arguments.');
     }
     final List<Check>? selected = _selectedChecks(args.option('only'));
     if (selected == null) {
@@ -775,13 +802,22 @@ Settings _emulatorSettings(
       '$emulatorHostVariable is not set: it is the host:port of the Functions emulator.',
     );
   }
+  final String authority;
+  try {
+    authority = EmulatorHost.parse(emulatorHost).authority;
+  } on ArgumentError {
+    // The value is not repeated: it may hold a password.
+    throw const UsageError(
+      '$emulatorHostVariable is not a host:port of an emulator.',
+    );
+  }
   return Settings(
     production: false,
     projectId: emulatorProject,
     appId: '1:0:dart:verify-functions-kit',
     apiKey: 'fake-api-key',
-    region: args.option('region')!,
-    emulatorHost: emulatorHost,
+    region: _regionOf(args),
+    emulatorHost: authority,
     confirmed: args.flag('yes'),
     selected: selected,
   );
@@ -810,11 +846,23 @@ Settings _productionSettings(
     projectId: projectId,
     appId: appId,
     apiKey: apiKey,
-    region: args.option('region')!,
+    region: _regionOf(args),
     emulatorHost: null,
     confirmed: args.flag('yes'),
     selected: selected,
   );
+}
+
+/// The `--region` value, checked before anything is created: a bad one must not be found after
+/// the throwaway user was signed up.
+String _regionOf(ArgResults args) {
+  try {
+    return checkRegion(args.option('region')!);
+  } on ArgumentError {
+    throw const UsageError(
+      '--region must be one region name such as us-central1.',
+    );
+  }
 }
 
 /// The checks `--only` names, every check without it, or null for an unknown id.
@@ -882,19 +930,43 @@ Future<Kit?> _startKit(Settings settings, String runId, StringSink sink) async {
     return Kit(settings, runId, app, null, emulatorUid);
   }
   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  String? uid;
   try {
     final UserCredential created = await auth.createUserWithEmailAndPassword(
       email: 'functions-verify-$runId@example.com',
       password: _randomPassword(),
     );
-    return Kit(settings, runId, app, auth, created.uid);
-  } on FirebaseAuthException catch (e) {
-    sink.writeln(
-      'Signing up the throwaway user failed: ${e.code}. Nothing was called.',
-    );
+    uid = created.uid;
+    return Kit(settings, runId, app, auth, uid);
+  } on Object catch (e) {
+    if (uid == null) {
+      sink.writeln(
+        'Signing up the throwaway user failed: ${_describe(e)}. Nothing was called.',
+      );
+    } else {
+      sink.writeln('Starting the kit failed: ${_describe(e)}.');
+      await _deleteUser(auth, uid, sink);
+    }
     await auth.dispose();
     await app.delete();
     return null;
+  }
+}
+
+/// Deletes the signed-in throwaway user, or says how to do it by hand. Never throws.
+Future<void> _deleteUser(
+  FirebaseUserAuth auth,
+  String? uid,
+  StringSink sink,
+) async {
+  try {
+    await auth.deleteCurrentUser().timeout(const Duration(seconds: 30));
+    sink.writeln('The throwaway user was deleted.');
+  } on Object catch (e) {
+    sink.writeln(
+      'Deleting the throwaway user FAILED: ${_describe(e)}. Delete the user with uid $uid '
+      'by hand (Authentication > Users in the console).',
+    );
   }
 }
 
@@ -912,16 +984,7 @@ class CleanUp {
   Future<void> _run() async {
     final FirebaseUserAuth? auth = _kit.userAuth;
     if (auth != null) {
-      final String? uid = _kit.expectedUid;
-      try {
-        await auth.deleteCurrentUser();
-        _sink.writeln('The throwaway user was deleted.');
-      } on Object catch (e) {
-        _sink.writeln(
-          'Deleting the throwaway user FAILED: ${_describe(e)}. Delete the user with uid $uid '
-          'by hand (Authentication > Users in the console).',
-        );
-      }
+      await _deleteUser(auth, _kit.expectedUid, _sink);
     }
     try {
       await _kit.close().timeout(const Duration(seconds: 15));
@@ -945,12 +1008,15 @@ Future<CheckResult> _runCheck(Check check, Kit kit) async {
     return const CheckResult(Status.skipped, 'production only');
   }
   try {
-    return await check.run(kit).timeout(const Duration(minutes: 2));
-  } on TimeoutException {
-    return const CheckResult(
-      Status.inconclusive,
-      'The check did not finish within 2 minutes.',
-    );
+    return await check
+        .run(kit)
+        .timeout(
+          const Duration(minutes: 2),
+          onTimeout: () => const CheckResult(
+            Status.inconclusive,
+            'The check did not finish within 2 minutes.',
+          ),
+        );
   } on Object catch (e) {
     return CheckResult(Status.fail, 'Unexpected error: ${_describe(e)}');
   }
@@ -978,21 +1044,19 @@ void _writeSummary(
 /// completes.
 Future<void> _runChecks(
   Kit kit,
-  Future<void> interrupted,
+  Completer<void> interrupted,
   Map<String, CheckResult> results,
   StringSink sink,
 ) async {
-  bool stopped = false;
-  unawaited(interrupted.then<void>((_) => stopped = true));
   for (final Check check in kit.settings.selected) {
-    if (stopped) {
+    if (interrupted.isCompleted) {
       return;
     }
     sink.writeln('[${check.id}] ${check.name} ...');
     final CheckResult? result = await Future.any<CheckResult?>(
       <Future<CheckResult?>>[
         _runCheck(check, kit),
-        interrupted.then<CheckResult?>((_) => null),
+        interrupted.future.then<CheckResult?>((_) => null),
       ],
     );
     if (result == null) {
@@ -1014,6 +1078,10 @@ Future<KitRun> runKit(
   Stream<Object?>? interrupts,
 }) async {
   final StringSink sink = out ?? stdout;
+  if (arguments.contains('--help') || arguments.contains('-h')) {
+    sink.writeln(_parser().usage);
+    return const KitRun(0, <String, CheckResult>{});
+  }
   final Settings? settings = _settingsOf(
     arguments,
     environment ?? Platform.environment,
@@ -1038,20 +1106,23 @@ Future<KitRun> runKit(
     return const KitRun(2, <String, CheckResult>{});
   }
   sink.writeln('');
-  final Kit? kit = await _startKit(settings, runId, sink);
-  if (kit == null) {
-    return const KitRun(2, <String, CheckResult>{});
-  }
-  final CleanUp cleanUp = CleanUp(kit, sink);
+  // Listened to before the sign-up: a Ctrl-C during it is kept, and the run then goes straight
+  // to the clean-up, which deletes the user.
   final Completer<void> interrupted = Completer<void>();
   final StreamSubscription<Object?>? signals = interrupts?.listen((_) {
     if (!interrupted.isCompleted) {
       interrupted.complete();
     }
   });
+  final Kit? kit = await _startKit(settings, runId, sink);
+  if (kit == null) {
+    unawaited(signals?.cancel());
+    return const KitRun(2, <String, CheckResult>{});
+  }
+  final CleanUp cleanUp = CleanUp(kit, sink);
   final Map<String, CheckResult> results = <String, CheckResult>{};
   try {
-    await _runChecks(kit, interrupted.future, results, sink);
+    await _runChecks(kit, interrupted, results, sink);
   } finally {
     if (interrupted.isCompleted) {
       sink.writeln('Interrupted: cleaning up.');

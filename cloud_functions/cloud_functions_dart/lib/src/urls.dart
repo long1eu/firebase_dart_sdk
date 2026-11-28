@@ -16,7 +16,8 @@ final RegExp _forbiddenInName = RegExp(r'[/?#%:\s\x00-\x1f\x7f-\x9f]');
 /// reaches the URL unencoded.
 ///
 /// Throws a [StateError] when the URL needs the project id and [projectId] is null or empty, and
-/// an [ArgumentError] when the project id cannot be part of the production host.
+/// an [ArgumentError] when the project id cannot be part of the production host, or is `.` or
+/// `..` for the emulator.
 Uri callableUrl({
   required String? projectId,
   required String region,
@@ -25,16 +26,21 @@ Uri callableUrl({
   EmulatorHost? emulator,
 }) {
   if (emulator != null) {
+    final String project = _requireProjectId(projectId);
+    if (project == '.' || project == '..') {
+      // The Uri constructor would drop such a segment and shift the path.
+      throw ArgumentError("The project id must not be '.' or '..'.");
+    }
     return Uri(
       scheme: 'http',
       host: emulator.host,
       port: emulator.port,
-      pathSegments: <String>[_requireProjectId(projectId), region, name],
+      pathSegments: <String>[project, region, name],
     );
   }
   if (customDomain != null) {
     return customDomain.replace(
-      pathSegments: <String>[..._nonEmptySegments(customDomain), name],
+      pathSegments: <String>[...customDomain.pathSegments, name],
     );
   }
   final String? host = productionHost(
@@ -123,7 +129,7 @@ void _checkTarget(Uri url, String parameter) {
   final bool isWebScheme = url.scheme == 'https' || url.scheme == 'http';
   if (!isWebScheme || url.host.isEmpty) {
     throw ArgumentError(
-      '$parameter must be an absolute https URL with a host.',
+      '$parameter must be an absolute https URL (or http to an allowed host) with a host.',
     );
   }
   if (url.userInfo.isNotEmpty || url.hasQuery || url.hasFragment) {
@@ -136,22 +142,19 @@ void _checkTarget(Uri url, String parameter) {
 /// [region] when it can be part of a host (URL rule 4): one DNS label.
 ///
 /// Throws an [ArgumentError] otherwise; for a value with `:` or `/`, which is how a URL passed as
-/// a region looks, the message says to use `customDomain`.
+/// a region looks, the message says to use `customDomain`. The message never repeats the value,
+/// which may be a URL with a password.
 String checkRegion(String region) {
   if (isHostLabel(region)) {
     return region;
   }
   if (region.contains(':') || region.contains('/')) {
-    throw ArgumentError.value(
-      region,
-      'region',
-      'is not a region; for a URL or a host use customDomain',
+    throw ArgumentError(
+      'region is not a region; for a URL or a host use customDomain.',
     );
   }
-  throw ArgumentError.value(
-    region,
-    'region',
-    'must be 1 to 63 characters of a-z, 0-9 and -, not starting or ending with -',
+  throw ArgumentError(
+    'region must be 1 to 63 characters of a-z, 0-9 and -, not starting or ending with -.',
   );
 }
 
