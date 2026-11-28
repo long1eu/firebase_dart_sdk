@@ -186,6 +186,8 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
         'connect timeout ($connectTimeout)',
       );
     } catch (_) {
+      // setOption, or the handshake itself (a bad certificate, a reset), failed:
+      // nothing else owns the TCP socket yet.
       _close(raw);
       rethrow;
     }
