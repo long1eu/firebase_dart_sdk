@@ -315,8 +315,10 @@ void main() {
     late HttpServer server;
     late http.Client client;
     late Future<void> Function(HttpRequest request) onRequest;
+    late Completer<void> sourceCancelled;
 
     setUp(() async {
+      sourceCancelled = Completer<void>();
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((HttpRequest request) => unawaited(onRequest(request)));
       client = http.Client();
@@ -330,6 +332,10 @@ void main() {
     Uri url() => Uri.parse('http://127.0.0.1:${server.port}/f');
 
     /// Answers [request] with [status] and [source] gzipped; true when the client went away first.
+    ///
+    /// When the client goes away, dart:io may end `addStream` normally instead of throwing; it
+    /// then cancels the source; [endless] completes [sourceCancelled] once its generator stops
+    /// (on its next step, so the check awaits it).
     Future<bool> sendGzip(
       HttpRequest request,
       int status,
@@ -343,17 +349,26 @@ void main() {
       try {
         await response.addStream(source.transform(gzip.encoder));
         await response.close();
-        return false;
       } on Object {
         return true;
+      }
+      try {
+        await sourceCancelled.future.timeout(const Duration(seconds: 5));
+        return true;
+      } on TimeoutException {
+        return false;
       }
     }
 
     Stream<List<int>> endless(List<int> prefix, List<int> chunk) async* {
-      yield prefix;
-      while (true) {
-        await Future<void>.delayed(Duration.zero);
-        yield chunk;
+      try {
+        yield prefix;
+        while (true) {
+          await Future<void>.delayed(Duration.zero);
+          yield chunk;
+        }
+      } finally {
+        sourceCancelled.complete();
       }
     }
 
