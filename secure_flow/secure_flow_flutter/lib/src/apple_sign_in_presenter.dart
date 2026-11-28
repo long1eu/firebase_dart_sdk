@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:secure_flow/secure_flow.dart';
 
+import 'provider_app_channel.dart';
 import 'provider_app_exception.dart';
 
 // The method channel of the Apple presenter. Each provider of this package has its own channel
@@ -122,10 +121,12 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     'AppleSignInDetails',
   );
 
-  int _generation = 0;
-
-  /// The sign-in the native side is answering, or null.
-  _Attempt? _pending;
+  final ProviderAppChannel _native = ProviderAppChannel(
+    providerId,
+    _channel,
+    cancelledMessage: 'The person cancelled Sign in with Apple.',
+    unavailableMessage: 'Sign in with Apple is not available on this device.',
+  );
 
   @override
   SecurePresenterKind get kind => SecurePresenterKind.providerApp;
@@ -147,49 +148,12 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
         'Sign in with Apple cannot sign in with ${request.providerId} here.',
       );
     }
-    final String? hashedNonce = request.hashedNonce;
-    final String? rawNonce = request.rawNonce;
-    if (hashedNonce == null ||
-        !_sha256Hex.hasMatch(hashedNonce) ||
-        (rawNonce != null &&
-            sha256.convert(utf8.encode(rawNonce)).toString() != hashedNonce)) {
-      throw ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.invalidRequest,
-      );
-    }
+    final String hashedNonce = checkedHashedNonce(providerId, request);
     final List<String> scopes = appleScopes(request.scopes);
-    if (_pending != null) {
-      throw ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.busy,
-      );
-    }
-    final _Attempt attempt = _Attempt(++_generation);
-    _pending = attempt;
-    unawaited(request.abandoned?.then((_) => _cancel(attempt)));
-    final Map<Object?, Object?>? answer;
-    try {
-      answer = await _channel.invokeMapMethod<Object?, Object?>(
-        'signIn',
-        <String, Object>{
-          'nonce': hashedNonce,
-          'scopes': scopes,
-          'generation': attempt.generation,
-        },
-      );
-    } on PlatformException catch (e) {
-      throw _failure(e);
-    } on MissingPluginException {
-      throw ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.missingPlugin,
-      );
-    } finally {
-      if (identical(_pending, attempt)) {
-        _pending = null;
-      }
-    }
+    final Map<Object?, Object?>? answer = await _native.signIn(
+      request,
+      <String, Object>{'nonce': hashedNonce, 'scopes': scopes},
+    );
     return _tokens(answer, hashedNonce);
   }
 
@@ -198,50 +162,14 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
   /// the sheet closes; before that it stays until the person closes it, and a new sign-in fails
   /// with [ProviderAppFailureReason.busy] until then. [SecureFlow.run] does this by itself when its
   /// timeout or cancel ends the run.
-  Future<void> cancelPending() async {
-    final _Attempt? attempt = _pending;
-    if (attempt != null) {
-      await _cancel(attempt);
-    }
-  }
-
-  Future<void> _cancel(_Attempt attempt) async {
-    if (!identical(_pending, attempt)) {
-      return; // answered already: nothing to cancel, and the result stands
-    }
-    _pending = null;
-    try {
-      await _channel.invokeMethod<void>('cancel', <String, Object>{
-        'generation': attempt.generation,
-      });
-    } on PlatformException {
-      // Nothing to do: the sign-in is no longer this presenter's.
-    } on MissingPluginException {
-      // Same.
-    }
-  }
+  Future<void> cancelPending() => _native.cancelPending();
 
   OAuthTokens _tokens(Map<Object?, Object?>? answer, String hashedNonce) {
-    final Object? idToken = answer?['identityToken'];
-    if (idToken is! String || idToken.isEmpty) {
-      throw ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.invalidResponse,
-      );
-    }
-    final Map<String, Object?>? claims = _claimsOf(idToken);
-    if (claims == null) {
-      throw ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.invalidResponse,
-      );
-    }
-    if (claims['nonce'] != hashedNonce) {
-      throw ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.nonceMismatch,
-      );
-    }
+    final String idToken = checkedIdToken(
+      providerId,
+      answer?['identityToken'],
+      hashedNonce,
+    );
     final OAuthTokens tokens = OAuthTokens(idToken: idToken);
     _details[tokens] = AppleSignInDetails(
       user: _string(answer!['user']),
@@ -252,71 +180,9 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     return tokens;
   }
 
-  Exception _failure(PlatformException e) {
-    // Only the code and an integer are read: the native message and details are never forwarded.
-    final Object? details = e.details;
-    final Object? native = details is Map ? details['nativeCode'] : null;
-    final int? nativeCode = native is int ? native : null;
-    return switch (e.code) {
-      'canceled' => const SecureFlowCancelled(
-        'The person cancelled Sign in with Apple.',
-      ),
-      'unavailable' => const SecureFlowRefused(
-        'Sign in with Apple is not available on this device.',
-      ),
-      'busy' => ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.busy,
-      ),
-      'noWindow' => ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.noWindow,
-      ),
-      'invalidRequest' => ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.invalidRequest,
-      ),
-      'invalidResponse' => ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.invalidResponse,
-        nativeCode: nativeCode,
-      ),
-      'notHandled' => ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.notHandled,
-        nativeCode: nativeCode,
-      ),
-      'failed' => ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.failed,
-        nativeCode: nativeCode,
-      ),
-      'notInteractive' => ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.notInteractive,
-        nativeCode: nativeCode,
-      ),
-      _ => ProviderAppSignInException(
-        providerId,
-        ProviderAppFailureReason.unknown,
-        nativeCode: nativeCode,
-      ),
-    };
-  }
-
   /// Leaves out everything but the availability.
   @override
   String toString() => 'AppleSignInPresenter(available: $isAvailable)';
-}
-
-final RegExp _sha256Hex = RegExp(r'^[0-9a-f]{64}$');
-
-/// One sign-in of a presenter; its generation goes to the native side, which ties its request and
-/// a cancel to it.
-final class _Attempt {
-  _Attempt(this.generation);
-
-  final int generation;
 }
 
 /// The native scopes (`email`, `fullName`) for the OAuth [scopes] of a request, without duplicates:
@@ -343,22 +209,6 @@ List<String> appleScopes(List<String> scopes) {
     }
   }
   return mapped.toList();
-}
-
-/// The claims of the JWT [token], unverified, or null when it is not a JWT.
-Map<String, Object?>? _claimsOf(String token) {
-  final List<String> parts = token.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
 }
 
 String? _string(Object? value) =>
