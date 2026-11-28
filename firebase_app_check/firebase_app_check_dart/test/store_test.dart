@@ -7,6 +7,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
 import 'package:firebase_app_check_dart/src/app_check_token.dart';
 import 'package:firebase_app_check_dart/src/token_record.dart';
+import 'package:firebase_app_check_dart/src/token_store.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:test/test.dart';
 
@@ -684,16 +685,51 @@ void main() {
     }
   });
 
-  group('a token issued inside a millisecond orders like its record', () {
+  test('L6 "remove" is logged once when a second removal fails too', () {
+    fakeAsync((FakeAsync async) {
+      // One instance removes at most once, at its first load; the TokenStore is driven directly
+      // to fail a second removal and see that the line is still written once.
+      const String key = 'app_check/fake-key/token';
+      final ScriptedStore store = ScriptedStore()
+        ..failures[StoreOp.update] = Exception('fake store failure');
+      final RecordingLogger logger = RecordingLogger();
+      final TokenStore tokens = TokenStore(
+        store: store,
+        key: key,
+        clocks: FakeClocks.following(async).clocks,
+        logger: logger.log,
+        appName: 'fake-app',
+      );
+
+      for (final String refused in <String>[
+        'fake value that is not JSON',
+        '{"v":2}',
+      ]) {
+        store.values[key] = refused;
+        expect(_run(async, tokens.load()).value, isNull);
+      }
+
+      expect(store.callsOf(StoreOp.update), hasLength(2));
+      expect(
+        logger.messages.where((String line) => line.contains('store failed')),
+        <String>[_storeFailedLine('fake-app', 'remove')],
+      );
+    });
+  });
+
+  group('a token issued inside a millisecond expires like its record', () {
     // The wall clock reads 200 µs into a millisecond. The issue time is cut to whole
-    // milliseconds, as the record keeps it, so the token and its record agree: the expiry has
-    // no sub-millisecond part, and a record of another instance issued in the same millisecond
-    // (at 700 µs, stored as the whole millisecond) is not later.
+    // milliseconds, as the record keeps it, so the token and its record agree: the expiry has no
+    // sub-millisecond part. Only the expiry shows the cut: a record is stored in whole
+    // milliseconds and adoption needs a strictly later issue time, so an adoption check gives the
+    // same answer with or without it.
     final DateTime inside = fakeWallStart.add(
       const Duration(microseconds: 200),
     );
-    final Object skip = identical(1, 1.0)
-        ? 'dart2js and dart2wasm keep no microseconds in a DateTime'
+    // The test reads the platform itself: a DateTime that drops the microseconds (dart2js)
+    // cannot hold a clock inside a millisecond.
+    final Object skip = inside.microsecond == 0
+        ? 'this platform keeps no microseconds in a DateTime'
         : false;
 
     test('with a debug provider', () {
@@ -703,34 +739,20 @@ void main() {
           autoRefresh: false,
           script: <ScriptStep>[ScriptStep.token(_tokenA)],
         );
-        final (List<String> events, List<String> _) = _listen(rig);
-
         final AppCheckToken token = _run(async, rig.appCheck.getToken()).value;
         expect(token.expireTime, fakeWallStart.add(_hour));
         expect(token.expireTime.microsecond, 0);
-        final Map<String, Object?> record =
-            jsonDecode(rig.scriptedStore.values[_key(rig)]!)
-                as Map<String, Object?>;
-        expect(record['issuedAt'], fakeWallStart.millisecondsSinceEpoch);
-
-        // Another instance's token, issued 700 µs into the same millisecond.
-        rig.scriptedStore.values[_key(rig)] = _record(_tokenB, fakeWallStart);
-        rig.scriptedStore.emitChange(_key(rig));
-        async.flushMicrotasks();
-        expect(_run(async, rig.appCheck.getToken()).value.token, _tokenA);
-        expect(events, <String>[_tokenA]);
-
-        // One issued in the next millisecond is later. The clock moves into that millisecond
-        // first: a record issued after the wall clock's now is refused as issued in the future.
-        async.elapse(const Duration(milliseconds: 1));
-        rig.scriptedStore.values[_key(rig)] = _record(
-          _stored,
-          fakeWallStart.add(const Duration(milliseconds: 1)),
+        // The token's expiry is the one its record gives.
+        final String record = rig.scriptedStore.values[_key(rig)]!;
+        final Map<String, Object?> fields =
+            jsonDecode(record) as Map<String, Object?>;
+        expect(
+          DateTime.fromMillisecondsSinceEpoch(
+            (fields['issuedAt']! as int) + (fields['ttl']! as int),
+            isUtc: true,
+          ),
+          token.expireTime,
         );
-        rig.scriptedStore.emitChange(_key(rig));
-        async.flushMicrotasks();
-        expect(_run(async, rig.appCheck.getToken()).value.token, _stored);
-        expect(rig.client.requests, hasLength(1));
         rig.tearDownInFake(async);
       });
     }, skip: skip);

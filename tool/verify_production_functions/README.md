@@ -9,9 +9,10 @@ a CORS preflight and a forged ID token.
 The code is `cloud_functions/cloud_functions_dart/tool/verify_production.dart`; `run.sh` here runs it from the
 right directory. It is modelled on the Storage kit (`tool/verify_production_storage`).
 
-**Status of the kit itself:** it runs against the Functions emulator, where the result of every check is known; the CI job `functions` runs that mode once the CI changes of the test phase land. It has not been run against a real project: that needs the fixture functions deployed, which needs
-the Blaze plan and the owner's approval. Until it has run there, the README of the package says "verified on the
-emulator".
+**Status of the kit itself:** it runs against the Functions emulator, where the result of every check is known; the
+CI job `functions` runs that mode on every change to the package. It has not been run against a real project: that
+needs the fixture functions deployed, which needs the Blaze plan and the owner's approval. Until it has run there,
+the package README says the kit has not been run against a real project.
 
 ## Modes
 
@@ -73,7 +74,7 @@ dozen short calls and holds a few streams open for up to ten seconds.
 
 How to read a result:
 
-- `PASS`: the client and the server did what the specification says.
+- `PASS`: the client and the server did what the check's row above says.
 - `FAIL`: they did not. Do not publish the client until the cause is known; the line says what differed.
 - `INCONCLUSIVE`: the check ran but cannot say yes or no (K12 always, or a project without the preconditions).
 - `SKIPPED`: not run in this mode, with the reason.
@@ -85,4 +86,5 @@ call a deployed function at all.
 Save the report: `... --yes | tee -i verify_functions_report.txt` (`-i` keeps `tee` alive on Ctrl-C, so the kit can finish its clean-up). It holds the project id and no
 credentials.
 
-`--help` prints the usage and exits 0. Exit code: 0 when no check failed, 1 when one is `FAIL` or the throwaway user could not be deleted, 2 for a usage error (a missing or bad option, such as a bad `--region` or emulator host, which is refused before any sign-up), a missing `--yes` or a failed sign-up, 130 after Ctrl-C.
+`--only K1,K5` runs only the named checks, in the order of the table; an unknown id is a usage error. `--help`
+prints the usage and exits 0. Exit code: 0 when no check failed, 1 when one is `FAIL` or the throwaway user could not be deleted, 2 for a usage error (a missing or bad option, such as a bad `--region` or emulator host, which is refused before any sign-up), a missing `--yes` or a failed sign-up, 130 after Ctrl-C.

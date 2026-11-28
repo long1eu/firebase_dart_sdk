@@ -428,6 +428,20 @@ List<ProbeCase> buildCases(
         context: {'reportLocation': _location(_appFrames.first)},
       ),
     ),
+    // The header note of firebase_error_reporting_dart's V8 formatter (format.dart), byte for byte: H1 is what
+    // the client now sends for L3. It must parse and group as D1.
+    ProbeCase(
+      'H1',
+      'D1 with the header the client sends for L3, "[6 library frames omitted '
+          'above]": same group as A6 and D1, and parsed?',
+      event(
+        _v8(
+          '${header('H1', 'no element')} [6 library frames omitted above]',
+          _appFrames,
+        ),
+        context: {'reportLocation': _location(_appFrames.first)},
+      ),
+    ),
     ProbeCase(
       'F1',
       'as A1 with "[fatal]" after the colon',
@@ -620,7 +634,7 @@ Record for docs/error_reporting_spec.md, section 11:
    4. Are A5 and A6 in one group (library frames skipped)?
    4b. Library frames on top: the title and the group of L1, L2 and L3. Is
       L1 in A5's group, and L2 in L1's? Is L3 titled with the app frame?
-      Is D1 in A6's group?
+      Is D1 in A6's group? Is H1 in A6's group, with its trace parsed?
    5. Are F1 and F2 in A1's group, or apart from it?
    6. Statuses of S16, S64 and S256: the size the API accepts, and the
       answer above it.

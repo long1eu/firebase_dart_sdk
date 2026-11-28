@@ -2,13 +2,14 @@
 
 `firebase_app_check_dart` is an unofficial pure-Dart client of Firebase App Check for programs the
 official SDKs do not cover: Linux and Windows desktop apps, command-line tools, Dart servers and web
-apps. It is **in development and not released**: depend on it from this repository. It has two
-providers, **debug** (exchanges a debug token that you register in the Firebase console) and
-**custom** (a token from your own server). It has no reCAPTCHA provider and no native attestation
-(Play Integrity, App Attest, DeviceCheck); on Android, iOS and macOS use FlutterFire's
-`firebase_app_check`. The comparison with the official SDKs is in
-[app_check_parity.md](../app_check_parity.md) and the reasons for each choice in
-[app_check_decisions.md](../app_check_decisions.md).
+apps. It is **in development and not released**: depend on it from this repository (the install
+steps are in the [package
+README](../../firebase_app_check/firebase_app_check_dart/README.md#install)). It has two providers,
+**debug** (exchanges a debug token that you register in the Firebase console) and **custom** (a
+token from your own server). It has no reCAPTCHA provider and no native attestation (Play Integrity,
+App Attest, DeviceCheck); on Android, iOS and macOS use FlutterFire's `firebase_app_check`. The
+comparison with the official SDKs is in [app_check_parity.md](../app_check_parity.md) and the
+reasons for each choice in [app_check_decisions.md](../app_check_decisions.md).
 
 ## What App Check does
 
@@ -195,7 +196,7 @@ clients.
 
 ## Lifetime and `close()`
 
-`getToken()` returns the cached token while it is **usable**: it has at least `min(5 minutes,
+`getToken()` returns the cached token while it is **usable**: it has more than `min(5 minutes,
 lifetime / 2)` left. Otherwise it exchanges. Concurrent calls share one exchange, and a call with
 `forceRefresh: true`, which says the backend rejected the cached token, joins it too. A forced call
 less than 30 seconds after the token was issued gets that token back: this floor bounds a backend
@@ -307,9 +308,9 @@ lists the codes.
 | `app-check-closed` | A call after `close()`. | Create a new `FirebaseAppCheck`. |
 
 Two further failures are not `FirebaseAppCheckException`s, because they are mistakes in the program:
-a **malformed** API key, app id or project id is an `ArgumentError` when `FirebaseAppCheck` is
-constructed with a debug provider, and a **missing or empty** one is a `StateError` at the first
-exchange, before any request is sent.
+with a debug provider, a **malformed** API key, app id or project id is an `ArgumentError` when
+`FirebaseAppCheck` is constructed, and a **missing or empty** one is a `StateError` at the first
+exchange, before any request is sent. A custom provider needs none of the three.
 
 The services that use the token never see these exceptions. For them the package answers through the
 app's provider: a usable token, a token in its last minutes together with the error, or a

@@ -17,8 +17,8 @@ late FirebaseApp app;
 
 late FirebaseAppCheck appCheck;
 
-// README.md:65
-Future<void> appCheckReadmeLine65() async {
+// README.md:66
+Future<void> appCheckReadmeLine66() async {
   Future<void> main() async {
     final FirebaseApp app = await Firebase.initializeApp(
       options: const FirebaseOptions(
@@ -38,13 +38,13 @@ Future<void> appCheckReadmeLine65() async {
   }
 }
 
-// README.md:112
-Future<void> appCheckReadmeLine112() async {
+// README.md:115
+Future<void> appCheckReadmeLine115() async {
   final String debugToken = DebugAppCheckProvider.generateDebugToken();
 }
 
-// README.md:123
-Future<void> appCheckReadmeLine123() async {
+// README.md:126
+Future<void> appCheckReadmeLine126() async {
   Future<String> mintTokenOnMyServer({required bool limitedUse}) async {
     // Ask your own server; it decides who gets a token.
     return 'a-token-from-your-server';
@@ -64,26 +64,26 @@ Future<void> appCheckReadmeLine123() async {
   );
 }
 
-// README.md:160
-Future<void> appCheckReadmeLine160() async {
+// README.md:163
+Future<void> appCheckReadmeLine163() async {
   final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 }
 
-// ../../docs/guides/app_check.md:52
-Future<void> appCheckGuideLine52() async {
+// ../../docs/guides/app_check.md:53
+Future<void> appCheckGuideLine53() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: DebugAppCheckProvider(debugToken: '00000000-0000-4000-8000-000000000000'),
   );
 }
 
-// ../../docs/guides/app_check.md:72
-Future<void> appCheckGuideLine72() async {
+// ../../docs/guides/app_check.md:73
+Future<void> appCheckGuideLine73() async {
   final String debugToken = DebugAppCheckProvider.generateDebugToken();
 }
 
-// ../../docs/guides/app_check.md:88
-Future<void> appCheckGuideLine88() async {
+// ../../docs/guides/app_check.md:89
+Future<void> appCheckGuideLine89() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: debugProviderFromEnvironment(),
@@ -93,8 +93,8 @@ Future<void> appCheckGuideLine88() async {
   print('token of ${token.token.length} characters, expires ${token.expireTime}');
 }
 
-// ../../docs/guides/app_check.md:123
-Future<void> appCheckGuideLine123() async {
+// ../../docs/guides/app_check.md:124
+Future<void> appCheckGuideLine124() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
@@ -118,21 +118,21 @@ Future<void> appCheckGuideLine123() async {
   );
 }
 
-// ../../docs/guides/app_check.md:186
-Future<void> appCheckGuideLine186() async {
+// ../../docs/guides/app_check.md:187
+Future<void> appCheckGuideLine187() async {
   final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 }
 
-// ../../docs/guides/app_check.md:210
-Future<void> appCheckGuideLine210() async {
+// ../../docs/guides/app_check.md:211
+Future<void> appCheckGuideLine211() async {
   final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChanged.listen(
     (AppCheckToken token) => print('new token, expires ${token.expireTime}'),
   );
   await subscription.cancel();
 }
 
-// ../../docs/guides/app_check.md:225
-Future<void> appCheckGuideLine225() async {
+// ../../docs/guides/app_check.md:226
+Future<void> appCheckGuideLine226() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
@@ -153,8 +153,8 @@ Future<void> appCheckGuideLine225() async {
   }
 }
 
-// ../../docs/guides/app_check.md:261
-Future<void> appCheckGuideLine261() async {
+// ../../docs/guides/app_check.md:262
+Future<void> appCheckGuideLine262() async {
   // On the VM, a FileKeyValueStore of firebase_installations_dart; in a browser, an IndexedDbKeyValueStore.
   final KeyValueStore store = MemoryKeyValueStore();
   final FirebaseAppCheck appCheck = FirebaseAppCheck(

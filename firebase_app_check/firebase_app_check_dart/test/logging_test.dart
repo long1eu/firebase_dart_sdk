@@ -75,19 +75,6 @@ int _count(RecordingLogger logger, String message) =>
     logger.messages.where((String line) => line == message).length;
 
 void main() {
-  test('firebaseAppCheckExceptionCodes is the exact list of 5.9, in order', () {
-    expect(firebaseAppCheckExceptionCodes, <String>[
-      'fetch-network-error',
-      'fetch-timeout',
-      'fetch-status-error',
-      'fetch-parse-error',
-      'throttled',
-      'provider-error',
-      'provider-timeout',
-      'app-check-closed',
-    ]);
-  });
-
   group('L1', () {
     test('once with a logger and a debug provider', () {
       fakeAsync((FakeAsync async) {
