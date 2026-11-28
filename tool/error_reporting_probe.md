@@ -50,6 +50,10 @@ two `dart:` frames on top (as a core error has), and a `package:flutter` frame w
 | A3 | A1 with other top frames | do frames split groups? (2) |
 | A4 | A1 with `reportLocation` | does a location change grouping or display? (3) |
 | A5, A6 | app frames under library frames, and the app frames alone | are `dart:` and `package:flutter` frames skipped? (4) |
+| L1 | A5 with `reportLocation` at the first app frame | does a location retitle or regroup a trace with library frames on top? (4) |
+| L2 | L1 with other library frames above the same app frames | does a location keep one group when only the library path changes? (4) |
+| L3 | six library frames above the app frames, with `reportLocation` | the app frames start below the top five: title and group (4) |
+| D1 | L3 with the leading library frames dropped, with `reportLocation` | is a trace without them titled and grouped as A6? (4) |
 | F1, F2 | A1 with `[fatal]` after the colon, and before the type | can the header keep fatal errors apart? (5) |
 | B1, B2 | format B, two messages | how format B groups and shows (2) |
 | B3 | format B without `reportLocation` | refused, or kept without a trace? (8) |
@@ -72,10 +76,11 @@ and note which cases it holds. Groups can take a few minutes to appear. Then add
 1. Is A1's trace shown as parsed frames, with file and line?
 2. Is A2 in A1's group, and A3 in its own? Are B1 and B2 in one group?
 3. Is A4 in A1's group, and does the location change what is shown?
-4. Are A5 and A6 in one group?
+4. Are A5 and A6 in one group? For L1, L2, L3 and D1: the title and the group of each. Is L1 in A5's group, L2
+   in L1's, and D1 in A6's?
 5. Are F1 and F2 in A1's group or apart from it?
 6. The statuses of S16, S64 and S256.
 7. Where U1's user and request appear.
 8. The statuses and messages of B3, T1 and K1, and how O1 is shown.
 
-The 17 or 18 events leave a handful of groups in the project. They expire with the 30-day retention, or can be muted.
+The 21 or 22 events leave a handful of groups in the project. They expire with the 30-day retention, or can be muted.
