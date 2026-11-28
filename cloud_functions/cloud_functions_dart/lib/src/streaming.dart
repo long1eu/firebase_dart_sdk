@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:cloud_functions_dart/src/exception.dart';
@@ -13,14 +14,8 @@ import 'package:cloud_functions_dart/src/serializer.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
-/// The largest stream event, and the largest JSON answer: 32 MiB.
-const int _eventCap = 32 * 1024 * 1024;
-
-/// The largest stream: 1 GiB.
+/// The largest stream: 1 GiB (§5.11 rule 6). Events and JSON answers use [successCap].
 const int _streamCap = 1024 * 1024 * 1024;
-
-/// The largest non-2xx body read: 1 MiB.
-const int _errorCap = 1024 * 1024;
 
 const String _invalidEventMessage =
     'The server sent an event that is not valid JSON.';
@@ -57,6 +52,9 @@ final class CallableStream {
 
   /// The stream handed to the caller.
   Stream<CallableStreamEvent> get stream => _controller.stream;
+
+  String get _headersMessage =>
+      'No response arrived within ${describeDuration(_request.timeout)}.';
 
   String get _idleMessage =>
       'The stream sent nothing for ${describeDuration(_request.timeout)}.';
@@ -116,7 +114,10 @@ final class CallableStream {
   Future<void> _run(InFlightCall call) async {
     try {
       final RequestTokens tokens = await _request.tokensFor(call);
-      if (_finished) {
+      // In the same synchronous step as the send (sendStreaming calls the client before its first
+      // await), so a cancel or close that landed as the tokens arrived sends nothing; the abort
+      // handler ends the stream.
+      if (call.isAborted || _finished) {
         return;
       }
       final http.StreamedResponse response = await _send(tokens, call);
@@ -125,8 +126,9 @@ final class CallableStream {
         return;
       }
       await _readResponse(response, tokens);
-    } on Object catch (error) {
-      _fail(error, deadlineMessage: _request.callDeadlineMessage);
+    } on Object catch (error, stackTrace) {
+      // A token wait that runs out is part of the wait for the response headers (§5.9).
+      _fail(error, stackTrace, deadlineMessage: _headersMessage);
     }
   }
 
@@ -153,9 +155,7 @@ final class CallableStream {
       );
     } on TimeoutException {
       _call?.abort(AbortReason.deadline);
-      throw deadlineError(
-        'No response arrived within ${describeDuration(_request.timeout)}.',
-      );
+      throw deadlineError(_headersMessage);
     }
   }
 
@@ -167,23 +167,28 @@ final class CallableStream {
     _statusCode = response.statusCode;
     final bool success = _statusCode >= 200 && _statusCode < 300;
     if (!success) {
-      final CappedResponse capped = await _readWhole(response, _errorCap);
-      _request.afterResponse(capped, tokens);
-      _finishWithValue(capped);
+      final CappedResponse capped = await _readWhole(response, errorCap);
+      final DecodedBody decoded = DecodedBody.of(
+        capped.body,
+        truncated: capped.truncated,
+      );
+      _request.afterResponse(capped.statusCode, decoded, tokens);
+      _finishWithValue(capped.statusCode, decoded);
       return;
     }
     if (_isJson(response.headers['content-type'])) {
-      final CappedResponse capped = await _readWhole(response, _eventCap);
+      final CappedResponse capped = await _readWhole(response, successCap);
       if (capped.truncated) {
         throw internalError(tooLargeMessage, httpStatus: _statusCode);
       }
-      _finishWithValue(capped);
+      _finishWithValue(capped.statusCode, DecodedBody.of(capped.body));
       return;
     }
     _listenToEvents(response);
   }
 
-  /// [readCapped] within the timeout; its [TimeoutException] is the idle message's.
+  /// [readCapped] within the timeout. Its [TimeoutException] bounds the whole read, not a
+  /// silence, so it gets the call's deadline message.
   Future<CappedResponse> _readWhole(
     http.StreamedResponse response,
     int cap,
@@ -192,32 +197,27 @@ final class CallableStream {
       return await readCapped(response, cap: cap, deadline: _request.timeout);
     } on TimeoutException {
       _call?.abort(AbortReason.deadline);
-      throw deadlineError(_idleMessage);
+      throw deadlineError(_request.callDeadlineMessage);
     }
   }
 
   /// One [CallableResult] from a body read whole, or the error of the unary rules (§5.7).
-  void _finishWithValue(CappedResponse capped) {
+  void _finishWithValue(int statusCode, DecodedBody decoded) {
     if (_finished) {
       return;
     }
-    final Object? value = valueOfResponse(
-      capped.statusCode,
-      capped.body,
-      truncated: capped.truncated,
-    );
-    _finish(event: CallableResult(value));
+    _finish(event: CallableResult(valueOfResponse(statusCode, decoded)));
   }
 
   void _listenToEvents(http.StreamedResponse response) {
     final SseDecoder decoder = SseDecoder(
-      maxEventBytes: _eventCap,
+      maxEventBytes: successCap,
       maxStreamBytes: _streamCap,
     );
     final StreamSubscription<List<int>> subscription = response.stream.listen(
       (List<int> chunk) => _onItems(decoder.add(chunk), atEnd: false),
-      onError: (Object error, StackTrace _) =>
-          _fail(error, deadlineMessage: _idleMessage),
+      onError: (Object error, StackTrace stackTrace) =>
+          _fail(error, stackTrace, deadlineMessage: _idleMessage),
       onDone: () {
         _bodySubscription = null;
         _onItems(decoder.close(), atEnd: true);
@@ -291,12 +291,15 @@ final class CallableStream {
   }
 
   Map<Object?, Object?> _eventObject(String data) {
-    if (exceedsJsonDepth(data.codeUnits, maxDepth: maxValueDepth)) {
+    if (exceedsJsonDepth(
+      data.codeUnits,
+      maxDepth: maxValueDepth + maxEnvelopeDepth,
+    )) {
       throw internalError(tooDeepMessage, httpStatus: _statusCode);
     }
     final Object? decoded;
     try {
-      decoded = decodeGuardedText(data, maxDepth: maxValueDepth);
+      decoded = jsonDecode(data);
     } on FormatException {
       throw internalError(_invalidEventMessage, httpStatus: _statusCode);
     }
@@ -324,8 +327,13 @@ final class CallableStream {
   }
 
   /// Ends the stream with the exception of [error], a failure of the token wait, the send or the
-  /// body; an error that is not such a failure (a [StateError] of a deleted app) is emitted as is.
-  void _fail(Object error, {required String deadlineMessage}) {
+  /// body. The deleted-app [StateError] is `cancelled` "closed" while the instance is closed or
+  /// closing; any other error that is not such a failure is emitted as is.
+  void _fail(
+    Object error,
+    StackTrace stackTrace, {
+    required String deadlineMessage,
+  }) {
     if (_finished) {
       return;
     }
@@ -335,14 +343,19 @@ final class CallableStream {
     final FirebaseFunctionsException? mapped = exceptionOfFailure(
       error,
       closed: _call?.reason == AbortReason.closed,
+      instanceClosed: _request.functions.isClosed,
       deadlineMessage: deadlineMessage,
     );
-    _finish(error: mapped ?? error);
+    _finish(error: mapped ?? error, stackTrace: stackTrace);
   }
 
   /// Emits [event] or [error] (at most one), then done; stops reading the body, which aborts the
   /// request when the body has not ended, and settles the call. Later calls do nothing.
-  void _finish({CallableStreamEvent? event, Object? error}) {
+  void _finish({
+    CallableStreamEvent? event,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     if (_finished) {
       return;
     }
@@ -351,7 +364,7 @@ final class CallableStream {
       _controller.add(event);
     }
     if (error != null) {
-      _controller.addError(error);
+      _controller.addError(error, stackTrace);
     }
     unawaited(_controller.close());
     _stopBody();

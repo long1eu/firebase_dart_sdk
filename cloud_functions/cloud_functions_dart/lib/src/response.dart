@@ -2,18 +2,27 @@
 /// over one guarded decode per body (§5.6 rule 1).
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:cloud_functions_dart/src/exception.dart';
 import 'package:cloud_functions_dart/src/serializer.dart';
 
+/// The largest unary 2xx body read, the largest JSON answer to a stream and the largest stream
+/// event: 32 MiB (§5.11 rule 6).
+const int successCap = 32 * 1024 * 1024;
+
+/// The largest non-2xx body read, unary or stream: 1 MiB (§5.11 rule 6).
+const int errorCap = 1024 * 1024;
+
 /// The message of a body that is not JSON (§5.6 rule 2).
 const String notJsonMessage =
     'Response is not valid JSON. A non-finite number such as NaN, which a Python function can '
     'send, is one cause.';
 
-/// The message of a body nested deeper than [maxValueDepth] (§5.6 rule 5).
+/// The message of a value nested deeper than [maxValueDepth] (§5.6 rule 5); the envelope around
+/// it does not count.
 const String tooDeepMessage =
     'Response is nested more than $maxValueDepth levels deep.';
 
@@ -21,17 +30,18 @@ const String tooDeepMessage =
 sealed class DecodedBody {
   const DecodedBody();
 
-  /// Decodes [bytes] once: the depth scan first, then strict UTF-8 JSON. A [truncated] body is
-  /// never JSON.
+  /// Decodes [bytes] once: one depth scan, then strict UTF-8 JSON (the scan is the guard of
+  /// `decodeGuardedBytes`, run here once so the depth result can be told apart). A [truncated]
+  /// body is never JSON.
   factory DecodedBody.of(Uint8List bytes, {bool truncated = false}) {
     if (truncated) {
       return const NotJson();
     }
-    if (exceedsJsonDepth(bytes, maxDepth: maxValueDepth)) {
+    if (exceedsJsonDepth(bytes, maxDepth: maxValueDepth + maxEnvelopeDepth)) {
       return const TooDeep();
     }
     try {
-      return Json(decodeGuardedBytes(bytes, maxDepth: maxValueDepth));
+      return Json(jsonDecode(utf8.decode(bytes)));
     } on FormatException {
       return const NotJson();
     }
@@ -44,7 +54,7 @@ final class NotJson extends DecodedBody {
   const NotJson();
 }
 
-/// The body nests deeper than [maxValueDepth].
+/// The body nests deeper than [maxValueDepth] plus the deepest envelope ([maxEnvelopeDepth]).
 final class TooDeep extends DecodedBody {
   /// Too deep.
   const TooDeep();
@@ -59,34 +69,24 @@ final class Json extends DecodedBody {
   final Object? value;
 }
 
-/// The value of a unary response with [statusCode] and [body], before it becomes a
-/// `HttpsCallableResult` (§5.7). [truncated] is true when a non-2xx body was cut at its cap.
+/// The value of a response with [statusCode] and the [decoded] body, before it becomes a
+/// `HttpsCallableResult` (§5.7).
 ///
 /// Throws a [FirebaseFunctionsException] for an error the function threw, a response that is not
 /// a callable response, or a value the decoder refuses.
-Object? valueOfResponse(
-  int statusCode,
-  Uint8List body, {
-  bool truncated = false,
-}) {
-  final DecodedBody decoded = DecodedBody.of(body, truncated: truncated);
+Object? valueOfResponse(int statusCode, DecodedBody decoded) {
   final bool success = statusCode >= 200 && statusCode < 300;
   return success
       ? _successValue(statusCode, decoded)
       : _failureValue(statusCode, decoded);
 }
 
-/// True when a response with [statusCode] and [body] is a 401 of the transport itself: no callable
-/// error envelope (§5.4 rule 6).
-bool isBareUnauthorized(
-  int statusCode,
-  Uint8List body, {
-  bool truncated = false,
-}) {
+/// True when a response with [statusCode] and the [decoded] body is a 401 of the transport
+/// itself: no callable error envelope (§5.4 rule 6).
+bool isBareUnauthorized(int statusCode, DecodedBody decoded) {
   if (statusCode != 401) {
     return false;
   }
-  final DecodedBody decoded = DecodedBody.of(body, truncated: truncated);
   return decoded is! Json || rpcErrorBodyOf(decoded.value) == null;
 }
 
@@ -159,10 +159,13 @@ Object? resultOf(Map<Object?, Object?> object, int statusCode) {
   return decodeOrThrow(object[key], statusCode);
 }
 
-/// [decodeValue] of [value], with [InvalidValueException] as an `internal` exception.
+/// [decodeValue] of [value], with [InvalidValueException] and [ValueTooDeepException] as
+/// `internal` exceptions.
 Object? decodeOrThrow(Object? value, int statusCode) {
   try {
     return decodeValue(value);
+  } on ValueTooDeepException {
+    throw internalError(tooDeepMessage, httpStatus: statusCode);
   } on InvalidValueException {
     throw internalError(invalidValueMessage, httpStatus: statusCode);
   }
