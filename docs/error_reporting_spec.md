@@ -263,8 +263,10 @@ documentation names as the JavaScript format:
 - Header: `<runtime type of the error>: <error.toString()>`, plus `[fatal]` when `fatal` is set and
   ` (reason)` when a reason is given.
 - Frames: parsed with `package:stack_trace` (`Trace.from(stack)`), one `at member (uri:line:column)` line
-  per frame, `<asynchronous suspension>` markers removed, and frames of `dart:` libraries kept so the
-  location of a core error stays visible.
+  per frame, and `<asynchronous suspension>` markers removed. The frames of `dart:` and `package:flutter`
+  above the first frame of the program's own code are left out, and the header says how many (section 11.1,
+  run `29cje7`). `ErrorReporter.libraryFramePrefixes` sets the prefixes; an empty set keeps every frame. A
+  trace of library frames only is sent whole.
 - If the server parses it, events group by error type and the top five frames, which is what a developer
   expects.
 
@@ -414,11 +416,25 @@ and tests check that an isolate running the kit ends within seconds.
 - An error without frames now gets a placeholder `reportLocation` (`unknown`, line 0, `<unknown>`) in both
   formats. Before this, such an event was refused (B3) and dropped.
 - `reportLocation` stays set with a parsed trace: it does no harm, and format B needs it.
-- **Open:** since a group's title is its top frame, an error thrown inside `dart:` or `package:flutter` is
-  titled with the library frame. The frames are not reordered, because the trace must stay the one that ran. The
-  probe's cases L1, L2 and L3 (a `reportLocation` at the first app frame, with library frames on top) and D1
-  (the leading library frames dropped) show which variant gives groups titled with app code that hold when
-  only the library path changes. They are waiting for a run.
+
+**Library frames on top, run `29cje7`, 2026-11-28** (`--only=A5,A6,L1,L2,L3,D1`, all six accepted with 200;
+the groups were read from the `events` API, each group's title being the top frame of its representative event):
+
+- A5 and L1 share a group, titled `ListBase.first (dart:collection/list.dart:79)`: a `reportLocation` at
+  the first app frame changes neither the group nor the title.
+- L2 (other library frames over the same app frames) is a group of its own, titled
+  `List.[] (dart:core-patch/growable_array.dart:264)`: the same app code reached through another library path
+  splits the group.
+- L3 (six library frames on top) is a group of its own, with the same title as L2.
+- A6 and D1 share a group, titled `NoteRepository.load (package:probe_notes/src/repository.dart:42)`: with the
+  leading library frames left out, the group is titled with app code and holds across library paths.
+
+So grouping keys on the top frames as sent, and `reportLocation` is ignored when the message has a parsed
+trace. **Decision:** the frames are not reordered, so the trace stays the one that ran. The V8 formatter
+leaves out the frames above the first app frame, and the header says `[N library frames omitted above]`. A frame
+is a library frame when its URI starts with `dart:` or `package:flutter/` (`defaultLibraryFramePrefixes`), and
+`ErrorReporter.libraryFramePrefixes` changes the set: an app adds the libraries it builds on, and an empty set
+sends every frame. When every frame is a library frame, all are sent. Format B is left as Dart printed it.
 
 ## 12. Order of work, one PR each
 

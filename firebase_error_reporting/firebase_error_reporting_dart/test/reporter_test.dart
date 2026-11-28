@@ -62,6 +62,7 @@ class _Harness {
     bool enabledByDefault = true,
     int maxQueueLength = 100,
     ErrorReportingTransport? transport,
+    Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
   }) : server = Server(statuses) {
     reporter = ErrorReporter(
       app ?? newApp(),
@@ -73,6 +74,7 @@ class _Harness {
       beforeSend: beforeSend,
       collectionEnabledByDefault: enabledByDefault,
       maxQueueLength: maxQueueLength,
+      libraryFramePrefixes: libraryFramePrefixes,
       httpClient: server.client,
       clock: () => _start.add(async.elapsed),
       random: _NoJitter(),
@@ -92,6 +94,28 @@ class _Harness {
 }
 
 void main() {
+  test(
+    'libraryFramePrefixes reaches the formatter, and is kept unmodifiable',
+    () {
+      fakeAsync((FakeAsync async) {
+        final _Harness h = _Harness(async, libraryFramePrefixes: <String>{});
+        expect(
+          () => h.reporter.libraryFramePrefixes.add('dart:'),
+          throwsUnsupportedError,
+        );
+        h.record(StateError('no element'));
+        async.elapse(const Duration(seconds: 2));
+        expect(
+          h.server.requests.single.message,
+          startsWith(
+            'StateError: Bad state: no element\n'
+            '    at ListBase.first',
+          ),
+        );
+      });
+    },
+  );
+
   test('an error is sent after the send delay, as a ReportedErrorEvent', () {
     fakeAsync((FakeAsync async) {
       final _Harness h = _Harness(async);
@@ -108,7 +132,10 @@ void main() {
       expect(sent.body['eventTime'], _start.toIso8601String());
       expect(
         sent.message,
-        startsWith('StateError: Bad state: no element\n    at ListBase.first'),
+        startsWith(
+          'StateError: Bad state: no element [1 library frame omitted above]\n'
+          '    at NoteRepository.load',
+        ),
       );
       expect(
         (sent.body['context']! as Map<String, Object?>)['reportLocation'],
@@ -225,7 +252,8 @@ void main() {
         expect(h.server.requests, hasLength(6));
         expect(
           h.server.requests.last.message.split('\n').first,
-          'StateError: Bad state: loop [+3 similar dropped]',
+          'StateError: Bad state: loop [1 library frame omitted above] '
+          '[+3 similar dropped]',
         );
       });
     });
@@ -507,7 +535,8 @@ void main() {
       expect(
         h.server.requests.single.message,
         startsWith(
-          'IsolateError: Bad state: in isolate\n    at ListBase.first',
+          'IsolateError: Bad state: in isolate [1 library frame omitted above]\n'
+          '    at NoteRepository.load',
         ),
       );
     });
