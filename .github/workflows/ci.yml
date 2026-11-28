@@ -244,7 +244,7 @@ jobs:
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
-              firebase_app_check_dart
+              firebase_app_check_dart verify_production_secure_flow
               examples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -388,7 +388,7 @@ jobs:
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
-              firebase_app_check_dart
+              firebase_app_check_dart verify_production_secure_flow
               examples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

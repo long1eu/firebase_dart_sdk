@@ -1,0 +1,139 @@
+# secure_flow production verification kit
+
+The unit tests of `secure_flow` and of `firebase_auth_providers_dart` run their browser flows against fake identity
+providers and a fake `grecaptcha`. This kit runs them against the **real** services, with your browser and your
+sign-ins, and prints `PASS`, `FAIL`, `INCONCLUSIVE` or `SKIPPED` for each check with a one-line explanation:
+
+- `OAuthFlow.discovery` (secure_flow 0.3.0) against Google: the discovery document, PKCE, a nonce, the code exchange
+  at the document's `token_endpoint` inside `map`, and a Firebase sign-in with the ID token;
+- the discovery cache on disk (`FileOidcConfigurationCache`): whether a second run is served from the file or
+  revalidated with a 304;
+- the GitHub loopback sign-in of `firebase_auth_providers_dart` and a Firebase sign-in with its access token;
+- `AppVerification.recaptchaV2Loopback`: whether Google issues a reCAPTCHA v2 token on a `localhost` page;
+- reCAPTCHA Enterprise on a `localhost` page, and whether Firebase accepts the token, when the project protects email
+  and password sign-in with it.
+
+It is a small package of its own: `lib/verify_production_secure_flow.dart` holds the checks, `bin/` the command line,
+`test/` the unit tests against fakes (`dart test` in this folder). `run.sh` runs it.
+
+## Before you run it: checklist
+
+The kit creates nothing in the cloud. Each check needs what its line below lists, and is `SKIPPED` without it, so
+set up only the checks you want. Use a Firebase project you can spare (placeholders below: `my-project` for the
+project id).
+
+**Every check that signs in to Firebase** (`google-discovery`, `github`, and the Firebase part of the reCAPTCHA
+checks):
+
+- [ ] Firebase console, Project settings, General: note the **project id** and the **Web API key**. The key must
+      have no application restriction (a program on a desktop sends no referrer, package name or bundle id); an API
+      restriction is fine if it allows the Identity Toolkit API.
+- [ ] Firebase console, Authentication, Settings, Authorized domains: `localhost` is listed (it is by default).
+
+**`google-discovery` and `google-discovery-cache`**:
+
+- [ ] Google Cloud console of the same project, Google Auth Platform (APIs and services, Credentials), Clients,
+      Create client, application type **Desktop app**. Note its **client id** and **client secret**. A Desktop
+      client needs no redirect URI: Google accepts `http://127.0.0.1:<any port>` for it.
+- [ ] Google Auth Platform, Audience: if the app is in testing, add the Google account you will sign in with as a
+      test user.
+- [ ] Firebase console, Authentication, Sign-in method: **Google** enabled. If the Desktop client is in another
+      Google Cloud project, add its client id under "Safelist client IDs from external projects".
+
+**`github`**:
+
+- [ ] GitHub, Settings, Developer settings, **OAuth Apps**, New OAuth App (an OAuth App, not a GitHub App).
+      Authorization callback URL: exactly `http://127.0.0.1`, with no port and no `/` at the end. GitHub then
+      accepts a redirect to `http://127.0.0.1:<any port>`; with `http://127.0.0.1/` it answers "The redirect_uri is
+      not associated with this application". Homepage URL: anything, such as `http://127.0.0.1`.
+- [ ] Generate a **client secret** in the app, and note it with the **client id**.
+- [ ] Firebase console, Authentication, Sign-in method: **GitHub** enabled with that client id and secret. The
+      backend checks the access token against the app configured there, and refuses one of another app. An OAuth
+      App has one callback URL, so while the project's GitHub provider uses this app, GitHub sign-in through the
+      Firebase web handler (`https://my-project.firebaseapp.com/__/auth/handler`) does not work in that project:
+      use a test project.
+- [ ] The GitHub account you sign in with should not share its email with an account of the project under another
+      provider (the check then ends `INCONCLUSIVE`, see below).
+
+**`recaptcha-v2`**, one of:
+
+- [ ] the project's own key: set `RECAPTCHA_SITE_KEY=project`, and the kit reads it from the project
+      (`v1/recaptchaParams`, which needs the Firebase variables). This is the key Firebase checks phone tokens
+      against; its domains follow the authorized domains above, so `localhost` needs no extra step.
+- [ ] or a key of your own: Google Cloud console, Security, reCAPTCHA (or the classic reCAPTCHA admin console), a
+      **v2 "I'm not a robot" checkbox** key with `localhost` added to its domains (keys do not allow it by default;
+      Google advises it only on a development key). Note the **site key**. Firebase does not accept tokens of
+      this key; the check only shows whether Google issues one on `localhost`.
+
+**`recaptcha-enterprise`** (optional):
+
+- [ ] Google Cloud console, Security, reCAPTCHA: a **website** key (score based, no checkbox) with `localhost` in
+      its domains. Note the **site key**. The kit asks Google for a token with it.
+- [ ] To have Firebase check the token as well: Firebase Authentication with Identity Platform, reCAPTCHA
+      Enterprise turned on for **email and password** in `ENFORCE` mode, **Email/Password** sign-in enabled, and
+      `localhost` in the domains of the web key Firebase uses. Then set `RECAPTCHA_ENTERPRISE_SITE_KEY=project`
+      (the kit reads that key from `v2/recaptchaConfig`) or to that same key. The kit signs up one account with a
+      random `@example.com` address and a random password, which it deletes again.
+
+## Commands
+
+From the repository root. Put every value in the environment: the kit reads credentials from nowhere else, since a
+command-line argument would be visible to other users in the process list, and it never prints them. `read -rs`
+keeps a secret out of the shell history.
+
+    export FIREBASE_TEST_PROJECT_ID=my-project
+    read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY
+    export GOOGLE_DESKTOP_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
+    read -rs GOOGLE_DESKTOP_CLIENT_SECRET && export GOOGLE_DESKTOP_CLIENT_SECRET
+    export GITHUB_CLIENT_ID=Ov23li...
+    read -rs GITHUB_CLIENT_SECRET && export GITHUB_CLIENT_SECRET
+    export RECAPTCHA_SITE_KEY=project                 # or the site key of a v2 checkbox key
+    export RECAPTCHA_ENTERPRISE_SITE_KEY=project      # optional; or the site key of an Enterprise website key
+
+    tool/verify_production_secure_flow/run.sh                  # prints the plan, does nothing
+    tool/verify_production_secure_flow/run.sh --yes            # runs every check whose variables are set
+    tool/verify_production_secure_flow/run.sh --yes --only=github,recaptcha-v2
+
+Options: `--yes`, `--only=<check>,...`, `--help`. Run it on a machine with a desktop: each check opens your default
+browser (the plan says how many pages). Sign in, tick the checkbox, and come back to the terminal; each page tells
+you when it is done. A page that gets no answer ends its check after five minutes.
+
+Save the report: `... --yes 2>&1 | tee verify_secure_flow_report.txt`. It holds the project id, lengths and error
+codes, and no credentials, codes or tokens.
+
+## What it does to your project
+
+- For `google-discovery`, `github` and a protected `recaptcha-enterprise`, one sign-in each to Firebase
+  Authentication. When the backend says the account is new, the kit deletes it right after the check
+  (`accounts:delete` with the account's ID token), so that the next check does not run into it. An account that
+  existed before the run is left alone, and the line says so. If a deletion fails, the line gives the uid to
+  delete by hand (Authentication, Users).
+- Google's discovery document is cached in a new private temporary directory, which is removed at the end, also
+  after a failure and after Ctrl-C.
+- Nothing else: it creates no key, client, provider or other resource, and sends no SMS.
+
+## The checks and how to read them
+
+| id | what it does | what a result means |
+| --- | --- | --- |
+| `google-discovery` | `OAuthFlow.discovery` with the issuer `https://accounts.google.com` and the Desktop client: PKCE (S256), a state and a nonce; inside `map`, the code is exchanged at `configuration.tokenEndpoint` with the client secret, and the ID token's `nonce`, `aud` and `iss` are checked; then `signInWithCredential` (`signInWithIdp`) with the ID token. | `PASS` names how the document came (`HTTP 200`), the token endpoint it used, and whether the Firebase account is new. The kit also checks that the Firebase ID token is for `FIREBASE_TEST_PROJECT_ID`. `FAIL` with `discovery failed: ...` is the document; `the token endpoint answered HTTP 400 (invalid_client)` is the client id or secret; `invalid-credential` or `invalid-idp-response` from Firebase means the client is not allowed for the project's Google provider. |
+| `google-discovery-cache` | A new `OidcDiscovery` on the same cache file fetches the document again, as a second run of a program would. | `PASS` says which: `fresh from the cache file, without a request` (Google sends `max-age=3600`, so this is expected within the hour), or `revalidated ... HTTP 304`. `INCONCLUSIVE`: a conditional request got a new document. `FAIL`: an unconditional request, so the file was not used. `SKIPPED` when `google-discovery` stored no document in the same run. |
+| `github` | `signInWithOAuthLoopback(OAuthLoopbackProvider.github(...))`: the browser sign-in, the code exchange with the client secret, and `signInWithIdp` with the access token. | `PASS` with the account's state. `INCONCLUSIVE` with `account-exists-with-different-credential`: GitHub and the exchange worked, but the project has an account with that email under another provider; delete it or use another GitHub account. `invalid-credential` from Firebase: the project's GitHub provider has another app's id or secret. |
+| `recaptcha-v2` | The token source of `AppVerification.recaptchaV2Loopback()`, called as a phone request would call it, with `RECAPTCHA_SITE_KEY` (or the project's key). | `PASS`: Google issued a token on `localhost`; the line says whether the key is the project's. If the page shows "ERROR for site owner: Invalid domain for site key", `localhost` is missing from the key's domains, and the check ends after the timeout. |
+| `recaptcha-enterprise` | `RecaptchaFlow.enterprise` on a `localhost` page. With the Firebase variables, it reads `v2/recaptchaConfig`; when the key is the project's and email and password is under `ENFORCE` or `AUDIT`, the token comes from the client's `recaptchaEnterprise` source during `createUserWithEmailAndPassword`. | `PASS ... Firebase accepted it` under `ENFORCE`: the backend verified the token. Under `AUDIT` the sign-up passes whatever the token, and the line says acceptance is not proven. Otherwise `PASS` means only that Google issued a token, and the line says why Firebase did not check it. `FAIL` with `invalid-recaptcha-token` or `invalid-recaptcha-action`: Firebase refused it. |
+
+Exit code: 0 when no check failed, 1 when one is `FAIL`, 2 without `--yes` or when no check has its variables, 64
+for an unknown option, 130 after Ctrl-C.
+
+What to send back: the whole report, to the maintainer who asked you to run the kit.
+
+## Not verified
+
+- **Whether Firebase accepts a reCAPTCHA v2 token from a `localhost` page.** Only `accounts:sendVerificationCode`
+  (and the start of an SMS second factor) takes a v2 token, and a real phone number gets an SMS. A test phone
+  number of the console needs no proof at all, so a token sent with it proves nothing. The kit stops at "token
+  issued"; checking acceptance needs one SMS to a real number, by hand.
+- A sign-in that goes through a provider app (`ProviderAppPresenter`) or the console presenter over SSH: the kit
+  uses the system browser.
+- Browsers on Windows and Linux: the kit was written on macOS; run it there too if those matter.
+- Other OpenID Connect issuers than Google, and `OAuthLoopbackProvider.discover` with Identity Platform providers.
