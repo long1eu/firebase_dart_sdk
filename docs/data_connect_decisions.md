@@ -71,13 +71,15 @@ Implemented in: `retry.dart` (`OperationRunner.run`); the 60-second rule is `Tok
 ### 2. Integers beyond ±(2^53 − 1) in variables
 
 **What differs.** An `int` outside ±(2^53 − 1) in variables throws `ArgumentError` from `execute()`, naming the path
-and not the value.
+and not the value. On dart2js, where every integral number is an `int` (`jsonDecode('1e20') is int`), a number beyond
+that bound cannot be told from a double, so it is sent as the finite double it is, as the VM and dart2wasm send 1e20;
+only an infinite one is refused there.
 
 **The failure it fixes.** A `google.protobuf.Struct` holds numbers as doubles, so the value would be rounded on its
 way to the server. GraphQL `Int64` is not affected: generated helpers send it as a decimal string.
 
-**Pinned by.** `values_test.dart`: "2^53 + 1 throws, naming the path and not the value", "2^53 - 1 and -(2^53 - 1) are
-sent".
+**Pinned by.** `values_test.dart`: "2^53 + 1 throws, naming the path and not the value" (VM and dart2wasm), "2^53 - 1
+and -(2^53 - 1) are sent", and "1e20 decoded from JSON is a finite double and is sent, on every platform".
 
 Implemented in: `value/json_values.dart` (`checkVariables`), called by `api/refs.dart`.
 

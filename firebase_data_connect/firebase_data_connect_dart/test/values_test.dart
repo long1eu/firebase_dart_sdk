@@ -314,6 +314,7 @@ void main() {
       expect(transport.calls, isEmpty);
     }
 
+    // On the web 2^53 + 1 is the double 2^53, which is allowed (see the 1e20 test).
     test('2^53 + 1 throws, naming the path and not the value', () async {
       await expectRefused(<String, Object?>{
         'items': <Object?>[
@@ -323,10 +324,23 @@ void main() {
           <String, Object?>{'count': _overSafe},
         ],
       }, 'variables.items[3].count');
-    });
+    }, skip: _numberTypeSkip);
 
     test('-(2^53 + 1) throws', () async {
       await expectRefused(<String, Object?>{'n': -_overSafe}, 'variables.n');
+    }, skip: _numberTypeSkip);
+
+    test('1e20 decoded from JSON is a finite double and is sent, on every '
+        'platform', () async {
+      // dart2js decodes 1e20 as an `int`; the VM and dart2wasm as a `double`.
+      final Map<String, Object?> variables =
+          jsonDecode('{"big": 1e20, "small": -1e20}') as Map<String, Object?>;
+
+      await dataConnect.executeQuery('Op', variables: variables);
+
+      final Map<String, Object?> sent = transport.calls.single.variables!;
+      expect(sent['big'], 1e20);
+      expect(sent['small'], -1e20);
     });
 
     test('2^53 - 1 and -(2^53 - 1) are sent', () async {
@@ -497,6 +511,20 @@ void main() {
         throwsA(_argumentErrorAt('variables.n')),
       );
       expect(client.requests, isEmpty);
+    }, skip: _numberTypeSkip);
+
+    test('1e20 decoded from JSON reaches the body as 1e20', () async {
+      final Map<String, Object?> variables =
+          jsonDecode('{"big": 1e20}') as Map<String, Object?>;
+
+      await dataConnect.executeQuery('Op', variables: variables);
+
+      final Object? body = client.requests.single.json;
+      expect(
+        ((body! as Map<String, Object?>)['variables']!
+            as Map<String, Object?>)['big'],
+        1e20,
+      );
     });
   });
 }
