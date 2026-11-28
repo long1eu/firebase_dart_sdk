@@ -396,8 +396,9 @@ Every probe request was accepted with 200 except B3, S256 and T1, which got 400.
    `GET https://example.com/notes/42 500`, and the user counts toward "Users affected".
 8. **Refusals.** T1 (`eventTime` 25 hours ahead) got 400, "Time is over a day in the future: …". B3 (format B
    without `reportLocation`) got 400. Its body was not kept, but the documentation gives the reason: an event
-   whose message has no stack trace in a supported format needs a `reportLocation`. **A key for another API
-   is still open**, because neither K1 nor the kit's `refused-key` was run. O1 (obfuscated) was accepted and is a
+   whose message has no stack trace in a supported format needs a `reportLocation`. A key for another API
+   is **not tested: it needs a key restricted to another API**, and none will be created for it (K1 and the
+   kit's `refused-key`). The transport drops a report on any 400 or 403 from the direct API, as its tests pin. O1 (obfuscated) was accepted and is a
    group of its own, titled with the raw text.
 
 The kit's run `ggeepw` passed `direct-token-v8`, `direct-token-dart`, `direct-token-fatal` and `relay`, and
@@ -414,10 +415,10 @@ and tests check that an isolate running the kit ends within seconds.
   formats. Before this, such an event was refused (B3) and dropped.
 - `reportLocation` stays set with a parsed trace: it does no harm, and format B needs it.
 - **Open:** since a group's title is its top frame, an error thrown inside `dart:` or `package:flutter` is
-  titled with the library frame, and errors that reach the same library frame from different app code still
-  split by the frames below it. Whether to move library frames below the first app frame, or to drop them, is
-  left for a later change, with a probe run to check it. **Also open:** the refusal for a key restricted to
-  another API (question 8).
+  titled with the library frame. The frames are not reordered, because the trace must stay the one that ran. The
+  probe's cases L1, L2 and L3 (a `reportLocation` at the first app frame, with library frames on top) and D1
+  (the leading library frames dropped) show which variant gives groups titled with app code that hold when
+  only the library path changes. They are waiting for a run.
 
 ## 12. Order of work, one PR each
 
