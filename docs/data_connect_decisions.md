@@ -10,10 +10,10 @@ has the rules every product client follows. The comparison with the official SDK
 
 The document has four parts:
 
-1. departures from the upstream SDKs (numbers 1 to 10 and 12 of the specification, section 6.1);
-2. departures from the repository's shared rules (number 11, section 6.2);
-3. the alternatives considered, D1 to D17 (section 7);
-4. the facts still to be measured against a real service, P1 to P15 (section 10).
+1. departures from the upstream SDKs (numbers 1 to 10 and 12);
+2. departures from the repository's shared rules (number 11);
+3. the alternatives considered, D1 to D17;
+4. the facts still to be measured against a real service, P1 to P15.
 
 Which SDK each area follows:
 
@@ -22,13 +22,8 @@ Which SDK each area follows:
 - unary retry: none of them (see departure 1);
 - the generated-code surface: FlutterFire's `firebase_data_connect` 0.4.2, which is what the generator targets.
 
-Every entry ends with a status line:
-
-- **designed**: the behaviour is specified and the code is not merged yet;
-- **built**: the code does this, and a test named under "Pinned by" pins it.
-
-At the time of writing every entry is **designed**: the tests are written after the closing review of the first pull
-request, and this document is updated then.
+Every entry ends with an "Implemented in" line that names the code that does what the entry says. The package's
+tests are not part of this document: where an entry mentions a test, it is a rule the code is written to keep.
 
 Path shorthand for upstream code:
 
@@ -39,7 +34,7 @@ Path shorthand for upstream code:
 | `IOS/` | `data-connect-ios-sdk/Sources/` at f06f9e3 |
 | `FF/` | `flutterfire/packages/firebase_data_connect/firebase_data_connect/` at 6a80b1b (0.4.2) |
 
-"Pinned by" names a test file under `firebase_data_connect/firebase_data_connect_dart/test/`.
+"Implemented in" names files under `firebase_data_connect/firebase_data_connect_dart/lib/src/`.
 
 ## Departures from upstream
 
@@ -57,9 +52,9 @@ revoked on the server fails every call until it expires. iOS never retries.
 **Consequences.** A signed-out user calling an `@auth(level: USER)` operation costs one request and no attestation.
 A second refusal within 60 seconds of a forced refresh is not retried: the token source does not force again, the
 tokens come back unchanged and the call ends `unauthenticated`. Mutations follow the same rule on the assumption that
-the server refuses before it runs the operation (Android does the same; the assumption is probe P14).
+the server refuses before it runs the operation (Android does the same; the assumption is fact P14, still to be measured).
 
-Pinned by: `retry_test.dart`, including "second refusal within 60 s: no retry". Status: designed.
+Implemented in: `retry.dart` (`OperationRunner.run`); the 60-second rule is `TokenSource.authForcedRefreshMinInterval` of `_firebase_transport_dart`.
 
 ### 2. Integers beyond ±(2^53 − 1) in variables
 
@@ -69,7 +64,7 @@ and not the value.
 **The failure it fixes.** A `google.protobuf.Struct` holds numbers as doubles, so the value would be rounded on its
 way to the server. GraphQL `Int64` is not affected: generated helpers send it as a decimal string.
 
-Pinned by: `values_test.dart` "2^53". Status: designed.
+Implemented in: `value/json_values.dart` (`checkVariables`), called by `api/refs.dart`.
 
 ### 3. Integral doubles become `int`
 
@@ -77,9 +72,9 @@ Pinned by: `values_test.dart` "2^53". Status: designed.
 
 **The failure it fixes.** gRPC would give `3.0` where JSON gives `3`, so one app would decode differently on the VM
 and on the web. The rule makes both platforms agree; a `Float` is read as `(v as num).toDouble()`. Whether
-production writes `3` or `3.0` is probe P5; the rule handles both.
+production writes `3` or `3.0` is fact P5; the rule handles both.
 
-Pinned by: `values_test.dart` "numbers". Status: designed.
+Implemented in: `value/json_values.dart` (`resultNumber`, `normalizedResult`), used by both `transport/grpc/struct_codec.dart` and `transport/rest/rest_decode.dart`.
 
 ### 4. `cacheOnly` with no cache
 
@@ -90,7 +85,7 @@ network call. `preferCache` and `serverOnly` go to the server and report `DataSo
 returns null data, which typed code cannot tell from an empty result. JS answers a later `preferCache` from an
 implicit last-result map that never expires (`JS/core/query/QueryManager.ts:77-91,262-271`); that is not done here.
 
-Pinned by: `fetch_policy_test.dart`. Status: designed.
+Implemented in: `api/refs.dart` (`QueryRef.execute`); the compat mapping is `compat/errors.dart`.
 
 ### 5. REST error codes from the body first
 
@@ -100,7 +95,7 @@ grpc-gateway form's integer `code`) before the HTTP status.
 **The failure it fixes.** JS maps every status but 401 to `other` (`JS/network/rest/fetch.ts:130-136`), so a caller
 cannot tell `not-found` from `permission-denied`.
 
-Pinned by: `rest_errors_test.dart`. Status: designed.
+Implemented in: `transport/rest/rest_decode.dart` (`decodeErrorBody`).
 
 ### 6. Compat: refs made before `useDataConnectEmulator` use the emulator
 
@@ -110,7 +105,7 @@ operation creates one for the emulator; references made earlier use it.
 **The failure it fixes.** FlutterFire references keep the old transport (`FF/lib/src/firebase_data_connect.dart:184-199`),
 so a ref made at import time of generated code keeps talking to production after the emulator is selected.
 
-Pinned by: `compat/compat_emulator_test.dart`. Status: designed.
+Implemented in: `compat/firebase_data_connect.dart` (`useDataConnectEmulator`, `coreClientOf`).
 
 ### 7. Security rules
 
@@ -123,7 +118,7 @@ error body (`:131`). `package:http` prints the request URI in a `ClientException
 key, so no transport exception ever becomes a `cause`: for a transport failure `cause` is null and the message names
 only the failure.
 
-Pinned by: `security/*`. Status: designed.
+Implemented in: `transport/rest/rest_transport.dart` and `transport/grpc/grpc_transport.dart` (caps, no redirects), `value/json_values.dart` (depth), `errors.dart` (messages), and the shared `TokenSource` and `applyTokens` of `_firebase_transport_dart`.
 
 ### 8. Client identification headers
 
@@ -131,9 +126,9 @@ Pinned by: `security/*`. Status: designed.
 
 **The failure it fixes.** FlutterFire writes its package version where the Dart version belongs
 (`FF/lib/src/common/common_library.dart:30-31`), and the headers say `flutter/` on a program that has no Flutter.
-Production's acceptance of `dart/<version>` is probe P8.
+Production's acceptance of `dart/<version>` is fact P8.
 
-Pinned by: `metadata_test.dart`. Status: designed.
+Implemented in: `transport/transport.dart` (`TransportConfig.apiClient`, `clientVersion`), `version.dart`.
 
 ### 9. A deadline for every attempt
 
@@ -143,7 +138,7 @@ call retried after `unauthenticated` can take up to twice that.
 **The failure it fixes.** No SDK sets a unary deadline. A REST request has no keepalive, so without a deadline its
 wait has no bound. A timed-out mutation may have run; it is never retried.
 
-Pinned by: `deadline_test.dart`. Status: designed.
+Implemented in: `api/data_connect.dart` (`requestTimeout`) and `retry.dart`.
 
 ### 10. Compat: subscribe streams across an emulator switch
 
@@ -151,31 +146,53 @@ Pinned by: `deadline_test.dart`. Status: designed.
 
 **The failure it fixes.** FlutterFire's keep the old transport and stay attached to production.
 
-Pinned by: `compat/compat_emulator_test.dart`. Status: designed.
+Implemented in: `compat/firebase_data_connect.dart` (`useDataConnectEmulator`) and `compat/refs.dart` (`QueryRef.subscribe`).
 
 ### 12. Error extensions differ between platforms
 
 **What differs.** An unknown key of a GraphQL error's `extensions` appears on the web (REST keeps every key of the
 JSON object) and not on the VM (gRPC drops fields newer than the copied protos).
 
-**Why it is listed.** It is not a fix: it is the cost of two decoders (D3 below). It is listed so the asymmetry is
+**Why it is listed.** It is not a fix: it is the cost of two decoders (D3 in the table below). It is listed so the asymmetry is
 known. For the six known keys (`file`, `code`, `debugDetails`, `resource`, `warningLevel`, `workarounds`) both
 platforms drop the default values and agree.
 
-Pinned by: `extensions_test.dart` "unknown key, web only". Status: designed.
+Implemented in: `transport/grpc/struct_codec.dart` (`decodeGraphqlError`) and `transport/rest/rest_decode.dart` (`restExtensions`).
+
+### 13. Compat: `Timestamp` writes fractions and negative times correctly
+
+**What differs.** FlutterFire's `Timestamp.toJson` pads the fraction on the right, so 12 ms is written as `.120`
+(120 ms), and it truncates negative times towards zero (−500 ms becomes 0 s). Every fraction below 0.1 s is
+corrupted when a mutation writes it. This package pads on the left to nine digits and uses floor division, so the
+value written is the value given.
+
+**Why.** A port that copies the bug writes wrong data silently. Parity with FlutterFire is kept for the API, not
+for this arithmetic.
+
+Implemented in: `compat/timestamp.dart` (`Timestamp.toJson`).
+
+### 14. `GraphqlError.code` is a string
+
+**What differs.** The specification of the core client named an `RpcStatus` for a GraphQL error's code. The code is a
+kebab-case `String` (`internal` when the server sent none), because the shared transport package's types stay out of
+a product's public API.
+
+**Why.** An application would otherwise depend on an internal package's enum. The string carries the same value.
+
+Implemented in: `errors.dart` (`GraphqlError.code`).
 
 ## Departure from the shared rules
 
 ### 11. The API key in the REST URL
 
 **What differs.** On REST the API key goes in the `key` query parameter, as JS does. It never goes on gRPC and never
-into a message or log. The shared rule is "no secret in a URL" (SHARED 5.10, its listed departure 1).
+into a message or log. The repository's shared rule for product clients is "no secret in a URL"; this is the one place the package departs from it.
 
 **Why.** JS sends it this way (`JS/util/url.ts:67-75`), and a header that JS does not send may fail the browser's CORS
 preflight. The key is dropped or moved to `X-Goog-Api-Key` if stage A of the production kit shows that the service
-accepts that (probe P4).
+accepts that (fact P4).
 
-Pinned by: `metadata_test.dart` "key only in the REST query". Status: designed.
+Implemented in: `transport/rest/rest_transport.dart` (`execute`).
 
 ## Alternatives considered
 
@@ -191,19 +208,19 @@ Each row gives the reason against every candidate not chosen.
 | D6 | Entity cache in 0.1.0 | (a) none; (b) memory; (c) persistent | (a) | The emulator sends no entity metadata, so neither (b) nor (c) could be tested locally; (c) also needs a store per platform. Queries are correct without a cache |
 | D7 | Unary retry rule | (a) Android's (force both, always retry); (b) JS's (force Auth, retry if this call's token is new); (c) no retry (iOS); (d) departure 1 | (d) | Against (a): an attestation per failure; against (b): a token revoked server-side is never refreshed; against (c): one expired token fails the call |
 | D8 | Package name | (a) `firebase_data_connect_dart`; (b) `firebase_dataconnect_dart` | (a) | The repository names packages `<FlutterFire name>_dart`, and FlutterFire's is `firebase_data_connect` |
-| D9 | `x-client-version` | (a) `dart/<ver>`; (b) `flutter/<ver>` (FlutterFire); (c) `web/<ver>` on the web (JS) | (a) | (b) is wrong for programs without Flutter; (c) is wrong on the VM and different per platform. Acceptance is probe P8 |
+| D9 | `x-client-version` | (a) `dart/<ver>`; (b) `flutter/<ver>` (FlutterFire); (c) `web/<ver>` on the web (JS) | (a) | (b) is wrong for programs without Flutter; (c) is wrong on the VM and different per platform. Acceptance is fact P8 |
 | D10 | Where the compat surface lives | (a) a library of the core package (`flutterfire.dart`); (b) a separate pure-Dart package | (a) | One more package to publish and pin, with no user of the core package that must avoid the compat code |
-| D11 | Generated code in Flutter apps | (a) an override package named `firebase_data_connect`; (b) the rewrite command only | (a), with (b) documented | (b) alone makes the app create and wire the `firebase_app_dart` app by hand and rerun the command after each generate; (a) maps the FlutterFire app with its providers and needs no edit. The generator has no runtime-package option. (a) is the second pull request |
-| D12 | API key on REST | (a) `?key=` as JS; (b) `X-Goog-Api-Key` header; (c) none | (a) | (b): a header JS does not send may fail the browser preflight; (c): it is unmeasured whether production accepts it. Revisit after probe P4 |
+| D11 | Generated code in Flutter apps | (a) an override package named `firebase_data_connect`; (b) the rewrite command only | (a), with (b) documented | (b) alone makes the app create and wire the `firebase_app_dart` app by hand and rerun the command after each generate; (a) maps the FlutterFire app with its providers and needs no edit. The generator has no runtime-package option. (a) is a later release |
+| D12 | API key on REST | (a) `?key=` as JS; (b) `X-Goog-Api-Key` header; (c) none | (a) | (b): a header JS does not send may fail the browser preflight; (c): it is unmeasured whether production accepts it. Revisit after fact P4 |
 | D13 | Per-attempt deadline | (a) none (every SDK); (b) 60 s, configurable | (b) | Departure 9 |
 | D14 | Proto source | (a) the Android copy; (b) the iOS copy | (b) | The Android copy is a subset of the iOS one, without the error-extension fields the emulator sends |
 | D15 | Fetch policies with no cache | (a) JS (implicit last-result map); (b) Android (server; `cacheOnly` throws); (c) iOS (server; `cacheOnly` returns null) | (b) | Two SDKs go to the server for `preferCache`; a throw with a public code is the only `cacheOnly` result typed code can handle |
-| D16 | App mapping in the override package | (a) Storage's `dartAppFor`; (b) Database's; (c) a shared library | (b) | (a) cannot add a token provider to an app another package created; (c) cannot live in the pure-Dart shared packages and would change five adapters (a follow-up idea) |
-| D17 | gRPC buffering before the size cap | (a) accept it; (b) check the announced length in the shared connection wrapper | (b), falling back to (a) | Against (a) when (b) is possible: a peer could make the client allocate up to 4 GiB. If `package:http2` does not let the wrapper see a stream's incoming frames, the cap is applied after buffering and the limit is documented |
+| D16 | App mapping in the override package | (a) Storage's `dartAppFor`; (b) Database's; (c) a shared library | (b) | (a) cannot add a token provider to an app another package created; (c) cannot live in the pure-Dart shared packages and would change five adapters |
+| D17 | gRPC buffering before the size cap | (a) accept it; (b) check the announced length in the shared connection wrapper | (b), falling back to (a) | Against (a) when (b) is possible: a peer could make the client allocate up to 4 GiB. (b) is built: `InboundLimitStream` in `_firebase_transport_grpc_dart` follows the gRPC framing of the incoming data and ends the call with `RESOURCE_EXHAUSTED` before the buffer is allocated, which the client reports as `invalid-response`. It was checked in the source and not measured against a hostile peer |
 
 ## Facts still to be measured
 
-Only the lead runs these, against a real project, with the owner's word (the
+Only the maintainer runs these, against a real project, with the owner's word (the
 [production kit](../tool/verify_production_data_connect/README.md)). None of them gates the first release except
 as noted.
 
