@@ -111,7 +111,8 @@ T nativeFromJson<T>(dynamic input) {
     if (T == int) {
       final BigInt value = BigInt.parse(input);
       if (!value.isValidInt) {
-        throw UnsupportedError('BigInt ($input) too large for Dart int');
+        // The value came from the server: the message names the type only.
+        throw UnsupportedError('BigInt too large for Dart int');
       }
       return value.toInt() as T;
     }

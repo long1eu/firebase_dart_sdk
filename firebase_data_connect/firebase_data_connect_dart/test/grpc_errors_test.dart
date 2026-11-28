@@ -17,6 +17,8 @@ import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:grpc/grpc.dart';
 import 'package:test/test.dart';
 
+import '../../../firebase_core/_firebase_transport_grpc_dart/test/support/raw_h2_server.dart';
+
 const ConnectorConfig connector = ConnectorConfig(
   location: 'us-central1',
   serviceId: 'grpc-errors',
@@ -506,6 +508,83 @@ void main() {
       expect(request.operationName, 'ok');
       expect(request.hasVariables(), isTrue);
       expect(request.variables.fields['id']!.stringValue, 'x');
+    });
+  });
+
+  group('a reply that is not a gRPC reply (departure 15)', () {
+    late RawH2Server raw;
+
+    tearDown(() async {
+      await raw.close();
+    });
+
+    Future<Object?> failureOf(List<(String, String)> headers) async {
+      raw = await RawH2Server.start(
+        (RawStream stream) => stream.sendRawHeaders(headers, endStream: true),
+      );
+      try {
+        await connect(
+          port: raw.port,
+        ).executeQuery('ok').timeout(const Duration(seconds: 10));
+      } on DataConnectException catch (error) {
+        return error;
+      }
+      return null;
+    }
+
+    test('a 200 with a content-type that is not gRPC (a captive portal) is '
+        'unavailable', () async {
+      expect(
+        await failureOf(<(String, String)>[
+          (':status', '200'),
+          ('content-type', 'text/html'),
+        ]),
+        _failure('unavailable'),
+      );
+    });
+
+    test('a 200 without a content-type is unavailable', () async {
+      expect(
+        await failureOf(<(String, String)>[(':status', '200')]),
+        _failure('unavailable'),
+      );
+    });
+
+    test('a reply without an HTTP status is unavailable', () async {
+      expect(
+        await failureOf(<(String, String)>[
+          ('content-type', 'application/grpc'),
+        ]),
+        _failure('unavailable'),
+      );
+    });
+
+    test('a portal that answers 302 stays unknown, with grpc\'s text as the '
+        'server message', () async {
+      expect(
+        await failureOf(<(String, String)>[
+          (':status', '302'),
+          ('location', 'http://portal.example.test/'),
+          ('content-type', 'text/html'),
+        ]),
+        _failure(
+          'unknown',
+          serverMessage: 'HTTP connection completed with 302 instead of 200',
+        ),
+      );
+    });
+
+    test('a portal that answers 500 stays unknown', () async {
+      expect(
+        await failureOf(<(String, String)>[
+          (':status', '500'),
+          ('content-type', 'text/html'),
+        ]),
+        _failure(
+          'unknown',
+          serverMessage: 'HTTP connection completed with 500 instead of 200',
+        ),
+      );
     });
   });
 

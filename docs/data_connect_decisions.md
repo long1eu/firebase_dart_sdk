@@ -237,7 +237,7 @@ stays `unknown` and keeps its sanitized message.
 `unavailable`: an HTTP 200 with a content-type that is not gRPC (a captive portal), a response with no content-type,
 and one with no HTTP status. A portal that answers with another status (302, 500) is different: `package:grpc` builds
 that error from the server's trailers, so it stays `unknown` and its message ("HTTP connection completed with N
-instead of 200") is kept as `serverMessage`. These four cases are not pinned yet.
+instead of 200") is kept as `serverMessage`.
 
 **The failure it fixes.** The same network failure would surface as `unavailable` or `unknown` depending on where in
 the call it struck, so an application could not treat a dropped connection as retryable with one check. The REST
@@ -245,7 +245,8 @@ transport already reports a network failure as `unavailable`.
 
 **Pinned by.** `grpc_errors_test.dart`: "a keepalive timeout mid-call fails unavailable", "a connection reset
 mid-call fails unavailable" and "a server-sent UNKNOWN stays unknown with its message" (the group "each server status
-code" checks every code from 1 to 16 as well). The precondition, that `package:grpc` reports the keepalive timeout as
+code" checks every code from 1 to 16 as well); the group "a reply that is not a gRPC reply (departure 15)" for the
+200 with another content-type, the missing content-type, the missing status, and the 302 and 500 portals. The precondition, that `package:grpc` reports the keepalive timeout as
 a local `UNKNOWN` or `UNAVAILABLE`, is pinned by "a ping left unanswered terminates the connection and fails the call"
 in `_firebase_transport_grpc_dart/test/channel_test.dart`.
 
