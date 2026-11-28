@@ -310,6 +310,32 @@ void main() {
     );
 
     test(
+      'a ping that throws at once still arms the ping timeout, which terminates the connection',
+      () async {
+        bool destroyed = false;
+        final _ControllableTransport transport = _ControllableTransport()
+          ..pingThrows = true;
+        final KeepAliveTransportConnection connection =
+            KeepAliveTransportConnection(
+              transport,
+              pingInterval: const Duration(milliseconds: 50),
+              pingTimeout: const Duration(milliseconds: 100),
+              destroySocket: () => destroyed = true,
+            );
+        connection.onActiveStateChanged = (bool _) {};
+        transport.setActive(true);
+
+        // The fake's terminate never completes: the terminate bound (1 s) destroys the socket.
+        final Stopwatch stopwatch = Stopwatch()..start();
+        while (!destroyed && stopwatch.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(transport.pings, greaterThanOrEqualTo(1));
+        expect(destroyed, isTrue, reason: 'the ping timeout was never armed');
+      },
+    );
+
+    test(
       'when the socket closes, a pending finish ends and destroys nothing',
       () async {
         bool destroyed = false;
@@ -769,6 +795,10 @@ class _ControllableTransport implements ClientTransportConnection {
   /// that already finished.
   bool terminateThrows = false;
 
+  /// Whether ping throws at once, like package:http2 on a finishing
+  /// connection whose writer already closed.
+  bool pingThrows = false;
+
   /// The number of pings sent.
   int pings = 0;
 
@@ -794,6 +824,9 @@ class _ControllableTransport implements ClientTransportConnection {
   @override
   Future<void> ping() {
     pings++;
+    if (pingThrows) {
+      throw StateError('Cannot add event after closing');
+    }
     scheduleMicrotask(() => _frames.add(null));
     return Future<void>.value();
   }

@@ -160,13 +160,16 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
       pingTimeout: pingTimeout,
       destroySocket: link.destroy,
       // Ends a pending finish and the timers with the socket, and keeps the
-      // connection from reporting to gRPC once its socket is gone: http2
-      // reports it inactive when it notices the end of the socket's input,
-      // which would start gRPC's idle timer on the channel.
+      // connection from reporting to gRPC once its socket is gone. http2 sees
+      // the end of the socket's input one microtask before _onSocketDone
+      // runs, but reports the connection inactive only after it; that report
+      // would start gRPC's idle timer on the channel.
       socketDone: link.done,
     );
   }
 
+  /// The plain link's done means "sink closed": against a half-dead peer, the
+  /// read side of its socket can outlive [_open].
   Future<_Link> _connectPlain(Duration? timeout) async {
     final Socket socket = await Socket.connect(host, port, timeout: timeout);
     connectionsOpened++;
@@ -559,7 +562,11 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
         return;
       }
       // The ping fails when the connection is terminated, nobody waits for it.
-      _inner.ping().catchError((Object _) {});
+      // package:http2 throws synchronously on a finishing connection whose
+      // writer already closed ("Cannot add event after closing"): Future.sync
+      // turns that into an error of the future, so the timeout below is still
+      // armed and nothing escapes this Timer.
+      Future<void>.sync(_inner.ping).catchError((Object _) {});
       _timeoutTimer = Timer(pingTimeout, () {
         _timeoutTimer = null;
         _cancelTimers();
@@ -671,10 +678,11 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   /// (or dropped the connection without the client noticing), that write
   /// never completes, the close never happens, and the socket stays open.
   Future<void> _terminateInner(int? errorCode) {
-    // The future of package:http2 is not a Future<void> at runtime. A
-    // connection that already finished throws, synchronously, when its GOAWAY
-    // cannot be written any more ("Cannot add event after closing"): it is
-    // closed already, so only its socket is destroyed to be sure.
+    // The future of package:http2 is not a Future<void> at runtime. After
+    // http2's finish() completed, terminate is a no-op. In between, a
+    // finishing connection whose writer already closed but whose socket is
+    // not done yet throws synchronously when its GOAWAY cannot be written
+    // ("Cannot add event after closing"): only its socket is destroyed then.
     final Future<void> terminated = Future<void>.sync(
       () => _inner.terminate(errorCode),
     ).then<void>((_) {}, onError: (Object _) => _destroySocket());
