@@ -163,6 +163,23 @@ final class FakeRecaptcha implements RecaptchaPresenter {
   }
 }
 
+/// An account of the fake project that exists before the run: [email] and its providers.
+final class FakeAccount {
+  FakeAccount({
+    this.uid = 'existing-uid-0000000000000000',
+    this.email = 'person@example.com',
+    Iterable<String> providers = const <String>[
+      'google.com',
+      'password',
+      'oidc.corp',
+    ],
+  }) : providers = <String>{...providers};
+
+  final String uid;
+  final String email;
+  final Set<String> providers;
+}
+
 /// Google's token endpoint, GitHub's, and Firebase Auth, behind one client.
 final class FakeServices {
   FakeServices(this.browser);
@@ -178,6 +195,14 @@ final class FakeServices {
 
   /// An answer of Firebase to signInWithIdp other than the default, such as an error.
   http.Response? signInWithIdpAnswer;
+
+  /// The account of the project with the email of every provider's sign-in (one account per
+  /// email), or null. A sign-in with one of its providers lands on it; one with another provider is
+  /// answered with needConfirmation; a link adds the provider; `accounts:update` removes one.
+  FakeAccount? existing;
+
+  /// Providers whose sign-in is answered with needConfirmation even when [existing] has them.
+  Set<String> needConfirmationFor = <String>{};
 
   /// The answer of `v2/recaptchaConfig`.
   Map<String, Object?> recaptchaConfig = <String, Object?>{
@@ -228,9 +253,14 @@ final class FakeServices {
     'firebase': <String, Object?>{'sign_in_provider': provider},
   });
 
-  Map<String, Object?> _session(String provider) {
-    _users += 1;
-    final String uid = 'fake-uid-${_users.toString().padLeft(20, '0')}';
+  Map<String, Object?> _session(String provider, {String? existingUid}) {
+    final String uid;
+    if (existingUid != null) {
+      uid = existingUid;
+    } else {
+      _users += 1;
+      uid = 'fake-uid-${_users.toString().padLeft(20, '0')}';
+    }
     return <String, Object?>{
       'localId': uid,
       'idToken': _firebaseToken(uid, provider),
@@ -277,6 +307,34 @@ final class FakeServices {
         final String provider = Uri.splitQueryString(
           body['postBody']! as String,
         )['providerId']!;
+        final FakeAccount? account = existing;
+        if (account != null) {
+          final Object? userToken = body['idToken'];
+          if (userToken is String) {
+            // linkWithIdp: the provider joins the signed-in account.
+            final String uid = _claims(userToken)['sub']! as String;
+            if (uid == account.uid) {
+              account.providers.add(provider);
+            }
+            return _json(<String, Object?>{
+              ..._session(provider, existingUid: uid),
+              'providerId': provider,
+            });
+          }
+          if (account.providers.contains(provider) &&
+              !needConfirmationFor.contains(provider)) {
+            return _json(<String, Object?>{
+              ..._session(provider, existingUid: account.uid),
+              'providerId': provider,
+              'isNewUser': false,
+            });
+          }
+          return _json(<String, Object?>{
+            'needConfirmation': true,
+            'email': account.email,
+            'providerId': provider,
+          });
+        }
         return _json(<String, Object?>{
           ..._session(provider),
           'providerId': provider,
@@ -291,10 +349,39 @@ final class FakeServices {
         final Map<String, Object?> body =
             jsonDecode(request.body) as Map<String, Object?>;
         final Map<String, Object?> claims = _claims(body['idToken']! as String);
+        final FakeAccount? account = existing;
+        if (account != null && claims['sub'] == account.uid) {
+          return _json(<String, Object?>{
+            'users': <Object?>[
+              <String, Object?>{
+                'localId': account.uid,
+                'email': account.email,
+                'providerUserInfo': _providerInfo(account),
+              },
+            ],
+          });
+        }
         return _json(<String, Object?>{
           'users': <Object?>[
             <String, Object?>{'localId': claims['sub']},
           ],
+        });
+      case 'accounts:update':
+        final Map<String, Object?> body =
+            jsonDecode(request.body) as Map<String, Object?>;
+        final Object? sub = _claims(body['idToken']! as String)['sub'];
+        final FakeAccount? account = existing;
+        if (account == null || sub != account.uid) {
+          return _json(<String, Object?>{'localId': sub});
+        }
+        account.providers.removeAll(
+          (body['deleteProvider'] as List<Object?>? ?? const <Object?>[])
+              .cast<String>(),
+        );
+        return _json(<String, Object?>{
+          'localId': account.uid,
+          'email': account.email,
+          'providerUserInfo': _providerInfo(account),
         });
       case 'accounts:delete':
         return _json(<String, Object?>{
@@ -309,6 +396,21 @@ final class FakeServices {
       'error': <String, Object?>{'code': 404, 'message': 'NOT_FOUND'},
     }, 404);
   }
+
+  static List<Object?> _providerInfo(FakeAccount account) => <Object?>[
+    for (final String provider in account.providers)
+      <String, Object?>{
+        'providerId': provider,
+        'rawId': '$provider-id',
+        'email': account.email,
+      },
+  ];
+
+  /// The uids whose accounts were deleted (`accounts:delete`), from the ID tokens sent.
+  List<String> get deletedUids => <String>[
+    for (final Map<String, Object?> body in bodiesOf('accounts:delete'))
+      _claims(body['idToken']! as String)['sub']! as String,
+  ];
 
   static Map<String, Object?> _claims(String token) =>
       jsonDecode(
