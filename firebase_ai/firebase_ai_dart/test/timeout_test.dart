@@ -119,7 +119,10 @@ void main() {
   });
 
   test('stream idle timeout', () {
-    // §6 row 13, first bound: no bytes at all after the headers.
+    // §6 row 13, first bound: no bytes at all after the headers. The event timer has the same
+    // duration and starts at the same time, and every event is also bytes, so from outside the
+    // library this row cannot tell the two apart: in effect it pins the event timer. The no-bytes
+    // bound itself is the transport's `idleTimeout`, tested in _firebase_transport_dart.
     _fake((FakeAsync async, AiTestEnv env) {
       env.server.enqueue(ScriptedAnswer.live(headers: sseHeaders));
       final StreamRecorder<GenerateContentResponse> recorder = StreamRecorder(

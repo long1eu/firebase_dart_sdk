@@ -1,4 +1,4 @@
-# Browser tests need a local server: tool/test_browser_ai.sh
+# The browser run needs a local server: tool/test_browser_ai.sh
 tags:
   browser:
     test_on: browser

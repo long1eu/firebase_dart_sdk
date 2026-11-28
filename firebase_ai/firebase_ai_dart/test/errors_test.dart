@@ -184,6 +184,89 @@ void main() {
     );
   });
 
+  group('countTokens', () {
+    test('a 200 gives totalTokens', () async {
+      final AiTestEnv env = AiTestEnv();
+      env.server.enqueue(
+        ScriptedAnswer.json(<String, Object?>{'totalTokens': 3}),
+      );
+
+      final CountTokensResponse response = await env
+          .googleAI()
+          .generativeModel(model: 'ok')
+          .countTokens(_prompt);
+
+      expect(response.totalTokens, 3);
+    });
+
+    test('a 400 envelope maps like the other calls', () async {
+      final AiTestEnv env = AiTestEnv();
+      env.server.enqueue(
+        ScriptedAnswer.envelope(
+          400,
+          errorStatus: 'INVALID_ARGUMENT',
+          message: 'bad count',
+        ),
+      );
+
+      final Future<CountTokensResponse> call = env
+          .googleAI()
+          .generativeModel(model: 'ok')
+          .countTokens(_prompt);
+
+      await expectLater(
+        call,
+        throwsA(
+          isA<FirebaseAIException>()
+              .having(
+                (FirebaseAIException e) => e.code,
+                'code',
+                'invalid-argument',
+              )
+              .having(
+                (FirebaseAIException e) => e.httpStatus,
+                'httpStatus',
+                400,
+              )
+              .having(
+                (FirebaseAIException e) => e.serverMessage,
+                'serverMessage',
+                'bad count',
+              ),
+        ),
+      );
+    });
+
+    test('an Agent Platform 404 that is not JSON names the location', () async {
+      final AiTestEnv env = AiTestEnv();
+      env.server.enqueue(
+        ScriptedAnswer.text(
+          '<html>not found</html>',
+          status: 404,
+          headers: htmlHeaders,
+        ),
+      );
+
+      final Future<CountTokensResponse> call = env
+          .agentPlatform(location: 'us-central1')
+          .generativeModel(model: 'ok')
+          .countTokens(_prompt);
+
+      await expectLater(
+        call,
+        throwsA(
+          isA<FirebaseAIException>()
+              .having((FirebaseAIException e) => e.code, 'code', 'not-found')
+              .having(
+                (FirebaseAIException e) => e.message,
+                'message',
+                contains('check the location'),
+              ),
+        ),
+      );
+    });
+  });
+
   group('the Agent Platform location hint', () {
     test('a 404 whose body is not JSON names the location', () async {
       final FirebaseAIException error = await _failure(

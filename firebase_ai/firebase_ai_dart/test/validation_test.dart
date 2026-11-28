@@ -684,6 +684,11 @@ void main() {
           rig.model(safetySettings: settings).generateContent(_text()),
           throwsA(unsupported),
         );
+        await expectLater(
+          rig.model(safetySettings: settings).countTokens(_text()),
+          throwsA(unsupported),
+          reason: 'countTokens checks the model settings it sends',
+        );
         expect(rig.requests, isEmpty);
       },
     );
