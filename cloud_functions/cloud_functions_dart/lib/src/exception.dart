@@ -157,16 +157,19 @@ String describeDuration(Duration duration) {
 }
 
 /// The exception a call reports for [error], a failure of the token wait or of a shared send, or
-/// null when [error] is not one (a [StateError] of a deleted app, for example), which the caller
-/// rethrows unchanged.
+/// null when [error] is not one, which the caller rethrows unchanged.
 ///
-/// [closed] picks the message of a cancel; [deadlineMessage] is the message of a
+/// [closed] picks the message of a cancel. [instanceClosed] is true once `FirebaseFunctions.close`
+/// started (deleting the app starts it); a [StateError] (the deleted app's, from the token wait)
+/// is then the `cancelled` "This FirebaseFunctions was closed." of a call the deletion ended, and
+/// otherwise passes through. [deadlineMessage] is the message of a
 /// [TimeoutException]. No exception of the transport is kept, not even as `cause`, and its
 /// `causeType` and `detail` are not copied into the message.
 @internal
 FirebaseFunctionsException? exceptionOfFailure(
   Object error, {
   required bool closed,
+  required bool instanceClosed,
   required String deadlineMessage,
 }) {
   return switch (error) {
@@ -178,6 +181,7 @@ FirebaseFunctionsException? exceptionOfFailure(
     TransportException() || http.ClientException() => _networkError(),
     CapExceededException() => internalError(tooLargeMessage),
     TokenFetchException() => _tokenError(error),
+    StateError() when instanceClosed => cancelledError(closed: true),
     _ => null,
   };
 }

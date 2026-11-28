@@ -21,7 +21,8 @@ const String notJsonMessage =
     'Response is not valid JSON. A non-finite number such as NaN, which a Python function can '
     'send, is one cause.';
 
-/// The message of a body nested deeper than [maxValueDepth] (§5.6 rule 5).
+/// The message of a value nested deeper than [maxValueDepth] (§5.6 rule 5); the envelope around
+/// it does not count.
 const String tooDeepMessage =
     'Response is nested more than $maxValueDepth levels deep.';
 
@@ -36,7 +37,7 @@ sealed class DecodedBody {
     if (truncated) {
       return const NotJson();
     }
-    if (exceedsJsonDepth(bytes, maxDepth: maxValueDepth)) {
+    if (exceedsJsonDepth(bytes, maxDepth: maxValueDepth + maxEnvelopeDepth)) {
       return const TooDeep();
     }
     try {
@@ -53,7 +54,7 @@ final class NotJson extends DecodedBody {
   const NotJson();
 }
 
-/// The body nests deeper than [maxValueDepth].
+/// The body nests deeper than [maxValueDepth] plus the deepest envelope ([maxEnvelopeDepth]).
 final class TooDeep extends DecodedBody {
   /// Too deep.
   const TooDeep();
@@ -158,10 +159,13 @@ Object? resultOf(Map<Object?, Object?> object, int statusCode) {
   return decodeOrThrow(object[key], statusCode);
 }
 
-/// [decodeValue] of [value], with [InvalidValueException] as an `internal` exception.
+/// [decodeValue] of [value], with [InvalidValueException] and [ValueTooDeepException] as
+/// `internal` exceptions.
 Object? decodeOrThrow(Object? value, int statusCode) {
   try {
     return decodeValue(value);
+  } on ValueTooDeepException {
+    throw internalError(tooDeepMessage, httpStatus: statusCode);
   } on InvalidValueException {
     throw internalError(invalidValueMessage, httpStatus: statusCode);
   }

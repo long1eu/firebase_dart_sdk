@@ -261,6 +261,7 @@ final class CallRequest {
       final FirebaseFunctionsException? mapped = exceptionOfFailure(
         error,
         closed: call.reason == AbortReason.closed,
+        instanceClosed: functions.isClosed,
         deadlineMessage: callDeadlineMessage,
       );
       if (mapped == null) {

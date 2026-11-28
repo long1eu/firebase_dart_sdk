@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:cloud_functions_dart/src/exception.dart';
@@ -290,12 +291,15 @@ final class CallableStream {
   }
 
   Map<Object?, Object?> _eventObject(String data) {
-    if (exceedsJsonDepth(data.codeUnits, maxDepth: maxValueDepth)) {
+    if (exceedsJsonDepth(
+      data.codeUnits,
+      maxDepth: maxValueDepth + maxEnvelopeDepth,
+    )) {
       throw internalError(tooDeepMessage, httpStatus: _statusCode);
     }
     final Object? decoded;
     try {
-      decoded = decodeGuardedText(data, maxDepth: maxValueDepth);
+      decoded = jsonDecode(data);
     } on FormatException {
       throw internalError(_invalidEventMessage, httpStatus: _statusCode);
     }
@@ -323,7 +327,8 @@ final class CallableStream {
   }
 
   /// Ends the stream with the exception of [error], a failure of the token wait, the send or the
-  /// body; an error that is not such a failure (a [StateError] of a deleted app) is emitted as is.
+  /// body. The deleted-app [StateError] is `cancelled` "closed" while the instance is closed or
+  /// closing; any other error that is not such a failure is emitted as is.
   void _fail(
     Object error,
     StackTrace stackTrace, {
@@ -338,6 +343,7 @@ final class CallableStream {
     final FirebaseFunctionsException? mapped = exceptionOfFailure(
       error,
       closed: _call?.reason == AbortReason.closed,
+      instanceClosed: _request.functions.isClosed,
       deadlineMessage: deadlineMessage,
     );
     _finish(error: mapped ?? error, stackTrace: stackTrace);

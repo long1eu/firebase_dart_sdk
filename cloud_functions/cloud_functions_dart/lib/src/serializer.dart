@@ -10,6 +10,11 @@ import 'package:cloud_functions_dart/src/platform.dart';
 /// The deepest nesting of lists and maps sent or read.
 const int maxValueDepth = 512;
 
+/// The deepest callable envelope around a value: `[{"error": {"details": <value>}}]`. A body scan
+/// allows these levels on top of [maxValueDepth]; the value's own depth is checked by
+/// [decodeValue].
+const int maxEnvelopeDepth = 3;
+
 const String _int64Type = 'type.googleapis.com/google.protobuf.Int64Value';
 const String _uint64Type = 'type.googleapis.com/google.protobuf.UInt64Value';
 
@@ -166,40 +171,59 @@ final class InvalidValueException implements Exception {
   String toString() => 'InvalidValueException';
 }
 
+/// A value of a response nested more than [maxValueDepth] levels of its own (the envelope around
+/// it does not count); mapped to `internal`, "Response is nested more than 512 levels deep.".
+final class ValueTooDeepException implements Exception {
+  /// The value is too deep.
+  const ValueTooDeepException();
+
+  @override
+  String toString() => 'ValueTooDeepException';
+}
+
 /// [value], as `jsonDecode` gave it, with every 64-bit wrapper replaced by its `int` (§5.6 rules
 /// 3-4).
 ///
 /// Maps become `Map<String, Object?>` and lists `List<Object?>`; a map whose `@type` is not one of
 /// the two wrapper types stays a map. Numbers keep the type `jsonDecode` gave them. The caller has
-/// already bounded the nesting (`exceedsJsonDepth`).
+/// already bounded the nesting of the whole body (`exceedsJsonDepth`), so the walk is bounded.
 ///
-/// Throws [InvalidValueException] for a wrapper whose `value` is not a decimal string within the
-/// range the platform holds exactly, and for a map key that is not a string.
-Object? decodeValue(Object? value) {
+/// Throws [ValueTooDeepException] when [value] nests more than [maxValueDepth] lists and maps of
+/// its own, the limit the encoder applies to requests (a wrapper counts as one level, as in
+/// JSON). Throws [InvalidValueException] for a wrapper whose `value` is not a decimal string
+/// within the range the platform holds exactly, and for a map key that is not a string.
+Object? decodeValue(Object? value) => _decode(value, 0);
+
+Object? _decode(Object? value, int depth) {
+  if (value is Map || value is List) {
+    if (depth + 1 > maxValueDepth) {
+      throw const ValueTooDeepException();
+    }
+  }
   switch (value) {
     case Map<Object?, Object?>():
       final Object? type = value['@type'];
       if (type == _int64Type || type == _uint64Type) {
         return _unwrap(value['value'], unsigned: type == _uint64Type);
       }
-      return _decodeMap(value);
+      return _decodeMap(value, depth + 1);
     case List<Object?>():
       return <Object?>[
-        for (final Object? element in value) decodeValue(element),
+        for (final Object? element in value) _decode(element, depth + 1),
       ];
     default:
       return value;
   }
 }
 
-Map<String, Object?> _decodeMap(Map<Object?, Object?> map) {
+Map<String, Object?> _decodeMap(Map<Object?, Object?> map, int depth) {
   final Map<String, Object?> decoded = <String, Object?>{};
   for (final MapEntry<Object?, Object?> entry in map.entries) {
     final Object? key = entry.key;
     if (key is! String) {
       throw const InvalidValueException();
     }
-    decoded[key] = decodeValue(entry.value);
+    decoded[key] = _decode(entry.value, depth);
   }
   return decoded;
 }
