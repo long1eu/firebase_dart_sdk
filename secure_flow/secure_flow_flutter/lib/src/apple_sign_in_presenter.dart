@@ -232,9 +232,13 @@ final class AppleSignInDetails {
   /// Apple's stable identifier of the person for this team (the `sub` claim of the ID token).
   final String? user;
 
-  /// The short-lived authorization code (valid for five minutes, once). Firebase does not need it
-  /// to sign in; `FirebaseUserAuth.revokeToken` of `firebase_auth_providers_dart` takes it when the
-  /// person deletes their account, as Apple requires. A secret: do not log it.
+  /// The authorization code: a credential, valid once and for about five minutes. For token
+  /// revocation only: Firebase does not need it to sign in, and Apple requires the tokens revoked
+  /// when the person deletes their account. Pass it to `FirebaseUserAuth.revokeToken(code)` of
+  /// `firebase_auth_providers_dart` (the `revokeToken(withAuthorizationCode:)` of the iOS SDK),
+  /// which works for a code from iOS or macOS only when the app's bundle ID is among the bundle IDs
+  /// of the Apple provider in Firebase. Do not log, store or send it elsewhere: [toString] and every
+  /// error of this package leave it out.
   final String? authorizationCode;
 
   /// The email address, on the first sign-in only (it may be a private relay address).
@@ -245,7 +249,7 @@ final class AppleSignInDetails {
   /// there.
   final AppleFullName? fullName;
 
-  /// Leaves out the code, the email and the name.
+  /// Leaves out the authorization code, the user identifier, the email and the name.
   @override
   String toString() =>
       'AppleSignInDetails(authorizationCode: ${authorizationCode == null ? 'none' : 'present'}, '

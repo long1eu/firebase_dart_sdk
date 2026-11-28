@@ -146,9 +146,12 @@ The email may be a private relay address (`...@privaterelay.appleid.com`).
 ### Account deletion
 
 Apple requires apps that offer Sign in with Apple and account creation to revoke the tokens when the person deletes
-their account. Pass a fresh authorization code (`detailsOf(tokens).authorizationCode`, valid for five minutes and
-once) to `FirebaseUserAuth.revokeToken` of `firebase_auth_providers_dart` before deleting the user. The code is a
-secret: do not log it.
+their account. That is the only use of the authorization code (`detailsOf(tokens).authorizationCode`): a
+credential, valid once and for about five minutes. Sign in again to get a fresh one, pass it to
+`FirebaseUserAuth.revokeToken(code)` of `firebase_auth_providers_dart`, then delete the user. For a code from iOS or
+macOS, the app's bundle ID must be among the bundle IDs of the Apple provider in Firebase (Authentication, Sign-in
+method, Apple). Do not log, store or send the code elsewhere. `AppleSignInDetails.toString()`, `OAuthTokens.toString()`
+and every error of this package leave out the code and the identity token.
 
 ## Setup
 

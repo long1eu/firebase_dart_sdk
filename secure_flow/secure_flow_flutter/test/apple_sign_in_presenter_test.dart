@@ -1138,6 +1138,75 @@ void main() {
     });
   });
 
+  group('redaction', () {
+    test('the authorization code and the identity token never appear in '
+        'printed output', () async {
+      const String code = 'c0de-single-use-authorization-code';
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+        'identityToken': _jwt(<String, Object?>{
+          'sub': 'user-1',
+          'nonce': args['nonce'],
+        }),
+        'authorizationCode': code,
+        'user': 'user-1',
+        'email': 'person@example.com',
+        'fullName': <String, Object?>{'givenName': 'Given'},
+      };
+      final OAuthTokens tokens =
+          await _flow().run(presenter: presenter) as OAuthTokens;
+      final AppleSignInDetails details = presenter.detailsOf(tokens)!;
+      expect(details.authorizationCode, code); // there for revocation
+      final List<String> printed = <String>[
+        '$tokens',
+        '$details',
+        '${details.fullName}',
+        '$presenter',
+        const AppleSignInDetails(authorizationCode: code).toString(),
+      ];
+      // Errors after the code came back: a nonce mismatch carrying it, and native errors whose
+      // message and details hold it.
+      fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+        'identityToken': _jwt(<String, Object?>{'nonce': 'cd' * 32}),
+        'authorizationCode': code,
+      };
+      for (final Future<OAuthResult> Function() attempt
+          in <Future<OAuthResult> Function()>[
+            () => _flow().run(presenter: presenter),
+            () {
+              fake.onSignIn = (Map<Object?, Object?> args) async =>
+                  throw PlatformException(
+                    code: 'failed',
+                    message: 'code $code token ${tokens.idToken}',
+                    details: <String, Object?>{
+                      'authorizationCode': code,
+                      'identityToken': tokens.idToken,
+                      'nativeCode': 1004,
+                    },
+                  );
+              return _flow().run(presenter: presenter);
+            },
+          ]) {
+        try {
+          await attempt();
+          fail('expected an error');
+        } on Object catch (e) {
+          printed.add('$e');
+          if (e is ProviderAppSignInException) {
+            printed.add(e.message);
+          }
+        }
+      }
+      for (final String text in printed) {
+        expect(text, isNot(contains(code)));
+        expect(text, isNot(contains(tokens.idToken!)));
+        expect(text, isNot(contains('user-1')));
+        expect(text, isNot(contains('person@example.com')));
+      }
+    });
+  });
+
   group('details', () {
     test(
       'the first sign-in carries the name, the email and the code',
