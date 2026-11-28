@@ -273,6 +273,24 @@ const List<Frame> _libraryFrames = [
   ),
 ];
 
+/// Other library frames above the same app frames: the path an error takes through the framework differs, the
+/// app code that caused it does not.
+const List<Frame> _otherLibraryFrames = [
+  Frame('List.[]', 'dart:core-patch/growable_array.dart', 264, 36),
+  Frame(
+    'ChangeNotifier.notifyListeners',
+    'package:flutter/src/foundation/change_notifier.dart',
+    433,
+    24,
+  ),
+  Frame(
+    'StatefulElement.performRebuild',
+    'package:flutter/src/widgets/framework.dart',
+    5583,
+    11,
+  ),
+];
+
 String _v8(String header, List<Frame> frames) =>
     [header, for (final f in frames) f.v8()].join('\n');
 
@@ -366,6 +384,49 @@ List<ProbeCase> buildCases(
       'A6',
       'the app frames of A5 alone: same group as A5 if library frames are skipped',
       event(_v8(header('A6', 'no element'), _appFrames)),
+    ),
+    // Library frames on top, as a real Flutter error has. Which variant gives a group titled with app code that
+    // stays the same when only the library path changes?
+    ProbeCase(
+      'L1',
+      'as A5 with reportLocation (the first app frame)',
+      event(
+        _v8(header('L1', 'no element'), [..._libraryFrames, ..._appFrames]),
+        context: {'reportLocation': _location(_appFrames.first)},
+      ),
+    ),
+    ProbeCase(
+      'L2',
+      'as L1 with other library frames above the same app frames',
+      event(
+        _v8(header('L2', 'no element'), [
+          ..._otherLibraryFrames,
+          ..._appFrames,
+        ]),
+        context: {'reportLocation': _location(_appFrames.first)},
+      ),
+    ),
+    ProbeCase(
+      'L3',
+      'six library frames above the app frames, with reportLocation: the app '
+          'frames start below the top five',
+      event(
+        _v8(header('L3', 'no element'), [
+          ..._otherLibraryFrames,
+          ..._libraryFrames,
+          ..._appFrames,
+        ]),
+        context: {'reportLocation': _location(_appFrames.first)},
+      ),
+    ),
+    ProbeCase(
+      'D1',
+      'L3 with the leading library frames dropped, with reportLocation: same '
+          'group as A6?',
+      event(
+        _v8(header('D1', 'no element'), _appFrames),
+        context: {'reportLocation': _location(_appFrames.first)},
+      ),
     ),
     ProbeCase(
       'F1',
@@ -557,6 +618,9 @@ Record for docs/error_reporting_spec.md, section 11:
       own (frames count)? Are B1 and B2 in one group?
    3. Is A4 in A1's group, and does reportLocation change what is shown?
    4. Are A5 and A6 in one group (library frames skipped)?
+   4b. Library frames on top: the title and the group of L1, L2 and L3. Is
+      L1 in A5's group, and L2 in L1's? Is L3 titled with the app frame?
+      Is D1 in A6's group?
    5. Are F1 and F2 in A1's group, or apart from it?
    6. Statuses of S16, S64 and S256: the size the API accepts, and the
       answer above it.

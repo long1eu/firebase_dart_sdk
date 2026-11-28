@@ -5,7 +5,7 @@
 /// hook are in `package:firebase_error_reporting_dart/io.dart`.
 library;
 
-export 'src/format.dart' show MessageFormat;
+export 'src/format.dart' show MessageFormat, defaultLibraryFramePrefixes;
 export 'src/model.dart' show ErrorEvent, HttpRequestContext, SourceLocation;
 export 'src/reporter.dart' show BeforeSend, ErrorReporter;
 export 'src/store.dart' show ErrorReportingState, ErrorReportingStore;

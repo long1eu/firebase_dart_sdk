@@ -408,8 +408,10 @@ sequenceDiagram
 An `AppCheckTokenProvider` set on the `FirebaseApp` (`app.appCheckProvider`, or
 `PlatformDependencies.appCheckProvider`) makes every Firestore request carry the
 `x-firebase-appcheck` header, over gRPC, WebChannel, REST and Firestore Lite. These packages do
-not attest a device: you supply the provider, for example one that gets tokens from your own
-backend. Enforcement cannot be tested on the emulator, so it has not been tested. The design is
+not attest a device. `firebase_app_check_dart` gives a provider with a debug token or a custom
+callback (for example one that gets tokens from your own backend); see the
+[App Check guide](app_check.md). Enforcement cannot be tested on the emulator, so it has not been
+tested. The design is
 in `cloud_firestore/cloud_firestore_dart/docs/app_check_design.md` in the repository.
 
 ## Status of the providers

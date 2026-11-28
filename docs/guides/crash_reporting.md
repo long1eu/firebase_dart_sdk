@@ -52,12 +52,15 @@ Things to know before you choose it:
   directly with the service account or Application Default Credentials.
 - **Dart traces.** Error Reporting parses Java, Python, JavaScript (V8), Ruby, C#, PHP, Go and Rust stack
   traces, not Dart. Send a Dart trace rewritten into one of those formats, or the message with a
-  `reportLocation` (file, line, function) taken from the top frame.
+  `reportLocation` (file, line, function) taken from the top frame. A parsed trace is grouped by its top
+  frames as sent, and its group is titled with the top frame, so leave out the `dart:` and Flutter frames above
+  your own code.
 - **No symbolication** of obfuscated builds, and no native crashes.
 
 [`firebase_error_reporting_dart`](../../firebase_error_reporting/firebase_error_reporting_dart/) is a Dart
 client for it in this repository, not published yet: it captures errors (`runGuarded`, `recordError`, Flutter's
-hooks, other isolates), rewrites Dart frames into a format Error Reporting parses, queues reports on disk, and
+hooks, other isolates), rewrites Dart frames into a format Error Reporting parses (without the library frames
+above the program's own code), queues reports on disk, and
 sends them through a relay (for apps; [`examples/error_reporting_relay`](../../examples/error_reporting_relay/)) or
 directly with a service account (for servers). Its README has the setup.
 
