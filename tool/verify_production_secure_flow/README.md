@@ -52,8 +52,9 @@ checks):
       App has one callback URL, so while the project's GitHub provider uses this app, GitHub sign-in through the
       Firebase web handler (`https://my-project.firebaseapp.com/__/auth/handler`) does not work in that project:
       use a test project.
-- [ ] The GitHub account you sign in with should not share its email with an account of the project under another
-      provider (the check then ends `INCONCLUSIVE`, see below).
+- [ ] If the GitHub account you sign in with shares its email with an account of the project under other providers,
+      set the Google variables too: the check then links GitHub to that account and unlinks it again (see "One
+      account per email" below).
 
 **`recaptcha-v2`**, one of:
 
@@ -104,10 +105,12 @@ codes, and no credentials, codes or tokens.
 ## What it does to your project
 
 - For `google-discovery`, `github` and a protected `recaptcha-enterprise`, one sign-in each to Firebase
-  Authentication. When the backend says the account is new, the kit deletes it right after the check
+  Authentication. When the backend says the account is new (`isNewUser`), the kit deletes it right after the check
   (`accounts:delete` with the account's ID token), so that the next check does not run into it. An account that
-  existed before the run is left alone, and the line says so. If a deletion fails, the line gives the uid to
-  delete by hand (Authentication, Users).
+  existed before the run is never deleted, and the line says so; a missing `isNewUser` counts as existing. If a
+  deletion fails, the line gives the uid to delete by hand (Authentication, Users).
+- For `github`, when the GitHub email already has an account under other providers and the Google variables are
+  set: GitHub is linked to that account for the length of the check, then unlinked. See below.
 - Google's discovery document is cached in a new private temporary directory, which is removed at the end, also
   after a failure and after Ctrl-C.
 - Nothing else: it creates no key, client, provider or other resource, and sends no SMS.
@@ -118,9 +121,31 @@ codes, and no credentials, codes or tokens.
 | --- | --- | --- |
 | `google-discovery` | `OAuthFlow.discovery` with the issuer `https://accounts.google.com` and the Desktop client: PKCE (S256), a state and a nonce; inside `map`, the code is exchanged at `configuration.tokenEndpoint` with the client secret, and the ID token's `nonce`, `aud` and `iss` are checked; then `signInWithCredential` (`signInWithIdp`) with the ID token. | `PASS` names how the document came (`HTTP 200`), the token endpoint it used, and whether the Firebase account is new. The kit also checks that the Firebase ID token is for `FIREBASE_TEST_PROJECT_ID`. `FAIL` with `discovery failed: ...` is the document; `the token endpoint answered HTTP 400 (invalid_client)` is the client id or secret; `invalid-credential` or `invalid-idp-response` from Firebase means the client is not allowed for the project's Google provider. |
 | `google-discovery-cache` | A new `OidcDiscovery` on the same cache file fetches the document again, as a second run of a program would. | `PASS` says which: `fresh from the cache file, without a request` (Google sends `max-age=3600`, so this is expected within the hour), or `revalidated ... HTTP 304`. `INCONCLUSIVE`: a conditional request got a new document. `FAIL`: an unconditional request, so the file was not used. `SKIPPED` when `google-discovery` stored no document in the same run. |
-| `github` | `signInWithOAuthLoopback(OAuthLoopbackProvider.github(...))`: the browser sign-in, the code exchange with the client secret, and `signInWithIdp` with the access token. | `PASS` with the account's state. `INCONCLUSIVE` with `account-exists-with-different-credential`: GitHub and the exchange worked, but the project has an account with that email under another provider; delete it or use another GitHub account. `invalid-credential` from Firebase: the project's GitHub provider has another app's id or secret. |
+| `github` | `authorizeWithOAuthLoopback(OAuthLoopbackProvider.github(...))`: the browser sign-in and the code exchange with the client secret; then `signInWithCredential` (`signInWithIdp`) with the access token. When Firebase answers `account-exists-with-different-credential`, it links GitHub to the existing account and unlinks it again (next section). | `PASS` with the account's state; `PASS ... linked to the existing account <uid>, then unlinked`; or `PASS ... linking needs the google check's credentials` without the Google variables. `INCONCLUSIVE` when the Google sign-in was with another email, landed on a new account, or the account has another GitHub identity linked (`provider-already-linked`): nothing was linked. `FAIL` when the link returns another uid, github.com is missing from the providers afterwards, or the unlink failed. `invalid-credential` from Firebase: the project's GitHub provider has another app's id or secret. |
 | `recaptcha-v2` | The token source of `AppVerification.recaptchaV2Loopback()`, called as a phone request would call it, with `RECAPTCHA_SITE_KEY` (or the project's key). | `PASS`: Google issued a token on `localhost`; the line says whether the key is the project's. If the page shows "ERROR for site owner: Invalid domain for site key", `localhost` is missing from the key's domains, and the check ends after the timeout. |
 | `recaptcha-enterprise` | `RecaptchaFlow.enterprise` on a `localhost` page. With the Firebase variables, it reads `v2/recaptchaConfig`; when the key is the project's and email and password is under `ENFORCE` or `AUDIT`, the token comes from the client's `recaptchaEnterprise` source during `createUserWithEmailAndPassword`. | `PASS ... Firebase accepted it` under `ENFORCE`: the backend verified the token. Under `AUDIT` the sign-up passes whatever the token, and the line says acceptance is not proven. Otherwise `PASS` means only that Google issued a token, and the line says why Firebase did not check it. `FAIL` with `invalid-recaptcha-token` or `invalid-recaptcha-action`: Firebase refused it. |
+
+## One account per email
+
+A project set to one account per email address answers a GitHub sign-in with `account-exists-with-different-credential`
+(`needConfirmation`) when an account with the same email exists under other providers (Google, a password, an OpenID
+Connect provider). Firebase accepted the GitHub credential, but signs in to that account only once GitHub is linked
+to it. The `github` check then:
+
+1. Without `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET`: ends `PASS` with the note "linking needs
+   the google check's credentials", changes nothing and names no uid.
+2. With them: signs in to the account with Google. It reuses the Google ID token of `google-discovery` when that
+   check got one in the same run; otherwise the browser shows one more Google sign-in page. The Google account must
+   have the email Firebase named, and the sign-in must land on an account that existed (not a new one); otherwise
+   nothing is linked.
+3. Links the GitHub credential to that account (`signInWithIdp` with the account's ID token: `linkWithIdp`), and
+   checks that the uid stays that of the existing account and that `github.com` is among its providers.
+4. Restores the account: removes `github.com` again (`accounts:update` with `deleteProvider`), and only when this
+   run linked it. It ends `PASS: GitHub sign-in linked to the existing account <uid>, then unlinked`.
+
+The existing account is never deleted. If the unlink fails, the check ends `FAIL` and the clean-up line gives the
+uid whose GitHub provider to remove by hand (Authentication, Users). When GitHub is already linked to the account,
+the sign-in lands on it directly: `PASS` as for any account that existed before, with nothing linked or unlinked.
 
 Exit code: 0 when no check failed, 1 when one is `FAIL`, 2 without `--yes` or when no check has its variables, 64
 for an unknown option, 130 after Ctrl-C.

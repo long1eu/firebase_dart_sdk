@@ -255,30 +255,184 @@ void main() {
     },
   );
 
-  test(
-    'GitHub: an email that has an account under another provider is inconclusive',
-    () async {
+  group('GitHub: the email has an account under other providers', () {
+    const List<String> before = <String>['google.com', 'password', 'oidc.corp'];
+
+    List<String> providersOfIdp(Harness harness) => <String>[
+      for (final Map<String, Object?> body in harness.services.bodiesOf(
+        'accounts:signInWithIdp',
+      ))
+        '${Uri.splitQueryString(body['postBody']! as String)['providerId']}'
+            '${body.containsKey('idToken') ? ' (link)' : ''}',
+    ];
+
+    test(
+      'with the Google check in the same run: its ID token signs in, GitHub is linked, then unlinked',
+      () async {
+        harness = created = Harness();
+        final FakeAccount account = harness.services.existing = FakeAccount();
+        final List<CheckResult> results = await harness.run(
+          only: <String>{'google-discovery', 'github'},
+        );
+
+        expect(results[2].outcome, Outcome.pass, reason: harness.output);
+        expect(
+          results[2].summary,
+          'GitHub sign-in linked to the existing account ${account.uid}, then unlinked',
+        );
+        // The Google ID token of google-discovery was reused: no second Google page.
+        expect(
+          <String>[for (final Uri u in harness.browser.shown) u.host],
+          <String>['accounts.google.com', 'github.com'],
+        );
+        expect(providersOfIdp(harness), <String>[
+          'google.com',
+          'github.com',
+          'google.com',
+          'github.com (link)',
+        ]);
+        expect(
+          harness.services.bodiesOf('accounts:update').single['deleteProvider'],
+          <String>['github.com'],
+        );
+        expect(account.providers, unorderedEquals(before));
+        expect(harness.services.deletedUids, isEmpty);
+        expect(harness.output, contains('unlinked github.com'));
+      },
+    );
+
+    test(
+      'with the Google credentials but github alone: one more Google sign-in, then link and unlink',
+      () async {
+        harness = created = Harness();
+        final FakeAccount account = harness.services.existing = FakeAccount();
+        final List<CheckResult> results = await harness.run(
+          only: <String>{'github'},
+        );
+
+        expect(results[2].outcome, Outcome.pass, reason: harness.output);
+        expect(results[2].summary, contains(account.uid));
+        expect(
+          <String>[for (final Uri u in harness.browser.shown) u.host],
+          <String>['github.com', 'accounts.google.com'],
+        );
+        expect(harness.services.bodiesOf('accounts:update'), hasLength(1));
+        expect(account.providers, unorderedEquals(before));
+        expect(harness.services.deletedUids, isEmpty);
+      },
+    );
+
+    test(
+      'without the Google credentials: a PASS with a note, no uid, nothing linked',
+      () async {
+        harness = created = Harness(
+          environment: <String, String>{...fullEnvironment()}
+            ..remove('GOOGLE_DESKTOP_CLIENT_SECRET'),
+        );
+        final FakeAccount account = harness.services.existing = FakeAccount();
+        final List<CheckResult> results = await harness.run(
+          only: <String>{'github'},
+        );
+
+        expect(results[2].outcome, Outcome.pass, reason: harness.output);
+        expect(
+          results[2].summary,
+          startsWith(
+            'GitHub credential accepted by Firebase (the account exists with another provider); '
+            'linking needs the google check\'s credentials',
+          ),
+        );
+        expect(results[2].summary, isNot(contains(account.uid)));
+        expect(providersOfIdp(harness), <String>['github.com']);
+        expect(harness.services.methods, isNot(contains('accounts:update')));
+        expect(harness.services.methods, isNot(contains('accounts:delete')));
+        expect(account.providers, unorderedEquals(before));
+      },
+    );
+
+    test(
+      'GitHub already linked: signInWithIdp lands on the account, which is neither unlinked nor deleted',
+      () async {
+        harness = created = Harness();
+        final FakeAccount account = harness.services.existing = FakeAccount(
+          providers: <String>[...before, 'github.com'],
+        );
+        final List<CheckResult> results = await harness.run(
+          only: <String>{'github'},
+        );
+
+        expect(results[2].outcome, Outcome.pass, reason: harness.output);
+        expect(results[2].summary, contains('existed before'));
+        expect(providersOfIdp(harness), <String>['github.com']);
+        expect(harness.services.methods, isNot(contains('accounts:update')));
+        expect(harness.services.deletedUids, isEmpty);
+        expect(account.providers, contains('github.com'));
+      },
+    );
+
+    test(
+      'a link the run did not make is never undone: GitHub linked before stays linked',
+      () async {
+        harness = created = Harness();
+        final FakeAccount account = harness.services.existing = FakeAccount(
+          providers: <String>[...before, 'github.com'],
+        );
+        // Another GitHub identity of the same email: Firebase asks for confirmation although the
+        // account has a GitHub provider already.
+        harness.services.needConfirmationFor = <String>{'github.com'};
+        final List<CheckResult> results = await harness.run(
+          only: <String>{'github'},
+        );
+
+        expect(
+          results[2].outcome,
+          Outcome.inconclusive,
+          reason: harness.output,
+        );
+        expect(results[2].summary, contains('provider-already-linked'));
+        expect(harness.services.methods, isNot(contains('accounts:update')));
+        expect(account.providers, contains('github.com'));
+        expect(harness.services.deletedUids, isEmpty);
+      },
+    );
+
+    test('a Google sign-in with another email links nothing', () async {
       harness = created = Harness();
-      harness.services.signInWithIdpAnswer = http.Response(
-        jsonEncode(<String, Object?>{
-          'needConfirmation': true,
-          'email': 'person@example.com',
-          'providerId': 'github.com',
-        }),
-        200,
-        headers: <String, String>{'content-type': 'application/json'},
+      final FakeAccount account = harness.services.existing = FakeAccount(
+        email: 'someone-else@example.com',
       );
       final List<CheckResult> results = await harness.run(
         only: <String>{'github'},
       );
+
       expect(results[2].outcome, Outcome.inconclusive, reason: harness.output);
-      expect(
-        results[2].summary,
-        contains('account-exists-with-different-credential'),
-      );
-      expect(harness.services.methods, isNot(contains('accounts:delete')));
-    },
-  );
+      expect(results[2].summary, contains('another email'));
+      expect(providersOfIdp(harness), <String>['github.com']);
+      expect(account.providers, unorderedEquals(before));
+      expect(harness.output, isNot(contains('example.com')));
+    });
+
+    test(
+      'the existing account is never deleted, by any check of a full run',
+      () async {
+        harness = created = Harness();
+        final FakeAccount account = harness.services.existing = FakeAccount();
+        final List<CheckResult> results = await harness.run();
+
+        expect(outcomes(results)['google-discovery'], Outcome.pass);
+        expect(
+          outcomes(results)['github'],
+          Outcome.pass,
+          reason: harness.output,
+        );
+        expect(results[0].summary, contains('existed before'));
+        expect(harness.services.deletedUids, isNot(contains(account.uid)));
+        // The Enterprise sign-up created its own account, which is deleted.
+        expect(harness.services.deletedUids, hasLength(1));
+        expect(account.providers, unorderedEquals(before));
+      },
+    );
+  });
 
   test(
     'GitHub: another error of Firebase is a FAIL with its code only',

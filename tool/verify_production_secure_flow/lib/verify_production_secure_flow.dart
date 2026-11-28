@@ -98,12 +98,16 @@ const List<KitCheck> checks = <KitCheck>[
     'FIREBASE_API_KEY',
     'FIREBASE_TEST_PROJECT_ID',
   ], 'nothing'),
-  KitCheck._('github', <String>[
-    'GITHUB_CLIENT_ID',
-    'GITHUB_CLIENT_SECRET',
-    'FIREBASE_API_KEY',
-    'FIREBASE_TEST_PROJECT_ID',
-  ], 'one GitHub sign-in page'),
+  KitCheck._(
+    'github',
+    <String>[
+      'GITHUB_CLIENT_ID',
+      'GITHUB_CLIENT_SECRET',
+      'FIREBASE_API_KEY',
+      'FIREBASE_TEST_PROJECT_ID',
+    ],
+    'one GitHub sign-in page (and one Google sign-in page when it links to an existing account)',
+  ),
   KitCheck._('recaptcha-v2', <String>[
     'RECAPTCHA_SITE_KEY',
   ], 'one reCAPTCHA checkbox page on localhost'),
@@ -200,7 +204,19 @@ List<String> planLines(KitConfig config, {Set<String>? only}) {
     ..add(
       '  it will:      sign in to the Firebase project with each provider that runs, then delete each '
       'account the run created (accounts that existed before are left alone); it creates no other '
-      'resource',
+      'resource, and changes no account that existed before except as the next line says',
+    )
+    ..add(
+      config['GOOGLE_DESKTOP_CLIENT_ID'] != null &&
+              config['GOOGLE_DESKTOP_CLIENT_SECRET'] != null
+          ? '  existing account: when Firebase answers github that its email already has an account under '
+                'other providers (one account per email), it signs in to that account with Google (the '
+                'ID token of google-discovery, or one more Google sign-in page), links GitHub to it, '
+                'checks the uid and the providers, then unlinks GitHub again if it linked it; that '
+                'account is never deleted'
+          : '  existing account: when Firebase answers github that its email already has an account under '
+                'other providers, the check passes with a note and links nothing (linking needs '
+                'GOOGLE_DESKTOP_CLIENT_ID and GOOGLE_DESKTOP_CLIENT_SECRET)',
     )
     ..add(
       '  local files:  the Google discovery document, cached in a new temporary directory that is '
@@ -243,6 +259,10 @@ final class _Account {
   final String uid;
   final bool isNew;
 }
+
+/// A Google sign-in of the run: the ID token, the token endpoint it was exchanged at, and how the
+/// discovery document came.
+typedef _GoogleSignIn = ({String idToken, Uri tokenEndpoint, String fetched});
 
 /// Runs the checks of [config] that [only] selects (all when null) and returns their results, in
 /// the order of [checks]. Lines go to [out] as each check ends.
@@ -366,6 +386,9 @@ final class _Run {
   final List<FirebaseUserAuth> _auths = <FirebaseUserAuth>[];
   final List<_Account> _accounts = <_Account>[];
 
+  /// The uids of accounts that existed before the run: never deleted, whatever another sign-in says.
+  final Set<String> _kept = <String>{};
+
   /// The requests of the discovery layer since the last [discoveryLog] clear.
   final List<DiscoveryRequest> discoveryLog = <DiscoveryRequest>[];
 
@@ -431,6 +454,9 @@ final class _Run {
   }) async {
     final bool isNew =
         created || (credential.additionalUserInfo?.isNewUser ?? false);
+    if (!isNew) {
+      _kept.add(credential.uid);
+    }
     _accounts.add(_Account(check, auth, credential.uid, isNew: isNew));
     final String token = (await auth.getAccessToken(forceRefresh: false)).token;
     final Object? audience = jwtClaims(token)?['aud'];
@@ -449,7 +475,7 @@ final class _Run {
     final List<_Account> accounts = List<_Account>.of(_accounts);
     _accounts.clear();
     for (final _Account account in accounts) {
-      if (!account.isNew) {
+      if (!account.isNew || _kept.contains(account.uid)) {
         out(
           '   clean-up: the ${account.check} account existed before the run; left in place',
         );
@@ -524,6 +550,28 @@ final class _Run {
 
   Future<CheckResult> _googleDiscovery() async {
     const String id = 'google-discovery';
+    final _GoogleSignIn google = await _googleSignIn();
+    final FirebaseUserAuth auth = newAuth();
+    final UserCredential credential = await auth.signInWithCredential(
+      GoogleAuthProvider.credential(idToken: google.idToken),
+    );
+    final String account = await signedIn(id, auth, credential);
+    return CheckResult(
+      id,
+      Outcome.pass,
+      'discovery document ${google.fetched}; code exchanged at '
+      '${google.tokenEndpoint.host}${google.tokenEndpoint.path} '
+      '(the document\'s token_endpoint) with PKCE; the ID token carries the nonce sent; '
+      'signInWithIdp: $account',
+    );
+  }
+
+  /// The Google ID token of the last [_googleSignIn] of the run, for the `github` check.
+  String? _googleIdToken;
+
+  /// One browser sign-in with Google through `OAuthFlow.discovery`, and the code exchange; keeps
+  /// the ID token in [_googleIdToken].
+  Future<_GoogleSignIn> _googleSignIn() async {
     final String clientId = config['GOOGLE_DESKTOP_CLIENT_ID']!;
     final String clientSecret = config['GOOGLE_DESKTOP_CLIENT_SECRET']!;
     final String state = randomString(32);
@@ -585,18 +633,11 @@ final class _Run {
           );
         })
         .run(presenter: oauthPresenter, timeout: flowTimeout, cancel: cancel);
-    final String fetched = _describeFirstFetch(discoveryLog);
-    final FirebaseUserAuth auth = newAuth();
-    final UserCredential credential = await auth.signInWithCredential(
-      GoogleAuthProvider.credential(idToken: idToken),
-    );
-    final String account = await signedIn(id, auth, credential);
-    return CheckResult(
-      id,
-      Outcome.pass,
-      'discovery document $fetched; code exchanged at ${tokenEndpoint!.host}${tokenEndpoint!.path} '
-      '(the document\'s token_endpoint) with PKCE; the ID token carries the nonce sent; '
-      'signInWithIdp: $account',
+    _googleIdToken = idToken;
+    return (
+      idToken: idToken,
+      tokenEndpoint: tokenEndpoint!,
+      fetched: _describeFirstFetch(discoveryLog),
     );
   }
 
@@ -638,26 +679,23 @@ final class _Run {
   Future<CheckResult> _github() async {
     const String id = 'github';
     final FirebaseUserAuth auth = newAuth();
+    // signInWithOAuthLoopback in two steps, so that the GitHub credential is at hand when Firebase
+    // answers that the account exists.
+    final OAuthLoopbackResult authorization = await authorizeWithOAuthLoopback(
+      OAuthLoopbackProvider.github(
+        clientId: config['GITHUB_CLIENT_ID']!,
+        clientSecret: config['GITHUB_CLIENT_SECRET']!,
+      ),
+      presenter: oauthPresenter,
+      timeout: flowTimeout,
+      httpClient: client,
+    );
     final UserCredential credential;
     try {
-      credential = await auth.signInWithOAuthLoopback(
-        OAuthLoopbackProvider.github(
-          clientId: config['GITHUB_CLIENT_ID']!,
-          clientSecret: config['GITHUB_CLIENT_SECRET']!,
-        ),
-        presenter: oauthPresenter,
-        timeout: flowTimeout,
-        httpClient: client,
-      );
+      credential = await auth.signInWithCredential(authorization.credential);
     } on FirebaseAuthException catch (error) {
       if (error.code == 'account-exists-with-different-credential') {
-        return const CheckResult(
-          id,
-          Outcome.inconclusive,
-          'GitHub signed in and the code was exchanged, but the project already has an account with '
-          'this email under another provider (account-exists-with-different-credential): delete that '
-          'account, or sign in with another GitHub account, and run the check again',
-        );
+        return _githubToExistingAccount(id, authorization.credential, error);
       }
       rethrow;
     }
@@ -668,6 +706,149 @@ final class _Run {
       'GitHub loopback sign-in (redirect http://127.0.0.1:<port>, PKCE, client secret) and '
       'signInWithIdp with the access token: $account',
     );
+  }
+
+  /// Firebase answered the GitHub sign-in with `account-exists-with-different-credential`
+  /// ([error]): the project keeps one account per email, and the account of the email uses other
+  /// providers. With the Google client, the kit signs in to that account with Google, links
+  /// [github] to it, checks the result, and unlinks GitHub again. It never deletes that account.
+  Future<CheckResult> _githubToExistingAccount(
+    String id,
+    OAuthCredential github,
+    FirebaseAuthException error,
+  ) async {
+    if (config['GOOGLE_DESKTOP_CLIENT_ID'] == null ||
+        config['GOOGLE_DESKTOP_CLIENT_SECRET'] == null) {
+      return CheckResult(
+        id,
+        Outcome.pass,
+        'GitHub credential accepted by Firebase (the account exists with another provider); linking '
+        'needs the google check\'s credentials (GOOGLE_DESKTOP_CLIENT_ID, '
+        'GOOGLE_DESKTOP_CLIENT_SECRET)',
+      );
+    }
+    final String? email = error.email;
+    if (email == null) {
+      return CheckResult(
+        id,
+        Outcome.inconclusive,
+        'GitHub signed in, but Firebase answered account-exists-with-different-credential without '
+        'naming the email, so the kit cannot tell which account to link to',
+      );
+    }
+    // The ID token of google-discovery when it got one in this run, else one more browser sign-in.
+    final String googleIdToken =
+        _googleIdToken ?? (await _googleSignIn()).idToken;
+    final Object? googleEmail = jwtClaims(googleIdToken)?['email'];
+    if (googleEmail is! String ||
+        googleEmail.toLowerCase() != email.toLowerCase()) {
+      return CheckResult(
+        id,
+        Outcome.inconclusive,
+        'GitHub signed in, and the project has an account with that email under other providers; '
+        'the Google sign-in was with another email, so nothing was linked: sign in to Google with '
+        'the account of the same email and run the check again',
+      );
+    }
+    final FirebaseUserAuth auth = newAuth();
+    final UserCredential google = await auth.signInWithCredential(
+      GoogleAuthProvider.credential(idToken: googleIdToken),
+    );
+    await signedIn(id, auth, google);
+    if (google.additionalUserInfo?.isNewUser ?? false) {
+      return CheckResult(
+        id,
+        Outcome.inconclusive,
+        'GitHub signed in, but the Google sign-in created a new account (deleted again) instead of '
+        'landing on the account of that email: that account does not use Google, so nothing was '
+        'linked',
+      );
+    }
+    final String uid = google.uid;
+    final bool hadGithub = _hasProvider(auth, GithubAuthProvider.PROVIDER_ID);
+    bool linked = false;
+    bool unlinked = true;
+    CheckResult result;
+    try {
+      final UserCredential link = await auth.linkWithCredential(github);
+      linked = true;
+      if (link.uid != uid) {
+        result = CheckResult(
+          id,
+          Outcome.fail,
+          'linkWithIdp returned another uid (${link.uid}) than the existing account ($uid)',
+        );
+      } else if (!_hasProvider(auth, GithubAuthProvider.PROVIDER_ID)) {
+        result = CheckResult(
+          id,
+          Outcome.fail,
+          'linkWithIdp went through, but github.com is not among the providers of the account $uid',
+        );
+      } else {
+        result = CheckResult(
+          id,
+          Outcome.pass,
+          'GitHub sign-in linked to the existing account $uid, then unlinked',
+        );
+      }
+    } on FirebaseAuthException catch (linkError) {
+      // A link the backend made although the client then failed is still the run's to undo.
+      try {
+        await auth.reload().timeout(requestTimeout);
+      } on Object {
+        // The providers stay as last read.
+      }
+      linked = !hadGithub && _hasProvider(auth, GithubAuthProvider.PROVIDER_ID);
+      result = linkError.code == 'provider-already-linked'
+          ? CheckResult(
+              id,
+              Outcome.inconclusive,
+              'GitHub signed in, but the existing account $uid has another GitHub identity linked '
+              'already (provider-already-linked); nothing was changed',
+            )
+          : CheckResult(
+              id,
+              Outcome.fail,
+              'linking GitHub to the existing account $uid failed: ${describe(linkError)}',
+            );
+    } finally {
+      // Only a link this run made is undone.
+      if (linked) {
+        unlinked = await _unlinkGithub(auth, uid);
+      }
+    }
+    if (!unlinked) {
+      return CheckResult(
+        id,
+        Outcome.fail,
+        'GitHub sign-in linked to the existing account $uid, but unlinking it again failed: '
+        'see the clean-up line',
+      );
+    }
+    return result;
+  }
+
+  static bool _hasProvider(FirebaseUserAuth auth, String providerId) =>
+      auth.currentUser?.providerData.any(
+        (UserInfo info) => info.providerId == providerId,
+      ) ??
+      false;
+
+  /// Removes github.com from the account [uid] that [auth] is signed in to (`accounts:update`
+  /// with `deleteProvider`); false when that failed.
+  Future<bool> _unlinkGithub(FirebaseUserAuth auth, String uid) async {
+    try {
+      await auth.unlink(GithubAuthProvider.PROVIDER_ID).timeout(requestTimeout);
+      out('   clean-up: unlinked github.com from the existing account $uid');
+      return true;
+    } on Object catch (error) {
+      cleanUpFailed = true;
+      out(
+        '   clean-up: could not unlink github.com from the account $uid (${describe(error)}): '
+        'remove its GitHub provider in the Firebase console (Authentication, Users)',
+      );
+      return false;
+    }
   }
 
   // --- recaptcha-v2 -----------------------------------------------------------------------------
