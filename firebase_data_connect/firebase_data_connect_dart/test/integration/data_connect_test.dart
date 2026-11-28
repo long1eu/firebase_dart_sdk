@@ -97,6 +97,8 @@ Future<void> main() async {
     );
     if (auth != null) {
       app.authProvider = auth;
+      // The setter warms the provider up with one forced call; count only the client's own.
+      auth.forcedRefreshes = 0;
     } else if (token != null) {
       app.authProvider = _FixedAuth(token, uid);
     }
@@ -149,7 +151,7 @@ Future<void> main() async {
 
       expect(
         itemsOf(data),
-        contains(<String, Object?>{'id': id, 'name': name}),
+        contains(equals(<String, Object?>{'id': id, 'name': name})),
       );
     }, skip: skip);
 
