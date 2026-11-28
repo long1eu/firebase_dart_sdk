@@ -30,8 +30,8 @@ class CreateItemVariables {
   final String name;
 }
 
-// README.md:61
-Future<void> dataConnectReadmeLine61() async {
+// README.md:62
+Future<void> dataConnectReadmeLine62() async {
   Future<void> readAndWrite() async {
     final FirebaseApp app = FirebaseApp.withOptions(
       const FirebaseOptions(
@@ -64,8 +64,8 @@ Future<void> dataConnectReadmeLine61() async {
   }
 }
 
-// README.md:110
-Future<void> dataConnectReadmeLine110() async {
+// README.md:111
+Future<void> dataConnectReadmeLine111() async {
   Future<void> handleErrors(DataConnect dataConnect) async {
     try {
       await dataConnect.executeQuery('ListItems');
@@ -77,8 +77,8 @@ Future<void> dataConnectReadmeLine110() async {
   }
 }
 
-// README.md:136
-Future<void> dataConnectReadmeLine136() async {
+// README.md:137
+Future<void> dataConnectReadmeLine137() async {
   DataConnect emulatorClient(FirebaseApp app) => DataConnect(
     app,
     connector: const ConnectorConfig(
@@ -90,8 +90,8 @@ Future<void> dataConnectReadmeLine136() async {
   );
 }
 
-// README.md:196
-Future<void> dataConnectReadmeLine196() async {
+// README.md:197
+Future<void> dataConnectReadmeLine197() async {
   Future<void> useGeneratedCode() async {
     await Firebase.initializeApp(
       options: const FirebaseOptions(
