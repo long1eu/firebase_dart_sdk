@@ -72,6 +72,8 @@ jobs:
       transport: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.transport == 'true' }}
       # Whether the change touches secure_flow.
       secureflow: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.secureflow == 'true' }}
+      # Whether the change touches the Data Connect packages, the transports they use or their scripts.
+      dataconnect: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.dataconnect == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,7 +98,7 @@ jobs:
           # `browser` is true when any changed file is one of these: the library, the SQLite
           # opener package (the web opener and OPFS worker the tests use), the browser tests, and
           # what runs them.
-          # `indexeddb`, `securestorage`, `database`, `remoteconfig`, `functions`, `appcheck`, `ai`, `transport` and `gallery` work the same way
+          # `indexeddb`, `securestorage`, `database`, `remoteconfig`, `functions`, `appcheck`, `ai`, `transport`, `dataconnect` and `gallery` work the same way
           # for their own jobs.
           filters: |
             browser:
@@ -239,6 +241,19 @@ jobs:
               - 'secure_flow/**'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
+            dataconnect:
+              - 'firebase_data_connect/**'
+              - 'firebase_core/_firebase_transport_grpc_dart/**'
+              - 'firebase_core/_firebase_transport_dart/**'
+              - 'firebase_core/firebase_app_dart/lib/**'
+              - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              - 'tool/check_web_imports.dart'
+              - 'tool/start_data_connect_emulator.sh'
+              - 'tool/stop_data_connect_emulator.sh'
+              - 'tool/data_connect_emulator/**'
+              - 'tool/test_browser_data_connect.sh'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
 
   # The unit suite (tool/test_all.sh) runs in two parallel legs per SDK: cloud_firestore_dart
   # alone (its tests take about 9 of the 11 minutes) and every other package with the examples.
@@ -270,6 +285,7 @@ jobs:
               cloud_functions_dart
               firebase_app_check_dart verify_production_secure_flow
               firebase_ai_dart
+              _firebase_transport_grpc_dart firebase_data_connect_dart
               examples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -318,6 +334,19 @@ jobs:
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_core/_firebase_transport_dart
         run: dart format --output=none --set-exit-if-changed lib test
+      - name: Check formatting (_firebase_transport_grpc_dart)
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_core/_firebase_transport_grpc_dart
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Check formatting (firebase_data_connect_dart)
+        # The generator's output (fixtures/, example/generated/) is not formatted: the directories are named.
+        # Without test/readme: readme_snippets_test.dart generates it and the formatter does not leave it unchanged.
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_data_connect/firebase_data_connect_dart
+        run: |
+          find lib bin tool test example/web -name '*.dart' -not -path 'test/readme/*' -print0 \
+            | xargs -0 dart format --output=none --set-exit-if-changed \
+              example/main.dart example/generated_main.dart
       - name: Check formatting (cloud_firestore_dart)
         if: ${{ !cancelled() && matrix.leg == 'cloud_firestore_dart' }}
         working-directory: cloud_firestore/cloud_firestore_dart
@@ -394,6 +423,12 @@ jobs:
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_ai/firebase_ai_dart
         run: dart analyze --fatal-infos example tool
+      - name: Analyze example and bin (firebase_data_connect_dart)
+        # test_all.sh analyzes lib only. analysis_options.yaml excludes example/generated (the
+        # generator's output); bin/rewrite_generated.dart is a published executable.
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_data_connect/firebase_data_connect_dart
+        run: dart analyze --fatal-infos example bin
       - name: Lowest versions of the dependencies (firebase_auth_providers_dart)
         # The package claims `googleapis_auth: ^2.0.0`, `http: ^1.2.0` and `crypto: ^3.0.3`: run its
         # tests with the lowest versions this SDK resolves (only the runtime dependencies are
@@ -427,6 +462,7 @@ jobs:
               cloud_functions_dart
               firebase_app_check_dart verify_production_secure_flow
               firebase_ai_dart
+              _firebase_transport_grpc_dart firebase_data_connect_dart
               examples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1276,6 +1312,113 @@ jobs:
         with:
           name: ai-browser-log-${{ matrix.compiler }}
           path: ${{ runner.temp }}/ai_browser.log
+
+  # firebase_data_connect_dart against the Data Connect emulator (test/integration, tag `emulator`), which
+  # tool/start_data_connect_emulator.sh starts on 9499 with the fixture of tool/data_connect_emulator (the
+  # emulator binary and its embedded PGLite database come from `firebase setup:emulators:dataconnect`, cached
+  # by the emulators action). A skipped test means FIREBASE_DATA_CONNECT_EMULATOR_HOST did not reach it: the
+  # step fails then. Only when the change touches the Data Connect packages, the transports they use,
+  # firebase_app_dart, the web import check, the emulator scripts or the fixture, ci.yml or .github/actions/.
+  # Required.
+  data-connect:
+    name: Data Connect emulator integration tests
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.dataconnect == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set the emulator work directory
+        # The `runner` context is not available in job-level `env`.
+        run: echo "EMULATOR_DIR=$RUNNER_TEMP/emulator" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - uses: ./.github/actions/emulators
+      - name: Download the Data Connect emulator
+        # Does nothing when the cache restored the binary of this CLI version.
+        run: firebase setup:emulators:dataconnect
+      - name: Start the Data Connect emulator
+        run: ./tool/start_data_connect_emulator.sh 9499
+      - name: Run the emulator tests of firebase_data_connect_dart
+        working-directory: firebase_data_connect/firebase_data_connect_dart
+        env:
+          FIREBASE_DATA_CONNECT_EMULATOR_HOST: 127.0.0.1:9499
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test -t emulator -j 1 --reporter expanded test/integration 2>&1 | tee "$EMULATOR_DIR/data_connect_integration.log"
+          if grep -Eq ' ~[0-9]+' "$EMULATOR_DIR/data_connect_integration.log"; then
+            echo "::error::The Data Connect emulator tests skipped: FIREBASE_DATA_CONNECT_EMULATOR_HOST did not reach them."
+            exit 1
+          fi
+      - name: Stop the Data Connect emulator
+        if: always()
+        run: ./tool/stop_data_connect_emulator.sh 9499
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: data-connect-log
+          path: ${{ runner.temp }}/emulator/*.log
+
+  # The tests of firebase_data_connect_dart in headless Chrome, on both compilers, over the whole test tree
+  # (the files marked @TestOn('vm') drop out by themselves), against a Data Connect emulator on 9499 that
+  # tool/test_browser_data_connect.sh starts and stops. The REST transport is the only one the web build
+  # reaches; the import check first proves that neither dart:io, dart:ffi, package:grpc, package:protobuf,
+  # package:fixnum, package:_firebase_transport_grpc_dart nor the client's own src/proto/ and
+  # src/transport/grpc/ is reachable from the web libraries. The run of the emulator-tagged tests goes one file at a time
+  # (-j 1). Same gating as the job above. Required: no other job runs the client on the web.
+  data-connect-browser:
+    name: Data Connect tests in Chrome (${{ matrix.compiler }})
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.dataconnect == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [dart2js, dart2wasm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set the emulator work directory
+        # The `runner` context is not available in job-level `env`.
+        run: echo "EMULATOR_DIR=$RUNNER_TEMP/emulator" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - uses: ./.github/actions/emulators
+      - name: Download the Data Connect emulator
+        # Does nothing when the cache restored the binary of this CLI version.
+        run: firebase setup:emulators:dataconnect
+      - name: Check that the web libraries reach no VM-only library
+        run: |
+          (cd firebase_data_connect/firebase_data_connect_dart && dart pub get)
+          dart tool/check_web_imports.dart firebase_data_connect/firebase_data_connect_dart \
+            lib/firebase_data_connect_dart.dart lib/flutterfire.dart \
+            --forbid package:grpc/ --forbid package:protobuf/ --forbid package:fixnum/ \
+            --forbid package:_firebase_transport_grpc_dart/ \
+            --forbid package:firebase_data_connect_dart/src/proto/ \
+            --forbid package:firebase_data_connect_dart/src/transport/grpc/
+      - name: Run the tests in Chrome
+        env:
+          COMPILER: ${{ matrix.compiler }}
+        run: |
+          set -o pipefail
+          ./tool/test_browser_data_connect.sh "$COMPILER" 2>&1 \
+            | tee "$RUNNER_TEMP/data_connect_browser.log"
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: data-connect-browser-log-${{ matrix.compiler }}
+          path: |
+            ${{ runner.temp }}/data_connect_browser.log
+            ${{ runner.temp }}/emulator/*.log
 
   # The acceptance gate of firebase_database_dart_platform: FlutterFire's own firebase_database
   # example integration tests (77) against the shim and a Database emulator on 9100

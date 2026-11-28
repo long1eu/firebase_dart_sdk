@@ -3,7 +3,8 @@
 Guides for `cloud_firestore_dart`, the unofficial pure-Dart Cloud Firestore client, its app layer
 `firebase_app_dart`, the token providers of `firebase_auth_providers_dart`, the SQLite cache of
 `cloud_firestore_dart_sqlite`, Remote Config with `firebase_remote_config_dart`, callable Cloud Functions with
-`cloud_functions_dart`, App Check with `firebase_app_check_dart` and AI Logic with `firebase_ai_dart`. The package
+`cloud_functions_dart`, App Check with `firebase_app_check_dart`, AI Logic with `firebase_ai_dart` and Data Connect
+with `firebase_data_connect_dart`. The package
 READMEs are short landing pages; the API reference is on pub.dev.
 
 1. [Getting started](getting_started.md): install, create the app and the instance, read and
@@ -96,10 +97,12 @@ READMEs are short landing pages; the API reference is on pub.dev.
     timeouts and cancellation, streaming, the emulator, App Check, and the web.
 37. [AI Logic](ai_logic.md): Gemini through Firebase with firebase_ai_dart: generate, stream, chat, function
     calling, structured output.
+38. [Data Connect](data_connect.md): `firebase_data_connect_dart` (0.1.0, not released): untyped and typed calls,
+    value rules, errors with partial data, tokens, the emulator, generated code and the compat library, and the web.
 
 Every Dart snippet in these guides is compiled against the current API by
 `cloud_firestore/cloud_firestore_dart/test/unit/api/readme_snippets_test.dart`, except the Realtime Database
-guides, `remote_config.md`, `analytics.md`, `app_check.md`, `functions.md` and `ai_logic.md` (compiled by the snippet tests of their own packages) and the blocks
+guides, `remote_config.md`, `analytics.md`, `app_check.md`, `functions.md`, `ai_logic.md` and `data_connect.md` (compiled by the snippet tests of their own packages) and the blocks
 marked `dart flutter`, which are not compiled here: most are taken from `examples/flutter_notes` and checked
 there by `flutter analyze`, and the one in `analytics.md` follows the example of
 `firebase_analytics_dart_platform`.
