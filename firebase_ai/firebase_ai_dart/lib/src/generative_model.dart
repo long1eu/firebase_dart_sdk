@@ -70,7 +70,9 @@ final class GenerativeModel {
   /// event.
   ///
   /// The arguments are checked before this method returns, as for [generateContent], and their
-  /// errors are thrown synchronously.
+  /// errors are thrown synchronously. The call's deadline starts here, not at the listen: a stream
+  /// that is never listened to keeps its timer, and its place among the instance's calls, until
+  /// the deadline passes or `FirebaseAI.close()` is called.
   Stream<GenerateContentResponse> generateContentStream(
     Iterable<Content> prompt, {
     List<SafetySetting>? safetySettings,

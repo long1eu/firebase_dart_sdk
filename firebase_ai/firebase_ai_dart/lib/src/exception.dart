@@ -41,8 +41,8 @@ final class FirebaseAIException extends FirebaseException {
     super.stackTrace,
   }) : super(plugin: 'firebase_ai', code: code, message: message);
 
-  /// The HTTP status of the answer that caused the error, or null when the failure happened in the
-  /// client.
+  /// The HTTP status of the answer that caused the error. Null when the failure happened in the
+  /// client, and also for an error event inside a 200 stream whose body has no `error.code`.
   final int? httpStatus;
 
   /// The `error.status` of the server's error body, for example `RESOURCE_EXHAUSTED`.

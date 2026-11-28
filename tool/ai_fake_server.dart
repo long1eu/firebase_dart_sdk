@@ -1,5 +1,5 @@
-// A loopback server for the tests of firebase_ai_dart (tool/test_browser_ai.sh starts it, and
-// the probe of the FlutterFire client uses it). It listens on 127.0.0.1 on a port the
+// A loopback server for the browser tests of firebase_ai_dart (tool/test_browser_ai.sh starts
+// it). It listens on 127.0.0.1 on a port the
 // system picks and prints that port, alone on one line, as the first line of its output. It
 // holds no state and logs to stderr.
 //
