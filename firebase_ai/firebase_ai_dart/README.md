@@ -47,6 +47,9 @@ dependency_overrides:
       path: firebase_core/firebase_app_dart
 ```
 
+If you use `firebase_app_check_dart` for App Check (see "App Check and Auth"), it is not on pub.dev either: add the
+same override for it with `path: firebase_app_check/firebase_app_check_dart`.
+
 The overrides go away once the packages are on pub.dev; `ref: main` has `firebase_ai_dart` only after the change
 that adds it lands on `main` (until then, use the branch that carries it).
 
@@ -387,7 +390,7 @@ The instance does not close a client you pass.
 
 ## Errors
 
-Every non-2xx answer is a `FirebaseAIException` (`on FirebaseAIException` is the same class name as in
+Every 4xx and 5xx answer is a `FirebaseAIException` (`on FirebaseAIException` is the same class name as in
 FlutterFire). It has:
 
 - `code`: `api-not-enabled` (the AI Logic service is not enabled for the project; the message names the console
@@ -438,7 +441,7 @@ The names follow the `firebase_ai` plugin of FlutterFire, so most call sites are
 - the import, and construction with `app:` and no `Firebase.app()` default;
 - no instance cache, and a `close()`;
 - `JsonSchema` instead of `JSONSchema`;
-- an exception on every non-2xx answer;
+- an exception on every 4xx and 5xx answer (a 3xx is never followed: `unavailable`);
 - the accessors throw for more finish reasons;
 - no default model name;
 - blocked replies are not added to the chat history;

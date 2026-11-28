@@ -10,7 +10,7 @@
 - Safety settings and ratings; thinking configuration and thought parts; the Google Search, URL context, code
   execution and Google Maps tools, passed through; image and audio output request fields passed through.
 - App Check (session and limited-use) and Firebase Auth headers.
-- An error model where every non-2xx answer is an exception carrying its status (`FirebaseAIException`).
+- An error model where every 4xx and 5xx answer is an exception carrying its status, and a 3xx, which is never followed, is `unavailable` with no status (`FirebaseAIException`).
 - A per-call `timeout` and `abortTrigger`.
 - The VM (macOS, Windows, Linux) and the web (dart2js, dart2wasm).
 - Seven example programs, the guide `docs/guides/ai_logic.md`, the decisions and parity documents, the web example

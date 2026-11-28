@@ -231,7 +231,7 @@ for an App Check reason.
 
 **Why.** JS fails the call (the headers are awaited before `fetch`, `JS/requests/request.ts:231`; the limited-use call
 rejects, `JS/models/utils.ts:63-65`). Android and iOS send the placeholder, as this client does. Enforcement is the
-project's setting, and the four products on the shared seam (Functions, AI Logic, App Check, Data Connect) share one
+project's setting, and the products on the shared seam (Functions, App Check and AI Logic) share one
 rule.
 
 **Rejected.** Failing locally: AI Logic would differ from the other products on one seam, and the client would decide
@@ -381,8 +381,8 @@ in JS or Android; iOS turns non-`data:` lines into an error only at the end of t
 **Rejected.** Decoding the event as a response with no candidate.
 
 **Pinned by.** `stream_test.dart`, "an error event ends the stream with its envelope and aborts the request" and,
-for the event without `error.code`, the test "an error event without error.code has httpStatus null" and group
-"an error event with no error.code (E-N1)".
+for the event without `error.code`, group "an error event with no error.code (decision row 27, E-N1)"
+(`stream_test.dart:554`), whose first test is "the status name gives the code and httpStatus is null".
 
 ### Row 28. A failed stream's exception carries the partial answer
 
@@ -533,7 +533,7 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 | Per-call cancel | `abortTrigger` and `timeout` on every call | `close()` only: stopping one request kills every request of the instance |
 | 401 | `invalidate(TokenKind.auth)` when an Auth token was sent; no resend | One resend: could bill twice if the proxy answers 401 after generation (unknown; the production verification kit, check K10, asks); no SDK resends |
 | Retries | none; `retryAfter` exposed | Automatic retry: a retried generation is billed again |
-| Token failures | the shared rule of the App Check seam | (a) Fail locally when a limited-use token cannot be had (JS on a failed mint, iOS on a missing capability): AI Logic would differ from Functions and Data Connect on one seam, and the client would decide what the project's enforcement setting decides. (b) Android's single 10 s budget for both tokens: a slow App Check provider would also remove the user's identity |
+| Token failures | the shared rule of the App Check seam | (a) Fail locally when a limited-use token cannot be had (JS on a failed mint, iOS on a missing capability): AI Logic would differ from Functions and App Check on one seam, and the client would decide what the project's enforcement setting decides. (b) Android's single 10 s budget for both tokens: a slow App Check provider would also remove the user's identity |
 | Finish reasons | JS: accessors throw | Android and iOS: throw on receipt, `MAX_TOKENS` included. That loses billed partial answers, fails streams after their chunks were shown, and throws on any finish reason it does not know |
 | No-candidate accessors | throw only with a `blockReason` | JS's "any `promptFeedback`": with every event emitted, a harmless chunk would throw in a plain loop (row 18) |
 | Data-collection header | follow `app.isAutomaticDataCollectionEnabled` per request | A per-instance flag: an app that turned data collection off would still send the app id |

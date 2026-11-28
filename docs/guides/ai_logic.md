@@ -43,6 +43,9 @@ dependency_overrides:
       path: firebase_core/firebase_app_dart
 ```
 
+If you use `firebase_app_check_dart` for App Check (see below), it is not on pub.dev either: add the same override
+for it with `path: firebase_app_check/firebase_app_check_dart`.
+
 The overrides go away once the packages are on pub.dev; `ref: main` has `firebase_ai_dart` only after the change
 that adds it lands on `main` (until then, use the branch that carries it).
 
@@ -556,7 +559,7 @@ sites compile after a change of import. What an app meets:
 - no static instance cache: two `FirebaseAI.googleAI(app:)` calls give two instances;
 - `close()`;
 - `JsonSchema` instead of `JSONSchema`;
-- an exception on every non-2xx answer, where FlutterFire decoded 4xx bodies as responses;
+- an exception on every 4xx and 5xx answer (a 3xx is never followed: `unavailable`), where FlutterFire decoded 4xx bodies as responses;
 - the accessors' wider throwing set: 16 finish reasons on four accessors, where FlutterFire's `text` throws for
   `SAFETY` and `RECITATION` only;
 - no default model name;
