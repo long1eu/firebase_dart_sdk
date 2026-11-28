@@ -1,7 +1,7 @@
 // Ported from FlutterFire firebase_data_connect 0.4.2 (commit 6a80b1b),
 // lib/src/timestamp.dart. Apache License 2.0; see NOTICE.
 //
-// Departure from FlutterFire (for the §6 table of docs/data_connect_decisions.md): toJson pads the
+// Departure from FlutterFire (entry 13 of docs/data_connect_decisions.md): toJson pads the
 // nanoseconds on the left (FlutterFire pads on the right, so 12 ms is written as 120 ms), and
 // fromJson floors the seconds of a time before the epoch (FlutterFire truncates toward zero, so
 // 1969-12-31T23:59:59.5Z reads as second 0). Both silently changed a value that generated code
