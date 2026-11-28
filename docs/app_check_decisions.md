@@ -36,7 +36,7 @@ when the server refused the exchange and 5 minutes when it could not be reached.
 **Rate control** is these three rules and nothing else: the usable margin, the forced floor and the gates. With
 auto-refresh on, a healthy instance exchanges once per refresh period. A backend that rejects every token while the
 services keep forcing a refresh costs one exchange per 30 seconds, 2 880 a day. A server that refuses every exchange
-costs one per window, 6 to 12 a day once the windows reach 4 hours. Limited-use tokens cost one exchange per call,
+costs one per window, about 6 a day once the windows reach 4 hours. Limited-use tokens cost one exchange per call,
 by design. The gates are not stored, so every process start and page load begins open and a restart loop is not
 bounded by this package.
 
@@ -101,7 +101,7 @@ Reference per area: protocol JS; token validity Android and iOS; expiry origin i
 
 | Area | Departure | Failure it fixes |
 |---|---|---|
-| Secrets | the debug token is never logged, printed or stored. A server message that echoes it is cleaned before it is kept: control characters and invisible Unicode characters (format and separator characters such as U+200B, U+00AD, U+202E, U+2028) are removed first, then the token is redacted, so a character inserted into the echoed token cannot hide it | JS, Android and C++ log it. Redacting before removing those characters lets a split token survive |
+| Secrets | the debug token is never logged, printed or stored. A server message that echoes it is cleaned before it is kept: control characters and invisible Unicode characters (format and separator characters such as U+200B, U+00AD, U+202E, U+2028) are removed first, then the token is redacted, so a character inserted into the echoed token cannot hide it. Only a verbatim echo (ignoring case) is redacted: a server that encodes, splits or respells the token is not caught. A 200 whose token contains the debug token is refused | JS, Android and C++ log it. Redacting before removing those characters lets a split token survive |
 | Secrets | explicit sources only | a production page enters debug mode from a global |
 | Gate | every failure counts, for both providers | JS and iOS do not throttle debug exchanges; no SDK counts transport errors |
 | Gate | no day-long block | a 400 or 404 blocks Android and iOS for a day with no exit |

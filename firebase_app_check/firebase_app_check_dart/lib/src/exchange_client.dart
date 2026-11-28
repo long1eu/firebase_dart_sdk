@@ -17,6 +17,30 @@ final RegExp _apiKeyPattern = RegExp(r'^A[A-Za-z0-9_-]{38}$');
 final RegExp _idPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$');
 final RegExp _serverStatusPattern = RegExp(r'^[A-Z_]{1,64}$');
 
+/// The code points, beyond the controls, that are removed from a server message before the debug
+/// token is looked for, as inclusive ranges: Unicode's Default_Ignorable_Code_Point set (from
+/// DerivedCoreProperties.txt), plus the line and paragraph separators and the interlinear
+/// annotation marks, which print nothing either.
+const List<(int, int)> _ignorableRanges = <(int, int)>[
+  (0x00ad, 0x00ad), // soft hyphen
+  (0x034f, 0x034f), // combining grapheme joiner
+  (0x061c, 0x061c), // Arabic letter mark
+  (0x115f, 0x1160), // Hangul choseong and jungseong fillers
+  (0x17b4, 0x17b5), // Khmer inherent vowels
+  (0x180b, 0x180f), // Mongolian variation selectors and vowel separator
+  (0x200b, 0x200f), // zero-width characters and directional marks
+  (0x2028, 0x202e), // line and paragraph separators, directional embeddings
+  (0x2060, 0x206f), // word joiner, invisible operators, directional isolates
+  (0x3164, 0x3164), // Hangul filler
+  (0xfe00, 0xfe0f), // variation selectors 1 to 16
+  (0xfeff, 0xfeff), // byte order mark
+  (0xffa0, 0xffa0), // halfwidth Hangul filler
+  (0xfff0, 0xfffb), // unassigned specials and interlinear annotation marks
+  (0x1bca0, 0x1bca3), // shorthand format controls
+  (0x1d173, 0x1d17a), // musical symbol format controls
+  (0xe0000, 0xe0fff), // tags and variation selectors 17 to 256
+];
+
 /// The cap on a 2xx body, and the bytes kept of any other body.
 const int _bodyCap = 16384;
 
@@ -215,8 +239,9 @@ final class ExchangeClient {
     }
   }
 
-  /// [message] with control and invisible characters removed, every occurrence of [debugToken]
-  /// (ignoring case) replaced by `<redacted>`, cut to 1 KiB.
+  /// [message] with control and invisible characters removed, every verbatim occurrence of
+  /// [debugToken] (ignoring case) replaced by `<redacted>`, cut to 1 KiB. An encoded, split or
+  /// look-alike spelling of the token is not found.
   ///
   /// The removal goes first so that no such character can split an echoed token and make it
   /// escape the match; the cut comes last so that it cannot leave the start of a token.
@@ -232,23 +257,23 @@ final class ExchangeClient {
   }
 
   /// True for the characters that print nothing and could hide inside an echoed token: C0, DEL
-  /// and C1 controls, the soft hyphen, the Arabic letter mark, the Mongolian vowel separator, the
-  /// zero-width and directional marks, the line and paragraph separators, the invisible operators
-  /// and the byte order mark.
-  static bool _isUnprinted(int rune) =>
-      rune < 0x20 ||
-      (rune >= 0x7f && rune <= 0x9f) ||
-      rune == 0xad ||
-      rune == 0x61c ||
-      rune == 0x180e ||
-      (rune >= 0x200b && rune <= 0x200f) ||
-      (rune >= 0x2028 && rune <= 0x202e) ||
-      (rune >= 0x2060 && rune <= 0x206f) ||
-      rune == 0xfeff;
+  /// and C1 controls, the line and paragraph separators, the interlinear annotation marks, and
+  /// every code point of Unicode's Default_Ignorable_Code_Point set (see [_ignorableRanges]).
+  static bool _isUnprinted(int rune) {
+    if (rune < 0x20 || (rune >= 0x7f && rune <= 0x9f)) {
+      return true;
+    }
+    for (final (int first, int last) in _ignorableRanges) {
+      if (rune >= first && rune <= last) {
+        return true;
+      }
+    }
+    return false;
+  }
 
-  /// The token and lifetime of a 200 [body]. A `token` that is the request's [debugToken] is
-  /// refused like any invalid token: the secret must never be cached, stored or sent to a backend
-  /// as an App Check token.
+  /// The token and lifetime of a 200 [body]. A `token` that holds the request's [debugToken]
+  /// anywhere, ignoring case, is refused like any invalid token: the secret must never be cached,
+  /// stored or sent to a backend as an App Check token, alone or inside a longer string.
   static ({String token, Duration ttl}) _parseAnswer(
     List<int> body,
     String debugToken,
@@ -267,7 +292,7 @@ final class ExchangeClient {
       throw fetchParseError(ParseProblem.noToken);
     }
     if (!isTokenText(token) ||
-        token.toLowerCase() == debugToken.toLowerCase()) {
+        token.toLowerCase().contains(debugToken.toLowerCase())) {
       throw fetchParseError(ParseProblem.invalidToken);
     }
     final Duration? ttl = parseTtl(fields['ttl']);

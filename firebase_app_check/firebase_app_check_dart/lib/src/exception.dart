@@ -54,9 +54,11 @@ class FirebaseAppCheckException extends FirebaseException {
   /// one.
   final String? serverStatus;
 
-  /// The `error.message` of the server's error body, with the debug token replaced by
-  /// `<redacted>`, control characters removed, at most 1 KiB. It is the server's text: it is not
-  /// part of [message] or [toString].
+  /// The `error.message` of the server's error body, with control and invisible characters
+  /// removed, then every verbatim echo of the debug token (ignoring case) replaced by
+  /// `<redacted>`, at most 1 KiB. Only a verbatim echo is redacted: a token the server encoded,
+  /// split or spelled with look-alike characters stays. It is the server's text: it is not part of
+  /// [message] or [toString]; do not log it.
   final String? serverMessage;
 
   /// About when token requests are allowed again: the wall-clock time at which the pause that

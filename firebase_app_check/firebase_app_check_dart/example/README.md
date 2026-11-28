@@ -7,9 +7,9 @@ command line, and delete it in the console afterwards. None of these programs pr
 
 ```sh
 cd firebase_app_check/firebase_app_check_dart && dart pub get
-# keep the token out of shell history, e.g. read -rs FIREBASE_APPCHECK_DEBUG_TOKEN
-FIREBASE_APPCHECK_DEBUG_TOKEN=<debug token> \
-  dart run example/debug_provider.dart --api-key <key> --app-id <app id> --project-id <project id>
+read -rs FIREBASE_APPCHECK_DEBUG_TOKEN   # paste the token; it is not echoed or kept in history
+export FIREBASE_APPCHECK_DEBUG_TOKEN
+dart run example/debug_provider.dart --api-key <key> --app-id <app id> --project-id <project id>
 ```
 
 | File | Shows |

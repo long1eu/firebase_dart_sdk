@@ -185,9 +185,12 @@ final class TokenManager {
       return Outcome.token(cached);
     }
     try {
-      return Outcome.token(
-        await _exchanged(forced: forceRefresh, rejected: cached?.token),
+      final SessionToken token = await _exchanged(
+        forced: forceRefresh,
+        rejected: cached?.token,
       );
+      // A close that ran while this call waited wins over the token the exchange brought.
+      return _closed ? Outcome.failed(appCheckClosed()) : Outcome.token(token);
     } on FirebaseAppCheckException catch (failure) {
       return _afterFailure(failure);
     }
@@ -545,7 +548,15 @@ final class TokenManager {
 
   /// Completes like [work], or with `app-check-closed` when [close] runs first; [timer] is
   /// cancelled then. A result of [work] that arrives after the close is dropped.
+  ///
+  /// A [close] that ran before this call (a custom callback that closed its own instance before
+  /// it returned) gives `app-check-closed` at once: no closer would ever answer this wait.
   Future<T> _untilClosed<T>(Future<T> work, {Timer? timer}) {
+    if (_closed) {
+      timer?.cancel();
+      work.ignore();
+      return Future<T>.error(appCheckClosed(), StackTrace.current);
+    }
     final Completer<T> done = Completer<T>();
     void closer() {
       timer?.cancel();

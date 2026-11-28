@@ -210,15 +210,19 @@ class FirebaseAppCheck {
   /// left (or under half its lifetime, for a lifetime under 10 minutes).
   ///
   /// Pass [forceRefresh] only when a backend rejected the cached token. A forced call still gets
-  /// the cached token while it is younger than 30 s: that bounds how often a backend that rejects
-  /// every token can cause a request.
+  /// the cached token while it is usable and younger than 30 s: that bounds how often a backend
+  /// that rejects every token can cause a request.
   ///
   /// Throws a [FirebaseAppCheckException] when no token could be had; see its codes. When the
   /// request fails while the cached token has not expired, a call that is not forced gets that
-  /// token and a forced one gets the exception. Throws a [StateError] when the debug provider
+  /// token and a forced one gets the exception. A call that is still waiting when [close] runs
+  /// throws `app-check-closed`, never a token. Throws a [StateError] when the debug provider
   /// lacks the `apiKey`, `appId` or `projectId` of the app.
   Future<AppCheckToken> getToken({bool forceRefresh = false}) async {
     final Outcome outcome = await _manager.obtain(forceRefresh: forceRefresh);
+    if (_closing != null) {
+      throw appCheckClosed();
+    }
     final SessionToken? token = outcome.token;
     final FirebaseAppCheckException? failure = outcome.failure;
     if (failure != null && (token == null || forceRefresh)) {
@@ -237,6 +241,9 @@ class FirebaseAppCheck {
   /// Throws a [FirebaseAppCheckException], or a [StateError] as [getToken] does.
   Future<AppCheckToken> getLimitedUseToken() async {
     final SessionToken token = await _manager.limitedUse();
+    if (_closing != null) {
+      throw appCheckClosed();
+    }
     return token.toPublic();
   }
 
@@ -277,9 +284,16 @@ class FirebaseAppCheck {
     unawaited(_events.cancel());
     unawaited(_appDeleted.cancel());
     unawaited(_changes.close());
-    // The close signal aborts a request in flight in a microtask; the client goes after that.
-    await Future<void>.value();
-    _ownedClient?.close();
+    // The client created here is closed only after the abort has reached a request in flight.
+    // That takes microtasks: the transport's listener on the close signal completes the request's
+    // abort trigger, whose own listener then aborts it. The signal's listeners run before this
+    // await resumes, and a zero timer runs after every microtask they queued.
+    final http.Client? ownedClient = _ownedClient;
+    if (ownedClient != null) {
+      await _closeSignal.future;
+      await Future<void>.delayed(Duration.zero);
+      ownedClient.close();
+    }
   }
 
   void _onEvent(TokenEvent event) {
