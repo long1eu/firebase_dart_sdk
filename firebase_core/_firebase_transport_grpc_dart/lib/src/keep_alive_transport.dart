@@ -1,5 +1,6 @@
 // Copied from cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/
-// keep_alive_transport.dart at commit dba49793. Changed: the connector takes
+// keep_alive_transport.dart at commit dba49793, synced at 1c2fcd2e (TLS handshake timeout,
+// bracketed IPv6 :authority). Changed: the connector takes
 // maxInboundMessageBytes, and KeepAliveTransportConnection.makeRequest returns an
 // InboundLimitStream. A fix to one copy must be made in the other.
 //
@@ -75,8 +76,8 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   /// terminated.
   final Duration pingTimeout;
 
-  /// The timeout of each step of a connection attempt: the TCP connect, the TLS handshake and
-  /// the acknowledgement of a non-default HTTP/2 window.
+  /// The timeout of each step of a connection attempt: the TCP connection, the
+  /// TLS handshake and the acknowledgement of the HTTP/2 settings.
   final Duration? connectTimeout;
 
   /// A new connection is asked for this soon after the previous one was
@@ -138,10 +139,16 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     );
   }
 
-  /// Runs the TLS handshake on [socket], bounded by [connectTimeout]: a server that accepts the
-  /// TCP connection and never answers the handshake fails the attempt instead of holding the call
-  /// until its deadline.
-  Future<Socket> _secure(Socket socket, SecurityContext context) {
+  /// Runs the TLS handshake on [socket]. A handshake that does not complete in
+  /// [connectTimeout] fails the attempt like a refused connection, instead of
+  /// leaving it to the deadline of the call (or forever for a stream).
+  ///
+  /// An abandoned handshake cannot be aborted: `SecureSocket.secure` takes the
+  /// socket over (`socket.destroy()` no longer reaches it) and exposes no
+  /// handle until the handshake ends. Its socket stays open until the peer
+  /// closes it or the handshake ends; a handshake that still succeeds is then
+  /// closed here.
+  Future<Socket> _secure(Socket socket, SecurityContext context) async {
     final Future<SecureSocket> handshake = SecureSocket.secure(
       socket,
       host: credentials.authority ?? host,
@@ -155,16 +162,19 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     if (timeout == null) {
       return handshake;
     }
-    return handshake.timeout(
-      timeout,
-      onTimeout: () {
-        handshake.ignore();
-        socket.destroy();
-        throw SocketException(
-          'The TLS handshake with $host:$port did not finish within $timeout',
-        );
-      },
-    );
+    try {
+      return await handshake.timeout(timeout);
+    } on TimeoutException {
+      unawaited(
+        handshake.then(
+          (SecureSocket secured) => secured.destroy(),
+          onError: (Object _) {},
+        ),
+      );
+      throw SocketException(
+        'The TLS handshake with $host:$port did not complete in $timeout',
+      );
+    }
   }
 
   /// Starts HTTP/2 on [socket] with the [flowControlWindow]. Another window than the default of HTTP/2 is only
@@ -206,9 +216,20 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     _socket?.destroy();
   }
 
+  /// The `:authority` of the requests: the host, with the port unless it is
+  /// 443. An IPv6 literal is put in brackets (RFC 3986 section 3.2.2), so the
+  /// emulator at `::1` port 8080 is `[::1]:8080`, not `::1:8080`.
   @override
-  String get authority =>
-      credentials.authority ?? (port == 443 ? host : '$host:$port');
+  String get authority {
+    final String? override = credentials.authority;
+    if (override != null) {
+      return override;
+    }
+    final String bracketed = host.contains(':') && !host.startsWith('[')
+        ? '[$host]'
+        : host;
+    return port == 443 ? bracketed : '$bracketed:$port';
+  }
 }
 
 /// How long [KeepAliveTransportConnection.terminate] waits for the HTTP/2
