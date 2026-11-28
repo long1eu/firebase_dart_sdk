@@ -33,7 +33,7 @@ missing on. With the Xcode used to test this package, apps themselves need iOS 1
 dependencies:
   crypto: ^3.0.3                       # the SHA-256 of the raw nonce
   firebase_auth_providers_dart: ^0.4.1 # the Firebase sign-in
-  secure_flow: ^0.3.0                  # OAuthFlow (needs the unreleased version after 0.3.0)
+  secure_flow: ^0.3.1                  # OAuthFlow (0.3.1 is not published yet)
   secure_flow_flutter: ^0.1.0-dev.1
 ```
 
@@ -93,17 +93,19 @@ also be registered (`SecureEnvironment.current(registered: [apple])`), and `OAut
   `apple.detailsOf(tokens)` returns an `AppleSignInDetails`: the stable user identifier, the authorization code,
   and, on the first sign-in only, the email and the name. The details belong to that one result object, so a late
   answer of an earlier run cannot be mistaken for the current one.
-- **Window.** The sheet opens on the key window of a foreground-active scene (iOS) or on the main or key window
+- **Window.** The sheet opens on the window of the Flutter view, when it is in a foreground-active scene (iOS) or
+  visible (macOS); otherwise on the key window of a foreground-active scene (iOS) or the main or key window
   (macOS). With none, the sign-in fails with `noWindow` rather than present on a window that may not show.
 
 ### Errors
 
 | What happened | What `run` throws |
 |---|---|
-| The person closed the sheet (`ASAuthorizationError.canceled`) | `SecureFlowCancelled` |
+| The person closed the sheet (`ASAuthorizationError.canceled`) | `SecureFlowCancelled` ("The person cancelled Sign in with Apple.") |
+| The app called `cancelPending()` | `SecureFlowCancelled` ("The app cancelled Sign in with Apple.") |
 | The run's `cancel` future or timeout came first | `SecureFlowCancelled` or `SecureFlowTimeout` (from `secure_flow`) |
 | Not available here, or a provider other than `apple.com` | `SecureFlowRefused` |
-| Anything else | `ProviderAppSignInException`, with a `reason` (`invalidRequest`, `invalidResponse`, `nonceMismatch`, `notHandled`, `failed`, `notInteractive`, `busy`, `noWindow`, `missingPlugin`, `unknown`) and the numeric `nativeCode` of the `ASAuthorizationError` when there was one |
+| Anything else | `ProviderAppSignInException` (a `ProviderAppException` of `secure_flow`, whose coarse `kind` `firebase_auth_providers_dart` maps to `missing-or-invalid-nonce`, `argument-error` or `internal-error`), with a `reason` (`invalidRequest`, `invalidResponse`, `nonceMismatch`, `notHandled`, `failed`, `notInteractive`, `busy`, `noWindow`, `missingPlugin`, `unknown`) and the numeric `nativeCode` of the `ASAuthorizationError` when there was one |
 
 The messages are written by this package from the reason. The text of the native error is never passed on, and no
 message holds a token, a nonce or the authorization code. A missing entitlement, or a device signed in to no
@@ -112,12 +114,21 @@ Apple Account, comes back from Apple as `unknown` (native code 1000).
 ### Timeouts and cancels
 
 When `run`'s timeout or `cancel` future ends the run, the presenter cancels the native sign-in itself (through
-`OAuthAppRequest.abandoned` of `secure_flow`); `apple.cancelPending()` does the same on demand. On iOS 16 and macOS
-13 and later this closes the sheet (`ASAuthorizationController.cancel()`). On iOS 15 and macOS 12 Apple has no API
-for that: the sheet may stay visible until the person closes it (or, if Apple never calls back, until the app restarts), and until then a new sign-in fails with `busy`
-instead of opening a second sheet beside it. Each sign-in carries a generation number on both sides, so a late
-answer from an old sheet never completes a newer sign-in, and a cancel that arrives after Apple's answer keeps the
-credential.
+`OAuthAppRequest.abandoned` of `secure_flow`, which completes before `run` throws); `apple.cancelPending()` does
+the same on demand.
+
+- **iOS 16 and macOS 13 and later:** the cancel closes the sheet (`ASAuthorizationController.cancel()`). The native
+  side answers the cancel once the controller reports the sheet gone, and a new sign-in waits for that answer (up
+  to two seconds) instead of meeting a `busy` while the sheet is still closing.
+- **iOS 15 and macOS 12:** Apple has no API for it. The sheet may stay visible until the person closes it (or, if
+  Apple never calls back, until the app restarts), and until then a new sign-in fails with `busy` instead of
+  opening a second sheet beside it.
+
+What stops a late answer: each method call has its own reply, so the answer of an abandoned sign-in goes to that
+call, which `run` no longer listens to; it can never complete a newer sign-in. What the generation number of each
+sign-in (in Dart and in Swift, one counter per engine) stops is a cancel closing the wrong sheet. A cancel by
+`cancelPending()` that arrives after Apple's answer keeps the credential: the sign-in returns it. A run's own
+timeout or cancel is different: once `run` has thrown, a result that comes later is dropped.
 
 ### The name and the email come once
 
@@ -232,13 +243,19 @@ Without `FIREBASE_API_KEY` the app stops after the Apple step and says whether a
 ## How it is tested
 
 - `flutter test`: the presenter against a fake of its method channel (`secure_flow_flutter/apple`): `canSignIn`
-  per platform and version, the hashed nonce sent and the raw nonce never, the nonce check of the returned token,
-  the nonce pairing, the scope mapping, the error mapping (cancel, refusal, every reason), no token, code or native
-  text in any error, the busy guard, the cancel of a timed-out or cancelled run and `cancelPending`, a cancel after
-  the result, a late answer of an abandoned sign-in, and the details of a first and a later sign-in.
-- XCTest (`example/ios/RunnerTests` and `example/macos/RunnerTests`, the same file): the scope and error mappings,
-  the nonce check, the answer for a credential, the refusals of the channel before any sheet opens, `busy` and
-  `noWindow`, a cancel for its generation only, one answer per request, and a late delegate callback dropped.
+  per platform and version; the hashed nonce sent and the raw nonce never; the nonce pairing and the nonce check
+  of the returned token; the scope mapping; the error mapping (the person's and the app's cancel, refusal, every
+  reason, the coarse kind); no token, code or native text in any error; the busy guard; the native cancel of a
+  timed-out or cancelled run, and `cancelPending`; one generation per sign-in, unique across presenters, and a
+  cancel naming the right one; a cancel after the result; an abandon signal after the answer; a late native answer
+  that must not free a newer sign-in's slot; a new sign-in waiting for the previous cancel; the iOS 15 `busy`; the
+  details of a first and a later sign-in.
+- XCTest (`example/ios/RunnerTests` and `example/macos/RunnerTests`, the same file): the scope and error mappings;
+  the nonce check; the answer for a credential; the refusals of the channel before any sheet opens (each case
+  otherwise valid, so the nonce and scope checks are reached); `busy` and `noWindow`; with a controller attached
+  but never presented: on the iOS 15 path a cancel keeps the plugin busy (no second controller) until the delegate
+  fires and releases it, on the iOS 16 path the cancel is answered once the delegate reports the close; a cancel
+  of another generation; one answer per request; a late delegate callback dropped.
 - CI builds the example for macOS and the iOS simulator and runs the XCTests on both (`secure-flow-flutter-apple`).
 
 The native side logs nothing: no `print`, `NSLog` or `os_log`.

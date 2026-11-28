@@ -35,8 +35,10 @@ Future<T> withDeadline<T>(
 
   void abandon(Object error, StackTrace stackTrace) {
     if (!result.isCompleted) {
-      result.completeError(error, stackTrace);
+      // First, so that a presenter hears of it before the caller does and is free again when the
+      // caller starts the next run.
       onAbandon?.call();
+      result.completeError(error, stackTrace);
     }
   }
 

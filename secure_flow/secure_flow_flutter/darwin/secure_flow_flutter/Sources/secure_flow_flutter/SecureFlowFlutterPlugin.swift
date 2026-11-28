@@ -3,7 +3,9 @@ import Foundation
 
 #if os(iOS)
   import Flutter
+  import UIKit
 #elseif os(macOS)
+  import AppKit
   import FlutterMacOS
 #endif
 
@@ -18,19 +20,35 @@ public class SecureFlowFlutterPlugin: NSObject, FlutterPlugin {
   var active: AppleSignInRequest?
 
   private let anchorProvider: () -> ASPresentationAnchor?
+  private let startRequest: (AppleSignInRequest, String, [ASAuthorization.Scope]) -> Void
 
-  init(anchorProvider: @escaping () -> ASPresentationAnchor? = AppleSignInMapping.anchor) {
+  /// [anchorProvider] gives the window of the sheet; [startRequest] presents a request (its
+  /// default calls `start`). Both are seams for tests.
+  init(
+    anchorProvider: @escaping () -> ASPresentationAnchor? = { AppleSignInMapping.anchor() },
+    startRequest: @escaping (AppleSignInRequest, String, [ASAuthorization.Scope]) -> Void = {
+      $0.start(hashedNonce: $1, scopes: $2)
+    }
+  ) {
     self.anchorProvider = anchorProvider
+    self.startRequest = startRequest
   }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     #if os(iOS)
       let messenger = registrar.messenger()
+      let anchor: () -> ASPresentationAnchor? = { [weak registrar] in
+        AppleSignInMapping.anchor(preferring: registrar?.viewController?.view.window)
+      }
     #else
       let messenger = registrar.messenger
+      let anchor: () -> ASPresentationAnchor? = { [weak registrar] in
+        AppleSignInMapping.anchor(preferring: registrar?.view?.window)
+      }
     #endif
     let apple = FlutterMethodChannel(name: "secure_flow_flutter/apple", binaryMessenger: messenger)
-    registrar.addMethodCallDelegate(SecureFlowFlutterPlugin(), channel: apple)
+    registrar.addMethodCallDelegate(
+      SecureFlowFlutterPlugin(anchorProvider: anchor), channel: apple)
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -40,12 +58,15 @@ public class SecureFlowFlutterPlugin: NSObject, FlutterPlugin {
     case "signIn":
       signIn(call.arguments, result: result)
     case "cancel":
+      // Answered once nothing of that sign-in is on screen (see AppleSignInRequest.cancel), or at
+      // once for a generation that is not the active one.
       if let args = call.arguments as? [String: Any], let generation = args["generation"] as? Int,
         let request = active, request.generation == generation
       {
-        request.cancel()
+        request.cancel { result(nil) }
+      } else {
+        result(nil)
       }
-      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -80,7 +101,7 @@ public class SecureFlowFlutterPlugin: NSObject, FlutterPlugin {
       }
     }
     active = request
-    request.start(hashedNonce: nonce, scopes: scopes)
+    startRequest(request, nonce, scopes)
   }
 
   /// A FlutterError with a fixed message: the Dart side writes its own from the code.

@@ -8,4 +8,7 @@
   are a `ProviderAppSignInException` (a `ProviderAppException` of `secure_flow`) whose message carries no token or
   nonce. When `SecureFlow.run` times out or is cancelled, the presenter cancels the sheet (iOS 16+, macOS 13+), and
   `cancelPending()` does it on demand; each sign-in carries a generation on both sides, so a late answer never
-  completes a newer one. Needs the unreleased `secure_flow` after 0.3.0.
+  completes a newer one, and a cancel never closes another sign-in's sheet. A new sign-in waits for the cancel of the
+  previous one on iOS 16 and macOS 13. `package:secure_flow_flutter/provider_app.dart` holds the parts presenter
+  packages share (`ProviderAppChannel`, `providerAppFailure`, `checkedHashedNonce`, `checkedIdToken`). Needs
+  `secure_flow` 0.3.1 (not published yet).

@@ -47,17 +47,37 @@ final class SecureFlowNoPresenter extends SecureFlowException {
   const SecureFlowNoPresenter(super.message);
 }
 
+/// What kind of [ProviderAppException] happened, coarsely, for callers that map it to their own
+/// errors without knowing the presenter.
+enum ProviderAppExceptionKind {
+  /// The ID token does not carry the nonce of the request (or carries none).
+  nonceMismatch,
+
+  /// The request was not valid (no hashed nonce, a hash that does not match the raw nonce, a scope
+  /// the provider does not know): a mistake of the caller.
+  invalidRequest,
+
+  /// Anything else.
+  other,
+}
+
 /// An error of a provider app (a `ProviderAppPresenter`) that is neither a cancel nor a refusal:
-/// presenters outside this package implement it, so that callers such as
+/// presenters outside this package extend it, so that callers such as
 /// `firebase_auth_providers_dart` can map it without knowing the presenter.
 ///
 /// [message] must never contain a token, a nonce or an authorization code.
-abstract interface class ProviderAppException implements Exception {
+abstract class ProviderAppException implements Exception {
+  /// For subclasses.
+  const ProviderAppException();
+
   /// The Firebase provider id of the sign-in (`apple.com`).
   String get providerId;
 
   /// What happened, for a person.
   String get message;
+
+  /// What kind of failure it is; [ProviderAppExceptionKind.other] unless a subclass says more.
+  ProviderAppExceptionKind get kind => ProviderAppExceptionKind.other;
 }
 
 /// Why a [RecaptchaFailure] happened.

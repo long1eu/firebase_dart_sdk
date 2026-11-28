@@ -417,6 +417,22 @@ void main() {
       );
     });
 
+    test("appCanceled is SecureFlowCancelled with the app's message", () async {
+      final Object error = await failWith(
+        PlatformException(code: 'appCanceled'),
+      );
+      expect(error, isA<SecureFlowCancelled>());
+      expect(
+        (error as SecureFlowCancelled).message,
+        'The app cancelled Sign in with Apple.',
+      );
+      final Object person = await failWith(PlatformException(code: 'canceled'));
+      expect(
+        (person as SecureFlowCancelled).message,
+        'The person cancelled Sign in with Apple.',
+      );
+    });
+
     test('unavailable is SecureFlowRefused', () async {
       expect(
         await failWith(PlatformException(code: 'unavailable')),
@@ -611,19 +627,24 @@ void main() {
       };
     });
 
-    Map<String, Object?> credential(int generation, String user) =>
-        <String, Object?>{
-          'identityToken': _jwt(<String, Object?>{
-            'sub': user,
-            'nonce': _hashedNonce,
-          }),
-          'user': user,
-        };
+    Map<String, Object?> credential(String user) => <String, Object?>{
+      'identityToken': _jwt(<String, Object?>{
+        'sub': user,
+        'nonce': _hashedNonce,
+      }),
+      'user': user,
+    };
 
-    PlatformException canceled() => PlatformException(
-      code: 'canceled',
+    PlatformException appCanceled() => PlatformException(
+      code: 'appCanceled',
       message: 'Sign in with Apple failed.',
     );
+
+    /// The generations of the signIn calls, in order.
+    List<int> generations() => <int>[
+      for (final MethodCall c in fake.signIns)
+        (c.arguments as Map<Object?, Object?>)['generation']! as int,
+    ];
 
     List<int> cancels() => <int>[
       for (final MethodCall c in fake.calls)
@@ -631,12 +652,23 @@ void main() {
           (c.arguments as Map<Object?, Object?>)['generation']! as int,
     ];
 
+    /// iOS 16+: a cancel closes the sheet; the native side answers the sign-in `appCanceled`.
+    void closesOnCancel() =>
+        fake.onCancel = (int generation) =>
+            open[generation]?.completeError(appCanceled());
+
+    TypeMatcher<ProviderAppSignInException> reason(
+      ProviderAppFailureReason r,
+    ) => isA<ProviderAppSignInException>().having(
+      (ProviderAppSignInException e) => e.reason,
+      'reason',
+      r,
+    );
+
     test(
       'a timeout cancels the native sign-in, and a new sign-in then works',
       () async {
-        // The native side answers `canceled` when it is cancelled (it closes the sheet on iOS 16+).
-        fake.onCancel = (int generation) =>
-            open[generation]?.completeError(canceled());
+        closesOnCancel();
         final AppleSignInPresenter presenter =
             await AppleSignInPresenter.create();
         await expectLater(
@@ -647,10 +679,10 @@ void main() {
           throwsA(isA<SecureFlowTimeout>()),
         );
         await pumpEventQueue();
-        expect(cancels(), <int>[1]);
+        expect(cancels(), <int>[generations().single]);
         final Future<OAuthResult> second = _flow().run(presenter: presenter);
         await pumpEventQueue();
-        open[2]!.complete(credential(2, 'user-2'));
+        open[generations().last]!.complete(credential('user-2'));
         final OAuthTokens tokens = await second as OAuthTokens;
         expect(presenter.detailsOf(tokens)!.user, 'user-2');
       },
@@ -668,22 +700,63 @@ void main() {
       stop.complete();
       await expectLater(run, throwsA(isA<SecureFlowCancelled>()));
       await pumpEventQueue();
-      expect(cancels(), <int>[1]);
+      expect(cancels(), <int>[generations().single]);
     });
 
-    test('cancelPending cancels the sign-in in progress', () async {
-      fake.onCancel = (int generation) =>
-          open[generation]?.completeError(canceled());
+    test('cancelPending cancels the sign-in in progress, with the message of '
+        "an app's cancel", () async {
+      closesOnCancel();
       final AppleSignInPresenter presenter =
           await AppleSignInPresenter.create();
       final Future<OAuthResult> run = _flow().run(presenter: presenter);
       await pumpEventQueue();
       await presenter.cancelPending();
-      await expectLater(run, throwsA(isA<SecureFlowCancelled>()));
-      expect(cancels(), <int>[1]);
+      await expectLater(
+        run,
+        throwsA(
+          isA<SecureFlowCancelled>().having(
+            (SecureFlowCancelled e) => e.message,
+            'message',
+            'The app cancelled Sign in with Apple.',
+          ),
+        ),
+      );
+      expect(cancels(), <int>[generations().single]);
       // Nothing pending: a second call sends nothing.
       await presenter.cancelPending();
-      expect(cancels(), <int>[1]);
+      expect(cancels(), hasLength(1));
+    });
+
+    test('each sign-in has its own generation, and a cancel names the right '
+        'one', () async {
+      closesOnCancel();
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final Future<OAuthResult> first = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      open[generations()[0]]!.complete(credential('user-1'));
+      await first;
+      final Future<OAuthResult> second = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      await presenter.cancelPending();
+      await expectLater(second, throwsA(isA<SecureFlowCancelled>()));
+      expect(generations(), hasLength(2));
+      expect(generations()[1], isNot(generations()[0]));
+      expect(cancels(), <int>[generations()[1]]);
+    });
+
+    test('generations are unique across presenters (one native side per '
+        'engine)', () async {
+      final AppleSignInPresenter a = await AppleSignInPresenter.create();
+      final AppleSignInPresenter b = await AppleSignInPresenter.create();
+      final Future<OAuthResult> runA = _flow().run(presenter: a);
+      final Future<OAuthResult> runB = _flow().run(presenter: b);
+      await pumpEventQueue();
+      expect(generations().toSet(), hasLength(2));
+      for (final Completer<Object?> c in open.values) {
+        c.complete(credential('u'));
+      }
+      await Future.wait(<Future<OAuthResult>>[runA, runB]);
     });
 
     test(
@@ -694,7 +767,7 @@ void main() {
             await AppleSignInPresenter.create();
         final Future<OAuthResult> run = _flow().run(presenter: presenter);
         await pumpEventQueue();
-        open[1]!.complete(credential(1, 'user-1')); // the answer is on its way
+        open[generations().single]!.complete(credential('user-1'));
         final Future<void> cancelling = presenter.cancelPending();
         final OAuthTokens tokens = await run as OAuthTokens;
         await cancelling;
@@ -712,7 +785,7 @@ void main() {
         timeout: const Duration(milliseconds: 100),
       );
       await pumpEventQueue();
-      open[1]!.complete(credential(1, 'user-1'));
+      open[generations().single]!.complete(credential('user-1'));
       expect(await run, isA<OAuthTokens>());
       stop.complete();
       await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -720,63 +793,146 @@ void main() {
       expect(cancels(), isEmpty);
     });
 
-    test(
-      'a late answer of an abandoned sign-in never completes a newer one',
-      () async {
-        // iOS 15 / macOS 12: no cancel API. The native side answers the old call `canceled` at
-        // once, keeps the old sheet, and returns busy until its delegate fires.
-        bool oldSheetUp = false;
-        fake.onCancel = (int generation) {
-          oldSheetUp = true;
-          open[generation]?.completeError(canceled());
-        };
-        final Future<Object?> Function(Map<Object?, Object?>) answering =
-            fake.onSignIn!;
-        fake.onSignIn = (Map<Object?, Object?> args) async {
-          if (oldSheetUp) {
-            throw PlatformException(code: 'busy');
-          }
-          return answering(args);
-        };
-        final AppleSignInPresenter presenter =
-            await AppleSignInPresenter.create();
-        await expectLater(
-          _flow().run(
-            presenter: presenter,
-            timeout: const Duration(milliseconds: 50),
-          ),
-          throwsA(isA<SecureFlowTimeout>()),
-        );
-        await pumpEventQueue();
-        // The old sheet is still up: no second sheet, busy instead.
-        await expectLater(
-          _flow().run(presenter: presenter),
-          throwsA(
-            isA<ProviderAppSignInException>().having(
-              (ProviderAppSignInException e) => e.reason,
-              'reason',
-              ProviderAppFailureReason.busy,
-            ),
-          ),
-        );
-        // The person closes it; a new sign-in works and gets its own answer.
-        oldSheetUp = false;
-        final Future<OAuthResult> third = _flow().run(presenter: presenter);
-        await pumpEventQueue();
-        final int newest = open.keys.reduce((int a, int b) => a > b ? a : b);
-        expect(newest, greaterThan(1));
-        // A stale answer for generation 1 has nowhere to go: its call is over.
-        expect(open[1]!.isCompleted, isTrue);
-        open[newest]!.complete(credential(newest, 'user-new'));
-        final OAuthTokens tokens = await third as OAuthTokens;
-        expect(presenter.detailsOf(tokens)!.user, 'user-new');
-        final Set<Object?> generations = <Object?>{
-          for (final MethodCall c in fake.signIns)
-            (c.arguments as Map<Object?, Object?>)['generation'],
-        };
-        expect(generations.length, fake.signIns.length); // each sign-in its own
-      },
-    );
+    test('an abandon signal after the answer cancels nothing and leaves a '
+        'newer sign-in alone', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final Completer<void> abandonedA = Completer<void>();
+      OAuthAppRequest request(Future<void>? abandoned) => OAuthAppRequest(
+        providerId: 'apple.com',
+        scopes: const <String>['email'],
+        state: _state,
+        rawNonce: _rawNonce,
+        hashedNonce: _hashedNonce,
+        abandoned: abandoned,
+      );
+      final Future<OAuthResult> a = presenter.signIn(
+        request(abandonedA.future),
+      );
+      await pumpEventQueue();
+      open[generations()[0]]!.complete(credential('user-a'));
+      await a;
+      final Future<OAuthResult> b = presenter.signIn(request(null));
+      await pumpEventQueue();
+      abandonedA.complete(); // late: A is over
+      await pumpEventQueue();
+      expect(cancels(), isEmpty);
+      // B is still the pending sign-in: a third one is busy without asking the native side.
+      await expectLater(
+        presenter.signIn(request(null)),
+        throwsA(reason(ProviderAppFailureReason.busy)),
+      );
+      expect(generations(), hasLength(2));
+      open[generations()[1]]!.complete(credential('user-b'));
+      await b;
+    });
+
+    test('the late native answer of an abandoned sign-in does not free a newer '
+        "sign-in's slot", () async {
+      // The native side answers the cancel at once but the abandoned call only later.
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await expectLater(
+        _flow().run(
+          presenter: presenter,
+          timeout: const Duration(milliseconds: 50),
+        ),
+        throwsA(isA<SecureFlowTimeout>()),
+      );
+      await pumpEventQueue();
+      final Future<OAuthResult> second = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      expect(generations(), hasLength(2));
+      open[generations()[0]]!.completeError(appCanceled()); // late
+      await pumpEventQueue();
+      await expectLater(
+        _flow().run(presenter: presenter),
+        throwsA(reason(ProviderAppFailureReason.busy)),
+      );
+      expect(generations(), hasLength(2));
+      open[generations()[1]]!.complete(credential('user-2'));
+      expect(await second, isA<OAuthTokens>());
+    });
+
+    test('a new sign-in waits for the native answer to the previous cancel '
+        '(iOS 16: no transient busy)', () async {
+      // The native side answers `cancel` only once the old sheet is gone, and is busy until then.
+      final Completer<void> sheetGone = Completer<void>();
+      bool sheetUp = true;
+      fake.onCancel = (int generation) {
+        open[generation]?.completeError(appCanceled());
+      };
+      final Future<Object?> Function(MethodCall) base = fake.handle;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, (MethodCall call) async {
+            if (call.method == 'cancel') {
+              await base(call);
+              await sheetGone.future;
+              sheetUp = false;
+              return null;
+            }
+            if (call.method == 'signIn' && fake.signIns.isNotEmpty && sheetUp) {
+              fake.calls.add(call);
+              throw PlatformException(code: 'busy');
+            }
+            return base(call);
+          });
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await expectLater(
+        _flow().run(
+          presenter: presenter,
+          timeout: const Duration(milliseconds: 50),
+        ),
+        throwsA(isA<SecureFlowTimeout>()),
+      );
+      final Future<OAuthResult> second = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      expect(fake.signIns, hasLength(1)); // waiting, not busy
+      sheetGone.complete();
+      await pumpEventQueue();
+      expect(fake.signIns, hasLength(2));
+      open[generations().last]!.complete(credential('user-2'));
+      expect(await second, isA<OAuthTokens>());
+    });
+
+    test('iOS 15: busy while the old sheet is up, then a new sign-in gets its '
+        'own answer', () async {
+      bool oldSheetUp = false;
+      fake.onCancel = (int generation) {
+        oldSheetUp = true; // answered at once, the sheet stays
+        open[generation]?.completeError(appCanceled());
+      };
+      final Future<Object?> Function(Map<Object?, Object?>) answering =
+          fake.onSignIn!;
+      fake.onSignIn = (Map<Object?, Object?> args) async {
+        if (oldSheetUp) {
+          throw PlatformException(code: 'busy');
+        }
+        return answering(args);
+      };
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await expectLater(
+        _flow().run(
+          presenter: presenter,
+          timeout: const Duration(milliseconds: 50),
+        ),
+        throwsA(isA<SecureFlowTimeout>()),
+      );
+      await pumpEventQueue();
+      await expectLater(
+        _flow().run(presenter: presenter),
+        throwsA(reason(ProviderAppFailureReason.busy)),
+      );
+      oldSheetUp = false; // the person closes it
+      final Future<OAuthResult> third = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      open[generations().last]!.complete(credential('user-new'));
+      final OAuthTokens tokens = await third as OAuthTokens;
+      expect(presenter.detailsOf(tokens)!.user, 'user-new');
+      expect(generations().toSet(), hasLength(generations().length));
+    });
   });
 
   group('native side', () {
@@ -808,13 +964,32 @@ void main() {
       expect(presenter.isAvailable, isFalse);
     });
 
-    test('the exception is a ProviderAppException of secure_flow', () {
+    test('the exception is a ProviderAppException of secure_flow, with a '
+        'coarse kind', () {
+      ProviderAppExceptionKind kind(ProviderAppFailureReason r) =>
+          (ProviderAppSignInException('apple.com', r) as ProviderAppException)
+              .kind;
       final ProviderAppException e = ProviderAppSignInException(
         'apple.com',
         ProviderAppFailureReason.failed,
       );
       expect(e.providerId, 'apple.com');
       expect(e.message, isNotEmpty);
+      expect(
+        kind(ProviderAppFailureReason.nonceMismatch),
+        ProviderAppExceptionKind.nonceMismatch,
+      );
+      expect(
+        kind(ProviderAppFailureReason.invalidRequest),
+        ProviderAppExceptionKind.invalidRequest,
+      );
+      for (final ProviderAppFailureReason r
+          in ProviderAppFailureReason.values) {
+        if (r != ProviderAppFailureReason.nonceMismatch &&
+            r != ProviderAppFailureReason.invalidRequest) {
+          expect(kind(r), ProviderAppExceptionKind.other, reason: r.name);
+        }
+      }
     });
   });
 

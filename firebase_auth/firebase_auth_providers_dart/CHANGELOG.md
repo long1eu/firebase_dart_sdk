@@ -1,10 +1,11 @@
 ## Unreleased
 
 - A provider app's failure (`ProviderAppException` of `secure_flow`, such as the Sign in with Apple presenter of
-  `secure_flow_flutter`) becomes a `FirebaseAuthException` with code `internal-error`, the presenter's message and
-  the original error as `cause`, instead of escaping as it was. A cancelled flow's `user-cancelled` message is now
-  "The sign-in was cancelled." (it can be the person's cancel in a provider app, not only the app's). Needs the
-  unreleased `secure_flow` that adds `ProviderAppException`.
+  `secure_flow_flutter`) becomes a `FirebaseAuthException` with the presenter's message and the original error as
+  `cause`, instead of escaping as it was: `missing-or-invalid-nonce` for a nonce mismatch (as for the loopback flow),
+  `argument-error` for an invalid request, `internal-error` otherwise. A cancelled flow's `user-cancelled` message is now
+  "The sign-in was cancelled." (it can be the person's cancel in a provider app, not only the app's). Needs `secure_flow`
+  0.3.1 (not published yet), which adds `ProviderAppException`.
 
 ## 0.4.1
 

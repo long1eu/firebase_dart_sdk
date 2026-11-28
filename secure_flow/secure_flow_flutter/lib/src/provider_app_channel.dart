@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
@@ -13,17 +14,30 @@ import 'package:secure_flow_flutter/src/provider_app_exception.dart';
 ///
 /// The native side of a channel answers `signIn` (with the presenter's arguments and an integer
 /// `generation`) and `cancel` (with the `generation` to cancel), and fails with the codes that
-/// [providerAppFailure] reads.
+/// [providerAppFailure] reads. Its answer to `cancel` should come once the native request is done
+/// (its sheet closed), or at once when it cannot close it: a new sign-in waits for it (up to
+/// [cancelWait]) instead of meeting a native `busy`. See the generation contract in
+/// `package:secure_flow_flutter/provider_app.dart`.
 final class ProviderAppChannel {
   /// A channel for the sign-ins of [providerId]. [cancelledMessage] is the message of the
   /// [SecureFlowCancelled] for a cancel by the person, [unavailableMessage] that of the
   /// [SecureFlowRefused] when the native side reports the provider as unavailable.
+  /// [appCancelledMessage] is that of a cancel by the app ([cancelPending], or a run that gave up).
   ProviderAppChannel(
     this.providerId,
     this.channel, {
     required this.cancelledMessage,
     required this.unavailableMessage,
+    this.appCancelledMessage = 'The app cancelled the sign-in.',
   });
+
+  /// How long a new sign-in waits for the native answer to the cancel of the previous one.
+  static const Duration cancelWait = Duration(seconds: 2);
+
+  /// The last generation given out, shared by every channel of the isolate (the native side keeps
+  /// one request per engine). It starts at a random value, so that a hot restart, which resets it,
+  /// does not reuse the numbers of native requests that are still alive.
+  static int _generation = Random().nextInt(1 << 30);
 
   /// The Firebase provider id of the sign-ins.
   final String providerId;
@@ -37,7 +51,11 @@ final class ProviderAppChannel {
   /// The message of a refusal by the native side (`unavailable`).
   final String unavailableMessage;
 
-  int _generation = 0;
+  /// The message of a cancel by the app.
+  final String appCancelledMessage;
+
+  /// The native answer to the last cancel, until it came.
+  Future<void>? _cancelling;
 
   /// The sign-in the native side is answering, or null.
   _Attempt? _pending;
@@ -62,6 +80,15 @@ final class ProviderAppChannel {
     _pending = attempt;
     unawaited(request.abandoned?.then((_) => _cancel(attempt)));
     try {
+      final Future<void>? cancelling = _cancelling;
+      if (cancelling != null) {
+        // The previous sign-in is being cancelled: wait until its sheet is gone (iOS 16+), so that
+        // the native side does not answer busy.
+        await cancelling.timeout(cancelWait, onTimeout: () {});
+        if (!identical(_pending, attempt)) {
+          throw SecureFlowCancelled(appCancelledMessage);
+        }
+      }
       return await channel.invokeMapMethod<Object?, Object?>(
         'signIn',
         <String, Object>{...arguments, 'generation': attempt.generation},
@@ -72,6 +99,7 @@ final class ProviderAppChannel {
         e,
         cancelledMessage: cancelledMessage,
         unavailableMessage: unavailableMessage,
+        appCancelledMessage: appCancelledMessage,
       );
     } on MissingPluginException {
       throw ProviderAppSignInException(
@@ -99,9 +127,21 @@ final class ProviderAppChannel {
       return; // answered already: nothing to cancel, and the result stands
     }
     _pending = null;
+    final Future<void> cancelling = _cancelNative(attempt.generation);
+    _cancelling = cancelling;
+    try {
+      await cancelling;
+    } finally {
+      if (identical(_cancelling, cancelling)) {
+        _cancelling = null;
+      }
+    }
+  }
+
+  Future<void> _cancelNative(int generation) async {
     try {
       await channel.invokeMethod<void>('cancel', <String, Object>{
-        'generation': attempt.generation,
+        'generation': generation,
       });
     } on PlatformException {
       // Nothing to do: the sign-in is no longer this presenter's.
@@ -122,8 +162,9 @@ final class _Attempt {
 /// The error for a native failure [e] of a sign-in with [providerId]. Only the code and an integer
 /// `nativeCode` of the details are read: the native message and other details are never forwarded.
 ///
-/// `canceled` is a [SecureFlowCancelled] with [cancelledMessage], `unavailable` a
-/// [SecureFlowRefused] with [unavailableMessage]; `busy`, `noWindow`, `invalidRequest`,
+/// `canceled` (the person) is a [SecureFlowCancelled] with [cancelledMessage], `appCanceled` (the
+/// app, through a `cancel`) one with [appCancelledMessage], `unavailable` a [SecureFlowRefused]
+/// with [unavailableMessage]; `busy`, `noWindow`, `invalidRequest`,
 /// `invalidResponse`, `notHandled`, `failed` and `notInteractive` are a
 /// [ProviderAppSignInException] with that reason, and any other code one with
 /// [ProviderAppFailureReason.unknown] (never a cancel).
@@ -132,6 +173,7 @@ Exception providerAppFailure(
   PlatformException e, {
   required String cancelledMessage,
   required String unavailableMessage,
+  String appCancelledMessage = 'The app cancelled the sign-in.',
 }) {
   final Object? details = e.details;
   final Object? native = details is Map ? details['nativeCode'] : null;
@@ -146,6 +188,7 @@ Exception providerAppFailure(
   );
   return switch (e.code) {
     'canceled' => SecureFlowCancelled(cancelledMessage),
+    'appCanceled' => SecureFlowCancelled(appCancelledMessage),
     'unavailable' => SecureFlowRefused(unavailableMessage),
     'busy' => failure(ProviderAppFailureReason.busy, withCode: false),
     'noWindow' => failure(ProviderAppFailureReason.noWindow, withCode: false),

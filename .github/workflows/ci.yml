@@ -305,7 +305,7 @@ jobs:
           read -ra selected <<<"$PACKAGES"
           ./tool/test_all.sh "${selected[@]}" | tee "$RUNNER_TEMP/unit_summary.txt"
           if [[ " $PACKAGES " == *" secure_flow "* ]] && ! grep -Eq \
-            '^secure_flow: .*test PASS \([0-9]+ passed, 0 skipped' "$RUNNER_TEMP/unit_summary.txt"; then
+            '^secure_flow: .*test PASS \([1-9][0-9]* passed, 0 skipped' "$RUNNER_TEMP/unit_summary.txt"; then
             echo "::error::Tests of secure_flow were skipped or failed."
             exit 1
           fi
@@ -482,7 +482,7 @@ jobs:
           read -ra selected <<<"$PACKAGES"
           ./tool/test_all.sh "${selected[@]}" | tee "$RUNNER_TEMP/unit_summary.txt"
           if [[ " $PACKAGES " == *" secure_flow "* ]] && ! grep -Eq \
-            '^secure_flow: .*test PASS \([0-9]+ passed, 0 skipped' "$RUNNER_TEMP/unit_summary.txt"; then
+            '^secure_flow: .*test PASS \([1-9][0-9]* passed, 0 skipped' "$RUNNER_TEMP/unit_summary.txt"; then
             echo "::error::Tests of secure_flow were skipped or failed."
             exit 1
           fi

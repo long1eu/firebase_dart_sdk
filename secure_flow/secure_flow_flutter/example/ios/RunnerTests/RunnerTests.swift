@@ -112,13 +112,17 @@ class RunnerTests: XCTestCase {
   }
 
   func testTheChannelRefusesABadRequestBeforeAnySheet() {
-    let plugin = SecureFlowFlutterPlugin()
+    // No window: a request that passed every check would end in noWindow, not invalidRequest.
+    let plugin = SecureFlowFlutterPlugin(anchorProvider: { nil })
     let requests: [Any?] = [
       nil,
-      ["scopes": ["email"]],
-      ["nonce": "raw-nonce-not-hashed", "scopes": ["email"]],
-      ["nonce": hashedNonce, "scopes": ["profile"]],
-      ["nonce": hashedNonce],
+      ["scopes": ["email"], "generation": 1],
+      ["nonce": "raw-nonce-not-hashed", "scopes": ["email"], "generation": 1],
+      ["nonce": String(repeating: "AB", count: 32), "scopes": ["email"], "generation": 1],
+      ["nonce": hashedNonce, "scopes": ["profile"], "generation": 1],
+      ["nonce": hashedNonce, "generation": 1],
+      ["nonce": hashedNonce, "scopes": ["email"]],  // only the generation is missing
+      ["nonce": hashedNonce, "scopes": ["email"], "generation": "1"],
     ]
     for arguments in requests {
       let done = expectation(description: "result")
@@ -181,11 +185,11 @@ class RunnerTests: XCTestCase {
     XCTAssertTrue(answers.isEmpty)
     XCTAssertNotNil(plugin.active)
 
-    // Its generation: answered `canceled` once; never started, so it is finished too.
+    // Its generation: answered `appCanceled` once; never started, so it is finished too.
     XCTAssertNil(call(plugin, "cancel", ["generation": 7]))
     XCTAssertEqual(answers.count, 1)
     if case .failure(let failure) = answers[0] {
-      XCTAssertEqual(failure.code, "canceled")
+      XCTAssertEqual(failure.code, "appCanceled")
     } else {
       XCTFail("expected canceled")
     }
@@ -227,6 +231,111 @@ class RunnerTests: XCTestCase {
     } else {
       XCTFail("expected failed")
     }
+  }
+
+  /// A plugin whose requests get a controller that is never presented, closed by [close] (nil:
+  /// the iOS 15 / macOS 12 path).
+  private func pluginWithoutSheets(
+    close: ((ASAuthorizationController) -> Void)?
+  ) -> (SecureFlowFlutterPlugin, () -> [AppleSignInRequest]) {
+    var started: [AppleSignInRequest] = []
+    let window = anchor()
+    let plugin = SecureFlowFlutterPlugin(
+      anchorProvider: { window },
+      startRequest: { request, _, _ in
+        request.closeController = close
+        request.attach(
+          ASAuthorizationController(
+            authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()]))
+        started.append(request)
+      })
+    return (plugin, { started })
+  }
+
+  private func failDelegate(_ request: AppleSignInRequest, code: Int) {
+    request.authorizationController(
+      controller: ASAuthorizationController(
+        authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()]),
+      didCompleteWithError: NSError(domain: ASAuthorizationError.errorDomain, code: code))
+  }
+
+  func testOnIOS15ACancelKeepsThePluginBusyUntilTheDelegateFires() {
+    let (plugin, started) = pluginWithoutSheets(close: nil)
+    var signInAnswers: [Any?] = []
+    plugin.handle(FlutterMethodCall(methodName: "signIn", arguments: validSignIn(1))) {
+      signInAnswers.append($0)
+    }
+    XCTAssertEqual(started().count, 1)
+    XCTAssertTrue(signInAnswers.isEmpty)
+
+    // The cancel is answered at once, the sign-in gets appCanceled, but the sheet may still be up.
+    XCTAssertNil(call(plugin, "cancel", ["generation": 1]))
+    XCTAssertEqual(signInAnswers.count, 1)
+    XCTAssertEqual((signInAnswers[0] as? FlutterError)?.code, "appCanceled")
+    XCTAssertNotNil(plugin.active)
+    XCTAssertFalse(started()[0].isFinished)
+
+    // So a new sign-in is busy, and no second controller starts.
+    XCTAssertEqual((call(plugin, "signIn", validSignIn(2)) as? FlutterError)?.code, "busy")
+    XCTAssertEqual(started().count, 1)
+
+    // The person closes the old sheet: its delegate releases the plugin through onFinished, and
+    // the sign-in that was answered already is not answered again.
+    failDelegate(started()[0], code: 1001)
+    XCTAssertNil(plugin.active)
+    XCTAssertEqual(signInAnswers.count, 1)
+
+    plugin.handle(FlutterMethodCall(methodName: "signIn", arguments: validSignIn(3))) { _ in }
+    XCTAssertEqual(started().count, 2)
+    XCTAssertEqual(plugin.active?.generation, 3)
+  }
+
+  func testOnIOS16TheCancelIsAnsweredWhenTheSheetIsGone() {
+    var closed = 0
+    let (plugin, started) = pluginWithoutSheets(close: { _ in closed += 1 })
+    var signInAnswers: [Any?] = []
+    plugin.handle(FlutterMethodCall(methodName: "signIn", arguments: validSignIn(1))) {
+      signInAnswers.append($0)
+    }
+    var cancelAnswered = false
+    plugin.handle(FlutterMethodCall(methodName: "cancel", arguments: ["generation": 1])) { _ in
+      cancelAnswered = true
+    }
+    XCTAssertEqual(closed, 1)
+    XCTAssertEqual((signInAnswers.first as? FlutterError)?.code, "appCanceled")
+    XCTAssertFalse(cancelAnswered)
+    XCTAssertNotNil(plugin.active)
+
+    failDelegate(started()[0], code: 1001)  // the controller reports its close
+    XCTAssertTrue(cancelAnswered)
+    XCTAssertNil(plugin.active)
+    XCTAssertEqual(signInAnswers.count, 1)
+  }
+
+  func testACancelOfAnotherGenerationLeavesTheActiveSignInAlone() {
+    var closed = 0
+    let (plugin, started) = pluginWithoutSheets(close: { _ in closed += 1 })
+    var signInAnswers: [Any?] = []
+    plugin.handle(FlutterMethodCall(methodName: "signIn", arguments: validSignIn(5))) {
+      signInAnswers.append($0)
+    }
+    XCTAssertNil(call(plugin, "cancel", ["generation": 4]))
+    XCTAssertEqual(closed, 0)
+    XCTAssertTrue(signInAnswers.isEmpty)
+    XCTAssertFalse(started()[0].isAnswered)
+  }
+
+  func testTheDelegateAnswerReachesTheChannelOnce() {
+    let (plugin, started) = pluginWithoutSheets(close: nil)
+    var signInAnswers: [Any?] = []
+    plugin.handle(FlutterMethodCall(methodName: "signIn", arguments: validSignIn(1))) {
+      signInAnswers.append($0)
+    }
+    failDelegate(started()[0], code: 1004)
+    XCTAssertNil(call(plugin, "cancel", ["generation": 1]))  // after the answer: nothing
+    XCTAssertEqual(signInAnswers.count, 1)
+    XCTAssertEqual((signInAnswers[0] as? FlutterError)?.code, "failed")
+    XCTAssertNil(plugin.active)
   }
 
   func testAnUnknownMethod() {

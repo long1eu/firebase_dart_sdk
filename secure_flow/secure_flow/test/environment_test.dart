@@ -523,6 +523,27 @@ void main() {
         expect(await completes(app.request!.abandoned), isTrue);
       });
 
+      test(
+        'the presenter hears of it before the caller sees the error',
+        () async {
+          final _RecordingApp app = _RecordingApp();
+          final List<String> order = <String>[];
+          final Future<OAuthResult> run = _oauth().run(
+            presenter: app,
+            timeout: const Duration(milliseconds: 50),
+          );
+          await Future<void>.delayed(Duration.zero);
+          unawaited(
+            app.request!.abandoned!.then((_) => order.add('abandoned')),
+          );
+          await run.then<void>(
+            (_) {},
+            onError: (Object _) => order.add('error'),
+          );
+          expect(order, <String>['abandoned', 'error']);
+        },
+      );
+
       test('completes when the run is cancelled, through map too', () async {
         final _RecordingApp app = _RecordingApp();
         final Completer<void> cancel = Completer<void>();

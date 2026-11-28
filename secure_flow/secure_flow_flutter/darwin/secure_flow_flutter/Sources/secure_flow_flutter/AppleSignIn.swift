@@ -115,9 +115,26 @@ enum AppleSignInMapping {
     ]
   }
 
-  /// The window to show the sheet on: the key window of a foreground-active scene (iOS), the main
-  /// or key window (macOS). Nil when there is none: a sheet on a background or hidden window might
-  /// never show, so the sign-in fails with `noWindow` instead.
+  /// The window to show the sheet on: the window of the Flutter view that asked, when it is in a
+  /// foreground-active scene (iOS) or visible (macOS); else the key window of a foreground-active
+  /// scene (iOS), the main or key window (macOS). Nil when there is none: a sheet on a background
+  /// or hidden window might never show, so the sign-in fails with `noWindow` instead.
+  static func anchor(preferring flutterWindow: ASPresentationAnchor?) -> ASPresentationAnchor? {
+    if let window = flutterWindow {
+      #if os(iOS)
+        if window.windowScene?.activationState == .foregroundActive {
+          return window
+        }
+      #else
+        if window.isVisible {
+          return window
+        }
+      #endif
+    }
+    return anchor()
+  }
+
+  /// The window to show the sheet on when the Flutter view's is unknown or unusable.
   static func anchor() -> ASPresentationAnchor? {
     #if os(iOS)
       return UIApplication.shared.connectedScenes
@@ -133,7 +150,7 @@ enum AppleSignInMapping {
 
 /// One Sign in with Apple request: its controller's delegate and presentation context.
 ///
-/// [completion] is called at most once: with the delegate's answer, or with `canceled` by
+/// [completion] is called at most once: with the delegate's answer, or with `appCanceled` by
 /// [cancel], whichever comes first; a later delegate callback is dropped. [onFinished] is called
 /// once the controller is done with this request (its delegate fired, or it never started), so the
 /// plugin starts no second controller alongside one that may still be on screen. Logs nothing.
@@ -143,10 +160,23 @@ final class AppleSignInRequest: NSObject, ASAuthorizationControllerDelegate,
   /// The number the Dart side gave this sign-in; a `cancel` names it.
   let generation: Int
   var onFinished: (() -> Void)?
+
+  /// How to close the sheet of a controller: `cancel()` on iOS 16 and macOS 13 and later, nil
+  /// before (Apple has no API for it). A seam for tests.
+  var closeController: ((ASAuthorizationController) -> Void)? = AppleSignInRequest.systemClose
+
   private let anchor: ASPresentationAnchor
   private var completion: ((Result<[String: Any], AppleSignInFailure>) -> Void)?
-  private var controller: ASAuthorizationController?
+  private(set) var controller: ASAuthorizationController?
   private var finished = false
+  private var whenFinished: [() -> Void] = []
+
+  static let systemClose: ((ASAuthorizationController) -> Void)? = {
+    if #available(iOS 16.0, macOS 13.0, *) {
+      return { $0.cancel() }
+    }
+    return nil
+  }()
 
   init(
     generation: Int,
@@ -161,28 +191,43 @@ final class AppleSignInRequest: NSObject, ASAuthorizationControllerDelegate,
   /// Whether the Dart side has had its answer.
   var isAnswered: Bool { completion == nil }
 
+  /// Whether the controller is done with this request.
+  var isFinished: Bool { finished }
+
   func start(hashedNonce: String, scopes: [ASAuthorization.Scope]) {
     let request = ASAuthorizationAppleIDProvider().createRequest()
     request.requestedScopes = scopes
     request.nonce = hashedNonce
     let controller = ASAuthorizationController(authorizationRequests: [request])
-    controller.delegate = self
-    controller.presentationContextProvider = self
-    self.controller = controller
+    attach(controller)
     controller.performRequests()
   }
 
-  /// Answers `canceled` now (unless the answer already went), and closes the sheet where Apple
-  /// allows it (iOS 16, macOS 13). Before that the sheet stays until the person closes it, and
-  /// [onFinished] waits for its delegate.
-  func cancel() {
-    answer(.failure(AppleSignInFailure("canceled")))
-    guard let controller = controller else {
+  /// Makes this request the delegate of [controller], without presenting it. [start] calls it; a
+  /// seam for tests, which cannot show the sheet.
+  func attach(_ controller: ASAuthorizationController) {
+    controller.delegate = self
+    controller.presentationContextProvider = self
+    self.controller = controller
+  }
+
+  /// Answers `appCanceled` now (unless the answer already went), and closes the sheet where Apple
+  /// allows it. [done] is called once nothing of this request is on screen any more, as far as
+  /// can be known: when the delegate fires after the close (iOS 16, macOS 13), at once when there is
+  /// no controller or the request is finished, and at once too before iOS 16 and macOS 13, where
+  /// the sheet stays until the person closes it and [onFinished] waits for its delegate.
+  func cancel(done: @escaping () -> Void = {}) {
+    answer(.failure(AppleSignInFailure("appCanceled")))
+    guard let controller = controller, !finished else {
       finish()
+      done()
       return
     }
-    if #available(iOS 16.0, macOS 13.0, *) {
-      controller.cancel()
+    if let close = closeController {
+      whenFinished.append(done)
+      close(controller)
+    } else {
+      done()
     }
   }
 
@@ -227,6 +272,9 @@ final class AppleSignInRequest: NSObject, ASAuthorizationControllerDelegate,
     controller = nil
     let onFinished = self.onFinished
     self.onFinished = nil
+    let waiting = whenFinished
+    whenFinished = []
     onFinished?()
+    waiting.forEach { $0() }
   }
 }

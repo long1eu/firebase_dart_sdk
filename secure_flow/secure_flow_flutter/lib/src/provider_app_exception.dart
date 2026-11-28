@@ -1,10 +1,12 @@
-import 'package:secure_flow/secure_flow.dart' show ProviderAppException;
+import 'package:secure_flow/secure_flow.dart'
+    show ProviderAppException, ProviderAppExceptionKind;
 
 /// Why a [ProviderAppSignInException] happened. Shared by the presenters of this package, so that a
 /// new provider adds no new error type.
 enum ProviderAppFailureReason {
-  /// Another sign-in of the same presenter is still on screen (an earlier run that timed out or was
-  /// cancelled leaves the system sheet open until the person closes it).
+  /// Another sign-in is still on screen: the native side shows one sign-in at a time, and the
+  /// sheet of an earlier, cancelled sign-in may stay until the person closes it where the provider
+  /// has no API to close it.
   busy,
 
   /// The app has no window to show the sign-in on.
@@ -20,46 +22,59 @@ enum ProviderAppFailureReason {
   /// The ID token does not carry the hashed nonce of the request: it was not issued for this sign-in.
   nonceMismatch,
 
-  /// The provider did not handle the request (`ASAuthorizationError.notHandled`).
+  /// The provider did not handle the request (for Apple, `ASAuthorizationError.notHandled`).
   notHandled,
 
-  /// The provider reported a failure (`ASAuthorizationError.failed`).
+  /// The provider's SDK reported a failure (for Apple, `ASAuthorizationError.failed`).
   failed,
 
-  /// The request needed interaction the app did not allow (`ASAuthorizationError.notInteractive`).
+  /// The request needed interaction the app did not allow (for Apple,
+  /// `ASAuthorizationError.notInteractive`).
   notInteractive,
 
   /// The native side is missing (`MissingPluginException`): the app was not rebuilt after the
   /// package was added, or the platform has no implementation.
   missingPlugin,
 
-  /// Anything else (`ASAuthorizationError.unknown`, which is also what a missing entitlement or a
-  /// device without an Apple Account gives).
+  /// Anything else (for Apple, `ASAuthorizationError.unknown`, which is also what a missing
+  /// entitlement or a device without an Apple Account gives).
   unknown,
 }
 
 /// A provider app of this package could not sign in. Not a `SecureFlowException`: it comes from the
-/// presenter, and `SecureFlow.run` rethrows it as it is. It is a [ProviderAppException], which
-/// `firebase_auth_providers_dart` turns into a `FirebaseAuthException` (`internal-error`). A cancel by the person is a
+/// presenter, and `SecureFlow.run` rethrows it as it is. It is a [ProviderAppException] whose
+/// [kind] `firebase_auth_providers_dart` maps to a `FirebaseAuthException`
+/// (`missing-or-invalid-nonce`, `argument-error` or `internal-error`). A cancel is a
 /// `SecureFlowCancelled` instead, and a presenter that cannot run here is a `SecureFlowRefused`.
 ///
 /// The message is written by this package from [reason]: it never contains a token, a nonce, an
 /// authorization code or text of the native side.
-final class ProviderAppSignInException implements ProviderAppException {
+final class ProviderAppSignInException extends ProviderAppException {
   /// A failure of the sign-in with [providerId] for [reason]. [nativeCode] is the numeric code of the
   /// native error, when there was one.
   ProviderAppSignInException(this.providerId, this.reason, {this.nativeCode})
     : message = _message(reason, nativeCode);
 
-  /// The Firebase provider id (`apple.com`).
+  /// The Firebase provider id (`apple.com`, ...).
   @override
   final String providerId;
 
   /// What went wrong.
   final ProviderAppFailureReason reason;
 
-  /// The code of the native error (an `ASAuthorizationError.Code` for Apple), or null.
+  /// The numeric code of the native error (an `ASAuthorizationError.Code` for Apple), or null.
   final int? nativeCode;
+
+  /// [ProviderAppExceptionKind.nonceMismatch] and [ProviderAppExceptionKind.invalidRequest] for
+  /// those reasons, [ProviderAppExceptionKind.other] for the rest.
+  @override
+  ProviderAppExceptionKind get kind => switch (reason) {
+    ProviderAppFailureReason.nonceMismatch =>
+      ProviderAppExceptionKind.nonceMismatch,
+    ProviderAppFailureReason.invalidRequest =>
+      ProviderAppExceptionKind.invalidRequest,
+    _ => ProviderAppExceptionKind.other,
+  };
 
   /// What happened, for a person.
   @override

@@ -54,10 +54,12 @@ const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 ///
 /// When [SecureFlow.run] gives up (its timeout or its cancel; [OAuthAppRequest.abandoned]), the
 /// presenter cancels the sign-in itself, and [cancelPending] does it on demand. On iOS 16 and
-/// macOS 13 and later that closes the sheet (`ASAuthorizationController.cancel()`). Before that
-/// Apple has no API for it: the sheet stays until the person closes it, and until then a new
-/// sign-in fails with [ProviderAppFailureReason.busy] rather than open a second sheet. Either way
-/// the late result of the abandoned sign-in is dropped, and can never complete a newer one.
+/// macOS 13 and later that closes the sheet (`ASAuthorizationController.cancel()`), and a new
+/// sign-in waits for it to be gone. Before that Apple has no API for it: the sheet stays until the
+/// person closes it, and until then a new sign-in fails with [ProviderAppFailureReason.busy]
+/// rather than open a second sheet. The abandoned sign-in's late answer goes to its own method
+/// call, which [SecureFlow.run] no longer listens to: it can never complete a newer sign-in. The
+/// generation of each sign-in keeps a cancel from closing a newer sign-in's sheet.
 final class AppleSignInPresenter implements ProviderAppPresenter {
   AppleSignInPresenter._(this.isAvailable);
 
@@ -126,6 +128,7 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     _channel,
     cancelledMessage: 'The person cancelled Sign in with Apple.',
     unavailableMessage: 'Sign in with Apple is not available on this device.',
+    appCancelledMessage: 'The app cancelled Sign in with Apple.',
   );
 
   @override
@@ -157,8 +160,10 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     return _tokens(answer, hashedNonce);
   }
 
-  /// Cancels the sign-in in progress, if any: its [signIn] then fails with a [SecureFlowCancelled],
-  /// unless Apple's answer was already on its way, which is kept. On iOS 16 and macOS 13 and later
+  /// Cancels the sign-in in progress, if any: its [signIn] then fails with a [SecureFlowCancelled]
+  /// ("The app cancelled Sign in with Apple."), unless Apple's answer was already on its way, which
+  /// is kept (a run's own timeout or cancel is different: once it has thrown, a result that comes
+  /// later is dropped). On iOS 16 and macOS 13 and later
   /// the sheet closes; before that it stays until the person closes it, and a new sign-in fails
   /// with [ProviderAppFailureReason.busy] until then. [SecureFlow.run] does this by itself when its
   /// timeout or cancel ends the run.

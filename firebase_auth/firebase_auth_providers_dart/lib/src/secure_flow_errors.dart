@@ -40,7 +40,9 @@ Future<T> runSecureFlow<T>(
 ///   load in time or the widget reported an error, `missing-app-credential` for no token, and
 ///   `cancelled` for a check that a newer one of the same presenter replaced;
 /// * a [ProviderAppException] (a provider app that failed, such as Sign in with Apple of
-///   `secure_flow_flutter`) into `internal-error`, with the presenter's message.
+///   `secure_flow_flutter`) by its kind: a nonce mismatch into `missing-or-invalid-nonce`, an
+///   invalid request into `argument-error` (as for the loopback flow), anything else into
+///   `internal-error`; with the presenter's message.
 ///
 /// The last four keep the original error as [FirebaseAuthException.cause]. Other errors (of the
 /// presenter itself) are rethrown as they are.
@@ -71,7 +73,12 @@ Future<T> secureFlowErrorsToAuth<T>(
   } on SecureFlowRefused catch (e, stackTrace) {
     _rethrowAs('argument-error', e.message, e, stackTrace);
   } on ProviderAppException catch (e, stackTrace) {
-    _rethrowAs('internal-error', e.message, e, stackTrace);
+    final String code = switch (e.kind) {
+      ProviderAppExceptionKind.nonceMismatch => 'missing-or-invalid-nonce',
+      ProviderAppExceptionKind.invalidRequest => 'argument-error',
+      ProviderAppExceptionKind.other => 'internal-error',
+    };
+    _rethrowAs(code, e.message, e, stackTrace);
   } on RecaptchaFailure catch (e, stackTrace) {
     final String code = switch (e.reason) {
       RecaptchaFailureReason.scriptLoad => 'internal-error',
