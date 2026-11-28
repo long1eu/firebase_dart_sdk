@@ -1,7 +1,12 @@
-/// The local checks of the request (§5.2, §5.3) and of chat histories and messages (§5.6).
+/// The local checks of requests, model names, locations, chat histories and chat messages.
 ///
-/// Every check throws [ArgumentError] unless its documentation says otherwise. Not exported.
+/// Every check throws [ArgumentError] unless its documentation says otherwise. A value that
+/// `jsonEncode` cannot write (a NaN or infinite number, a map key that is not text, an object
+/// without `toJson`) is an [ArgumentError] naming the field, so a request body never fails to
+/// encode after these checks. Not exported.
 library;
+
+import 'dart:convert';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_ai_dart/src/config.dart';
@@ -107,7 +112,7 @@ void checkTimeout(Duration? value, String name) {
 }
 
 /// Returns [prompt] as a list after checking that it is not empty, that every content has a part,
-/// and that every role is `user`, `model`, `function` or null.
+/// that every role is `user`, `model`, `function` or null, and that every part can be encoded.
 ///
 /// [name] is the argument named in the error: `prompt` or `contents`.
 List<Content> checkPrompt(Iterable<Content> prompt, {String name = 'prompt'}) {
@@ -139,19 +144,29 @@ List<Content> checkPrompt(Iterable<Content> prompt, {String name = 'prompt'}) {
         'Must not be empty',
       );
     }
+    _checkEncodableParts(content, '$name[$i]');
   }
   return contents;
 }
 
+/// Checks that the parts of a model's [instruction] can be encoded. Null passes.
+void checkSystemInstruction(Content? instruction) {
+  if (instruction != null) {
+    _checkEncodableParts(instruction, 'systemInstruction');
+  }
+}
+
 /// Checks the per-request options before anything is sent.
 ///
-/// Throws [ArgumentError] for a [HarmCategory.unknown] safety setting, or a `double` that is not
-/// finite in [generationConfig] (its schema included) or in [toolConfig]. Throws
+/// Throws [ArgumentError] for a [HarmCategory.unknown] safety setting, a `double` that is not
+/// finite in [generationConfig] (its schema included) or in [toolConfig], or a value of [tools],
+/// [generationConfig] or [toolConfig] that cannot be encoded. Throws
 /// [FirebaseAIException] with code `unsupported` for a [SafetySetting.method] when [developerApi]
 /// is true.
 void checkRequestOptions({
   List<SafetySetting>? safetySettings,
   GenerationConfig? generationConfig,
+  List<Tool>? tools,
   ToolConfig? toolConfig,
   required bool developerApi,
 }) {
@@ -160,6 +175,15 @@ void checkRequestOptions({
   }
   if (generationConfig != null) {
     _checkGenerationConfig(generationConfig);
+    _checkJson(generationConfig.toJson(), 'generationConfig');
+  }
+  if (tools != null) {
+    for (int i = 0; i < tools.length; i++) {
+      _checkJson(tools[i].toJson(), 'tools[$i]');
+    }
+  }
+  if (toolConfig != null) {
+    _checkJson(toolConfig.toJson(), 'toolConfig');
   }
   final LatLng? latLng = toolConfig?.retrievalConfig?.latLng;
   if (latLng != null) {
@@ -171,7 +195,7 @@ void checkRequestOptions({
   }
 }
 
-/// Returns [history] as a list after checking the rules of §5.6, in order: the first content has
+/// Returns [history] as a list after checking the history rules, in order: the first content has
 /// role `user`; every role is `user`, `model` or `function` and every content has a part; user-side
 /// (`user` or `function`) and `model` contents alternate.
 List<Content> checkHistory(Iterable<Content> history) {
@@ -199,6 +223,7 @@ List<Content> checkHistory(Iterable<Content> history) {
         'Must not be empty',
       );
     }
+    _checkEncodableParts(content, 'history[$i]');
   }
   for (int i = 1; i < contents.length; i++) {
     final bool previousIsModel = contents[i - 1].role == 'model';
@@ -216,8 +241,8 @@ List<Content> checkHistory(Iterable<Content> history) {
   return contents;
 }
 
-/// Checks a chat message: role `user` or null, at least one part, and either only function-response
-/// parts or none.
+/// Checks a chat message: role `user` or null, at least one part, either only function-response
+/// parts or none, and parts that can be encoded.
 void checkMessage(Content message) {
   final String? role = message.role;
   if (role != null && role != 'user') {
@@ -244,6 +269,7 @@ void checkMessage(Content message) {
       'A message holds either only function responses or none',
     );
   }
+  _checkEncodableParts(message, 'message');
 }
 
 /// Whether a chat turn with [response] as its reply is added to the history: the first candidate's
@@ -330,5 +356,93 @@ void _checkSchema(Schema schema, String name) {
 void _checkFinite(num value, String name) {
   if (!value.isFinite) {
     throw ArgumentError.value(value, name, 'Must be a finite number');
+  }
+}
+
+/// The JSON values a part holds as given by the application: function arguments and responses,
+/// and unknown parts. The other part types hold only text and bytes.
+void _checkEncodableParts(Content content, String path) {
+  for (int j = 0; j < content.parts.length; j++) {
+    final String part = '$path.parts[$j]';
+    switch (content.parts[j]) {
+      case FunctionCall(:final Map<String, Object?> args):
+        _checkJson(args, '$part.functionCall.args');
+      case FunctionResponse(:final Map<String, Object?> response):
+        _checkJson(response, '$part.functionResponse.response');
+      case UnknownPart(:final Map<String, Object?> data):
+        _checkJson(data, part);
+      case TextPart() ||
+          InlineDataPart() ||
+          FileData() ||
+          ExecutableCodePart() ||
+          CodeExecutionResultPart():
+        break;
+    }
+  }
+}
+
+const int _maxEncodeDepth = 128;
+
+/// Throws [ArgumentError] naming the first field of [value] (at [path]) that `jsonEncode` cannot
+/// write. The value itself is never part of the message.
+void _checkJson(Object? value, String path) {
+  try {
+    jsonEncode(value);
+  } on JsonUnsupportedObjectError {
+    throw ArgumentError(
+      'Cannot be encoded as JSON: a NaN or infinite number, a map key that is '
+      'not text, a cycle, or an object without a working toJson',
+      _firstUnencodable(value, path, 0) ?? path,
+    );
+  }
+}
+
+String? _firstUnencodable(Object? value, String path, int depth) {
+  if (depth > _maxEncodeDepth) {
+    return path;
+  }
+  return switch (value) {
+    null || bool() || String() => null,
+    num() => value.isFinite ? null : path,
+    List<Object?>() => _firstInList(value, path, depth),
+    Map<Object?, Object?>() => _firstInMap(value, path, depth),
+    _ => _encodes(value) ? null : path,
+  };
+}
+
+String? _firstInList(List<Object?> list, String path, int depth) {
+  for (int i = 0; i < list.length; i++) {
+    final String? found = _firstUnencodable(list[i], '$path[$i]', depth + 1);
+    if (found != null) {
+      return found;
+    }
+  }
+  return null;
+}
+
+String? _firstInMap(Map<Object?, Object?> map, String path, int depth) {
+  for (final MapEntry<Object?, Object?> entry in map.entries) {
+    final Object? key = entry.key;
+    if (key is! String) {
+      return path;
+    }
+    final String? found = _firstUnencodable(
+      entry.value,
+      '$path.$key',
+      depth + 1,
+    );
+    if (found != null) {
+      return found;
+    }
+  }
+  return null;
+}
+
+bool _encodes(Object value) {
+  try {
+    jsonEncode(value);
+    return true;
+  } on JsonUnsupportedObjectError {
+    return false;
   }
 }

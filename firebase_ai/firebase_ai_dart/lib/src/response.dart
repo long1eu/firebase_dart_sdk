@@ -9,8 +9,8 @@ import 'package:meta/meta.dart';
 
 /// Why the model stopped generating a candidate.
 ///
-/// The reasons for which [GenerateContentResponse.text] and the other accessors throw are listed in
-/// the README; [maxTokens], [other], [stop] and [unknown] never make them throw.
+/// [GenerateContentResponse.text] and the other accessors throw for every reason except [stop],
+/// [maxTokens], [other] and [unknown]: the 16 reasons the JavaScript SDK treats as blocking.
 enum FinishReason implements _WireEnum {
   /// The natural end, or a stop sequence (`STOP`).
   stop('STOP'),
@@ -244,7 +244,9 @@ final class GenerateContentResponse {
   /// The token counts of the request and the answer.
   final UsageMetadata? usageMetadata;
 
-  /// The decoded JSON object, so fields this version does not model can be read.
+  /// The decoded JSON object, so fields this version does not model can be read. Only its top level
+  /// is unmodifiable. On the Gemini Developer API, `citationMetadata.citationSources` appears in it
+  /// renamed to `citations`.
   final Map<String, Object?> raw;
 
   /// The text parts of the first candidate that are not thoughts, joined with `''`; null when there
@@ -345,7 +347,7 @@ final class Candidate {
   /// The URLs the URL context tool read.
   final UrlContextMetadata? urlContextMetadata;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -370,7 +372,7 @@ final class PromptFeedback {
   /// The safety ratings of the prompt.
   final List<SafetyRating> safetyRatings;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -406,7 +408,7 @@ final class SafetyRating {
   /// Whether the content was blocked for this category.
   final bool? blocked;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -423,7 +425,7 @@ final class CitationMetadata {
   /// The citations.
   final List<Citation> citations;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -459,7 +461,7 @@ final class Citation {
   /// The publication date; null unless year, month and day are all present and in range.
   final ({int year, int month, int day})? publicationDate;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -496,7 +498,7 @@ final class GroundingMetadata {
   /// The token of the Google Maps widget to show.
   final String? googleMapsWidgetContextToken;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -516,7 +518,7 @@ final class GroundingChunk {
   /// A map result.
   final MapsGroundingChunk? maps;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -572,7 +574,7 @@ final class GroundingSupport {
   /// The positions in [GroundingMetadata.groundingChunks] of the supporting results.
   final List<int> groundingChunkIndices;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -613,7 +615,7 @@ final class UrlContextMetadata {
   /// One entry per URL.
   final List<UrlMetadata> urlMetadata;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -692,7 +694,7 @@ final class UsageMetadata {
   /// [cachedContentTokenCount] per modality.
   final List<ModalityTokenCount> cacheTokensDetails;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 
@@ -736,7 +738,7 @@ final class CountTokensResponse {
   /// [totalTokens] per modality.
   final List<ModalityTokenCount> promptTokensDetails;
 
-  /// The decoded JSON object.
+  /// The decoded JSON object; only its top level is unmodifiable.
   final Map<String, Object?> raw;
 }
 

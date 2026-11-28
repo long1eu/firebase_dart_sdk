@@ -8,7 +8,7 @@ export 'src/content.dart';
 export 'src/exception.dart' hide aiClosedException;
 export 'src/firebase_ai.dart' show FirebaseAI;
 export 'src/generative_model.dart' show GenerativeModel;
-export 'src/logger.dart';
+export 'src/logger.dart' hide safeLog;
 export 'src/response.dart';
 export 'src/schema.dart';
 export 'src/tool.dart';

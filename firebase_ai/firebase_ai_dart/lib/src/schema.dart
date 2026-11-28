@@ -156,6 +156,8 @@ final class Schema {
        );
 
   /// An object with [properties]. Every property is required unless named in [optionalProperties].
+  ///
+  /// Throws [ArgumentError] when [optionalProperties] names a key that is not in [properties].
   Schema.object({
     required Map<String, Schema> properties,
     List<String>? optionalProperties,
@@ -166,7 +168,7 @@ final class Schema {
   }) : this._(
          SchemaType.object,
          properties: properties,
-         optionalProperties: optionalProperties,
+         optionalProperties: _checkOptional(properties, optionalProperties),
          propertyOrdering: propertyOrdering,
          description: description,
          title: title,
@@ -263,6 +265,22 @@ final class JsonSchema {
 
   /// The schema as a JSON object.
   final Map<String, Object?> json;
+}
+
+List<String>? _checkOptional(
+  Map<String, Schema> properties,
+  List<String>? optionalProperties,
+) {
+  for (final String name in optionalProperties ?? const <String>[]) {
+    if (!properties.containsKey(name)) {
+      throw ArgumentError.value(
+        name,
+        'optionalProperties',
+        'Not a key of properties',
+      );
+    }
+  }
+  return optionalProperties;
 }
 
 List<T>? _listOrNull<T>(List<T>? list) =>

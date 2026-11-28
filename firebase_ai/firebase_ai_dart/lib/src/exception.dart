@@ -13,9 +13,9 @@ import 'package:meta/meta.dart';
 /// | `api-not-enabled` | the AI Logic API is not enabled for the project (HTTP 403) |
 /// | a canonical code, such as `invalid-argument` | any other non-2xx answer; see [httpStatus] |
 /// | `unauthenticated` | the Auth provider failed ([httpStatus] null) |
-/// | `failed-precondition` | the Auth token is too long ([httpStatus] null) |
-/// | `deadline-exceeded` | the call's timeout passed ([httpStatus] null) |
-/// | `unavailable` | the request or its answer did not arrive, or a redirect ([httpStatus] null) |
+/// | `failed-precondition` | the Auth token is too long, or a refused token destination |
+/// | `deadline-exceeded` | the call's timeout or a stream's idle bound passed |
+/// | `unavailable` | no answer arrived, a redirect, or the Auth provider timed out |
 /// | `cancelled` | the call's `abortTrigger` completed |
 /// | `parse-failed` | the answer is not the JSON the client expects |
 /// | `response-too-large` | the answer is larger than the client accepts |

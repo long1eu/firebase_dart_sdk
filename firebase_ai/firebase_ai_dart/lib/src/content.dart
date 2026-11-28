@@ -319,15 +319,8 @@ Part? _partFromJson(Map<String, Object?> json) {
 
 /// The first known key decides the type, in the order JS uses (`assignPartType`).
 Part? _knownPart(Map<String, Object?> json, bool thought, String? signature) {
-  if (json.containsKey('text')) {
-    return switch (json['text']) {
-      final String text => TextPart(
-        text,
-        isThought: thought,
-        thoughtSignature: signature,
-      ),
-      _ => null,
-    };
+  if (json['text'] case final String text) {
+    return TextPart(text, isThought: thought, thoughtSignature: signature);
   }
   if (json['inlineData'] case final Map<String, Object?> data) {
     return _inlineData(data, thought, signature);
