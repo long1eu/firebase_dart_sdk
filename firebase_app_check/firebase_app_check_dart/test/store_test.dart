@@ -720,7 +720,9 @@ void main() {
         expect(_run(async, rig.appCheck.getToken()).value.token, _tokenA);
         expect(events, <String>[_tokenA]);
 
-        // One issued in the next millisecond is later.
+        // One issued in the next millisecond is later. The clock moves into that millisecond
+        // first: a record issued after the wall clock's now is refused as issued in the future.
+        async.elapse(const Duration(milliseconds: 1));
         rig.scriptedStore.values[_key(rig)] = _record(
           _stored,
           fakeWallStart.add(const Duration(milliseconds: 1)),
