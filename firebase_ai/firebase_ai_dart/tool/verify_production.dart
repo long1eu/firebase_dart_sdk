@@ -2,8 +2,12 @@
 // requests to Firebase AI Logic and reports what the unit tests cannot know. EVERY CHECK COSTS
 // MONEY: each one runs at least one paid Gemini request on the project.
 //
+//     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
 //     dart run tool/verify_production.dart --yes --project-id=my-project --app-id=1:123:web:abc \
-//         --api-key=... --model=gemini-x
+//         --model=gemini-x
+//
+// The API key is read from FIREBASE_API_KEY only, never from the command line, where it would
+// show in the process list and the shell history.
 //
 // See tool/verify_production_ai/README.md (repository root) for what it needs and how to read its
 // report.
@@ -165,10 +169,6 @@ ArgParser _parser() {
     )
     ..addOption('app-id', help: 'The app id (or FIREBASE_TEST_APP_ID).')
     ..addOption(
-      'api-key',
-      help: 'The API key of the app (or FIREBASE_API_KEY).',
-    )
-    ..addOption(
       'model',
       help:
           'The model name, for example gemini-x. Required; there is no default.',
@@ -222,16 +222,20 @@ _Settings? _configure(ArgResults flags) {
 
   final String? projectId = option('project-id', 'FIREBASE_TEST_PROJECT_ID');
   final String? appId = option('app-id', 'FIREBASE_TEST_APP_ID');
-  final String? apiKey = option('api-key', 'FIREBASE_API_KEY');
+  final String? apiKey = value(Platform.environment['FIREBASE_API_KEY']);
   final String? model = option('model');
   final List<String> missing = <String>[
     if (projectId == null) '--project-id (FIREBASE_TEST_PROJECT_ID)',
     if (appId == null) '--app-id (FIREBASE_TEST_APP_ID)',
-    if (apiKey == null) '--api-key (FIREBASE_API_KEY)',
+    if (apiKey == null)
+      'FIREBASE_API_KEY (set it with `read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY`)',
     if (model == null) '--model',
   ];
   if (missing.isNotEmpty) {
-    stderr.writeln('Missing: ${missing.join(', ')}');
+    stderr.writeln(
+      'Missing: ${missing.join(', ')}\n\n'
+      'Usage: dart run tool/verify_production.dart --yes [options]\n\n${_parser().usage}',
+    );
     exitCode = 2;
     return null;
   }

@@ -39,8 +39,8 @@ Optional checks need more:
   project.
 - It never prints the API key or a token. It prints the project id, the app id, model names, HTTP statuses,
   `error.status`, ErrorInfo `reason` and `domain`, and server messages cut to 160 characters (K7, K11).
-- Give the API key through `FIREBASE_API_KEY` rather than `--api-key`: a command-line option shows in the process
-  list.
+- The API key is read from `FIREBASE_API_KEY` only; there is no command-line option for it, because an argument
+  shows in the process list and the shell history. Without the variable the kit stops with a usage message.
 - Against the real project it sends nothing without `--yes`: without it, it prints the plan and exits 2.
 
 ## Commands
@@ -49,15 +49,14 @@ From the repository root (the folder that holds `tool/` and `firebase_ai/`):
 
     export FIREBASE_TEST_PROJECT_ID=my-project
     export FIREBASE_TEST_APP_ID=1:123456789:web:abc123
-    export FIREBASE_API_KEY=...                                  # or --api-key=
+    read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY         # paste the key; not echoed, not in history
 
     tool/verify_production_ai/run.sh --model=gemini-x                  # prints the plan, sends nothing
     tool/verify_production_ai/run.sh --yes --model=gemini-x            # Gemini Developer API
     tool/verify_production_ai/run.sh --yes --model=gemini-x --backend=agent-platform --location=us-central1
     tool/verify_production_ai/run.sh --yes --model=gemini-x --backend=google-ai --backend=agent-platform
 
-Options: `--project-id`, `--app-id`, `--api-key` (instead of the variables; prefer the variable), `--model`
-(required),
+Options: `--project-id`, `--app-id` (instead of the variables), `--model` (required),
 `--backend google-ai|agent-platform` (default `google-ai`; give it twice for both), `--location` (default `global`,
 used only with `agent-platform`), `--image-model`, `--unconfigured-project-id`, `--app-check-enforced`,
 `--large-requests`, `--yes`, `--help`.
