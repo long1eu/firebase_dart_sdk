@@ -59,6 +59,8 @@ void main() {
         'The response body is longer than its cap of $_generateCap bytes.',
       );
       final FakeExchange exchange = server.exchanges.single;
+      // The abort trigger is completed with the failure; the fake records it one turn later.
+      await pumpEventQueue();
       expect(exchange.request.aborted, isTrue);
       expect(exchange.body.bytesRead, greaterThan(_generateCap));
       expect(
@@ -80,6 +82,8 @@ void main() {
         'The response body is longer than its cap of $_countCap bytes.',
       );
       final FakeExchange exchange = server.exchanges.single;
+      // The abort trigger is completed with the failure; the fake records it one turn later.
+      await pumpEventQueue();
       expect(exchange.request.aborted, isTrue);
       expect(exchange.body.bytesRead, lessThanOrEqualTo(3 * _mib));
     });
@@ -228,53 +232,58 @@ void main() {
   group('a gzip body served by HttpServer stops at the cap', () {
     late HttpServer server;
     late http.Client client;
-
-    /// Whether the last response was stopped by the client before the server finished writing.
-    late Future<bool> stoppedByClient;
+    bool serving = true;
 
     setUp(() async {
+      serving = true;
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       client = http.Client();
     });
 
     tearDown(() async {
+      serving = false;
       client.close();
       await server.close(force: true);
     });
 
-    /// Serves an endless gzip body of spaces (a JSON prefix that never ends) at the next request.
-    void serveEndlessGzip() {
+    /// Serves, at the next request, a gzip body of [decompressedBytes] spaces (a JSON prefix that
+    /// never becomes a document), written 1 MiB at a time. Completes with the number of bytes
+    /// that went on the wire once the whole body was written.
+    ///
+    /// dart:io keeps reading a response body after its subscription is cancelled (it drains the
+    /// connection), so the server always writes the whole body: its size is bounded for that
+    /// reason, and [serving] stops it when the test ends.
+    Future<int> serveGzip(int decompressedBytes) {
       final List<int> spaces = List<int>.filled(_mib, 0x20);
-      final Completer<bool> stopped = Completer<bool>();
-      stoppedByClient = stopped.future;
+      final Completer<int> written = Completer<int>();
       server.listen((HttpRequest request) async {
         await request.drain<void>();
         final HttpResponse response = request.response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
           ..headers.set(HttpHeaders.contentEncodingHeader, 'gzip');
-        bool connectionClosed = false;
-        response.done
-            .then<void>(
-              (Object? _) => connectionClosed = true,
-              onError: (Object _) => connectionClosed = true,
-            )
-            .ignore();
+        response.done.ignore();
+        final _CountingSink wire = _CountingSink(response);
         final ByteConversionSink sink = gzip.encoder.startChunkedConversion(
-          response,
+          wire,
         );
         try {
-          // 1 TiB once decompressed: only the client stopping can end this loop in time.
-          for (int i = 0; i < 1024 * 1024 && !connectionClosed; i++) {
+          for (
+            int sent = 0;
+            sent < decompressedBytes && serving;
+            sent += _mib
+          ) {
             sink.add(spaces);
             await response.flush();
           }
-          stopped.complete(connectionClosed);
-        } on Object {
-          // A write to the connection the client closed: what this test waits for.
-          stopped.complete(true);
+          sink.close();
+          await response.close();
+          written.complete(wire.bytes);
+        } on Object catch (error, stackTrace) {
+          written.completeError(error, stackTrace);
         }
       });
+      return written.future;
     }
 
     for (final (String task, int cap) in <(String, int)>[
@@ -282,7 +291,7 @@ void main() {
       ('countTokens', _countCap),
     ]) {
       test('$task: response-too-large at $cap decompressed bytes', () async {
-        serveEndlessGzip();
+        final Future<int> wireBytes = serveGzip(4 * cap);
         final AiTestEnv env = AiTestEnv();
         final GenerativeModel model = env
             .googleAI(
@@ -294,15 +303,15 @@ void main() {
           task == 'countTokens'
               ? model.countTokens(_prompt)
               : model.generateContent(_prompt),
-        );
+        ).timeout(const Duration(seconds: 30));
         _expectTooLarge(
           error,
           'The response body is longer than its cap of $cap bytes.',
         );
         expect(
-          await stoppedByClient.timeout(const Duration(seconds: 30)),
-          isTrue,
-          reason: 'the client closed the connection at its cap',
+          await wireBytes.timeout(const Duration(seconds: 30)),
+          lessThan(cap),
+          reason: 'only the decompressed body is over the cap',
         );
       });
     }
@@ -402,4 +411,23 @@ void main() {
       expect(notRead.serverStatus, isNull);
     });
   });
+}
+
+/// Counts the bytes written to [_inner]; closing it does not close [_inner].
+final class _CountingSink implements Sink<List<int>> {
+  _CountingSink(this._inner);
+
+  final IOSink _inner;
+
+  /// The bytes written so far.
+  int bytes = 0;
+
+  @override
+  void add(List<int> data) {
+    bytes += data.length;
+    _inner.add(data);
+  }
+
+  @override
+  void close() {}
 }

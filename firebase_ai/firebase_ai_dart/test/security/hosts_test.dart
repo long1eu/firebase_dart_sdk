@@ -57,16 +57,19 @@ void main() {
     for (final MapEntry<String, String> entry in accepted.entries) {
       test('accepted: ${entry.key}', () async {
         final AiTestEnv env = AiTestEnv(server: _okServer());
-        for (final FirebaseAI ai in <FirebaseAI>[
-          env.googleAI(serverOrigin: Uri.parse(entry.key)),
-          env.agentPlatform(serverOrigin: Uri.parse(entry.key)),
-        ]) {
-          final GenerativeModel model = ai.generativeModel(model: 'ok');
-          expect(
-            env.server.requests,
-            isEmpty,
-            reason: 'construction sends nothing',
-          );
+        final List<GenerativeModel> models = <GenerativeModel>[
+          for (final FirebaseAI ai in <FirebaseAI>[
+            env.googleAI(serverOrigin: Uri.parse(entry.key)),
+            env.agentPlatform(serverOrigin: Uri.parse(entry.key)),
+          ])
+            ai.generativeModel(model: 'ok'),
+        ];
+        expect(
+          env.server.requests,
+          isEmpty,
+          reason: 'construction sends nothing',
+        );
+        for (final GenerativeModel model in models) {
           await model.generateContent(_prompt);
         }
         expect(
