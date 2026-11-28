@@ -297,17 +297,20 @@ Future<void> aiGuideLine248() async {
 
 // ../../docs/guides/ai_logic.md:295
 Future<void> aiGuideLine295() async {
-  final int used = (await model.countTokens(chat.history)).totalTokens;
-  if (used > 20000) {
-    final ChatSession shorter = model.startChat(
-      history: chat.history.sublist(chat.history.length - 6),
-    );
-    print(shorter.history.length);
+  final List<Content> turns = chat.history;
+  if (turns.length > 6) {
+    final int used = (await model.countTokens(turns)).totalTokens;
+    if (used > 20000) {
+      final ChatSession shorter = model.startChat(
+        history: turns.sublist(turns.length - 6),
+      );
+      print(shorter.history.length);
+    }
   }
 }
 
-// ../../docs/guides/ai_logic.md:307
-Future<void> aiGuideLine307() async {
+// ../../docs/guides/ai_logic.md:310
+Future<void> aiGuideLine310() async {
   final Uint8List png = Uint8List.fromList(<int>[/* the bytes of an image */]);
   final GenerateContentResponse described = await model.generateContent(<Content>[
     Content.multi(<Part>[
@@ -318,8 +321,8 @@ Future<void> aiGuideLine307() async {
   print(described.text);
 }
 
-// ../../docs/guides/ai_logic.md:334
-Future<void> aiGuideLine334() async {
+// ../../docs/guides/ai_logic.md:337
+Future<void> aiGuideLine337() async {
   final GenerativeModel withTools = ai.generativeModel(
     model: '<a model name>',
     tools: <Tool>[
@@ -353,8 +356,8 @@ Future<void> aiGuideLine334() async {
   print(step.text);
 }
 
-// ../../docs/guides/ai_logic.md:376
-Future<void> aiGuideLine376() async {
+// ../../docs/guides/ai_logic.md:379
+Future<void> aiGuideLine379() async {
   final GenerativeModel json = ai.generativeModel(
     model: '<a model name>',
     generationConfig: GenerationConfig(
@@ -375,8 +378,8 @@ Future<void> aiGuideLine376() async {
   print(answer.text);
 }
 
-// ../../docs/guides/ai_logic.md:405
-Future<void> aiGuideLine405() async {
+// ../../docs/guides/ai_logic.md:408
+Future<void> aiGuideLine408() async {
   final GenerativeModel careful = ai.generativeModel(
     model: '<a model name>',
     safetySettings: <SafetySetting>[
@@ -389,8 +392,8 @@ Future<void> aiGuideLine405() async {
   );
 }
 
-// ../../docs/guides/ai_logic.md:429
-Future<void> aiGuideLine429() async {
+// ../../docs/guides/ai_logic.md:432
+Future<void> aiGuideLine432() async {
   final Completer<void> stop = Completer<void>();
   final Future<GenerateContentResponse> pending = model.generateContent(
     <Content>[Content.text('Write a long essay.')],
@@ -405,8 +408,8 @@ Future<void> aiGuideLine429() async {
   }
 }
 
-// ../../docs/guides/ai_logic.md:471
-Future<void> aiGuideLine471() async {
+// ../../docs/guides/ai_logic.md:474
+Future<void> aiGuideLine474() async {
   try {
     await model.generateContent(<Content>[Content.text('Hello')]);
   } on FirebaseAIException catch (e) {
