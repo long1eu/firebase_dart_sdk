@@ -4,7 +4,8 @@
 /// * A [SecureFlow] is self-contained: what to open or serve, which request answers it, how that
 ///   request becomes a result, and which presenter kinds fit it, best first. Built in:
 ///   [OAuthFlow] (an OAuth sign-in: the redirect of a code request, or the tokens of a provider
-///   app), [RecaptchaFlow] (a reCAPTCHA v2 or Enterprise token) and [CodeEntryFlow] (a code the
+///   app; [OAuthFlow.discovery] reads the endpoints from the issuer's discovery document,
+///   [OidcDiscovery]), [RecaptchaFlow] (a reCAPTCHA v2 or Enterprise token) and [CodeEntryFlow] (a code the
 ///   person types).
 /// * A [SecurePresenter] is a way to show a flow and collect its answer, with a
 ///   [SecurePresenterKind]: [SystemBrowserPresenter], [ConsolePresenter], [CallbackPresenter],
@@ -25,10 +26,14 @@
 /// The library compiles on the web. There the loopback server and its presenters throw an
 /// [UnsupportedError], and [SecureEnvironment.current] offers an [InPageRecaptchaPresenter], so a
 /// [RecaptchaFlow] runs in the app's own page; [InPageRecaptchaPresenter] throws an
-/// [UnsupportedError] everywhere else.
+/// [UnsupportedError] everywhere else. [OidcDiscovery] needs an `httpGet` on the web, and
+/// [FileOidcConfigurationCache] throws an [UnsupportedError] there.
 library;
 
+import 'package:secure_flow/src/discovery.dart';
 import 'package:secure_flow/src/environment.dart';
+import 'package:secure_flow/src/file_cache_stub.dart'
+    if (dart.library.io) 'package:secure_flow/src/file_cache_io.dart';
 import 'package:secure_flow/src/flow.dart';
 import 'package:secure_flow/src/flows/code_entry_flow.dart';
 import 'package:secure_flow/src/flows/oauth_flow.dart';
@@ -40,8 +45,22 @@ import 'package:secure_flow/src/presenter.dart';
 import 'package:secure_flow/src/presenters_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/presenters_io.dart';
 
+export 'package:secure_flow/src/discovery.dart'
+    show
+        MemoryOidcConfigurationCache,
+        OidcCacheEntry,
+        OidcConfiguration,
+        OidcConfigurationCache,
+        OidcDiscovery,
+        OidcDiscoveryException,
+        OidcDiscoveryFailureReason,
+        OidcHttpGet,
+        OidcHttpResponse,
+        maxDiscoveryDocumentBytes;
 export 'package:secure_flow/src/environment.dart';
 export 'package:secure_flow/src/errors.dart';
+export 'package:secure_flow/src/file_cache_stub.dart'
+    if (dart.library.io) 'package:secure_flow/src/file_cache_io.dart';
 export 'package:secure_flow/src/flow.dart';
 export 'package:secure_flow/src/flows/code_entry_flow.dart';
 export 'package:secure_flow/src/flows/oauth_flow.dart';

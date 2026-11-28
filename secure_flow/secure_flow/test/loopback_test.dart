@@ -64,7 +64,7 @@ Future<void> _expectClosed(Uri url, String marker) async {
 SecureFlow<OAuthRedirect> _oauth({
   String state = 'the-client-state',
   String redirectPath = '/',
-}) => OAuthFlow(
+}) => OAuthFlow.authorization(
   providerId: 'oidc.fake',
   authorizationUrl: (String redirectUri) => Uri.parse(redirectUri),
   state: state,

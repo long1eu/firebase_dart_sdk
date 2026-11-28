@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:secure_flow/src/deadline.dart';
 import 'package:secure_flow/src/environment.dart';
 import 'package:secure_flow/src/errors.dart';
+import 'package:secure_flow/src/flows/oauth_flow.dart';
 import 'package:secure_flow/src/loopback_runner_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/loopback_server.dart';
 import 'package:secure_flow/src/presenter.dart';
@@ -229,8 +230,37 @@ abstract class SecureFlow<T> {
         'A ${purpose.name} flow cannot run with this ${chosen.kind.name} presenter.',
       );
     }
-    return runOnLoopback<T>(this, chosen, timeout: timeout, cancel: cancel);
+    final Stopwatch clock = Stopwatch()..start();
+    final Completer<void> stop = Completer<void>();
+    final SecureFlow<T> prepared;
+    try {
+      prepared = await withDeadline(
+        Future<SecureFlow<T>>.sync(() => prepare(cancel: stop.future)),
+        timeout: timeout,
+        cancel: cancel,
+      );
+    } finally {
+      stop.complete();
+    }
+    final Duration remaining = timeout - clock.elapsed;
+    if (remaining <= Duration.zero) {
+      throw timeoutError(timeout, null);
+    }
+    return runOnLoopback<T>(
+      prepared,
+      chosen,
+      timeout: remaining,
+      reportedTimeout: timeout,
+      cancel: cancel,
+    );
   }
+
+  /// The flow to run on the loopback server, made before the server starts: this flow (the
+  /// default), or one with what it had to fetch first (the discovery document of an
+  /// [OAuthFlow.discovery]). [run] bounds it by its timeout and cancel; [cancel] completes when
+  /// [run] no longer waits for it (stop the work then). Not called for a presenter that completes
+  /// the flow itself ([presentDirectly]).
+  Future<SecureFlow<T>> prepare({required Future<void> cancel}) async => this;
 
   /// The presenter of [environment] that fits best: the first one, in the order of
   /// [presenterKinds], that this flow can drive. Throws a [SecureFlowNoPresenter] when none does.
@@ -335,6 +365,14 @@ final class _MappedFlow<T, R> extends SecureFlow<R> {
   Future<R>? presentDirectly(SecurePresenter presenter) {
     final Future<T>? direct = _flow.presentDirectly(presenter);
     return direct?.then<R>(_convert);
+  }
+
+  @override
+  Future<SecureFlow<R>> prepare({required Future<void> cancel}) async {
+    final SecureFlow<T> prepared = await _flow.prepare(cancel: cancel);
+    return identical(prepared, _flow)
+        ? this
+        : _MappedFlow<T, R>(prepared, _convert);
   }
 
   @override
