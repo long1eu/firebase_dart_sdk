@@ -273,12 +273,15 @@ void main() {
         expect(error.details, isNull);
       });
 
-      test('a code the server does not know is internal', () async {
+      // The fixture refuses a code outside the 16 canonical ones (firebase-functions would log
+      // its text, D27); the client's mapping of an unknown status is pinned in unary_test.
+      test('the fixture refuses a code the server does not know', () async {
         final FirebaseFunctionsException error = await failure(
           () => call('fail', <String, Object?>{'code': 'bogus'}),
         );
-        expect(error.code, 'internal');
-        expect(error.httpStatus, 500);
+        expect(error.code, 'invalid-argument');
+        expect(error.message, 'fail: not a canonical code');
+        expect(error.httpStatus, 400);
       });
 
       test('slow with a timeout of 1 s is deadline-exceeded', () async {
@@ -361,12 +364,11 @@ void main() {
           await functions
               .httpsCallable('streamFailMid')
               .stream()
-              .listen(
+              .handleError((Object e) => error = e)
+              .forEach(
                 (CallableStreamEvent event) =>
                     seen.add(event is CallableMessage ? event.data : 'result'),
-                onError: (Object e) => error = e,
-              )
-              .asFuture<void>();
+              );
           expect(seen, <Object?>['c1', 'c2']);
           final FirebaseFunctionsException e =
               error! as FirebaseFunctionsException;
@@ -405,12 +407,11 @@ void main() {
                 ),
               )
               .stream()
-              .listen(
+              .handleError((Object e) => error = e)
+              .forEach(
                 (CallableStreamEvent event) =>
                     seen.add((event as CallableMessage).data),
-                onError: (Object e) => error = e,
-              )
-              .asFuture<void>();
+              );
           expect(seen, <Object?>['a']);
           expect(
             (error! as FirebaseFunctionsException).code,
@@ -467,11 +468,11 @@ void main() {
         final Future<void> done = functions
             .httpsCallable('streamSlow')
             .stream(null, abort.future)
-            .listen((CallableStreamEvent event) {
+            .handleError((Object e) => error = e)
+            .forEach((CallableStreamEvent event) {
               seen.add((event as CallableMessage).data);
               abort.complete();
-            }, onError: (Object e) => error = e)
-            .asFuture<void>();
+            });
         await done;
         expect(seen, <Object?>['a']);
         expect((error! as FirebaseFunctionsException).code, 'cancelled');
