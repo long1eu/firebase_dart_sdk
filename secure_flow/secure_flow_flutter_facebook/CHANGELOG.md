@@ -1,0 +1,20 @@
+## 0.1.0-dev.1
+
+- First version, not published: `FacebookSignInPresenter`, a `ProviderAppPresenter` of `secure_flow` (kind
+  `providerApp`) for `facebook.com` through Meta's Facebook SDK 19 (iOS 15 or later; on iOS 19.0.1+ from Swift
+  Package Manager, 19.0.0+ from CocoaPods, which has no 19.0.1). On iOS it runs Limited Login with the hashed nonce
+  of the `OAuthFlow`, never the raw one, checks that the ID token carries it, and returns
+  `OAuthTokens(idToken:)`. On Android it runs the classic login and returns `OAuthTokens(accessToken:)`, only when the
+  app opts in with `FacebookSignInPresenter.create(acceptAccessTokenOnly: true)`; without it `canSignIn` is false and
+  `signIn` throws a `SecureFlowRefused`.
+- Built on `package:secure_flow_flutter/provider_app.dart`: one sign-in at a time per engine, a run that times out or
+  is cancelled cancels the native sign-in (`cancelPending()` does it on demand), a cancel by the person is a
+  `SecureFlowCancelled`, and other failures are a `ProviderAppSignInException` whose message carries no token, nonce
+  or native text.
+- The SDK starts on the first sign-in only. App Events, the advertising id and automatic logging are off unless the app
+  opts in: on Android through the plugin's manifest, on iOS by requiring explicit `Info.plist` entries.
+- iOS shows the login over the Flutter view's window or a foreground-active scene, and fails with `noWindow` otherwise.
+- After a successful login the plugin logs out of the SDK, so the SDK keeps no session of its own. On iOS only
+  `fb<app id>` URLs are forwarded to the SDK; on Android, activity results only while a login is on screen.
+- Use `OAuthLoopbackProvider.facebook` of `firebase_auth_providers_dart` with `signInWithOAuthLoopback`: it sends the
+  raw nonce that the Limited Login ID token needs.

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
+import 'package:meta/meta.dart' show internal;
 import 'package:secure_flow/secure_flow.dart'
     show
         OidcConfiguration,
@@ -84,21 +85,71 @@ class OAuthLoopbackProvider {
   /// * [redirectPath] is the path of the redirect URL, `/` by default (the redirect URL is then
   ///   `http://127.0.0.1:<port>`, without a path). [port] is the port of the loopback server, 0 (any free port) by
   ///   default: set it only for a provider that cannot accept any port on 127.0.0.1.
+  ///
+  /// A provider for `facebook.com` (exactly [FacebookAuthProvider.PROVIDER_ID], compared case-sensitively) needs
+  /// [exchangeCode], whatever [clientSecret] is: Facebook's code exchange needs the app secret, which must not ship
+  /// with an app, so without a server of yours the constructor throws an [ArgumentError]. Use
+  /// [OAuthLoopbackProvider.facebook] with Facebook's SDK as a provider app, or `signInWithFacebookDevice` on desktop
+  /// and in command line tools.
   OAuthLoopbackProvider({
+    required String providerId,
+    required Uri authorizationEndpoint,
+    required Uri tokenEndpoint,
+    required String clientId,
+    String? clientSecret,
+    OAuthCodeExchange? exchangeCode,
+    List<String> scopes = defaultScopes,
+    bool useNonce = true,
+    bool sendNonceToFirebase = false,
+    bool acceptAccessTokenOnly = false,
+    Map<String, String> customParameters = const <String, String>{},
+    String redirectPath = '/',
+    int port = 0,
+  }) : this._(
+         providerId: providerId,
+         authorizationEndpoint: authorizationEndpoint,
+         tokenEndpoint: tokenEndpoint,
+         clientId: clientId,
+         clientSecret: clientSecret,
+         exchangeCode: exchangeCode,
+         scopes: scopes,
+         useNonce: useNonce,
+         sendNonceToFirebase: sendNonceToFirebase,
+         acceptAccessTokenOnly: acceptAccessTokenOnly,
+         customParameters: customParameters,
+         redirectPath: redirectPath,
+         port: port,
+         providerAppOnly: false,
+       );
+
+  OAuthLoopbackProvider._({
     required this.providerId,
     required this.authorizationEndpoint,
     required this.tokenEndpoint,
     required this.clientId,
-    this.clientSecret,
-    this.exchangeCode,
-    this.scopes = defaultScopes,
-    this.useNonce = true,
-    this.sendNonceToFirebase = false,
-    this.acceptAccessTokenOnly = false,
-    this.customParameters = const <String, String>{},
-    this.redirectPath = '/',
-    this.port = 0,
-  }) {
+    required this.clientSecret,
+    required this.exchangeCode,
+    required this.scopes,
+    required this.useNonce,
+    required this.sendNonceToFirebase,
+    required this.acceptAccessTokenOnly,
+    required this.customParameters,
+    required this.redirectPath,
+    required this.port,
+    required bool providerAppOnly,
+  }) : _providerAppOnly = providerAppOnly {
+    if (providerId == FacebookAuthProvider.PROVIDER_ID &&
+        exchangeCode == null &&
+        !providerAppOnly) {
+      throw ArgumentError.value(
+        providerId,
+        'providerId',
+        'a facebook.com provider needs exchangeCode: Facebook\'s code exchange needs the app secret, '
+            'which must not ship with an app. Use OAuthLoopbackProvider.facebook() with the native '
+            'plugin (secure_flow_flutter_facebook), signInWithFacebookDevice on desktop and in '
+            'command line tools, or exchangeCode with a server of yours that holds the secret',
+      );
+    }
     _checkEndpoint(authorizationEndpoint, 'authorizationEndpoint');
     _checkEndpoint(tokenEndpoint, 'tokenEndpoint');
     if (providerId.isEmpty) {
@@ -184,6 +235,46 @@ class OAuthLoopbackProvider {
       customParameters: customParameters,
     );
   }
+
+  /// Facebook (`facebook.com`), for the app id [clientId] of a Meta app, meant for Facebook's own SDK as a provider
+  /// app (`FacebookSignInPresenter` of `secure_flow_flutter_facebook`).
+  ///
+  /// A nonce is made for each sign-in and its raw value goes to Firebase with the credential
+  /// ([sendNonceToFirebase]): Facebook's Limited Login (iOS) returns an ID token whose `nonce` claim is the SHA-256 of
+  /// that raw nonce, and Firebase refuses such a token without it. [scopes] are Facebook permissions (`openid` is
+  /// dropped by the SDK). [acceptAccessTokenOnly] is needed for the classic login of Android, which returns an access
+  /// token only (see the field).
+  ///
+  /// Provider apps only: pass the presenter as `presenter`, or register it in the environment. Facebook's code exchange
+  /// needs the app secret, which must not ship with an app, so this provider has no client secret and never exchanges a
+  /// code: `authorizeWithOAuthLoopback` (and the `...WithOAuthLoopback` methods of `FirebaseUserAuth`) throw a
+  /// [FirebaseAuthException] with `operation-not-allowed` before anything is shown when the presenter is not a provider
+  /// app that can sign in with `facebook.com` (a browser, for example), or, without one, when the environment registers
+  /// none. [copyWith] keeps this.
+  ///
+  /// An app with its own server holding the app secret can use the generic `OAuthLoopbackProvider` with
+  /// `exchangeCode`; desktop and CLI apps without a server use `signInWithFacebookDevice`.
+  factory OAuthLoopbackProvider.facebook({
+    required String clientId,
+    List<String> scopes = const <String>['openid', 'public_profile', 'email'],
+    bool acceptAccessTokenOnly = false,
+    Map<String, String> customParameters = const <String, String>{},
+  }) => OAuthLoopbackProvider._(
+    providerId: FacebookAuthProvider.PROVIDER_ID,
+    authorizationEndpoint: Uri.parse('https://www.facebook.com/dialog/oauth'),
+    tokenEndpoint: Uri.parse('https://graph.facebook.com/oauth/access_token'),
+    clientId: clientId,
+    clientSecret: null,
+    exchangeCode: null,
+    scopes: scopes,
+    useNonce: true,
+    sendNonceToFirebase: true,
+    acceptAccessTokenOnly: acceptAccessTokenOnly,
+    customParameters: customParameters,
+    redirectPath: '/',
+    port: 0,
+    providerAppOnly: true,
+  );
 
   /// An OpenID Connect provider from its [authorizationEndpoint] and [tokenEndpoint]. [providerId] is its id in
   /// Firebase (`oidc.<name>` for a provider configured in Identity Platform); [clientId] must be the client id
@@ -374,6 +465,10 @@ class OAuthLoopbackProvider {
   /// The port of the loopback server; 0 for any free port.
   final int port;
 
+  /// Whether this provider signs in through a provider app only ([OAuthLoopbackProvider.facebook]): its code
+  /// exchange would need a client secret, which must not ship with an app.
+  final bool _providerAppOnly;
+
   /// A copy of this provider with other [scopes] or [customParameters] (each replaces this provider's when given);
   /// everything else stays. For a sign-in that asks for more than the provider was made with:
   ///
@@ -385,7 +480,7 @@ class OAuthLoopbackProvider {
   OAuthLoopbackProvider copyWith({
     List<String>? scopes,
     Map<String, String>? customParameters,
-  }) => OAuthLoopbackProvider(
+  }) => OAuthLoopbackProvider._(
     providerId: providerId,
     authorizationEndpoint: authorizationEndpoint,
     tokenEndpoint: tokenEndpoint,
@@ -399,10 +494,12 @@ class OAuthLoopbackProvider {
     customParameters: customParameters ?? this.customParameters,
     redirectPath: redirectPath,
     port: port,
+    providerAppOnly: _providerAppOnly,
   );
 
   /// The credential of the provider's tokens: [GoogleAuthProvider.credential] for Google, otherwise
-  /// [OAuthProvider.credential] with the raw nonce when [sendNonceToFirebase] is set.
+  /// [OAuthProvider.credential] with the raw nonce when [sendNonceToFirebase] is set and there is an
+  /// ID token (the nonce belongs to the ID token; an access token alone goes without it).
   OAuthCredential credentialFor({
     String? idToken,
     String? accessToken,
@@ -415,7 +512,7 @@ class OAuthLoopbackProvider {
       : OAuthProvider(providerId).credential(
           idToken: idToken,
           accessToken: accessToken,
-          rawNonce: sendNonceToFirebase ? rawNonce : null,
+          rawNonce: sendNonceToFirebase && idToken != null ? rawNonce : null,
         );
 
   @override
@@ -489,3 +586,9 @@ class OAuthLoopbackResult {
       'idToken: ${idToken == null ? 'none' : 'present'}, '
       'accessToken: ${accessToken == null ? 'none' : 'present'})';
 }
+
+/// Whether [provider] signs in through a provider app only: `authorizeWithOAuthLoopback` then
+/// refuses a browser before anything is shown, and never exchanges a code. Not exported.
+@internal
+bool isProviderAppOnly(OAuthLoopbackProvider provider) =>
+    provider._providerAppOnly;

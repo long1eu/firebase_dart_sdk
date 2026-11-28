@@ -239,6 +239,8 @@ jobs:
               - '.github/actions/**'
             secureflow:
               - 'secure_flow/**'
+              - 'tool/check_xctest_log.sh'
+              - 'tool/check_facebook_manifest.sh'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             dataconnect:
@@ -978,7 +980,8 @@ jobs:
   # darwin/): its example app built for macOS (`flutter build macos`, ad-hoc signed, without the
   # Sign in with Apple entitlement, which needs a team) and for the iOS simulator (`flutter build ios
   # --simulator --no-codesign`), and the XCTests of the plugin (example/macos/RunnerTests: the scope
-  # and error mappings, the nonce check, busy, noWindow and cancel) on macOS and the iOS simulator; each
+  # and error mappings, the nonce check, busy, noWindow and cancel) on macOS and the iOS simulator, plus on
+  # the simulator those of secure_flow_flutter_facebook (ios/RunnerTests/FacebookRunnerTests.swift); each
   # step fails when no test passed or one failed. No real sign-in:
   # that needs a signed app and an Apple Account (the package README). The Dart tests run in the
   # Flutter job.
@@ -987,7 +990,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1029,7 +1032,67 @@ jobs:
           xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination "id=$udid" \
             CODE_SIGNING_ALLOWED=NO 2>&1 \
             | tee "$RUNNER_TEMP/xctest_ios.log" | grep -E "Test [Cc]ase|TEST (SUCCEEDED|FAILED)|error:"
-          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_ios.log"
+          # The XCTests of secure_flow_flutter_facebook are in the same target: at least 13 must pass.
+          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_ios.log" FacebookRunnerTests 13
+      # Last, as it rewrites the Xcode project for CocoaPods: the same iOS build through CocoaPods
+      # (pod install), so that the podspecs resolve (secure_flow_flutter_facebook's FBSDKLoginKit
+      # range must match what CocoaPods trunk has; Meta published 19.0.1 to Swift Package Manager
+      # only).
+      - name: Build for the iOS simulator with CocoaPods
+        working-directory: secure_flow/secure_flow_flutter/example
+        run: |
+          flutter config --no-enable-swift-package-manager
+          flutter build ios --simulator --no-codesign
+          # Proof that CocoaPods, not Swift Package Manager, resolved the Facebook SDK.
+          grep -E '^  - FBSDKLoginKit \(19\.' ios/Podfile.lock
+
+  # The Android side of secure_flow_flutter_facebook: the JVM tests of its channel logic
+  # (android/src/test, with a fake in place of the Facebook SDK), the example APK built with the
+  # plugin, and check_facebook_manifest.sh on its merged manifest (no Facebook init provider, no
+  # advertising permissions, auto-init, App Events and advertiser-id collection off). No real login:
+  # that needs a Meta app and a device (the package README). The Dart tests run in the Flutter job.
+  secure-flow-flutter-android:
+    name: secure_flow_flutter_facebook on Android (JVM tests, APK and merged manifest)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.44.9
+          cache: true
+      - name: Build the example APK
+        working-directory: secure_flow/secure_flow_flutter/example
+        run: |
+          flutter --version
+          flutter pub get
+          flutter build apk --debug
+      - name: Check the merged manifest
+        run: |
+          tool/check_facebook_manifest.sh \
+            secure_flow/secure_flow_flutter/example/build/app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+      - name: Run the JVM tests of the plugin
+        working-directory: secure_flow/secure_flow_flutter/example/android
+        run: |
+          set -o pipefail
+          ./gradlew :secure_flow_flutter_facebook:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/junit.log"
+          # Test lines are "Class > test() PASSED"; Gradle's task lines ("> Task ... SKIPPED") are not.
+          passed="$(grep -cE '^[A-Za-z0-9_.]+ > .* PASSED$' "$RUNNER_TEMP/junit.log" || true)"
+          echo "JVM tests: $passed passed"
+          # At least the 14 tests of FacebookSignInTest; fewer means some were not run.
+          if [ "$passed" -lt 14 ] || grep -qE '^[A-Za-z0-9_.]+ > .* (FAILED|SKIPPED)$' "$RUNNER_TEMP/junit.log"; then
+            echo "::error::No JVM test passed, or one failed or was skipped."
+            exit 1
+          fi
 
   # The IndexedDB cache engine against the official JS SDK in headless Chrome, both ways, on one database at a time:
   # tool/bench/web_idb/js_import/interop_check.sh (documents, pending writes of two users, indexes, bundles and garbage
@@ -1732,7 +1795,7 @@ jobs:
   # firebase_remote_config_dart_platform (unit tests only, fakes of the two endpoints),
   # firebase_analytics_dart_platform (unit tests only, a MockClient relay) and
   # firebase_auth_secure_storage_flutter (unit tests only, against a fake of the plugin's
-  # channel), secure_flow_flutter (unit tests only, against a fake of its Apple channel), the emulator tests of the three platform packages included
+  # channel), secure_flow_flutter (unit tests only, against a fake of its Apple channel), secure_flow_flutter_facebook (unit tests only, against a fake of its Facebook channel), the emulator tests of the three platform packages included
   # (FIRESTORE_EMULATOR_HOST: 15 of the Firestore package's 29 tests skip without it;
   # FIREBASE_AUTH_EMULATOR_HOST, from tool/start_auth_emulators.sh, for the Auth package;
   # FIREBASE_DATABASE_EMULATOR_HOST, from tool/start_database_emulator.sh on 9100, for the Database
@@ -1792,7 +1855,7 @@ jobs:
             firebase_auth_dart_platform firebase_storage_dart_platform \
             firebase_database_dart_platform firebase_remote_config_dart_platform \
             firebase_analytics_dart_platform firebase_auth_secure_storage_flutter \
-            secure_flow_flutter \
+            secure_flow_flutter secure_flow_flutter_facebook \
             examples/flutter_notes examples/flutter_web_two_users \
             examples/flutterfire_on_linux \
             examples/flutterfire_on_windows \
@@ -1818,6 +1881,11 @@ jobs:
           if ! grep -Eq '^secure_flow_flutter: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
             "$RUNNER_TEMP/flutter_summary.txt"; then
             echo "::error::Tests of secure_flow_flutter were skipped."
+            exit 1
+          fi
+          if ! grep -Eq '^secure_flow_flutter_facebook: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
+            "$RUNNER_TEMP/flutter_summary.txt"; then
+            echo "::error::Tests of secure_flow_flutter_facebook were skipped."
             exit 1
           fi
           if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \

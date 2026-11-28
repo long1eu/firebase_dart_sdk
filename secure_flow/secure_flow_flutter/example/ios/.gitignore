@@ -35,3 +35,6 @@ Runner/GeneratedPluginRegistrant.*
 
 # Per-machine signing settings (see Flutter/Debug.xcconfig).
 **/Signing.local.xcconfig
+
+# Per-machine Facebook app id and client token (see Flutter/Debug.xcconfig).
+**/Facebook.local.xcconfig

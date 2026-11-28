@@ -1,5 +1,16 @@
 ## Unreleased
 
+- `OAuthLoopbackProvider.facebook(clientId:)`: Facebook through a provider app (Facebook's SDK, such as
+  `FacebookSignInPresenter` of `secure_flow_flutter_facebook`). It sends the raw nonce to Firebase with the Limited
+  Login ID token of iOS, and takes `acceptAccessTokenOnly` for the access token of Android's classic login, which goes
+  without a nonce. It is for provider apps only: Facebook's code exchange needs the app secret, so a sign-in whose
+  presenter is not a Facebook provider app fails with `operation-not-allowed` before anything is shown.
+- A generic `OAuthLoopbackProvider` for `facebook.com` (exact provider id) without `exchangeCode` throws an
+  `ArgumentError` when it is made, with or without a client secret: Facebook's code exchange needs the app secret.
+  The message points to `OAuthLoopbackProvider.facebook()`, `signInWithFacebookDevice` and `exchangeCode`.
+- The raw nonce now goes to Firebase only with an ID token: a credential of an access token alone carries none. A
+  provider app's ID token is refused (`missing-or-invalid-nonce`) when the provider sends the nonce to Firebase but
+  the sign-in has none.
 - A provider app's failure (`ProviderAppException` of `secure_flow`, such as the Sign in with Apple presenter of
   `secure_flow_flutter`) becomes a `FirebaseAuthException` with the presenter's message and the original error as
   `cause`, instead of escaping as it was: `missing-or-invalid-nonce` for a nonce mismatch (as for the loopback flow),

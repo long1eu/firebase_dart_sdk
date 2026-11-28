@@ -363,6 +363,16 @@ print(result.user?.email);
   `read:user user:email`; no nonce is sent, and Firebase gets the access token only. The OAuth App must be the one
   whose client id and secret are set for GitHub in the Firebase project: the backend checks the access token
   against that app and answers `INVALID_IDP_RESPONSE` (`invalid-credential`) for a token of another app.
+- `OAuthLoopbackProvider.facebook(clientId:)` for Facebook (`facebook.com`, the Meta app id), meant for Facebook's
+  SDK as a provider app (`FacebookSignInPresenter` of `secure_flow_flutter_facebook`, passed as `presenter`). It sends
+  the raw nonce to Firebase with the credential, which Facebook's Limited Login ID token (iOS) needs; set
+  `acceptAccessTokenOnly: true` to accept the access token of Android's classic login. It is for provider apps only:
+  Facebook's code exchange needs the app secret, which must not ship with an app, so a sign-in whose presenter is not
+  a Facebook provider app (a browser, or none registered) fails with `operation-not-allowed` before anything is shown,
+  and no code is ever exchanged. An app with its own server holding the app secret can use the generic
+  `OAuthLoopbackProvider` with `exchangeCode`; desktop and CLI apps without a server use `signInWithFacebookDevice`.
+  A generic `OAuthLoopbackProvider` for `facebook.com` without `exchangeCode` throws an `ArgumentError` when it is
+  made, whatever its client secret.
 - `linkWithOAuthLoopback` links the provider to the signed-in user, and `reauthenticateWithOAuthLoopback` signs
   the same user in again. Both take the same arguments as `signInWithOAuthLoopback`, and throw `null-user` before
   the browser opens when nobody is signed in.

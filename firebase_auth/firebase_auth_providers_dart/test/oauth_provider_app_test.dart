@@ -6,6 +6,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:secure_flow/secure_flow.dart'
     show ProviderAppException, ProviderAppExceptionKind;
 import 'package:test/test.dart';
@@ -107,6 +109,386 @@ void main() {
       expect(post!['nonce'], request.rawNonce);
     },
   );
+
+  test(
+    'facebook(): the Limited Login ID token goes to signInWithIdp with the raw nonce',
+    () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      final _FakeProviderApp app = _FakeProviderApp(
+        <String>{'facebook.com'},
+        (OAuthAppRequest request) => OAuthTokens(
+          idToken: _jwt(<String, Object?>{
+            'iss': 'https://www.facebook.com',
+            'sub': 'fb-user',
+            'nonce': request.hashedNonce,
+          }),
+        ),
+      );
+      Map<String, String>? post;
+      backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
+        post = Uri.splitQueryString(body['postBody']! as String);
+        return jsonResponse(<String, Object?>{
+          'providerId': 'facebook.com',
+          'isNewUser': true,
+          ...backend.tokensFor('fb-user', provider: 'facebook.com'),
+        });
+      });
+
+      final UserCredential result = await auth.signInWithOAuthLoopback(
+        OAuthLoopbackProvider.facebook(clientId: '000000000000000'),
+        presenter: app,
+      );
+
+      expect(result.user!.uid, 'fb-user');
+      final OAuthAppRequest request = app.requests.single;
+      expect(request.scopes, <String>['openid', 'public_profile', 'email']);
+      expect(request.hashedNonce, _sha256Hex(request.rawNonce!));
+      expect(post!['providerId'], 'facebook.com');
+      expect(post!['id_token'], startsWith('eyJ'));
+      expect(post!['nonce'], request.rawNonce);
+      expect(post!.containsKey('access_token'), isFalse);
+    },
+  );
+
+  test(
+    'facebook(acceptAccessTokenOnly: true): the Android access token goes alone',
+    () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      Map<String, String>? post;
+      backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
+        post = Uri.splitQueryString(body['postBody']! as String);
+        return jsonResponse(<String, Object?>{
+          'providerId': 'facebook.com',
+          ...backend.tokensFor('fb-user', provider: 'facebook.com'),
+        });
+      });
+      await auth.signInWithOAuthLoopback(
+        OAuthLoopbackProvider.facebook(
+          clientId: '000000000000000',
+          acceptAccessTokenOnly: true,
+        ),
+        presenter: _FakeProviderApp(<String>{
+          'facebook.com',
+        }, (_) => OAuthTokens(accessToken: 'fb-access-token')),
+      );
+      expect(post!['providerId'], 'facebook.com');
+      expect(post!['access_token'], 'fb-access-token');
+      expect(post!.containsKey('id_token'), isFalse);
+      // The nonce belongs to an ID token: an access token alone goes without it.
+      expect(post!.containsKey('nonce'), isFalse);
+    },
+  );
+
+  test(
+    'facebook() without acceptAccessTokenOnly refuses the Android access token',
+    () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      await expectLater(
+        auth.signInWithOAuthLoopback(
+          OAuthLoopbackProvider.facebook(clientId: '000000000000000'),
+          presenter: _FakeProviderApp(<String>{
+            'facebook.com',
+          }, (_) => OAuthTokens(accessToken: 'fb-access-token')),
+        ),
+        throwsA(_authError('invalid-oauth-response')),
+      );
+      expect(backend.methods, isNot(contains('accounts:signInWithIdp')));
+    },
+  );
+
+  test(
+    'facebook(): a Limited Login ID token without the nonce of the request is refused',
+    () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      for (final Object? nonce in <Object?>[null, 'f' * 64]) {
+        await expectLater(
+          auth.signInWithOAuthLoopback(
+            OAuthLoopbackProvider.facebook(clientId: '000000000000000'),
+            presenter: _FakeProviderApp(<String>{'facebook.com'}, (_) {
+              return OAuthTokens(
+                idToken: _jwt(<String, Object?>{'sub': 'fb', 'nonce': ?nonce}),
+              );
+            }),
+          ),
+          throwsA(_authError('missing-or-invalid-nonce')),
+        );
+      }
+      expect(backend.methods, isNot(contains('accounts:signInWithIdp')));
+    },
+  );
+
+  test(
+    'an ID token is refused when the raw nonce for Firebase is missing (fail closed)',
+    () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      // A provider that sends the nonce to Firebase but makes none: no raw nonce exists.
+      final OAuthLoopbackProvider provider = OAuthLoopbackProvider(
+        providerId: 'oidc.fake',
+        authorizationEndpoint: Uri.parse('https://idp.example/authorize'),
+        tokenEndpoint: Uri.parse('https://idp.example/token'),
+        clientId: 'client-1',
+        useNonce: false,
+        sendNonceToFirebase: true,
+      );
+      final _FakeProviderApp app = _FakeProviderApp(<String>{
+        'oidc.fake',
+      }, (_) => OAuthTokens(idToken: _jwt(<String, Object?>{'sub': 'fb'})));
+      await expectLater(
+        auth.signInWithOAuthLoopback(provider, presenter: app),
+        throwsA(_authError('missing-or-invalid-nonce')),
+      );
+      expect(app.requests.single.rawNonce, isNull);
+      expect(backend.methods, isNot(contains('accounts:signInWithIdp')));
+    },
+  );
+
+  group('a generic facebook.com provider needs exchangeCode', () {
+    OAuthLoopbackProvider generic({
+      String? clientSecret,
+      OAuthCodeExchange? exchangeCode,
+    }) => OAuthLoopbackProvider(
+      providerId: 'facebook.com',
+      authorizationEndpoint: Uri.parse('https://www.facebook.com/dialog/oauth'),
+      tokenEndpoint: Uri.parse('https://graph.facebook.com/oauth/access_token'),
+      clientId: '000000000000000',
+      clientSecret: clientSecret,
+      exchangeCode: exchangeCode,
+    );
+
+    Future<Map<String, Object?>> serverExchange(
+      OAuthAuthorizationCode _,
+    ) async => <String, Object?>{'access_token': 'from-the-server'};
+
+    test('without exchangeCode it throws, with or without a client secret', () {
+      for (final String? secret in <String?>[null, 'app-secret']) {
+        expect(
+          () => generic(clientSecret: secret),
+          throwsA(
+            isA<ArgumentError>()
+                .having((ArgumentError e) => e.name, 'name', 'providerId')
+                .having(
+                  (ArgumentError e) => e.message.toString(),
+                  'message',
+                  allOf(
+                    contains('OAuthLoopbackProvider.facebook()'),
+                    contains('signInWithFacebookDevice'),
+                    contains('exchangeCode'),
+                  ),
+                ),
+          ),
+          reason: 'clientSecret: $secret',
+        );
+      }
+    });
+
+    test(
+      'with exchangeCode it is allowed, and copyWith keeps exchangeCode',
+      () {
+        final OAuthLoopbackProvider provider = generic(
+          exchangeCode: serverExchange,
+        );
+        expect(provider.exchangeCode, isNotNull);
+        final OAuthLoopbackProvider copy = provider.copyWith(
+          scopes: <String>['public_profile'],
+        );
+        expect(copy.exchangeCode, same(provider.exchangeCode));
+        expect(copy.scopes, <String>['public_profile']);
+      },
+    );
+
+    test('the check is on the exact provider id', () {
+      // Another provider id needs no exchangeCode; the comparison is case-sensitive, as
+      // Firebase's provider ids are.
+      expect(
+        OAuthLoopbackProvider(
+          providerId: 'oidc.facebook',
+          authorizationEndpoint: Uri.parse('https://idp.example/authorize'),
+          tokenEndpoint: Uri.parse('https://idp.example/token'),
+          clientId: 'client-1',
+        ).providerId,
+        'oidc.facebook',
+      );
+    });
+
+    test(
+      'facebook() and its copies are allowed and stay provider-app only',
+      () async {
+        final OAuthLoopbackProvider provider = OAuthLoopbackProvider.facebook(
+          clientId: '000000000000000',
+        );
+        final OAuthLoopbackProvider copy = provider.copyWith(
+          customParameters: <String, String>{'auth_type': 'rerequest'},
+        );
+        expect(provider.exchangeCode, isNull);
+        expect(copy.exchangeCode, isNull);
+        expect(copy.providerId, 'facebook.com');
+
+        // Still refused without a provider app: the mark survived the copy.
+        final FakeBackend backend = FakeBackend();
+        final FirebaseUserAuth auth = backend.create();
+        addTearDown(auth.dispose);
+        final List<Uri> opened = <Uri>[];
+        await expectLater(
+          auth.signInWithOAuthLoopback(
+            copy,
+            presenter: CallbackPresenter((Uri url) => opened.add(url)),
+            timeout: const Duration(seconds: 5),
+          ),
+          throwsA(_authError('operation-not-allowed')),
+        );
+        expect(opened, isEmpty);
+      },
+    );
+  });
+
+  group('facebook() signs in through a provider app only', () {
+    test(
+      'no presenter and none registered: operation-not-allowed before anything is shown',
+      () async {
+        final FakeBackend backend = FakeBackend();
+        final FirebaseUserAuth auth = backend.create();
+        addTearDown(auth.dispose);
+        // The environment offers a browser that only records: a regression must not open a real one.
+        final List<Uri> opened = <Uri>[];
+        await expectLater(
+          auth.signInWithOAuthLoopback(
+            OAuthLoopbackProvider.facebook(clientId: '000000000000000'),
+            environment: SecureEnvironment(
+              operatingSystem: 'macos',
+              registered: <SecurePresenter>[
+                CallbackPresenter((Uri url) => opened.add(url)),
+              ],
+            ),
+            timeout: const Duration(seconds: 5),
+          ),
+          throwsA(_authError('operation-not-allowed')),
+        );
+        expect(opened, isEmpty);
+        expect(backend.methods, isEmpty);
+      },
+    );
+
+    test(
+      'a browser presenter, or a provider app for another provider: refused, nothing opened',
+      () async {
+        final FakeBackend backend = FakeBackend();
+        final FirebaseUserAuth auth = backend.create();
+        addTearDown(auth.dispose);
+        final List<Uri> opened = <Uri>[];
+        final _FakeProviderApp other = _FakeProviderApp(<String>{
+          'apple.com',
+        }, (_) => OAuthTokens(accessToken: 'x'));
+        for (final SecurePresenter presenter in <SecurePresenter>[
+          CallbackPresenter((Uri url) => opened.add(url)),
+          other,
+        ]) {
+          await expectLater(
+            auth.signInWithOAuthLoopback(
+              OAuthLoopbackProvider.facebook(clientId: '000000000000000'),
+              presenter: presenter,
+            ),
+            throwsA(_authError('operation-not-allowed')),
+          );
+        }
+        expect(opened, isEmpty);
+        expect(other.requests, isEmpty);
+        expect(backend.methods, isEmpty);
+      },
+    );
+
+    test(
+      'a provider app that returns a redirect: refused before any code exchange',
+      () async {
+        final FakeBackend backend = FakeBackend();
+        final FirebaseUserAuth auth = backend.create();
+        addTearDown(auth.dispose);
+        final List<http.BaseRequest> sent = <http.BaseRequest>[];
+        final MockClient exchange = MockClient((http.Request request) async {
+          sent.add(request);
+          throw StateError('No request may leave: ${request.url}');
+        });
+        // A ProviderAppPresenter may return an app redirect with the state of the request.
+        final _FakeProviderApp app = _FakeProviderApp(
+          <String>{'facebook.com'},
+          (OAuthAppRequest request) => OAuthRedirect(
+            parameters: <String, String>{
+              'code': 'authorization-code',
+              'state': request.state,
+            },
+            redirectUri: 'fb000000000000000://authorize',
+          ),
+        );
+        await expectLater(
+          auth.signInWithOAuthLoopback(
+            OAuthLoopbackProvider.facebook(clientId: '000000000000000'),
+            presenter: app,
+            httpClient: exchange,
+          ),
+          throwsA(_authError('operation-not-allowed')),
+        );
+        expect(app.requests, hasLength(1));
+        expect(sent, isEmpty);
+        expect(backend.methods, isNot(contains('accounts:signInWithIdp')));
+      },
+    );
+
+    test('copyWith keeps the refusal', () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      final List<Uri> opened = <Uri>[];
+      await expectLater(
+        auth.signInWithOAuthLoopback(
+          OAuthLoopbackProvider.facebook(
+            clientId: '000000000000000',
+          ).copyWith(scopes: <String>['public_profile']),
+          presenter: CallbackPresenter((Uri url) => opened.add(url)),
+        ),
+        throwsA(_authError('operation-not-allowed')),
+      );
+      expect(opened, isEmpty);
+    });
+
+    test('a provider app registered in the environment is used', () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
+        return jsonResponse(<String, Object?>{
+          'providerId': 'facebook.com',
+          ...backend.tokensFor('fb-user', provider: 'facebook.com'),
+        });
+      });
+      final _FakeProviderApp app = _FakeProviderApp(
+        <String>{'facebook.com'},
+        (OAuthAppRequest request) => OAuthTokens(
+          idToken: _jwt(<String, Object?>{
+            'sub': 'fb-user',
+            'nonce': request.hashedNonce,
+          }),
+        ),
+      );
+      final UserCredential result = await auth.signInWithOAuthLoopback(
+        OAuthLoopbackProvider.facebook(clientId: '000000000000000'),
+        environment: SecureEnvironment(
+          operatingSystem: 'macos',
+          registered: <SecurePresenter>[app],
+        ),
+      );
+      expect(result.user!.uid, 'fb-user');
+      expect(app.requests, hasLength(1));
+    });
+  });
 
   test(
     'an access token alone is refused unless the provider accepts it',
