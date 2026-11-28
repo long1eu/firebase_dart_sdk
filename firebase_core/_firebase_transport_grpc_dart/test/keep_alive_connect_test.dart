@@ -1,6 +1,6 @@
 // The :authority of an IPv6 host and the connect deadline of KeepAliveTransportConnector (Data
 // Connect review G-N1 and G-N2; Firestore untraced review 1). Ported from Firestore's
-// test/unit/.../remote/keep_alive_connect_test.dart at b9873e9f, which pins the same code in
+// test/unit/.../remote/keep_alive_connect_test.dart at d832931f, which pins the same code in
 // Firestore's copy of the connector. Changed: the connector takes maxInboundMessageBytes, and the
 // exit probe builds this package's channel.
 

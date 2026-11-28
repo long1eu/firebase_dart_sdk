@@ -1,5 +1,5 @@
 // Copied from cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/
-// keep_alive_transport.dart at commit dba49793, synced at b9873e9f (TLS over RawSecureSocket
+// keep_alive_transport.dart at commit dba49793, synced at d832931f (TLS over RawSecureSocket
 // with one total connect deadline, zone id left out of :authority). Changed: the imports, the
 // connector takes maxInboundMessageBytes, and KeepAliveTransportConnection.makeRequest returns an
 // InboundLimitStream. A fix to one copy must be made in the other.

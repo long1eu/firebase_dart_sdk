@@ -1,5 +1,5 @@
 // Copied from cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/
-// raw_socket_streams.dart at b9873e9f. Changed: only the ignore below. A fix to one copy must be
+// raw_socket_streams.dart at d832931f. Changed: only the ignore below. A fix to one copy must be
 // made in the other.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -265,11 +265,15 @@ final class RawSocketStreams extends Stream<List<int>>
     _closeWhenBothSidesDone();
   }
 
-  /// Closes the socket once both sides are done, without dropping anything:
-  /// a [RawSecureSocket] sends the encrypted bytes it still holds before it
-  /// closes the TCP connection, and [done] completes after that. Against a
-  /// peer that does not read, that never happens; the timer that [close]
-  /// started then destroys the socket.
+  /// Closes the socket once both sides are done. [RawSecureSocket.close]
+  /// hands the encrypted bytes it still holds to the kernel before it closes
+  /// the TCP connection, and [done] completes after that. That does not
+  /// guarantee delivery: the close shuts the receiving side first, so a
+  /// packet the peer sends afterwards (a PING ACK, a WINDOW_UPDATE, a
+  /// GOAWAY) makes the kernel reset the connection and drop what is still
+  /// queued, which is harmless for the end of an HTTP/2 connection. Against a
+  /// peer that does not read, the bytes are never handed over; the timer that
+  /// [close] started then destroys the socket.
   void _closeWhenBothSidesDone() {
     if (_closingGracefully ||
         !_sendShutdown ||
