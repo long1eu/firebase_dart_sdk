@@ -468,7 +468,16 @@ void main() {
         timeout: const Duration(milliseconds: 200),
         httpClient: client,
       ),
-      throwsA(authError('timeout')),
+      throwsA(
+        authError('timeout').having(
+          (FirebaseAuthException e) => e.message,
+          'message',
+          allOf(
+            contains('no sign-in redirect came back'),
+            contains('the code exchange did not finish'),
+          ),
+        ),
+      ),
     );
     final Uri redirectUri = Uri.parse(url!.queryParameters['redirect_uri']!);
     expect(await _listenerAnswers(redirectUri), isFalse);
@@ -747,16 +756,128 @@ void main() {
     );
   });
 
+  /// A discovery document of `https://idp.example.com`, with [overrides].
+  MockClient discoveryClient([
+    Map<String, Object?> overrides = const <String, Object?>{},
+    List<http.BaseRequest>? requests,
+  ]) => MockClient((http.Request request) async {
+    requests?.add(request);
+    return http.Response(
+      jsonEncode(<String, Object?>{
+        'issuer': 'https://idp.example.com',
+        'authorization_endpoint': 'https://idp.example.com/authorize',
+        'token_endpoint': 'https://idp.example.com/token',
+        ...overrides,
+      }),
+      200,
+    );
+  });
+
   test('discovery reads the endpoints of the issuer', () async {
+    final List<http.BaseRequest> requests = <http.BaseRequest>[];
     final OAuthLoopbackProvider provider = await OAuthLoopbackProvider.discover(
-      issuer: idp.base,
+      issuer: Uri.parse('https://idp.example.com'),
       providerId: 'oidc.fake',
       clientId: 'client-1',
-      httpClient: client,
+      httpClient: discoveryClient(const <String, Object?>{}, requests),
     );
-    expect(provider.authorizationEndpoint, idp.base.resolve('/authorize'));
-    expect(provider.tokenEndpoint, idp.base.resolve('/token'));
+    expect(
+      requests.single.url,
+      Uri.parse('https://idp.example.com/.well-known/openid-configuration'),
+    );
+    expect(requests.single.followRedirects, isFalse);
+    expect(
+      provider.authorizationEndpoint,
+      Uri.parse('https://idp.example.com/authorize'),
+    );
+    expect(provider.tokenEndpoint, Uri.parse('https://idp.example.com/token'));
     expect(provider.sendNonceToFirebase, isTrue);
+  });
+
+  test('discovery refuses a document of another issuer', () async {
+    await expectLater(
+      OAuthLoopbackProvider.discover(
+        issuer: Uri.parse('https://idp.example.com'),
+        providerId: 'oidc.fake',
+        clientId: 'client-1',
+        httpClient: discoveryClient(const <String, Object?>{
+          'issuer': 'https://evil.example.com',
+        }),
+      ),
+      throwsA(
+        authError('invalid-oauth-provider').having(
+          (FirebaseAuthException e) => e.cause,
+          'cause',
+          isA<OidcDiscoveryException>().having(
+            (OidcDiscoveryException e) => e.reason,
+            'reason',
+            OidcDiscoveryFailureReason.issuerMismatch,
+          ),
+        ),
+      ),
+    );
+  });
+
+  test('discovery refuses a plain http issuer, also on 127.0.0.1', () {
+    for (final Uri issuer in <Uri>[
+      Uri.parse('http://idp.example.com'),
+      idp.base,
+    ]) {
+      expect(
+        () => OAuthLoopbackProvider.discover(
+          issuer: issuer,
+          providerId: 'oidc.fake',
+          clientId: 'client-1',
+          httpClient: discoveryClient(),
+        ),
+        throwsArgumentError,
+      );
+    }
+  });
+
+  test('discovery takes an OidcDiscovery, and its cache', () async {
+    final List<http.BaseRequest> requests = <http.BaseRequest>[];
+    final MockClient client = discoveryClient(
+      const <String, Object?>{},
+      requests,
+    );
+    final OidcDiscovery discovery = OidcDiscovery(
+      httpGet:
+          (Uri url, Map<String, String> headers, Future<void> abort) async {
+            final http.StreamedResponse response = await client.send(
+              http.Request('GET', url),
+            );
+            return OidcHttpResponse(
+              statusCode: response.statusCode,
+              headers: <String, String>{'cache-control': 'max-age=3600'},
+              body: response.stream,
+            );
+          },
+    );
+    for (int i = 0; i < 2; i++) {
+      final OAuthLoopbackProvider provider =
+          await OAuthLoopbackProvider.discover(
+            issuer: Uri.parse('https://idp.example.com'),
+            providerId: 'oidc.fake',
+            clientId: 'client-1',
+            discovery: discovery,
+          );
+      expect(
+        provider.tokenEndpoint,
+        Uri.parse('https://idp.example.com/token'),
+      );
+    }
+    expect(requests, hasLength(1));
+    expect(
+      () => OAuthLoopbackProvider.discover(
+        issuer: Uri.parse('https://idp.example.com'),
+        providerId: 'oidc.fake',
+        clientId: 'client-1',
+        discovery: discovery,
+        httpClient: client,
+      ),
+      throwsArgumentError,
+    );
   });
 
   /// Runs [body] with the 30 second network timers caught: [fire] runs them now.

@@ -1,5 +1,30 @@
 ## 0.3.0
 
+- Breaking: `OAuthFlow`'s unnamed constructor is now `OAuthFlow.authorization`, with the same arguments.
+  Migration: replace `OAuthFlow(` with `OAuthFlow.authorization(`. The `authorizationUrl` field is gone (the
+  builder is private).
+- `OAuthFlow.discovery(providerId:, issuer:, authorizationUrl:, state:, discovery:, ...)`: an OpenID Connect
+  sign-in whose endpoints come from the issuer's discovery document. `run` fetches it before the loopback server
+  starts, within the run's timeout and cancel (a provider app needs none, and none is fetched), and calls
+  `authorizationUrl(configuration, redirectUri)`; the caller still builds the query. `OAuthRedirect.configuration`
+  carries the document, so that `map` can exchange the code at its `tokenEndpoint`.
+- `OidcDiscovery`: fetches and caches discovery documents. The issuer must be `https` (no user info, query or
+  fragment), the document's `issuer` must equal it exactly (OpenID Connect Discovery 1.0, section 4.3), and its
+  `authorization_endpoint` and `token_endpoint` must be `https`. One GET, no redirects followed, a 64 KiB body cap,
+  a 30 second timeout (`timeout`), and `cancel`. Freshness: `Cache-Control: max-age`, or else `Expires` minus
+  `Date`, minus `Age`; `no-store` is not stored, `no-cache` is revalidated every time. A stale document is
+  revalidated with one conditional GET (`If-None-Match`, `If-Modified-Since`): a 304 renews it, a 200 replaces it
+  after the same checks, and a failure throws `OidcDiscoveryException` (a stale copy is never returned). A cached
+  document is checked again whenever it is used. `OidcConfiguration` has `issuer`, `authorizationEndpoint`,
+  `tokenEndpoint` and the whole `json`.
+- Caches (`OidcConfigurationCache`, keyed by issuer): `MemoryOidcConfigurationCache` (the default) and
+  `FileOidcConfigurationCache(path)`, one JSON file at a path the app chooses (a corrupt file is a miss; writes go
+  to a temporary file renamed over it). The HTTP layer is `dart:io`'s `HttpClient` and can be replaced
+  (`httpGet`, an `OidcHttpGet`). On the web there is no default HTTP layer (pass `httpGet`), and the file cache
+  throws an `UnsupportedError`; the library still compiles there.
+- `SecureFlow.prepare`: the step before the loopback server starts (the fetch of `OAuthFlow.discovery`), bounded
+  by the run's timeout and cancel. It returns the flow itself by default.
+
 - Changed behaviour: the timeout and the `cancel` of `SecureFlow.run` now bound the work of `map` (and
   of `parse`) on the loopback server too, as they already did with a direct presenter. When either
   comes while an answer is being parsed, `run` throws `SecureFlowTimeout` or `SecureFlowCancelled` at

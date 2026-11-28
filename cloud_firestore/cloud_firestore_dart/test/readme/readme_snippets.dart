@@ -290,8 +290,8 @@ Future<void> authProvidersReadmeLine320() async {
   print(result.user?.email);
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:381
-Future<void> authProvidersReadmeLine381() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:385
+Future<void> authProvidersReadmeLine385() async {
   final OAuthLoopbackProvider provider = OAuthLoopbackProvider.oidc(
     providerId: 'oidc.example',
     authorizationEndpoint: Uri.parse('https://idp.example.com/authorize'),
@@ -316,13 +316,13 @@ Future<void> authProvidersReadmeLine381() async {
   );
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:450
-Future<void> authProvidersReadmeLine450() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:454
+Future<void> authProvidersReadmeLine454() async {
   final AppVerification verification = AppVerification.recaptchaV2Loopback();
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:479
-Future<void> authProvidersReadmeLine479() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:483
+Future<void> authProvidersReadmeLine483() async {
   final FirebaseUserAuth auth = FirebaseUserAuth(
     apiKey: '<the Web API key of the project>',
     recaptchaEnterprise: RecaptchaEnterpriseVerification(

@@ -12,3 +12,9 @@ dependency_overrides:
     path: ../../firebase_auth/firebase_auth_dart_platform
   firebase_database_dart_sqlite:
     path: ../firebase_database_dart_sqlite
+  # firebase_auth_dart_platform needs the unreleased secure_flow 0.3.0 and the
+  # Auth client that allows it.
+  firebase_auth_providers_dart:
+    path: ../../firebase_auth/firebase_auth_providers_dart
+  secure_flow:
+    path: ../../secure_flow/secure_flow

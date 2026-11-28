@@ -8,4 +8,14 @@ void main() {
   print(RecaptchaFlow.enterprise(siteKey: 'key', action: 'verify').request);
   print(InPageRecaptchaPresenter(containerId: 'recaptcha').kind.name);
   print(SecureEnvironment.current().operatingSystem);
+  print(
+    OAuthFlow.discovery(
+      providerId: 'oidc.example',
+      issuer: Uri.parse('https://accounts.example.com'),
+      discovery: OidcDiscovery(cache: FileOidcConfigurationCache('oidc.json')),
+      authorizationUrl: (OidcConfiguration configuration, String redirectUri) =>
+          configuration.authorizationEndpoint,
+      state: 'state',
+    ),
+  );
 }

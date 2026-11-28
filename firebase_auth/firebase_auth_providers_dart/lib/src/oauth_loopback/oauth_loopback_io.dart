@@ -48,7 +48,7 @@ import 'oauth_loopback.dart';
 ///
 /// | Code | When |
 /// | --- | --- |
-/// | `timeout` | no redirect of this sign-in came back within [timeout] |
+/// | `timeout` | the sign-in did not complete within [timeout]: no redirect of this sign-in came back, or the code exchange (which runs within it) did not finish |
 /// | `user-cancelled` | the provider answered `access_denied` (the user refused) |
 /// | `invalid-oauth-response` | the provider answered another `error` ([FirebaseAuthException.serverCode]), no code, or no token; a provider app returned only an access token without [OAuthLoopbackProvider.acceptAccessTokenOnly] |
 /// | `missing-or-invalid-nonce` | the ID token carries another nonce than the one sent, or an ID token of a provider app carries none |
@@ -85,7 +85,7 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
   final String? rawNonce = provider.useNonce ? randomUnreservedString() : null;
   final String? hashedNonce = rawNonce == null ? null : _sha256Hex(rawNonce);
 
-  final OAuthFlow flow = OAuthFlow(
+  final OAuthFlow flow = OAuthFlow.authorization(
     providerId: provider.providerId,
     scopes: provider.scopes,
     rawNonce: rawNonce,
@@ -144,7 +144,8 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
     environment: environment,
     timeout: timeout,
     timeoutMessage:
-        'No sign-in redirect came back within ${timeout.inSeconds} seconds.',
+        'The sign-in did not complete within ${timeout.inSeconds} seconds: no sign-in '
+        'redirect came back, or the code exchange did not finish in time.',
   );
 }
 

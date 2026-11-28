@@ -126,7 +126,7 @@ packages:
       path: "../../firebase_core/firebase_app_dart"
       relative: true
     source: path
-    version: "0.2.1"
+    version: "0.2.3"
   fixnum:
     dependency: transitive
     description:
@@ -325,7 +325,7 @@ packages:
       path: "../../secure_flow/secure_flow"
       relative: true
     source: path
-    version: "0.2.0"
+    version: "0.3.0"
   semaphore:
     dependency: transitive
     description:

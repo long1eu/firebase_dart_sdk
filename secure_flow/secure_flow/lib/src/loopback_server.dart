@@ -22,6 +22,7 @@ Future<T> runOnLoopback<T>(
   SecureFlow<T> flow,
   LoopbackPresenter presenter, {
   required Duration timeout,
+  Duration? reportedTimeout,
   Future<void>? cancel,
 }) async {
   final LoopbackServer server = await LoopbackServer.bind(
@@ -40,6 +41,7 @@ Future<T> runOnLoopback<T>(
     return await round.run(
       show: presenter.show,
       timeout: timeout,
+      reportedTimeout: reportedTimeout ?? timeout,
       cancel: cancel,
       hint: presenter.timeoutHint(session),
     );
@@ -74,10 +76,11 @@ final class _Round<T> {
   Future<T> run({
     required ShowUrl show,
     required Duration timeout,
+    required Duration reportedTimeout,
     required Future<void>? cancel,
     required String? hint,
   }) async {
-    final SecureFlowTimeout timedOut = timeoutError(timeout, hint);
+    final SecureFlowTimeout timedOut = timeoutError(reportedTimeout, hint);
     final Timer timer = Timer(
       timeout,
       () => unawaited(_end(timedOut, StackTrace.current)),
