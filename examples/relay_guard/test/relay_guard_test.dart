@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:firebase_admin_dart/firebase_admin_dart.dart';
 import 'package:relay_guard/relay_guard.dart';
@@ -384,6 +385,46 @@ void main() {
     socket.destroy();
   });
 
+  test('closing a serveGuarded server frees its port', () async {
+    final HttpServer server = await serveGuarded(
+      handler(),
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    final int port = server.port;
+    await server.close(force: true);
+    final ServerSocket again = await ServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      port,
+    );
+    await again.close();
+  });
+
+  for (final bool request in <bool>[false, true]) {
+    test('an isolate ends soon after it closes a serveGuarded server '
+        '(${request ? 'after a keep-alive request' : 'unused'})', () async {
+      final ReceivePort exit = ReceivePort();
+      final ReceivePort errors = ReceivePort();
+      final List<Object?> failures = <Object?>[];
+      errors.listen(failures.add);
+      addTearDown(() {
+        exit.close();
+        errors.close();
+      });
+      final Stopwatch watch = Stopwatch()..start();
+      await Isolate.spawn(
+        _serveAndClose,
+        request,
+        onExit: exit.sendPort,
+        onError: errors.sendPort,
+      );
+      await exit.first.timeout(const Duration(seconds: 10));
+      expect(failures, isEmpty);
+      // The connection deadline is 20 s: a timer left behind would hold the isolate that long.
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+  }
+
   test('serveGuarded answers a complete request normally', () async {
     final HttpServer server = await serveGuarded(
       handler(),
@@ -446,4 +487,24 @@ void main() {
       );
     },
   );
+}
+
+/// Runs in its own isolate: serves, optionally answers one keep-alive request, and closes the server.
+Future<void> _serveAndClose(bool request) async {
+  final HttpServer server = await serveGuarded(
+    (Request _) => Response.ok('ok'),
+    InternetAddress.loopbackIPv4,
+    0,
+  );
+  if (request) {
+    final HttpClient client = HttpClient();
+    final HttpClientResponse response = await (await client.get(
+      '127.0.0.1',
+      server.port,
+      '/',
+    )).close();
+    await response.drain<void>();
+    client.close();
+  }
+  await server.close(force: true);
 }
