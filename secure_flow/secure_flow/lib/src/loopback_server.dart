@@ -22,6 +22,7 @@ Future<T> runOnLoopback<T>(
   SecureFlow<T> flow,
   LoopbackPresenter presenter, {
   required Duration timeout,
+  Duration? reportedTimeout,
   Future<void>? cancel,
 }) async {
   final LoopbackServer server = await LoopbackServer.bind(
@@ -40,6 +41,7 @@ Future<T> runOnLoopback<T>(
     return await round.run(
       show: presenter.show,
       timeout: timeout,
+      reportedTimeout: reportedTimeout ?? timeout,
       cancel: cancel,
       hint: presenter.timeoutHint(session),
     );
@@ -49,6 +51,11 @@ Future<T> runOnLoopback<T>(
 }
 
 /// One run of a flow: which requests answer it and when it ends.
+///
+/// The timeout and the cancel end the run whenever they come before its outcome is decided, also
+/// while an answer is being parsed (the work of `map`): the browser that sent that answer gets the
+/// flow's failed page, and the late result of the parser is dropped (the work is not stopped), as
+/// a direct presenter drops it (see `withDeadline`).
 final class _Round<T> {
   _Round(this.flow, this.session);
 
@@ -59,39 +66,63 @@ final class _Round<T> {
   /// An answer is being parsed; other answers wait for its outcome by getting a 404.
   bool _busy = false;
 
-  /// The timeout passed while an answer was being parsed: a rejection of it ends the run.
-  SecureFlowTimeout? _expired;
+  /// The outcome of the run is decided: an answer was taken, or the parser, the presenter, the
+  /// timeout or the cancel ended the run. Nothing else changes it, and nothing else is answered.
+  bool _decided = false;
+
+  /// The request whose answer is being parsed, until it is given its page.
+  HttpRequest? _parsing;
 
   Future<T> run({
     required ShowUrl show,
     required Duration timeout,
+    required Duration reportedTimeout,
     required Future<void>? cancel,
     required String? hint,
   }) async {
-    final SecureFlowTimeout timedOut = timeoutError(timeout, hint);
-    final Timer timer = Timer(timeout, () {
-      if (_busy) {
-        _expired = timedOut;
-      } else {
-        _fail(timedOut, StackTrace.current);
-      }
-    });
+    final SecureFlowTimeout timedOut = timeoutError(reportedTimeout, hint);
+    final Timer timer = Timer(
+      timeout,
+      () => unawaited(_end(timedOut, StackTrace.current)),
+    );
     if (cancel != null) {
       void cancelled([Object? _]) =>
-          _fail(const SecureFlowCancelled(), StackTrace.current);
+          unawaited(_end(const SecureFlowCancelled(), StackTrace.current));
       unawaited(cancel.then<void>(cancelled, onError: cancelled));
     }
     // Not awaited before the wait: a presenter may return only once the browser is done.
     unawaited(
-      Future<void>.sync(
-        () => show(flow.start(session)),
-      ).then<void>((_) {}, onError: _fail),
+      Future<void>.sync(() => show(flow.start(session))).then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stackTrace) =>
+            unawaited(_end(error, stackTrace)),
+      ),
     );
     try {
       return await _result.future;
     } finally {
       timer.cancel();
     }
+  }
+
+  /// Ends the run with [error] unless its outcome is already decided. The browser whose answer is
+  /// being parsed gets the failed page first; whatever the parser returns later is dropped.
+  Future<void> _end(Object error, StackTrace stackTrace) async {
+    if (_decided) {
+      return;
+    }
+    _decided = true;
+    final HttpRequest? parsing = _parsing;
+    _parsing = null;
+    if (parsing != null) {
+      // A browser that does not read its page does not hold the run past the deadline.
+      await _respond(
+        parsing,
+        HttpStatus.badRequest,
+        flow.failedPage,
+      ).timeout(_pageGrace, onTimeout: () {});
+    }
+    _fail(error, stackTrace);
   }
 
   void _fail(Object error, StackTrace stackTrace) {
@@ -103,7 +134,7 @@ final class _Round<T> {
   void handle(HttpRequest request) => unawaited(_dispatch(request));
 
   Future<void> _dispatch(HttpRequest request) async {
-    if (request.uri.path != session.path || _result.isCompleted || _busy) {
+    if (request.uri.path != session.path || _decided || _busy) {
       return _respond(request, HttpStatus.notFound, flow.notFoundPage);
     }
     if (request.headers.value(HttpHeaders.hostHeader)?.toLowerCase() !=
@@ -161,7 +192,8 @@ final class _Round<T> {
     return _take(request, form);
   }
 
-  /// Parses an answer that carries the state; the first one that is not rejected ends the run.
+  /// Parses an answer that carries the state; the first one that is not rejected ends the run,
+  /// unless the timeout, the cancel or the presenter ends it while the answer is parsed.
   Future<void> _take(
     HttpRequest request,
     Map<String, String>? parameters,
@@ -169,28 +201,39 @@ final class _Round<T> {
     if (!_carriesState(parameters)) {
       return _reject(request);
     }
-    if (_busy || _result.isCompleted) {
+    if (_busy || _decided) {
       return _respond(request, HttpStatus.notFound, flow.notFoundPage);
     }
     _busy = true;
+    _parsing = request;
     final Map<String, String> answer = Map<String, String>.of(parameters!)
       ..remove('state');
     final T value;
     try {
       value = await flow.parse(answer, session);
     } on SecureAnswerRejected catch (rejection) {
-      _busy = false;
-      await _respond(request, HttpStatus.badRequest, rejection.page);
-      final SecureFlowTimeout? expired = _expired;
-      if (expired != null) {
-        _fail(expired, StackTrace.current);
+      if (_decided) {
+        // The run ended while the answer was parsed; the browser has its page.
+        return;
       }
-      return;
+      _busy = false;
+      _parsing = null;
+      return _respond(request, HttpStatus.badRequest, rejection.page);
     } on Object catch (error, stackTrace) {
+      if (_decided) {
+        return;
+      }
+      _decided = true;
+      _parsing = null;
       await _respond(request, HttpStatus.badRequest, flow.failedPage);
       _fail(error, stackTrace);
       return;
     }
+    if (_decided) {
+      return;
+    }
+    _decided = true;
+    _parsing = null;
     await _respond(request, HttpStatus.ok, flow.donePage);
     if (!_result.isCompleted) {
       _result.complete(value);
@@ -263,6 +306,10 @@ Future<Uint8List?> _readBody(HttpRequest request) async {
   }
   return seen > maxFormBytes ? null : bytes.takeBytes();
 }
+
+/// How long the run waits, once the timeout or the cancel has ended it, for the failed page to reach
+/// the browser whose answer was being parsed.
+const Duration _pageGrace = Duration(seconds: 1);
 
 /// How much of a body [_readBody] reads before it gives up on the connection.
 const int _maxDrainedBytes = 1024 * 1024;

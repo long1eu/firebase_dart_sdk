@@ -40,17 +40,18 @@ void main() {
   });
 
   group('OAuthFlow', () {
-    OAuthFlow flow({String redirectPath = '/', int port = 0}) => OAuthFlow(
-      providerId: 'oidc.fake',
-      authorizationUrl: (String redirectUri) => Uri.https(
-        'idp.example',
-        '/authorize',
-        <String, String>{'redirect_uri': redirectUri},
-      ),
-      state: 'client-state',
-      redirectPath: redirectPath,
-      port: port,
-    );
+    OAuthFlow flow({String redirectPath = '/', int port = 0}) =>
+        OAuthFlow.authorization(
+          providerId: 'oidc.fake',
+          authorizationUrl: (String redirectUri) => Uri.https(
+            'idp.example',
+            '/authorize',
+            <String, String>{'redirect_uri': redirectUri},
+          ),
+          state: 'client-state',
+          redirectPath: redirectPath,
+          port: port,
+        );
 
     test(
       'host 127.0.0.1, a GET with the query on the redirect path, the caller\'s state',
@@ -114,7 +115,7 @@ void main() {
         flow().rejectedPage.text,
         contains('does not belong to the sign-in in progress'),
       );
-      final OAuthFlow custom = OAuthFlow(
+      final OAuthFlow custom = OAuthFlow.authorization(
         providerId: 'oidc.fake',
         authorizationUrl: Uri.parse,
         state: 's',
@@ -128,7 +129,7 @@ void main() {
 
     test('an empty state, a relative path or a bad port is refused', () {
       expect(
-        () => OAuthFlow(
+        () => OAuthFlow.authorization(
           providerId: 'oidc.fake',
           authorizationUrl: Uri.parse,
           state: '',
@@ -136,7 +137,7 @@ void main() {
         throwsArgumentError,
       );
       expect(
-        () => OAuthFlow(
+        () => OAuthFlow.authorization(
           providerId: 'oidc.fake',
           authorizationUrl: Uri.parse,
           state: 's',
@@ -145,7 +146,7 @@ void main() {
         throwsArgumentError,
       );
       expect(
-        () => OAuthFlow(
+        () => OAuthFlow.authorization(
           providerId: 'oidc.fake',
           authorizationUrl: Uri.parse,
           state: 's',
@@ -154,7 +155,7 @@ void main() {
         throwsArgumentError,
       );
       expect(
-        () => OAuthFlow(
+        () => OAuthFlow.authorization(
           providerId: 'oidc.fake',
           authorizationUrl: Uri.parse,
           state: 's',

@@ -45,6 +45,11 @@ class ErrorReporter {
   ///   Reporting keeps at most 10,000 pairs of a version and an error group.
   /// * [transport] says how events travel; see [ErrorReportingTransport].
   /// * [store] keeps the queue between runs; memory by default.
+  /// * [libraryFramePrefixes]: in the [MessageFormat.v8] format, the frames at the top of a stack whose URI
+  ///   starts with one of these are left out, up to the first other frame, so the console titles and groups
+  ///   the error by the program's own code. By default the core libraries and Flutter
+  ///   ([defaultLibraryFramePrefixes]); add the prefixes of other libraries (`'package:bloc/'`), or pass an
+  ///   empty set to send every frame. When every frame is a library frame, all are sent.
   /// * [collectionEnabledByDefault] applies until [setCollectionEnabled] is called.
   /// * [beforeSend] sees each event after it is formatted, to scrub or drop it. An exception it throws drops
   ///   the event.
@@ -57,6 +62,7 @@ class ErrorReporter {
     required this.transport,
     ErrorReportingStore? store,
     this.messageFormat = MessageFormat.v8,
+    Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
     bool collectionEnabledByDefault = true,
     BeforeSend? beforeSend,
     this.maxQueueLength = 100,
@@ -67,7 +73,8 @@ class ErrorReporter {
     DateTime Function()? clock,
     math.Random? random,
     void Function(String message)? onDiagnostic,
-  }) : _store = store ?? ErrorReportingStore.memory(),
+  }) : libraryFramePrefixes = Set<String>.unmodifiable(libraryFramePrefixes),
+       _store = store ?? ErrorReportingStore.memory(),
        _defaultEnabled = collectionEnabledByDefault,
        _beforeSend = beforeSend,
        _client = httpClient ?? http.Client(),
@@ -112,6 +119,9 @@ class ErrorReporter {
 
   /// How errors become messages.
   final MessageFormat messageFormat;
+
+  /// The URI prefixes of the library frames left out at the top of a [MessageFormat.v8] message.
+  final Set<String> libraryFramePrefixes;
 
   /// The most events kept in the queue.
   final int maxQueueLength;
@@ -373,6 +383,7 @@ class ErrorReporter {
         description: description,
         stack: trace,
         format: messageFormat,
+        libraryFramePrefixes: libraryFramePrefixes,
         reason: reason == null ? null : _describe(reason),
         fatal: fatal,
       );

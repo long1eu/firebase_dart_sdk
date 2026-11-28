@@ -1,0 +1,1291 @@
+// OidcDiscovery against a fake HTTP layer: the checks of the issuer and of the endpoints, the
+// freshness of a cached document, revalidation by conditional GET, the body cap, the timeout and
+// the cancel; FileOidcConfigurationCache on disk; OAuthFlow.discovery through the loopback server;
+// and the dart:io HTTP layer against a local server.
+
+@TestOn('vm')
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:secure_flow/secure_flow.dart';
+import 'package:secure_flow/src/discovery.dart'
+    show freshnessLifetime, isFresh, parseHttpDate;
+import 'package:secure_flow/src/discovery_http_io.dart' show defaultHttpGet;
+import 'package:test/test.dart';
+
+import 'browser.dart';
+
+final Uri _issuer = Uri.parse('https://accounts.example.com');
+
+Map<String, Object?> _document({
+  String? issuer,
+  String authorization = 'https://accounts.example.com/o/oauth2/v2/auth',
+  String token = 'https://oauth2.example.com/token',
+}) => <String, Object?>{
+  'issuer': issuer ?? _issuer.toString(),
+  'authorization_endpoint': authorization,
+  'token_endpoint': token,
+  'jwks_uri': 'https://www.example.com/oauth2/v3/certs',
+};
+
+/// The headers Google's discovery document comes with: no ETag.
+Map<String, String> _googleHeaders(DateTime date) => <String, String>{
+  'Cache-Control': 'public, max-age=3600',
+  'Date': _httpDate(date),
+  'Expires': _httpDate(date.add(const Duration(hours: 1))),
+  'Last-Modified': 'Mon, 01 Jan 2024 00:00:00 GMT',
+  'Content-Type': 'application/json',
+};
+
+String _httpDate(DateTime date) => HttpDate.format(date);
+
+/// One request the fake saw.
+class _Request {
+  _Request(this.url, this.headers);
+
+  final Uri url;
+  final Map<String, String> headers;
+}
+
+/// A fake HTTP layer that answers from a queue.
+class _FakeHttp {
+  final List<_Request> requests = <_Request>[];
+  final List<FutureOr<OidcHttpResponse> Function()> _answers =
+      <FutureOr<OidcHttpResponse> Function()>[];
+  final List<Future<void>> aborts = <Future<void>>[];
+
+  void answer(
+    int status, {
+    Object? json,
+    String? body,
+    Map<String, String> headers = const <String, String>{},
+  }) => _answers.add(
+    () => OidcHttpResponse(
+      statusCode: status,
+      headers: headers,
+      body: Stream<List<int>>.value(utf8.encode(body ?? jsonEncode(json))),
+    ),
+  );
+
+  void answerWith(FutureOr<OidcHttpResponse> Function() answer) =>
+      _answers.add(answer);
+
+  Future<OidcHttpResponse> call(
+    Uri url,
+    Map<String, String> headers,
+    Future<void> abort,
+  ) async {
+    requests.add(_Request(url, headers));
+    aborts.add(abort);
+    if (_answers.isEmpty) {
+      fail('unexpected request to $url');
+    }
+    return _answers.removeAt(0)();
+  }
+}
+
+/// A clock the test moves.
+class _Clock {
+  DateTime now = DateTime.utc(2026, 11, 28, 12);
+
+  void advance(Duration by) => now = now.add(by);
+}
+
+TypeMatcher<OidcDiscoveryException> _failure(
+  OidcDiscoveryFailureReason reason,
+) => isA<OidcDiscoveryException>().having(
+  (OidcDiscoveryException e) => e.reason,
+  'reason',
+  reason,
+);
+
+void main() {
+  late _FakeHttp http;
+  late _Clock clock;
+  late MemoryOidcConfigurationCache cache;
+
+  OidcDiscovery discovery({Duration timeout = const Duration(seconds: 30)}) =>
+      OidcDiscovery(
+        cache: cache,
+        httpGet: http.call,
+        timeout: timeout,
+        now: () => clock.now,
+      );
+
+  setUp(() {
+    http = _FakeHttp();
+    clock = _Clock();
+    cache = MemoryOidcConfigurationCache();
+  });
+
+  group('freshness', () {
+    final DateTime at = DateTime.utc(2026, 11, 28, 12);
+
+    test('max-age', () {
+      expect(
+        freshnessLifetime(<String, String>{
+          'cache-control': 'public, max-age=3600',
+        }, at),
+        const Duration(hours: 1),
+      );
+    });
+
+    test('max-age minus Age', () {
+      expect(
+        freshnessLifetime(<String, String>{
+          'cache-control': 'max-age=3600',
+          'age': '600',
+        }, at),
+        const Duration(minutes: 50),
+      );
+      expect(
+        freshnessLifetime(<String, String>{
+          'cache-control': 'max-age=60',
+          'age': '120',
+        }, at),
+        Duration.zero,
+      );
+    });
+
+    test('max-age wins over Expires', () {
+      expect(
+        freshnessLifetime(<String, String>{
+          'cache-control': 'max-age=60',
+          'date': _httpDate(at),
+          'expires': _httpDate(at.add(const Duration(days: 1))),
+        }, at),
+        const Duration(minutes: 1),
+      );
+    });
+
+    test('Expires minus Date, by the server\'s clock', () {
+      // The local clock is a day off; the lifetime comes from the two server dates.
+      final DateTime server = at.subtract(const Duration(days: 1));
+      expect(
+        freshnessLifetime(<String, String>{
+          'date': _httpDate(server),
+          'expires': _httpDate(server.add(const Duration(minutes: 30))),
+        }, at),
+        const Duration(minutes: 30),
+      );
+    });
+
+    test('Expires without Date counts from when the answer came', () {
+      expect(
+        freshnessLifetime(<String, String>{
+          'expires': _httpDate(at.add(const Duration(minutes: 10))),
+        }, at),
+        const Duration(minutes: 10),
+      );
+    });
+
+    test('an Expires that does not parse, or in the past, is stale', () {
+      expect(
+        freshnessLifetime(<String, String>{'expires': '0'}, at),
+        Duration.zero,
+      );
+      expect(
+        freshnessLifetime(<String, String>{
+          'date': _httpDate(at),
+          'expires': _httpDate(at.subtract(const Duration(minutes: 1))),
+        }, at),
+        Duration.zero,
+      );
+    });
+
+    test(
+      'no-cache, no-store, a bad max-age and no header at all are stale',
+      () {
+        for (final String value in <String>[
+          'no-cache, max-age=3600',
+          'max-age=3600, no-store',
+          'max-age=-1',
+          'max-age=1h',
+          'max-age',
+        ]) {
+          expect(
+            freshnessLifetime(<String, String>{'cache-control': value}, at),
+            Duration.zero,
+            reason: value,
+          );
+        }
+        expect(freshnessLifetime(<String, String>{}, at), Duration.zero);
+      },
+    );
+
+    test('a huge max-age is capped, not overflowed', () {
+      expect(
+        freshnessLifetime(<String, String>{
+          'cache-control': 'max-age=99999999999999999999999',
+        }, at),
+        const Duration(seconds: 2147483648),
+      );
+    });
+
+    test('isFresh: until the lifetime ends, and not before it began', () {
+      final Map<String, String> headers = <String, String>{
+        'cache-control': 'max-age=60',
+      };
+      expect(isFresh(headers, at, at.add(const Duration(seconds: 59))), isTrue);
+      expect(
+        isFresh(headers, at, at.add(const Duration(seconds: 60))),
+        isFalse,
+      );
+      expect(
+        isFresh(headers, at, at.subtract(const Duration(seconds: 1))),
+        isFalse,
+      );
+    });
+
+    test('IMF-fixdate only', () {
+      expect(
+        parseHttpDate('Sun, 06 Nov 1994 08:49:37 GMT'),
+        DateTime.utc(1994, 11, 6, 8, 49, 37),
+      );
+      expect(parseHttpDate('Sunday, 06-Nov-94 08:49:37 GMT'), isNull);
+      expect(parseHttpDate('Sun, 31 Feb 1994 08:49:37 GMT'), isNull);
+      expect(parseHttpDate(''), isNull);
+    });
+  });
+
+  group('first fetch', () {
+    test('reads the document at the well-known address', () async {
+      http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+      final OidcConfiguration configuration = await discovery().fetch(_issuer);
+      expect(
+        http.requests.single.url,
+        Uri.parse(
+          'https://accounts.example.com/.well-known/openid-configuration',
+        ),
+      );
+      expect(http.requests.single.headers, <String, String>{
+        'accept': 'application/json',
+      });
+      expect(configuration.issuer, _issuer);
+      expect(
+        configuration.authorizationEndpoint,
+        Uri.parse('https://accounts.example.com/o/oauth2/v2/auth'),
+      );
+      expect(
+        configuration.tokenEndpoint,
+        Uri.parse('https://oauth2.example.com/token'),
+      );
+      expect(
+        configuration.json['jwks_uri'],
+        'https://www.example.com/oauth2/v3/certs',
+      );
+    });
+
+    test('an issuer with a path keeps it, without its trailing slash', () {
+      expect(
+        OidcDiscovery.documentUrl(Uri.parse('https://idp.example/tenant/')),
+        Uri.parse(
+          'https://idp.example/tenant/.well-known/openid-configuration',
+        ),
+      );
+    });
+
+    test('a document of another issuer is refused', () async {
+      http.answer(
+        200,
+        json: _document(issuer: 'https://evil.example.com'),
+        headers: _googleHeaders(clock.now),
+      );
+      await expectLater(
+        discovery().fetch(_issuer),
+        throwsA(_failure(OidcDiscoveryFailureReason.issuerMismatch)),
+      );
+      expect(cache.read(_issuer), isNull);
+    });
+
+    test('the issuer must match exactly: a trailing slash differs', () async {
+      http.answer(200, json: _document(issuer: '${_issuer.toString()}/'));
+      await expectLater(
+        discovery().fetch(_issuer),
+        throwsA(_failure(OidcDiscoveryFailureReason.issuerMismatch)),
+      );
+    });
+
+    test('a document without an issuer is refused', () async {
+      http.answer(200, json: _document()..remove('issuer'));
+      await expectLater(
+        discovery().fetch(_issuer),
+        throwsA(_failure(OidcDiscoveryFailureReason.issuerMismatch)),
+      );
+    });
+
+    test('an http issuer is refused before any request', () {
+      for (final String issuer in <String>[
+        'http://accounts.example.com',
+        'http://127.0.0.1:8080',
+        'https://user@accounts.example.com',
+        'https://accounts.example.com?x=1',
+        'https://accounts.example.com#x',
+        'https:///path',
+      ]) {
+        expect(
+          () => discovery().fetch(Uri.parse(issuer)),
+          throwsArgumentError,
+          reason: issuer,
+        );
+      }
+      expect(http.requests, isEmpty);
+    });
+
+    test('http endpoints are refused', () async {
+      for (final Map<String, Object?> document in <Map<String, Object?>>[
+        _document(authorization: 'http://accounts.example.com/auth'),
+        _document(token: 'http://oauth2.example.com/token'),
+        _document(token: 'https://oauth2.example.com/token#x'),
+        _document(token: 'javascript:alert(1)'),
+      ]) {
+        http.answer(200, json: document);
+        await expectLater(
+          discovery().fetch(_issuer),
+          throwsA(_failure(OidcDiscoveryFailureReason.insecureEndpoint)),
+          reason: '$document',
+        );
+      }
+    });
+
+    test(
+      'missing endpoints, a JSON array and a body that is not JSON',
+      () async {
+        http
+          ..answer(200, json: _document()..remove('token_endpoint'))
+          ..answer(200, json: <Object?>[_document()])
+          ..answer(200, body: '<html>')
+          ..answer(200, body: '')
+          ..answerWith(
+            () => OidcHttpResponse(
+              statusCode: 200,
+              headers: const <String, String>{},
+              body: Stream<List<int>>.value(<int>[0xff, 0xfe]),
+            ),
+          );
+        for (int i = 0; i < 5; i++) {
+          await expectLater(
+            discovery().fetch(_issuer),
+            throwsA(_failure(OidcDiscoveryFailureReason.document)),
+          );
+        }
+      },
+    );
+
+    test('another status, a redirect included, is refused', () async {
+      http
+        ..answer(
+          302,
+          body: '',
+          headers: <String, String>{'location': 'http://evil.example.com/'},
+        )
+        ..answer(404, body: 'not found')
+        ..answer(204, body: '');
+      for (final int status in <int>[302, 404, 204]) {
+        await expectLater(
+          discovery().fetch(_issuer),
+          throwsA(
+            _failure(OidcDiscoveryFailureReason.status).having(
+              (OidcDiscoveryException e) => e.statusCode,
+              'statusCode',
+              status,
+            ),
+          ),
+        );
+      }
+    });
+
+    test('a 304 to a request that was not conditional is refused', () async {
+      http.answer(304, body: '');
+      await expectLater(
+        discovery().fetch(_issuer),
+        throwsA(_failure(OidcDiscoveryFailureReason.status)),
+      );
+    });
+
+    test('an error of the HTTP layer is a network failure', () async {
+      http.answerWith(() => throw const SocketException('refused'));
+      await expectLater(
+        discovery().fetch(_issuer),
+        throwsA(_failure(OidcDiscoveryFailureReason.network)),
+      );
+    });
+
+    test('the body is capped at 64 KiB, streamed or declared', () async {
+      final String padding = 'x' * maxDiscoveryDocumentBytes;
+      bool cancelled = false;
+      http.answerWith(() {
+        final StreamController<List<int>> body = StreamController<List<int>>(
+          onCancel: () => cancelled = true,
+        );
+        // Chunks without an end: the cap must stop the read.
+        body
+          ..add(utf8.encode('{"issuer": "$_issuer", "pad": "'))
+          ..add(utf8.encode(padding));
+        return OidcHttpResponse(
+          statusCode: 200,
+          headers: const <String, String>{},
+          body: body.stream,
+        );
+      });
+      await expectLater(
+        discovery().fetch(_issuer),
+        throwsA(_failure(OidcDiscoveryFailureReason.document)),
+      );
+      expect(cancelled, isTrue);
+
+      http.answer(
+        200,
+        json: _document(),
+        headers: <String, String>{
+          'content-length': '${maxDiscoveryDocumentBytes + 1}',
+        },
+      );
+      await expectLater(
+        discovery().fetch(_issuer),
+        throwsA(_failure(OidcDiscoveryFailureReason.document)),
+      );
+    });
+
+    test('a body of exactly 64 KiB is read', () async {
+      final String base = jsonEncode(_document()..['pad'] = '');
+      final String body = jsonEncode(
+        _document()..['pad'] = 'x' * (maxDiscoveryDocumentBytes - base.length),
+      );
+      expect(body.length, maxDiscoveryDocumentBytes);
+      http.answer(200, body: body);
+      expect((await discovery().fetch(_issuer)).issuer, _issuer);
+    });
+
+    test(
+      'no answer within the timeout fails, and the request is aborted',
+      () async {
+        http.answerWith(() => Completer<OidcHttpResponse>().future);
+        await expectLater(
+          discovery(timeout: const Duration(milliseconds: 50)).fetch(_issuer),
+          throwsA(_failure(OidcDiscoveryFailureReason.timeout)),
+        );
+        await http.aborts.single.timeout(const Duration(seconds: 1));
+      },
+    );
+
+    test('a body that stalls is bounded by the timeout too', () async {
+      http.answerWith(
+        () => OidcHttpResponse(
+          statusCode: 200,
+          headers: const <String, String>{},
+          body: StreamController<List<int>>().stream,
+        ),
+      );
+      await expectLater(
+        discovery(timeout: const Duration(milliseconds: 50)).fetch(_issuer),
+        throwsA(_failure(OidcDiscoveryFailureReason.timeout)),
+      );
+    });
+
+    test('cancel ends the fetch and aborts the request', () async {
+      final Completer<void> cancel = Completer<void>();
+      http.answerWith(() {
+        cancel.complete();
+        return Completer<OidcHttpResponse>().future;
+      });
+      await expectLater(
+        discovery().fetch(_issuer, cancel: cancel.future),
+        throwsA(isA<SecureFlowCancelled>()),
+      );
+      await http.aborts.single.timeout(const Duration(seconds: 1));
+    });
+
+    test('the abort completes after a fetch that worked too', () async {
+      http.answer(200, json: _document());
+      await discovery().fetch(_issuer);
+      await http.aborts.single.timeout(const Duration(seconds: 1));
+    });
+  });
+
+  group('cache', () {
+    test(
+      'Google\'s headers: fresh for an hour, then one GET with If-Modified-Since',
+      () async {
+        http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+        await discovery().fetch(_issuer);
+
+        clock.advance(const Duration(minutes: 59));
+        await discovery().fetch(_issuer);
+        expect(http.requests, hasLength(1));
+
+        clock.advance(const Duration(minutes: 2));
+        http.answer(304, body: '', headers: _googleHeaders(clock.now));
+        final OidcConfiguration renewed = await discovery().fetch(_issuer);
+        expect(http.requests, hasLength(2));
+        expect(http.requests.last.headers, <String, String>{
+          'accept': 'application/json',
+          'if-modified-since': 'Mon, 01 Jan 2024 00:00:00 GMT',
+        });
+        expect(
+          renewed.tokenEndpoint,
+          Uri.parse('https://oauth2.example.com/token'),
+        );
+
+        // The 304 renewed the freshness: another hour without a request.
+        clock.advance(const Duration(minutes: 59));
+        await discovery().fetch(_issuer);
+        expect(http.requests, hasLength(2));
+      },
+    );
+
+    test('an ETag is sent back as If-None-Match', () async {
+      http.answer(
+        200,
+        json: _document(),
+        headers: <String, String>{
+          'cache-control': 'max-age=60',
+          'etag': '"v1"',
+        },
+      );
+      await discovery().fetch(_issuer);
+      clock.advance(const Duration(minutes: 2));
+      http.answer(304, body: '', headers: <String, String>{'etag': '"v1"'});
+      await discovery().fetch(_issuer);
+      expect(http.requests.last.headers['if-none-match'], '"v1"');
+      expect(
+        http.requests.last.headers.containsKey('if-modified-since'),
+        isFalse,
+      );
+    });
+
+    test('a 304 without new freshness keeps the stored max-age', () async {
+      http.answer(
+        200,
+        json: _document(),
+        headers: <String, String>{
+          'cache-control': 'max-age=60',
+          'etag': '"v1"',
+        },
+      );
+      await discovery().fetch(_issuer);
+      clock.advance(const Duration(minutes: 2));
+      http.answer(304, body: '');
+      await discovery().fetch(_issuer);
+      clock.advance(const Duration(seconds: 30));
+      await discovery().fetch(_issuer);
+      expect(http.requests, hasLength(2));
+    });
+
+    test('a 200 on revalidation replaces the document', () async {
+      http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+      await discovery().fetch(_issuer);
+      clock.advance(const Duration(hours: 2));
+      http.answer(
+        200,
+        json: _document(token: 'https://oauth2.example.com/token/v2'),
+        headers: _googleHeaders(clock.now),
+      );
+      final OidcConfiguration replaced = await discovery().fetch(_issuer);
+      expect(
+        replaced.tokenEndpoint,
+        Uri.parse('https://oauth2.example.com/token/v2'),
+      );
+      clock.advance(const Duration(minutes: 30));
+      expect(
+        (await discovery().fetch(_issuer)).tokenEndpoint,
+        Uri.parse('https://oauth2.example.com/token/v2'),
+      );
+      expect(http.requests, hasLength(2));
+    });
+
+    test(
+      'a 200 of another issuer on revalidation fails; the stale copy is not used',
+      () async {
+        http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+        await discovery().fetch(_issuer);
+        clock.advance(const Duration(hours: 2));
+        http.answer(
+          200,
+          json: _document(
+            issuer: 'https://evil.example.com',
+            authorization: 'https://evil.example.com/auth',
+          ),
+          headers: _googleHeaders(clock.now),
+        );
+        await expectLater(
+          discovery().fetch(_issuer),
+          throwsA(_failure(OidcDiscoveryFailureReason.issuerMismatch)),
+        );
+        // Nothing of the refused document was stored.
+        final OidcCacheEntry entry = cache.read(_issuer)!;
+        expect(entry.document, isNot(contains('evil')));
+      },
+    );
+
+    test(
+      'a failed revalidation throws instead of serving the stale copy',
+      () async {
+        http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+        await discovery().fetch(_issuer);
+        clock.advance(const Duration(hours: 2));
+
+        http.answerWith(() => throw const SocketException('offline'));
+        await expectLater(
+          discovery().fetch(_issuer),
+          throwsA(_failure(OidcDiscoveryFailureReason.network)),
+        );
+        http.answer(503, body: 'busy');
+        await expectLater(
+          discovery().fetch(_issuer),
+          throwsA(_failure(OidcDiscoveryFailureReason.status)),
+        );
+        http.answer(200, body: 'not json', headers: _googleHeaders(clock.now));
+        await expectLater(
+          discovery().fetch(_issuer),
+          throwsA(_failure(OidcDiscoveryFailureReason.document)),
+        );
+        http.answerWith(() => Completer<OidcHttpResponse>().future);
+        await expectLater(
+          discovery(timeout: const Duration(milliseconds: 50)).fetch(_issuer),
+          throwsA(_failure(OidcDiscoveryFailureReason.timeout)),
+        );
+        // Each try revalidated: the stale copy was never returned.
+        expect(http.requests, hasLength(5));
+      },
+    );
+
+    test('no-store is not stored, and removes what was', () async {
+      http.answer(
+        200,
+        json: _document(),
+        headers: <String, String>{'cache-control': 'no-store, max-age=3600'},
+      );
+      await discovery().fetch(_issuer);
+      expect(cache.read(_issuer), isNull);
+
+      http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+      await discovery().fetch(_issuer);
+      expect(cache.read(_issuer), isNotNull);
+      clock.advance(const Duration(hours: 2));
+      http.answer(
+        200,
+        json: _document(),
+        headers: <String, String>{'cache-control': 'no-store'},
+      );
+      await discovery().fetch(_issuer);
+      expect(cache.read(_issuer), isNull);
+    });
+
+    test('no-cache is stored and revalidated every time', () async {
+      final Map<String, String> headers = <String, String>{
+        'cache-control': 'no-cache, max-age=3600',
+        'last-modified': 'Mon, 01 Jan 2024 00:00:00 GMT',
+      };
+      http.answer(200, json: _document(), headers: headers);
+      await discovery().fetch(_issuer);
+      for (int i = 0; i < 2; i++) {
+        http.answer(304, body: '', headers: headers);
+        await discovery().fetch(_issuer);
+        expect(
+          http.requests.last.headers['if-modified-since'],
+          'Mon, 01 Jan 2024 00:00:00 GMT',
+        );
+      }
+      expect(http.requests, hasLength(3));
+    });
+
+    test(
+      'a stale entry without validators is fetched with a plain GET',
+      () async {
+        http.answer(
+          200,
+          json: _document(),
+          headers: <String, String>{'cache-control': 'max-age=1'},
+        );
+        await discovery().fetch(_issuer);
+        clock.advance(const Duration(seconds: 2));
+        http.answer(200, json: _document());
+        await discovery().fetch(_issuer);
+        expect(http.requests.last.headers, <String, String>{
+          'accept': 'application/json',
+        });
+      },
+    );
+
+    test(
+      'a cached document that fails the checks is dropped and fetched anew',
+      () async {
+        cache.write(
+          OidcCacheEntry(
+            issuer: _issuer,
+            document: jsonEncode(
+              _document(authorization: 'http://evil.example.com/auth'),
+            ),
+            receivedAt: clock.now,
+            headers: <String, String>{'cache-control': 'max-age=3600'},
+          ),
+        );
+        http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+        final OidcConfiguration configuration = await discovery().fetch(
+          _issuer,
+        );
+        expect(
+          configuration.authorizationEndpoint.host,
+          'accounts.example.com',
+        );
+        expect(
+          http.requests.single.headers.containsKey('if-modified-since'),
+          isFalse,
+        );
+      },
+    );
+
+    test('an entry stored under another issuer is not used', () async {
+      final _MisfiledCache misfiled = _MisfiledCache(
+        OidcCacheEntry(
+          issuer: Uri.parse('https://other.example.com'),
+          document: jsonEncode(_document(issuer: 'https://other.example.com')),
+          receivedAt: clock.now,
+          headers: <String, String>{'cache-control': 'max-age=3600'},
+        ),
+      );
+      http.answer(200, json: _document());
+      await OidcDiscovery(
+        cache: misfiled,
+        httpGet: http.call,
+        now: () => clock.now,
+      ).fetch(_issuer);
+      expect(http.requests, hasLength(1));
+    });
+
+    test('entries are kept per issuer', () async {
+      final Uri other = Uri.parse('https://login.example.org/tenant');
+      http
+        ..answer(200, json: _document(), headers: _googleHeaders(clock.now))
+        ..answer(
+          200,
+          json: _document(
+            issuer: other.toString(),
+            authorization: 'https://login.example.org/tenant/auth',
+          ),
+          headers: _googleHeaders(clock.now),
+        );
+      await discovery().fetch(_issuer);
+      await discovery().fetch(other);
+      expect(
+        (await discovery().fetch(other)).authorizationEndpoint.host,
+        'login.example.org',
+      );
+      expect(
+        (await discovery().fetch(_issuer)).authorizationEndpoint.host,
+        'accounts.example.com',
+      );
+      expect(http.requests, hasLength(2));
+    });
+
+    test('an error of the cache\'s write loses only the caching', () async {
+      http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+      final OidcConfiguration configuration = await OidcDiscovery(
+        cache: _FailingCache(),
+        httpGet: http.call,
+      ).fetch(_issuer);
+      expect(configuration.issuer, _issuer);
+    });
+  });
+
+  group('FileOidcConfigurationCache', () {
+    late Directory directory;
+    late String path;
+
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('secure_flow_oidc_');
+      path = '${directory.path}/oidc.json';
+    });
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    OidcCacheEntry entry(Uri issuer, {String token = 'https://t.example/1'}) =>
+        OidcCacheEntry(
+          issuer: issuer,
+          document: jsonEncode(
+            _document(issuer: issuer.toString(), token: token),
+          ),
+          receivedAt: DateTime.utc(2026, 11, 28, 12, 0, 1),
+          headers: <String, String>{
+            'cache-control': 'public, max-age=3600',
+            'last-modified': 'Mon, 01 Jan 2024 00:00:00 GMT',
+            'content-type': 'not kept',
+          },
+        );
+
+    test('round trip, per issuer, and remove', () async {
+      final Uri other = Uri.parse('https://login.example.org');
+      await FileOidcConfigurationCache(path).write(entry(_issuer));
+      await FileOidcConfigurationCache(path).write(entry(other));
+
+      final FileOidcConfigurationCache store = FileOidcConfigurationCache(path);
+      final OidcCacheEntry read = (await store.read(_issuer))!;
+      expect(read.issuer, _issuer);
+      expect(read.document, entry(_issuer).document);
+      expect(read.receivedAt, DateTime.utc(2026, 11, 28, 12, 0, 1));
+      expect(read.headers, <String, String>{
+        'cache-control': 'public, max-age=3600',
+        'last-modified': 'Mon, 01 Jan 2024 00:00:00 GMT',
+      });
+      expect((await store.read(other))!.issuer, other);
+      expect(await store.read(Uri.parse('https://none.example')), isNull);
+
+      await store.remove(_issuer);
+      expect(await store.read(_issuer), isNull);
+      expect(await store.read(other), isNotNull);
+    });
+
+    test('a missing file is a miss', () async {
+      expect(await FileOidcConfigurationCache(path).read(_issuer), isNull);
+    });
+
+    test('a corrupt file is a miss, and the next write replaces it', () async {
+      final FileOidcConfigurationCache store = FileOidcConfigurationCache(path);
+      for (final String corrupt in <String>[
+        '{"version": 1, "entries": {"https://accounts.example.com": ',
+        '[]',
+        '{"version": 2, "entries": {}}',
+        '{"version": 1, "entries": {"https://accounts.example.com": {"issuer": 1}}}',
+        '\u0000\u0001',
+      ]) {
+        File(path).writeAsStringSync(corrupt);
+        expect(await store.read(_issuer), isNull, reason: corrupt);
+      }
+      await store.write(entry(_issuer));
+      expect(await store.read(_issuer), isNotNull);
+    });
+
+    test('an entry filed under another issuer is a miss', () async {
+      File(path).writeAsStringSync(
+        jsonEncode(<String, Object?>{
+          'version': 1,
+          'entries': <String, Object?>{
+            _issuer.toString(): entry(
+              Uri.parse('https://evil.example'),
+            ).toJson(),
+          },
+        }),
+      );
+      expect(await FileOidcConfigurationCache(path).read(_issuer), isNull);
+    });
+
+    test(
+      'a write goes through a new file renamed over the old one',
+      () async {
+        final FileOidcConfigurationCache store = FileOidcConfigurationCache(
+          path,
+        );
+        await store.write(entry(_issuer));
+        // A read-only file can be replaced by a rename, not written in place.
+        await Process.run('chmod', <String>['444', path]);
+        await store.write(entry(_issuer, token: 'https://t.example/2'));
+        expect(
+          (await store.read(_issuer))!.document,
+          contains('https://t.example/2'),
+        );
+        // No temporary file is left behind.
+        expect(
+          directory.listSync().map(
+            (FileSystemEntity e) => e.uri.pathSegments.last,
+          ),
+          <String>['oidc.json'],
+        );
+      },
+      testOn: 'mac-os || linux',
+    );
+
+    test('a failed write leaves the old file and no temporary file', () async {
+      final FileOidcConfigurationCache store = FileOidcConfigurationCache(path);
+      await store.write(entry(_issuer));
+      final String before = File(path).readAsStringSync();
+      // A directory where the file is cannot be replaced by the rename.
+      final String blocked = '${directory.path}/blocked';
+      Directory('$blocked/x').createSync(recursive: true);
+      final FileOidcConfigurationCache onDirectory = FileOidcConfigurationCache(
+        blocked,
+      );
+      await expectLater(onDirectory.write(entry(_issuer)), throwsA(anything));
+      expect(File(path).readAsStringSync(), before);
+      expect(
+        directory
+            .listSync()
+            .map(
+              (FileSystemEntity e) =>
+                  e.uri.pathSegments.where((String s) => s.isNotEmpty).last,
+            )
+            .toSet(),
+        <String>{'oidc.json', 'blocked'},
+      );
+    });
+
+    test('a reader never sees a partial file while writes go on', () async {
+      final FileOidcConfigurationCache store = FileOidcConfigurationCache(path);
+      await store.write(entry(_issuer));
+      bool writing = true;
+      final Future<void> writes = () async {
+        for (int i = 0; i < 40; i++) {
+          await store.write(
+            entry(_issuer, token: 'https://t.example/${'x' * 20000}$i'),
+          );
+        }
+        writing = false;
+      }();
+      int reads = 0;
+      while (writing) {
+        final String text = await File(path).readAsString();
+        expect(() => jsonDecode(text), returnsNormally);
+        reads++;
+      }
+      await writes;
+      expect(reads, greaterThan(0));
+    });
+
+    test('concurrent writes of one store keep every issuer', () async {
+      final FileOidcConfigurationCache store = FileOidcConfigurationCache(path);
+      await Future.wait(<Future<void>>[
+        for (int i = 0; i < 10; i++)
+          store.write(entry(Uri.parse('https://idp$i.example'))),
+      ]);
+      for (int i = 0; i < 10; i++) {
+        expect(await store.read(Uri.parse('https://idp$i.example')), isNotNull);
+      }
+    });
+
+    test(
+      'with OidcDiscovery: a second program reads the document from disk',
+      () async {
+        http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+        await OidcDiscovery(
+          cache: FileOidcConfigurationCache(path),
+          httpGet: http.call,
+          now: () => clock.now,
+        ).fetch(_issuer);
+        clock.advance(const Duration(minutes: 30));
+        final OidcConfiguration configuration = await OidcDiscovery(
+          cache: FileOidcConfigurationCache(path),
+          httpGet: http.call,
+          now: () => clock.now,
+        ).fetch(_issuer);
+        expect(configuration.issuer, _issuer);
+        expect(http.requests, hasLength(1));
+      },
+    );
+  });
+
+  group('OAuthFlow.discovery', () {
+    /// Runs [flow]; the "browser" follows the authorization URL back to the redirect URI with a
+    /// code and the state.
+    Future<T> runFollowing<T>(
+      SecureFlow<T> flow, {
+      List<Uri>? shown,
+      Duration timeout = const Duration(seconds: 10),
+      Future<void>? cancel,
+    }) => flow.run(
+      presenter: CallbackPresenter((Uri url) async {
+        shown?.add(url);
+        final Uri redirect = Uri.parse(url.queryParameters['redirect_uri']!);
+        await send(
+          'GET',
+          redirect.replace(
+            path: '/',
+            queryParameters: <String, String>{
+              'code': 'the-code',
+              'state': url.queryParameters['state']!,
+            },
+          ),
+        );
+      }),
+      timeout: timeout,
+      cancel: cancel,
+    );
+
+    OAuthFlow flow({OidcDiscovery? with_, Uri? issuer}) => OAuthFlow.discovery(
+      providerId: 'oidc.example',
+      issuer: issuer ?? _issuer,
+      discovery: with_ ?? discovery(),
+      authorizationUrl: (OidcConfiguration configuration, String redirectUri) =>
+          configuration.authorizationEndpoint.replace(
+            queryParameters: <String, String>{
+              'redirect_uri': redirectUri,
+              'state': 'the-state',
+            },
+          ),
+      state: 'the-state',
+    );
+
+    test(
+      'fetches the document before the server starts, and the redirect carries it',
+      () async {
+        http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+        final List<Uri> shown = <Uri>[];
+        final OAuthResult result = await runFollowing(flow(), shown: shown);
+        expect(http.requests, hasLength(1));
+        expect(shown.single.host, 'accounts.example.com');
+        expect(shown.single.path, '/o/oauth2/v2/auth');
+        final OAuthRedirect redirect = result as OAuthRedirect;
+        expect(redirect.parameters, <String, String>{'code': 'the-code'});
+        expect(
+          redirect.configuration!.tokenEndpoint,
+          Uri.parse('https://oauth2.example.com/token'),
+        );
+      },
+    );
+
+    test('map can exchange the code at the token endpoint', () async {
+      http.answer(200, json: _document());
+      final Uri tokenEndpoint = await runFollowing(
+        flow().map(
+          (OAuthResult result) async =>
+              (result as OAuthRedirect).configuration!.tokenEndpoint,
+        ),
+      );
+      expect(tokenEndpoint, Uri.parse('https://oauth2.example.com/token'));
+    });
+
+    test('a refused document ends the run before the browser opens', () async {
+      http.answer(200, json: _document(issuer: 'https://evil.example.com'));
+      final List<Uri> shown = <Uri>[];
+      await expectLater(
+        runFollowing(flow(), shown: shown),
+        throwsA(_failure(OidcDiscoveryFailureReason.issuerMismatch)),
+      );
+      expect(shown, isEmpty);
+    });
+
+    test('the run\'s timeout bounds the fetch, and aborts it', () async {
+      http.answerWith(() => Completer<OidcHttpResponse>().future);
+      final List<Uri> shown = <Uri>[];
+      await expectLater(
+        runFollowing(
+          flow(),
+          shown: shown,
+          timeout: const Duration(milliseconds: 100),
+        ),
+        throwsA(
+          isA<SecureFlowTimeout>().having(
+            (SecureFlowTimeout e) => e.timeout,
+            'timeout',
+            const Duration(milliseconds: 100),
+          ),
+        ),
+      );
+      await http.aborts.single.timeout(const Duration(seconds: 1));
+      expect(shown, isEmpty);
+    });
+
+    test('the fetch\'s own timeout applies when it is sooner', () async {
+      http.answerWith(() => Completer<OidcHttpResponse>().future);
+      await expectLater(
+        runFollowing(
+          flow(with_: discovery(timeout: const Duration(milliseconds: 50))),
+        ),
+        throwsA(_failure(OidcDiscoveryFailureReason.timeout)),
+      );
+    });
+
+    test('the run\'s cancel ends the fetch, and aborts it', () async {
+      final Completer<void> cancel = Completer<void>();
+      http.answerWith(() {
+        cancel.complete();
+        return Completer<OidcHttpResponse>().future;
+      });
+      await expectLater(
+        runFollowing(flow(), cancel: cancel.future),
+        throwsA(isA<SecureFlowCancelled>()),
+      );
+      await http.aborts.single.timeout(const Duration(seconds: 1));
+    });
+
+    test('the time of the fetch counts against the run\'s timeout', () async {
+      http.answerWith(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        return OidcHttpResponse(
+          statusCode: 200,
+          headers: const <String, String>{},
+          body: Stream<List<int>>.value(utf8.encode(jsonEncode(_document()))),
+        );
+      });
+      final Stopwatch watch = Stopwatch()..start();
+      // The browser never answers: the run ends at its timeout, fetch included.
+      await expectLater(
+        flow().run(
+          presenter: CallbackPresenter((Uri url) {}),
+          timeout: const Duration(milliseconds: 400),
+        ),
+        throwsA(
+          isA<SecureFlowTimeout>().having(
+            (SecureFlowTimeout e) => e.timeout,
+            'timeout',
+            const Duration(milliseconds: 400),
+          ),
+        ),
+      );
+      expect(watch.elapsed, lessThan(const Duration(milliseconds: 540)));
+    });
+
+    test('a provider app needs no document, and none is fetched', () async {
+      final OAuthResult result = await flow().run(
+        presenter: _App(),
+        timeout: const Duration(seconds: 5),
+      );
+      expect(result, isA<OAuthTokens>());
+      expect(http.requests, isEmpty);
+    });
+
+    test('an http issuer is refused when the flow is made', () {
+      expect(
+        () => flow(issuer: Uri.parse('http://accounts.example.com')),
+        throwsArgumentError,
+      );
+    });
+
+    test('start before the run throws', () {
+      expect(
+        () => flow().start(
+          const SecureFlowSession(
+            host: SecureFlowHost.loopbackIPv4,
+            port: 4321,
+            path: '/',
+            state: 's',
+          ),
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('toString names the issuer, not the state', () {
+      expect(flow().toString(), contains('accounts.example.com'));
+      expect(flow().toString(), isNot(contains('the-state')));
+    });
+  });
+
+  group('OAuthFlow.authorization', () {
+    test('runs without discovery; the redirect carries no document', () async {
+      final OAuthResult result =
+          await OAuthFlow.authorization(
+            providerId: 'oidc.example',
+            authorizationUrl: (String redirectUri) => Uri.https(
+              'idp.example',
+              '/authorize',
+              <String, String>{'redirect_uri': redirectUri, 'state': 'st'},
+            ),
+            state: 'st',
+          ).run(
+            presenter: CallbackPresenter((Uri url) async {
+              final Uri redirect = Uri.parse(
+                url.queryParameters['redirect_uri']!,
+              );
+              await send(
+                'GET',
+                redirect.replace(
+                  path: '/',
+                  queryParameters: <String, String>{'code': 'c', 'state': 'st'},
+                ),
+              );
+            }),
+            timeout: const Duration(seconds: 10),
+          );
+      final OAuthRedirect redirect = result as OAuthRedirect;
+      expect(redirect.parameters['code'], 'c');
+      expect(redirect.configuration, isNull);
+    });
+  });
+
+  group('dart:io HTTP layer', () {
+    late HttpServer server;
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    });
+    tearDown(() => server.close(force: true));
+
+    test('does not follow a redirect, and sends the headers', () async {
+      final Completer<HttpHeaders> seen = Completer<HttpHeaders>();
+      server.listen((HttpRequest request) {
+        seen.complete(request.headers);
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set('location', 'http://127.0.0.1:${server.port}/other')
+          ..headers.set('Cache-Control', 'max-age=60')
+          ..close();
+      });
+      final Completer<void> abort = Completer<void>();
+      final OidcHttpResponse response = await defaultHttpGet(
+        Uri.parse('http://127.0.0.1:${server.port}/doc'),
+        <String, String>{'if-modified-since': 'Mon, 01 Jan 2024 00:00:00 GMT'},
+        abort.future,
+      );
+      expect(response.statusCode, HttpStatus.found);
+      expect(response.headers['cache-control'], 'max-age=60');
+      expect(
+        (await seen.future).value('if-modified-since'),
+        'Mon, 01 Jan 2024 00:00:00 GMT',
+      );
+      await response.body.drain<void>();
+      abort.complete();
+    });
+
+    test('abort closes a request that hangs', () async {
+      server.listen((HttpRequest request) {
+        // Never answers.
+      });
+      final Completer<void> abort = Completer<void>();
+      final Future<OidcHttpResponse> response = defaultHttpGet(
+        Uri.parse('http://127.0.0.1:${server.port}/doc'),
+        const <String, String>{},
+        abort.future,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      abort.complete();
+      await expectLater(
+        response.timeout(const Duration(seconds: 2)),
+        throwsA(isNot(isA<TimeoutException>())),
+      );
+    });
+  });
+}
+
+/// A store that returns the same entry for every issuer.
+class _MisfiledCache implements OidcConfigurationCache {
+  _MisfiledCache(this.entry);
+
+  final OidcCacheEntry entry;
+
+  @override
+  OidcCacheEntry read(Uri issuer) => entry;
+
+  @override
+  void write(OidcCacheEntry entry) {}
+
+  @override
+  void remove(Uri issuer) {}
+}
+
+/// A store whose writes fail.
+class _FailingCache implements OidcConfigurationCache {
+  @override
+  OidcCacheEntry? read(Uri issuer) => null;
+
+  @override
+  Future<void> write(OidcCacheEntry entry) async =>
+      throw const FileSystemException('read-only');
+
+  @override
+  void remove(Uri issuer) => throw const FileSystemException('read-only');
+}
+
+/// A provider app that returns tokens.
+class _App implements ProviderAppPresenter {
+  @override
+  SecurePresenterKind get kind => SecurePresenterKind.providerApp;
+
+  @override
+  bool canSignIn(String providerId) => true;
+
+  @override
+  Future<OAuthResult> signIn(OAuthAppRequest request) async =>
+      OAuthTokens(idToken: 'id-token');
+}

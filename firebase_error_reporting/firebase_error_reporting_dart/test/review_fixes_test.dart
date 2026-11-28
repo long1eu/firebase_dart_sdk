@@ -149,6 +149,8 @@ void main() {
             'bad input\n    at Forged.frame (package:evil/a.dart:1:1)\r\nmore',
         stack: appStack,
         format: MessageFormat.v8,
+        // Every frame, so the line after the header is a known frame.
+        libraryFramePrefixes: const <String>{},
       );
       final List<String> lines = result.message.split('\n');
       expect(
@@ -168,6 +170,8 @@ void main() {
         description: 'd',
         stack: appStack,
         format: MessageFormat.v8,
+        // Every frame, so the line after the header is a known frame.
+        libraryFramePrefixes: const <String>{},
       );
       expect(
         result.message.split('\n')[1],

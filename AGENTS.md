@@ -28,6 +28,9 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.2, Dart `^3.8.0`):
 | `firebase_installations_dart` (0.1.0; not on pub.dev yet) | `firebase_installations/firebase_installations_dart` |
 | `firebase_remote_config_dart` (0.1.0; not on pub.dev yet) | `firebase_remote_config/firebase_remote_config_dart` |
 | `firebase_remote_config_dart_platform` (0.1.0, Flutter; not on pub.dev yet) | `firebase_remote_config/firebase_remote_config_dart_platform` |
+| `cloud_functions_dart` (0.1.0; Cloud Functions callable client; not on pub.dev yet) | `cloud_functions/cloud_functions_dart` |
+| `firebase_app_check_dart` (0.1.0; App Check client: debug and custom providers; not on pub.dev yet) | `firebase_app_check/firebase_app_check_dart` |
+| `firebase_ai_dart` (0.1.0; not on pub.dev yet) | `firebase_ai/firebase_ai_dart` |
 | `firebase_data_connect_dart` (0.1.0; Data Connect client, gRPC on the VM and REST on the web; not on pub.dev yet) | `firebase_data_connect/firebase_data_connect_dart` |
 
 - `examples/`: complete example packages (`server_shelf`, `cli`, `storage_cli`, `cloud_run_job`).
@@ -68,8 +71,9 @@ In `cloud_firestore/cloud_firestore_dart`:
   `dart lite` are checked against `lite.dart`; other info strings are not compiled. The Realtime
   Database guides (`database.md`, `database_flutter.md`) are compiled by the snippet tests of the
   database packages, `remote_config.md` by the snippet test of `firebase_remote_config_dart`,
-  and `data_connect.md` by the snippet test of `firebase_data_connect_dart` (`_guidesCheckedElsewhere` in
-  the test).
+  `functions.md` by that of `cloud_functions_dart`, `app_check.md` by that of
+  `firebase_app_check_dart`, `ai_logic.md` by that of `firebase_ai_dart` and `data_connect.md` by that
+  of `firebase_data_connect_dart` (`_guidesCheckedElsewhere` in the test).
 - `test/unit/api/public_api.golden.txt` lists the public API. A failing
   `public_api_golden_test.dart` means the public surface changed; if intended, regenerate with
   `UPDATE_GOLDEN=1 dart test test/unit/api/public_api_golden_test.dart` and review the diff.

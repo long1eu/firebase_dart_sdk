@@ -1,5 +1,13 @@
 ## Unreleased
 
+- In the V8 format, the `dart:` and `package:flutter` frames above the first frame of the program's own code are
+  left out, and the header says how many: Error Reporting titles and groups by the top frames as sent. The
+  `libraryFramePrefixes` option of `ErrorReporter` adds other libraries, or keeps every frame when empty
+  (`defaultLibraryFramePrefixes` is the default).
+- An error without stack frames gets a placeholder `reportLocation`. The API refuses an event whose message holds
+  no stack trace it parses and that has no location, so such errors were dropped.
+- The README and the docs of `MessageFormat` give what a probe run against the real API showed: the V8
+  format is parsed and stays the default.
 - The README: setup, the relay and direct transports, capturing errors, users and privacy, behaviour and
   limits. Its Dart snippets are compiled by `test/readme_snippets_test.dart`.
 

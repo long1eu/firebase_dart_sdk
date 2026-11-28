@@ -29,14 +29,15 @@ final class _FakeProviderApp implements ProviderAppPresenter {
   }
 }
 
-OAuthFlow _oauth({String providerId = 'facebook.com'}) => OAuthFlow(
-  providerId: providerId,
-  authorizationUrl: Uri.parse,
-  state: 'the-state',
-  scopes: const <String>['email'],
-  rawNonce: 'raw-nonce',
-  hashedNonce: 'hashed-nonce',
-);
+OAuthFlow _oauth({String providerId = 'facebook.com'}) =>
+    OAuthFlow.authorization(
+      providerId: providerId,
+      authorizationUrl: Uri.parse,
+      state: 'the-state',
+      scopes: const <String>['email'],
+      rawNonce: 'raw-nonce',
+      hashedNonce: 'hashed-nonce',
+    );
 
 final RecaptchaFlow _recaptcha = RecaptchaFlow(siteKey: _siteKey);
 const CodeEntryFlow _code = CodeEntryFlow(prompt: 'The code');

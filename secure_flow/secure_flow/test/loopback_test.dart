@@ -64,7 +64,7 @@ Future<void> _expectClosed(Uri url, String marker) async {
 SecureFlow<OAuthRedirect> _oauth({
   String state = 'the-client-state',
   String redirectPath = '/',
-}) => OAuthFlow(
+}) => OAuthFlow.authorization(
   providerId: 'oidc.fake',
   authorizationUrl: (String redirectUri) => Uri.parse(redirectUri),
   state: state,
@@ -662,7 +662,48 @@ void main() {
     );
 
     test(
-      'a timeout while an answer is parsed waits for it: success still wins',
+      'a map that hangs: the timeout ends the run at once, the browser gets the failed page',
+      () async {
+        final Completer<void> never = Completer<void>();
+        final Completer<Answer> browser = Completer<Answer>();
+        late Uri presented;
+        final Stopwatch watch = Stopwatch()..start();
+        final Object error = await _errorOf(
+          CallbackPresenter((Uri url) async {
+            presented = url;
+            browser.complete(
+              await postForm(url, <String, String>{
+                'state': url.queryParameters['state']!,
+                'token': 't',
+              }),
+            );
+          }).run(
+            RecaptchaFlow(siteKey: _siteKey).map((String token) async {
+              await never.future;
+              return token;
+            }),
+            timeout: const Duration(milliseconds: 300),
+          ),
+        );
+        watch.stop();
+        expect(
+          error,
+          isA<SecureFlowTimeout>().having(
+            (SecureFlowTimeout e) => e.timeout,
+            'timeout',
+            const Duration(milliseconds: 300),
+          ),
+        );
+        expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+        final Answer answer = await browser.future;
+        expect(answer.status, 400);
+        expect(answer.body, contains('Something went wrong'));
+        await _expectClosed(presented, 'reCAPTCHA');
+      },
+    );
+
+    test(
+      'a map that finishes after the timeout: its result is dropped',
       () async {
         final Completer<void> release = Completer<void>();
         final Future<String> result = _run(
@@ -671,43 +712,102 @@ void main() {
             return token;
           }),
           (Uri url) async {
-            await postForm(url, <String, String>{
+            final Answer answer = await postForm(url, <String, String>{
               'state': url.queryParameters['state']!,
               'token': 't',
             });
+            expect(answer.status, 400);
           },
           timeout: const Duration(milliseconds: 200),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+        final Object error = await _errorOf(result);
         release.complete();
-        expect(await result, 't');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(error, isA<SecureFlowTimeout>());
       },
     );
 
     test(
-      'a timeout while an answer is parsed: a rejection of it ends the run',
+      'a map that is rejected or throws after the timeout changes nothing',
       () async {
-        final Completer<void> release = Completer<void>();
+        for (final bool rejected in <bool>[true, false]) {
+          final Completer<void> release = Completer<void>();
+          final Future<String> result =
+              CallbackPresenter((Uri url) async {
+                await postForm(url, <String, String>{
+                  'state': url.queryParameters['state']!,
+                  'token': 't',
+                });
+              }).run(
+                RecaptchaFlow(siteKey: _siteKey).map<String>((
+                  String token,
+                ) async {
+                  await release.future;
+                  if (rejected) {
+                    throw const SecureAnswerRejected(
+                      SecurePage.message(title: 'No', text: 'No.'),
+                    );
+                  }
+                  throw StateError('late');
+                }),
+                timeout: const Duration(milliseconds: 200),
+              );
+          expect(await _errorOf(result), isA<SecureFlowTimeout>());
+          release.complete();
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      },
+    );
+
+    test(
+      'a map that finishes in time wins over a timeout that comes later',
+      () async {
+        final String token = await _run(
+          RecaptchaFlow(siteKey: _siteKey).map((String token) async {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+            return token;
+          }),
+          (Uri url) async {
+            final Answer answer = await postForm(url, <String, String>{
+              'state': url.queryParameters['state']!,
+              'token': 't',
+            });
+            expect(answer.status, 200);
+          },
+          timeout: const Duration(seconds: 2),
+        );
+        expect(token, 't');
+      },
+    );
+
+    test(
+      'cancel while a map hangs ends the run at once, with the failed page',
+      () async {
+        final Completer<void> never = Completer<void>();
+        final Completer<void> cancel = Completer<void>();
+        final Completer<Answer> browser = Completer<Answer>();
         final Future<String> result =
             CallbackPresenter((Uri url) async {
-              await postForm(url, <String, String>{
-                'state': url.queryParameters['state']!,
-                'token': 't',
-              });
+              browser.complete(
+                await postForm(url, <String, String>{
+                  'state': url.queryParameters['state']!,
+                  'token': 't',
+                }),
+              );
             }).run(
-              RecaptchaFlow(siteKey: _siteKey).map<String>((
-                String token,
-              ) async {
-                await release.future;
-                throw const SecureAnswerRejected(
-                  SecurePage.message(title: 'No', text: 'No.'),
-                );
+              RecaptchaFlow(siteKey: _siteKey).map((String token) async {
+                if (!cancel.isCompleted) {
+                  cancel.complete();
+                }
+                await never.future;
+                return token;
               }),
-              timeout: const Duration(milliseconds: 200),
+              cancel: cancel.future,
             );
-        await Future<void>.delayed(const Duration(milliseconds: 400));
-        release.complete();
-        expect(await _errorOf(result), isA<SecureFlowTimeout>());
+        expect(await _errorOf(result), isA<SecureFlowCancelled>());
+        final Answer answer = await browser.future;
+        expect(answer.status, 400);
+        expect(answer.body, contains('Something went wrong'));
       },
     );
 

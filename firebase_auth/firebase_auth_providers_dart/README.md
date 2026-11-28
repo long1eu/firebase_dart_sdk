@@ -350,7 +350,11 @@ print(result.user?.email);
   endpoint. How you call your server is up to you. See the example below.
 - `OAuthLoopbackProvider.oidc(providerId: 'oidc.<name>', authorizationEndpoint:, tokenEndpoint:, clientId:)` or
   `OAuthLoopbackProvider.discover(issuer:, ...)` for an OpenID Connect provider of Identity Platform; the client id
-  must be the one configured for the provider in the project.
+  must be the one configured for the provider in the project. `discover` reads the issuer's discovery document
+  with `OidcDiscovery` of `secure_flow`: an `https` issuer, a document that names exactly that issuer, `https`
+  endpoints. The document is cached for the program while its `Cache-Control` or `Expires` says it is fresh, and
+  revalidated after that; pass `discovery: OidcDiscovery(cache: FileOidcConfigurationCache(path))` to keep it on
+  disk at a path you choose.
 - `OAuthLoopbackProvider.github(clientId:, clientSecret:)` for GitHub, with a GitHub OAuth App whose authorization
   callback URL is `http://127.0.0.1`, exactly so, without a `/` at the end (GitHub accepts any port on a loopback
   redirect, but with `http://127.0.0.1/` it answers "The redirect_uri is not associated with this application").
