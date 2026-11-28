@@ -145,7 +145,9 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
 
   /// Connects and runs the TLS handshake within what is left of the connect
   /// timeout. A handshake that does not complete in time fails the attempt
-  /// like a refused connection, and its socket is closed.
+  /// like a refused connection, and its socket is closed (the handshake then
+  /// never completes, which holds nothing open). Any other failure closes the
+  /// socket too.
   ///
   /// This works on a [RawSocket] because `SecureSocket.secure` takes the
   /// socket over and exposes nothing until the handshake ends, so a stalled
@@ -161,9 +163,9 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
       timeout: remaining(),
     );
     connectionsOpened++;
-    raw.setOption(SocketOption.tcpNoDelay, true);
     final RawSecureSocket secure;
     try {
+      raw.setOption(SocketOption.tcpNoDelay, true);
       secure = await completeWithin(
         RawSecureSocket.secure(
           raw,
@@ -176,15 +178,18 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
         ),
         remaining(),
         abort: () => _close(raw),
-        discard: _close,
+        discard: (RawSecureSocket _) => _close(raw),
       );
     } on TimeoutException {
       throw SocketException(
         'The TLS handshake with $host:$port did not complete within the '
         'connect timeout ($connectTimeout)',
       );
+    } catch (_) {
+      _close(raw);
+      rethrow;
     }
-    final RawSocketStreams streams = RawSocketStreams(secure);
+    final RawSocketStreams streams = RawSocketStreams(secure, underlying: raw);
     return _Link(streams, streams, streams.done, streams.destroy);
   }
 

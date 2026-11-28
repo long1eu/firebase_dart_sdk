@@ -170,87 +170,256 @@ void main() {
     );
   }
 
-  group('RawSocketStreams', () {
-    late ServerSocket plain;
-    late Completer<Socket> accepted;
+  group(
+    'RawSocketStreams on a TLS connection',
+    () {
+      late SecureServerSocket tlsServer;
+      late RawSocket raw;
+      late RawSocketStreams streams;
+      late SecureSocket peer;
 
-    setUp(() async {
-      plain = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      accepted = Completer<Socket>();
-      plain.listen(accepted.complete);
-    });
-
-    tearDown(() async {
-      if (accepted.isCompleted) {
-        (await accepted.future).destroy();
-      }
-      await plain.close();
-    });
-
-    test(
-      'close sends what is pending, then the peer sees the end of the stream',
-      () async {
-        final RawSocket raw = await RawSocket.connect(
+      setUp(() async {
+        final SecurityContext serverContext = SecurityContext()
+          ..useCertificateChainBytes(certificate.certificate)
+          ..usePrivateKeyBytes(certificate.privateKey);
+        tlsServer = await SecureServerSocket.bind(
           InternetAddress.loopbackIPv4,
-          plain.port,
+          0,
+          serverContext,
         );
-        final RawSocketStreams streams = RawSocketStreams(raw);
-        final Socket peer = await accepted.future;
-        final Future<List<int>> received = peer.fold<List<int>>(
-          <int>[],
-          (List<int> all, List<int> chunk) => all..addAll(chunk),
-        );
-
-        // HTTP/2 always listens; the end of the peer's stream is only seen by a listener.
-        final Future<void> drained = streams.drain<void>();
-        final List<int> data = _payload(8 << 20, 5);
-        await streams.addStream(Stream<List<int>>.value(data));
-        unawaited(streams.close());
-
-        expect(await received.timeout(const Duration(seconds: 20)), data);
-        // Reading side: the peer closes too, so both sides are done.
-        await peer.close();
-        await drained.timeout(const Duration(seconds: 5));
-        await streams.done.timeout(const Duration(seconds: 5));
-      },
-    );
-
-    test('reads what the peer sends, and ends when the peer closes', () async {
-      final RawSocket raw = await RawSocket.connect(
-        InternetAddress.loopbackIPv4,
-        plain.port,
-      );
-      final RawSocketStreams streams = RawSocketStreams(raw);
-      final Socket peer = await accepted.future;
-      final Future<List<int>> received = streams.fold<List<int>>(
-        <int>[],
-        (List<int> all, List<int> chunk) => all..addAll(chunk),
-      );
-
-      final List<int> data = _payload(3 << 20, 6);
-      peer.add(data);
-      await peer.close();
-
-      expect(await received.timeout(const Duration(seconds: 20)), data);
-    });
-
-    test(
-      'destroy closes the connection and completes done; add then throws',
-      () async {
-        final RawSocket raw = await RawSocket.connect(
+        final Future<SecureSocket> accepted = tlsServer.first;
+        raw = await RawSocket.connect(
           InternetAddress.loopbackIPv4,
-          plain.port,
+          tlsServer.port,
         );
-        final RawSocketStreams streams = RawSocketStreams(raw);
-        final Socket peer = await accepted.future;
-        final Future<void> peerDone = peer.drain<void>();
+        final RawSecureSocket secure = await RawSecureSocket.secure(
+          raw,
+          host: 'localhost',
+          context: SecurityContext(withTrustedRoots: false)
+            ..setTrustedCertificatesBytes(certificate.certificate),
+        );
+        streams = RawSocketStreams(secure, underlying: raw);
+        peer = await accepted;
+      });
 
+      tearDown(() async {
         streams.destroy();
+        peer.destroy();
+        await tlsServer.close();
+      });
 
+      /// Completes when the peer's stream ends, with or without an error. Listening reads (and
+      /// drops) what the peer receives.
+      Future<void> peerSeesEnd() {
+        final Completer<void> ended = Completer<void>();
+        peer.listen(
+          (_) {},
+          onError: (Object _) {
+            if (!ended.isCompleted) {
+              ended.complete();
+            }
+          },
+          onDone: () {
+            if (!ended.isCompleted) {
+              ended.complete();
+            }
+          },
+        );
+        return ended.future;
+      }
+
+      Future<List<int>> collect(Stream<List<int>> stream) =>
+          stream.fold<List<int>>(
+            <int>[],
+            (List<int> all, List<int> chunk) => all..addAll(chunk),
+          );
+
+      test(
+        'destroy closes the TCP connection while encrypted bytes still wait to be sent',
+        () async {
+          // The peer does not read: the upload stalls in the TLS and TCP buffers.
+          streams.add(_payload(64 << 20, 1));
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+
+          streams.destroy();
+          await streams.done.timeout(const Duration(seconds: 5));
+
+          // While the peer still does not read, the TCP socket must be closed. (A peer that
+          // reads would drain the TLS buffer and let a graceful close finish, hiding the bug.)
+          final Stopwatch stopwatch = Stopwatch()..start();
+          while (_isOpen(raw) &&
+              stopwatch.elapsed < const Duration(seconds: 5)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          expect(_isOpen(raw), isFalse, reason: 'the TCP socket is still open');
+          await peerSeesEnd().timeout(const Duration(seconds: 5));
+        },
+      );
+
+      test(
+        'a paused listener stops the reads, so the peer cannot send everything',
+        () async {
+          final List<int> received = <int>[];
+          final StreamSubscription<List<int>> subscription = streams.listen(
+            received.addAll,
+          );
+          subscription.pause();
+          final List<int> data = _payload(16 << 20, 2);
+          peer.add(data);
+          bool flushed = false;
+          final Future<void> flush = peer.flush().then((_) => flushed = true);
+
+          await Future<void>.delayed(const Duration(seconds: 1));
+          expect(
+            flushed,
+            isFalse,
+            reason: 'the reads went on while the listener was paused',
+          );
+
+          subscription.resume();
+          await flush.timeout(const Duration(seconds: 20));
+          while (received.length < data.length) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          expect(received, data);
+          await subscription.cancel();
+        },
+        timeout: const Timeout(Duration(minutes: 1)),
+      );
+
+      test(
+        'addStream pauses its source while the peer does not read',
+        () async {
+          bool paused = false;
+          final StreamController<List<int>> source =
+              StreamController<List<int>>(onPause: () => paused = true);
+          final List<int> data = <int>[];
+          for (int i = 0; i < 64; i++) {
+            final List<int> chunk = _payload(256 << 10, i);
+            data.addAll(chunk);
+            source.add(chunk);
+          }
+          unawaited(source.close());
+          final Future<void> added = streams.addStream(source.stream);
+
+          final Stopwatch stopwatch = Stopwatch()..start();
+          while (!paused && stopwatch.elapsed < const Duration(seconds: 5)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          expect(paused, isTrue);
+
+          final Future<void> drained = streams.drain<void>();
+          final Future<List<int>> received = collect(peer);
+          await added.timeout(const Duration(seconds: 20));
+          final Future<void> closed = streams.close();
+          expect(await received.timeout(const Duration(seconds: 20)), data);
+          await peer.close();
+          await drained.timeout(const Duration(seconds: 5));
+          await closed.timeout(const Duration(seconds: 5));
+        },
+        timeout: const Timeout(Duration(minutes: 1)),
+      );
+
+      test(
+        'after the peer is destroyed, writes end the adapter, and done completes normally',
+        () async {
+          bool ended = false;
+          streams.listen(
+            (_) {},
+            onError: (Object _) => ended = true,
+            onDone: () => ended = true,
+          );
+          peer.destroy();
+
+          final Stopwatch stopwatch = Stopwatch()..start();
+          while (!(await _isDone(streams)) &&
+              stopwatch.elapsed < const Duration(seconds: 10)) {
+            try {
+              streams.add(_payload(64 << 10, 3));
+            } on StateError {
+              // Closed between the check and the write.
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          await expectLater(streams.done, completes);
+          expect(ended, isTrue);
+        },
+      );
+
+      test(
+        'after the peer closes its side, the adapter can still send, then close',
+        () async {
+          final Future<List<int>> received = collect(peer);
+          final Future<List<int>> fromPeer = collect(streams);
+          await peer.close();
+          expect(await fromPeer.timeout(const Duration(seconds: 5)), isEmpty);
+
+          final List<int> data = _payload(3 << 20, 4);
+          streams.add(data);
+          await streams.close().timeout(const Duration(seconds: 20));
+
+          expect(await received.timeout(const Duration(seconds: 20)), data);
+        },
+        timeout: const Timeout(Duration(minutes: 1)),
+      );
+
+      test(
+        'cancelling the listener and closing the sink closes the connection',
+        () async {
+          final Future<void> peerEnded = peerSeesEnd();
+          final StreamSubscription<List<int>> subscription = streams.listen(
+            (_) {},
+          );
+          // Close first: the connection must close when the listener goes away afterwards.
+          final Future<void> closed = streams.close();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await subscription.cancel();
+          await closed.timeout(const Duration(seconds: 5));
+          await peerEnded.timeout(const Duration(seconds: 5));
+        },
+      );
+
+      test('addError destroys the connection', () async {
+        final Future<void> peerEnded = peerSeesEnd();
+        streams.addError(StateError('no way to send an error'));
         await streams.done.timeout(const Duration(seconds: 5));
-        await peerDone.timeout(const Duration(seconds: 5));
+        await peerEnded.timeout(const Duration(seconds: 5));
         expect(() => streams.add(<int>[1]), throwsStateError);
-      },
-    );
-  });
+      });
+
+      test('add and close are refused while addStream runs', () async {
+        final StreamController<List<int>> source =
+            StreamController<List<int>>();
+        final Future<void> added = streams.addStream(source.stream);
+        expect(() => streams.add(<int>[1]), throwsStateError);
+        expect(() => streams.close(), throwsStateError);
+        expect(
+          () => streams.addStream(const Stream<List<int>>.empty()),
+          throwsStateError,
+        );
+        await source.close();
+        await added;
+        unawaited(streams.close());
+        expect(
+          () => streams.addStream(const Stream<List<int>>.empty()),
+          throwsStateError,
+        );
+      });
+    },
+    skip: SelfSignedCertificate.unavailableReason,
+  );
+}
+
+Future<bool> _isDone(RawSocketStreams streams) => streams.done
+    .then((_) => true)
+    .timeout(Duration.zero, onTimeout: () => false);
+
+/// Whether [socket] was not closed yet: a closed socket has no remote port.
+bool _isOpen(RawSocket socket) {
+  try {
+    socket.remotePort;
+    return true;
+  } on SocketException {
+    return false;
+  }
 }

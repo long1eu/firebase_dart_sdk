@@ -207,7 +207,7 @@ void main() {
           ),
           throwsA(isA<TimeoutException>()),
         );
-        work.completeError(const SocketException('closed by abort'));
+        work.completeError(const SocketException('a late failure'));
         await Future<void>.delayed(Duration.zero);
       });
       expect(uncaught, isEmpty);
@@ -248,6 +248,7 @@ void main() {
         expect(stopwatch.elapsed, greaterThanOrEqualTo(connectTimeout));
         expect(server.accepted, hasLength(1));
         // Seen from the server: the client closed the connection of the abandoned handshake.
+        // (Closing it leaves the handshake future pending, not failed; that holds nothing open.)
         await server.closedByClient.single.future.timeout(
           const Duration(seconds: 5),
         );
@@ -279,7 +280,7 @@ void main() {
             .join();
         final int? exitCode = await process.exitCode
             .then<int?>((int code) => code, onError: (Object _) => null)
-            .timeout(const Duration(seconds: 30), onTimeout: () => null);
+            .timeout(const Duration(seconds: 90), onTimeout: () => null);
         if (exitCode == null) {
           process.kill(ProcessSignal.sigkill);
         }
@@ -300,9 +301,10 @@ void main() {
   test(
     'the TCP connection, the TLS handshake and the HTTP/2 settings share one deadline',
     () async {
-      // The handshake starts after 600 ms, and the HTTP/2 settings never come. With one
-      // deadline of 1 s the attempt fails at about 1 s; with 1 s per step it would fail at
-      // about 1.6 s.
+      // The handshake starts after 2.5 s, and the HTTP/2 settings never come. With one
+      // deadline of 3 s the attempt fails at about 3 s; with 3 s per step it would fail at
+      // about 5.5 s at the earliest (load only makes it later). The bound of 4.5 s leaves
+      // 1.5 s for a loaded machine.
       final SelfSignedCertificate certificate = SelfSignedCertificate.create(
         'localhost',
         ips: <String>['127.0.0.1'],
@@ -318,7 +320,7 @@ void main() {
       final List<Socket> sockets = <Socket>[];
       server.listen((Socket socket) async {
         sockets.add(socket);
-        await Future<void>.delayed(const Duration(milliseconds: 600));
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
         try {
           final SecureSocket secured = await SecureSocket.secureServer(
             socket,
@@ -336,7 +338,7 @@ void main() {
         }
         await server.close();
       });
-      const Duration connectTimeout = Duration(seconds: 1);
+      const Duration connectTimeout = Duration(seconds: 3);
       final KeepAliveTransportConnector connector = _connector(
         '127.0.0.1',
         server.port,
@@ -360,7 +362,7 @@ void main() {
         ),
       );
       expect(stopwatch.elapsed, greaterThanOrEqualTo(connectTimeout));
-      expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 1450)));
+      expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 4500)));
     },
     skip: SelfSignedCertificate.unavailableReason,
   );

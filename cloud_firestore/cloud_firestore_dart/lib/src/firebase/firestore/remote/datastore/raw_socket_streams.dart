@@ -23,25 +23,34 @@ import 'dart:typed_data';
 /// [RawSecureSocket.secure] instead, keeps the [RawSocket] to close it when
 /// the handshake times out, and wraps the secured socket in this class.
 ///
+/// Pass that [RawSocket] as `underlying`: [destroy] closes it as well, because
+/// closing a [RawSecureSocket] does not close its TCP connection while
+/// encrypted bytes wait to be sent (a peer that stopped reading), which would
+/// keep the connection open, and the isolate alive, indefinitely.
+///
 /// Like a [Socket]: reading pauses while the listener is paused; [addStream]
 /// pauses its source while written bytes wait for the socket; [close] sends
 /// what is pending and then shuts down the sending side; the socket is closed
-/// once both sides are done. Unlike a [Socket], [done] never completes with
+/// once both sides are done (the peer's end of the stream is only seen while
+/// the stream is listened to, as HTTP/2 always does), and [close] completes
+/// with [done]. Unlike a [Socket], [done] never completes with
 /// an error (an error goes to the listener, and the socket is destroyed).
 final class RawSocketStreams extends Stream<List<int>>
     implements StreamSink<List<int>> {
-  RawSocketStreams(this._socket) {
-    _socket.readEventsEnabled = false;
-    _events = _socket.listen(_onEvent, onError: _onError, onDone: _onClosed);
+  RawSocketStreams(this._socket, {RawSocket? underlying})
+    : _underlying = underlying {
     _incoming = StreamController<List<int>>(
       onListen: _enableReads,
       onPause: _disableReads,
       onResume: _enableReads,
       onCancel: _onCancel,
     );
+    _socket.readEventsEnabled = false;
+    _events = _socket.listen(_onEvent, onError: _onError, onDone: _onClosed);
   }
 
   final RawSocket _socket;
+  final RawSocket? _underlying;
   late final StreamSubscription<RawSocketEvent> _events;
   late final StreamController<List<int>> _incoming;
   final Completer<void> _done = Completer<void>();
@@ -53,6 +62,7 @@ final class RawSocketStreams extends Stream<List<int>>
   bool _closing = false;
   bool _sendShutdown = false;
   bool _readsCancelled = false;
+  bool _closingGracefully = false;
 
   bool get _isClosed => _done.isCompleted;
 
@@ -73,6 +83,13 @@ final class RawSocketStreams extends Stream<List<int>>
 
   @override
   void add(List<int> data) {
+    if (_source != null) {
+      throw StateError('addStream is running');
+    }
+    _write(data);
+  }
+
+  void _write(List<int> data) {
     if (_closing || _isClosed) {
       throw StateError('The socket is closed');
     }
@@ -92,13 +109,16 @@ final class RawSocketStreams extends Stream<List<int>>
     if (_source != null) {
       throw StateError('addStream is already running');
     }
+    if (_closing || _isClosed) {
+      throw StateError('The socket is closed');
+    }
     final Completer<void> completer = _sourceDone = Completer<void>();
     _source = stream.listen(
       (List<int> data) {
         if (_closing || _isClosed) {
           return;
         }
-        add(data);
+        _write(data);
         if (_pending.isNotEmpty) {
           _source?.pause();
         }
@@ -115,6 +135,9 @@ final class RawSocketStreams extends Stream<List<int>>
 
   @override
   Future<void> close() {
+    if (_source != null) {
+      throw StateError('addStream is running');
+    }
     if (!_closing) {
       _closing = true;
       if (_pending.isEmpty) {
@@ -128,13 +151,22 @@ final class RawSocketStreams extends Stream<List<int>>
   @override
   Future<void> get done => _done.future;
 
-  /// Closes the socket at once, dropping what was not sent yet.
+  /// Closes the socket at once, dropping what was not sent yet, and the
+  /// `underlying` socket with it.
   void destroy() {
     if (_isClosed) {
       return;
     }
-    unawaited(_socket.close().then<void>((_) {}, onError: (Object _) {}));
+    _closeQuietly(_socket);
+    final RawSocket? underlying = _underlying;
+    if (underlying != null) {
+      _closeQuietly(underlying);
+    }
     _onClosed();
+  }
+
+  static void _closeQuietly(RawSocket socket) {
+    unawaited(socket.close().then<void>((_) {}, onError: (Object _) {}));
   }
 
   void _onEvent(RawSocketEvent event) {
@@ -220,10 +252,23 @@ final class RawSocketStreams extends Stream<List<int>>
     _closeWhenBothSidesDone();
   }
 
+  /// Closes the socket once both sides are done. This close is graceful: a
+  /// [RawSecureSocket] first sends the encrypted bytes it still holds, then
+  /// closes the TCP connection, and [done] completes after that. Only
+  /// [destroy] drops them.
   void _closeWhenBothSidesDone() {
-    if (_sendShutdown && (_readsCancelled || _incoming.isClosed)) {
-      destroy();
+    if (_closingGracefully ||
+        !_sendShutdown ||
+        !(_readsCancelled || _incoming.isClosed)) {
+      return;
     }
+    _closingGracefully = true;
+    unawaited(
+      _socket.close().then<void>(
+        (_) => _onClosed(),
+        onError: (Object _) => destroy(),
+      ),
+    );
   }
 
   void _closeIncoming() {
