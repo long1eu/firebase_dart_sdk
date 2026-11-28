@@ -73,14 +73,16 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   /// connection was lost before it was of any use.
   final Duration uselessConnectionWindow;
 
-  /// The HTTP/2 receive window of the connection and of each stream, in bytes; see [FlowControlWindow].
+  /// The HTTP/2 receive window of the connection and of each stream, in
+  /// bytes; see [FlowControlWindow].
   final int flowControlWindow;
 
   _Link? _link;
   KeepAliveTransportConnection? _connection;
 
-  /// The links that are not closed yet, the current one and older ones that
-  /// gRPC finished: [destroyAll] destroys them all.
+  /// The links that are not closed yet: the current one, and older ones that
+  /// gRPC finished or abandoned and whose calls still run. [destroyAll]
+  /// destroys them all.
   final Set<_Link> _open = <_Link>{};
 
   /// The number of [connect] calls, and the one that made [_link]: [done]
@@ -116,6 +118,12 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
         'use it; not reconnecting right away',
       );
     }
+    // The calls that still run on the abandoned connection go on; it closes
+    // after the last one (gRPC does not close a connection it abandons after
+    // a GOAWAY or when it was unhealthy, and would leave it open until the
+    // channel is terminated). After the fail-fast check, which reads
+    // closedByClient.
+    unawaited(previous?.finish());
 
     final Stopwatch sinceStart = Stopwatch()..start();
     Duration? remaining() {
@@ -152,6 +160,10 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
       pingInterval: pingInterval,
       pingTimeout: pingTimeout,
       destroySocket: link.destroy,
+      // Defensive: package:http2 (2.3.1) itself reports the connection
+      // inactive and completes its finish when the socket's input ends, so
+      // this changes nothing today; it keeps the timers from outliving the
+      // socket if it ever did not.
       socketDone: link.done,
     );
   }
@@ -161,8 +173,10 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     connectionsOpened++;
     // Don't wait for io buffers to fill up before sending requests.
     socket.setOption(SocketOption.tcpNoDelay, true);
-    // Socket.done does not complete when the socket is destroyed (only when
-    // its sink is closed), and it can complete with an error.
+    // Socket.done can complete with an error. After destroy() it completes
+    // one turn later once something was written (HTTP/2 writes its preface
+    // at once), and never on a socket nothing was written to: completing on
+    // destroy is quicker and covers that case.
     final Completer<void> closed = Completer<void>();
     void markClosed() {
       if (!closed.isCompleted) {
@@ -225,8 +239,8 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
         'connect timeout ($connectTimeout)',
       );
     } catch (_) {
-      // setOption, or the handshake itself (a bad certificate, a reset), failed:
-      // nothing else owns the TCP socket yet.
+      // setOption, or the handshake itself (a bad certificate, a reset),
+      // failed: nothing else owns the TCP socket yet.
       _close(raw);
       rethrow;
     }
@@ -311,6 +325,10 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   /// the older ones that gRPC finished or abandoned and no longer tracks.
   /// For a channel that is terminated: gRPC terminates only its current
   /// connection.
+  ///
+  /// A connection attempt still in its TCP connection or TLS handshake has
+  /// no link yet: it ends with the connect timeout (15 s) and can hold the
+  /// isolate that long, as with the stock gRPC channel.
   void destroyAll() {
     _connection?.closedByClient = true;
     for (final _Link link in _open.toList()) {
@@ -409,10 +427,10 @@ const Duration gracefulTerminateTimeout = Duration(seconds: 1);
 /// gRPC finishes a connection when it is idle, when the channel is shut down
 /// gracefully (`shutdown()`, which Firestore does not use: it terminates),
 /// and when the connection is older than its `connectionTimeout` (50
-/// minutes), while the Listen and Write streams may still be running on it. Those streams are
-/// not cut: the bound starts once they ended. A peer that stopped reading
-/// while an upload was on its way out would otherwise hold an idle
-/// connection open forever.
+/// minutes), while the Listen and Write streams may still be running on it.
+/// Those streams are not cut: the bound starts once they ended. A peer that
+/// stopped reading while an upload was on its way out would otherwise hold
+/// an idle connection open forever.
 const Duration gracefulFinishTimeout = RawSocketStreams.closeTimeout;
 
 /// Decorates a [ClientTransportConnection] with the keepalive logic of
@@ -498,8 +516,9 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   }
 
   /// Called by the connector when gRPC connects again: gRPC abandoned this
-  /// connection (after a GOAWAY, or because it was unhealthy). Calls that
-  /// still run on it go on.
+  /// connection, after a GOAWAY, because it was unhealthy or too old (the
+  /// refresh), after an idle finish, or because its socket closed. Calls that
+  /// still run on it go on; the connector then finishes it.
   void abandon() => _abandoned = true;
 
   void _onFrameReceived() {
@@ -647,8 +666,13 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   /// (or dropped the connection without the client noticing), that write
   /// never completes, the close never happens, and the socket stays open.
   Future<void> _terminateInner(int? errorCode) {
-    // The future of package:http2 is not a Future<void> at runtime.
-    final Future<void> terminated = _inner.terminate(errorCode).then((_) {});
+    // The future of package:http2 is not a Future<void> at runtime. A
+    // connection that already finished throws, synchronously, when its GOAWAY
+    // cannot be written any more ("Cannot add event after closing"): it is
+    // closed already, so only its socket is destroyed to be sure.
+    final Future<void> terminated = Future<void>.sync(
+      () => _inner.terminate(errorCode),
+    ).then<void>((_) {}, onError: (Object _) => _destroySocket());
     return terminated.timeout(
       gracefulTerminateTimeout,
       onTimeout: _destroySocket,

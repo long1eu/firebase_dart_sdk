@@ -112,8 +112,11 @@ final class _UntracedChannel extends ClientTransportConnectorChannel {
   /// its current one.
   @override
   Future<void> terminate() async {
-    await super.terminate();
-    _connector.destroyAll();
+    try {
+      await super.terminate();
+    } finally {
+      _connector.destroyAll();
+    }
   }
 
   @override

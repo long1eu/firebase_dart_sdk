@@ -289,6 +289,27 @@ void main() {
     );
 
     test(
+      'terminating a connection that already finished destroys its socket',
+      () async {
+        bool destroyed = false;
+        final _ControllableTransport transport = _ControllableTransport()
+          ..finishAtOnce = true
+          ..terminateThrows = true;
+        final KeepAliveTransportConnection connection =
+            KeepAliveTransportConnection(
+              transport,
+              pingInterval: const Duration(seconds: 30),
+              pingTimeout: const Duration(seconds: 20),
+              destroySocket: () => destroyed = true,
+            );
+        await connection.finish();
+
+        await connection.terminate().timeout(const Duration(seconds: 2));
+        expect(destroyed, isTrue);
+      },
+    );
+
+    test(
       'when the socket closes, a pending finish ends and destroys nothing',
       () async {
         bool destroyed = false;
@@ -744,6 +765,10 @@ class _ControllableTransport implements ClientTransportConnection {
   /// Whether finish completes at once.
   bool finishAtOnce = false;
 
+  /// Whether terminate throws at once, like package:http2 on a connection
+  /// that already finished.
+  bool terminateThrows = false;
+
   /// The number of pings sent.
   int pings = 0;
 
@@ -789,5 +814,10 @@ class _ControllableTransport implements ClientTransportConnection {
   }
 
   @override
-  Future<void> terminate([int? errorCode]) => _never.future;
+  Future<void> terminate([int? errorCode]) {
+    if (terminateThrows) {
+      throw StateError('Cannot add event after closing');
+    }
+    return _never.future;
+  }
 }

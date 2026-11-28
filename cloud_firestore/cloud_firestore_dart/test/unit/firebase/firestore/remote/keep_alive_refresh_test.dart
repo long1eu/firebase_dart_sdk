@@ -308,7 +308,35 @@ void main() {
   );
 
   test(
-    'when the socket of a connection with a live stream goes, its keepalive timers stop',
+    'a connection that gRPC abandoned without finishing it closes after its last call',
+    () async {
+      final KeepAliveTransportConnector connector = _connector(server.port);
+      final ClientTransportConnection first = await connector.connect();
+      final _Listen listen = _Listen(first, connector.authority);
+      await _waitFor(
+        () => server.streams == 1,
+        'the Listen stream reached the server',
+      );
+
+      // gRPC abandoned the first connection without finishing it (a GOAWAY that keeps the TCP
+      // connection open, or an unhealthy connection) and connects again.
+      await connector.connect();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(listen.ended, isFalse, reason: 'the call on it was cut');
+      expect(server.closedByClient.first.isCompleted, isFalse);
+
+      // Its last call ends: it closes, long before the channel is terminated.
+      listen.stream.terminate();
+      await server.closedByClient.first.future.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => fail('the abandoned connection is still open'),
+      );
+    },
+  );
+
+  test(
+    'after destroyAll, the pending finish of a connection with a live stream ends, and the '
+    'isolate exits',
     () async {
       final ChildProbeResult result = await runChildProbe(
         _socketGoneProbe,

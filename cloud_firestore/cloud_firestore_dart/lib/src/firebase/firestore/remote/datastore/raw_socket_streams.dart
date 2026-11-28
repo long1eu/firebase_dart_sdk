@@ -38,9 +38,10 @@ import 'dart:typed_data';
 ///
 /// The graceful end is bounded by [closeTimeout], counted from the first of
 /// [close], the end of the peer's stream and the cancel of the listener:
-/// after that the socket is destroyed. A peer that does not read would otherwise hold the
-/// connection open forever, and HTTP/2 never calls [close] while an upload
-/// is stalled (its pipe waits for [addStream], whose source stays paused).
+/// after that the socket is destroyed. A peer that does not read would
+/// otherwise hold the connection open forever, and HTTP/2 never calls
+/// [close] while an upload is stalled (its pipe waits for [addStream], whose
+/// source stays paused).
 final class RawSocketStreams extends Stream<List<int>>
     implements StreamSink<List<int>> {
   RawSocketStreams(this._socket, {RawSocket? underlying})
@@ -60,8 +61,8 @@ final class RawSocketStreams extends Stream<List<int>>
 
   /// How long the end of the connection may take, from the first of [close],
   /// the end of the peer's stream and the cancel of the listener, before the
-  /// socket is destroyed: sending what is pending needs a peer that reads, and both
-  /// sides have to end.
+  /// socket is destroyed: sending what is pending needs a peer that reads,
+  /// and both sides have to end.
   static const Duration closeTimeout = Duration(seconds: 5);
   Timer? _closeTimer;
   late final StreamSubscription<RawSocketEvent> _events;
@@ -230,7 +231,7 @@ final class RawSocketStreams extends Stream<List<int>>
   void _onCancel() {
     _readsCancelled = true;
     // HTTP/2 cancels its input only when the connection fails (a protocol
-    // error), and then never closes its output.
+    // error); it then closes its output too, unless a write is stalled.
     _startCloseTimer();
     _disableReads();
     _closeWhenBothSidesDone();
