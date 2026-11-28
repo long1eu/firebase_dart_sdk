@@ -1,6 +1,7 @@
 // The kit against a fake Error Reporting: which outcome each answer gives. No request leaves the process.
 
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:error_reporting_relay/verify_production.dart';
 import 'package:http/http.dart' as http;
@@ -146,4 +147,51 @@ void main() {
       expect(all, isNot(contains(secret)));
     }
   });
+
+  test(
+    'a run ends: nothing it opened keeps the process alive afterwards',
+    () async {
+      final ReceivePort exit = ReceivePort();
+      final ReceivePort errors = ReceivePort();
+      final List<Object?> failures = <Object?>[];
+      errors.listen(failures.add);
+      addTearDown(() {
+        exit.close();
+        errors.close();
+      });
+      final Stopwatch watch = Stopwatch()..start();
+      await Isolate.spawn(
+        _runKitAgainstFake,
+        null,
+        onExit: exit.sendPort,
+        onError: errors.sendPort,
+      );
+      await exit.first.timeout(const Duration(seconds: 30));
+      expect(failures, isEmpty);
+      // The relay's connection deadline is 20 s; the isolate must not wait for it, or for anything else.
+      expect(watch.elapsed, lessThan(const Duration(seconds: 8)));
+    },
+  );
+}
+
+/// Runs in its own isolate, which ends only when the kit left nothing open: every check, the relay included,
+/// against a fake that accepts everything.
+Future<void> _runKitAgainstFake(void _) async {
+  final http.Client client = MockClient(
+    (http.Request request) async => http.Response('{}', 200),
+  );
+  // Without the other key: the fake accepts everything.
+  final List<CheckResult> results = await runKit(
+    const KitConfig(
+      projectId: 'demo-test',
+      accessToken: 'ya29.kit-token',
+      apiKey: 'AIzaKitKey',
+      runTag: 'abc234',
+    ),
+    client: client,
+  );
+  if (results.any((CheckResult r) => r.outcome == Outcome.fail)) {
+    throw StateError('a check failed: $results');
+  }
+  client.close();
 }
