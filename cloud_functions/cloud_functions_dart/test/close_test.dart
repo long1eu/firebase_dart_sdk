@@ -469,8 +469,17 @@ void main() {
           answer: ScriptedAnswer.live(holdHeaders: true),
         );
         final FirebaseFunctions functions = _owning(async, app, owned);
+        final Future<HttpsCallableResult> future = functions
+            .httpsCallable('f')
+            .call();
+        // Read when the call settles: the client must still be open then.
+        int? closeCallsWhenSettled;
+        future.then<void>(
+          (HttpsCallableResult _) {},
+          onError: (Object _) => closeCallsWhenSettled = owned.closeCalls,
+        );
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(),
+          future,
         );
         async.flushMicrotasks();
 
@@ -478,6 +487,7 @@ void main() {
         expect(owned.closeCalls, 0);
         async.flushMicrotasks();
         expect(call.error, _closed);
+        expect(closeCallsWhenSettled, 0);
         expect(closing.isDone, isTrue);
         expect(owned.closeCalls, 1);
         expect(owned.requests.single.aborted, isTrue);

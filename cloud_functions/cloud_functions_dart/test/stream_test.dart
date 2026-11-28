@@ -157,6 +157,12 @@ List<int> _utf8(String text) => utf8.encode(text);
 /// JSON twins of the shared framing cases (`sse_cases.dart`), whose data is plain letters: the
 /// same framing, with events that carry callable objects, so each case gives messages and a
 /// result through `stream()`. Same shape and runner as the shared cases.
+///
+/// The shared case "one leading space removed and a second kept" has no twin: in JSON the second
+/// space can only sit before the value, where `jsonDecode` ignores it, so no twin could fail for
+/// that rule. The transport's own case pins it. The multi-line twins show that line ends split
+/// events; the line feed that joins data lines is pinned by "data lines are joined with a line
+/// feed" below, where the join falls inside a JSON string.
 final List<SseCase> _functionsFramingCases = <SseCase>[
   (
     name: 'JSON: LF line ends',
@@ -232,12 +238,6 @@ final List<SseCase> _functionsFramingCases = <SseCase>[
     chunks: <List<int>>[_utf8('data:{"message":1}\n\ndata:{"result":2}\n\n')],
     close: true,
     expected: <String>['event:{"message":1}', 'event:{"result":2}'],
-  ),
-  (
-    name: 'JSON: one leading space removed and a second kept',
-    chunks: <List<int>>[_utf8('data:  {"result":1}\n\n')],
-    close: true,
-    expected: <String>['event: {"result":1}'],
   ),
   (
     name: 'JSON: event, id, retry and unknown fields ignored',
@@ -317,8 +317,7 @@ void main() {
         expect(_carriesCallableEvents(sseCase), isTrue, reason: sseCase.name);
         expect(
           sseCase.expected.last,
-          // The "second leading space kept" twin keeps one space before the JSON.
-          matches(RegExp(r'^event: ?\{"result":')),
+          startsWith('event:{"result":'),
           reason: sseCase.name,
         );
       }
@@ -338,6 +337,49 @@ void main() {
         expect(outcome.errors, expected.error);
       });
     }
+  });
+
+  test('data lines are joined with a line feed', () async {
+    // The join falls inside a JSON string, so the joined data is invalid JSON (a raw line feed
+    // in a string); a join with "" or " " would give the valid message "ab" or "a b".
+    for (final ({String name, List<String> chunks}) body
+        in <({String name, List<String> chunks})>[
+          (name: 'LF', chunks: <String>['data: {"message":"a\ndata: b"}\n\n']),
+          (name: 'CR', chunks: <String>['data: {"message":"a\rdata: b"}\r\r']),
+          (
+            name: 'CR LF',
+            chunks: <String>['data: {"message":"a\r\ndata: b"}\r\n\r\n'],
+          ),
+          (
+            name: 'CR and LF split across chunks',
+            chunks: <String>[
+              'data: {"message":"a\r',
+              '\ndata: b"}\r',
+              '\n\r\n',
+            ],
+          ),
+          (
+            name: 'a CR at the end of a chunk followed by text',
+            chunks: <String>['data: {"message":"a\r', 'data: b"}\r\r'],
+          ),
+        ]) {
+      final _Outcome outcome = await _streamOf(
+        ScriptedAnswer.chunks(<List<int>>[
+          utf8.encode('data: {"message":0}\n\n'),
+          for (final String chunk in body.chunks) utf8.encode(chunk),
+          utf8.encode('data: {"result":1}\n\n'),
+        ], headers: sseHeaders),
+      );
+      expect(outcome.events, <List<Object?>>[_message(0)], reason: body.name);
+      expect(outcome.errors, <Matcher>[
+        _internal(_invalidEvent),
+      ], reason: body.name);
+    }
+    // The same text on one data line is a valid message.
+    expect(
+      (await _sseOf('data: {"message":"ab"}\n\ndata: {"result":1}\n\n')).events,
+      <List<Object?>>[_message('ab'), _result(1)],
+    );
   });
 
   test('P\'s frames replayed: messages then result', () async {

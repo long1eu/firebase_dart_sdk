@@ -129,11 +129,10 @@ void main() {
     await expectLater(
       done,
       throwsA(
-        isA<FirebaseFunctionsException>().having(
-          (e) => e.code,
-          'code',
-          'cancelled',
-        ),
+        isA<FirebaseFunctionsException>()
+            .having((e) => e.code, 'code', 'cancelled')
+            .having((e) => e.message, 'message', 'The call was cancelled.')
+            .having((e) => e.httpStatus, 'httpStatus', isNull),
       ),
     );
     expect(seen, <Object?>['a']);
@@ -149,11 +148,14 @@ void main() {
         await expectLater(
           call,
           throwsA(
-            isA<FirebaseFunctionsException>().having(
-              (e) => e.code,
-              'code',
-              'internal',
-            ),
+            isA<FirebaseFunctionsException>()
+                .having((e) => e.code, 'code', 'internal')
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'Response contains an invalid value.',
+                )
+                .having((e) => e.httpStatus, 'httpStatus', 200),
           ),
         );
       } else {
