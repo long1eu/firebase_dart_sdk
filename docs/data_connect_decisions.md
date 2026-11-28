@@ -159,6 +159,28 @@ platforms drop the default values and agree.
 
 Implemented in: `transport/grpc/struct_codec.dart` (`decodeGraphqlError`) and `transport/rest/rest_decode.dart` (`restExtensions`).
 
+### 13. Compat: `Timestamp` writes fractions and negative times correctly
+
+**What differs.** FlutterFire's `Timestamp.toJson` pads the fraction on the right, so 12 ms is written as `.120`
+(120 ms), and it truncates negative times towards zero (−500 ms becomes 0 s). Every fraction below 0.1 s is
+corrupted when a mutation writes it. This package pads on the left to nine digits and uses floor division, so the
+value written is the value given.
+
+**Why.** A port that copies the bug writes wrong data silently. Parity with FlutterFire is kept for the API, not
+for this arithmetic.
+
+Implemented in: `compat/timestamp.dart` (`Timestamp.toJson`).
+
+### 14. `GraphqlError.code` is a string
+
+**What differs.** The specification of the core client named an `RpcStatus` for a GraphQL error's code. The code is a
+kebab-case `String` (`internal` when the server sent none), because the shared transport package's types stay out of
+a product's public API.
+
+**Why.** An application would otherwise depend on an internal package's enum. The string carries the same value.
+
+Implemented in: `errors.dart` (`GraphqlError.code`).
+
 ## Departure from the shared rules
 
 ### 11. The API key in the REST URL
