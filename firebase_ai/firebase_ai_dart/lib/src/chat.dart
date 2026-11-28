@@ -230,23 +230,24 @@ final class _ChatStream {
 
   void _onError(Object error, StackTrace stackTrace) {
     final StreamSubscription<GenerateContentResponse>? inner = _inner;
-    // Cleared first: closing the controller runs _onCancel, which must not wait on this cancel.
+    // Cleared first: closing the controller runs _onCancel, which then has nothing to wait on.
     _inner = null;
     inner?.cancel().ignore();
     _fail(error, stackTrace);
   }
 
   void _onDone() {
-    // The inner stream has ended; cleared first so the _onCancel that closing the controller runs
-    // has no finished subscription to wait on, and done reaches the listener in the same step.
+    // The inner stream has ended. Clearing it makes the _onCancel that closing the controller runs
+    // synchronous, so the listener gets done inside close(), before the slot is released below and
+    // the next send can start.
     _inner = null;
     try {
       if (_chunks.isNotEmpty) {
         _chat._appendTurn(_message, aggregateResponses(_chunks));
       }
     } finally {
-      _slot?.release();
       unawaited(_controller.close());
+      _slot?.release();
     }
   }
 
@@ -259,17 +260,17 @@ final class _ChatStream {
     unawaited(_controller.close());
   }
 
-  Future<void> _onCancel() async {
+  /// Synchronous when there is no inner subscription left to cancel, so a close after the inner
+  /// stream ended delivers done at once.
+  FutureOr<void> _onCancel() {
     _cancelled = true;
     final StreamSubscription<GenerateContentResponse>? inner = _inner;
     _inner = null;
     if (inner == null) {
       _call.dispose();
-    }
-    try {
-      await inner?.cancel();
-    } finally {
       _slot?.release();
+      return null;
     }
+    return inner.cancel().whenComplete(() => _slot?.release());
   }
 }

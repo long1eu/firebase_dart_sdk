@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart' show GetTokenResult;
 import 'package:test/test.dart';
 
 import 'support/fakes.dart';
@@ -350,6 +351,49 @@ void main() {
       async.flushMicrotasks();
     });
   });
+
+  test(
+    'a finished stream delivers done before the next send asks for a token',
+    () {
+      fakeAsync((FakeAsync async) {
+        final AiTestEnv env = AiTestEnv(autoTearDown: false);
+        final List<String> log = <String>[];
+        int authCalls = 0;
+        env.installAuth(
+          FakeAuthProvider.answering((bool _) async {
+            log.add('auth${++authCalls}');
+            return GetTokenResult(fakeAuthToken);
+          }),
+        );
+        env.server
+          ..enqueue(ScriptedAnswer.live(headers: sseHeaders))
+          ..enqueue(ScriptedAnswer.json(generateResponseJson(text: 'two')));
+        final ChatSession chat = _model(env).startChat();
+
+        chat
+            .sendMessageStream(Content.text('1'))
+            .listen(
+              (GenerateContentResponse _) {},
+              onDone: () => log.add('done1'),
+            );
+        async.flushMicrotasks();
+        final Probe<GenerateContentResponse> second = Probe(
+          chat.sendMessage(Content.text('2')),
+        );
+        env.server.exchanges.single.body
+          ..addText(
+            sseEvent(generateResponseJson(text: 'one', finishReason: 'STOP')),
+          )
+          ..close();
+        async.flushMicrotasks();
+
+        expect(log, <String>['auth1', 'done1', 'auth2']);
+        expect(second.value.text, 'two');
+        env.dispose();
+        async.flushMicrotasks();
+      });
+    },
+  );
 
   test('serialized sends: a stream holds its slot until it ends', () {
     fakeAsync((FakeAsync async) {
