@@ -16,16 +16,71 @@ import 'server_port.dart';
 final List<Content> _prompt = <Content>[Content.text('Say hi')];
 
 /// A model named [name] of a Developer API instance that talks to the fake server through fetch.
+///
+/// [client] defaults to a BrowserClient (fetch with a streamed body).
 GenerativeModel _model(
   String name, {
   Duration? streamIdleTimeout = const Duration(seconds: 30),
+  http.Client? client,
 }) {
-  final http.Client client =
-      http.Client(); // BrowserClient: fetch with a streamed body
+  client ??= http.Client();
   addTearDown(client.close);
   return AiTestEnv()
       .googleAI(httpClient: client, serverOrigin: serverOrigin)
       .generativeModel(model: name, streamIdleTimeout: streamIdleTimeout);
+}
+
+/// A BrowserClient that records whether the abort trigger of its request fired and whether the
+/// listener cancelled the response body.
+final class _SpyClient extends http.BaseClient {
+  final http.Client _inner = http.Client();
+
+  /// Completes when the request's `abortTrigger` completes.
+  final Completer<void> aborted = Completer<void>();
+
+  /// Completes when the response body's subscription is cancelled.
+  final Completer<void> bodyCancelled = Completer<void>();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request case http.Abortable(:final Future<void> abortTrigger?)) {
+      abortTrigger.whenComplete(() {
+        if (!aborted.isCompleted) {
+          aborted.complete();
+        }
+      }).ignore();
+    }
+    final http.StreamedResponse response = await _inner.send(request);
+    StreamSubscription<List<int>>? source;
+    late final StreamController<List<int>> body;
+    body = StreamController<List<int>>(
+      sync: true,
+      onListen: () {
+        source = response.stream.listen(
+          body.add,
+          onError: body.addError,
+          onDone: body.close,
+        );
+      },
+      onCancel: () {
+        if (!bodyCancelled.isCompleted) {
+          bodyCancelled.complete();
+        }
+        return source?.cancel();
+      },
+    );
+    return http.StreamedResponse(
+      body.stream,
+      response.statusCode,
+      contentLength: response.contentLength,
+      request: response.request,
+      headers: response.headers,
+      reasonPhrase: response.reasonPhrase,
+    );
+  }
+
+  @override
+  void close() => _inner.close();
 }
 
 /// The events, errors and arrival times of a stream.
@@ -143,11 +198,18 @@ void main() {
   );
 
   test('cancel aborts', () async {
-    final _Timed stream = _Timed(_model('ok').generateContentStream(_prompt));
+    final _SpyClient client = _SpyClient();
+    final _Timed stream = _Timed(
+      _model('ok', client: client).generateContentStream(_prompt),
+    );
     await stream.firstEvent();
     expect(stream.events, hasLength(1));
+    expect(client.aborted.isCompleted, isFalse, reason: 'not aborted yet');
+    expect(client.bodyCancelled.isCompleted, isFalse);
 
     await stream.subscription.cancel();
+    await client.aborted.future.timeout(const Duration(seconds: 2));
+    await client.bodyCancelled.future.timeout(const Duration(seconds: 2));
     await Future<void>.delayed(const Duration(milliseconds: 2500));
 
     expect(stream.events, hasLength(1), reason: 'nothing after the cancel');

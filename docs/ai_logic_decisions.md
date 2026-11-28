@@ -205,6 +205,186 @@ throw on a harmless chunk in a plain loop.
 
 **Rejected.** JS's rule.
 
+### Row 19. The location is checked at construction
+
+**Decision.** `FirebaseAI.agentPlatform` throws `ArgumentError` unless the location matches `^[a-z0-9]+(-[a-z0-9]+)*$`.
+
+**Why.** The location goes into the URL path. JS does not check it; Android throws `InvalidLocationException` for a
+blank value or one with `/`, and iOS stops with `fatalError`.
+
+**Rejected.** JS's unchecked path segment, and iOS's crash.
+
+**Pinned by.** `firebase_ai_test.dart`, group "the location pattern".
+
+### Row 20. Missing app options fail at the first call
+
+**Decision.** A missing or empty API key, app id or project id is a `StateError` at the first call that needs it. A
+malformed one is an `ArgumentError` at construction. There is no `invalid-app-config` code.
+
+**Why.** An app can construct an instance it never calls. JS fails with `no-api-key`, `no-project-id` or `no-app-id`
+when the model is made, and iOS stops with `fatalError`.
+
+**Rejected.** Failing at construction for a value that is only absent.
+
+**Pinned by.** `firebase_ai_test.dart`, groups "malformed options → ArgumentError at construction" and "a missing or
+empty option constructs; the first call throws StateError naming it".
+
+### Row 21. An injected HTTP client
+
+**Decision.** The constructors take `httpClient:`. It must abort, must not retry and must not follow redirects; the
+README says so. Only a client the instance created is closed by `close()`.
+
+**Why.** Tests and proxies on the VM need it. JS uses the global `fetch`, and Android and iOS keep their engine
+internal. A retrying client bills a generation twice.
+
+**Rejected.** A client hidden inside the package: no fake server in tests, no proxy.
+
+**Pinned by.** `firebase_ai_test.dart`, "only an owned client is closed". That a client must abort, not retry and not
+redirect is a requirement on the caller; no test pins it.
+
+### Row 22. A public `close()`
+
+**Decision.** `close()` is idempotent, aborts the requests in flight with `ai-closed` and closes the HTTP client the
+instance created. It runs when the app is deleted.
+
+**Why.** Every client of this repository has a `close()`. JS has only an internal `_delete`; Android and iOS have none.
+
+**Rejected.** No way to stop an instance's requests other than deleting the app.
+
+**Pinned by.** `firebase_ai_test.dart`, groups "close()" and "the app deletion".
+
+### Row 23. An `AILogger` argument
+
+**Decision.** Logging goes to an `AILogger` passed to the constructor; without one the client is silent. A message
+never holds a token, the key, a body, a prompt or a response.
+
+**Why.** Remote Config's pattern: the app decides where the lines go. JS uses `@firebase/logger`, Android
+`android.util.Log` and iOS `AILog`, each with a global switch.
+
+**Rejected.** A global log level.
+
+**Pinned by.** No test asserts the log lines yet; the token tests that will are pending.
+
+### Row 24. Input shortcuts without an image codec
+
+**Decision.** `Content.text`, `Content.multi`, `Content.inlineData(mimeType, bytes)`, `Content.model`,
+`Content.functionResponse`, `Content.functionResponses` and `Content.system`. There is no image type and no encoder.
+
+**Why.** A Dart program has no platform image type. Android and iOS take a bitmap and encode it as JPEG; here the app
+passes bytes and a MIME type.
+
+**Rejected.** An image dependency to encode bitmaps.
+
+**Pinned by.** No dedicated test; every test builds its prompts with these factories.
+
+### Row 25. Image configuration values are strings
+
+**Decision.** `ImageConfig(aspectRatio, imageSize)` takes strings.
+
+**Why.** JS, Android and iOS each list a different set of aspect ratios (14, 10 and 14). The server adds values; a
+string needs no client release.
+
+**Rejected.** An enum that lags the server.
+
+**Pinned by.** The request-body tests (request_shape) that cover it are pending.
+
+### Row 26. The history is a synchronous copy
+
+**Decision.** `ChatSession.history` returns an unmodifiable copy at once. Only a successful turn changes it.
+
+**Why.** JS's `getHistory()` is async and waits for the sends in flight; Android exposes a mutable list and iOS a
+settable property. An app that wants another history starts a new session, whose history is checked
+(row 5).
+
+**Rejected.** A mutable or settable history.
+
+**Pinned by.** `chat_test.dart`, "an empty or missing history is allowed, and the history is a copy", and group
+"history after success, error, cancel and timeout".
+
+### Row 27. An error event inside a 200 stream is an exception
+
+**Decision.** An event with a top-level `error` ends the stream with the exception of its envelope and aborts the
+request. An event without `error.code` has `httpStatus` null.
+
+**Why.** An error must never be read as a chunk (row 1 for the non-200 case). The parity page found no such handling
+in JS or Android; iOS turns non-`data:` lines into an error only at the end of the stream.
+
+**Rejected.** Decoding the event as a response with no candidate.
+
+**Pinned by.** `stream_test.dart`, "an error event ends the stream with its envelope and aborts the request".
+
+### Row 28. A failed stream's exception carries the partial answer
+
+**Decision.** When a stream fails after chunks were emitted, the exception's `response` holds their aggregate.
+
+**Why.** The chunks are billed. No SDK keeps them on the error.
+
+**Rejected.** Dropping them: an app that did not keep every chunk loses a billed answer.
+
+**Pinned by.** `stream_test.dart`, group "the partial aggregate on the exception".
+
+### Row 29. One exception class with codes
+
+**Decision.** `FirebaseAIException extends FirebaseException` (plugin `firebase_ai`), with `httpStatus`,
+`serverStatus`, `serverMessage`, `reason`, `retryAfter`, `response` and `cause`.
+
+**Why.** The Dart API follows FlutterFire, whose class has this name. JS has `AIError`, Android a class per case, iOS
+`GenerateContentError`.
+
+**Rejected.** Android's and FlutterFire's subclasses built from message matching (row 8).
+
+**Pinned by.** `errors_test.dart`, groups "serverMessage sanitized and cut", "httpStatus null for local failures" and
+"cause null for token and transport failures", and "every code used is listed in firebaseAIExceptionCodes".
+
+### Row 30. A timeout is `deadline-exceeded` with no HTTP status
+
+**Decision.** A call that runs out of time fails with `deadline-exceeded`, `httpStatus` null.
+
+**Why.** One code for every local deadline; the null status tells it from a server's 504. JS raises an `AbortError`,
+Android `RequestTimeoutException`, iOS wraps it in `internalError`.
+
+**Rejected.** A separate timeout type.
+
+**Pinned by.** `timeout_test.dart`, "headers stalled: a unary call ends at its deadline"; `errors_test.dart`, group
+"httpStatus null for local failures".
+
+### Row 31. No request URL in errors
+
+**Decision.** Exception messages never hold the request URL.
+
+**Why.** JS writes "Error fetching from {url}". A URL can carry a key, and messages end up in logs and crash reports.
+
+**Rejected.** JS's message.
+
+**Pinned by.** `errors_test.dart`, "messages never hold the API key, the prompt or the request URL".
+
+### Row 32. Values JSON cannot encode are refused before sending
+
+**Decision.** A NaN or infinite number, a cycle, a map key that is not text, or an object with no working `toJson` in
+a prompt, a function argument or response, a schema or the settings is an `ArgumentError` naming the field, never the
+value, thrown before anything is sent.
+
+**Why.** JS's `JSON.stringify` writes `null` for NaN, so the server receives something else than the app wrote, and
+fails on a cycle only at send time.
+
+**Rejected.** Sending what the encoder produces.
+
+**Pinned by.** `validation_test.dart`, group "values that cannot be encoded" and "NaN or infinity in ...".
+
+### Row 33. An empty text part is not stored in the history
+
+**Decision.** An empty text part without a `thoughtSignature` is dropped from a reply before the chat stores it, for
+both send kinds; a reply of only such parts is not stored. The decoder itself keeps `TextPart('')`.
+
+**Why.** JS stores the reply parts as received (`JS/methods/chat-session-base.ts:189-193`), although its own stream
+reader drops such parts because the backend rejects empty text parts sent back (`JS/requests/stream-reader.ts:292-297`).
+Dropping them here makes a unary send store the same turn as a stream send. A part with a signature must survive, as
+in row 15.
+
+**Rejected.** Storing the reply as received.
+
+**Pinned by.** `chat_test.dart`, group "the empty-text-part skip, unary replies too".
+
 ## Choices against Android and iOS that are not departures
 
 JS is the reference for these, so they are rows of [ai_logic_parity.md](ai_logic_parity.md) and not departures:

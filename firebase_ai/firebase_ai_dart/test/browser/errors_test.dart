@@ -125,7 +125,7 @@ void main() {
       expect(headers['x-goog-api-key'], fakeApiKey);
       expect(headers['x-goog-api-client'], 'gl-dart/web fire/0.1.0');
       expect(headers['x-firebase-appid'], fakeAppId);
-      expect(headers['content-type'], startsWith('application/json'));
+      expect(headers['content-type'], 'application/json');
       expect(headers.containsKey('authorization'), isFalse);
       expect(headers.containsKey('x-firebase-appcheck'), isFalse);
     });

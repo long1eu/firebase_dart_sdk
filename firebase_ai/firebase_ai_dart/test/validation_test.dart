@@ -198,21 +198,75 @@ void main() {
       },
     );
 
-    test(
+    group(
       'a refused call with an abort trigger that fails leaves no unhandled error',
-      () async {
-        final Future<void> trigger = Future<void>.error(StateError('trigger'));
-        await expectLater(
-          rig.model().generateContent(<Content>[], abortTrigger: trigger),
-          throwsArgumentError,
-        );
-        expect(
-          () => rig.model().generateContentStream(
-            <Content>[],
-            abortTrigger: trigger,
-          ),
-          throwsArgumentError,
-        );
+      () {
+        // Each call gets its own trigger: a shared one is marked handled by the first call.
+        Future<void> trigger() => Future<void>.error(StateError('trigger'));
+        const Content empty = Content('user', <Part>[]);
+
+        test('generateContent', () async {
+          await expectLater(
+            rig.model().generateContent(<Content>[], abortTrigger: trigger()),
+            throwsArgumentError,
+          );
+          await pumpEventQueue();
+        });
+
+        test('generateContentStream', () async {
+          expect(
+            () => rig.model().generateContentStream(
+              <Content>[],
+              abortTrigger: trigger(),
+            ),
+            throwsArgumentError,
+          );
+          await pumpEventQueue();
+        });
+
+        test('countTokens', () async {
+          await expectLater(
+            rig.model().countTokens(<Content>[], abortTrigger: trigger()),
+            throwsArgumentError,
+          );
+          await pumpEventQueue();
+        });
+
+        test('sendMessage', () async {
+          await expectLater(
+            rig.model().startChat().sendMessage(empty, abortTrigger: trigger()),
+            throwsArgumentError,
+          );
+          await pumpEventQueue();
+        });
+
+        test('sendMessageStream', () async {
+          expect(
+            () => rig.model().startChat().sendMessageStream(
+              empty,
+              abortTrigger: trigger(),
+            ),
+            throwsArgumentError,
+          );
+          await pumpEventQueue();
+        });
+
+        test('a call on a closed instance', () async {
+          final GenerativeModel model = rig.model();
+          await rig.ai.close();
+          await expectLater(
+            model.generateContent(_text(), abortTrigger: trigger()),
+            throwsA(
+              isA<FirebaseAIException>().having(
+                (FirebaseAIException e) => e.code,
+                'code',
+                'ai-closed',
+              ),
+            ),
+          );
+          await pumpEventQueue();
+          expect(rig.requests, isEmpty);
+        });
       },
     );
   });
@@ -629,6 +683,11 @@ void main() {
         await expectLater(
           rig.model(safetySettings: settings).generateContent(_text()),
           throwsA(unsupported),
+        );
+        await expectLater(
+          rig.model(safetySettings: settings).countTokens(_text()),
+          throwsA(unsupported),
+          reason: 'countTokens checks the model settings it sends',
         );
         expect(rig.requests, isEmpty);
       },
