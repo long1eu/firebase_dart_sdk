@@ -1,6 +1,5 @@
 // FirebaseAI (spec §5.2): option checks, the location and origin rules, durations, close() and the
 // app's deletion.
-@TestOn('vm')
 library;
 
 import 'dart:async';

@@ -6,7 +6,6 @@
 // Further sentinels: the API key, a prompt, a function argument, server text and a partial
 // aggregate, across every failure path. The marker must be absent from every message, toString
 // and log line; each case also shows where the marker did go, so every assertion can fail.
-@TestOn('vm')
 library;
 
 import 'dart:async';

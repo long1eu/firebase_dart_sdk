@@ -1,5 +1,4 @@
 // Streaming (spec §5.5): what the stream emits, how it ends, and what a failure carries.
-@TestOn('vm')
 library;
 
 import 'dart:async';
