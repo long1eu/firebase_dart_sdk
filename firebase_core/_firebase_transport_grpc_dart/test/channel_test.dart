@@ -259,30 +259,38 @@ void main() {
       expect(server.connections, 1);
     });
 
-    test(
-      'a ping left unanswered terminates the connection and fails the call',
-      () async {
-        await start(answerPings: false);
+    test('a ping left unanswered terminates the connection and fails the call', () async {
+      await start(answerPings: false);
 
-        final Completer<Object> failure = Completer<Object>();
-        final Stopwatch stopwatch = Stopwatch()..start();
-        subscription = _call(
-          caller,
-        ).listen((StringValue _) {}, onError: failure.complete);
+      final Completer<Object> failure = Completer<Object>();
+      final Stopwatch stopwatch = Stopwatch()..start();
+      subscription = _call(
+        caller,
+      ).listen((StringValue _) {}, onError: failure.complete);
 
-        final Object error = await failure.future.timeout(
-          const Duration(seconds: 10),
-        );
+      final Object error = await failure.future.timeout(
+        const Duration(seconds: 10),
+      );
 
-        expect(server.pingsReceived, greaterThanOrEqualTo(1));
-        expect(error, isA<GrpcError>());
-        expect(<int>[
-          StatusCode.unavailable,
-          StatusCode.unknown,
-        ], contains((error as GrpcError).code));
-        expect(stopwatch.elapsed, greaterThanOrEqualTo(pingTimeout));
-      },
-    );
+      expect(server.pingsReceived, greaterThanOrEqualTo(1));
+      expect(error, isA<GrpcError>());
+      // grpc 5.2.0 reports the loss as UNAVAILABLE or as UNKNOWN, by where the call was; either
+      // way it is a status the client made (the shared constant empty trailer map), which
+      // firebase_data_connect_dart's GrpcTransport turns into `unavailable` (its
+      // test/grpc_errors_test.dart: "a keepalive timeout mid-call fails unavailable").
+      final GrpcError grpcError = error as GrpcError;
+      expect(<int>[
+        StatusCode.unavailable,
+        StatusCode.unknown,
+      ], contains(grpcError.code));
+      expect(
+        identical(grpcError.trailers, const <String, String>{}),
+        isTrue,
+        reason:
+            'the keepalive failure is made by the client, not sent by a server',
+      );
+      expect(stopwatch.elapsed, greaterThanOrEqualTo(pingTimeout));
+    });
 
     test('no ping is sent without an open call', () async {
       await start(answerPings: true);
@@ -348,7 +356,8 @@ void main() {
 
   group('timeline', () {
     test('with isTimelineLoggingEnabled, no timeline event records the token '
-        'headers; the stock channel records its metadata (control)', () async {
+        'headers, the request or the response; the stock channel records its '
+        'metadata and data (control)', () async {
       final Directory temp = await Directory.systemTemp.createTemp(
         'grpc_timeline_',
       );
@@ -362,6 +371,8 @@ void main() {
       const String controlMarker = 'FAKE-TIMELINE-CONTROL-MARKER';
       const String authMarker = 'FAKE-TIMELINE-AUTH-MARKER';
       const String appCheckMarker = 'FAKE-TIMELINE-APPCHECK-MARKER';
+      const String requestMarker = 'FAKE-TIMELINE-REQUEST-MARKER';
+      const String responseMarker = 'FAKE-TIMELINE-RESPONSE-MARKER';
 
       final ProcessResult result =
           await Process.run(Platform.resolvedExecutable, <String>[
@@ -372,6 +383,8 @@ void main() {
             controlMarker,
             authMarker,
             appCheckMarker,
+            requestMarker,
+            responseMarker,
           ]).timeout(const Duration(minutes: 2));
 
       expect(
@@ -388,16 +401,27 @@ void main() {
             'control: the stock channel records its metadata; without it this test cannot see '
             'a token on the timeline',
       );
+      expect(
+        events,
+        contains('control-data:$controlMarker'),
+        reason:
+            'control: the stock channel records the messages of a call; without it this test '
+            'cannot see a request or a response on the timeline',
+      );
       expect(events, isNot(contains(authMarker)));
       expect(events, isNot(contains(appCheckMarker)));
+      expect(events, isNot(contains(requestMarker)));
+      expect(events, isNot(contains(responseMarker)));
     }, timeout: const Timeout(Duration(minutes: 3)));
   });
 }
 
 /// Run in a child VM with the timeline recorded to a file. Arguments: the control marker, the
-/// Auth token and the App Check token (all fake). Makes one call through a stock `ClientChannel`
-/// whose metadata holds the control marker, then one through `GrpcCaller` with the tokens, and
-/// prints `probe-ok` when both answered.
+/// Auth token, the App Check token, the request marker and the response marker (all fake). Makes
+/// one call through a stock `ClientChannel` whose metadata and request hold the control marker
+/// (echoed back), then one through `GrpcCaller` with the tokens whose request holds the request
+/// marker and whose response holds the response marker, and prints `probe-ok` when both answered
+/// as expected.
 const String _timelineProbe = r'''
 import 'dart:io';
 
@@ -406,11 +430,16 @@ import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart
 import 'package:grpc/grpc.dart';
 import 'package:protobuf/well_known_types/google/protobuf/wrappers.pb.dart';
 
+/// Echoes a control request; answers any other request with [responseMarker] alone.
 class EchoService extends Service {
-  EchoService() {
+  EchoService(String responseMarker) {
     $addMethod(ServiceMethod<StringValue, StringValue>(
       'Echo',
-      (ServiceCall call, Stream<StringValue> requests) => requests,
+      (ServiceCall call, Stream<StringValue> requests) => requests.map(
+        (StringValue request) => request.value.startsWith('control-data:')
+            ? request
+            : StringValue(value: responseMarker),
+      ),
       true,
       true,
       StringValue.fromBuffer,
@@ -424,7 +453,7 @@ class EchoService extends Service {
 
 Future<void> main(List<String> args) async {
   isTimelineLoggingEnabled = true;
-  final Server server = Server.create(services: <Service>[EchoService()]);
+  final Server server = Server.create(services: <Service>[EchoService(args[4])]);
   await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
   final int port = server.port!;
 
@@ -440,7 +469,7 @@ Future<void> main(List<String> args) async {
           (StringValue value) => value.writeToBuffer(),
           StringValue.fromBuffer,
         ),
-        Stream<StringValue>.value(StringValue(value: 'control')),
+        Stream<StringValue>.value(StringValue(value: 'control-data:${args[0]}')),
         options: CallOptions(metadata: <String, String>{'x-control': args[0]}),
       )
       .toList();
@@ -451,7 +480,7 @@ Future<void> main(List<String> args) async {
   final List<StringValue> responses = await caller
       .startCall(
         const RpcMethod<StringValue, StringValue>('/test.Timeline/Echo', StringValue.new),
-        Stream<StringValue>.value(StringValue(value: 'probe')),
+        Stream<StringValue>.value(StringValue(value: args[3])),
         tokens: RequestTokens.forTesting(
           origin: target.origin,
           authToken: args[1],
@@ -464,7 +493,10 @@ Future<void> main(List<String> args) async {
   await caller.shutdown();
   await server.shutdown();
 
-  final bool ok = controlResponses.length == 1 && responses.length == 1;
+  final bool ok = controlResponses.length == 1 &&
+      controlResponses.single.value == 'control-data:${args[0]}' &&
+      responses.length == 1 &&
+      responses.single.value == args[4];
   stdout.writeln(ok ? 'probe-ok' : 'probe-failed');
 }
 ''';

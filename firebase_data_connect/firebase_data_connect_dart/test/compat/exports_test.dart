@@ -49,6 +49,7 @@ const List<String> _inventory = <String>[
 ];
 
 final RegExp _export = RegExp(r'''export\s+'([^']+)'([^;]*);''');
+final RegExp _show = RegExp(r'\bshow\s');
 final RegExp _declaration = RegExp(
   r'^\s*(?:sealed\s+|abstract\s+|final\s+)*(?:class|enum|typedef|mixin)\s+(\w+)',
   multiLine: true,
@@ -59,13 +60,14 @@ Map<String, List<String>> _shown(String path) {
   final String source = File(path).readAsStringSync();
   final Map<String, List<String>> shown = <String, List<String>>{};
   for (final RegExpMatch match in _export.allMatches(source)) {
-    final String clause = match.group(2)!.trim();
-    if (!clause.startsWith('show ')) {
+    final String clause = match.group(2)!;
+    final RegExpMatch? show = _show.firstMatch(clause);
+    if (show == null) {
       shown[match.group(1)!] = const <String>[];
       continue;
     }
     shown[match.group(1)!] = <String>[
-      for (final String name in clause.substring('show '.length).split(','))
+      for (final String name in clause.substring(show.end).split(','))
         if (name.trim().isNotEmpty) name.trim(),
     ];
   }
@@ -130,6 +132,15 @@ void main() {
       );
     });
   }
+
+  test('a show list that dart format wraps onto the next line is parsed', () {
+    expect(_allNames(_compat), contains('Optional'));
+    expect(
+      _show.hasMatch('\n    show\n        AnyValue'),
+      isTrue,
+      reason: 'dart format writes `show` followed by a line break',
+    );
+  });
 
   test('the compat library exports every name of the inventory', () {
     expect(_allNames(_compat), containsAll(_inventory));

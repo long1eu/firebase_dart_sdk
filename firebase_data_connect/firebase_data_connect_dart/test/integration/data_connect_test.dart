@@ -53,9 +53,16 @@ final class _FixedAuth extends AuthTokenProvider {
   final String token;
   final String? _uid;
 
+  /// How many times a refresh was forced.
+  int forcedRefreshes = 0;
+
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(token);
+  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+    if (forceRefresh) {
+      forcedRefreshes++;
+    }
+    return GetTokenResult(token);
+  }
 
   @override
   String? get uid => _uid;
@@ -79,7 +86,7 @@ Future<void> main() async {
   }
 
   /// A client for the emulator, signed in as [token] when it is not null; closed with the test.
-  DataConnect client({String? token, String? uid}) {
+  DataConnect client({String? token, String? uid, _FixedAuth? auth}) {
     final FirebaseApp app = FirebaseApp.withOptions(
       const FirebaseOptions(
         apiKey: 'fake-api-key',
@@ -88,7 +95,9 @@ Future<void> main() async {
       ),
       name: 'integration-${_appCount++}',
     );
-    if (token != null) {
+    if (auth != null) {
+      app.authProvider = auth;
+    } else if (token != null) {
       app.authProvider = _FixedAuth(token, uid);
     }
     final DataConnect dataConnect = DataConnect(
@@ -216,9 +225,11 @@ Future<void> main() async {
       // Emulator only: it takes any unsigned token, and refuses one whose payload has neither
       // `sub` nor `user_id`. The provider keeps giving the same token, so the one retry after
       // the refusal finds no new token and the call ends unauthenticated.
-      final DataConnect dataConnect = client(
-        token: _unsignedToken(<String, Object?>{'aud': 'demo-test'}),
+      final _FixedAuth auth = _FixedAuth(
+        _unsignedToken(<String, Object?>{'aud': 'demo-test'}),
+        null,
       );
+      final DataConnect dataConnect = client(auth: auth);
       await expectLater(
         dataConnect.executeQuery('MyItems'),
         throwsA(
@@ -229,6 +240,7 @@ Future<void> main() async {
           ),
         ),
       );
+      expect(auth.forcedRefreshes, 1, reason: 'one forced refresh, no more');
     }, skip: skip);
 
     test('MyItems with a token that has a user id gives an empty list', () async {

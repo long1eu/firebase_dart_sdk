@@ -10,7 +10,10 @@
 /// ```
 ///
 /// Each `execute` takes the next scripted entry; with none left it answers [FakeTransport.fallback].
-/// Every attempt applies its tokens (as the real transports do, once) and records the headers.
+/// Every attempt applies its tokens (as the real transports do, once) and records the headers. An
+/// attempt that has not answered within its `timeout` ends [RpcStatus.deadlineExceeded], as the
+/// real transports' deadline does. After [FakeTransport.close] an attempt is recorded, spends no
+/// token and ends [RpcStatus.cancelled].
 library;
 
 import 'dart:async';
@@ -135,7 +138,7 @@ final class FakeTransport implements OperationTransport {
       _script.add(() => Future<WireResult>.error(error));
 
   /// Scripts an attempt that waits until the test completes its entry of [held]; [close] ends
-  /// it with [RpcStatus.cancelled].
+  /// it with [RpcStatus.cancelled], and its `timeout` with [RpcStatus.deadlineExceeded].
   void hold() => _script.add(() {
     final Completer<WireResult> completer = Completer<WireResult>();
     held.add(completer);
@@ -158,7 +161,7 @@ final class FakeTransport implements OperationTransport {
     RequestTokens tokens, {
     required Duration timeout,
   }) {
-    final Map<String, String> headers = applyTokens
+    final Map<String, String> headers = applyTokens && !isClosed
         ? <String, String>{
             for (final MapEntry<String, String> entry
                 in tokens
@@ -186,7 +189,12 @@ final class FakeTransport implements OperationTransport {
     if (_script.isEmpty) {
       return Future<WireResult>.value(fallback);
     }
-    return _script.removeAt(0)();
+    return _script
+        .removeAt(0)()
+        .timeout(
+          timeout,
+          onTimeout: () => const WireFailure(RpcStatus.deadlineExceeded),
+        );
   }
 
   @override

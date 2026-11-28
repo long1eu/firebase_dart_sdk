@@ -198,6 +198,11 @@ final class GrpcTransport implements OperationTransport {
   /// 5.4 rule 5: a status the server sent keeps its sanitized message; a failure `package:grpc` made
   /// itself (connection, deadline, cancel) keeps nothing of its text, which can name the host (see
   /// [isFromServer]).
+  ///
+  /// An `UNKNOWN` that `package:grpc` made itself is `unavailable`: grpc 5.2.0 wraps the error of a
+  /// connection lost mid-call (a keepalive timeout, a reset socket) in `GrpcError.unknown`
+  /// (`ClientCall._onResponseError`). An `UNKNOWN` the server sent stays `unknown` (departure 15 of
+  /// docs/data_connect_decisions.md).
   WireFailure _failureOf(GrpcError error) {
     if (_closed) {
       return WireFailure(RpcStatus.cancelled);
@@ -205,10 +210,14 @@ final class GrpcTransport implements OperationTransport {
     if (isParseFailure(error)) {
       return WireFailure(RpcStatus.internal, invalidResponse: true);
     }
+    final bool fromServer = isFromServer(error);
+    if (error.code == StatusCode.unknown && !fromServer) {
+      return WireFailure(RpcStatus.unavailable);
+    }
     final String? message = error.message;
     return WireFailure(
       rpcStatusOfGrpcError(error),
-      serverMessage: isFromServer(error) && message != null
+      serverMessage: fromServer && message != null
           ? sanitizeServerText(message)
           : null,
     );

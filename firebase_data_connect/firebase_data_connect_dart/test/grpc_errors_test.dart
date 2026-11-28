@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
 import 'package:firebase_data_connect_dart/src/proto/google/protobuf/index.dart'
@@ -93,6 +94,9 @@ final class _ConnectorService extends Service {
     );
   }
 
+  /// How many calls reached the service.
+  int calls = 0;
+
   /// The streams of `hang`, closed by [close].
   final List<StreamController<List<int>>> _hanging =
       <StreamController<List<int>>>[];
@@ -106,6 +110,7 @@ final class _ConnectorService extends Service {
   ).writeToBuffer();
 
   Stream<List<int>> _answer(String operationName) {
+    calls++;
     if (operationName.startsWith('code-')) {
       final int code = int.parse(operationName.substring('code-'.length));
       return Stream<List<int>>.error(
@@ -172,6 +177,94 @@ Future<int> _closedPort() async {
   final int port = socket.port;
   await socket.close();
   return port;
+}
+
+/// A TCP proxy on 127.0.0.1 to the server on [_target], which forwards both ways until a test
+/// cuts the connections with [blackHole] or [reset].
+final class _Proxy {
+  _Proxy._(this._server, this._target) {
+    _server.listen(_accept);
+  }
+
+  static Future<_Proxy> start(int target) async => _Proxy._(
+    await ServerSocket.bind(InternetAddress.loopbackIPv4, 0),
+    target,
+  );
+
+  final ServerSocket _server;
+  final int _target;
+  final List<Socket> _sockets = <Socket>[];
+  final List<Socket> _clients = <Socket>[];
+  bool _dropping = false;
+
+  int get port => _server.port;
+
+  Future<void> _accept(Socket client) async {
+    final Socket upstream = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      _target,
+    );
+    _sockets
+      ..add(client)
+      ..add(upstream);
+    _clients.add(client);
+    bool clientOpen = true;
+    bool upstreamOpen = true;
+    void closeBoth() {
+      clientOpen = false;
+      upstreamOpen = false;
+      client.destroy();
+      upstream.destroy();
+    }
+
+    client.listen(
+      (List<int> bytes) {
+        if (upstreamOpen) {
+          upstream.add(bytes);
+        }
+      },
+      onDone: closeBoth,
+      onError: (Object _) => closeBoth(),
+    );
+    upstream.listen(
+      (List<int> bytes) {
+        if (clientOpen && !_dropping) {
+          client.add(bytes);
+        }
+      },
+      onDone: closeBoth,
+      onError: (Object _) => closeBoth(),
+    );
+  }
+
+  /// Keeps the connections open but drops every byte from the server from now on, so the
+  /// client's keepalive pings go unanswered.
+  void blackHole() => _dropping = true;
+
+  /// Destroys the client side of every connection, as a reset socket would.
+  void reset() {
+    for (final Socket client in _clients) {
+      client.destroy();
+    }
+  }
+
+  Future<void> close() async {
+    for (final Socket socket in _sockets) {
+      socket.destroy();
+    }
+    await _server.close();
+  }
+}
+
+/// Waits until [condition] holds, polling; fails after 15 s.
+Future<void> _waitFor(bool Function() condition, String description) async {
+  final Stopwatch stopwatch = Stopwatch()..start();
+  while (!condition()) {
+    if (stopwatch.elapsed > const Duration(seconds: 15)) {
+      fail('Timed out waiting until $description');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
 }
 
 Matcher _failure(String code, {Object? serverMessage}) =>
@@ -256,6 +349,7 @@ void main() {
         connect().executeQuery('code-16'),
         throwsA(_failure('unauthenticated', serverMessage: 'server says 16')),
       );
+      expect(service.calls, 1);
     });
   });
 
@@ -363,6 +457,96 @@ void main() {
       expect(
         stopwatch.elapsed,
         greaterThanOrEqualTo(const Duration(milliseconds: 900)),
+      );
+    });
+  });
+
+  group('a connection lost mid-call (departure 15)', () {
+    const Duration pingInterval = Duration(milliseconds: 100);
+    const Duration pingTimeout = Duration(milliseconds: 200);
+
+    late _ConnectorService lossService;
+    late Server lossServer;
+    late _Proxy proxy;
+
+    setUp(() async {
+      lossService = _ConnectorService();
+      // No ping counts as bad, so the server never ends the connection for pinging too often:
+      // only the proxy cuts it.
+      lossServer = Server.create(
+        services: <Service>[lossService],
+        keepAliveOptions: const ServerKeepAliveOptions(maxBadPings: 0),
+      );
+      await lossServer.serve(address: InternetAddress.loopbackIPv4, port: 0);
+      proxy = await _Proxy.start(lossServer.port!);
+    });
+
+    tearDown(() async {
+      await proxy.close();
+      await lossService.close();
+      await lossServer.shutdown();
+    });
+
+    /// A transport that pings every [pingInterval] while a call is open and gives up on a ping
+    /// unanswered for [pingTimeout].
+    GrpcTransport keepAliveTransport(TransportConfig config) {
+      final GrpcTarget target = GrpcTarget(
+        host: config.host,
+        port: config.port,
+        secure: false,
+      );
+      return GrpcTransport(
+        config,
+        caller: GrpcCaller(
+          target,
+          maxInboundMessageBytes: maxResponseBytes,
+          channel: createGrpcChannel(
+            target,
+            maxInboundMessageBytes: maxResponseBytes,
+            keepAlivePingInterval: pingInterval,
+            keepAliveTimeout: pingTimeout,
+          ),
+        ),
+      );
+    }
+
+    test('a keepalive timeout mid-call fails unavailable', () async {
+      final Future<Map<String, Object?>> result = connect(
+        port: proxy.port,
+        transportFactory: keepAliveTransport,
+      ).executeQuery('hang');
+      await _waitFor(
+        () => lossService._hanging.isNotEmpty,
+        'the call reached the server',
+      );
+
+      // Nothing else ends the call: `hang` never answers and the deadline is 30 s away.
+      proxy.blackHole();
+
+      await expectLater(
+        result.timeout(const Duration(seconds: 10)),
+        throwsA(_failure('unavailable')),
+      );
+    });
+
+    test('a connection reset mid-call fails unavailable', () async {
+      final Future<Map<String, Object?>> result = connect(
+        port: proxy.port,
+      ).executeQuery('hang');
+      await _waitFor(
+        () => lossService._hanging.isNotEmpty,
+        'the call reached the server',
+      );
+
+      proxy.reset();
+
+      await expectLater(result, throwsA(_failure('unavailable')));
+    });
+
+    test('a server-sent UNKNOWN stays unknown with its message', () async {
+      await expectLater(
+        connect(port: proxy.port).executeQuery('code-2'),
+        throwsA(_failure('unknown', serverMessage: 'server says 2')),
       );
     });
   });

@@ -7,9 +7,10 @@
 // The request goes through the real REST transport with a recording HTTP client, so the test knows
 // which headers the browser was asked to send; a response means the preflight let all of them
 // through. Needs the emulator address of test/browser/emulator_host.txt (written by
-// tool/test_browser_data_connect.sh) and skips without it.
+// tool/test_browser_data_connect.sh) and skips without it. The `emulator` tag puts it in the
+// script's second run, which fails on any skip, so a missing address cannot pass unnoticed.
 @TestOn('browser')
-@Tags(<String>['browser'])
+@Tags(<String>['browser', 'emulator'])
 library;
 
 import 'dart:async';

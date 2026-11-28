@@ -10,7 +10,7 @@ has the rules every product client follows. The comparison with the official SDK
 
 The document has four parts:
 
-1. departures from the upstream SDKs (numbers 1 to 10 and 12);
+1. departures from the upstream SDKs (numbers 1 to 10 and 12 to 15);
 2. departures from the repository's shared rules (number 11);
 3. the alternatives considered, D1 to D17;
 4. the facts still to be measured against a real service, P1 to P15.
@@ -180,6 +180,26 @@ a product's public API.
 **Why.** An application would otherwise depend on an internal package's enum. The string carries the same value.
 
 Implemented in: `errors.dart` (`GraphqlError.code`).
+
+### 15. A connection lost mid-call is `unavailable` on gRPC
+
+**What differs.** When the connection drops while a gRPC call is open (a keepalive ping left unanswered, a reset
+socket), the call ends `unavailable`. `package:grpc` 5.2.0 reports some of these losses as `UNKNOWN`: it wraps any
+non-gRPC error of the response stream in `GrpcError.unknown` (`client/call.dart`, `ClientCall._onResponseError`).
+An `UNKNOWN` that `package:grpc` made itself (see `isFromServer`) becomes `unavailable`; an `UNKNOWN` the server sent
+stays `unknown` and keeps its sanitized message.
+
+**The failure it fixes.** The same network failure would surface as `unavailable` or `unknown` depending on where in
+the call it struck, so an application could not treat a dropped connection as retryable with one check. The REST
+transport already reports a network failure as `unavailable`.
+
+**Pinned by.** `test/grpc_errors_test.dart`: "a keepalive timeout mid-call fails unavailable", "a connection reset
+mid-call fails unavailable" and "a server-sent UNKNOWN stays unknown with its message" (the group "each server status
+code" checks every code from 1 to 16 as well). The precondition, that `package:grpc` reports the keepalive timeout as
+a local `UNKNOWN` or `UNAVAILABLE`, is pinned by "a ping left unanswered terminates the connection and fails the call"
+in `firebase_core/_firebase_transport_grpc_dart/test/channel_test.dart`.
+
+Implemented in: `transport/grpc/grpc_transport.dart` (`GrpcTransport._failureOf`).
 
 ## Departure from the shared rules
 

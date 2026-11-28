@@ -224,7 +224,7 @@ with plugin `data_connect`): a kebab-case `code`, a `message` that names the fai
 
 | Code | When |
 |---|---|
-| `cancelled`, `unknown`, `invalid-argument`, `deadline-exceeded`, `not-found`, `already-exists`, `permission-denied`, `resource-exhausted`, `failed-precondition`, `aborted`, `out-of-range`, `unimplemented`, `internal`, `unavailable`, `data-loss`, `unauthenticated` | the gRPC status, or on the web the one in the error body, else the one of the HTTP status |
+| `cancelled`, `unknown`, `invalid-argument`, `deadline-exceeded`, `not-found`, `already-exists`, `permission-denied`, `resource-exhausted`, `failed-precondition`, `aborted`, `out-of-range`, `unimplemented`, `internal`, `unavailable`, `data-loss`, `unauthenticated` | the gRPC status, or on the web the one in the error body, else the one of the HTTP status; a connection lost mid-call is `unavailable` on both, and `unknown` only comes from the server |
 | `partial-error` | GraphQL `errors` in a response with transport status OK (queries and mutations) |
 | `invalid-response` | a body or message over the limits above, a non-finite number, an OK response with neither `errors` nor `data` |
 | `codec-failed` | your `decode` threw and the response had no GraphQL errors |
