@@ -8,8 +8,8 @@ implementation for Windows and Linux; this client does.
 
 Status: 0.1.0, first release, not published yet. The emulator fixture is in
 `tool/functions_emulator` and the production kit (emulator and production modes) in
-`tool/verify_production_functions`; the unit tests are written after the review, and the kit has not been run
-against a real project yet.
+`tool/verify_production_functions`. The tests run on the VM, in Chrome (dart2js and dart2wasm) and against the
+emulator; the kit has passed against the emulator and has not been run against a real project yet.
 
 ## Install
 
