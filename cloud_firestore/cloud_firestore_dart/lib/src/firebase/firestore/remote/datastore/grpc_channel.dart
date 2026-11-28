@@ -22,18 +22,22 @@ const Duration defaultKeepAlivePingInterval = Duration(seconds: 30);
 /// is considered dead and shut down.
 const Duration defaultKeepAliveTimeout = Duration(seconds: 20);
 
-/// How long a connection attempt may take. The Android SDK resets the channel
+/// How long a connection attempt may take, in total: the TCP connection, the
+/// TLS handshake and the HTTP/2 settings. The Android SDK resets the channel
 /// when it stays in CONNECTING for 15 s instead of waiting for gRPC's own
 /// timeout of several minutes.
 const Duration defaultConnectTimeout = Duration(seconds: 15);
 
 /// The options of the gRPC channel that talks to the backend.
-ChannelOptions grpcChannelOptions({required bool sslEnabled}) {
+ChannelOptions grpcChannelOptions({
+  required bool sslEnabled,
+  Duration connectTimeout = defaultConnectTimeout,
+}) {
   return ChannelOptions(
     credentials: sslEnabled
         ? const ChannelCredentials.secure()
         : const ChannelCredentials.insecure(),
-    connectTimeout: defaultConnectTimeout,
+    connectTimeout: connectTimeout,
   );
 }
 
@@ -49,16 +53,21 @@ ChannelOptions grpcChannelOptions({required bool sslEnabled}) {
 /// No call of the channel records anything on the Dart developer timeline (see
 /// [_UntracedChannel]).
 ///
-/// [keepAlivePingInterval] and [keepAliveTimeout] can be overridden for tests.
+/// [keepAlivePingInterval], [keepAliveTimeout] and [connectTimeout] can be
+/// overridden for tests.
 ClientChannelBase createGrpcChannel({
   required String host,
   required int port,
   required bool sslEnabled,
   Duration keepAlivePingInterval = defaultKeepAlivePingInterval,
   Duration keepAliveTimeout = defaultKeepAliveTimeout,
+  Duration connectTimeout = defaultConnectTimeout,
   int flowControlWindow = Settings.defaultGrpcFlowControlWindow,
 }) {
-  final ChannelOptions options = grpcChannelOptions(sslEnabled: sslEnabled);
+  final ChannelOptions options = grpcChannelOptions(
+    sslEnabled: sslEnabled,
+    connectTimeout: connectTimeout,
+  );
   return _UntracedChannel(
     KeepAliveTransportConnector(
       host: host,

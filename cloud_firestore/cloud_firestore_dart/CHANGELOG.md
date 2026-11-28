@@ -7,9 +7,12 @@
   `isTimelineLoggingEnabled` set, the stock channel recorded each call's metadata (the Auth and App Check
   tokens), requests and responses there, where DevTools and saved traces can read them. `grpc` is held to
   5.2.x because the channel copies grpc 5.2.0's `createCall`.
-- The `:authority` of an IPv6 host is put in brackets (`[::1]:8080`, not `::1:8080`).
-- The TLS handshake fails after the connect timeout (15 s) like the TCP connection does. Before, a server that
-  accepted the connection and never answered the handshake held the connection attempt open indefinitely.
+- The `:authority` of an IPv6 host is put in brackets, without its zone id (`[::1]:8080`, not `::1:8080`;
+  `[fe80::1]` for `fe80::1%en0`).
+- The connect timeout (15 s, as in the Android SDK) bounds the whole connection attempt: the TCP connection, the
+  TLS handshake and the HTTP/2 settings. Before, it bounded only the TCP connection, so a server that accepted
+  the connection and never answered the handshake held the attempt open indefinitely. A handshake that times out
+  closes its connection.
 
 ## 0.3.2
 

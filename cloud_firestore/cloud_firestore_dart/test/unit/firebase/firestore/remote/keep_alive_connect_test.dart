@@ -10,8 +10,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The :authority of an IPv6 host and the timeout of the TLS handshake of KeepAliveTransportConnector
-// (Data Connect review G-N1 and G-N2, which named Firestore's copy too).
+// The :authority of an IPv6 host and the connect deadline of KeepAliveTransportConnector (Data
+// Connect review G-N1 and G-N2, which named Firestore's copy too; Firestore untraced review 1).
 
 @TestOn('vm')
 library;
@@ -23,11 +23,14 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/kee
 import 'package:grpc/grpc.dart';
 import 'package:test/test.dart';
 
+import '../../../../util/self_signed_certificate.dart';
+
 KeepAliveTransportConnector _connector(
   String host,
   int port, {
   ChannelCredentials credentials = const ChannelCredentials.insecure(),
   Duration? connectTimeout,
+  int? flowControlWindow,
 }) {
   return KeepAliveTransportConnector(
     host: host,
@@ -36,7 +39,40 @@ KeepAliveTransportConnector _connector(
     pingInterval: const Duration(seconds: 30),
     pingTimeout: const Duration(seconds: 20),
     connectTimeout: connectTimeout,
+    flowControlWindow: flowControlWindow ?? 65535,
   );
+}
+
+/// A TCP server that accepts connections and never sends a byte: a peer that stalls the TLS
+/// handshake.
+class _StalledServer {
+  _StalledServer._(this._server) {
+    _server.listen((Socket socket) {
+      final Completer<void> closed = Completer<void>();
+      accepted.add(socket);
+      closedByClient.add(closed);
+      socket.listen((_) {}, onError: (Object _) {}, onDone: closed.complete);
+    });
+  }
+
+  static Future<_StalledServer> start() async => _StalledServer._(
+    await ServerSocket.bind(InternetAddress.loopbackIPv4, 0),
+  );
+
+  final ServerSocket _server;
+  final List<Socket> accepted = <Socket>[];
+
+  /// Completes when the client closes the connection of the same index.
+  final List<Completer<void>> closedByClient = <Completer<void>>[];
+
+  int get port => _server.port;
+
+  Future<void> close() async {
+    for (final Socket socket in accepted) {
+      socket.destroy();
+    }
+    await _server.close();
+  }
 }
 
 void main() {
@@ -60,6 +96,12 @@ void main() {
       expect(_connector('[::1]', 8080).authority, '[::1]:8080');
     });
 
+    test('the zone id of an IPv6 literal is left out', () {
+      expect(_connector('fe80::1%en0', 8080).authority, '[fe80::1]:8080');
+      expect(_connector('fe80::1%25en0', 443).authority, '[fe80::1]');
+      expect(_connector('[fe80::1%en0]', 8080).authority, '[fe80::1]:8080');
+    });
+
     test('the authority of the credentials wins', () {
       expect(
         _connector(
@@ -74,26 +116,113 @@ void main() {
     });
   });
 
-  group('TLS handshake', () {
+  group('completeWithin', () {
+    /// Runs [body] and collects the errors that nothing handled.
+    Future<List<Object>> uncaughtErrorsOf(Future<void> Function() body) async {
+      final List<Object> uncaught = <Object>[];
+      final Completer<void> finished = Completer<void>();
+      // The work must be created inside the zone: an error does not cross to a listener in
+      // another error zone, it is reported as uncaught where the future was made.
+      unawaited(
+        runZonedGuarded(() async {
+          await body();
+          finished.complete();
+        }, (Object error, StackTrace _) => uncaught.add(error)),
+      );
+      await finished.future.timeout(const Duration(seconds: 10));
+      return uncaught;
+    }
+
+    test('passes on a result that comes in time, and does not abort', () async {
+      int aborted = 0;
+      final int value = await completeWithin(
+        Future<int>.delayed(const Duration(milliseconds: 10), () => 7),
+        const Duration(seconds: 5),
+        abort: () => aborted++,
+        discard: (int _) => fail('nothing to discard'),
+      );
+      expect(value, 7);
+      expect(aborted, 0);
+    });
+
+    test('passes on a failure that comes in time', () async {
+      await expectLater(
+        completeWithin(
+          Future<int>.error(const SocketException('handshake failed')),
+          const Duration(seconds: 5),
+          abort: () => fail('nothing to abort'),
+          discard: (int _) => fail('nothing to discard'),
+        ),
+        throwsA(isA<SocketException>()),
+      );
+    });
+
     test(
-      'a server that accepts the connection and never answers the handshake fails the attempt '
-      'after the connect timeout',
+      'aborts once and fails with a TimeoutException when the work is late',
       () async {
-        final ServerSocket server = await ServerSocket.bind(
-          InternetAddress.loopbackIPv4,
-          0,
+        int aborted = 0;
+        final Completer<int> work = Completer<int>();
+        await expectLater(
+          completeWithin(
+            work.future,
+            const Duration(milliseconds: 50),
+            abort: () => aborted++,
+            discard: (int _) {},
+          ),
+          throwsA(isA<TimeoutException>()),
         );
-        final List<Socket> accepted = <Socket>[];
-        server.listen((Socket socket) {
-          accepted.add(socket);
-          socket.listen((_) {}, onError: (Object _) {});
-        });
-        addTearDown(() async {
-          for (final Socket socket in accepted) {
-            socket.destroy();
-          }
-          await server.close();
-        });
+        expect(aborted, 1);
+      },
+    );
+
+    test('discards a result that comes after the timeout', () async {
+      final List<int> discarded = <int>[];
+      final List<Object> uncaught = await uncaughtErrorsOf(() async {
+        final Completer<int> work = Completer<int>();
+        await expectLater(
+          completeWithin(
+            work.future,
+            const Duration(milliseconds: 50),
+            abort: () {},
+            discard: discarded.add,
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        work.complete(42);
+        await Future<void>.delayed(Duration.zero);
+      });
+      expect(discarded, <int>[42]);
+      expect(uncaught, isEmpty);
+    });
+
+    test('drops a failure that comes after the timeout', () async {
+      final List<Object> uncaught = await uncaughtErrorsOf(() async {
+        final Completer<int> work = Completer<int>();
+        await expectLater(
+          completeWithin(
+            work.future,
+            const Duration(milliseconds: 50),
+            abort: () {},
+            discard: (int _) => fail('a failure is not a result'),
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        work.completeError(const SocketException('closed by abort'));
+        await Future<void>.delayed(Duration.zero);
+      });
+      expect(uncaught, isEmpty);
+    });
+  });
+
+  group('a stalled TLS handshake', () {
+    late _StalledServer server;
+
+    setUp(() async => server = await _StalledServer.start());
+    tearDown(() => server.close());
+
+    test(
+      'fails the attempt after the connect timeout and closes its connection',
+      () async {
         const Duration connectTimeout = Duration(milliseconds: 300);
         final KeepAliveTransportConnector connector = _connector(
           '127.0.0.1',
@@ -109,18 +238,166 @@ void main() {
             isA<SocketException>().having(
               (SocketException e) => e.message,
               'message',
-              contains('TLS handshake'),
+              allOf(
+                contains('TLS handshake'),
+                contains('127.0.0.1:${server.port}'),
+              ),
             ),
           ),
         );
         expect(stopwatch.elapsed, greaterThanOrEqualTo(connectTimeout));
-        expect(accepted, hasLength(1));
-
-        // The abandoned handshake fails once the peer closes the connection; that failure must
-        // not escape as an uncaught error (which would fail this test).
-        accepted.single.destroy();
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(server.accepted, hasLength(1));
+        // Seen from the server: the client closed the connection of the abandoned handshake.
+        await server.closedByClient.single.future.timeout(
+          const Duration(seconds: 5),
+        );
       },
     );
+
+    test(
+      'after the channel is terminated, the isolate exits',
+      () async {
+        final Directory temp = await Directory.systemTemp.createTemp(
+          'firestore_tls_stall_',
+        );
+        addTearDown(() => temp.delete(recursive: true));
+        final File probe = File('${temp.path}/probe.dart')
+          ..writeAsStringSync(_exitProbe);
+        final String packages = File(
+          '.dart_tool/package_config.json',
+        ).absolute.path;
+
+        final Process process = await Process.start(
+          Platform.resolvedExecutable,
+          <String>['--packages=$packages', probe.path, '${server.port}'],
+        );
+        final Future<String> stdoutText = process.stdout
+            .transform(const SystemEncoding().decoder)
+            .join();
+        final Future<String> stderrText = process.stderr
+            .transform(const SystemEncoding().decoder)
+            .join();
+        final int? exitCode = await process.exitCode
+            .then<int?>((int code) => code, onError: (Object _) => null)
+            .timeout(const Duration(seconds: 30), onTimeout: () => null);
+        if (exitCode == null) {
+          process.kill(ProcessSignal.sigkill);
+        }
+        final String output = '${await stdoutText}\n${await stderrText}';
+
+        expect(
+          exitCode,
+          0,
+          reason: 'the probe did not exit (null) or failed:\n$output',
+        );
+        expect(output, contains('probe-terminated'));
+        expect(server.accepted, isNotEmpty);
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
   });
+
+  test(
+    'the TCP connection, the TLS handshake and the HTTP/2 settings share one deadline',
+    () async {
+      // The handshake starts after 600 ms, and the HTTP/2 settings never come. With one
+      // deadline of 1 s the attempt fails at about 1 s; with 1 s per step it would fail at
+      // about 1.6 s.
+      final SelfSignedCertificate certificate = SelfSignedCertificate.create(
+        'localhost',
+        ips: <String>['127.0.0.1'],
+      );
+      addTearDown(certificate.delete);
+      final SecurityContext serverContext = SecurityContext()
+        ..useCertificateChainBytes(certificate.certificate)
+        ..usePrivateKeyBytes(certificate.privateKey);
+      final ServerSocket server = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final List<Socket> sockets = <Socket>[];
+      server.listen((Socket socket) async {
+        sockets.add(socket);
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        try {
+          final SecureSocket secured = await SecureSocket.secureServer(
+            socket,
+            serverContext,
+          );
+          sockets.add(secured);
+          secured.listen((_) {}, onError: (Object _) {});
+        } on Object {
+          // The client gave up first.
+        }
+      });
+      addTearDown(() async {
+        for (final Socket socket in sockets) {
+          socket.destroy();
+        }
+        await server.close();
+      });
+      const Duration connectTimeout = Duration(seconds: 1);
+      final KeepAliveTransportConnector connector = _connector(
+        '127.0.0.1',
+        server.port,
+        credentials: ChannelCredentials.secure(
+          certificates: certificate.certificate,
+          authority: 'localhost',
+        ),
+        connectTimeout: connectTimeout,
+        flowControlWindow: 1 << 20,
+      );
+
+      final Stopwatch stopwatch = Stopwatch()..start();
+      await expectLater(
+        connector.connect().timeout(const Duration(seconds: 10)),
+        throwsA(
+          isA<SocketException>().having(
+            (SocketException e) => e.message,
+            'message',
+            contains('HTTP/2 settings were not acknowledged'),
+          ),
+        ),
+      );
+      expect(stopwatch.elapsed, greaterThanOrEqualTo(connectTimeout));
+      expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 1450)));
+    },
+    skip: SelfSignedCertificate.unavailableReason,
+  );
 }
+
+/// Run in a child VM. Argument: the port of a server that stalls the TLS handshake. Starts a call
+/// on Firestore's channel with a connect timeout of 300 ms, waits for it to fail, terminates the
+/// channel and returns from main: the VM exits only when nothing (such as the socket of the
+/// abandoned handshake) keeps the isolate alive.
+const String _exitProbe = r'''
+import 'dart:io';
+
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/grpc_channel.dart';
+import 'package:grpc/grpc.dart';
+import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
+
+Future<void> main(List<String> args) async {
+  final ClientChannelBase channel = createGrpcChannel(
+    host: '127.0.0.1',
+    port: int.parse(args[0]),
+    sslEnabled: true,
+    connectTimeout: const Duration(milliseconds: 300),
+  );
+  try {
+    await Client(channel).$createUnaryCall(
+      ClientMethod<List<int>, List<int>>(
+        '/test.Probe/Call',
+        (List<int> value) => value,
+        (List<int> value) => value,
+      ),
+      <int>[1],
+    );
+    stdout.writeln('probe-unexpected-answer');
+  } on GrpcError catch (e) {
+    stdout.writeln('probe-failed-as-expected: ${e.code}');
+  }
+  await channel.terminate();
+  stdout.writeln('probe-terminated');
+}
+''';
