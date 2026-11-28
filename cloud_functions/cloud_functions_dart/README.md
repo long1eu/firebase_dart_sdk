@@ -6,17 +6,22 @@ Linux, servers, command-line tools) and the web (dart2js and dart2wasm). It foll
 Firebase JavaScript SDK and needs no Flutter and no native code. FlutterFire's `cloud_functions` has no
 implementation for Windows and Linux; this client does.
 
-Status: 0.1.0, first release, not published yet. Verified on the emulator (the fixture in
-`tool/functions_emulator`, the unit tests, and the production kit in its emulator mode); the checks against a real
-project are in `tool/verify_production_functions` and have not been run yet.
+Status: 0.1.0, first release, not published yet. The emulator fixture is in
+`tool/functions_emulator` and the production kit (emulator and production modes) in
+`tool/verify_production_functions`; the unit tests are written after the review, and the kit has not been run
+against a real project yet.
 
 ## Install
 
-`firebase_app_dart` is on pub.dev; this package is not yet. Depend on it from this repository:
+Neither this package nor `firebase_app_dart` 0.2.3 is on pub.dev yet (0.2.2 is the latest there). Depend on both from this repository:
 
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_core/firebase_app_dart
   cloud_functions_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
@@ -124,7 +129,7 @@ print('${slow.url} ${slow.timeout}');
 
 - Request values: `null`, `bool`, finite `num`, `String`, `List` and `Map` with `String` keys, nested at most 512
   levels. Anything else (`DateTime`, `BigInt`, `Set`, your own classes) is an `ArgumentError`, thrown by `call`
-  before anything is sent; the message names the path and the type, never the value.
+  before anything is sent; the message names the path (map keys included) and the type, never a value.
 - Large integers: on the VM and in dart2wasm an `int` beyond ±(2^53 − 1) is sent as its exact digits. What the
   server keeps depends on its language: a Node function reads it as a JavaScript number and rounds it, a Python
   function keeps it exact. Send such values as strings to a Node function.
@@ -145,7 +150,7 @@ print('${slow.url} ${slow.timeout}');
 
 Every failure of a call is a `FirebaseFunctionsException` (a `FirebaseException` with plugin `firebase_functions`)
 with a `code`, a `message`, `details` (decoded, or null) and the `httpStatus` of the answer when there was one.
-`toString()` is `[firebase_functions/<code>] <message>` plus ` (HTTP <n>)`, without details.
+`toString()` is `[firebase_functions/<code>] <message>`, plus ` (HTTP <n>)` when there was a response, without details.
 
 ```dart
 try {
@@ -172,7 +177,7 @@ The 16 codes (`firebaseFunctionsExceptionCodes`): `cancelled`, `unknown`, `inval
 | The ID token is longer than 8192 characters, or tokens may not go to the URL | `failed-precondition` |
 | The answer is not what the protocol says (not JSON, no result, invalid value, too large) | `internal` |
 
-Messages never hold a token, the request data or a URL with a query. A bad argument, an unknown region or a call
+Messages never hold a token, the request data or a URL with a query. A bad argument, an invalid region or a call
 after `close()` is an `ArgumentError` or a `StateError`, not a `FirebaseFunctionsException`.
 
 ## Timeouts and cancellation

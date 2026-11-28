@@ -23,14 +23,25 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EMU="${EMULATOR_DIR:-$ROOT/.emulator}"
 PORT="${1:-9501}"
+# valid_port <value>: digits only, no leading zero (it would be read as octal), at most 65535 - 2.
+valid_port() {
+  case "$1" in
+  '' | 0* | *[!0-9]*) return 1 ;;
+  esac
+  [ "${#1}" -le 5 ] && [ "$1" -le 65533 ]
+}
+valid_port "$PORT" || {
+  echo "Usage: $0 [port] (a port number from 1 to 65533, no leading zero: $PORT)"
+  exit 2
+}
 HUB_PORT="${FUNCTIONS_HUB_PORT:-$((PORT + 1))}"
 LOGGING_PORT="${FUNCTIONS_LOGGING_PORT:-$((PORT + 2))}"
 for P in "$PORT" "$HUB_PORT" "$LOGGING_PORT"; do
-  case "$P" in
-  '' | *[!0-9]*)
-    echo "Usage: $0 [port] (ports are numbers: $P)"
+  valid_port "$P" || {
+    echo "Usage: $0 [port] (ports are numbers from 1 to 65535, no leading zero: $P)"
     exit 2
-    ;;
+  }
+  case "$P" in
   8080 | 8181 | 9099 | 9199 | 4400 | 4500 | 5001)
     echo "$P is a shared or default emulator port; pick another one."
     exit 2
@@ -41,10 +52,22 @@ PID="$EMU/functions_emulator_$PORT.pid"
 LOG="$EMU/functions_emulator_$PORT.log"
 CFG="$ROOT/tool/functions_emulator/functions_emulator_$PORT.json"
 
+# Ready means the fixture answers: -f makes curl fail on any status from 400 up, so the router's 404 ("Function
+# ... does not exist"), which firebase-tools sends between opening its listener and loading the triggers, does
+# not count; only echo's 200 does.
+ready() {
+  curl -sf --max-time 5 -o /dev/null -X POST -H 'Content-Type: application/json' -d '{"data":null}' \
+    "http://127.0.0.1:$PORT/demo-functions/us-central1/echo"
+}
 if [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; then
-  echo "Functions emulator already running on port $PORT (pid $(cat "$PID"))"
-  echo "export FIREBASE_FUNCTIONS_EMULATOR_HOST=127.0.0.1:$PORT"
-  exit 0
+  if ps -p "$(cat "$PID")" -o command= 2>/dev/null | grep -q "functions_emulator_$PORT.json" && ready; then
+    echo "Functions emulator already running on port $PORT (pid $(cat "$PID"))"
+    echo "export FIREBASE_FUNCTIONS_EMULATOR_HOST=127.0.0.1:$PORT"
+    exit 0
+  fi
+  echo "The pid file $PID names a process that is not a ready Functions emulator of port $PORT."
+  echo "Run tool/stop_functions_emulator.sh $PORT, or remove the pid file."
+  exit 1
 fi
 for P in "$PORT" "$HUB_PORT" "$LOGGING_PORT"; do
   if curl -s -o /dev/null "http://127.0.0.1:$P"; then
@@ -106,13 +129,6 @@ JSON
   --project demo-functions --config "$CFG" >"$LOG" 2>&1) &
 echo $! >"$PID"
 
-# Ready means the fixture answers: -f makes curl fail on any status from 400 up, so the router's 404 ("Function
-# ... does not exist"), which firebase-tools sends between opening its listener and loading the triggers, does
-# not count; only echo's 200 does.
-ready() {
-  curl -sf --max-time 5 -o /dev/null -X POST -H 'Content-Type: application/json' -d '{"data":null}' \
-    "http://127.0.0.1:$PORT/demo-functions/us-central1/echo"
-}
 for _ in $(seq 1 90); do
   ready && break
   kill -0 "$(cat "$PID")" 2>/dev/null || {

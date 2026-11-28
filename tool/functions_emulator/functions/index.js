@@ -1,7 +1,7 @@
 // Fixture functions of the Functions emulator (tool/start_functions_emulator.sh) and, deployed by the owner, of
 // the production verification kit (tool/verify_production_functions). The tests of cloud_functions_dart call
 // these by name; their behaviour is the one measured in the emulator probe, so change one only together with
-// the tests that read it.
+// the tests that read it. The fixture logs no data, auth object or token (see docs/functions_decisions.md).
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 
@@ -9,12 +9,11 @@ const opts = { region: "us-central1", cors: true };
 
 // Returns the request data unchanged.
 exports.echo = onCall(opts, (req) => {
+  // Never log the request data, req.auth (it carries the raw ID token) or any token: this function is public
+  // when deployed, and its log is Cloud Logging.
   logger.info("ECHO", {
-    data: JSON.stringify(req.data),
-    typeofData: typeof req.data,
-    auth: req.auth ? JSON.stringify(req.auth) : null,
-    app: req.app ? JSON.stringify(req.app) : null,
-    instanceIdToken: req.instanceIdToken || null,
+    uid: req.auth ? req.auth.uid : null,
+    hasInstanceIdToken: !!req.instanceIdToken,
     accepts: req.acceptsStreaming,
   });
   return req.data;

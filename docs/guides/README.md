@@ -88,8 +88,8 @@ Guides for `cloud_firestore_dart`, the unofficial pure-Dart Cloud Firestore clie
 34. [Analytics](analytics.md): `firebase_analytics_dart`, a Measurement Protocol client of a GA4 web stream (in
     development, not released): the relay or direct transport, the store, events and screen views, consent,
     delivery and retries, the errors it throws, and the Flutter adapter for Windows and Linux.
-35. [Cloud Functions](functions.md): callable and streaming functions with cloud_functions_dart, in development, not
-    released: values, errors, timeouts and cancellation, streaming, the emulator, App Check, and the web.
+35. [Cloud Functions](functions.md): callable and streaming functions with `cloud_functions_dart`: values, errors,
+    timeouts and cancellation, streaming, the emulator, App Check, and the web.
 
 Every Dart snippet in these guides is compiled against the current API by
 `cloud_firestore/cloud_firestore_dart/test/unit/api/readme_snippets_test.dart`, except the Realtime Database

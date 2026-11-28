@@ -9,8 +9,7 @@ a CORS preflight and a forged ID token.
 The code is `cloud_functions/cloud_functions_dart/tool/verify_production.dart`; `run.sh` here runs it from the
 right directory. It is modelled on the Storage kit (`tool/verify_production_storage`).
 
-**Status of the kit itself:** it runs against the Functions emulator, where the result of every check is known; CI
-runs that mode. It has not been run against a real project: that needs the fixture functions deployed, which needs
+**Status of the kit itself:** it runs against the Functions emulator, where the result of every check is known; the CI job `functions` runs that mode once the CI changes of the test phase land. It has not been run against a real project: that needs the fixture functions deployed, which needs
 the Blaze plan and the owner's approval. Until it has run there, the README of the package says "verified on the
 emulator".
 
@@ -81,7 +80,7 @@ K5, K6 and K9 to K12 are the ones that measure the production front end. K6 fail
 the event stream until the end, which would make streaming useless there; K10 decides whether a browser page can
 call a deployed function at all.
 
-Save the report: `... --yes | tee verify_functions_report.txt`. It holds the project id and the app id, and no
+Save the report: `... --yes | tee verify_functions_report.txt`. It holds the project id and no
 credentials.
 
-Exit code: 0 when no check failed, 1 when one is `FAIL`, 2 for a missing option or a missing `--yes`.
+Exit code: 0 when no check failed, 1 when one is `FAIL`, 2 for a missing option, a missing `--yes` or a failed sign-up, 130 after Ctrl-C.

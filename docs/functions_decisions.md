@@ -2,7 +2,7 @@
 
 The decisions behind `cloud_functions_dart` (`cloud_functions/cloud_functions_dart`): where the package differs from the official SDKs and why, and which alternatives were considered and rejected. [remote_config_decisions.md](remote_config_decisions.md) and [storage_decisions.md](storage_decisions.md) are the models of this document; [contributing_a_product.md](contributing_a_product.md) has the rules every product client follows. The comparison with the official SDKs, feature by feature, is in [functions_parity.md](functions_parity.md).
 
-The first part lists the departures from upstream, D1 to D26. The second part lists what is kept on purpose. The third part lists the design decisions, 1 to 32. The fourth part lists the alternatives rejected. A departure needs a written failure that it fixes.
+The first part lists the departures from upstream, D1 to D26, then D27, a departure from the specification's own fixture source. The second part lists what is kept on purpose. The third part lists the design decisions, 1 to 32. The fourth part lists the alternatives rejected. A departure needs a written failure that it fixes.
 
 Which SDK each area follows:
 
@@ -15,9 +15,7 @@ Which SDK each area follows:
 Every D section ends with a status line:
 
 - **designed**: the behaviour is specified and the code is not written yet;
-- **built**: the code does this, and the test named under "Pinned by" pins it.
-
-All sections are **designed** until the library lands; the tests are written after the review.
+- **built**: the code does this. The test named under "Pinned by" is written in the test phase, after the review; until then nothing pins it.
 
 Path shorthand for upstream code (read at the commits named in [functions_parity.md](functions_parity.md)):
 
@@ -41,7 +39,7 @@ Path shorthand for upstream code (read at the commits named in [functions_parity
 
 **Pinned by.** `test/stream_test.dart`, "non-2xx HTML becomes not-found". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D2. A stream that ends without a result is an error
 
@@ -53,7 +51,7 @@ Status: designed.
 
 **Pinned by.** `test/stream_test.dart`, "ends without result". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D3. A JSON answer to a stream request is one result
 
@@ -65,7 +63,7 @@ Status: designed.
 
 **Pinned by.** `test/stream_test.dart`, "JSON answer to a stream request". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D4. A non-JSON event closes the stream with `internal`
 
@@ -77,7 +75,7 @@ Status: designed.
 
 **Pinned by.** `test/stream_test.dart`, "invalid event". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D5. An error frame with status `OK` is `internal`
 
@@ -89,7 +87,7 @@ Status: designed.
 
 **Pinned by.** `test/stream_test.dart`, "error frame with status OK". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D6. An idle timeout on streams
 
@@ -101,7 +99,7 @@ Status: designed.
 
 **Pinned by.** `test/stream_test.dart`, "idle timeout, heartbeat resets it", "long stream with pings outlives the timeout". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D7. Reading stops at the `result` event
 
@@ -113,7 +111,7 @@ Status: designed.
 
 **Pinned by.** `test/stream_test.dart`, "nothing after result". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D8. `close()` aborts streams too
 
@@ -125,7 +123,7 @@ Status: designed.
 
 **Pinned by.** `test/close_test.dart`, "close aborts a stream". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D9. The timeout aborts the request
 
@@ -137,7 +135,7 @@ Status: designed.
 
 **Pinned by.** `test/timeout_test.dart`, "deadline aborts the request". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D10. The timeout covers the token fetch
 
@@ -149,7 +147,7 @@ Status: designed.
 
 **Pinned by.** `test/timeout_test.dart`, "slow auth provider counts against the deadline", "stream headers deadline is the time left". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D11. Timeout bounds
 
@@ -161,7 +159,7 @@ Status: designed.
 
 **Pinned by.** `test/options_test.dart`, "timeout bounds". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D12. `DateTime` is refused
 
@@ -173,7 +171,7 @@ Status: designed.
 
 **Pinned by.** `test/serializer_test.dart`, "DateTime refused". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D13. An unknown `@type` map is returned as a map
 
@@ -185,7 +183,7 @@ Status: designed.
 
 **Pinned by.** `test/serializer_test.dart`, "unknown @type kept". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D14. A wrapper past 2^53 on dart2js is `internal`
 
@@ -197,7 +195,7 @@ Status: designed.
 
 **Pinned by.** `test/browser/functions_browser_test.dart`, "dart2js precision". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D15. A transport failure is `unavailable`
 
@@ -209,7 +207,7 @@ Status: designed.
 
 **Pinned by.** `test/errors_test.dart`, "network error is unavailable". Owner: S (`_firebase_transport_dart`).
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D16. The message has no ` [<status>]` suffix
 
@@ -221,7 +219,7 @@ Status: designed.
 
 **Pinned by.** `test/errors_test.dart`, "message and httpStatus". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D17. The server's message is sanitized
 
@@ -233,7 +231,7 @@ Status: designed.
 
 **Pinned by.** `test/errors_test.dart`, "message sanitized". Owner: S.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D18. An Auth provider error fails the call
 
@@ -245,7 +243,7 @@ Status: designed.
 
 **Pinned by.** `test/tokens_test.dart`, "provider error fails the call", "slow provider is unavailable". Owner: S (the codes are Functions').
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D19. The App Check placeholder is sent
 
@@ -257,7 +255,7 @@ Status: designed.
 
 **Pinned by.** `test/tokens_test.dart`, "placeholder sent". Owner: S.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D20. Tokens go only over https, the emulator and loopback
 
@@ -269,7 +267,7 @@ Status: designed.
 
 **Pinned by.** `test/urls_test.dart`, "http to another host refused". Owner: Functions (the URL rules; the token rule is S's).
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D21. `region` and `customDomain` are separate parameters
 
@@ -281,7 +279,7 @@ Status: designed.
 
 **Pinned by.** `test/urls_test.dart`, "region table". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D22. Trailing slashes of a custom domain are removed
 
@@ -293,7 +291,7 @@ Status: designed.
 
 **Pinned by.** `test/urls_test.dart`, "domain path with trailing slash". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D23. `httpsCallableFromUrl` refuses a query, a fragment and user info
 
@@ -305,7 +303,7 @@ Status: designed.
 
 **Pinned by.** `test/urls_test.dart`, "FromUrl refuses query". Owner: Functions.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D24. Redirects are refused
 
@@ -317,11 +315,11 @@ Status: designed.
 
 **Pinned by.** `test/security/hosts_test.dart`, "3xx not followed". Owner: S.
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D25. Response size caps
 
-**Decision.** A 2xx body is read up to 32 MiB, an error body up to 1 MiB, a stream event up to 32 MiB and a stream up to 1 GiB; beyond that the call fails with `internal`.
+**Decision.** A 2xx body is read up to 32 MiB, an error body up to 1 MiB, a stream event up to 32 MiB and a stream up to 1 GiB; beyond that the call fails with `internal`; an error body over 1 MiB is cut and mapped by its HTTP status instead.
 
 **Why.** JS reads `response.json()` without a cap, so a hostile or broken server can exhaust memory.
 
@@ -329,7 +327,7 @@ Status: designed.
 
 **Pinned by.** `test/security/limits_test.dart`, "endless 2xx body stops at 32 MiB". Owner: Functions (the values; the caps are S's).
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
 
 ### D26. A refresh after a bare 401
 
@@ -341,7 +339,19 @@ Status: designed.
 
 **Pinned by.** `test/tokens_test.dart`, "bare 401 forces an Auth refresh on the next call", "401 envelope does not". Owner: Functions (the call; the limit is S's).
 
-Status: designed.
+Status: built; the pinning test is written in the test phase.
+
+### D27. The fixture logs no data, auth object or token
+
+**Decision.** `echo` in `tool/functions_emulator/functions/index.js` logs only `uid`, `hasInstanceIdToken` and `acceptsStreaming`. No function of the fixture logs the request data, `req.auth` or a token.
+
+**Why.** The specification says to copy the emulator probe's functions unchanged, and the probe's `echo` logged `JSON.stringify(req.auth)` and the data. In firebase-functions 7.4.0 the auth object can carry the raw ID token, so a deployed `echo` (the production kit calls it with a throwaway user's token) would write live ID tokens to Cloud Logging, and any other signed-in caller of the public function the same.
+
+**What we gave up.** The fixture's log no longer shows the data and claims of a call, which the probe used for debugging; `context` still returns what the server saw, to the caller only.
+
+**Pinned by.** No test: reviewed by reading the fixture. Owner: Functions.
+
+Status: built.
 
 ## Kept on purpose
 
@@ -386,7 +396,7 @@ These are not departures; the parity is deliberate:
 | 27 | Shared helpers | the shared package with `decodeGuardedBytes(maxDepth:)` and `rpcErrorBodyOf`; per-package copies; a Functions decode path built from lower-level helpers | the shared package | Two hooks in the shared helpers mean Functions carries no second decode path. |
 | 28 | Adapter platforms | Linux and Windows; Linux only (Storage) | Linux and Windows | `cloud_functions` has no Windows implementation, unlike Storage. |
 | 29 | `webAbortSignal` in the adapter | honoured on every platform with `TimeLimit` folded into the timeout; web only | every platform | The adapter is the only implementation on desktop and would otherwise drop a cancel the app asked for. |
-| 30 | Whole doubles in requests | integers within ±(2^53 − 1), as JS writes them; `jsonEncode`'s `1.0` | integers below 1e21 | A typed server (Go) cannot unmarshal `2.0` into an `int`; JS sends `2`; one rule for every compiler. |
+| 30 | Whole doubles in requests | integers within ±(2^53 − 1), as JS writes them; `jsonEncode`'s `1.0` | integers below 1e21 (an `int` beyond ±(2^53 − 1) keeps its exact digits) | A typed server (Go) cannot unmarshal `2.0` into an `int`; JS sends `2`; one rule for every compiler. |
 | 31 | Adapter without a token provider | warn once per app; refuse to send; bridge to `firebase_auth` | warn once per app | A function may allow signed-out calls, so refusing breaks valid apps; bridging adds a dependency with no Linux implementation. |
 | 32 | Bare `NaN` and `Infinity` in a response | `internal` with a message naming the likely cause; a lenient decoder | `internal` | The encoder refuses non-finite numbers too, and Node answers 500 for the same value; a lenient decoder needs a hand-written parser in front of every response. |
 
