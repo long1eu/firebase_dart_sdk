@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:test/test.dart';
 
 import 'support/fakes.dart';
@@ -358,6 +359,111 @@ void main() {
           );
           rig.tearDownInFake(async);
         });
+      });
+    }
+  });
+
+  group('a run that throws still re-arms', () {
+    test('a random source that throws: the 30 s retry', () {
+      final List<Object> uncaught = <Object>[];
+      runZonedGuarded(() {
+        fakeAsync((FakeAsync async) {
+          int draws = 0;
+          final AppCheckRig rig = AppCheckRig.debug(
+            fakeTime: async,
+            useStore: false,
+            // Draw 1 is the first token's lead; draw 2 is the gate's jitter after the 503.
+            random: () {
+              draws++;
+              if (draws == 2) {
+                throw Exception('fake random failure');
+              }
+              return 0;
+            },
+            script: <ScriptStep>[
+              ScriptStep.token(fakeAppCheckToken),
+              ScriptStep.respond(503),
+              ScriptStep.token('fake-app-check-token-2'),
+            ],
+          );
+          _valueOf(async, rig.appCheck.getToken());
+
+          async.elapse(const Duration(minutes: 35));
+          expect(rig.client.requests, hasLength(2));
+          expect(uncaught, hasLength(1), reason: 'the error is not hidden');
+
+          async.elapse(const Duration(seconds: 30) - _ms);
+          expect(rig.client.requests, hasLength(2));
+          async.elapse(_ms);
+          expect(rig.client.requests, hasLength(3));
+          expect(
+            _valueOf(async, rig.appCheck.getToken()).token,
+            'fake-app-check-token-2',
+          );
+          rig.tearDownInFake(async);
+        });
+      }, (Object error, StackTrace _) => uncaught.add(error));
+      expect(uncaught, hasLength(1));
+      expect(uncaught.single, isA<Exception>());
+    });
+
+    for (final String source in <String>['clock', 'elapsed']) {
+      test('an injected $source that throws during the run', () {
+        final List<Object> uncaught = <Object>[];
+        runZonedGuarded(() {
+          fakeAsync((FakeAsync async) {
+            final FakeClocks clocks = FakeClocks.following(async);
+            bool failing = false;
+            final ScriptedClient client = ScriptedClient(<ScriptStep>[
+              ScriptStep.token(fakeAppCheckToken),
+              ScriptStep.token('fake-app-check-token-2'),
+            ]);
+            final FirebaseApp app = FirebaseApp.withOptions(
+              fakeOptions(),
+              name: uniqueAppName(),
+            );
+            final FirebaseAppCheck appCheck = FirebaseAppCheck(
+              app,
+              provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
+              httpClient: client,
+              clock: () {
+                if (failing && source == 'clock') {
+                  throw Exception('fake clock failure');
+                }
+                return clocks.wallNow();
+              },
+              elapsed: () {
+                if (failing && source == 'elapsed') {
+                  throw Exception('fake clock failure');
+                }
+                return clocks.elapsedNow();
+              },
+              random: fixedRandom(0),
+            );
+            _valueOf(async, appCheck.getToken());
+
+            // The run at 35 min reads the throwing source before it sends anything.
+            async.elapse(const Duration(minutes: 35) - _ms);
+            failing = true;
+            async.elapse(_ms);
+            failing = false;
+            expect(client.requests, hasLength(1));
+            expect(uncaught, hasLength(1), reason: 'the error is not hidden');
+
+            async.elapse(const Duration(seconds: 30) - _ms);
+            expect(client.requests, hasLength(1));
+            async.elapse(_ms);
+            expect(client.requests, hasLength(2));
+            expect(
+              _valueOf(async, appCheck.getToken()).token,
+              'fake-app-check-token-2',
+            );
+            unawaited(appCheck.close());
+            unawaited(app.delete());
+            async.flushMicrotasks();
+          });
+        }, (Object error, StackTrace _) => uncaught.add(error));
+        expect(uncaught, hasLength(1));
       });
     }
   });
