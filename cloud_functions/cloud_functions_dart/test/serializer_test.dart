@@ -115,7 +115,9 @@ Matcher _internal(String message, {int? httpStatus = 200}) =>
           (FirebaseFunctionsException e) => e.httpStatus,
           'httpStatus',
           httpStatus,
-        );
+        )
+        .having((FirebaseFunctionsException e) => e.details, 'details', isNull)
+        .having((FirebaseFunctionsException e) => e.cause, 'cause', isNull);
 
 /// A wrapper `{"@type": type, "value": value}` as JSON text.
 String _wrapper(String type, Object? value) =>

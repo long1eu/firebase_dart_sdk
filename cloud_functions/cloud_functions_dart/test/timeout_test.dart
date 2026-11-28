@@ -63,15 +63,6 @@ void _end(FakeAsync async, FirebaseApp app) {
   async.flushMicrotasks();
 }
 
-/// Runs [action] after [hops] microtasks, each scheduled behind the ones already queued.
-void _afterHops(int hops, void Function() action) {
-  if (hops == 0) {
-    action();
-    return;
-  }
-  scheduleMicrotask(() => _afterHops(hops - 1, action));
-}
-
 /// The largest number of microtask hops the sweeps try between the provider's answer and the
 /// cancel; far more than the token path takes to reach the send.
 const int _maxHops = 80;
@@ -888,7 +879,7 @@ void main() {
           int? sent;
           Probe<void>? closing;
           auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-          _afterHops(hops, () {
+          afterHops(hops, () {
             sent = server.requests.length;
             closing = Probe<void>(functions.close());
           });
@@ -930,7 +921,7 @@ void main() {
           int? sent;
           Probe<void>? closing;
           auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-          _afterHops(hops, () {
+          afterHops(hops, () {
             sent = server.requests.length;
             closing = Probe<void>(functions.close());
           });
@@ -1008,7 +999,7 @@ void main() {
 
           int? sent;
           auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-          _afterHops(hops, () {
+          afterHops(hops, () {
             sent = server.requests.length;
             unawaited(stream.subscription.cancel());
           });

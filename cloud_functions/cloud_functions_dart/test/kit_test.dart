@@ -218,6 +218,39 @@ void main() {
     });
   });
 
+  test(
+    'a stdout whose reader died does not stop the exit (process)',
+    () async {
+      // The reader goes away before the kit writes (`| head` that already exited): every write
+      // fails, and the run still ends with its exit code instead of hanging in the flush.
+      final Process process = await Process.start(
+        Platform.resolvedExecutable,
+        <String>[
+          'run',
+          'tool/verify_production.dart',
+          ..._production,
+          '--region=US',
+        ],
+        environment: _cleanEnvironment(),
+        includeParentEnvironment: false,
+      );
+      await process.stdout.listen(null).cancel();
+      final Future<List<int>> stderr = process.stderr.fold<List<int>>(
+        <int>[],
+        (List<int> all, List<int> chunk) => all..addAll(chunk),
+      );
+      final int exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 90),
+        onTimeout: () {
+          process.kill(ProcessSignal.sigkill);
+          return -1;
+        },
+      );
+      expect(exitCode, 2, reason: String.fromCharCodes(await stderr));
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
   test('production without --yes does nothing and exits 2', () async {
     final ({int exitCode, String output, int results}) run =
         await _runInProcess(

@@ -442,16 +442,30 @@ void main() {
 
       test('cancelling the subscription stops the stream', () async {
         final Completer<void> first = Completer<void>();
+        final List<CallableStreamEvent> events = <CallableStreamEvent>[];
+        final List<Object> errors = <Object>[];
+        bool done = false;
         final StreamSubscription<CallableStreamEvent> subscription = functions
             .httpsCallable('streamSlow')
             .stream()
-            .listen((CallableStreamEvent _) {
-              if (!first.isCompleted) {
-                first.complete();
-              }
-            });
-        await first.future;
-        await subscription.cancel();
+            .listen(
+              (CallableStreamEvent event) {
+                events.add(event);
+                if (!first.isCompleted) {
+                  first.complete();
+                }
+              },
+              onError: errors.add,
+              onDone: () => done = true,
+            );
+        await first.future.timeout(const Duration(seconds: 30));
+        await subscription.cancel().timeout(const Duration(seconds: 10));
+        // streamSlow sends its next chunk 12 s later; none reaches a cancelled subscription.
+        await Future<void>.delayed(const Duration(seconds: 3));
+        expect(events, hasLength(1));
+        expect(events.single, isA<CallableMessage>());
+        expect(errors, isEmpty);
+        expect(done, isFalse);
       });
 
       test('an unknown streaming function is not-found', () async {
