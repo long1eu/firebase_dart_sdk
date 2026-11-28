@@ -1,3 +1,10 @@
+## Unreleased
+
+- Documentation only: the README and the `RecaptchaFlow` dartdoc record the real runs of 2026-11-28 (Google through
+  `OAuthFlow.discovery`, the discovery cache, GitHub, a reCAPTCHA v2 token on localhost); the README warns that
+  `CallbackPresenter` defaults to `kind: systemBrowser`, so an embedded web view must pass its true kind; and it
+  notes that the Windows `413` drain fix (#131) has not been run on Windows since the fix.
+
 ## 0.3.0
 
 - Breaking: `OAuthFlow`'s unnamed constructor is now `OAuthFlow.authorization`, with the same arguments.

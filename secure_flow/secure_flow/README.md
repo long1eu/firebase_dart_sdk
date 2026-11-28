@@ -48,6 +48,11 @@ they never look at a presenter's class, and presenters never look at a flow's.
 | `SystemBrowserPresenter()` | systemBrowser: `open`, `xdg-open` or `rundll32` (`openInSystemBrowser`) | macOS or Windows, or Linux with `DISPLAY` or `WAYLAND_DISPLAY`, not over SSH |
 | `ConsolePresenter(sink:, input:)` | console: writes only the URL to `sink` (stderr), which carries the state and the PKCE challenge (see [What it does not protect against](#what-it-does-not-protect-against)); prompts read a line from `input` (stdin) | stdin and stderr are terminals |
 | `CallbackPresenter(show, kind:)` | the kind you declare (systemBrowser by default; not providerApp or inPage) | you register it |
+
+**Pass the true `kind:`.** `CallbackPresenter` claims `systemBrowser` unless told otherwise. If `show` opens an
+embedded web view or an in-app browser and you leave `kind:` out, the presenter claims a system browser, which is
+the RFC 8252 bypass described in [What it does not protect against](#what-it-does-not-protect-against). Pass
+`SecurePresenterKind.embeddedWebView` or `SecurePresenterKind.inAppBrowser` as it is.
 | `InPageRecaptchaPresenter(containerId:, onVerified:, onExpired:, onError:)` | inPage: the reCAPTCHA in the page of a web app | on the web (`SecureEnvironment.current()`) |
 | a `ProviderAppPresenter` of yours | providerApp | you register it |
 
@@ -236,8 +241,20 @@ by default: add it to the key's domain list (Google advises doing so only on a d
 - **A provider app.** Its result is trusted as the app returns it; the caller checks the nonce of an
   ID token, and Firebase checks the token. An access token alone carries no nonce, so nothing ties
   it to the request: `firebase_auth_providers_dart` refuses one unless its provider opts in.
-- **Google's verdict.** Whether a reCAPTCHA token made on a localhost page is accepted depends on the
-  site key and the project; it has not been checked against Google.
+- **Firebase's verdict on a localhost token.** Google issues a reCAPTCHA v2 token on a localhost page
+  (checked on 2026-11-28 with the project's own key). Whether Firebase accepts it was not checked: it
+  depends on the site key and the project, and the one request that takes a v2 token sends an SMS.
+
+## How it is tested
+
+The unit tests run the flows against fake identity providers and a fake `grecaptcha`. On 2026-11-28 the
+[production verification kit](../../tool/verify_production_secure_flow/README.md) ran against a real Firebase
+project with `secure_flow` 0.3.0: Google through `OAuthFlow.discovery`, the discovery cache on disk, the GitHub
+loopback sign-in and a reCAPTCHA v2 token on localhost passed; reCAPTCHA Enterprise was not run. See the
+[report](../../tool/verify_production_secure_flow/reports/2026-11-28.md).
+
+The fix that drains the request body before answering `413` on Windows (#131) has not been run on Windows
+since the fix.
 
 ## License
 
