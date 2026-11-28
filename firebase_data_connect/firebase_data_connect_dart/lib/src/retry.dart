@@ -82,8 +82,14 @@ final class OperationRunner {
         timeLeft: _requestTimeout,
       );
     } on TokenFetchException catch (failure) {
+      if (_isClosed()) {
+        throw clientClosedException();
+      }
       throw exceptionOfTokenFailure(failure);
     } on TimeoutException {
+      if (_isClosed()) {
+        throw clientClosedException();
+      }
       throw _outOfTime();
     } on StateError {
       // The token source reports a deleted app this way; the instance of a deleted app is closed.
