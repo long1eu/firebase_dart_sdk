@@ -47,11 +47,13 @@ ConnectorConfig _with({
   connector: connector ?? _valid.connector,
 );
 
-/// Matches an [ArgumentError] whose message holds [option] and not [_marker].
-Matcher _refusing(String option) => isA<ArgumentError>().having(
-  (ArgumentError e) => e.toString(),
-  'toString()',
-  allOf(contains(option), isNot(contains(_marker))),
+/// Matches a call that throws an [ArgumentError] whose message holds [option] and not [_marker].
+Matcher _refusing(String option) => throwsA(
+  isA<ArgumentError>().having(
+    (ArgumentError e) => e.toString(),
+    'toString()',
+    allOf(contains(option), isNot(contains(_marker))),
+  ),
 );
 
 void main() {
