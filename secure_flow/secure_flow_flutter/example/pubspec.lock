@@ -207,7 +207,7 @@ packages:
       path: "../../secure_flow"
       relative: true
     source: path
-    version: "0.3.1"
+    version: "0.4.0"
   secure_flow_flutter:
     dependency: "direct main"
     description:

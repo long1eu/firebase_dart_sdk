@@ -5,7 +5,7 @@
   `cause`, instead of escaping as it was: `missing-or-invalid-nonce` for a nonce mismatch (as for the loopback flow),
   `argument-error` for an invalid request, `internal-error` otherwise. A cancelled flow's `user-cancelled` message is now
   "The sign-in was cancelled." (it can be the person's cancel in a provider app, not only the app's). Needs `secure_flow`
-  0.3.1 (not published yet), which adds `ProviderAppException`.
+  0.4.0 (not published yet), which adds `ProviderAppException`.
 
 ## 0.4.1
 

@@ -11,4 +11,4 @@
   completes a newer one, and a cancel never closes another sign-in's sheet. A new sign-in waits for the cancel of the
   previous one on iOS 16 and macOS 13. `package:secure_flow_flutter/provider_app.dart` holds the parts presenter
   packages share (`ProviderAppChannel`, `providerAppFailure`, `checkedHashedNonce`, `checkedIdToken`). Needs
-  `secure_flow` 0.3.1 (not published yet).
+  `secure_flow` 0.4.0 (not published yet).

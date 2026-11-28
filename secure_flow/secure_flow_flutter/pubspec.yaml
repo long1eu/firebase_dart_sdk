@@ -26,7 +26,7 @@ dependencies:
   # interface the presenters implement.
   # ProviderAppException and OAuthAppRequest.abandoned are unreleased (after
   # 0.3.0): the path override provides them until secure_flow is published.
-  secure_flow: ^0.3.1
+  secure_flow: ^0.4.0
 
 dev_dependencies:
   flutter_test:
