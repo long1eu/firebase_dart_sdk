@@ -116,8 +116,9 @@ class Recorded {
   }
 }
 
-/// The HTTP client of the kit's SDK instances: passes every request on unchanged and remembers the
-/// status and the start of the body of the last response.
+/// The HTTP client of the checks that read the raw response (K9, K12), each with its own: passes
+/// every request on unchanged and remembers the status and the start of the body of the last
+/// response.
 class KitClient extends http.BaseClient {
   KitClient(this._inner);
 
@@ -254,7 +255,7 @@ class Settings {
 /// The state of one run.
 class Kit {
   Kit(this.settings, this.runId, this.app, this.userAuth, this.expectedUid)
-    : client = KitClient(http.Client()) {
+    : client = http.Client() {
     functions = FirebaseFunctions(
       app,
       region: settings.region,
@@ -273,7 +274,7 @@ class Kit {
   /// The uid `context` must report.
   final String? expectedUid;
 
-  final KitClient client;
+  final http.Client client;
   late final FirebaseFunctions functions;
 
   Future<void> close() async {
@@ -544,23 +545,37 @@ Future<CheckResult> _wrappedUnknownType(Kit kit) async {
 }
 
 Future<CheckResult> _unknownFunction(Kit kit) async {
-  final FirebaseFunctionsException? error = await _errorOf(
-    kit.functions.httpsCallable('kitNoSuchFunction').call,
+  // A client of its own: a check that timed out earlier may still be running on the kit's
+  // client, and its response must not be read as this one.
+  final KitClient client = KitClient(http.Client());
+  final FirebaseFunctions functions = FirebaseFunctions(
+    kit.app,
+    region: kit.settings.region,
+    emulatorHost: kit.settings.emulatorHost,
+    httpClient: client,
   );
-  if (error == null) {
-    return const CheckResult(
-      Status.fail,
-      'A function that does not exist answered with a result.',
+  try {
+    final FirebaseFunctionsException? error = await _errorOf(
+      functions.httpsCallable('kitNoSuchFunction').call,
     );
+    if (error == null) {
+      return const CheckResult(
+        Status.fail,
+        'A function that does not exist answered with a result.',
+      );
+    }
+    final Recorded? last = client.last;
+    final bool envelope = last != null && last.hasEnvelope;
+    final bool ok =
+        error.code == 'not-found' && error.httpStatus == 404 && !envelope;
+    return CheckResult(
+      ok ? Status.pass : Status.fail,
+      '${_describe(error)}, ${envelope ? 'with' : 'without'} a callable error body.',
+    );
+  } finally {
+    await functions.close();
+    client.close();
   }
-  final Recorded? last = kit.client.last;
-  final bool envelope = last != null && last.hasEnvelope;
-  final bool ok =
-      error.code == 'not-found' && error.httpStatus == 404 && !envelope;
-  return CheckResult(
-    ok ? Status.pass : Status.fail,
-    '${_describe(error)}, ${envelope ? 'with' : 'without'} a callable error body.',
-  );
 }
 
 Future<CheckResult> _corsPreflight(Kit kit) async {
@@ -940,8 +955,11 @@ Future<Kit?> _startKit(Settings settings, String runId, StringSink sink) async {
     return Kit(settings, runId, app, auth, uid);
   } on Object catch (e) {
     if (uid == null) {
+      // A sign-up the server performed but the client gave up on (a timeout) leaves the user.
       sink.writeln(
-        'Signing up the throwaway user failed: ${_describe(e)}. Nothing was called.',
+        'Signing up the throwaway user failed: ${_describe(e)}. No function was called. If '
+        'the user functions-verify-$runId@example.com exists in the project, delete it by hand '
+        '(Authentication > Users in the console).',
       );
     } else {
       // The deletion comes before any write: the output may be a closed pipe.
@@ -986,6 +1004,9 @@ class CleanUp {
   /// Whether the throwaway user is still in the project after the clean-up.
   bool userLeft = false;
 
+  /// Whether the clean-up ran to its end.
+  bool finished = false;
+
   Future<void> call() => _done ??= _run();
 
   Future<void> _run() async {
@@ -994,12 +1015,38 @@ class CleanUp {
     if (auth != null) {
       userLeft = !await _deleteUser(auth, _kit.expectedUid, _sink);
     }
+    // Each step runs even when the one before it failed or timed out.
+    await _step(() => _kit.close().timeout(const Duration(seconds: 15)));
+    if (auth != null) {
+      await _step(auth.dispose);
+    }
+    await _step(_kit.app.delete);
+    finished = true;
+  }
+
+  Future<void> _step(Future<void> Function() step) async {
     try {
-      await _kit.close().timeout(const Duration(seconds: 15));
-      await auth?.dispose();
-      await _kit.app.delete();
+      await step();
     } on Object catch (e) {
       _sink.writeln('Closing the kit failed: ${_describe(e)}.');
+    }
+  }
+}
+
+/// The Ctrl-C presses of a run. The first one stops the checks and the run goes to the clean-up;
+/// a second one during the clean-up stops waiting for it.
+class Interrupts {
+  final Completer<void> first = Completer<void>();
+  final Completer<void> forced = Completer<void>();
+
+  /// Set when the clean-up starts; a press before that only counts as the first.
+  bool cleaning = false;
+
+  void press() {
+    if (!first.isCompleted) {
+      first.complete();
+    } else if (cleaning && !forced.isCompleted) {
+      forced.complete();
     }
   }
 }
@@ -1164,39 +1211,53 @@ Future<KitRun> runKit(
     return const KitRun(2, <String, CheckResult>{});
   }
   sink.writeln('');
-  // Listened to before the sign-up: a Ctrl-C during it is kept, and the run then goes straight
-  // to the clean-up, which deletes the user.
-  final Completer<void> interrupted = Completer<void>();
-  final StreamSubscription<Object?>? signals = interrupts?.listen((_) {
-    if (!interrupted.isCompleted) {
-      interrupted.complete();
+  // Listened to before the sign-up: a Ctrl-C during it is kept, and once the sign-up returns the
+  // run goes to the clean-up, which deletes the user.
+  final Interrupts presses = Interrupts();
+  final StreamSubscription<Object?>? signals = interrupts?.listen(
+    (_) => presses.press(),
+  );
+  try {
+    final Kit? kit = await _startKit(settings, runId, sink);
+    if (kit == null) {
+      return KitRun(
+        presses.first.isCompleted ? 130 : 2,
+        const <String, CheckResult>{},
+      );
     }
-  });
-  final Kit? kit = await _startKit(settings, runId, sink);
-  if (kit == null) {
+    return await _runWithKit(kit, presses, sink);
+  } finally {
     unawaited(signals?.cancel());
-    return KitRun(
-      interrupted.isCompleted ? 130 : 2,
-      const <String, CheckResult>{},
-    );
   }
+}
+
+/// Runs the checks of a started [kit], then cleans up and writes the summary.
+Future<KitRun> _runWithKit(Kit kit, Interrupts presses, StringSink sink) async {
   final CleanUp cleanUp = CleanUp(kit, sink);
   final Map<String, CheckResult> results = <String, CheckResult>{};
   try {
-    await _runChecks(kit, interrupted, results, sink);
+    await _runChecks(kit, presses.first, results, sink);
   } finally {
     // Nothing is written between an interrupt and the deletion of the user.
-    await cleanUp();
-    unawaited(signals?.cancel());
+    presses.cleaning = true;
+    await Future.any<void>(<Future<void>>[cleanUp(), presses.forced.future]);
   }
-  if (interrupted.isCompleted) {
+  if (!cleanUp.finished) {
+    sink.writeln(
+      kit.userAuth == null
+          ? 'Stopped by a second Ctrl-C before the clean-up finished.'
+          : 'Stopped by a second Ctrl-C before the clean-up finished: the throwaway user '
+                'functions-verify-${kit.runId}@example.com (uid ${kit.expectedUid}) may still '
+                'be in the project. Delete it by hand (Authentication > Users in the console).',
+    );
+  } else if (presses.first.isCompleted) {
     sink.writeln('Interrupted: the run was stopped and cleaned up.');
   }
-  _writeSummary(settings, results, sink);
+  _writeSummary(kit.settings, results, sink);
   return KitRun(
     _exitCodeOf(
       results,
-      interrupted: interrupted.isCompleted,
+      interrupted: presses.first.isCompleted,
       userLeft: cleanUp.userLeft,
     ),
     results,

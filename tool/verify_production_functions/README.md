@@ -34,7 +34,9 @@ Requires `--yes`; without it the kit prints what it would do and exits 2. Option
 `FIREBASE_API_KEY`).
 
 The kit signs in a throwaway email user with `FirebaseUserAuth` of `firebase_auth_providers_dart`, which it creates
-before the checks and deletes at the end, also after a failed check and on Ctrl-C; a Ctrl-C during sign-up goes straight to the clean-up. The password is random, lives
+before the checks and deletes at the end, also after a failed check and on Ctrl-C; a Ctrl-C during sign-up takes effect once the sign-up returns (at most
+30 s), and the run then goes to the clean-up. A second Ctrl-C during the clean-up stops the kit without waiting for
+it and prints the email and uid of the user to delete by hand. The password is random, lives
 in memory and is never printed. The kit never prints an ID token, an API key or a refresh token.
 
 The fixture functions must be deployed first, by the owner (they need the Blaze plan):
@@ -61,7 +63,7 @@ dozen short calls and holds a few streams open for up to ten seconds.
 | K3 | `fail` with `already-exists` and with `aborted`: both HTTP 409, the codes come from the body | both |
 | K4 | `slow` (5 s) with a 2 s timeout gives `deadline-exceeded` | both |
 | K5 | `stream` delivers three messages and the result | both |
-| K6 | `streamHb` (a ping every 2 s of silence, a 7 s gap between its two chunks) with a 5 s timeout completes, because each ping restarts the idle timeout; the late chunk arrives after the fixture's 7 s gap plus up to 2 s of front-end latency: below 6900 ms is `FAIL`, 6900 to 9000 ms `PASS` (the 100 ms allowance under the 7 s gap is deliberate), above 9000 ms `INCONCLUSIVE` (a slow network). A front end that buffers the pings shows up as the first case or as a timeout | both |
+| K6 | `streamHb` (a ping every 2 s of silence, a 7 s gap between its two chunks) with a 5 s timeout completes, because each ping restarts the idle timeout; the late chunk arrives after the fixture's 7 s gap plus up to 2 s of front-end latency: below 6900 ms is `FAIL`, 6900 to 9000 ms `PASS` (the 100 ms allowance under the 7 s gap is deliberate, D28 in `docs/functions_decisions.md`), above 9000 ms `INCONCLUSIVE` (a slow network). A front end that buffers the pings shows up as the first case or as a timeout | both |
 | K7 | `wrappedInt64` returns 9223372036854775807 exactly (the kit runs on the VM). Emulator only: the fixture builds the map itself, so production would test only the client's decoder | emulator |
 | K8 | `wrappedUnknownType` returns its map unchanged. Emulator only, for the same reason | emulator |
 | K9 | an unknown function name gives `not-found` (HTTP 404) without a callable body | both |

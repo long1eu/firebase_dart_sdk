@@ -224,6 +224,30 @@ final class FirebaseFunctions {
   @internal
   bool get isClosed => _closing != null;
 
+  /// Whether [call] must not be sent: it was aborted, or [app] was deleted. Called in the same
+  /// synchronous step as the send.
+  ///
+  /// The deletion reaches [close] one microtask after `FirebaseApp.delete`, so an app deleted in
+  /// the last microtask before the send is not yet seen as a close; [call] is then aborted with
+  /// [AbortReason.closed] here, and ends `cancelled` "This FirebaseFunctions was closed.".
+  @internal
+  bool abortedBeforeSend(InFlightCall call) {
+    if (!call.isAborted && _isAppDeleted) {
+      call.abort(AbortReason.closed);
+    }
+    return call.isAborted;
+  }
+
+  bool get _isAppDeleted {
+    try {
+      // Reading the name of a deleted app throws.
+      app.name;
+    } on StateError {
+      return true;
+    }
+    return false;
+  }
+
   /// Registers a call or a stream that is about to start and watches [abortTrigger] for it.
   ///
   /// The caller must call [InFlightCall.settle] exactly when the call ended, whatever its outcome:

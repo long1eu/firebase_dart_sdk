@@ -115,9 +115,9 @@ final class CallableStream {
     try {
       final RequestTokens tokens = await _request.tokensFor(call);
       // In the same synchronous step as the send (sendStreaming calls the client before its first
-      // await), so a cancel or close that landed as the tokens arrived sends nothing; the abort
-      // handler ends the stream.
-      if (call.isAborted || _finished) {
+      // await), so a cancel, a close or an app deletion that landed as the tokens arrived sends
+      // nothing; the abort handler ends the stream.
+      if (_request.functions.abortedBeforeSend(call) || _finished) {
         return;
       }
       final http.StreamedResponse response = await _send(tokens, call);

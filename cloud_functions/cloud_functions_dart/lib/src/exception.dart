@@ -48,8 +48,9 @@ final class FirebaseFunctionsException extends FirebaseException {
   final Object? details;
 
   /// The HTTP status of the response, or null when no status is known: there was no response (a
-  /// network error, a timeout, a cancel or a token failure), or a 2xx body was stopped at its
-  /// 32 MiB cap, which the transport reports without the status.
+  /// network error, a timeout, a cancel or a token failure), or the 2xx body of a unary call was
+  /// stopped at its 32 MiB cap, which the transport reports without the status. A stream's JSON
+  /// answer or event over its cap reports the HTTP status of its response.
   final int? httpStatus;
 
   /// Always null in this version.

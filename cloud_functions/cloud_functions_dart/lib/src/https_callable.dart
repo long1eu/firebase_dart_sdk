@@ -229,8 +229,9 @@ final class CallRequest {
     try {
       final RequestTokens tokens = await tokensFor(call);
       // In the same synchronous step as the send (sendCapped calls the client before its first
-      // await), so a cancel or close that landed as the tokens arrived sends nothing.
-      if (call.isAborted) {
+      // await), so a cancel, a close or an app deletion that landed as the tokens arrived sends
+      // nothing.
+      if (functions.abortedBeforeSend(call)) {
         throw call.reason == AbortReason.deadline
             ? TimeoutException('The call ran out of time.', timeout)
             : const TransportException(TransportFailure.cancelled);
