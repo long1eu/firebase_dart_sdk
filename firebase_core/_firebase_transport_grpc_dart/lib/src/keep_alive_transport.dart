@@ -1,7 +1,7 @@
 // Copied from cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/
-// keep_alive_transport.dart at commit dba49793, synced at 1c2fcd2e (TLS handshake timeout,
-// bracketed IPv6 :authority). Changed: the connector takes
-// maxInboundMessageBytes, and KeepAliveTransportConnection.makeRequest returns an
+// keep_alive_transport.dart at commit dba49793, synced at ac4447e1 (TLS over RawSecureSocket
+// with one total connect deadline, zone id left out of :authority). Changed: the imports, the
+// connector takes maxInboundMessageBytes, and KeepAliveTransportConnection.makeRequest returns an
 // InboundLimitStream. A fix to one copy must be made in the other.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,6 +24,7 @@ import 'dart:io';
 
 import 'package:_firebase_transport_grpc_dart/src/flow_control_window.dart';
 import 'package:_firebase_transport_grpc_dart/src/inbound_limit.dart';
+import 'package:_firebase_transport_grpc_dart/src/raw_socket_streams.dart';
 import 'package:grpc/grpc.dart';
 import 'package:http2/transport.dart';
 import 'package:meta/meta.dart';
@@ -76,8 +77,9 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   /// terminated.
   final Duration pingTimeout;
 
-  /// The timeout of each step of a connection attempt: the TCP connection, the
-  /// TLS handshake and the acknowledgement of the HTTP/2 settings.
+  /// How long a connection attempt may take, in total: the TCP connection,
+  /// the TLS handshake and the acknowledgement of the HTTP/2 settings share
+  /// this one deadline.
   final Duration? connectTimeout;
 
   /// A new connection is asked for this soon after the previous one was
@@ -88,7 +90,7 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   /// The HTTP/2 receive window of the connection and of each stream, in bytes; see [FlowControlWindow].
   final int flowControlWindow;
 
-  Socket? _socket;
+  _Link? _link;
   KeepAliveTransportConnection? _connection;
   final Stopwatch _sinceConnected = Stopwatch();
 
@@ -109,7 +111,7 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
         !previous.closedByClient &&
         _sinceConnected.elapsed < uselessConnectionWindow) {
       // gRPC does not close a connection that it abandons after a GOAWAY.
-      _socket?.destroy();
+      _link?.destroy();
       attemptsFailedFast++;
       throw SocketException(
         'The previous connection to $host:$port was lost before a call could '
@@ -117,16 +119,25 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
       );
     }
 
-    Socket socket = await Socket.connect(host, port, timeout: connectTimeout);
-    connectionsOpened++;
-    // Don't wait for io buffers to fill up before sending requests.
-    socket.setOption(SocketOption.tcpNoDelay, true);
-    final SecurityContext? context = credentials.securityContext;
-    if (context != null) {
-      socket = await _secure(socket, context);
+    final Stopwatch sinceStart = Stopwatch()..start();
+    Duration? remaining() {
+      final Duration? timeout = connectTimeout;
+      if (timeout == null) {
+        return null;
+      }
+      final Duration left = timeout - sinceStart.elapsed;
+      return left.isNegative ? Duration.zero : left;
     }
-    _socket = socket;
-    final ClientTransportConnection transport = await _openTransport(socket);
+
+    final SecurityContext? context = credentials.securityContext;
+    final _Link link = context == null
+        ? await _connectPlain(remaining())
+        : await _connectSecure(context, remaining);
+    _link = link;
+    final ClientTransportConnection transport = await _openTransport(
+      link,
+      remaining(),
+    );
     _sinceConnected
       ..reset()
       ..start();
@@ -135,53 +146,81 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
       pingInterval: pingInterval,
       pingTimeout: pingTimeout,
       maxInboundMessageBytes: maxInboundMessageBytes,
-      destroySocket: socket.destroy,
+      destroySocket: link.destroy,
     );
   }
 
-  /// Runs the TLS handshake on [socket]. A handshake that does not complete in
-  /// [connectTimeout] fails the attempt like a refused connection, instead of
-  /// leaving it to the deadline of the call (or forever for a stream).
+  Future<_Link> _connectPlain(Duration? timeout) async {
+    final Socket socket = await Socket.connect(host, port, timeout: timeout);
+    connectionsOpened++;
+    // Don't wait for io buffers to fill up before sending requests.
+    socket.setOption(SocketOption.tcpNoDelay, true);
+    return _Link(socket, socket, socket.done, socket.destroy);
+  }
+
+  /// Connects and runs the TLS handshake within what is left of the connect
+  /// timeout. A handshake that does not complete in time fails the attempt
+  /// like a refused connection, and its socket is closed (the handshake then
+  /// never completes, which holds nothing open). Any other failure closes the
+  /// socket too.
   ///
-  /// An abandoned handshake cannot be aborted: `SecureSocket.secure` takes the
-  /// socket over (`socket.destroy()` no longer reaches it) and exposes no
-  /// handle until the handshake ends. Its socket stays open until the peer
-  /// closes it or the handshake ends; a handshake that still succeeds is then
-  /// closed here.
-  Future<Socket> _secure(Socket socket, SecurityContext context) async {
-    final Future<SecureSocket> handshake = SecureSocket.secure(
-      socket,
-      host: credentials.authority ?? host,
-      context: context,
-      onBadCertificate: (X509Certificate certificate) {
-        final BadCertificateHandler? handler = credentials.onBadCertificate;
-        return handler != null && handler(certificate, authority);
-      },
+  /// This works on a [RawSocket] because `SecureSocket.secure` takes the
+  /// socket over and exposes nothing until the handshake ends, so a stalled
+  /// handshake could not be aborted: it would keep one connection open per
+  /// attempt, and the isolate alive after the channel is shut down.
+  Future<_Link> _connectSecure(
+    SecurityContext context,
+    Duration? Function() remaining,
+  ) async {
+    final RawSocket raw = await RawSocket.connect(
+      host,
+      port,
+      timeout: remaining(),
     );
-    final Duration? timeout = connectTimeout;
-    if (timeout == null) {
-      return handshake;
-    }
+    connectionsOpened++;
+    final RawSecureSocket secure;
     try {
-      return await handshake.timeout(timeout);
-    } on TimeoutException {
-      unawaited(
-        handshake.then(
-          (SecureSocket secured) => secured.destroy(),
-          onError: (Object _) {},
+      raw.setOption(SocketOption.tcpNoDelay, true);
+      secure = await completeWithin(
+        RawSecureSocket.secure(
+          raw,
+          host: credentials.authority ?? host,
+          context: context,
+          onBadCertificate: (X509Certificate certificate) {
+            final BadCertificateHandler? handler = credentials.onBadCertificate;
+            return handler != null && handler(certificate, authority);
+          },
         ),
+        remaining(),
+        abort: () => _close(raw),
+        discard: (RawSecureSocket _) => _close(raw),
       );
+    } on TimeoutException {
       throw SocketException(
-        'The TLS handshake with $host:$port did not complete in $timeout',
+        'The TLS handshake with $host:$port did not complete within the '
+        'connect timeout ($connectTimeout)',
       );
+    } catch (_) {
+      _close(raw);
+      rethrow;
     }
+    final RawSocketStreams streams = RawSocketStreams(secure, underlying: raw);
+    return _Link(streams, streams, streams.done, streams.destroy);
   }
 
-  /// Starts HTTP/2 on [socket] with the [flowControlWindow]. Another window than the default of HTTP/2 is only
-  /// returned once the server acknowledged it (see [FlowControlWindow]).
-  Future<ClientTransportConnection> _openTransport(Socket socket) async {
+  static void _close(RawSocket socket) {
+    unawaited(socket.close().then<void>((_) {}, onError: (Object _) {}));
+  }
+
+  /// Starts HTTP/2 on [link] with the [flowControlWindow]. Another window than
+  /// the default of HTTP/2 is only returned once the server acknowledged it,
+  /// within [timeout] (see [FlowControlWindow]).
+  Future<ClientTransportConnection> _openTransport(
+    _Link link,
+    Duration? timeout,
+  ) async {
     if (flowControlWindow == http2DefaultWindowSize) {
-      return ClientTransportConnection.viaSocket(socket);
+      return ClientTransportConnection.viaStreams(link.incoming, link.outgoing);
     }
     final ClientSettings settings = ClientSettings(
       streamWindowSize: flowControlWindow,
@@ -189,17 +228,17 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     final FlowControlWindow window = FlowControlWindow(flowControlWindow);
     final ClientTransportConnection transport =
         ClientTransportConnection.viaStreams(
-          window.bindIncoming(socket),
-          window.bindOutgoing(socket),
+          window.bindIncoming(link.incoming),
+          window.bindOutgoing(link.outgoing),
           settings: settings,
         );
     try {
       await window.settingsAcknowledged.timeout(
-        connectTimeout ?? const Duration(seconds: 20),
+        timeout ?? const Duration(seconds: 20),
       );
     } catch (e) {
       unawaited(transport.terminate().catchError((Object _) {}));
-      socket.destroy();
+      link.destroy();
       throw SocketException(
         'The HTTP/2 settings were not acknowledged by $host:$port ($e)',
       );
@@ -208,28 +247,87 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   }
 
   @override
-  Future<void> get done => _socket!.done;
+  Future<void> get done => _link!.done;
 
   @override
   void shutdown() {
     _connection?.closedByClient = true;
-    _socket?.destroy();
+    _link?.destroy();
   }
 
   /// The `:authority` of the requests: the host, with the port unless it is
   /// 443. An IPv6 literal is put in brackets (RFC 3986 section 3.2.2), so the
-  /// emulator at `::1` port 8080 is `[::1]:8080`, not `::1:8080`.
+  /// emulator at `::1` port 8080 is `[::1]:8080`, not `::1:8080`. Its zone id
+  /// (`%en0` in `fe80::1%en0`) names an interface of this machine and means
+  /// nothing to the server, so it is left out.
   @override
   String get authority {
     final String? override = credentials.authority;
     if (override != null) {
       return override;
     }
-    final String bracketed = host.contains(':') && !host.startsWith('[')
-        ? '[$host]'
-        : host;
-    return port == 443 ? bracketed : '$bracketed:$port';
+    String name = host;
+    if (name.contains(':')) {
+      if (name.startsWith('[') && name.endsWith(']')) {
+        name = name.substring(1, name.length - 1);
+      }
+      final int zone = name.indexOf('%');
+      if (zone != -1) {
+        name = name.substring(0, zone);
+      }
+      name = '[$name]';
+    }
+    return port == 443 ? name : '$name:$port';
   }
+}
+
+/// The byte stream and sink of a connection, its `done` future, and how to
+/// destroy it: a [Socket] for plaintext, [RawSocketStreams] for TLS.
+final class _Link {
+  _Link(this.incoming, this.outgoing, this.done, this.destroy);
+
+  final Stream<List<int>> incoming;
+  final StreamSink<List<int>> outgoing;
+  final Future<void> done;
+  final void Function() destroy;
+}
+
+/// Completes with the result of [work] when it completes within [timeout],
+/// and with a [TimeoutException] otherwise, after calling [abort]. A result
+/// that [work] produces after that is passed to [discard]; a late failure is
+/// dropped. Without a [timeout], returns [work].
+@visibleForTesting
+Future<T> completeWithin<T>(
+  Future<T> work,
+  Duration? timeout, {
+  required void Function() abort,
+  required void Function(T value) discard,
+}) {
+  if (timeout == null) {
+    return work;
+  }
+  final Completer<T> result = Completer<T>();
+  final Timer timer = Timer(timeout, () {
+    abort();
+    result.completeError(TimeoutException(null, timeout));
+  });
+  work.then(
+    (T value) {
+      if (timer.isActive) {
+        timer.cancel();
+        result.complete(value);
+      } else {
+        discard(value);
+      }
+    },
+    onError: (Object error, StackTrace stackTrace) {
+      if (timer.isActive) {
+        timer.cancel();
+        result.completeError(error, stackTrace);
+      }
+    },
+  );
+  return result.future;
 }
 
 /// How long [KeepAliveTransportConnection.terminate] waits for the HTTP/2

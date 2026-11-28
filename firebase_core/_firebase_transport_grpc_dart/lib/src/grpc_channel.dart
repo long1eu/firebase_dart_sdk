@@ -40,7 +40,8 @@ const Duration defaultKeepAliveTimeout = Duration(seconds: 20);
 ///
 /// - [maxInboundMessageBytes]: the largest response message a call may receive. A larger one ends
 ///   the call before anything of it is allocated (see [InboundLimitExceeded]). Must be positive.
-/// - [connectTimeout]: how long one connection attempt may take.
+/// - [connectTimeout]: how long one connection attempt may take, in total: the TCP connection,
+///   the TLS handshake and the HTTP/2 settings.
 /// - [keepAlivePingInterval]: how often a ping is sent while there are active calls.
 /// - [keepAliveTimeout]: how long to wait for any frame after a ping before the connection is
 ///   terminated.
