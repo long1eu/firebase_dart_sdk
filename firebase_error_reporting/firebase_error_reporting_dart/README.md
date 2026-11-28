@@ -159,8 +159,9 @@ final ErrorReporter scrubbing = ErrorReporter(
 - Dart errors only: no native crashes, no ANRs.
 - Error Reporting parses no Dart stack traces. The frames are rewritten into the V8 format
   (`MessageFormat.v8`, the default) or sent as Dart prints them with a `reportLocation` (`MessageFormat.dart`).
-  `tool/error_reporting_probe.dart` checks how the console takes each; until it has run, the default is
-  unverified.
+  A run of `tool/error_reporting_probe.dart` (docs/error_reporting_spec.md, section 11.1) showed that the
+  console parses the V8 format and groups it by error type and top frames, while the Dart format is shown as
+  text. A fatal and a non-fatal copy of one error share a group; the `[fatal]` in the header tells them apart.
 - No symbolication of obfuscated builds: build without `--obfuscate` when readable reports matter.
 - On the web in a release build, `dart2js` shortens type names: pass `typeName:` to `recordError` for errors
   you record yourself, and expect the top frame of many errors to be the throw helper of `dart2js`.

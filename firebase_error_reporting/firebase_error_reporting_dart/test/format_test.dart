@@ -184,11 +184,29 @@ build_id: '8deece9b0e5bf1aa541b5a91e171282e'
     expect(result.reportLocation!.functionName, '<obfuscated>');
   });
 
-  test('no stack: the header alone and no location', () {
-    final FormattedError result = _format(null);
-    expect(result.message, 'StateError: Bad state: no element');
-    expect(result.reportLocation, isNull);
-  });
+  for (final String? stack in <String?>[null, '', 'not a stack trace']) {
+    test(
+      'no frames (${stack == null ? 'no stack' : '"$stack"'}): a placeholder location',
+      () {
+        for (final MessageFormat format in MessageFormat.values) {
+          final FormattedError result = formatError(
+            typeName: 'StateError',
+            description: 'Bad state: no element',
+            stack: stack == null ? null : StackTrace.fromString(stack),
+            format: format,
+          );
+          expect(
+            result.message,
+            startsWith('StateError: Bad state: no element'),
+          );
+          // Without it the API refuses the event (400, the probe's case B3).
+          expect(result.reportLocation, isNotNull);
+          expect(result.reportLocation!.functionName, '<unknown>');
+          expect(result.reportLocation!.filePath, 'unknown');
+        }
+      },
+    );
+  }
 
   test('the fingerprint is the type, the description and the top frame', () {
     expect(

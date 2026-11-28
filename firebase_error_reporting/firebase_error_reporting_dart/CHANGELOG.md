@@ -1,5 +1,9 @@
 ## Unreleased
 
+- An error without stack frames gets a placeholder `reportLocation`. The API refuses an event whose message holds
+  no stack trace it parses and that has no location, so such errors were dropped.
+- The README and the docs of `MessageFormat` give what a probe run against the real API showed: the V8
+  format is parsed and stays the default.
 - The README: setup, the relay and direct transports, capturing errors, users and privacy, behaviour and
   limits. Its Dart snippets are compiled by `test/readme_snippets_test.dart`.
 

@@ -9,9 +9,8 @@ import 'model.dart';
 ///
 /// Error Reporting parses stack traces of Java, Python, JavaScript (V8), Ruby, C#, PHP, Go and Rust, not of
 /// Dart, so the reporter either rewrites the frames or sends them as Dart prints them. Both formats set the
-/// `reportLocation` to the first frame of the program's own code. Which one the console handles better is
-/// what `tool/error_reporting_probe.dart` finds out; until it has run, [v8] is the default
-/// (docs/error_reporting_spec.md, section 7).
+/// `reportLocation` to the first frame of the program's own code. The console parses [v8], the default, and
+/// shows [dart] as text (docs/error_reporting_spec.md, section 11.1).
 enum MessageFormat {
   /// The frames rewritten as V8 prints `error.stack`: `    at member (uri:line:column)`.
   v8,
@@ -30,7 +29,7 @@ final class FormattedError {
   /// The `message`.
   final String message;
 
-  /// The `reportLocation`, or null when no frame is known.
+  /// The `reportLocation`: the first frame of the program's own code, or a placeholder when no frame is known.
   final SourceLocation? reportLocation;
 
   /// The error type and the top frame, for the rate limit.
@@ -125,14 +124,14 @@ FormattedError formatError({
   final bool obfuscated = _obfuscatedFrame.hasMatch(raw);
   final List<Frame> frames = obfuscated ? const <Frame>[] : _frames(raw);
   final Frame? own = _ownFrame(frames);
-  final SourceLocation? location = own == null
-      ? (obfuscated
-            ? const SourceLocation(
-                filePath: 'unknown',
-                lineNumber: 0,
-                functionName: '<obfuscated>',
-              )
-            : null)
+  // The API refuses an event whose message holds no stack trace it parses and that has no location (400, the
+  // probe's case B3), so an error without frames gets a placeholder location.
+  final SourceLocation location = own == null
+      ? SourceLocation(
+          filePath: 'unknown',
+          lineNumber: 0,
+          functionName: obfuscated ? '<obfuscated>' : '<unknown>',
+        )
       : SourceLocation(
           filePath: own.uri.toString(),
           lineNumber: own.line ?? 0,
