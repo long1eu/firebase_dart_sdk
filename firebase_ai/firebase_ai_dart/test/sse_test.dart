@@ -100,8 +100,8 @@ void main() {
         );
       },
       // 64 MiB through the byte-wise decoder is minutes of compiled JavaScript, and the browser
-      // script runs the whole tree 8 times per compiler; the cap mapping is the same code on
-      // every platform, and security/limits_test.dart repeats it on the VM.
+      // script runs the whole tree with each compiler; the cap mapping is the same code on every
+      // platform, and security/limits_test.dart repeats it on the VM.
       testOn: 'vm',
       timeout: const Timeout(Duration(minutes: 3)),
     );
