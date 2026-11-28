@@ -71,6 +71,75 @@ void main() {
     }
   });
 
+  group('every range of removed characters, at both ends, is stripped', () {
+    // The ranges of exchange_client.dart: Unicode's Default_Ignorable_Code_Point set, plus the
+    // line and paragraph separators and the interlinear annotation marks.
+    const List<(int, int)> ranges = <(int, int)>[
+      (0x00ad, 0x00ad),
+      (0x034f, 0x034f),
+      (0x061c, 0x061c),
+      (0x115f, 0x1160),
+      (0x17b4, 0x17b5),
+      (0x180b, 0x180f),
+      (0x200b, 0x200f),
+      (0x2028, 0x202e),
+      (0x2060, 0x206f),
+      (0x3164, 0x3164),
+      (0xfe00, 0xfe0f),
+      (0xfeff, 0xfeff),
+      (0xffa0, 0xffa0),
+      (0xfff0, 0xfffb),
+      (0x1bca0, 0x1bca3),
+      (0x1d173, 0x1d17a),
+      (0xe0000, 0xe0fff),
+    ];
+    final Set<int> runes = <int>{
+      for (final (int first, int last) in ranges) ...<int>[first, last],
+    };
+    for (final int rune in runes) {
+      final String name =
+          'U+${rune.toRadixString(16).toUpperCase().padLeft(4, '0')}';
+      test(name, () {
+        final FirebaseAppCheckException failure = _failureFor(
+          ScriptStep.respond(
+            403,
+            body: jsonEncode(<String, Object>{
+              'error': <String, Object>{
+                'status': 'PERMISSION_DENIED',
+                'message':
+                    'Debug token ${_split(String.fromCharCode(rune))} is not '
+                    'registered.',
+              },
+            }),
+          ),
+        );
+
+        expect(
+          failure.serverMessage,
+          'Debug token <redacted> is not registered.',
+        );
+      });
+    }
+
+    test('a character just outside the ranges is kept, and splits the echo', () {
+      // U+180A (Mongolian nirugu) prints: it is not removed, so the echo is not verbatim.
+      final String echoed = _split(String.fromCharCode(0x180a));
+      final FirebaseAppCheckException failure = _failureFor(
+        ScriptStep.respond(
+          403,
+          body: jsonEncode(<String, Object>{
+            'error': <String, Object>{
+              'status': 'PERMISSION_DENIED',
+              'message': 'Debug token $echoed is not registered.',
+            },
+          }),
+        ),
+      );
+
+      expect(failure.serverMessage, 'Debug token $echoed is not registered.');
+    });
+  });
+
   group('an echo split by an invisible character is redacted', () {
     for (final (String name, int rune) in <(String, int)>[
       ('U+FE0F', 0xfe0f),

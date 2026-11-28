@@ -133,6 +133,9 @@ final class _Exposure {
     } else if (value != null) {
       text('$label value', '$value');
     }
+    if (value is AppCheckToken) {
+      _token('$label value token', value.token);
+    }
   }
 
   void _error(String label, Object error) {
@@ -154,12 +157,17 @@ final class _Exposure {
     }
   }
 
+  /// Records [token], the text of a token a caller receives, unless it is the App Check token
+  /// sentinel itself: a token the provider legitimately issued is the one value that may be it.
+  void _token(String label, String token) {
+    if (token != _tokenSentinel) {
+      text(label, token);
+    }
+  }
+
   void _result(String label, AppCheckTokenResult result) {
     text('$label result', '$result');
-    // A token the provider legitimately issued is the one value that may be the sentinel.
-    if (result.token != _tokenSentinel) {
-      text('$label result token', result.token);
-    }
+    _token('$label result token', result.token);
     final Object? error = result.error;
     if (error != null) {
       text('$label result error', '$error');
@@ -315,10 +323,14 @@ void _collectObjects(
     ..text('provider', '${rig.provider}')
     ..text('seam', '${rig.appCheck.tokenProvider}');
   for (final AppCheckToken token in events) {
-    exposure.text('onTokenChanged', '$token');
+    exposure
+      ..text('onTokenChanged', '$token')
+      .._token('onTokenChanged token', token.token);
   }
   for (final AppCheckTokenResult result in seamEvents) {
-    exposure.text('seam onTokenChanged', '$result');
+    exposure
+      ..text('seam onTokenChanged', '$result')
+      .._token('seam onTokenChanged token', result.token);
   }
 }
 
@@ -382,6 +394,28 @@ void _expectSentinelsSent(AppCheckRig rig) {
   expect(rig.client.requests, isNotEmpty);
   expect(rig.client.bodyOf(0), contains(_debugSentinel));
   expect(rig.client.requests.first.headers['X-Goog-Api-Key'], _apiKeySentinel);
+}
+
+/// Every "request failed" line (L3) of [rig] is the exact text for [code], with no HTTP status;
+/// there is at least one. Spec 5.11 rule 7: the type or text of a cause never reaches the log.
+void _expectExactRequestFailedLines(AppCheckRig rig, String code) {
+  final List<String> lines = <String>[
+    for (final String line in rig.logger.messages)
+      if (line.startsWith('App Check token request failed')) line,
+  ];
+  expect(lines, isNotEmpty, reason: 'L3 was written');
+  final RegExp exact = RegExp(
+    '^App Check token request failed for app ${RegExp.escape(rig.app.name)}: '
+    '${RegExp.escape(code)}; next attempt in [0-9]+ s\\.\$',
+  );
+  for (final String line in lines) {
+    expect(line, matches(exact));
+  }
+  for (final String line in rig.logger.messages) {
+    expect(line, isNot(contains('Exception')), reason: 'no cause type');
+    expect(line, isNot(contains('Error')), reason: 'no cause type');
+    expect(line, isNot(contains('_Leaky')), reason: 'no cause type');
+  }
 }
 
 /// A custom rig with the sentinel API key, no store, calling [getToken].
@@ -599,7 +633,18 @@ void main() {
             expect(text, isNot(contains('exchangeDebugToken')), reason: label);
             expect(text, isNot(contains('googleapis')), reason: label);
           }
-          expect(rig.logger.text, contains('fetch-network-error'));
+          // The one exchange of the session gate failed: exactly one L3 line, the first window.
+          expect(
+            rig.logger.messages.where(
+              (String line) =>
+                  line.startsWith('App Check token request failed'),
+            ),
+            <String>[
+              'App Check token request failed for app ${rig.app.name}: '
+                  'fetch-network-error; next attempt in 1 s.',
+            ],
+          );
+          _expectExactRequestFailedLines(rig, 'fetch-network-error');
           exposure.expectClean();
         }),
       );
@@ -614,7 +659,10 @@ void main() {
           () => ScriptStep.fail(const _LeakyError('the client')),
         ),
         expectedCodes: <String>{'fetch-network-error', 'throttled'},
-        after: (AppCheckRig rig, _Exposure _) => _expectSentinelsSent(rig),
+        after: (AppCheckRig rig, _Exposure _) {
+          _expectSentinelsSent(rig);
+          _expectExactRequestFailedLines(rig, 'fetch-network-error');
+        },
       );
     });
 
@@ -622,7 +670,10 @@ void main() {
       _scenario(
         build: (FakeAsync async) => _debugRig(async, ScriptStep.pending),
         expectedCodes: <String>{'fetch-timeout', 'throttled'},
-        after: (AppCheckRig rig, _Exposure _) => _expectSentinelsSent(rig),
+        after: (AppCheckRig rig, _Exposure _) {
+          _expectSentinelsSent(rig);
+          _expectExactRequestFailedLines(rig, 'fetch-timeout');
+        },
       );
     });
 
@@ -919,6 +970,7 @@ void main() {
               .firstWhere((FirebaseAppCheckException e) => e.cause != null);
           expect(error.cause, same(leak), reason: 'kept as the cause only');
           expect(error.message, 'The custom App Check provider threw.');
+          _expectExactRequestFailedLines(rig, 'provider-error');
         },
       );
     });
@@ -938,6 +990,7 @@ void main() {
             ),
             isNotEmpty,
           );
+          _expectExactRequestFailedLines(rig, 'provider-error');
         },
       );
     });
