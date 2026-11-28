@@ -11,8 +11,10 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 final RegExp _apiKeyPattern = RegExp(r'^A[A-Za-z0-9_-]{38}$');
-final RegExp _appIdPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$');
-final RegExp _projectIdPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$');
+
+/// The shape of an app id and of a project id (or number): a letter or digit, then up to 127
+/// letters, digits, ".", "_", ":" or "-". An app id must also hold a ":".
+final RegExp _idPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$');
 final RegExp _serverStatusPattern = RegExp(r'^[A-Z_]{1,64}$');
 
 /// The cap on a 2xx body, and the bytes kept of any other body.
@@ -93,13 +95,21 @@ final class ExchangeClient {
     if (_isClosed) {
       throw appCheckClosed();
     }
-    final DateTime issuedWall = _clocks.wallNow();
+    // Whole milliseconds, as a stored record keeps them: two copies of one token then compare
+    // equal by issue time on every platform.
+    final DateTime issuedWall = DateTime.fromMillisecondsSinceEpoch(
+      _clocks.wallNow().millisecondsSinceEpoch,
+      isUtc: true,
+    );
     final Duration issuedMono = _clocks.monoNow();
     final CappedResponse response = await _send(debugToken, limitedUse);
     if (response.statusCode != 200) {
       throw _statusError(response, debugToken);
     }
-    final ({String token, Duration ttl}) answer = _parseAnswer(response.body);
+    final ({String token, Duration ttl}) answer = _parseAnswer(
+      response.body,
+      debugToken,
+    );
     return SessionToken(
       token: answer.token,
       issuedWall: issuedWall,
@@ -205,16 +215,14 @@ final class ExchangeClient {
     }
   }
 
-  /// [message] with control characters removed, every occurrence of [debugToken] (ignoring case)
-  /// replaced by `<redacted>`, cut to 1 KiB.
+  /// [message] with control and invisible characters removed, every occurrence of [debugToken]
+  /// (ignoring case) replaced by `<redacted>`, cut to 1 KiB.
   ///
-  /// The control characters go first so that none of them can split an echoed token and make it
+  /// The removal goes first so that no such character can split an echoed token and make it
   /// escape the match; the cut comes last so that it cannot leave the start of a token.
   static String _redactedMessage(String message, String debugToken) {
     final String plain = String.fromCharCodes(
-      message.runes.where(
-        (int rune) => !(rune < 0x20 || (rune >= 0x7f && rune <= 0x9f)),
-      ),
+      message.runes.where((int rune) => !_isUnprinted(rune)),
     );
     final RegExp echoed = RegExp(
       RegExp.escape(debugToken),
@@ -223,7 +231,28 @@ final class ExchangeClient {
     return sanitizeServerText(plain.replaceAll(echoed, '<redacted>'));
   }
 
-  static ({String token, Duration ttl}) _parseAnswer(List<int> body) {
+  /// True for the characters that print nothing and could hide inside an echoed token: C0, DEL
+  /// and C1 controls, the soft hyphen, the Arabic letter mark, the Mongolian vowel separator, the
+  /// zero-width and directional marks, the line and paragraph separators, the invisible operators
+  /// and the byte order mark.
+  static bool _isUnprinted(int rune) =>
+      rune < 0x20 ||
+      (rune >= 0x7f && rune <= 0x9f) ||
+      rune == 0xad ||
+      rune == 0x61c ||
+      rune == 0x180e ||
+      (rune >= 0x200b && rune <= 0x200f) ||
+      (rune >= 0x2028 && rune <= 0x202e) ||
+      (rune >= 0x2060 && rune <= 0x206f) ||
+      rune == 0xfeff;
+
+  /// The token and lifetime of a 200 [body]. A `token` that is the request's [debugToken] is
+  /// refused like any invalid token: the secret must never be cached, stored or sent to a backend
+  /// as an App Check token.
+  static ({String token, Duration ttl}) _parseAnswer(
+    List<int> body,
+    String debugToken,
+  ) {
     final Object? decoded;
     try {
       decoded = decodeGuardedBytes(body);
@@ -237,7 +266,8 @@ final class ExchangeClient {
     if (token is! String) {
       throw fetchParseError(ParseProblem.noToken);
     }
-    if (!isTokenText(token)) {
+    if (!isTokenText(token) ||
+        token.toLowerCase() == debugToken.toLowerCase()) {
       throw fetchParseError(ParseProblem.invalidToken);
     }
     final Duration? ttl = parseTtl(fields['ttl']);
@@ -259,13 +289,14 @@ final class ExchangeClient {
       );
     }
     if (appId.isNotEmpty &&
-        !(_appIdPattern.hasMatch(appId) && appId.contains(':'))) {
+        !(_idPattern.hasMatch(appId) && appId.contains(':'))) {
       throw ArgumentError(
-        'is not a Firebase app id of the form 1:<number>:<platform>:<hash>',
+        'is not a Firebase app id: 1 to 128 letters, digits, ".", "_", ":" or '
+            '"-", with at least one ":"',
         'FirebaseOptions.appId',
       );
     }
-    if (projectId.isNotEmpty && !_projectIdPattern.hasMatch(projectId)) {
+    if (projectId.isNotEmpty && !_idPattern.hasMatch(projectId)) {
       throw ArgumentError(
         'is not a project id: 1 to 128 letters, digits, ".", "_", ":" or "-"',
         'FirebaseOptions.projectId',

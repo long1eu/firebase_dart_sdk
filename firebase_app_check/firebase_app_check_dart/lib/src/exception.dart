@@ -127,7 +127,9 @@ FirebaseAppCheckException fetchNetworkError() =>
       message: 'The App Check token request could not reach the server.',
     );
 
-/// `fetch-timeout`: no complete response within the deadline.
+/// `fetch-timeout`: no complete response within the deadline. Also the failure of a seam call
+/// that ran out of its own time (with either provider); that one sets no gate window and has no
+/// `retryAfter`.
 @internal
 FirebaseAppCheckException fetchTimeout() => const FirebaseAppCheckException(
   code: 'fetch-timeout',

@@ -3,7 +3,8 @@ import 'package:meta/meta.dart';
 
 /// The margin before its expiry at which a token stops being usable, for lifetimes of 10 minutes
 /// or more.
-const Duration _usableMargin = Duration(minutes: 5);
+@internal
+const Duration usableMargin = Duration(minutes: 5);
 
 /// An App Check token and the time it stops being valid.
 ///
@@ -63,7 +64,7 @@ final class SessionToken {
   /// lifetime: what a result without an error must be.
   bool isUsable(Clocks c) {
     final Duration half = ttl ~/ 2;
-    final Duration margin = half < _usableMargin ? half : _usableMargin;
+    final Duration margin = half < usableMargin ? half : usableMargin;
     return age(c) < ttl - margin;
   }
 

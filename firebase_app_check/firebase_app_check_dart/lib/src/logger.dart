@@ -25,7 +25,7 @@ enum AppCheckLogLevel {
 /// server's or a custom provider's own text.
 typedef AppCheckLogger = void Function(AppCheckLogLevel level, String message);
 
-/// A store operation that can fail (the line L6).
+/// A store operation that can fail, named in the store-failure warning.
 @internal
 enum StoreOperation {
   /// Reading the record.
@@ -47,20 +47,20 @@ int _wholeSeconds(Duration wait) {
       Duration.microsecondsPerSecond;
 }
 
-/// L1 (warning): a debug provider is in use for the app named [app].
+/// Logged at warning: a debug provider is in use for the app named [app].
 @internal
 String debugProviderInUseText(String app) =>
     'App Check debug provider in use for app $app. A debug token is a secret: '
     'do not ship it in a distributed build.';
 
-/// L2 (debug): a token arrived from this instance's own exchange; the refresher runs in
+/// Logged at debug: a token arrived from this instance's own exchange; the refresher runs in
 /// [nextRefresh].
 @internal
 String tokenReceivedText(String app, Duration nextRefresh) =>
     'App Check token received for app $app; next refresh in '
     '${_wholeSeconds(nextRefresh)} s.';
 
-/// L3 (warning): an exchange failed with [error]; the gate allows the next one in [nextAttempt].
+/// Logged at warning: an exchange failed with [error]; the gate allows the next one in [nextAttempt].
 ///
 /// Only the code, the HTTP status and the checked `serverStatus` of [error] are printed; never its
 /// `serverMessage` or `cause`.
@@ -81,32 +81,55 @@ String requestFailedText(
       'next attempt in ${_wholeSeconds(nextAttempt)} s.';
 }
 
-/// L4 (warning, once per window): a gate refused a call; its window ends in [remaining].
+/// Logged at warning, once per window: a gate refused a call; its window ends in [remaining].
 @internal
 String requestsPausedText(String app, Duration remaining) =>
     'App Check token requests for app $app are paused for '
     '${_wholeSeconds(remaining)} s.';
 
-/// L5 (warning, on the first seam call after each unbinding).
+/// Logged at warning, on the first seam call after each unbinding: the instance was closed.
 @internal
 String closedText(String app) =>
     'FirebaseAppCheck for app $app was closed; services that were created '
     'before this close now send no App Check token.';
 
-/// L6 (warning, once per instance and operation): the store failed in [operation].
+/// Logged at warning, once per instance and operation: the store failed in [operation].
 @internal
 String storeFailedText(String app, StoreOperation operation) =>
     'App Check token store failed for app $app (${operation.name}); '
     'continuing in memory.';
 
-/// L7 (info, once per instance and reason): a stored record was ignored for [reason], one of the
+/// Logged at info, once per instance and reason: a stored record was ignored for [reason], one of the
 /// fixed reasons of the record rules (never a stored value).
 @internal
 String storedTokenIgnoredText(String app, String reason) =>
     'Stored App Check token for app $app ignored: $reason.';
 
-/// A [LogOnce] that writes to [logger] at [level]: for the lines that are written once. With no
-/// logger it drops everything.
+/// Gives [message] to the app's [logger] at [level], and drops whatever the logger throws, an
+/// [Error] included. With no logger it does nothing.
+///
+/// A log line is never a reason to fail a call or to stop a timer, so every call of the app's
+/// logger in this package goes through here. A logger that returns a future has its error dropped
+/// too.
 @internal
-LogOnce logOnceAt(AppCheckLogger? logger, AppCheckLogLevel level) =>
-    LogOnce(logger == null ? null : (String message) => logger(level, message));
+void safeLog(AppCheckLogger? logger, AppCheckLogLevel level, String message) {
+  if (logger == null) {
+    return;
+  }
+  try {
+    final Object? result =
+        (logger as Object? Function(AppCheckLogLevel, String))(level, message);
+    if (result is Future<Object?>) {
+      result.ignore();
+    }
+  } on Object {
+    // Dropped on purpose: the app's logger failed, which must not change what a token call does.
+  }
+}
+
+/// A [LogOnce] that writes to [logger] at [level] through [safeLog]: for the lines that are
+/// written once. With no logger it drops everything.
+@internal
+LogOnce logOnceAt(AppCheckLogger? logger, AppCheckLogLevel level) => LogOnce(
+  logger == null ? null : (String message) => safeLog(logger, level, message),
+);

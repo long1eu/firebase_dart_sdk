@@ -1,8 +1,10 @@
 // The production verification kit of firebase_app_check_dart: a command line program that runs the client against
 // a real Firebase project and reports what the unit tests cannot know.
 //
-//     FIREBASE_APPCHECK_DEBUG_TOKEN=<registered debug token> \
-//       dart run tool/verify_production.dart --yes --project-id=my-project --app-id=1:123:web:abc --api-key=...
+//     read -rs FIREBASE_APPCHECK_DEBUG_TOKEN && export FIREBASE_APPCHECK_DEBUG_TOKEN   # paste the debug token
+//     dart run tool/verify_production.dart --yes --project-id=my-project --app-id=1:123:web:abc --api-key=...
+//
+// `read -rs` keeps the debug token out of the shell history; a secret manager that sets the variable does too.
 //
 // See tool/verify_production_app_check/README.md (repository root) for what it needs and how to read its report.
 //
@@ -12,8 +14,10 @@
 //
 // It runs six checks in order: exchange a session token, a second getToken that must send nothing, a forced refresh
 // after 31 s, a limited-use token, a second instance on the same file store, and an unregistered debug token that
-// must be refused and then paused. It prints PASS, FAIL, INCONCLUSIVE or SKIPPED for each. It stores the session
-// token in a private temporary directory, which it deletes when it ends, also after a failure and on Ctrl-C.
+// must be refused and then paused. It prints PASS, FAIL, INCONCLUSIVE or SKIPPED for each, and exits with 1 when a
+// check FAILed, 130 after Ctrl-C and 0 otherwise (INCONCLUSIVE and SKIPPED do not fail the run). It stores the session
+// token in a private temporary directory, which it deletes when it ends, also after a failure and on Ctrl-C, a closed
+// terminal or a plain `kill`.
 
 // ignore_for_file: avoid_print, public_member_api_docs
 
@@ -28,13 +32,13 @@ import 'package:firebase_installations_dart/io.dart';
 import 'package:http/http.dart' as http;
 
 /// The only place the debug token is read from.
-const String debugTokenVariable = 'FIREBASE_APPCHECK_DEBUG_TOKEN';
+const String _debugTokenVariable = 'FIREBASE_APPCHECK_DEBUG_TOKEN';
 
 /// A forced refresh inside the first 30 s of a token returns that token; the kit waits one second more.
-const Duration forcedRefreshWait = Duration(seconds: 31);
+const Duration _forcedRefreshWait = Duration(seconds: 31);
 
 /// The outcome of a check.
-enum Status {
+enum _Status {
   /// The behaviour was observed and is what the client relies on.
   pass('PASS'),
 
@@ -47,16 +51,16 @@ enum Status {
   /// The check was not run: an earlier check it needs did not pass.
   skipped('SKIPPED');
 
-  const Status(this.label);
+  const _Status(this.label);
 
   final String label;
 }
 
 /// The result of one check: a status and a line of explanation.
-class CheckResult {
-  const CheckResult(this.status, this.summary);
+class _CheckResult {
+  const _CheckResult(this.status, this.summary);
 
-  final Status status;
+  final _Status status;
   final String summary;
 }
 
@@ -149,7 +153,9 @@ Future<void> main(List<String> arguments) async {
   }
   if (flags['help'] as bool) {
     print(
-      'Usage: $debugTokenVariable=<debug token> dart run tool/verify_production.dart --yes [options]\n\n'
+      'Usage: dart run tool/verify_production.dart --yes [options]\n'
+      'with the debug token in the environment variable $_debugTokenVariable '
+      '(set it with `read -rs`, not on the command line).\n\n'
       '${parser.usage}',
     );
     return;
@@ -214,7 +220,7 @@ _Kit? _configure(ArgResults flags) {
   final DebugAppCheckProvider? provider = _providerFromEnvironment();
   if (provider == null) {
     problems.add(
-      'The environment variable $debugTokenVariable must hold the debug token registered for the app '
+      'The environment variable $_debugTokenVariable must hold the debug token registered for the app '
       '(a version 4 UUID).',
     );
   }
@@ -247,72 +253,111 @@ void _printPlan(_Kit kit) {
   print('  project id:   ${kit.options.projectId}');
   print('  app id:       ${kit.options.appId}');
   print('  API key:      given (never printed)');
-  print('  debug token:  read from $debugTokenVariable (never printed)');
+  print('  debug token:  read from $_debugTokenVariable (never printed)');
   print(
-    '  it will:      exchange the debug token about four times, and once an unregistered random one; '
+    '  it will:      exchange the debug token three times, and once an unregistered random one; '
     'it changes nothing in the project',
   );
   print(
-    '  it takes:     about ${forcedRefreshWait.inSeconds + 10} s (one check waits ${forcedRefreshWait.inSeconds} s)',
+    '  it takes:     about ${_forcedRefreshWait.inSeconds + 10} s (one check waits ${_forcedRefreshWait.inSeconds} s)',
   );
 }
 
+/// The signals that end the kit early: Ctrl-C and a closed terminal everywhere, and a plain `kill` where the
+/// platform lets a program watch it (Windows does not).
+List<ProcessSignal> _stopSignals() => <ProcessSignal>[
+  ProcessSignal.sigint,
+  ProcessSignal.sighup,
+  if (!Platform.isWindows) ProcessSignal.sigterm,
+];
+
 Future<int> _run(_Kit kit) async {
   _printPlan(kit);
-  final StreamSubscription<ProcessSignal> sigint = ProcessSignal.sigint
-      .watch()
-      .listen((_) {
-        if (!kit.interrupted.isCompleted) {
-          print('\nInterrupted: cleaning up.');
-          kit.interrupted.complete();
-        }
-      });
-  final List<CheckResult> results = <CheckResult>[];
+  void stop(ProcessSignal _) {
+    if (!kit.interrupted.isCompleted) {
+      print('\nInterrupted: cleaning up.');
+      kit.interrupted.complete();
+    }
+  }
+
+  final List<StreamSubscription<ProcessSignal>> signals =
+      <StreamSubscription<ProcessSignal>>[
+        for (final ProcessSignal signal in _stopSignals())
+          signal.watch().listen(stop),
+      ];
+  final List<_CheckResult> results = <_CheckResult>[];
   bool interrupted = false;
   try {
     _setUp(kit);
-    for (final (String, Future<CheckResult> Function(_Kit)) check in _checks) {
-      final CheckResult result = await _runOne(kit, check.$2);
-      results.add(result);
-      print(
-        '${results.length}. ${result.status.label.padRight(12)} ${check.$1}: ${result.summary}',
-      );
+    for (final (String, Future<_CheckResult> Function(_Kit)) check in _checks) {
+      _report(results, check.$1, await _runOne(kit, check.$2));
     }
   } on _Interrupted {
     interrupted = true;
   } on Object catch (error) {
     stderr.writeln('The kit stopped: ${_describe(error)}');
-    results.add(CheckResult(Status.fail, _describe(error)));
+    _report(
+      results,
+      _checks[results.length].$1,
+      _CheckResult(_Status.fail, 'the kit stopped: ${_describe(error)}'),
+    );
+    for (final (String, Future<_CheckResult> Function(_Kit)) check
+        in _checks.skip(results.length)) {
+      _report(results, check.$1, _skipped('the kit stopped'));
+    }
   } finally {
     await _cleanUp(kit);
-    await sigint.cancel();
+    for (final StreamSubscription<ProcessSignal> signal in signals) {
+      await signal.cancel();
+    }
   }
   if (interrupted) {
     return 130;
   }
-  return results.any((CheckResult r) => r.status == Status.fail) ? 1 : 0;
+  return results.any((_CheckResult r) => r.status == _Status.fail) ? 1 : 0;
 }
 
-Future<CheckResult> _runOne(
+/// Adds [result] to [results] and prints its numbered line.
+void _report(List<_CheckResult> results, String name, _CheckResult result) {
+  results.add(result);
+  print(
+    '${results.length}. ${result.status.label.padRight(12)} $name: ${result.summary}',
+  );
+}
+
+Future<_CheckResult> _runOne(
   _Kit kit,
-  Future<CheckResult> Function(_Kit) check,
+  Future<_CheckResult> Function(_Kit) check,
 ) async {
   try {
     return await kit.guard(check(kit).timeout(const Duration(minutes: 2)));
   } on _Interrupted {
     rethrow;
   } on FirebaseAppCheckException catch (error) {
-    return CheckResult(Status.fail, 'app check error ${_describe(error)}');
+    return _CheckResult(_Status.fail, 'app check error ${_describe(error)}');
   } on TimeoutException {
-    return const CheckResult(Status.fail, 'timed out');
+    return const _CheckResult(_Status.fail, 'timed out');
   }
 }
 
-/// The text of [error] that is safe to print: the code, HTTP status and server status of an App Check exception
-/// (never its server message or cause), else the type.
+/// The text of [error] that is safe to print: the code of an App Check exception with its HTTP status and server
+/// status when it has them (never its server message or cause); the fixed message of an [ArgumentError] or a
+/// [StateError], which name an option or a variable and never a value; else the type.
 String _describe(Object error) {
   if (error is FirebaseAppCheckException) {
-    return '${error.code} (status ${error.httpStatus}, ${error.serverStatus})';
+    final List<String> details = <String>[
+      if (error.httpStatus != null) 'HTTP ${error.httpStatus}',
+      if (error.serverStatus != null) '${error.serverStatus}',
+    ];
+    return details.isEmpty
+        ? error.code
+        : '${error.code} (${details.join(', ')})';
+  }
+  if (error is ArgumentError) {
+    return 'ArgumentError (${error.name}): ${error.message}';
+  }
+  if (error is StateError) {
+    return 'StateError: ${error.message}';
   }
   return error.runtimeType.toString();
 }
@@ -357,41 +402,44 @@ Future<void> _cleanUp(_Kit kit) async {
   }
 }
 
-final List<(String, Future<CheckResult> Function(_Kit))> _checks =
-    <(String, Future<CheckResult> Function(_Kit))>[
+final List<(String, Future<_CheckResult> Function(_Kit))> _checks =
+    <(String, Future<_CheckResult> Function(_Kit))>[
       ('exchange a session token', _sessionToken),
       ('a second getToken sends no request', _cachedToken),
-      ('forced refresh after ${forcedRefreshWait.inSeconds} s', _forcedRefresh),
+      (
+        'forced refresh after ${_forcedRefreshWait.inSeconds} s',
+        _forcedRefresh,
+      ),
       ('limited-use token', _limitedUseToken),
       ('a second instance on the same store', _secondInstance),
       ('an unregistered debug token', _unregisteredToken),
     ];
 
-CheckResult _skipped(String why) => CheckResult(Status.skipped, why);
+_CheckResult _skipped(String why) => _CheckResult(_Status.skipped, why);
 
 /// The lifetime of [token] in whole seconds, as seen from [before], a wall-clock reading taken just before the
 /// call that fetched it.
 int _ttlSeconds(AppCheckToken token, DateTime before) =>
     token.expireTime.difference(before).inSeconds;
 
-Future<CheckResult> _sessionToken(_Kit kit) async {
+Future<_CheckResult> _sessionToken(_Kit kit) async {
   final DateTime before = DateTime.now().toUtc();
   final AppCheckToken token = await kit.first!.getToken();
   kit.sinceFirstToken.start();
   if (kit.client.requests != 1) {
-    return CheckResult(
-      Status.fail,
+    return _CheckResult(
+      _Status.fail,
       'got a token, but the client sent ${kit.client.requests} requests instead of 1',
     );
   }
   kit.sessionToken = token.token;
-  return CheckResult(
-    Status.pass,
+  return _CheckResult(
+    _Status.pass,
     'ttl ${_ttlSeconds(token, before)} s; the token has ${token.token.length} characters',
   );
 }
 
-Future<CheckResult> _cachedToken(_Kit kit) async {
+Future<_CheckResult> _cachedToken(_Kit kit) async {
   final String? session = kit.sessionToken;
   if (session == null) {
     return _skipped('no session token');
@@ -400,24 +448,24 @@ Future<CheckResult> _cachedToken(_Kit kit) async {
   final AppCheckToken token = await kit.first!.getToken();
   final int sent = kit.client.requests - before;
   if (sent != 0 || token.token != session) {
-    return CheckResult(
-      Status.fail,
+    return _CheckResult(
+      _Status.fail,
       'the second call sent $sent request(s) and returned '
       '${token.token == session ? 'the same' : 'another'} token',
     );
   }
-  return const CheckResult(Status.pass, 'the cached token, with no request');
+  return const _CheckResult(_Status.pass, 'the cached token, with no request');
 }
 
-Future<CheckResult> _forcedRefresh(_Kit kit) async {
+Future<_CheckResult> _forcedRefresh(_Kit kit) async {
   final String? session = kit.sessionToken;
   if (session == null) {
     return _skipped('no session token');
   }
-  final Duration wait = forcedRefreshWait - kit.sinceFirstToken.elapsed;
+  final Duration wait = _forcedRefreshWait - kit.sinceFirstToken.elapsed;
   if (wait > Duration.zero) {
     print(
-      '   Waiting ${wait.inSeconds + 1} s: a forced refresh in the first 30 s of a token returns that token.',
+      '   Waiting about ${wait.inSeconds} s: a forced refresh in the first 30 s of a token returns that token.',
     );
     await kit.sleep(wait);
   }
@@ -425,34 +473,34 @@ Future<CheckResult> _forcedRefresh(_Kit kit) async {
   final AppCheckToken token = await kit.first!.getToken(forceRefresh: true);
   final int sent = kit.client.requests - before;
   if (token.token == session) {
-    return CheckResult(
-      Status.fail,
+    return _CheckResult(
+      _Status.fail,
       'the forced call returned the same token ($sent request(s) sent)',
     );
   }
   kit.sessionToken = token.token;
-  return CheckResult(Status.pass, 'a different token, with $sent request');
+  return _CheckResult(_Status.pass, 'a different token, with $sent request(s)');
 }
 
-Future<CheckResult> _limitedUseToken(_Kit kit) async {
+Future<_CheckResult> _limitedUseToken(_Kit kit) async {
   final int requests = kit.client.requests;
   final DateTime before = DateTime.now().toUtc();
   final AppCheckToken token = await kit.first!.getLimitedUseToken();
   final int sent = kit.client.requests - requests;
   if (sent != 1 || token.token == kit.sessionToken) {
-    return CheckResult(
-      Status.fail,
+    return _CheckResult(
+      _Status.fail,
       'got a token with $sent request(s); it is '
       '${token.token == kit.sessionToken ? 'the session token' : 'a new token'}',
     );
   }
-  return CheckResult(
-    Status.pass,
+  return _CheckResult(
+    _Status.pass,
     'ttl ${_ttlSeconds(token, before)} s; the token has ${token.token.length} characters',
   );
 }
 
-Future<CheckResult> _secondInstance(_Kit kit) async {
+Future<_CheckResult> _secondInstance(_Kit kit) async {
   final String? session = kit.sessionToken;
   if (session == null) {
     return _skipped('no session token');
@@ -467,21 +515,21 @@ Future<CheckResult> _secondInstance(_Kit kit) async {
   final AppCheckToken token = await second.getToken();
   final int sent = kit.client.requests - before;
   if (sent != 0) {
-    return CheckResult(
-      Status.fail,
+    return _CheckResult(
+      _Status.fail,
       'the second instance sent $sent request(s): the stored token was not written, not read or refused',
     );
   }
   if (token.token != session) {
-    return const CheckResult(
-      Status.fail,
+    return const _CheckResult(
+      _Status.fail,
       'the second instance answered without a request, but not with the stored token',
     );
   }
-  return const CheckResult(Status.pass, 'the stored token, with no request');
+  return const _CheckResult(_Status.pass, 'the stored token, with no request');
 }
 
-Future<CheckResult> _unregisteredToken(_Kit kit) async {
+Future<_CheckResult> _unregisteredToken(_Kit kit) async {
   final FirebaseAppCheck unregistered = kit.instance(
     provider: DebugAppCheckProvider(
       debugToken: DebugAppCheckProvider.generateDebugToken(),
@@ -490,37 +538,39 @@ Future<CheckResult> _unregisteredToken(_Kit kit) async {
   kit.unregistered = unregistered;
   final FirebaseAppCheckException? refusal = await _failureOf(unregistered);
   if (refusal == null) {
-    return const CheckResult(
-      Status.fail,
+    return const _CheckResult(
+      _Status.fail,
       'the server gave a token for a random debug token that was never registered',
     );
   }
   if (refusal.code != 'fetch-status-error') {
-    return CheckResult(
-      Status.inconclusive,
+    return _CheckResult(
+      _Status.inconclusive,
       'the request failed with ${_describe(refusal)} before the server could refuse it: run the kit again',
     );
   }
   final String echo = _echoOf(refusal.serverMessage);
-  final String refused =
-      'refused with HTTP ${refusal.httpStatus}, ${refusal.serverStatus}; $echo';
+  final String refused = 'refused with ${_describe(refusal)}; $echo';
   final int before = kit.client.requests;
   final FirebaseAppCheckException? paused = await _failureOf(unregistered);
   final int sent = kit.client.requests - before;
   if (paused?.code != 'throttled' || sent != 0) {
-    return CheckResult(
-      Status.fail,
+    return _CheckResult(
+      _Status.fail,
       '$refused; but the next call ${paused == null ? 'got a token' : 'failed with ${paused.code}'} '
       'and sent $sent request(s) instead of being paused',
     );
   }
-  return CheckResult(
-    Status.pass,
+  return _CheckResult(
+    _Status.pass,
     '$refused; the next call was throttled, with no request',
   );
 }
 
 /// Whether the server's error [message] echoed the debug token: the client replaces an echo by `<redacted>`.
+///
+/// The answer rests on the literal `<redacted>`, so it is wrong in two corners: a server message that holds that
+/// text by itself reads as an echo, and an echo cut by the 1 KiB limit of the message reads as none.
 String _echoOf(String? message) {
   if (message == null) {
     return 'no server message';
