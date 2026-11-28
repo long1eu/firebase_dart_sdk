@@ -520,9 +520,14 @@ void main() {
         trigger.complete();
         async.flushMicrotasks();
         expect((call.error as FirebaseAIException).code, 'cancelled');
-
-        async.elapse(const Duration(seconds: 10));
-        expect((call.error as FirebaseAIException).code, 'cancelled');
+        // The future has its outcome; what the later deadline could still do is fire a timer.
+        // The abort released the call, so no timer of the 5 s deadline is left.
+        expect(
+          async.pendingTimers.where(
+            (FakeTimer timer) => timer.duration >= const Duration(seconds: 3),
+          ),
+          isEmpty,
+        );
       });
     });
 
@@ -543,10 +548,10 @@ void main() {
 
         async.elapse(const Duration(seconds: 2));
         _expectDeadline(call.error);
-        async.elapse(const Duration(seconds: 1));
+        // No re-check after completing the trigger: the future has completed, and a future
+        // completes once, so such a check could not fail. Completing it must not throw.
         trigger.complete();
         async.flushMicrotasks();
-        _expectDeadline(call.error);
       });
     });
 

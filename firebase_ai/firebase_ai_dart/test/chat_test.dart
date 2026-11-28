@@ -491,14 +491,22 @@ void main() {
         hasLength(1),
         reason: 'the paused stream keeps the slot',
       );
+      // A paused subscription buffers errors, so the stream's errors cannot show an idle timeout
+      // here; the request can: an idle bound that fired would have aborted it.
       expect(
-        stream.errors,
-        isEmpty,
+        exchange.request.aborted,
+        isFalse,
         reason: 'the idle bounds stop while paused',
       );
       expect(second.isDone, isFalse);
 
       stream.subscription.resume();
+      async.flushMicrotasks();
+      expect(
+        stream.errors,
+        isEmpty,
+        reason: 'no error was buffered during the pause',
+      );
       exchange.body
         ..addText(
           sseEvent(generateResponseJson(text: 'ne', finishReason: 'STOP')),

@@ -72,31 +72,39 @@ FirebaseAIException _single(StreamRecorder<GenerateContentResponse> recorder) {
 
 void main() {
   group('SseEventTooLarge and SseStreamTooLarge → response-too-large', () {
-    test('an event past 64 MiB', () async {
-      final AiTestEnv env = AiTestEnv();
-      final List<int> mebibyte = List<int>.filled(_mib, 0x78); // 'x'
-      env.server.enqueue(
-        ScriptedAnswer.generated(() sync* {
-          yield utf8.encode('data: ');
-          yield* repeatChunk(mebibyte);
-        }, headers: sseHeaders),
-      );
+    test(
+      'an event past 64 MiB',
+      () async {
+        final AiTestEnv env = AiTestEnv();
+        final List<int> mebibyte = List<int>.filled(_mib, 0x78); // 'x'
+        env.server.enqueue(
+          ScriptedAnswer.generated(() sync* {
+            yield utf8.encode('data: ');
+            yield* repeatChunk(mebibyte);
+          }, headers: sseHeaders),
+        );
 
-      final _Drained drained = await _drain(_stream(env));
+        final _Drained drained = await _drain(_stream(env));
 
-      expect(drained.events, isEmpty);
-      final FirebaseAIException error = drained.exception;
-      expect(error.code, 'response-too-large');
-      expect(error.httpStatus, isNull);
-      final FakeExchange exchange = env.server.exchanges.single;
-      expect(exchange.request.aborted, isTrue, reason: 'cancel completed');
-      expect(exchange.body.cancelled, isTrue);
-      expect(
-        exchange.body.bytesRead,
-        lessThan(66 * _mib),
-        reason: 'stopped at the cap',
-      );
-    }, timeout: const Timeout(Duration(minutes: 3)));
+        expect(drained.events, isEmpty);
+        final FirebaseAIException error = drained.exception;
+        expect(error.code, 'response-too-large');
+        expect(error.httpStatus, isNull);
+        final FakeExchange exchange = env.server.exchanges.single;
+        expect(exchange.request.aborted, isTrue, reason: 'cancel completed');
+        expect(exchange.body.cancelled, isTrue);
+        expect(
+          exchange.body.bytesRead,
+          lessThan(66 * _mib),
+          reason: 'stopped at the cap',
+        );
+      },
+      // 64 MiB through the byte-wise decoder is minutes of compiled JavaScript, and the browser
+      // script runs the whole tree 8 times per compiler; the cap mapping is the same code on
+      // every platform, and security/limits_test.dart repeats it on the VM.
+      testOn: 'vm',
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
 
     test(
       'a stream past 256 MiB of comment lines',

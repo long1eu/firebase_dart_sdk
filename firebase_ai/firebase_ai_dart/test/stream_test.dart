@@ -178,6 +178,46 @@ void main() {
     },
   );
 
+  test('an error event without error.code has httpStatus null', () async {
+    // Decision row 27, second sentence: the status comes only from a valid error.code.
+    final List<(Map<String, Object?>, String)> cases =
+        <(Map<String, Object?>, String)>[
+          (
+            <String, Object?>{'message': 'no code', 'status': 'UNAVAILABLE'},
+            'unavailable',
+          ),
+          (<String, Object?>{'message': 'nothing usable'}, 'unknown'),
+          (
+            <String, Object?>{'code': '429', 'status': 'RESOURCE_EXHAUSTED'},
+            'resource-exhausted',
+          ),
+          (<String, Object?>{'code': 42}, 'unknown'),
+          (<String, Object?>{'code': 600, 'status': 'INTERNAL'}, 'internal'),
+        ];
+    for (final (Map<String, Object?> error, String code) in cases) {
+      final AiTestEnv env = AiTestEnv();
+      env.server.enqueue(
+        sseBody(<Object?>[
+          generateResponseJson(text: 'a'),
+          <String, Object?>{'error': error},
+        ]),
+      );
+      final _Drained drained = await _drain(
+        env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContentStream(_prompt),
+      );
+
+      expect(drained.events, hasLength(1), reason: '$error');
+      final FirebaseAIException exception = drained.exception;
+      expect(exception.code, code, reason: '$error');
+      expect(exception.httpStatus, isNull, reason: '$error');
+      expect(exception.message, contains('error event'), reason: '$error');
+      expect(exception.response?.text, 'a', reason: '$error');
+    }
+  });
+
   test('stream 400 is an exception', () async {
     // §6 row 1: the error body is never yielded as a chunk.
     final AiTestEnv env = AiTestEnv();
