@@ -1,0 +1,25 @@
+name: secure_flow_flutter_example
+description: >-
+  A Flutter iOS and macOS app that runs an OAuthFlow with AppleSignInPresenter
+  and signs in to Firebase with the Apple ID token through
+  firebase_auth_providers_dart.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  crypto: ^3.0.3
+  firebase_auth_providers_dart: ^0.4.0
+  flutter:
+    sdk: flutter
+  secure_flow: ^0.4.0
+  secure_flow_flutter:
+    path: ../
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

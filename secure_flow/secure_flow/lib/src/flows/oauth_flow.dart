@@ -207,9 +207,23 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
 
   @override
   Future<OAuthResult>? presentDirectly(SecurePresenter presenter) =>
-      presenter is ProviderAppPresenter ? _signInWithApp(presenter) : null;
+      presenter is ProviderAppPresenter
+      ? _signInWithApp(presenter, null)
+      : null;
 
-  Future<OAuthResult> _signInWithApp(ProviderAppPresenter presenter) async {
+  /// Passes [abandoned] to the provider app as [OAuthAppRequest.abandoned].
+  @override
+  Future<OAuthResult>? presentDirectlyUntil(
+    SecurePresenter presenter, {
+    required Future<void> abandoned,
+  }) => presenter is ProviderAppPresenter
+      ? _signInWithApp(presenter, abandoned)
+      : null;
+
+  Future<OAuthResult> _signInWithApp(
+    ProviderAppPresenter presenter,
+    Future<void>? abandoned,
+  ) async {
     final OAuthResult result = await presenter.signIn(
       OAuthAppRequest(
         providerId: providerId,
@@ -217,6 +231,7 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
         state: _state,
         rawNonce: rawNonce,
         hashedNonce: hashedNonce,
+        abandoned: abandoned,
       ),
     );
     if (result is OAuthRedirect &&
@@ -376,6 +391,7 @@ final class OAuthAppRequest {
     required this.state,
     this.rawNonce,
     this.hashedNonce,
+    this.abandoned,
   });
 
   /// The Firebase provider id.
@@ -394,6 +410,13 @@ final class OAuthAppRequest {
   /// Manager, Sign in with Apple) and put it in the `nonce` claim of the ID token; Firebase then
   /// gets [rawNonce] to check it.
   final String? hashedNonce;
+
+  /// Completes when [SecureFlow.run] gives up on this sign-in because its timeout or its cancel
+  /// came first; null when the request was not made by [SecureFlow.run]. A presenter that can
+  /// should then close what it shows (and answer, so that its own state is free for the next
+  /// sign-in): its late result is dropped either way. It never completes when the presenter's
+  /// result or error came first.
+  final Future<void>? abandoned;
 
   /// Leaves out the state and the nonces.
   @override

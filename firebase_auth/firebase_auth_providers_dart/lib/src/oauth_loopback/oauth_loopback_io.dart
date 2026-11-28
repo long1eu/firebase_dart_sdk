@@ -51,13 +51,14 @@ import 'oauth_loopback.dart';
 /// | `timeout` | the sign-in did not complete within [timeout]: no redirect of this sign-in came back, or the code exchange (which runs within it) did not finish |
 /// | `user-cancelled` | the provider answered `access_denied` (the user refused) |
 /// | `invalid-oauth-response` | the provider answered another `error` ([FirebaseAuthException.serverCode]), no code, or no token; a provider app returned only an access token without [OAuthLoopbackProvider.acceptAccessTokenOnly] |
-/// | `missing-or-invalid-nonce` | the ID token carries another nonce than the one sent, or an ID token of a provider app carries none |
+/// | `missing-or-invalid-nonce` | the ID token carries another nonce than the one sent, or an ID token of a provider app carries none; or the provider app's own check found so (a `ProviderAppException` of kind `nonceMismatch`) |
 /// | `invalid-credential` | the token endpoint or `exchangeCode` refused the code ([FirebaseAuthException.serverCode] is its `error`) |
 /// | `network-request-failed` | the token endpoint could not be reached, or it or `exchangeCode` did not answer within 30 seconds |
 /// | `operation-not-supported-in-this-environment` | no presenter was passed and the environment offers none (Android, iOS); [FirebaseAuthException.cause] is the [SecureFlowNoPresenter] |
-/// | `argument-error` | the flow refuses [presenter] (a web view, a provider app for another provider); [FirebaseAuthException.cause] is the [SecureFlowRefused] |
+/// | `argument-error` | the flow refuses [presenter] (a web view, a provider app for another provider); [FirebaseAuthException.cause] is the [SecureFlowRefused]; or the provider app refused the request (a `ProviderAppException` of kind `invalidRequest`) |
+/// | `internal-error` | the provider app failed otherwise (a `ProviderAppException` of kind `other`); [FirebaseAuthException.cause] is it |
 ///
-/// An error of [presenter] itself is rethrown as it is.
+/// Any other error of [presenter] itself is rethrown as it is.
 /// Nothing of the flow is logged; the tokens are never part of an exception message.
 ///
 /// The ID token is not verified here: its signature, issuer and audience are checked by Firebase

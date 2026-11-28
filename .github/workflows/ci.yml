@@ -305,7 +305,7 @@ jobs:
           read -ra selected <<<"$PACKAGES"
           ./tool/test_all.sh "${selected[@]}" | tee "$RUNNER_TEMP/unit_summary.txt"
           if [[ " $PACKAGES " == *" secure_flow "* ]] && ! grep -Eq \
-            '^secure_flow: .*test PASS \([0-9]+ passed, 0 skipped' "$RUNNER_TEMP/unit_summary.txt"; then
+            '^secure_flow: .*test PASS \([1-9][0-9]* passed, 0 skipped' "$RUNNER_TEMP/unit_summary.txt"; then
             echo "::error::Tests of secure_flow were skipped or failed."
             exit 1
           fi
@@ -482,7 +482,7 @@ jobs:
           read -ra selected <<<"$PACKAGES"
           ./tool/test_all.sh "${selected[@]}" | tee "$RUNNER_TEMP/unit_summary.txt"
           if [[ " $PACKAGES " == *" secure_flow "* ]] && ! grep -Eq \
-            '^secure_flow: .*test PASS \([0-9]+ passed, 0 skipped' "$RUNNER_TEMP/unit_summary.txt"; then
+            '^secure_flow: .*test PASS \([1-9][0-9]* passed, 0 skipped' "$RUNNER_TEMP/unit_summary.txt"; then
             echo "::error::Tests of secure_flow were skipped or failed."
             exit 1
           fi
@@ -973,6 +973,63 @@ jobs:
           dart pub get
           dart test -p chrome test/browser
           dart test -p chrome -c dart2wasm test/browser
+
+  # The native side of secure_flow_flutter (Sign in with Apple, Swift shared by iOS and macOS through
+  # darwin/): its example app built for macOS (`flutter build macos`, ad-hoc signed, without the
+  # Sign in with Apple entitlement, which needs a team) and for the iOS simulator (`flutter build ios
+  # --simulator --no-codesign`), and the XCTests of the plugin (example/macos/RunnerTests: the scope
+  # and error mappings, the nonce check, busy, noWindow and cancel) on macOS and the iOS simulator; each
+  # step fails when no test passed or one failed. No real sign-in:
+  # that needs a signed app and an Apple Account (the package README). The Dart tests run in the
+  # Flutter job.
+  secure-flow-flutter-apple:
+    name: secure_flow_flutter on macOS and the iOS simulator (build and XCTest)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.44.9
+          cache: true
+      - name: Analyze the example
+        working-directory: secure_flow/secure_flow_flutter/example
+        run: |
+          flutter --version
+          flutter pub get
+          flutter analyze
+      - name: Build for macOS
+        working-directory: secure_flow/secure_flow_flutter/example
+        run: flutter build macos
+      - name: Build for the iOS simulator
+        working-directory: secure_flow/secure_flow_flutter/example
+        run: flutter build ios --simulator --no-codesign
+      - name: Run the XCTests of the plugin on macOS
+        working-directory: secure_flow/secure_flow_flutter/example/macos
+        run: |
+          set -o pipefail
+          xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination 'platform=macOS' 2>&1 \
+            | tee "$RUNNER_TEMP/xctest_macos.log" | grep -E "Test [Cc]ase|TEST (SUCCEEDED|FAILED)|error:"
+          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_macos.log"
+      - name: Run the XCTests of the plugin on the iOS simulator
+        working-directory: secure_flow/secure_flow_flutter/example/ios
+        run: |
+          set -o pipefail
+          udid="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for runtime, ds in devices.items() if "iOS" in runtime
+                     for d in ds if d["name"].startswith("iPhone")))')"
+          echo "Simulator: $udid"
+          xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination "id=$udid" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee "$RUNNER_TEMP/xctest_ios.log" | grep -E "Test [Cc]ase|TEST (SUCCEEDED|FAILED)|error:"
+          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_ios.log"
 
   # The IndexedDB cache engine against the official JS SDK in headless Chrome, both ways, on one database at a time:
   # tool/bench/web_idb/js_import/interop_check.sh (documents, pending writes of two users, indexes, bundles and garbage
@@ -1675,7 +1732,7 @@ jobs:
   # firebase_remote_config_dart_platform (unit tests only, fakes of the two endpoints),
   # firebase_analytics_dart_platform (unit tests only, a MockClient relay) and
   # firebase_auth_secure_storage_flutter (unit tests only, against a fake of the plugin's
-  # channel), the emulator tests of the three platform packages included
+  # channel), secure_flow_flutter (unit tests only, against a fake of its Apple channel), the emulator tests of the three platform packages included
   # (FIRESTORE_EMULATOR_HOST: 15 of the Firestore package's 29 tests skip without it;
   # FIREBASE_AUTH_EMULATOR_HOST, from tool/start_auth_emulators.sh, for the Auth package;
   # FIREBASE_DATABASE_EMULATOR_HOST, from tool/start_database_emulator.sh on 9100, for the Database
@@ -1735,6 +1792,7 @@ jobs:
             firebase_auth_dart_platform firebase_storage_dart_platform \
             firebase_database_dart_platform firebase_remote_config_dart_platform \
             firebase_analytics_dart_platform firebase_auth_secure_storage_flutter \
+            secure_flow_flutter \
             examples/flutter_notes examples/flutter_web_two_users \
             examples/flutterfire_on_linux \
             examples/flutterfire_on_windows \
@@ -1742,22 +1800,27 @@ jobs:
             examples/flutterfire_database_on_linux \
             examples/flutterfire_database_on_windows 2>&1 \
             | tee "$RUNNER_TEMP/flutter_summary.txt"
-          if ! grep -Eq '^cloud_firestore_dart_platform: .*test PASS \([0-9]+ passed, 0 skipped' \
+          if ! grep -Eq '^cloud_firestore_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
             "$RUNNER_TEMP/flutter_summary.txt"; then
             echo "::error::Tests of cloud_firestore_dart_platform were skipped: FIRESTORE_EMULATOR_HOST did not reach them."
             exit 1
           fi
-          if ! grep -Eq '^firebase_auth_dart_platform: .*test PASS \([0-9]+ passed, 0 skipped' \
+          if ! grep -Eq '^firebase_auth_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
             "$RUNNER_TEMP/flutter_summary.txt"; then
             echo "::error::Tests of firebase_auth_dart_platform were skipped: FIREBASE_AUTH_EMULATOR_HOST did not reach them."
             exit 1
           fi
-          if ! grep -Eq '^firebase_auth_secure_storage_flutter: .*test PASS \([0-9]+ passed, 0 skipped' \
+          if ! grep -Eq '^firebase_auth_secure_storage_flutter: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
             "$RUNNER_TEMP/flutter_summary.txt"; then
             echo "::error::Tests of firebase_auth_secure_storage_flutter were skipped."
             exit 1
           fi
-          if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([0-9]+ passed, 0 skipped' \
+          if ! grep -Eq '^secure_flow_flutter: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
+            "$RUNNER_TEMP/flutter_summary.txt"; then
+            echo "::error::Tests of secure_flow_flutter were skipped."
+            exit 1
+          fi
+          if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
             "$RUNNER_TEMP/flutter_summary.txt"; then
             echo "::error::Tests of firebase_database_dart_platform were skipped: FIREBASE_DATABASE_EMULATOR_HOST did not reach them."
             exit 1

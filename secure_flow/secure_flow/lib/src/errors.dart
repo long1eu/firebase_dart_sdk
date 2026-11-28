@@ -24,7 +24,9 @@ final class SecureFlowTimeout extends SecureFlowException {
   final String? hint;
 }
 
-/// The `cancel` future given to `SecureFlow.run` completed before an answer came back.
+/// The flow was cancelled: the `cancel` future given to `SecureFlow.run` completed before an
+/// answer came back, or the person cancelled in a provider app (closed the Sign in with Apple
+/// sheet, for example), which the presenter reports with this error and its own message.
 final class SecureFlowCancelled extends SecureFlowException {
   /// A cancelled flow.
   const SecureFlowCancelled([super.message = 'The app cancelled the flow.']);
@@ -43,6 +45,39 @@ final class SecureFlowRefused extends SecureFlowException {
 final class SecureFlowNoPresenter extends SecureFlowException {
   /// No default presenter.
   const SecureFlowNoPresenter(super.message);
+}
+
+/// What kind of [ProviderAppException] happened, coarsely, for callers that map it to their own
+/// errors without knowing the presenter.
+enum ProviderAppExceptionKind {
+  /// The ID token does not carry the nonce of the request (or carries none).
+  nonceMismatch,
+
+  /// The request was not valid (no hashed nonce, a hash that does not match the raw nonce, a scope
+  /// the provider does not know): a mistake of the caller.
+  invalidRequest,
+
+  /// Anything else.
+  other,
+}
+
+/// An error of a provider app (a `ProviderAppPresenter`) that is neither a cancel nor a refusal:
+/// presenters outside this package extend it, so that callers such as
+/// `firebase_auth_providers_dart` can map it without knowing the presenter.
+///
+/// [message] must never contain a token, a nonce or an authorization code.
+abstract class ProviderAppException implements Exception {
+  /// For subclasses.
+  const ProviderAppException();
+
+  /// The Firebase provider id of the sign-in (`apple.com`).
+  String get providerId;
+
+  /// What happened, for a person.
+  String get message;
+
+  /// What kind of failure it is; [ProviderAppExceptionKind.other] unless a subclass says more.
+  ProviderAppExceptionKind get kind => ProviderAppExceptionKind.other;
 }
 
 /// Why a [RecaptchaFailure] happened.

@@ -6,6 +6,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
+import 'package:secure_flow/secure_flow.dart'
+    show ProviderAppException, ProviderAppExceptionKind;
 import 'package:test/test.dart';
 
 import 'harness.dart';
@@ -222,6 +224,94 @@ void main() {
   );
 
   test(
+    "a provider app's failure is internal-error with its message, and a cancel is user-cancelled",
+    () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      const _AppFailure failure = _AppFailure();
+      await expectLater(
+        auth.signInWithOAuthLoopback(
+          _oidc(),
+          presenter: _FakeProviderApp(<String>{
+            'oidc.fake',
+          }, (_) => throw failure),
+        ),
+        throwsA(
+          _authError('internal-error')
+              .having(
+                (FirebaseAuthException e) => e.message,
+                'message',
+                failure.message,
+              )
+              .having((FirebaseAuthException e) => e.cause, 'cause', failure),
+        ),
+      );
+      await expectLater(
+        auth.signInWithOAuthLoopback(
+          _oidc(),
+          presenter: _FakeProviderApp(<String>{
+            'oidc.fake',
+          }, (_) => throw const SecureFlowCancelled('The person cancelled.')),
+        ),
+        throwsA(
+          _authError('user-cancelled').having(
+            (FirebaseAuthException e) => e.message,
+            'message',
+            'The sign-in was cancelled.',
+          ),
+        ),
+      );
+      expect(backend.methods, isNot(contains('accounts:signInWithIdp')));
+    },
+  );
+
+  test(
+    "a provider app's failure maps by its kind: nonce, request, other",
+    () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      final Map<ProviderAppException, String> expected =
+          <ProviderAppException, String>{
+            const _AppFailure(ProviderAppExceptionKind.nonceMismatch):
+                'missing-or-invalid-nonce',
+            const _AppFailure(ProviderAppExceptionKind.invalidRequest):
+                'argument-error',
+            const _AppFailure(ProviderAppExceptionKind.other): 'internal-error',
+            const _AppFailure(): 'internal-error',
+          };
+      for (final MapEntry<ProviderAppException, String> entry
+          in expected.entries) {
+        await expectLater(
+          auth.signInWithOAuthLoopback(
+            _oidc(),
+            presenter: _FakeProviderApp(<String>{
+              'oidc.fake',
+            }, (_) => throw entry.key),
+          ),
+          throwsA(
+            _authError(entry.value)
+                .having(
+                  (FirebaseAuthException e) => e.cause,
+                  'cause',
+                  same(entry.key),
+                )
+                .having(
+                  (FirebaseAuthException e) => e.message,
+                  'message',
+                  entry.key.message,
+                ),
+          ),
+          reason: entry.key.kind.name,
+        );
+      }
+      expect(const _AppFailure().kind, ProviderAppExceptionKind.other);
+      expect(backend.methods, isNot(contains('accounts:signInWithIdp')));
+    },
+  );
+
+  test(
     'an ID token with another nonce is refused by the client before Firebase is called',
     () async {
       final FakeBackend backend = FakeBackend();
@@ -334,4 +424,20 @@ void main() {
       );
     },
   );
+}
+
+final class _AppFailure extends ProviderAppException {
+  const _AppFailure([this._kind]);
+
+  final ProviderAppExceptionKind? _kind;
+
+  @override
+  String get providerId => 'oidc.fake';
+
+  @override
+  String get message => 'The provider reported a failure.';
+
+  /// The default of the base class unless a kind is given.
+  @override
+  ProviderAppExceptionKind get kind => _kind ?? super.kind;
 }

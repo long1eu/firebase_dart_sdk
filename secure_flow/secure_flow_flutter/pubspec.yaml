@@ -1,0 +1,45 @@
+name: secure_flow_flutter
+description: >-
+  Unofficial native presenters for secure_flow in Flutter apps: Sign in with
+  Apple on iOS and macOS, returning the provider's ID token to an OAuthFlow.
+version: 0.1.0-dev.1
+publish_to: none
+homepage: https://github.com/long1eu/firebase_dart_sdk
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/secure_flow/secure_flow_flutter
+issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
+topics:
+  - oauth
+  - authentication
+  - sign-in-with-apple
+
+environment:
+  sdk: ^3.8.0
+  # registrar.viewController (the anchor) exists from Flutter 3.38.0.
+  flutter: '>=3.38.0'
+
+dependencies:
+  # SHA-256 of the raw nonce, to check the hashed nonce of a request.
+  crypto: ^3.0.3
+  flutter:
+    sdk: flutter
+  # Local development resolves this from ../secure_flow through
+  # pubspec_overrides.yaml (not published). ProviderAppPresenter is the
+  # interface the presenters implement.
+  # ProviderAppException and OAuthAppRequest.abandoned come with secure_flow
+  # 0.4.0, which is not published yet: the path override provides it.
+  secure_flow: ^0.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: SecureFlowFlutterPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: SecureFlowFlutterPlugin
+        sharedDarwinSource: true

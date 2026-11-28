@@ -48,7 +48,7 @@ dependencies:
   # the default reCAPTCHA Enterprise source). Already in the dependency graph
   # through firebase_auth_providers_dart; resolved from the sibling directory
   # through pubspec_overrides.yaml.
-  secure_flow: ^0.3.0
+  secure_flow: ^0.4.0
 
 dev_dependencies:
   # Its FlutterFireAuthTokenProvider is the documented way to give Firestore the
