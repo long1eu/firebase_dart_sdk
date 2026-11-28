@@ -1,16 +1,29 @@
 # App Check parity with the JS, Android, iOS and C++ SDKs
 
-This document compares the public API and the behaviour of the App Check clients of four official SDKs with `firebase_app_check_dart` (`firebase_app_check/firebase_app_check_dart`), feature by feature:
+This document compares the public API and the behaviour of the App Check clients of four official
+SDKs with `firebase_app_check_dart` (`firebase_app_check/firebase_app_check_dart`), feature by
+feature:
 
-- **JS**: `packages/app-check` of firebase-js-sdk at `a086865`. It is the reference for the protocol.
-- **Android**: `appcheck` of firebase-android-sdk at `2cfdd03` (the `firebase-appcheck`, `-debug`, `-debug-testing`, `-interop`, `-playintegrity` and `-recaptcha` modules). It is the reference for the gating scope.
-- **iOS**: `FirebaseAppCheck` of firebase-ios-sdk at `cef246f`, and the core it wraps, `AppCheckCore` and `AppCheckRecaptchaProvider` of google/app-check at `b5dc4a3`. It is the reference for the expiry origin; Android and iOS together for token validity.
-- **C++**: `app_check` of firebase-cpp-sdk at `09d2e7a`. Its desktop code (`CD:`) has only the debug provider and speaks REST itself; the mobile builds wrap the native SDKs.
-- **Dart**: `firebase_app_check_dart` 0.1.0. The Dart column states the behaviour of the package; it was checked against the code. To read a row quickly, start with the Dart and Notes columns.
+- **JS**: `packages/app-check` of firebase-js-sdk at `a086865`. It is the reference for the
+  protocol.
+- **Android**: `appcheck` of firebase-android-sdk at `2cfdd03` (the `firebase-appcheck`, `-debug`,
+  `-debug-testing`, `-interop`, `-playintegrity` and `-recaptcha` modules). It is the reference for
+  the gating scope.
+- **iOS**: `FirebaseAppCheck` of firebase-ios-sdk at `cef246f`, and the core it wraps,
+  `AppCheckCore` and `AppCheckRecaptchaProvider` of google/app-check at `b5dc4a3`. It is the
+  reference for the expiry origin; Android and iOS together for token validity.
+- **C++**: `app_check` of firebase-cpp-sdk at `09d2e7a`. Its desktop code (`CD:`) has only the debug
+  provider and speaks REST itself; the mobile builds wrap the native SDKs.
+- **Dart**: `firebase_app_check_dart` 0.1.0. The Dart column states the behaviour of the package; it
+  was checked against the code. To read a row quickly, start with the Dart and Notes columns.
 
-The four SDKs were read as source clones on 2026-11-28; their code was read, not run. Line numbers will drift. The reasons for each departure from upstream and the alternatives that were rejected are in [app_check_decisions.md](app_check_decisions.md). How to use the package is in the [guide](guides/app_check.md).
+The four SDKs were read as source clones on 2026-11-28; their code was read, not run. Line numbers
+will drift. The reasons for each departure from upstream and the alternatives that were rejected are
+in [app_check_decisions.md](app_check_decisions.md). How to use the package is in the
+[guide](guides/app_check.md).
 
-The Status column compares the Dart behaviour with the SDK named in the cell, or with all of them when it names none:
+The Status column compares the Dart behaviour with the SDK named in the cell, or with all of them
+when it names none:
 
 - **same**: the behaviour of the SDK named in the cell, or of all four
 - **different**: a deliberate change, with the reason in the notes
@@ -20,8 +33,12 @@ The Status column compares the Dart behaviour with the SDK named in the cell, or
 Path shorthand:
 
 - `J:` is JS `packages/app-check/src`, and `JU:` is `packages/util/src`.
-- `A:` is Android `appcheck/firebase-appcheck/src/main/java/com/google/firebase/appcheck`, and `AI:` is `A:internal`. `AD:`, `AP:`, `AR:` and `AX:` are the same package path in the `firebase-appcheck-debug` (`.../appcheck/debug`), `-playintegrity` (`.../appcheck/playintegrity`), `-recaptcha` (`.../appcheck/recaptcha`) and `-interop` (`.../appcheck`) modules.
-- `I:` is iOS `FirebaseAppCheck/Sources`, and `IH:` is `I:Public/FirebaseAppCheck`. `G:` is `AppCheckCore/Sources` and `GR:` is `AppCheckRecaptchaProvider/Sources` of google/app-check.
+- `A:` is Android `appcheck/firebase-appcheck/src/main/java/com/google/firebase/appcheck`, and `AI:`
+  is `A:internal`. `AD:`, `AP:`, `AR:` and `AX:` are the same package path in the
+  `firebase-appcheck-debug` (`.../appcheck/debug`), `-playintegrity` (`.../appcheck/playintegrity`),
+  `-recaptcha` (`.../appcheck/recaptcha`) and `-interop` (`.../appcheck`) modules.
+- `I:` is iOS `FirebaseAppCheck/Sources`, and `IH:` is `I:Public/FirebaseAppCheck`. `G:` is
+  `AppCheckCore/Sources` and `GR:` is `AppCheckRecaptchaProvider/Sources` of google/app-check.
 - `C:` is C++ `app_check/src`, `CH:` is `C:include/firebase` and `CD:` is `C:desktop`.
 
 ## Summary
@@ -37,7 +54,14 @@ Path shorthand:
 
 ## What the Dart package is for
 
-FlutterFire's `firebase_app_check` has no Linux implementation. On Windows it offers only the C++ debug provider, which keeps the token in memory, never refreshes it in the background (`CD:app_check_desktop.cc:32-36,154-188`) and has no custom provider. On a desktop or a server no attestation service exists, so the only providers that can work there are debug and custom. `firebase_app_check_dart` is an App Check client for the Dart VM (macOS, Windows, Linux) and the web (dart2js, dart2wasm) with those two providers, automatic refresh, rate control, optional persistence and installation on the app's token seam, which Firestore, Auth, Database, Storage and the later products read.
+FlutterFire's `firebase_app_check` has no Linux implementation. On Windows it offers only the C++
+debug provider, which keeps the token in memory, never refreshes it in the background
+(`CD:app_check_desktop.cc:32-36,154-188`) and has no custom provider. On a desktop or a server no
+attestation service exists, so the only providers that can work there are debug and custom.
+`firebase_app_check_dart` is an App Check client for the Dart VM (macOS, Windows, Linux) and the web
+(dart2js, dart2wasm) with those two providers, automatic refresh, rate control, optional persistence
+and installation on the app's token seam, which Firestore, Auth, Database, Storage and the later
+products read.
 
 ## Instance and configuration
 
