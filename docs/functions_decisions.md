@@ -15,7 +15,7 @@ Which SDK each area follows:
 Every D section ends with a status line:
 
 - **designed**: the behaviour is specified and the code is not written yet;
-- **built**: the code does this. The test named under "Pinned by" is written in the test phase, after the review; until then nothing pins it.
+- **built**: the code does this. The tests named under "Pinned by" exist; an entry with no test says so ("No test" or "not pinned yet").
 
 Path shorthand for upstream code (read at the commits named in [functions_parity.md](functions_parity.md)):
 
@@ -39,7 +39,7 @@ Path shorthand for upstream code (read at the commits named in [functions_parity
 
 **Pinned by.** `test/stream_test.dart`, "non-2xx HTML becomes not-found". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D2. A stream that ends without a result is an error
 
@@ -51,7 +51,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/stream_test.dart`, "ends without result". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D3. A JSON answer to a stream request is one result
 
@@ -63,7 +63,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/stream_test.dart`, "JSON answer to a stream request". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D4. A non-JSON event closes the stream with `internal`
 
@@ -75,7 +75,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/stream_test.dart`, "invalid event". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D5. An error frame with status `OK` is `internal`
 
@@ -87,7 +87,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/stream_test.dart`, "error frame with status OK". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D6. An idle timeout on streams
 
@@ -99,7 +99,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/stream_test.dart`, "idle timeout, heartbeat resets it", "long stream with pings outlives the timeout". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D7. Reading stops at the `result` event
 
@@ -111,7 +111,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/stream_test.dart`, "nothing after result". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D8. `close()` aborts streams too
 
@@ -123,7 +123,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/close_test.dart`, "close aborts a stream". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D9. The timeout aborts the request
 
@@ -135,7 +135,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/timeout_test.dart`, "deadline aborts the request". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D10. The timeout covers the token fetch
 
@@ -147,7 +147,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/timeout_test.dart`, "slow auth provider counts against the deadline", "stream headers deadline is the time left". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D11. Timeout bounds
 
@@ -157,9 +157,9 @@ Status: built; the pinning test is written in the test phase.
 
 **What we gave up.** A caller who wants "no timeout" passes a very long one.
 
-**Pinned by.** `test/options_test.dart`, "timeout bounds". Owner: Functions.
+**Pinned by.** `test/options_test.dart`, the group "timeout bounds" ("zero and negative refused by the constructor", "2147483648 ms clamped to 2147483647 ms"). Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D12. `DateTime` is refused
 
@@ -171,7 +171,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/serializer_test.dart`, "DateTime refused". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D13. An unknown `@type` map is returned as a map
 
@@ -183,7 +183,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/serializer_test.dart`, "unknown @type kept". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D14. A wrapper past 2^53 on dart2js is `internal`
 
@@ -193,9 +193,9 @@ Status: built; the pinning test is written in the test phase.
 
 **What we gave up.** A function that returns 64-bit ids as wrappers cannot be read on dart2js. No measured server sends wrappers.
 
-**Pinned by.** `test/browser/functions_browser_test.dart`, "dart2js precision". Owner: Functions.
+**Pinned by.** `test/serializer_test.dart`, "2^53 + 1 is internal on dart2js"; `test/browser/functions_browser_test.dart`, "a 64-bit wrapper: internal on dart2js, the exact int on dart2wasm". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D15. A transport failure is `unavailable`
 
@@ -207,7 +207,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/errors_test.dart`, "network error is unavailable". Owner: S (`_firebase_transport_dart`).
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D16. The message has no ` [<status>]` suffix
 
@@ -219,7 +219,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/errors_test.dart`, "message and httpStatus". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D17. The server's message is sanitized
 
@@ -231,7 +231,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/errors_test.dart`, "message sanitized". Owner: S.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D18. An Auth provider error fails the call
 
@@ -243,7 +243,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/tokens_test.dart`, "provider error fails the call", "slow provider is unavailable". Owner: S (the codes are Functions').
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D19. The App Check placeholder is sent
 
@@ -255,7 +255,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/tokens_test.dart`, "placeholder sent". Owner: S.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D20. Tokens go only over https, the emulator and loopback
 
@@ -267,7 +267,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/urls_test.dart`, "http to another host refused". Owner: Functions (the URL rules; the token rule is S's).
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D21. `region` and `customDomain` are separate parameters
 
@@ -277,9 +277,9 @@ Status: built; the pinning test is written in the test phase.
 
 **What we gave up.** The call site is a little longer; the adapter keeps FlutterFire's one-string form.
 
-**Pinned by.** `test/urls_test.dart`, "region table". Owner: Functions.
+**Pinned by.** `test/urls_test.dart`, the group "§5.2 URL rule 4: region table" ("us-central1 ok", "region $label refused"). Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D22. Trailing slashes of a custom domain are removed
 
@@ -289,9 +289,9 @@ Status: built; the pinning test is written in the test phase.
 
 **What we gave up.** Nothing.
 
-**Pinned by.** `test/urls_test.dart`, "domain path with trailing slash". Owner: Functions.
+**Pinned by.** `test/urls_test.dart`, "custom domain with a lone trailing slash", "custom domain with a path and trailing slashes: every one is removed (C10)", "custom domain: empty path segments are dropped". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D23. `httpsCallableFromUrl` refuses a query, a fragment and user info
 
@@ -303,7 +303,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/urls_test.dart`, "FromUrl refuses query". Owner: Functions.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D24. Redirects are refused
 
@@ -313,9 +313,9 @@ Status: built; the pinning test is written in the test phase.
 
 **What we gave up.** A function behind a redirecting URL cannot be called; configure the final URL.
 
-**Pinned by.** `test/security/hosts_test.dart`, "3xx not followed". Owner: S.
+**Pinned by.** `test/security/hosts_test.dart`, the group "§5.11 rule 4: 3xx not followed" ("3xx not followed: $status to a call → unavailable, the Location never requested", "3xx not followed: $status to a stream → unavailable"). Owner: S.
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D25. Response size caps
 
@@ -327,7 +327,7 @@ Status: built; the pinning test is written in the test phase.
 
 **Pinned by.** `test/security/limits_test.dart`, "endless 2xx body stops at 32 MiB". Owner: Functions (the values; the caps are S's).
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D26. A refresh after a bare 401
 
@@ -337,9 +337,9 @@ Status: built; the pinning test is written in the test phase.
 
 **What we gave up.** Whether a production front end ever answers that way is unmeasured (kit check K12 measures it); until then the rule may never fire.
 
-**Pinned by.** `test/tokens_test.dart`, "bare 401 forces an Auth refresh on the next call", "401 envelope does not". Owner: Functions (the call; the limit is S's).
+**Pinned by.** `test/tokens_test.dart`, "bare 401 forces an Auth refresh on the next call", "a bare 401 to a stream forces the refresh too", "401 envelope does not", "a bare 401 with no Auth token sent → no forced refresh". A 401 whose body is too deep to decode is not bare (`isBareUnauthorized` in `lib/src/response.dart`); not pinned yet: no test sends such a body. Owner: Functions (the call; the limit is S's).
 
-Status: built; the pinning test is written in the test phase.
+Status: built.
 
 ### D27. The fixture logs no data, auth object or token
 
