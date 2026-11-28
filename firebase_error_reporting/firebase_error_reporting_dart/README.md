@@ -149,6 +149,22 @@ final ErrorReporter scrubbing = ErrorReporter(
   seconds after they are recorded, on `flush()` and `close()`, or at once when fatal.
 - A rate limit keeps a loop of errors from using up the project's quota: 30 reports a minute, and 5 a minute of
   the same error at the same place. The next report of a kind says how many like it were dropped.
+- Error Reporting titles a group with the top frame of the trace and groups by the top frames as sent. So the
+  frames of `dart:` and `package:flutter` above the first frame of your code are left out (the header says
+  `[2 library frames omitted above]`), and the console titles and groups the error by your code. The order of
+  the frames is kept, and a trace of library frames only is sent whole. Add the libraries your app builds on,
+  or keep every frame:
+
+  ```dart
+  final ErrorReporter reporter = ErrorReporter(
+    app,
+    service: 'notes-desktop',
+    transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+    libraryFramePrefixes: const <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
+    // or `const <String>{}` to send every frame
+  );
+  ```
+
 - Network errors, 408, 429 and 5xx are retried with backoff (never sooner than `Retry-After`); a report that
   fails ten times in a row is dropped. Through the relay, 401 and 403 pause the queue for five minutes. Other
   refusals drop the report. Problems go to `onDiagnostic` (by default `dart:developer`'s `log`); the reporter
@@ -161,7 +177,8 @@ final ErrorReporter scrubbing = ErrorReporter(
   (`MessageFormat.v8`, the default) or sent as Dart prints them with a `reportLocation` (`MessageFormat.dart`).
   A run of `tool/error_reporting_probe.dart` (docs/error_reporting_spec.md, section 11.1) showed that the
   console parses the V8 format and groups it by error type and top frames, while the Dart format is shown as
-  text. A fatal and a non-fatal copy of one error share a group; the `[fatal]` in the header tells them apart.
+  text. A `reportLocation` changes neither the group nor the title of a parsed trace. A fatal and a non-fatal
+  copy of one error share a group; the `[fatal]` in the header tells them apart.
 - No symbolication of obfuscated builds: build without `--obfuscate` when readable reports matter.
 - On the web in a release build, `dart2js` shortens type names: pass `typeName:` to `recordError` for errors
   you record yourself, and expect the top frame of many errors to be the throw helper of `dart2js`.
