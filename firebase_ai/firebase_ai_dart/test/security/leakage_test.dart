@@ -845,7 +845,8 @@ void main() {
       final AiTestEnv env = markedEnv();
       final GenerativeModel model = env.googleAI().generativeModel(
         model: 'ok',
-        streamIdleTimeout: const Duration(milliseconds: 100),
+        // Real time: long enough that the marked chunk always arrives before the bound fires.
+        streamIdleTimeout: const Duration(seconds: 2),
       );
       final FirebaseAIException error = await _failAfterChunk(
         env,
