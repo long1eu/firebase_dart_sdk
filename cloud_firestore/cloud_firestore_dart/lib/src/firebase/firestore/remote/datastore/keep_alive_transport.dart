@@ -233,8 +233,27 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     return transport;
   }
 
+  /// Completes when the connection of the last [connect] closes, normally.
+  ///
+  /// gRPC listens to this after each [connect] and abandons its current
+  /// connection when it completes. The close of an older connection can
+  /// come late (the close bound of [RawSocketStreams] is 5 s), after a newer
+  /// connection replaced it, so it is only passed on while that connection
+  /// is still the last one. An error of the socket is passed on as a normal
+  /// completion: gRPC listens without an error handler.
   @override
-  Future<void> get done => _link!.done;
+  Future<void> get done {
+    final _Link link = _link!;
+    final Completer<void> closed = Completer<void>();
+    void onClosed() {
+      if (identical(_link, link) && !closed.isCompleted) {
+        closed.complete();
+      }
+    }
+
+    link.done.then<void>((_) => onClosed(), onError: (Object _) => onClosed());
+    return closed.future;
+  }
 
   @override
   void shutdown() {

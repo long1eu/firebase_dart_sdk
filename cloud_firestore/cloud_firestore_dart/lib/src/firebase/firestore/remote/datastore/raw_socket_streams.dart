@@ -35,6 +35,12 @@ import 'dart:typed_data';
 /// the stream is listened to, as HTTP/2 always does), and [close] completes
 /// with [done]. Unlike a [Socket], [done] never completes with
 /// an error (an error goes to the listener, and the socket is destroyed).
+///
+/// The graceful end is bounded by [closeTimeout], counted from [close] or
+/// from the end of the peer's stream, whichever comes first: after that the
+/// socket is destroyed. A peer that does not read would otherwise hold the
+/// connection open forever, and HTTP/2 never calls [close] while an upload
+/// is stalled (its pipe waits for [addStream], whose source stays paused).
 final class RawSocketStreams extends Stream<List<int>>
     implements StreamSink<List<int>> {
   RawSocketStreams(this._socket, {RawSocket? underlying})
@@ -145,7 +151,7 @@ final class RawSocketStreams extends Stream<List<int>>
     }
     if (!_closing) {
       _closing = true;
-      _closeTimer ??= Timer(closeTimeout, destroy);
+      _startCloseTimer();
       if (_pending.isEmpty) {
         _shutdownSend();
       }
@@ -185,9 +191,16 @@ final class RawSocketStreams extends Stream<List<int>>
       _flush();
     } else if (event == RawSocketEvent.readClosed) {
       _closeIncoming();
+      _startCloseTimer();
       _closeWhenBothSidesDone();
     } else if (event == RawSocketEvent.closed) {
       _onClosed();
+    }
+  }
+
+  void _startCloseTimer() {
+    if (!_isClosed) {
+      _closeTimer ??= Timer(closeTimeout, destroy);
     }
   }
 

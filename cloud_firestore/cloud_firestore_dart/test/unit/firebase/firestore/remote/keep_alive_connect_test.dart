@@ -21,6 +21,7 @@ import 'dart:io';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/keep_alive_transport.dart';
 import 'package:grpc/grpc.dart';
+import 'package:http2/transport.dart' show ClientTransportConnection;
 import 'package:test/test.dart';
 
 import '../../../../util/self_signed_certificate.dart';
@@ -114,6 +115,55 @@ void main() {
         'example.test',
       );
     });
+  });
+
+  group('done', () {
+    late Server server;
+
+    setUp(() async {
+      server = Server.create(services: <Service>[]);
+      await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
+    });
+    tearDown(() => server.shutdown());
+
+    test(
+      'the late close of a replaced connection does not complete done',
+      () async {
+        final KeepAliveTransportConnector connector =
+            KeepAliveTransportConnector(
+              host: '127.0.0.1',
+              port: server.port!,
+              credentials: const ChannelCredentials.insecure(),
+              pingInterval: const Duration(seconds: 30),
+              pingTimeout: const Duration(seconds: 20),
+              connectTimeout: const Duration(seconds: 5),
+              uselessConnectionWindow: Duration.zero,
+            );
+        final ClientTransportConnection first = await connector.connect();
+        bool firstDone = false;
+        unawaited(connector.done.then((_) => firstDone = true));
+
+        // gRPC replaced the first connection; it closes only afterwards.
+        await connector.connect();
+        bool secondDone = false;
+        unawaited(connector.done.then((_) => secondDone = true));
+        await first.terminate();
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        expect(
+          firstDone,
+          isFalse,
+          reason: 'gRPC would abandon the newer connection',
+        );
+        expect(secondDone, isFalse);
+
+        connector.shutdown();
+        final Stopwatch stopwatch = Stopwatch()..start();
+        while (!secondDone && stopwatch.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(secondDone, isTrue);
+      },
+    );
   });
 
   group('completeWithin', () {
@@ -387,6 +437,7 @@ import 'dart:io';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/grpc_channel.dart';
 import 'package:grpc/grpc.dart';
+import 'package:http2/transport.dart' show ClientTransportConnection;
 import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
 
 Future<void> main(List<String> args) async {
