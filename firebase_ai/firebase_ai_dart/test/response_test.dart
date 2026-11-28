@@ -500,6 +500,18 @@ void main() {
       }
     });
 
+    test('a text of the wrong type does not hide a later known key', () {
+      final Part part = _part(<String, Object?>{
+        'text': 5,
+        'functionCall': <String, Object?>{
+          'name': 'f',
+          'args': <String, Object?>{},
+        },
+      });
+      expect(part, isA<FunctionCall>());
+      expect((part as FunctionCall).name, 'f');
+    });
+
     test('function calls and responses with missing or wrong fields', () {
       final FunctionCall call =
           _part(_json('{"functionCall":{"name":"f"}}')) as FunctionCall;

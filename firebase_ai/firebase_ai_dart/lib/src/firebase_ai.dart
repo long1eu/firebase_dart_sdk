@@ -141,9 +141,11 @@ final class FirebaseAI {
   /// receives no bytes, or no event, for that long, and null disables both of those bounds.
   ///
   /// Throws [ArgumentError] for a model name outside that rule, a negative duration, or a value
-  /// that cannot be encoded as JSON in [systemInstruction] or in the request settings (naming the
-  /// field); `FirebaseAIException` (`unsupported`) for a safety setting with a method on the
-  /// Gemini Developer API.
+  /// that cannot be encoded as JSON in [systemInstruction] (naming the field). The other defaults
+  /// are checked by each call that uses them, not here: a value that cannot be encoded, a `double`
+  /// that is not finite or a [HarmCategory.unknown] safety setting fails that call with
+  /// [ArgumentError], and a safety setting with a method fails it with `FirebaseAIException`
+  /// (`unsupported`) on the Gemini Developer API.
   GenerativeModel generativeModel({
     required String model,
     List<SafetySetting>? safetySettings,

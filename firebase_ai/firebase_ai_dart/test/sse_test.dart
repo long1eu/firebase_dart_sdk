@@ -323,21 +323,94 @@ void main() {
     }
 
     test(r'a CR LF split between two chunks counts as one line end', () async {
+      // One document over two data: lines. Read as CR, then a blank line LF, the first line
+      // would be dispatched alone and fail to parse.
       final AiTestEnv env = AiTestEnv();
-      final String text = sseEvent(
-        generateResponseJson(text: 'a'),
-        ending: '\r\n\r\n',
-      );
-      final List<int> bytes = utf8.encode(text);
-      final int lastCr = bytes.lastIndexOf(0x0D);
-      env.server.enqueue(ScriptedAnswer.sse(text, cuts: <int>[lastCr + 1]));
+      const String text =
+          'data: {"candidates": [{"content": {"role": "model",\r\n'
+          'data: "parts": [{"text": "two lines"}]}}]}\r\n'
+          '\r\n';
+      final int firstCr = utf8.encode(text).indexOf(0x0D);
+      env.server.enqueue(ScriptedAnswer.sse(text, cuts: <int>[firstCr + 1]));
 
       final _Drained drained = await _drain(_stream(env));
 
+      expect(drained.errors, isEmpty, reason: 'the LF is not a blank line');
+      expect(drained.texts, <String>['two lines']);
+    });
+  });
+
+  group('durations past the longest browser timer are clamped', () {
+    // A browser fires a timer longer than 2^31 - 1 ms at once. The answers below take real time
+    // (headers after 50 ms, chunks 50 ms apart), so an unclamped 30-day timer ends the call first.
+    const Duration days30 = Duration(days: 30);
+    const Duration step = Duration(milliseconds: 50);
+
+    test('a stream with a 30-day idle bound', () async {
+      final AiTestEnv env = AiTestEnv();
+      env.server.enqueue(
+        ScriptedAnswer.chunks(
+          <List<int>>[
+            utf8.encode(sseEvent(generateResponseJson(text: 'a'))),
+            utf8.encode(sseEvent(generateResponseJson(text: 'b'))),
+          ],
+          headers: sseHeaders,
+          headersDelay: step,
+          gap: step,
+        ),
+      );
+
+      final _Drained drained = await _drain(
+        _stream(env, streamIdleTimeout: days30),
+      );
+
       expect(drained.errors, isEmpty);
-      expect(drained.texts, <String>[
-        'a',
-      ], reason: 'the trailing LF is not a second blank line');
+      expect(drained.texts, <String>['a', 'b']);
+    });
+
+    test('a stream with a 30-day call timeout', () async {
+      final AiTestEnv env = AiTestEnv();
+      env.server.enqueue(
+        ScriptedAnswer.chunks(
+          <List<int>>[
+            utf8.encode(sseEvent(generateResponseJson(text: 'a'))),
+            utf8.encode(sseEvent(generateResponseJson(text: 'b'))),
+          ],
+          headers: sseHeaders,
+          headersDelay: step,
+          gap: step,
+        ),
+      );
+
+      final _Drained drained = await _drain(
+        env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContentStream(_prompt, timeout: days30),
+      );
+
+      expect(drained.errors, isEmpty);
+      expect(drained.texts, <String>['a', 'b']);
+    });
+
+    test('a unary call with a 30-day timeout', () async {
+      final AiTestEnv env = AiTestEnv();
+      env.server.enqueue(
+        ScriptedAnswer.chunks(
+          <List<int>>[
+            utf8.encode(jsonEncode(generateResponseJson(text: 'ok'))),
+          ],
+          headers: jsonHeaders,
+          headersDelay: step,
+        ),
+      );
+
+      final GenerateContentResponse response = await env
+          .googleAI()
+          .generativeModel(model: 'ok', requestTimeout: days30)
+          .generateContent(_prompt);
+
+      expect(response.text, 'ok');
     });
   });
 }

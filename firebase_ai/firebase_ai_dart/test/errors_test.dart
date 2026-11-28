@@ -211,6 +211,29 @@ void main() {
       expect(error.message, isNot(contains('location')));
     });
 
+    test('no hint for a JSON 404 cut at 64 KiB', () async {
+      final FirebaseAIException error = await _failure(
+        ScriptedAnswer.envelope(
+          404,
+          errorStatus: 'NOT_FOUND',
+          message: _long(70 * 1024),
+        ),
+        location: 'us-central1',
+      );
+      expect(error.code, 'not-found');
+      expect(error.message, contains('64 KiB'), reason: 'the body was cut');
+      expect(error.message, isNot(contains('location')));
+    });
+
+    test('no hint for a 404 whose JSON body is null', () async {
+      final FirebaseAIException error = await _failure(
+        ScriptedAnswer.text('null', status: 404, headers: jsonHeaders),
+        location: 'us-central1',
+      );
+      expect(error.code, 'not-found');
+      expect(error.message, isNot(contains('location')));
+    });
+
     test('no hint for another non-JSON status', () async {
       final FirebaseAIException error = await _failure(
         ScriptedAnswer.text(

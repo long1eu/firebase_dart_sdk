@@ -382,6 +382,29 @@ void main() {
         async.flushMicrotasks();
       });
     });
+
+    test('a unary call with a completed trigger asks no token provider', () {
+      fakeAsync((FakeAsync async) {
+        final AiTestEnv env = AiTestEnv(autoTearDown: false);
+        final LimitedUseAppCheck appCheck = LimitedUseAppCheck();
+        env.appCheck = appCheck;
+        final Probe<GenerateContentResponse> call = Probe(
+          env
+              .googleAI(useLimitedUseAppCheckTokens: true)
+              .generativeModel(model: 'ok')
+              .generateContent(_prompt, abortTrigger: Future<void>.value()),
+        );
+        async.flushMicrotasks();
+
+        expect(call.error, isA<FirebaseAIException>());
+        expect((call.error as FirebaseAIException).code, 'cancelled');
+        expect(appCheck.limitedCalls, 0);
+        expect(appCheck.calls, isEmpty);
+        expect(env.server.requests, isEmpty);
+        env.dispose();
+        async.flushMicrotasks();
+      });
+    });
   });
 
   group('close() during a stream → ai-closed', () {
@@ -429,6 +452,31 @@ void main() {
 
         expect(_single(recorder).code, 'ai-closed');
         expect(env.server.exchanges.single.request.aborted, isTrue);
+        env.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('never listened to: close() releases its deadline timer', () {
+      fakeAsync((FakeAsync async) {
+        final AiTestEnv env = AiTestEnv(autoTearDown: false);
+        final FirebaseAI ai = env.googleAI();
+        final GenerativeModel model = ai.generativeModel(model: 'ok');
+        async.flushMicrotasks();
+        final int before = async.pendingTimers.length;
+
+        model.generateContentStream(_prompt);
+        expect(
+          async.pendingTimers.length,
+          before + 1,
+          reason: 'the call deadline starts at the call',
+        );
+
+        unawaited(ai.close());
+        async.flushMicrotasks();
+
+        expect(async.pendingTimers.length, before);
+        expect(env.server.requests, isEmpty);
         env.dispose();
         async.flushMicrotasks();
       });

@@ -30,8 +30,8 @@ Path shorthand:
 | Status | Rows |
 |---|---|
 | same | 76 |
-| different | 46 |
-| missing | 11 |
+| different | 47 |
+| missing | 10 |
 | won't do | 14 |
 
 ## What the Dart package is for
@@ -129,7 +129,7 @@ The official clients are JS (browser and Node), Android, iOS and FlutterFire `fi
 | Tool configuration | mode `AUTO`, `ANY`, `NONE`, `allowedFunctionNames` J:types/requests.ts:768-788 | AT:ToolConfig.kt:27, AT:FunctionCallingConfig.kt:27 | I:Tool.swift:121-148 | `ToolConfig({functionCallingConfig, retrievalConfig})`; `FunctionCallingConfig({mode, allowedFunctionNames})` with `FunctionCallingMode { auto, any, none }` | same | |
 | Retrieval configuration | `{latLng, languageCode}` J:types/requests.ts:794 | AT:RetrievalConfig.kt:27 | a `CLLocationCoordinate2D` I:Tool.swift:170 | `RetrievalConfig({latLng: LatLng(latitude:, longitude:), languageCode})` | same | |
 | Schema builders | `Schema.string`, `integer`, `number`, `boolean`, `enumString`, `array`, `object`, `anyOf` J:requests/schema-builder.ts:110-160 | adds `long`, `double`, `float` AT:Schema.kt:62-322 | adds `float`, `double` I:Types/Public/Schema.swift:176-450 | `Schema.string`, `enumString`, `integer`, `number`, `boolean`, `array`, `object`, `anyOf` | same (JS) | The number variants are `Schema.number(format:)`. |
-| Optional properties | all required unless listed; an unknown name throws `invalid-schema` J:requests/schema-builder.ts:289-331 | `optionalProperties` AT:Schema.kt:228 | an unknown name is `fatalError` I:Types/Public/Schema.swift:404-414 | `required` is the property keys minus `optionalProperties`; a name in `optionalProperties` that is not a property is not checked | missing | JS throws `invalid-schema` for such a name and iOS stops with `fatalError`; Dart sends the schema as given. |
+| Optional properties | all required unless listed; an unknown name throws `invalid-schema` J:requests/schema-builder.ts:289-331 | `optionalProperties` AT:Schema.kt:228 | an unknown name is `fatalError` I:Types/Public/Schema.swift:404-414 | `required` is the property keys minus `optionalProperties`; `Schema.object` throws `ArgumentError` (name `optionalProperties`) for a name that is not a property | different | JS throws `invalid-schema` and iOS stops with `fatalError`; Dart's error is an `ArgumentError`, matched by exact name. |
 | Schema type case | lower case J:types/schema.ts:26 | upper case AT:Schema.kt:67 | upper case I:Types/Internal/DataType.swift:20 | upper case, the proto enum names | same (Android, iOS) | The proxy accepts both (inferred). |
 | JSON Schema output | `responseJsonSchema` J:types/requests.ts:162-239 | typed `JsonSchema<T>` AT:JsonSchema.kt:45 | - | `JsonSchema(json)`, sent verbatim | same (JS) | |
 

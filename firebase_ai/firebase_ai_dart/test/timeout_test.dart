@@ -2,7 +2,9 @@
 //
 // The request layer measures what remains of a deadline with a real Stopwatch, so under fake time
 // the values handed to the transport are close to the whole timeout. These tests assert when a
-// call ends and with which code, never those values.
+// call ends and with which code, never those values. A check just before a deadline that the
+// transport also bounds keeps a 1 s margin, so real time spent before the send cannot end the
+// call early.
 @TestOn('vm')
 library;
 
@@ -290,9 +292,9 @@ void main() {
           model.countTokens(_prompt),
         );
 
-        async.elapse(const Duration(milliseconds: 6900));
+        async.elapse(const Duration(seconds: 6));
         expect(call.isDone, isFalse);
-        async.elapse(const Duration(milliseconds: 100));
+        async.elapse(const Duration(seconds: 1));
         _expectDeadline(call.error);
       });
     });
@@ -318,9 +320,9 @@ void main() {
             ),
           );
 
-          async.elapse(const Duration(milliseconds: 2900));
+          async.elapse(const Duration(seconds: 2));
           expect(shorter.isDone, isFalse);
-          async.elapse(const Duration(milliseconds: 100));
+          async.elapse(const Duration(seconds: 1));
           _expectDeadline(shorter.error);
 
           async.elapse(const Duration(seconds: 10));
@@ -403,9 +405,9 @@ void main() {
               ),
         );
 
-        async.elapse(const Duration(milliseconds: 1900));
+        async.elapse(const Duration(seconds: 1));
         expect(recorder.errors, isEmpty);
-        async.elapse(const Duration(milliseconds: 100));
+        async.elapse(const Duration(seconds: 1));
         _expectDeadline(_streamError(recorder));
       });
     });
