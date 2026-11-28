@@ -205,6 +205,21 @@ final class RawStream {
     ]);
   }
 
+  /// Sends a HEADERS frame of exactly [fields], in order, each as a literal (a `:status` field
+  /// too), for replies that are not gRPC replies: another status, another content-type, or none.
+  /// With [endStream] the stream ends with these headers.
+  void sendRawHeaders(List<(String, String)> fields, {bool endStream = false}) {
+    _connection.write(
+      _headers,
+      _flagEndHeaders | (endStream ? _flagEndStream : 0),
+      id,
+      <int>[
+        for (final (String name, String value) in fields)
+          ..._literal(name, value),
+      ],
+    );
+  }
+
   /// Sends [bytes] in one DATA frame, with [padding] bytes of padding (the PADDED flag is set when
   /// it is above 0).
   void sendData(List<int> bytes, {int padding = 0, bool endStream = false}) {

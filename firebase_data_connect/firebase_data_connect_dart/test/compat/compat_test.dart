@@ -944,7 +944,14 @@ void _optionalGroup() {
       () {
         expect(
           () => nativeFromJson<int>('42000000000000000000'),
-          throwsUnsupportedError,
+          throwsA(
+            isA<UnsupportedError>().having(
+              (UnsupportedError e) => e.toString(),
+              'toString()',
+              isNot(contains('42000000000000000000')),
+            ),
+          ),
+          reason: 'the value came from the server and stays out of the message',
         );
       },
       skip: _bigIntDiffers ? 'BigInt.isValidInt differs in JavaScript' : null,
