@@ -3,7 +3,7 @@
 //     dart run example/stream.dart --emulator 127.0.0.1:9501
 //
 // The function `stream` of the emulator fixture sends three chunks and
-// returns {final: true}. A real function sends chunks with
+// returns {final: true, accepts: true}. A real function sends chunks with
 // `response.sendChunk(...)`; the timeout is the longest silence between two
 // pieces of data, so keep it above the function's heartbeatSeconds.
 

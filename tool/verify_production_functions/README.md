@@ -9,8 +9,7 @@ a CORS preflight and a forged ID token.
 The code is `cloud_functions/cloud_functions_dart/tool/verify_production.dart`; `run.sh` here runs it from the
 right directory. It is modelled on the Storage kit (`tool/verify_production_storage`).
 
-**Status of the kit itself:** it runs against the Functions emulator, where the result of every check is known; CI
-runs that mode. It has not been run against a real project: that needs the fixture functions deployed, which needs
+**Status of the kit itself:** it runs against the Functions emulator, where the result of every check is known; the CI job `functions` runs that mode once the CI changes of the test phase land. It has not been run against a real project: that needs the fixture functions deployed, which needs
 the Blaze plan and the owner's approval. Until it has run there, the README of the package says "verified on the
 emulator".
 
@@ -35,7 +34,7 @@ Requires `--yes`; without it the kit prints what it would do and exits 2. Option
 `FIREBASE_API_KEY`).
 
 The kit signs in a throwaway email user with `FirebaseUserAuth` of `firebase_auth_providers_dart`, which it creates
-before the checks and deletes at the end, also after a failed check and on Ctrl-C. The password is random, lives
+before the checks and deletes at the end, also after a failed check and on Ctrl-C; a Ctrl-C during sign-up goes straight to the clean-up. The password is random, lives
 in memory and is never printed. The kit never prints an ID token, an API key or a refresh token.
 
 The fixture functions must be deployed first, by the owner (they need the Blaze plan):
@@ -62,7 +61,7 @@ dozen short calls and holds a few streams open for up to ten seconds.
 | K3 | `fail` with `already-exists` and with `aborted`: both HTTP 409, the codes come from the body | both |
 | K4 | `slow` (5 s) with a 2 s timeout gives `deadline-exceeded` | both |
 | K5 | `stream` delivers three messages and the result | both |
-| K6 | `streamHb` (a ping every 2 s of silence, a 7 s gap between its two chunks) with a 5 s timeout completes, because each ping restarts the idle timeout; the late chunk arrives between 7 s and 9 s after the first: the front end does not buffer the pings | both |
+| K6 | `streamHb` (a ping every 2 s of silence, a 7 s gap between its two chunks) with a 5 s timeout completes, because each ping restarts the idle timeout; the late chunk arrives after the fixture's 7 s gap plus up to 2 s of front-end latency: below 6900 ms is `FAIL`, 6900 to 9000 ms `PASS`, above 9000 ms `INCONCLUSIVE` (a slow network). A front end that buffers the pings shows up as the first case or as a timeout | both |
 | K7 | `wrappedInt64` returns 9223372036854775807 exactly (the kit runs on the VM). Emulator only: the fixture builds the map itself, so production would test only the client's decoder | emulator |
 | K8 | `wrappedUnknownType` returns its map unchanged. Emulator only, for the same reason | emulator |
 | K9 | an unknown function name gives `not-found` (HTTP 404) without a callable body | both |
@@ -81,7 +80,7 @@ K5, K6 and K9 to K12 are the ones that measure the production front end. K6 fail
 the event stream until the end, which would make streaming useless there; K10 decides whether a browser page can
 call a deployed function at all.
 
-Save the report: `... --yes | tee verify_functions_report.txt`. It holds the project id and the app id, and no
+Save the report: `... --yes | tee verify_functions_report.txt`. It holds the project id and no
 credentials.
 
-Exit code: 0 when no check failed, 1 when one is `FAIL`, 2 for a missing option or a missing `--yes`.
+`--help` prints the usage and exits 0. Exit code: 0 when no check failed, 1 when one is `FAIL`, 2 for a usage error (a missing or bad option, such as a bad `--region` or emulator host, which is refused before any sign-up), a missing `--yes` or a failed sign-up, 130 after Ctrl-C.

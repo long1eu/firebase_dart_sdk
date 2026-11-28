@@ -16,7 +16,11 @@ tokens is not measured. Treat those parts as unverified.
 
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart:
+    git:
+      url: https://github.com/long1eu/firebase_dart_sdk
+      ref: main
+      path: firebase_core/firebase_app_dart
   cloud_functions_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
@@ -73,7 +77,7 @@ final FirebaseFunctions functions = FirebaseFunctions(
 
 The URL of a call by name is `https://<region>-<projectId>.cloudfunctions.net/<name>`; with a custom domain
 `<domain><path>/<name>`; with the emulator `http://<host>:<port>/<projectId>/<region>/<name>`. A project id that
-cannot form a host label (`example.com:project`) works only with `customDomain` or `httpsCallableFromUrl`.
+cannot form a host label (`example.com:project`) works with the emulator, `customDomain` or `httpsCallableFromUrl`, not with the production host.
 
 ## Calling a function
 
@@ -103,8 +107,8 @@ print(report.timeout);
 ## Values
 
 A request value is `null`, `bool`, a finite `num`, `String`, a `List`, or a `Map` with `String` keys, nested at
-most 512 levels. Anything else is an `ArgumentError` thrown by `call` before sending, and its message names the path
-(`data.items[3].name`) and the type, never the value. In particular `DateTime` is refused: send an ISO string.
+most 512 levels (the value's own levels, not the callable envelope around it). Anything else is an `ArgumentError` thrown by `call` before sending, and its message names the path
+(`data.items[3].name`) and the type, never a value; a map key that is short plain text (`[A-Za-z0-9_$-]{1,40}`) may name the failing path; any other key shows as `<key>`. In particular `DateTime` is refused: send an ISO string.
 
 - A whole `double` below 1e21 is written as an integer (`2.0` goes out as `2`), as JavaScript does, so a typed
   server (Go) can read it into an integer field.
@@ -153,7 +157,7 @@ try {
 
 `FirebaseFunctionsException` has `code`, `message`, `details` (the decoded `details` the function passed to
 `HttpsError`, or null), `httpStatus` (null when no response arrived) and `cause`, which is always null in 0.1.0.
-`toString()` is `[firebase_functions/<code>] <message> (HTTP <n>)`, never with details. There are 16 codes
+`toString()` is `[firebase_functions/<code>] <message>`, plus ` (HTTP <n>)` when there was a response, never with details. There are 16 codes
 (`firebaseFunctionsExceptionCodes`): `cancelled`, `unknown`, `invalid-argument`, `deadline-exceeded`, `not-found`,
 `already-exists`, `permission-denied`, `resource-exhausted`, `failed-precondition`, `aborted`, `out-of-range`,
 `unimplemented`, `internal`, `unavailable`, `data-loss`, `unauthenticated`.
@@ -163,11 +167,11 @@ Where a code comes from:
 | Source | Code |
 |---|---|
 | the body of the answer (`{"error": {"status": "ALREADY_EXISTS", ...}}`) | that status, in kebab case. The body decides, not the HTTP status: 409 is used for both `already-exists` and `aborted` |
-| an answer with no callable body (a proxy's page, the router's 404, a 400 `text/html` for malformed JSON) | the HTTP status: 400 `invalid-argument`, 401 `unauthenticated`, 403 `permission-denied`, 404 `not-found`, 409 `aborted`, 429 `resource-exhausted`, 499 `cancelled`, 500 `internal`, 501 `unimplemented`, 503 `unavailable`, 504 `deadline-exceeded`, others `unknown` |
+| an answer with no callable body (a proxy's page, the router's 404, a 400 `text/html` for malformed JSON) | the HTTP status: 400 `invalid-argument`, 401 `unauthenticated`, 403 `permission-denied`, 404 `not-found`, 409 `aborted`, 429 `resource-exhausted`, 499 `cancelled`, 500 `internal`, 501 `unimplemented`, 416 `out-of-range`, 503 `unavailable`, 504 `deadline-exceeded`, others `unknown` |
 | an unknown status name in the body | `internal` |
 | socket, DNS, TLS or a broken body, a redirect | `unavailable` (on the web also a response without CORS headers) |
-| the timeout | `deadline-exceeded` |
-| `abortTrigger`, or `close()` | `cancelled` |
+| the timeout | `deadline-exceeded`; on a stream a timeout during the token wait or the headers says "No response arrived within <t>.", one while reading a non-2xx or JSON answer "The call did not finish within <t>." |
+| `abortTrigger`, or `close()` (also when the app is deleted during the call: "This FirebaseFunctions was closed.") | `cancelled` |
 | an Auth provider error | `unauthenticated`; an Auth provider that did not answer in 10 s: `unavailable`; an ID token over 8192 characters: `failed-precondition` |
 | a response that is not what the protocol says | `internal` |
 
@@ -321,8 +325,8 @@ above 2^53 − 1 cannot be held, so a wrapped 64-bit result beyond it is an `int
 ## Security notes
 
 - Redirects are never followed, so the `Authorization` header cannot reach a second host.
-- Tokens, the request data and URLs with a query never appear in a message, `toString` or warning.
-- Response sizes are capped and nesting is limited to 512 levels; a hostile server cannot make the client read an
+- Tokens, request values and URLs with a query never appear in a message, `toString` or warning (an error path may name a short plain map key; others show as `<key>`).
+- Response sizes are capped and nesting is limited to 512 levels of the value itself; a hostile server cannot make the client read an
   endless body.
 - A custom domain or a `httpsCallableFromUrl` host sees the user's ID token: only configure hosts you control.
 - The API key and the app id are not sent; a function is protected by Auth, App Check and its own checks, not by
