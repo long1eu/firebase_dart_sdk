@@ -1,6 +1,6 @@
 // gRPC over TLS through KeepAliveTransportConnector, which runs HTTP/2 on RawSocketStreams (the
 // RawSecureSocket adapter) instead of a SecureSocket. Ported from Firestore's
-// test/unit/.../remote/raw_socket_streams_test.dart at ac4447e1. Changed: the connector takes
+// test/unit/.../remote/raw_socket_streams_test.dart at b9873e9f. Changed: the connector takes
 // maxInboundMessageBytes.
 
 @TestOn('vm')
@@ -255,7 +255,7 @@ void main() {
             received.addAll,
           );
           subscription.pause();
-          final List<int> data = _payload(16 << 20, 2);
+          final List<int> data = _payload(64 << 20, 2);
           peer.add(data);
           bool flushed = false;
           final Future<void> flush = peer.flush().then((_) => flushed = true);
@@ -370,6 +370,36 @@ void main() {
         },
       );
 
+      test(
+        'close is bounded: against a peer that ended its side and does not read, the TCP socket '
+        'is closed and done completes',
+        () async {
+          final Future<List<int>> fromPeer = collect(streams);
+          await peer.close();
+          expect(await fromPeer.timeout(const Duration(seconds: 5)), isEmpty);
+          // The peer reads nothing more: this upload never drains.
+          streams.add(_payload(64 << 20, 7));
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+
+          final Stopwatch stopwatch = Stopwatch()..start();
+          await streams.close().timeout(
+            RawSocketStreams.closeTimeout + const Duration(seconds: 5),
+          );
+          expect(
+            stopwatch.elapsed,
+            greaterThanOrEqualTo(
+              RawSocketStreams.closeTimeout - const Duration(milliseconds: 5),
+            ),
+          );
+          final Stopwatch closing = Stopwatch()..start();
+          while (_isOpen(raw) && closing.elapsed < const Duration(seconds: 5)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          expect(_isOpen(raw), isFalse, reason: 'the TCP socket is still open');
+        },
+        timeout: const Timeout(Duration(minutes: 1)),
+      );
+
       test('addError destroys the connection', () async {
         final Future<void> peerEnded = peerSeesEnd();
         streams.addError(StateError('no way to send an error'));
@@ -379,6 +409,7 @@ void main() {
       });
 
       test('add and close are refused while addStream runs', () async {
+        unawaited(streams.drain<void>());
         final StreamController<List<int>> source =
             StreamController<List<int>>();
         final Future<void> added = streams.addStream(source.stream);

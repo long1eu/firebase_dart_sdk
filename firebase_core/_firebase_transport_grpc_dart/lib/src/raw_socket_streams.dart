@@ -1,5 +1,5 @@
 // Copied from cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/
-// raw_socket_streams.dart at ac4447e1. Changed: only the ignore below. A fix to one copy must be
+// raw_socket_streams.dart at b9873e9f. Changed: only the ignore below. A fix to one copy must be
 // made in the other.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -58,6 +58,11 @@ final class RawSocketStreams extends Stream<List<int>>
 
   final RawSocket _socket;
   final RawSocket? _underlying;
+
+  /// How long [close] may take before the socket is destroyed: sending what
+  /// is pending needs a peer that reads, and the peer has to end its side.
+  static const Duration closeTimeout = Duration(seconds: 5);
+  Timer? _closeTimer;
   late final StreamSubscription<RawSocketEvent> _events;
   late final StreamController<List<int>> _incoming;
   final Completer<void> _done = Completer<void>();
@@ -147,6 +152,7 @@ final class RawSocketStreams extends Stream<List<int>>
     }
     if (!_closing) {
       _closing = true;
+      _closeTimer ??= Timer(closeTimeout, destroy);
       if (_pending.isEmpty) {
         _shutdownSend();
       }
@@ -259,10 +265,11 @@ final class RawSocketStreams extends Stream<List<int>>
     _closeWhenBothSidesDone();
   }
 
-  /// Closes the socket once both sides are done. This close is graceful: a
-  /// [RawSecureSocket] first sends the encrypted bytes it still holds, then
-  /// closes the TCP connection, and [done] completes after that. Only
-  /// [destroy] drops them.
+  /// Closes the socket once both sides are done, without dropping anything:
+  /// a [RawSecureSocket] sends the encrypted bytes it still holds before it
+  /// closes the TCP connection, and [done] completes after that. Against a
+  /// peer that does not read, that never happens; the timer that [close]
+  /// started then destroys the socket.
   void _closeWhenBothSidesDone() {
     if (_closingGracefully ||
         !_sendShutdown ||
@@ -298,6 +305,7 @@ final class RawSocketStreams extends Stream<List<int>>
       return;
     }
     _pending.clear();
+    _closeTimer?.cancel();
     unawaited(_events.cancel());
     _closeIncoming();
     final StreamSubscription<List<int>>? source = _source;
