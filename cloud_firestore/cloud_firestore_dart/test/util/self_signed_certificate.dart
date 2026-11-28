@@ -4,6 +4,8 @@
 
 import 'dart:io';
 
+import 'package:test/test.dart';
+
 /// A self-signed server certificate for a test server.
 class SelfSignedCertificate {
   SelfSignedCertificate._(this._directory);
@@ -11,6 +13,29 @@ class SelfSignedCertificate {
   /// Why no certificate can be made on this machine (openssl is missing), or
   /// null. Use it as the `skip` reason of the tests that need one.
   static final String? unavailableReason = _unavailableReason();
+
+  /// Whether the tests run on CI (GitHub Actions sets `CI`). There a test that
+  /// needs a certificate must run: a missing openssl fails it instead of
+  /// skipping it, so a TLS test cannot pass unnoticed.
+  static final bool onCi = Platform.environment['CI'] != null;
+
+  /// The `skip` reason of the tests that need a certificate: [unavailableReason],
+  /// or null on CI, where they run and [ensureAvailable] fails them.
+  static final String? skipReason = onCi ? null : unavailableReason;
+
+  /// For the `setUpAll` of the tests that need a certificate: whether one can
+  /// be made. On CI, fails with `On CI this test must run: <reason>` instead
+  /// of returning false.
+  static bool ensureAvailable() {
+    final String? reason = unavailableReason;
+    if (reason == null) {
+      return true;
+    }
+    if (onCi) {
+      fail('On CI this test must run: $reason');
+    }
+    return false;
+  }
 
   static String? _unavailableReason() {
     try {
@@ -31,8 +56,9 @@ class SelfSignedCertificate {
     String name, {
     List<String> ips = const <String>[],
   }) {
-    final Directory directory =
-        Directory.systemTemp.createTempSync('firestore_test_tls_');
+    final Directory directory = Directory.systemTemp.createTempSync(
+      'firestore_test_tls_',
+    );
     final SelfSignedCertificate result = SelfSignedCertificate._(directory);
     final ProcessResult process = Process.runSync('openssl', <String>[
       'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
@@ -40,10 +66,7 @@ class SelfSignedCertificate {
       '-out', result.certificatePath,
       '-subj', '/CN=$name',
       '-addext',
-      'subjectAltName=${<String>[
-        'DNS:$name',
-        for (final String ip in ips) 'IP:$ip'
-      ].join(',')}',
+      'subjectAltName=${<String>['DNS:$name', for (final String ip in ips) 'IP:$ip'].join(',')}',
       // The platform verifier (macOS) only accepts a server certificate with this extension.
       '-addext', 'extendedKeyUsage=serverAuth',
     ]);

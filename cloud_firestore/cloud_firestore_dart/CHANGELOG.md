@@ -7,6 +7,16 @@
   `isTimelineLoggingEnabled` set, the stock channel recorded each call's metadata (the Auth and App Check
   tokens), requests and responses there, where DevTools and saved traces can read them. `grpc` is held to
   5.2.x because the channel copies grpc 5.2.0's `createCall`.
+- The `:authority` of an IPv6 host is put in brackets, without its zone id (`[::1]:8080`, not `::1:8080`;
+  `[fe80::1]` for `fe80::1%en0`).
+- The connect timeout (15 s, as in the Android SDK) bounds the whole connection attempt: the TCP connection, the
+  TLS handshake and the HTTP/2 settings. Before, it bounded only the TCP connection, so a server that accepted
+  the connection and never answered the handshake held the attempt open indefinitely. A handshake that times out
+  closes its connection.
+- Connections are closed when they are no longer needed. Closing a TLS connection whose peer stopped reading
+  gives up after 5 s; a connection gRPC refreshes keeps its live streams and its keepalive pings until those
+  streams end; terminating the client closes every connection, including ones gRPC already replaced, so the
+  isolate can exit at once.
 
 ## 0.3.2
 
