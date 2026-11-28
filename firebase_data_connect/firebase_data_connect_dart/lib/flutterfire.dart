@@ -5,8 +5,9 @@
 /// without Flutter, `dart run firebase_data_connect_dart:rewrite_generated <directory>` points it
 /// at this library. Application code uses
 /// `package:firebase_data_connect_dart/firebase_data_connect_dart.dart`; both define
-/// `ConnectorConfig`, `QueryRef`, `MutationRef`, `QueryResult`, `QueryFetchPolicy` and
-/// `DataSource`, so an application imports one of them, or the other with a prefix.
+/// `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef`, `QueryResult`,
+/// `QueryFetchPolicy` and `DataSource`, so an application imports one of them, or the other with
+/// a prefix.
 library;
 
 export 'package:firebase_data_connect_dart/src/compat/any_value.dart'

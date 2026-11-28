@@ -1,10 +1,11 @@
 import 'package:firebase_data_connect_dart/src/errors.dart';
 import 'package:firebase_data_connect_dart/src/proto/google/protobuf/index.dart'
     as pb;
-import 'package:firebase_data_connect_dart/src/proto/index.dart' as pb;
 import 'package:firebase_data_connect_dart/src/proto/google/rpc/index.dart'
     as rpc;
+import 'package:firebase_data_connect_dart/src/proto/index.dart' as pb;
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
+import 'package:protobuf/protobuf.dart' show ProtobufEnum;
 
 /// Encodes validated [variables] (5.7 rules 1 and 3) as a `Struct`.
 ///
@@ -131,7 +132,7 @@ Map<String, Object?> _decodeExtensions(pb.GraphqlErrorExtensions extensions) {
     map['file'] = extensions.file;
   }
   if (extensions.code != rpc.Code.OK) {
-    map['code'] = extensions.code.name;
+    map['code'] = _enumName(_codeNames, extensions.code);
   }
   if (extensions.debugDetails.isNotEmpty) {
     map['debugDetails'] = extensions.debugDetails;
@@ -140,7 +141,10 @@ Map<String, Object?> _decodeExtensions(pb.GraphqlErrorExtensions extensions) {
     map['resource'] = extensions.resource;
   }
   if (extensions.warningLevel != pb.WarningLevel.WARNING_LEVEL_UNKNOWN) {
-    map['warningLevel'] = extensions.warningLevel.name;
+    map['warningLevel'] = _enumName(
+      _warningLevelNames,
+      extensions.warningLevel,
+    );
   }
   if (extensions.workarounds.isNotEmpty) {
     map['workarounds'] = <Map<String, Object?>>[
@@ -159,3 +163,40 @@ Map<String, Object?> _decodeWorkaround(pb.Workaround workaround) {
     if (workaround.replace.isNotEmpty) 'replace': workaround.replace,
   };
 }
+
+/// The proto names of `google.rpc.Code`, by value. Kept here because generated enums have empty
+/// names when built with `-Dprotobuf.omit_enum_names=true`.
+const List<String> _codeNames = <String>[
+  'OK',
+  'CANCELLED',
+  'UNKNOWN',
+  'INVALID_ARGUMENT',
+  'DEADLINE_EXCEEDED',
+  'NOT_FOUND',
+  'ALREADY_EXISTS',
+  'PERMISSION_DENIED',
+  'RESOURCE_EXHAUSTED',
+  'FAILED_PRECONDITION',
+  'ABORTED',
+  'OUT_OF_RANGE',
+  'UNIMPLEMENTED',
+  'INTERNAL',
+  'UNAVAILABLE',
+  'DATA_LOSS',
+  'UNAUTHENTICATED',
+];
+
+/// The proto names of `WarningLevel`, by value (see [_codeNames]).
+const List<String> _warningLevelNames = <String>[
+  'WARNING_LEVEL_UNKNOWN',
+  'LOG_ONLY',
+  'INTERACTIVE_ACK',
+  'REQUIRE_ACK',
+  'REQUIRE_FORCE',
+];
+
+/// The proto name of [value] from [names], or the generated name for a value outside the list.
+String _enumName(List<String> names, ProtobufEnum value) =>
+    value.value >= 0 && value.value < names.length
+    ? names[value.value]
+    : value.name;

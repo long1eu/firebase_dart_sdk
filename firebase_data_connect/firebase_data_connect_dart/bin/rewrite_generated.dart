@@ -12,7 +12,10 @@
 //   import 'package:meta/meta.dart';
 // (either quote style), then removes repeated identical import lines, keeping the first. It refuses
 // (exit 1, file and line named, nothing written) when a file imports any other package:flutter/
-// library, or imports foundation.dart with show, hide or as. It is idempotent. With --check it
+// library, imports foundation.dart or a firebase_data_connect library in any other form (show,
+// hide, as, a trailing comment, more than one line), or imports another firebase_data_connect
+// library. If a write fails, no file changes, the temporary files are removed and the exit code
+// is 1. It is idempotent. With --check it
 // writes nothing and exits 1 when a file would change. Exit 2 is a usage error. The application
 // depends on firebase_data_connect_dart and meta.
 
@@ -25,6 +28,9 @@ final RegExp _foundationImport = RegExp(
   r'''^\s*import\s+(['"])package:flutter/foundation\.dart\1\s*;\s*$''',
 );
 final RegExp _flutterImport = RegExp(r'''^\s*import\s+['"]package:flutter/''');
+final RegExp _otherDataConnectImport = RegExp(
+  r'''^\s*import\s+['"]package:firebase_data_connect/''',
+);
 final RegExp _anyImport = RegExp(r'^\s*import\s.*;\s*$');
 
 const String _compatImport =
@@ -87,7 +93,9 @@ int _finish(
     }
     return changes.isEmpty ? 0 : 1;
   }
-  changes.forEach(_writeThroughTemporary);
+  if (!_writeAll(changes)) {
+    return 1;
+  }
   stdout.writeln('rewrite_generated: ${changes.length} file(s) changed');
   return 0;
 }
@@ -133,7 +141,7 @@ _Rewrite _rewrite(String original) {
 }
 
 /// The replacement of [line] (number [number]), or null to keep it. Adds to [refusals] a Flutter
-/// import that is not the plain `foundation.dart` import.
+/// or `firebase_data_connect` import that is not one of the two plain lines.
 String? _replacement(String line, int number, List<String> refusals) {
   if (_dataConnectImport.hasMatch(line)) {
     return _compatImport;
@@ -143,18 +151,45 @@ String? _replacement(String line, int number, List<String> refusals) {
   }
   if (_flutterImport.hasMatch(line)) {
     refusals.add(
-      '$number: imports a package:flutter/ library other than a plain '
-      "import 'package:flutter/foundation.dart';",
+      '$number: a package:flutter/ import other than the plain line '
+      "import 'package:flutter/foundation.dart'; (another library, show, hide, as, a comment or "
+      'more than one line)',
+    );
+  } else if (_otherDataConnectImport.hasMatch(line)) {
+    refusals.add(
+      '$number: a package:firebase_data_connect/ import other than the plain line '
+      "import 'package:firebase_data_connect/firebase_data_connect.dart';",
     );
   }
   return null;
 }
 
-void _writeThroughTemporary(File file, String text) {
-  final String name = file.uri.pathSegments.last;
-  final File temporary = File(
-    '${file.parent.path}/.$name.rewrite_generated.tmp',
+/// Writes every change to a temporary file next to its target, then renames them all. A failed
+/// write removes the temporary files and changes nothing; returns false.
+bool _writeAll(Map<File, String> changes) {
+  final Map<File, File> written = <File, File>{};
+  try {
+    changes.forEach((File file, String text) {
+      final String name = file.uri.pathSegments.last;
+      final File temporary = File(
+        '${file.parent.path}/.$name.rewrite_generated.tmp',
+      );
+      written[file] = temporary;
+      temporary.writeAsStringSync(text, flush: true);
+    });
+  } on FileSystemException catch (error) {
+    stderr.writeln(
+      'rewrite_generated: writing failed (${error.message}); nothing changed',
+    );
+    for (final File temporary in written.values) {
+      if (temporary.existsSync()) {
+        temporary.deleteSync();
+      }
+    }
+    return false;
+  }
+  written.forEach(
+    (File file, File temporary) => temporary.renameSync(file.path),
   );
-  temporary.writeAsStringSync(text, flush: true);
-  temporary.renameSync(file.path);
+  return true;
 }

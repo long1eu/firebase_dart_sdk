@@ -33,7 +33,7 @@ const int _prefixLength = 5;
 /// checks anything, so a peer could make the client allocate up to 4 GiB. This stream follows the
 /// gRPC framing of the incoming data (one flag byte, four length bytes, then the message, possibly
 /// across frames). When a prefix announces more than the limit, it terminates the HTTP/2 stream
-/// before it hands that frame on, records [exceeded], and ends [incomingMessages] with a
+/// before it hands that frame on, forwards nothing more, and ends [incomingMessages] with a
 /// [GrpcError] whose code is `RESOURCE_EXHAUSTED` and whose `rawResponse` is the
 /// [InboundLimitExceeded]; `package:grpc` passes a [GrpcError] from the stream to the call
 /// unchanged.
@@ -49,8 +49,8 @@ final class InboundLimitStream implements ClientTransportStream {
   /// The largest message, in bytes, that is let through.
   final int maxInboundMessageBytes;
 
-  /// The refused message, or null while every message was within the limit.
-  InboundLimitExceeded? get exceeded => _exceeded;
+  /// The refused message, or null while every message was within the limit. Once set, nothing
+  /// more is forwarded; the caller reads the refusal from the error's `rawResponse`.
   InboundLimitExceeded? _exceeded;
 
   /// The bytes of the current prefix read so far, 0 to 4.
