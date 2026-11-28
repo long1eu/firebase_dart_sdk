@@ -1,0 +1,40 @@
+{
+  "vm": {
+    "base": {
+      "x-firebase-auth-token": "<auth>",
+      "x-firebase-appcheck": "<appcheck>",
+      "x-goog-request-params": "location=us-central1&frontend=data",
+      "x-firebase-sqlconnect-affinity": "demo-dc-testitems",
+      "x-goog-api-client": "gl-dart/<runtime> fire/<version> grpc/<grpc>",
+      "x-client-version": "dart/<version>",
+      "x-firebase-gmpid": "1:1234567890:web:dataconnecttest"
+    },
+    "generated": {
+      "x-firebase-auth-token": "<auth>",
+      "x-firebase-appcheck": "<appcheck>",
+      "x-goog-request-params": "location=us-central1&frontend=data",
+      "x-firebase-sqlconnect-affinity": "demo-dc-testitems",
+      "x-goog-api-client": "gl-dart/<runtime> fire/<version> grpc/<grpc> dart/gen",
+      "x-client-version": "dart/<version>",
+      "x-firebase-gmpid": "1:1234567890:web:dataconnecttest"
+    }
+  },
+  "web": {
+    "base": {
+      "content-type": "application/json",
+      "x-goog-api-client": "gl-dart/web fire/<version>",
+      "x-client-version": "dart/<version>",
+      "x-firebase-gmpid": "1:1234567890:web:dataconnecttest",
+      "x-firebase-auth-token": "<auth>",
+      "x-firebase-appcheck": "<appcheck>"
+    },
+    "generated": {
+      "content-type": "application/json",
+      "x-goog-api-client": "gl-dart/web fire/<version> dart/gen",
+      "x-client-version": "dart/<version>",
+      "x-firebase-gmpid": "1:1234567890:web:dataconnecttest",
+      "x-firebase-auth-token": "<auth>",
+      "x-firebase-appcheck": "<appcheck>"
+    }
+  }
+}

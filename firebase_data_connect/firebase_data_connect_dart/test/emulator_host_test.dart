@@ -1,0 +1,247 @@
+// Spec 5.12 items 2 and 3 (SHARED 5.8 rule E, 5.9 step 9): the emulator host, the one clear-text
+// warning, `emulatorSecure`, and the environment getter. Lead ruling (NEXT_PRODUCTS_PLAN.md): a
+// TLS emulator's tokens are allowed through the origins, with no clear-text warning.
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
+import 'package:firebase_data_connect_dart/src/transport/transport.dart';
+import 'package:test/test.dart';
+
+import 'support/fake_tokens.dart';
+import 'support/fake_transport.dart';
+
+const ConnectorConfig _connector = ConnectorConfig(
+  location: 'us-central1',
+  serviceId: 'items',
+  connector: 'default',
+);
+
+/// A `DataConnect` whose app has the fake Auth and App Check providers, logging into [logs].
+DataConnect _signedIn(
+  String? emulatorHost,
+  FakeTransport transport,
+  List<String> logs, {
+  bool emulatorSecure = false,
+}) {
+  final FirebaseApp app = newTestApp();
+  installAuth(app, FakeAuthProvider());
+  app.appCheckProvider = FakeAppCheckProvider();
+  return DataConnect(
+    app,
+    connector: _connector,
+    emulatorHost: emulatorHost,
+    emulatorSecure: emulatorSecure,
+    logger: logs.add,
+    transportFactory: transport.create,
+  );
+}
+
+void main() {
+  group('rule E inputs', () {
+    final Map<String, (String, int)> accepted = <String, (String, int)>{
+      'localhost:9399': ('localhost', 9399),
+      'LocalHost:9399': ('localhost', 9399),
+      '127.0.0.1:9399': ('127.0.0.1', 9399),
+      '10.0.2.2:9399': ('10.0.2.2', 9399),
+      '[::1]:9399': ('::1', 9399),
+      'emulator.internal:1': ('emulator.internal', 1),
+      'emulator.internal:65535': ('emulator.internal', 65535),
+    };
+    accepted.forEach((String input, (String, int) target) {
+      test('accepts "$input"', () async {
+        final FakeTransport transport = FakeTransport();
+        final DataConnect dc = _signedIn(input, transport, <String>[]);
+        addTearDown(dc.close);
+
+        await dc.executeQuery('ListItems');
+        final TransportConfig config = transport.configs.single;
+        expect(config.host, target.$1);
+        expect(config.port, target.$2);
+        expect(config.secure, isFalse);
+        expect(config.origin.scheme, 'http');
+        expect(transport.calls.single.authToken, fakeAuthToken);
+      });
+    });
+
+    // Every refused input holds "sentinel", which the error must not repeat.
+    const List<String> refused = <String>[
+      '',
+      'sentinel.test',
+      'sentinel.test:',
+      'sentinel.test:0',
+      'sentinel.test:65536',
+      'sentinel.test:-1',
+      'sentinel.test:port',
+      'http://sentinel.test:9399',
+      'https://sentinel.test:9399',
+      'user@sentinel.test:9399',
+      'sentinel.test:9399/path',
+      'sentinel.test:9399?q=1',
+      ' sentinel.test:9399',
+      'sentinel.test:9399 ',
+      'sentinel..test:9399',
+      '.sentinel.test:9399',
+      'sentinel.test.:9399',
+      '[sentinel]:9399',
+      '[fe80::1%sentinel]:9399',
+      'sentinel.googleapis.com:443',
+      'firebasedataconnect.googleapis.com:443',
+    ];
+    for (final String input in refused) {
+      test('refuses "$input" without repeating it', () {
+        final FakeTransport transport = FakeTransport();
+        expect(
+          () => _signedIn(input, transport, <String>[]),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) =>
+                  '$e ${e.message} ${e.invalidValue}'.toLowerCase(),
+              'text',
+              allOf(
+                isNot(contains('sentinel')),
+                isNot(contains('firebasedataconnect')),
+              ),
+            ),
+          ),
+        );
+        expect(transport.configs, isEmpty);
+      });
+    }
+
+    test('without emulatorHost: production over TLS', () async {
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _signedIn(null, transport, <String>[]);
+      addTearDown(dc.close);
+
+      await dc.executeQuery('ListItems');
+      final TransportConfig config = transport.configs.single;
+      expect(config.host, 'firebasedataconnect.googleapis.com');
+      expect(config.port, 443);
+      expect(config.secure, isTrue);
+    });
+  });
+
+  group('non-loopback warns once (through SHARED)', () {
+    for (final String host in <String>['10.1.2.3:9399', '[fd00::1]:9399']) {
+      test('$host in clear text: one warning over two calls', () async {
+        final FakeTransport transport = FakeTransport();
+        final List<String> logs = <String>[];
+        final DataConnect dc = _signedIn(host, transport, logs);
+        addTearDown(dc.close);
+
+        await dc.executeQuery('ListItems');
+        await dc.executeMutation('CreateItem');
+        expect(logs, hasLength(1));
+        expect(logs.single, contains('clear text'));
+        expect(logs.single, isNot(contains(fakeAuthToken)));
+        expect(logs.single, isNot(contains('10.1.2.3')));
+        expect(logs.single, isNot(contains('fd00')));
+        expect(transport.calls, hasLength(2));
+        for (final FakeCall call in transport.calls) {
+          expect(call.authToken, fakeAuthToken);
+          expect(call.appCheckToken, fakeAppCheckToken);
+        }
+      });
+    }
+
+    for (final String host in <String>[
+      'localhost:9399',
+      '127.0.0.1:9399',
+      '[::1]:9399',
+    ]) {
+      test('loopback $host: no warning', () async {
+        final FakeTransport transport = FakeTransport();
+        final List<String> logs = <String>[];
+        final DataConnect dc = _signedIn(host, transport, logs);
+        addTearDown(dc.close);
+
+        await dc.executeQuery('ListItems');
+        expect(logs, isEmpty);
+        expect(transport.calls.single.authToken, fakeAuthToken);
+      });
+    }
+
+    test('no warning while no token is sent', () async {
+      final FakeTransport transport = FakeTransport();
+      final List<String> logs = <String>[];
+      final DataConnect dc = DataConnect(
+        newTestApp(),
+        connector: _connector,
+        emulatorHost: '10.1.2.3:9399',
+        logger: logs.add,
+        transportFactory: transport.create,
+      );
+      addTearDown(dc.close);
+
+      await dc.executeQuery('ListItems');
+      expect(logs, isEmpty);
+      expect(transport.calls.single.tokenHeaders, isEmpty);
+    });
+
+    test('a TLS emulator off this machine: tokens sent, no warning', () async {
+      final FakeTransport transport = FakeTransport();
+      final List<String> logs = <String>[];
+      final DataConnect dc = _signedIn(
+        '10.1.2.3:9399',
+        transport,
+        logs,
+        emulatorSecure: true,
+      );
+      addTearDown(dc.close);
+
+      await dc.executeQuery('ListItems');
+      final TransportConfig config = transport.configs.single;
+      expect(config.secure, isTrue);
+      expect(config.origin, Uri(scheme: 'https', host: '10.1.2.3', port: 9399));
+      expect(transport.calls.single.authToken, fakeAuthToken);
+      expect(transport.calls.single.appCheckToken, fakeAppCheckToken);
+      expect(logs, isEmpty);
+    });
+  });
+
+  group('emulatorSecure without host throws', () {
+    test('an ArgumentError naming emulatorSecure', () {
+      final FakeTransport transport = FakeTransport();
+      expect(
+        () => _signedIn(null, transport, <String>[], emulatorSecure: true),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => '$e',
+            'text',
+            contains('emulatorSecure'),
+          ),
+        ),
+      );
+      expect(transport.configs, isEmpty);
+    });
+  });
+
+  group('environment getter', () {
+    test(
+      'on the VM: FIREBASE_DATA_CONNECT_EMULATOR_HOST, trimmed, null when unset or empty',
+      () {
+        expect(
+          DataConnect.emulatorHostFromEnvironment,
+          environmentVariable('FIREBASE_DATA_CONNECT_EMULATOR_HOST'),
+        );
+      },
+      testOn: 'vm',
+    );
+
+    test('on the web: null', () {
+      expect(DataConnect.emulatorHostFromEnvironment, isNull);
+    }, testOn: 'browser');
+
+    test('the constructor does not read it', () async {
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _signedIn(null, transport, <String>[]);
+      addTearDown(dc.close);
+
+      await dc.executeQuery('ListItems');
+      expect(
+        transport.configs.single.host,
+        'firebasedataconnect.googleapis.com',
+      );
+    });
+  });
+}
