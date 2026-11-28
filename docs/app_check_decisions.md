@@ -15,7 +15,7 @@ Each decision below belongs to one of five mechanisms. They are described here s
 tables can be read on its own.
 
 **The token manager** (`lib/src/token_manager.dart`) holds the session token and answers every call.
-A token is *usable* while it has at least `min(5 min, lifetime / 2)` left; a call that finds a
+A token is *usable* while it has more than `min(5 min, lifetime / 2)` left; a call that finds a
 usable token sends nothing. At most one session exchange is in flight, and a forced call joins it. A
 forced call that arrives less than 30 seconds after the token's issue gets that token back: this
 floor is the only forced-refresh limit for App Check, because a backend that rejects every token
@@ -107,7 +107,7 @@ Android.
 
 | Area | Departure | Failure it fixes |
 |---|---|---|
-| Secrets | the debug token is never logged, printed or stored. A server message that echoes it is cleaned before it is kept: control characters and invisible Unicode characters (format and separator characters such as U+200B, U+00AD, U+202E, U+2028) are removed first, then the token is redacted, so a character inserted into the echoed token cannot hide it. Only a verbatim echo (ignoring case) is redacted: a server that encodes, splits or respells the token is not caught. A 200 whose token contains the debug token is refused | JS, Android and C++ log it. Redacting before removing those characters lets a split token survive |
+| Secrets | the debug token is never logged, printed or stored. A server message that echoes it is cleaned before it is kept: control characters and invisible Unicode characters (Unicode's Default_Ignorable_Code_Point set, such as U+200B, U+00AD, U+FE0F, U+034F, U+180B and the tag characters, plus the line, paragraph and interlinear marks U+2028, U+2029 and U+FFF9 to U+FFFB) are removed first, then the token is redacted, so a character inserted into the echoed token cannot hide it. Only a verbatim echo (ignoring case) is redacted: a server that encodes, splits or respells the token is not caught. A 200 whose token contains the debug token is refused | JS, Android and C++ log it. Redacting before removing those characters lets a split token survive |
 | Secrets | explicit sources only | a production page enters debug mode from a global |
 | Gate | every failure counts, for both providers | JS and iOS do not throttle debug exchanges; no SDK counts transport errors |
 | Gate | no day-long block | a 400 or 404 blocks Android and iOS for a day with no exit |
