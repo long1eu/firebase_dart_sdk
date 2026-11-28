@@ -17,8 +17,8 @@ late FirebaseApp app;
 
 late FirebaseAppCheck appCheck;
 
-// README.md:39
-Future<void> appCheckReadmeLine39() async {
+// README.md:65
+Future<void> appCheckReadmeLine65() async {
   Future<void> main() async {
     final FirebaseApp app = await Firebase.initializeApp(
       options: const FirebaseOptions(
@@ -38,13 +38,13 @@ Future<void> appCheckReadmeLine39() async {
   }
 }
 
-// README.md:86
-Future<void> appCheckReadmeLine86() async {
+// README.md:112
+Future<void> appCheckReadmeLine112() async {
   final String debugToken = DebugAppCheckProvider.generateDebugToken();
 }
 
-// README.md:97
-Future<void> appCheckReadmeLine97() async {
+// README.md:123
+Future<void> appCheckReadmeLine123() async {
   Future<String> mintTokenOnMyServer({required bool limitedUse}) async {
     // Ask your own server; it decides who gets a token.
     return 'a-token-from-your-server';
@@ -64,8 +64,8 @@ Future<void> appCheckReadmeLine97() async {
   );
 }
 
-// README.md:134
-Future<void> appCheckReadmeLine134() async {
+// README.md:160
+Future<void> appCheckReadmeLine160() async {
   final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 }
 
