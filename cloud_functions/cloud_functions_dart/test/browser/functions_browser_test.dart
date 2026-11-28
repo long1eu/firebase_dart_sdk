@@ -69,18 +69,24 @@ void main() {
     );
   });
 
-  test('an unknown function is not-found', () async {
-    await expectLater(
-      functions.httpsCallable('doesNotExist').call(),
-      throwsA(
-        isA<FirebaseFunctionsException>().having(
-          (e) => e.code,
-          'code',
-          'not-found',
+  // The emulator answers an unknown function with a 404 that has no CORS headers, so the browser
+  // reports it as a network failure: `unavailable`, as the client's message says. On the VM the
+  // same call is `not-found` (test/integration/emulator_test.dart).
+  test(
+    'an unknown function is unavailable in a browser (no CORS on the 404)',
+    () async {
+      await expectLater(
+        functions.httpsCallable('doesNotExist').call(),
+        throwsA(
+          isA<FirebaseFunctionsException>().having(
+            (e) => e.code,
+            'code',
+            'unavailable',
+          ),
         ),
-      ),
-    );
-  });
+      );
+    },
+  );
 
   test('a stream delivers its chunks while it is still open', () async {
     final Stopwatch watch = Stopwatch()..start();
