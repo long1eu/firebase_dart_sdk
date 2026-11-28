@@ -1,8 +1,8 @@
 // The :authority of an IPv6 host and the connect deadline of KeepAliveTransportConnector (Data
 // Connect review G-N1 and G-N2; Firestore untraced review 1). Ported from Firestore's
-// test/unit/.../remote/keep_alive_connect_test.dart at d832931f, which pins the same code in
-// Firestore's copy of the connector. Changed: the connector takes maxInboundMessageBytes, and the
-// exit probe builds this package's channel.
+// test/unit/.../remote/keep_alive_connect_test.dart at 0332f817, which pins the same code in
+// Firestore's copy of the connector. Changed: the connector and the connection take
+// maxInboundMessageBytes, and the exit probe builds this package's channel.
 
 @TestOn('vm')
 library;
@@ -12,8 +12,15 @@ import 'dart:io';
 
 import 'package:_firebase_transport_grpc_dart/src/keep_alive_transport.dart';
 import 'package:grpc/grpc.dart';
+import 'package:http2/transport.dart'
+    show
+        ActiveStateHandler,
+        ClientTransportConnection,
+        ClientTransportStream,
+        Header;
 import 'package:test/test.dart';
 
+import 'support/child_probe.dart';
 import 'support/self_signed_certificate.dart';
 
 KeepAliveTransportConnector _connector(
@@ -106,6 +113,87 @@ void main() {
         'example.test',
       );
     });
+  });
+
+  group('done', () {
+    late Server server;
+
+    setUp(() async {
+      server = Server.create(services: <Service>[]);
+      await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
+    });
+    tearDown(() => server.shutdown());
+
+    test(
+      'the late close of a replaced connection does not complete done',
+      () async {
+        final KeepAliveTransportConnector connector =
+            KeepAliveTransportConnector(
+              host: '127.0.0.1',
+              port: server.port!,
+              credentials: const ChannelCredentials.insecure(),
+              pingInterval: const Duration(seconds: 30),
+              pingTimeout: const Duration(seconds: 20),
+              maxInboundMessageBytes: 1 << 20,
+              connectTimeout: const Duration(seconds: 5),
+              uselessConnectionWindow: Duration.zero,
+            );
+        final ClientTransportConnection first = await connector.connect();
+        bool firstDone = false;
+        unawaited(connector.done.then((_) => firstDone = true));
+
+        // gRPC replaced the first connection; it closes only afterwards.
+        await connector.connect();
+        bool secondDone = false;
+        unawaited(connector.done.then((_) => secondDone = true));
+        await first.terminate();
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        expect(
+          firstDone,
+          isFalse,
+          reason: 'gRPC would abandon the newer connection',
+        );
+        expect(secondDone, isFalse);
+
+        connector.shutdown();
+        final Stopwatch stopwatch = Stopwatch()..start();
+        while (!secondDone && stopwatch.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(secondDone, isTrue);
+      },
+    );
+  });
+
+  group('finish', () {
+    test(
+      'destroys the socket when the connection does not finish in time',
+      () async {
+        bool destroyed = false;
+        final KeepAliveTransportConnection connection =
+            KeepAliveTransportConnection(
+              _UnfinishedTransport(),
+              pingInterval: const Duration(seconds: 30),
+              pingTimeout: const Duration(seconds: 20),
+              maxInboundMessageBytes: 1 << 20,
+              destroySocket: () => destroyed = true,
+            );
+
+        final Stopwatch stopwatch = Stopwatch()..start();
+        await connection.finish().timeout(
+          gracefulFinishTimeout + const Duration(seconds: 2),
+        );
+        expect(destroyed, isTrue);
+        expect(
+          stopwatch.elapsed,
+          greaterThanOrEqualTo(
+            gracefulFinishTimeout - const Duration(milliseconds: 5),
+          ),
+        );
+        expect(connection.closedByClient, isTrue);
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
   });
 
   group('completeWithin', () {
@@ -256,40 +344,20 @@ void main() {
     test(
       'after the channel is terminated, the isolate exits',
       () async {
-        final Directory temp = await Directory.systemTemp.createTemp(
-          'grpc_transport_tls_stall_',
+        final ChildProbeResult result = await runChildProbe(
+          _exitProbe,
+          <String>['${server.port}'],
+          marker: 'probe-terminated',
         );
-        addTearDown(() => temp.delete(recursive: true));
-        final File probe = File('${temp.path}/probe.dart')
-          ..writeAsStringSync(_exitProbe);
-        final String packages = File(
-          '.dart_tool/package_config.json',
-        ).absolute.path;
-
-        final Process process = await Process.start(
-          Platform.resolvedExecutable,
-          <String>['--packages=$packages', probe.path, '${server.port}'],
-        );
-        final Future<String> stdoutText = process.stdout
-            .transform(const SystemEncoding().decoder)
-            .join();
-        final Future<String> stderrText = process.stderr
-            .transform(const SystemEncoding().decoder)
-            .join();
-        final int? exitCode = await process.exitCode
-            .then<int?>((int code) => code, onError: (Object _) => null)
-            .timeout(const Duration(seconds: 90), onTimeout: () => null);
-        if (exitCode == null) {
-          process.kill(ProcessSignal.sigkill);
-        }
-        final String output = '${await stdoutText}\n${await stderrText}';
 
         expect(
-          exitCode,
+          result.exitCode,
           0,
-          reason: 'the probe did not exit (null) or failed:\n$output',
+          reason: 'the probe did not exit (null) or failed:\n${result.output}',
         );
-        expect(output, contains('probe-terminated'));
+        expect(result.output, contains('probe-terminated'));
+        // Well under the close bound: a stray close timer (5 s) would keep the isolate alive.
+        expect(result.afterMarker, lessThan(const Duration(seconds: 3)));
         expect(server.accepted, isNotEmpty);
       },
       timeout: const Timeout(Duration(minutes: 2)),
@@ -404,3 +472,39 @@ Future<void> main(List<String> args) async {
   stdout.writeln('probe-terminated');
 }
 ''';
+
+/// An HTTP/2 connection whose finish never completes: an upload stalled at a peer that does not
+/// read.
+class _UnfinishedTransport implements ClientTransportConnection {
+  final Completer<void> _never = Completer<void>();
+
+  @override
+  set onActiveStateChanged(ActiveStateHandler callback) {}
+
+  @override
+  bool get isOpen => true;
+
+  @override
+  ClientTransportStream makeRequest(
+    List<Header> headers, {
+    bool endStream = false,
+  }) => throw UnsupportedError('no requests in this test');
+
+  @override
+  Future<void> ping() => _never.future;
+
+  @override
+  Future<void> get onInitialPeerSettingsReceived => _never.future;
+
+  @override
+  Stream<int> get onPingReceived => const Stream<int>.empty();
+
+  @override
+  Stream<void> get onFrameReceived => const Stream<void>.empty();
+
+  @override
+  Future<void> finish() => _never.future;
+
+  @override
+  Future<void> terminate([int? errorCode]) => _never.future;
+}

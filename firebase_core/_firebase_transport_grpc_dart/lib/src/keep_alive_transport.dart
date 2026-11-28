@@ -1,5 +1,5 @@
 // Copied from cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/
-// keep_alive_transport.dart at commit dba49793, synced at d832931f (TLS over RawSecureSocket
+// keep_alive_transport.dart at commit dba49793, synced at 0332f817 (TLS over RawSecureSocket
 // with one total connect deadline, zone id left out of :authority). Changed: the imports, the
 // connector takes maxInboundMessageBytes, and KeepAliveTransportConnection.makeRequest returns an
 // InboundLimitStream. A fix to one copy must be made in the other.
@@ -248,8 +248,27 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     return transport;
   }
 
+  /// Completes when the connection of the last [connect] closes, normally.
+  ///
+  /// gRPC listens to this after each [connect] and abandons its current
+  /// connection when it completes. The close of an older connection can
+  /// come late (the close bound of [RawSocketStreams] is 5 s), after a newer
+  /// connection replaced it, so it is only passed on while that connection
+  /// is still the last one. An error of the socket is passed on as a normal
+  /// completion: gRPC listens without an error handler.
   @override
-  Future<void> get done => _link!.done;
+  Future<void> get done {
+    final _Link link = _link!;
+    final Completer<void> closed = Completer<void>();
+    void onClosed() {
+      if (identical(_link, link) && !closed.isCompleted) {
+        closed.complete();
+      }
+    }
+
+    link.done.then<void>((_) => onClosed(), onError: (Object _) => onClosed());
+    return closed.future;
+  }
 
   @override
   void shutdown() {
@@ -339,6 +358,17 @@ Future<T> completeWithin<T>(
 /// then shuts it down forcefully (`GrpcCallProvider.shutdown`:
 /// `awaitTermination(1, SECONDS)`, then `shutdownNow()`).
 const Duration gracefulTerminateTimeout = Duration(seconds: 1);
+
+/// How long [KeepAliveTransportConnection.finish] waits for the HTTP/2
+/// connection to close before it destroys the socket: the close bound of
+/// [RawSocketStreams].
+///
+/// gRPC finishes a connection when it is idle, and on `shutdown()`. A peer
+/// that stopped reading while an upload was on its way out would otherwise
+/// hold the connection open forever. A call still running after this time
+/// fails; Firestore shuts its channel down with `terminate()`, not
+/// `shutdown()`.
+const Duration gracefulFinishTimeout = RawSocketStreams.closeTimeout;
 
 /// Decorates a [ClientTransportConnection] with the keepalive logic of
 /// [KeepAliveTransportConnector].
@@ -484,7 +514,9 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   Future<void> finish() {
     closedByClient = true;
     _cancelTimers();
-    return _inner.finish();
+    // The future of package:http2 is not a Future<void> at runtime.
+    final Future<void> finished = _inner.finish().then((_) {});
+    return finished.timeout(gracefulFinishTimeout, onTimeout: _destroySocket);
   }
 
   @override

@@ -1,7 +1,7 @@
 // gRPC over TLS through KeepAliveTransportConnector, which runs HTTP/2 on RawSocketStreams (the
 // RawSecureSocket adapter) instead of a SecureSocket. Ported from Firestore's
-// test/unit/.../remote/raw_socket_streams_test.dart at d832931f. Changed: the connector takes
-// maxInboundMessageBytes.
+// test/unit/.../remote/raw_socket_streams_test.dart at 0332f817. Changed: the connector takes
+// maxInboundMessageBytes, and the probe imports this package's adapter.
 
 @TestOn('vm')
 library;
@@ -15,6 +15,7 @@ import 'package:_firebase_transport_grpc_dart/src/raw_socket_streams.dart';
 import 'package:grpc/grpc.dart';
 import 'package:test/test.dart';
 
+import 'support/child_probe.dart';
 import 'support/self_signed_certificate.dart';
 
 final ClientMethod<List<int>, List<int>> _echo =
@@ -160,6 +161,56 @@ void main() {
       skip: SelfSignedCertificate.unavailableReason,
     );
   }
+
+  test(
+    'a close after destroy (http2 closing its side after the keepalive teardown) leaves no timer '
+    'that keeps the isolate alive',
+    () async {
+      final SecureServerSocket tlsServer = await SecureServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+        SecurityContext()
+          ..useCertificateChainBytes(certificate.certificate)
+          ..usePrivateKeyBytes(certificate.privateKey),
+      );
+      final List<SecureSocket> accepted = <SecureSocket>[];
+      tlsServer.listen(
+        (SecureSocket socket) {
+          accepted.add(socket);
+          socket.listen((_) {}, onError: (Object _) {});
+        },
+        // The probe destroys its side right after the handshake; the server may still be
+        // finishing it.
+        onError: (Object _) {},
+      );
+      addTearDown(() async {
+        for (final SecureSocket socket in accepted) {
+          socket.destroy();
+        }
+        await tlsServer.close();
+      });
+
+      final ChildProbeResult result = await runChildProbe(
+        _destroyThenCloseProbe,
+        <String>['${tlsServer.port}', certificate.certificatePath],
+        marker: 'probe-destroyed',
+      );
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'the probe did not exit (null) or failed:\n${result.output}',
+      );
+      expect(
+        result.afterMarker,
+        lessThan(RawSocketStreams.closeTimeout - const Duration(seconds: 2)),
+        reason:
+            'a close timer armed after destroy keeps the isolate alive for closeTimeout',
+      );
+    },
+    skip: SelfSignedCertificate.unavailableReason,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   group(
     'RawSocketStreams on a TLS connection',
@@ -375,13 +426,14 @@ void main() {
         'is closed and done completes',
         () async {
           final Future<List<int>> fromPeer = collect(streams);
+          // The bound counts from the end of the peer's stream, the first of the two ends.
+          final Stopwatch stopwatch = Stopwatch()..start();
           await peer.close();
           expect(await fromPeer.timeout(const Duration(seconds: 5)), isEmpty);
           // The peer reads nothing more: this upload never drains.
           streams.add(_payload(64 << 20, 7));
           await Future<void>.delayed(const Duration(milliseconds: 200));
 
-          final Stopwatch stopwatch = Stopwatch()..start();
           unawaited(streams.close());
           // done arrives within the bound (plus slack for a loaded machine).
           await streams.done.timeout(
@@ -398,6 +450,42 @@ void main() {
             isFalse,
             reason: 'done arrived with the TCP socket still open',
           );
+        },
+        timeout: const Timeout(Duration(minutes: 1)),
+      );
+
+      test(
+        'the end of the peer stream bounds the close while addStream is stalled, without close',
+        () async {
+          // HTTP/2 pipes its frames through addStream and calls close only when that
+          // completes; with the upload stalled it never does.
+          unawaited(streams.drain<void>());
+          final StreamController<List<int>> source =
+              StreamController<List<int>>();
+          for (int i = 0; i < 256; i++) {
+            source.add(_payload(256 << 10, i));
+          }
+          unawaited(source.close());
+          final Future<void> added = streams.addStream(source.stream);
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+
+          final Stopwatch stopwatch = Stopwatch()..start();
+          await peer.close();
+          await streams.done.timeout(
+            RawSocketStreams.closeTimeout + const Duration(seconds: 2),
+          );
+          expect(
+            stopwatch.elapsed,
+            greaterThanOrEqualTo(
+              RawSocketStreams.closeTimeout - const Duration(milliseconds: 5),
+            ),
+          );
+          expect(
+            _isOpen(raw),
+            isFalse,
+            reason: 'done arrived with the TCP socket still open',
+          );
+          await added.timeout(const Duration(seconds: 1));
         },
         timeout: const Timeout(Duration(minutes: 1)),
       );
@@ -447,3 +535,27 @@ bool _isOpen(RawSocket socket) {
     return false;
   }
 }
+
+/// Run in a child VM. Arguments: the port of a TLS server and the path of its certificate. Opens
+/// a RawSocketStreams on a TLS connection, destroys it, then closes it, prints `probe-destroyed`
+/// and returns from main: the VM exits at once unless something (a timer) keeps it alive.
+const String _destroyThenCloseProbe = r'''
+import 'dart:io';
+
+import 'package:_firebase_transport_grpc_dart/src/raw_socket_streams.dart';
+
+Future<void> main(List<String> args) async {
+  final RawSocket raw = await RawSocket.connect(InternetAddress.loopbackIPv4, int.parse(args[0]));
+  final RawSecureSocket secure = await RawSecureSocket.secure(
+    raw,
+    host: 'localhost',
+    context: SecurityContext(withTrustedRoots: false)
+      ..setTrustedCertificatesBytes(File(args[1]).readAsBytesSync()),
+  );
+  final RawSocketStreams streams = RawSocketStreams(secure, underlying: raw);
+  streams.listen((_) {}, onError: (Object _) {});
+  streams.destroy();
+  await streams.close();
+  stdout.writeln('probe-destroyed');
+}
+''';
