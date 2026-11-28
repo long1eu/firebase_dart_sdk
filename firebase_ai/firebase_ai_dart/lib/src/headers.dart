@@ -43,7 +43,7 @@ final class AiHeaders {
          origins: <Uri>[serverOrigin],
          onWarning: logger == null
              ? null
-             : (String message) => logger(AILogLevel.warning, message),
+             : (String message) => safeLog(logger, AILogLevel.warning, message),
        );
 
   final FirebaseApp _app;
@@ -69,13 +69,16 @@ final class AiHeaders {
   /// the caller checks its own cancel signal and closed flag before it sends anything.
   ///
   /// Throws, through the returned future:
-  /// - a [StateError] when the app was deleted, or when its options hold no API key (no provider
-  ///   is asked then, so no limited-use token is minted for a request that cannot be sent);
+  /// - a [StateError] when the app was deleted, when its options hold no API key, or when they
+  ///   hold no app id while data collection is on (no provider is asked then, so no limited-use
+  ///   token is minted for a request that cannot be sent);
+  /// - an [ArgumentError] when the API key is not a header value;
   /// - a [TokenFetchException] when the Auth provider failed, did not answer in time or gave a
   ///   token that is too long. An App Check failure never fails the call;
   /// - a `TimeoutException` when [timeLeft] ran out while a provider had not answered.
   Future<RequestTokens> tokensFor(Uri url, {required Duration timeLeft}) async {
     _apiKey();
+    _appIdToSend();
     _logMissingAppCheckProviderOnce();
     return _tokens.tokensFor(
       url,
@@ -157,6 +160,6 @@ final class AiHeaders {
       return;
     }
     _loggedNoAppCheckProvider = true;
-    logger(AILogLevel.info, _noAppCheckProvider);
+    safeLog(logger, AILogLevel.info, _noAppCheckProvider);
   }
 }

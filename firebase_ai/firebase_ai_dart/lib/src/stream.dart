@@ -38,8 +38,9 @@ const int maxSseStreamBytes = 256 * 1024 * 1024;
 /// A failure after at least one chunk carries the aggregate of the emitted chunks as its
 /// `response`. Cancelling the subscription aborts the request and is not an error.
 ///
-/// Throws, before it returns, an [ArgumentError] when [idleTimeout] is negative, and what
-/// `jsonEncode` throws for [body].
+/// [idleTimeout] was checked by the caller; one longer than [maxTimerDuration] counts as that
+/// long. Throws, before it returns, the [ArgumentError] of [encodeBody] for a [body] JSON cannot
+/// encode.
 Stream<GenerateContentResponse> sendStream(
   AiRequestContext context,
   AiCall call, {
@@ -49,19 +50,12 @@ Stream<GenerateContentResponse> sendStream(
   required ErrorContext errorContext,
   required GenerateContentResponse Function(Map<String, Object?> json) decode,
 }) {
-  if (idleTimeout != null && idleTimeout.isNegative) {
-    throw ArgumentError.value(
-      idleTimeout,
-      'idleTimeout',
-      'must not be negative',
-    );
-  }
   return _StreamSend(
     context,
     call,
     url: url,
     body: encodeBody(body),
-    idleTimeout: idleTimeout,
+    idleTimeout: idleTimeout == null ? null : clampToTimer(idleTimeout),
     errorContext: errorContext,
     decode: decode,
   ).stream;
@@ -213,7 +207,13 @@ final class _StreamSend {
 
   /// A failure of the transport, the no-bytes bound, or the `cancelled` that follows an early end
   /// of the call (the abort trigger, `close()` or the event timer).
+  ///
+  /// The no-bytes bound is reported with the text of the event timer: both are the idle timeout,
+  /// not the call's deadline, which ended at the headers.
   void _onBodyError(Object error, StackTrace _) {
+    if (error is TimeoutException) {
+      _call.end(CallEnd.eventTimer);
+    }
     _fail(failureOf(_context, _call, error));
   }
 

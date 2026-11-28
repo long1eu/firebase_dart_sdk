@@ -17,6 +17,14 @@ const int maxCountTokensBodyBytes = 1024 * 1024;
 /// The cap on any error body: 64 KiB. A longer one is cut, and the status's code is kept.
 const int maxErrorBodyBytes = 64 * 1024;
 
+/// The longest duration given to a timer: 2^31 - 1 ms, about 24.8 days. A browser keeps a
+/// timer's delay in a signed 32-bit number of milliseconds and fires a longer one at once.
+const Duration maxTimerDuration = Duration(milliseconds: 0x7fffffff);
+
+/// [duration], or [maxTimerDuration] when it is longer.
+Duration clampToTimer(Duration duration) =>
+    duration > maxTimerDuration ? maxTimerDuration : duration;
+
 /// What every request of one `FirebaseAI` shares: the HTTP client, the headers and the closed
 /// flag.
 final class AiRequestContext {
@@ -42,14 +50,20 @@ final class AiRequestContext {
   ///
   /// When [abortTrigger] completes, with a value or an error, the call fails with `cancelled`;
   /// its error is not rethrown. A call started after [close] has already ended with `ai-closed`.
-  /// A call that is never sent ends at its deadline, or earlier with [AiCall.dispose].
+  ///
+  /// A call that is never sent (a stream that is never listened to) keeps its deadline timer,
+  /// which keeps a VM program alive, until the deadline passes; [AiCall.dispose] and [close]
+  /// release it earlier. A [timeout] longer than [maxTimerDuration] counts as that long.
   ///
   /// Throws an [ArgumentError] when [timeout] is negative.
   AiCall startCall({required Duration timeout, Future<void>? abortTrigger}) {
+    // Handled first: a trigger that completes with an error must not become an unhandled error
+    // when the call fails before the trigger is watched.
+    abortTrigger?.ignore();
     if (timeout.isNegative) {
       throw ArgumentError.value(timeout, 'timeout', 'must not be negative');
     }
-    return AiCall._(this, timeout, abortTrigger);
+    return AiCall._(this, clampToTimer(timeout), abortTrigger);
   }
 
   /// Ends every call in flight with `ai-closed` and makes every later call end the same way.
@@ -273,12 +287,26 @@ Future<Map<String, Object?>> sendUnary(
 }
 
 /// [body] as the UTF-8 bytes of its JSON text.
-Uint8List encodeBody(Map<String, Object?> body) =>
-    utf8.encode(jsonEncode(body));
+///
+/// Throws an [ArgumentError] when [body] holds a value JSON cannot encode (a non-finite number,
+/// or an object that is not JSON data). The message names the value's type, never the value.
+Uint8List encodeBody(Map<String, Object?> body) {
+  try {
+    return utf8.encode(jsonEncode(body));
+  } on JsonUnsupportedObjectError catch (error) {
+    throw ArgumentError(
+      'The request holds a value JSON cannot encode: a '
+      '${error.unsupportedObject.runtimeType}. Numbers must be finite, and schemas, function '
+      'arguments and function responses must be JSON data.',
+    );
+  }
+}
 
 /// The tokens of one attempt of [call] to [url], fetched within what remains of its deadline.
 ///
-/// The wait also ends when [call] ends early; the tokens that arrive later are dropped. After the
+/// No provider is asked for a call that has already ended: one turn of the microtask queue is
+/// waited first, so an abort trigger that had completed before the call is seen. The wait also
+/// ends when [call] ends early; the tokens that arrive later are dropped. After the
 /// tokens arrived, the early end is checked once more, so nothing is sent for a call that was
 /// aborted or closed meanwhile.
 ///
@@ -288,6 +316,7 @@ Future<RequestTokens> fetchTokens(
   AiCall call,
   Uri url,
 ) async {
+  await null;
   final Future<RequestTokens> fetch = context.headers.tokensFor(
     url,
     timeLeft: call.takeTimeLeft(),
