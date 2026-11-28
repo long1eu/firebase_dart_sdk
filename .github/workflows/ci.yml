@@ -197,6 +197,8 @@ jobs:
               - 'tool/stop_functions_emulator.sh'
               - 'tool/test_browser_functions.sh'
               - 'tool/verify_production_functions/**'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
             appcheck:
               - 'firebase_app_check/firebase_app_check_dart/**'
               - 'firebase_core/firebase_app_dart/lib/**'
