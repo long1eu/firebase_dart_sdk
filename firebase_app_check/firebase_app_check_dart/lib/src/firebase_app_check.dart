@@ -43,7 +43,7 @@ import 'package:meta/meta.dart';
 ///   await appCheck.close();
 /// }
 /// ```
-class FirebaseAppCheck {
+final class FirebaseAppCheck {
   /// Creates App Check for [app] with [provider]. Reads nothing and sends nothing: the first
   /// token is fetched by the first request that needs one.
   ///

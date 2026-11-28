@@ -1,55 +1,60 @@
 # App Check: decisions and departures
 
-This document records the design decisions of `firebase_app_check_dart` with the alternatives that were considered,
-and every place where the package departs from the official SDKs. The comparison with the official SDKs feature by
-feature is [app_check_parity.md](app_check_parity.md); the user guide is [guides/app_check.md](guides/app_check.md).
+This document records the design decisions of `firebase_app_check_dart` with the alternatives that
+were considered, and every place where the package departs from the official SDKs. The comparison
+with the official SDKs feature by feature is [app_check_parity.md](app_check_parity.md); the user
+guide is [guides/app_check.md](guides/app_check.md).
 
-Paths such as `lib/src/gate.dart` are in `firebase_app_check/firebase_app_check_dart/`. "The token-provider
-contract" is the documented behaviour of `AppCheckTokenProvider` in `firebase_app_dart`, which says what a token
-provider owes the services that read it.
+Paths such as `lib/src/gate.dart` are in `firebase_app_check/firebase_app_check_dart/`. "The
+token-provider contract" is the documented behaviour of `AppCheckTokenProvider` in
+`firebase_app_dart`, which says what a token provider owes the services that read it.
 
 ## How the package works, in five paragraphs
 
-Each decision below belongs to one of five mechanisms. They are described here so that a row of the tables can be
-read on its own.
+Each decision below belongs to one of five mechanisms. They are described here so that a row of the
+tables can be read on its own.
 
-**The token manager** (`lib/src/token_manager.dart`) holds the session token and answers every call. A token is
-*usable* while it has at least `min(5 min, lifetime / 2)` left; a call that finds a usable token sends nothing. At
-most one session exchange is in flight, and a forced call joins it. A forced call that arrives less than 30 seconds
-after the token's issue gets that token back: this floor is the only forced-refresh limit for App Check, because a
-backend that rejects every token would otherwise turn each request of each service into an exchange. Limited-use
-tokens skip all of it: they are not cached, not shared and not announced. Waits and deadlines read a monotonic
-clock; a token's age reads the wall clock and the monotonic clock and takes the larger.
+**The token manager** (`lib/src/token_manager.dart`) holds the session token and answers every call.
+A token is *usable* while it has at least `min(5 min, lifetime / 2)` left; a call that finds a
+usable token sends nothing. At most one session exchange is in flight, and a forced call joins it. A
+forced call that arrives less than 30 seconds after the token's issue gets that token back: this
+floor is the only forced-refresh limit for App Check, because a backend that rejects every token
+would otherwise turn each request of each service into an exchange. Limited-use tokens skip all of
+it: they are not cached, not shared and not announced. Waits and deadlines read a monotonic clock; a
+token's age reads the wall clock and the monotonic clock and takes the larger.
 
-**The refresher** (`lib/src/refresher.dart`) replaces the session token before it stops being usable: half its life
-plus 5 minutes after issue (35 minutes for a one-hour token), earlier for short lifetimes, never sooner than 30
-seconds after issue, minus a random lead of at most two minutes (or a tenth of the lifetime) so that browser tabs on
-one stored record do not all exchange at the same moment. It has no retry ladder of its own: after a failure it runs
-again when the gate opens. It starts with the first token, not at construction.
+**The refresher** (`lib/src/refresher.dart`) replaces the session token before it stops being
+usable: half its life plus 5 minutes after issue (35 minutes for a one-hour token), earlier for
+short lifetimes, never sooner than 30 seconds after issue, minus a random lead of at most two
+minutes (or a tenth of the lifetime) so that browser tabs on one stored record do not all exchange
+at the same moment. It has no retry ladder of its own: after a failure it runs again when the gate
+opens. It starts with the first token, not at construction.
 
-**The gates** (`lib/src/gate.dart`) are the only rate control for failures. There are two per instance, one for
-session tokens and one for limited-use tokens. Every failed exchange of either provider, a refused one, a timeout or
-a callback that throws, closes its gate for `min(1 s x 2^(n-1) x (0.5 + random), cap)`, where the cap is 4 hours
-when the server refused the exchange and 5 minutes when it could not be reached. A call inside the window fails with
-`throttled` and sends nothing. A generation number on each gate makes fifteen concurrent failures count once.
+**The gates** (`lib/src/gate.dart`) are the only rate control for failures. There are two per
+instance, one for session tokens and one for limited-use tokens. Every failed exchange of either
+provider, a refused one, a timeout or a callback that throws, closes its gate for `min(1 s x 2^(n-1)
+x (0.5 + random), cap)`, where the cap is 4 hours when the server refused the exchange and 5 minutes
+when it could not be reached. A call inside the window fails with `throttled` and sends nothing. A
+generation number on each gate makes fifteen concurrent failures count once.
 
-**Rate control** is these three rules and nothing else: the usable margin, the forced floor and the gates. With
-auto-refresh on, a healthy instance exchanges once per refresh period. A backend that rejects every token while the
-services keep forcing a refresh costs one exchange per 30 seconds, 2 880 a day. A server that refuses every exchange
-costs one per window, about 6 a day once the windows reach 4 hours. Limited-use tokens cost one exchange per call,
-by design. The gates are not stored, so every process start and page load begins open and a restart loop is not
-bounded by this package.
+**Rate control** is these three rules and nothing else: the usable margin, the forced floor and the
+gates. With auto-refresh on, a healthy instance exchanges once per refresh period. A backend that
+rejects every token while the services keep forcing a refresh costs one exchange per 30 seconds, 2
+880 a day. A server that refuses every exchange costs one per window, about 6 a day once the windows
+reach 4 hours. Limited-use tokens cost one exchange per call, by design. The gates are not stored,
+so every process start and page load begins open and a restart loop is not bounded by this package.
 
-**The seam object** (`lib/src/app_check_seam.dart`) is the implementation of `AppCheckTokenProvider` that the other
-clients of this repository read from `FirebaseApp.appCheckProvider`. It never throws: a token comes back as a
-result, a failure as the placeholder token plus the error. It survives `close()` and is bound again by the next
-`FirebaseAppCheck`, because Firestore, Auth and Database keep the provider they read when they were created.
+**The seam object** (`lib/src/app_check_seam.dart`) is the implementation of `AppCheckTokenProvider`
+that the other clients of this repository read from `FirebaseApp.appCheckProvider`. It never throws:
+a token comes back as a result, a failure as the placeholder token plus the error. It survives
+`close()` and is bound again by the next `FirebaseAppCheck`, because Firestore, Auth and Database
+keep the provider they read when they were created.
 
 ## Decisions and alternatives considered
 
-Each row names the options, the one chosen, and why each other one was rejected. The owner decided the debug token
-in release builds, persistence (on 2026-11-28) and native attestation. The rest are the package's own choices and may
-be overruled; the debug token sources are the first to revisit.
+Each row names the options, the one chosen, and why each other one was rejected. The owner decided
+the debug token in release builds, persistence (on 2026-11-28) and native attestation. The rest are
+the package's own choices and may be overruled; the debug token sources are the first to revisit.
 
 | Question | Chosen | Rejected, and why |
 |---|---|---|
@@ -97,7 +102,8 @@ be overruled; the debug token sources are the first to revisit.
 
 ## Departures from upstream
 
-Reference per area: protocol JS; token validity Android and iOS; expiry origin iOS; gating scope Android.
+Reference per area: protocol JS; token validity Android and iOS; expiry origin iOS; gating scope
+Android.
 
 | Area | Departure | Failure it fixes |
 |---|---|---|
