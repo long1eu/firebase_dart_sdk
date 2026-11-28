@@ -28,8 +28,8 @@ enum SecureFlowHost {
   loopbackIPv4('127.0.0.1'),
 
   /// `localhost`: 127.0.0.1 and, on the same port, ::1 are bound, so that a browser that resolves
-  /// `localhost` to ::1 first still reaches this server and no other process. The host that
-  /// reCAPTCHA site keys allow by default.
+  /// `localhost` to ::1 first still reaches this server and no other process. The host of a
+  /// reCAPTCHA page; the key must list `localhost` among its domains (not there by default).
   localhost('localhost');
 
   const SecureFlowHost(this.hostName);
@@ -203,8 +203,13 @@ abstract class SecureFlow<T> {
   /// Throws a [SecureFlowTimeout] when no answer came within [timeout] ([defaultTimeout] when null)
   /// and a [SecureFlowCancelled] when [cancel] completes (with a value or an error) first; the
   /// loopback server is closed in both cases, as in every other. An error of [parse], or of the
-  /// presenter, is rethrown as it is. The timeout and [cancel] apply until an answer is taken; the
-  /// work of the parser after that (see [map]) is not cut short.
+  /// presenter, is rethrown as it is.
+  ///
+  /// The timeout and [cancel] bound the whole run, with every presenter, the work of [parse] and
+  /// [map] included (an OAuth code exchange): when either comes while an answer is being parsed,
+  /// [run] throws at once, the browser that sent the answer gets [failedPage], and the late
+  /// result is dropped. The work itself is not stopped, so give a network call of [map] its own
+  /// timeout, shorter than this one, to keep it from outliving the run.
   Future<T> run({
     SecurePresenter? presenter,
     SecureEnvironment? environment,
@@ -305,7 +310,8 @@ abstract class SecureFlow<T> {
 
   /// This flow, with [convert] applied to its result before the browser gets [donePage]: work that
   /// decides whether the round trip worked (an OAuth code exchange) runs while the browser waits,
-  /// and an error of [convert] gives the browser [failedPage].
+  /// and an error of [convert] gives the browser [failedPage]. [convert] runs within the timeout
+  /// and the cancel of [run]: when either ends the run first, its result is dropped.
   SecureFlow<R> map<R>(FutureOr<R> Function(T value) convert) =>
       _MappedFlow<T, R>(this, convert);
 }

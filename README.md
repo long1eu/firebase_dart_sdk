@@ -110,6 +110,8 @@ from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migratio
 | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) | 0.1.0 | Flutter apps written against the official `firebase_remote_config` API, on Linux or by choice elsewhere; realtime updates on desktop |
 | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) | in development, not released | Dart programs, servers and desktop apps that send events to a GA4 web stream over the Measurement Protocol ([guide](docs/guides/analytics.md), [parity](docs/analytics_parity.md)) |
 | [`firebase_analytics_dart_platform`](firebase_analytics/firebase_analytics_dart_platform/) | in development, not released | Flutter apps written against the official `firebase_analytics` API, on Windows and Linux |
+| [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/) | 0.1.0, not released | Dart programs, servers and web apps that call Firebase callable functions, streaming ones included ([guide](docs/guides/functions.md), [parity](docs/functions_parity.md)) |
+| [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | in development, not released | Dart programs, servers and web apps that need App Check tokens for their Firebase requests, from a debug token or their own server ([guide](docs/guides/app_check.md), [parity](docs/app_check_parity.md)) |
 | [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | 0.1.0, unreleased | Dart programs, servers and web apps that call Gemini models through Firebase AI Logic: generate, stream, chat, function calling, structured output ([guide](docs/guides/ai_logic.md), [parity](docs/ai_logic_parity.md)) |
 
 ## How it fits together
@@ -281,8 +283,12 @@ or directly, has no automatic events or attribution, and is in development and n
 `firebase_ai_dart` calls Gemini models through Firebase AI Logic (0.1.0, unreleased): generate, stream, chat,
 function calling and structured output, with App Check and Auth tokens, on the Dart VM and the web
 ([guide](docs/guides/ai_logic.md), [parity](docs/ai_logic_parity.md), [decisions](docs/ai_logic_decisions.md)).
-The other directories under `firebase_auth`, and `google_sign_in_dart`, are
+`firebase_app_check/firebase_app_check_dart` is a Firebase App Check client with two providers, debug and custom,
+that caches and refreshes the token and plugs into the `FirebaseApp` for the other clients; it has no reCAPTCHA or
+native attestation provider, and is in development and not released ([guide](docs/guides/app_check.md),
+[parity](docs/app_check_parity.md), [decisions](docs/app_check_decisions.md)). The other directories under `firebase_auth`, and `google_sign_in_dart`, are
 older code from the original project and are not part of the migrated, tested set.
+`cloud_functions/cloud_functions_dart` calls Firebase callable functions, streaming ones included, from the Dart VM and the web ([guide](docs/guides/functions.md), [parity](docs/functions_parity.md)); it is at 0.1.0, not released.
 
 ## Packages
 

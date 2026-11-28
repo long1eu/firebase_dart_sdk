@@ -79,8 +79,14 @@ trailing `/`, the form GitHub OAuth Apps with the callback `http://127.0.0.1` an
 clients accept). `flow.map(...)` runs work such as the code exchange while the browser waits, so
 that the page it gets says whether the sign-in worked.
 
+The timeout and `cancel` of `run` bound the whole run with every presenter, `map` included: when
+either comes while the code exchange runs, `run` throws at once, the browser gets the failed page,
+and the late result is dropped. The exchange itself is not stopped, so give it its own timeout,
+shorter than the run's.
+
 `run(presenter:, environment:, timeout:, cancel:)` throws `SecureFlowTimeout` (five minutes by
-default; a console presenter adds an `ssh -L` hint), `SecureFlowCancelled`, `SecureFlowRefused` or
+default; a console presenter adds a hint to forward the port of the next run over SSH),
+`SecureFlowCancelled`, `SecureFlowRefused` or
 `SecureFlowNoPresenter` (nothing in the environment fits: on Android, iOS and, except for reCAPTCHA,
 the web, register or pass one). Errors of the parser and of the presenter are rethrown as they are.
 
@@ -114,7 +120,8 @@ final String token = await RecaptchaFlow(
 
 Tested in Chrome (dart2js and dart2wasm) against a fake `grecaptcha`; Google's scripts were not loaded.
 On desktop and command line, `RecaptchaFlow.enterprise` serves a page on `localhost` that asks for the
-token as soon as `enterprise.js` is ready; the Enterprise key must allow `localhost`.
+token as soon as `enterprise.js` is ready. reCAPTCHA keys, v2 and Enterprise, do not allow `localhost`
+by default: add it to the key's domain list (Google advises doing so only on a development key).
 
 ## What the loopback server checks
 
@@ -139,9 +146,16 @@ token as soon as `enterprise.js` is ready; the Enterprise key must allow `localh
 
 ## What it does not protect against
 
-- **Other programs of the same user.** They can read the URL from the list of processes while the
-  browser starts, connect to the loopback port, or drive the browser. PKCE keeps an intercepted OAuth
-  code useless to them; nothing here hides a URL from them.
+- **Other local programs, and on Linux other local users.** The URL is in the arguments of the
+  opener (`xdg-open`, `open`, `rundll32`) and, when the browser was not running yet, in the
+  arguments of the browser for as long as it runs. On Linux `/proc/<pid>/cmdline` shows them to
+  every local account by default, so other users can read the state and, for OAuth, the code
+  challenge. Any local account can connect to the loopback port, and a program of the same user
+  can drive the browser. PKCE keeps an intercepted OAuth code useless to them, but someone who has
+  the state can send a code for an account of their own (see the console case below); nothing here
+  hides a URL from them. On a Linux machine shared with other people, mount `/proc` with
+  `hidepid=invisible` (or `hidepid=2`) so that other users cannot read the arguments, or start the
+  browser yourself before the flow so that only the short-lived opener carries the URL.
 - **Whoever sees the terminal or its logs** of a `ConsolePresenter`. The URL it prints carries the
   state of the run and, for an OAuth request with PKCE, the code challenge (and the nonce hash when
   one is sent).

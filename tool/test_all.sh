@@ -18,9 +18,14 @@
 # firebase_error_reporting_dart runs all of test/ (MockClient, no emulator); the CI job
 # "error-reporting-browser" runs it in Chrome as well.
 # firebase_analytics_dart runs all of test/ (MockClient only; nothing reaches Google Analytics).
+# firebase_app_check_dart runs all of test/ (a scripted http.Client only; nothing reaches the App Check
+# service).
 # firebase_ai_dart runs all of test/ (MockClient and a fake server; nothing reaches Google); the CI job "ai-browser"
 # runs the same tree in Chrome.
 # _firebase_transport_dart runs all of test/; its browser run is the CI job transport-browser.
+# cloud_functions_dart runs all of test/: its emulator tests skip themselves without FIREBASE_FUNCTIONS_EMULATOR_HOST
+# (the CI job "functions" sets it), its browser tests run only in a browser, and test/readme_snippets_test.dart
+# compiles the snippets of docs/guides/functions.md and of its README.
 # The example programs in examples/ are analyzed only (their tests need an emulator), except those with a
 # .test_without_emulator file, whose tests run too; select
 # them alone with the name "examples", or one with "examples/<name>". The web builds of the
@@ -64,6 +69,8 @@ PACKAGES=(
   "firebase_remote_config_dart|firebase_remote_config/firebase_remote_config_dart|"
   "firebase_error_reporting_dart|firebase_error_reporting/firebase_error_reporting_dart|"
   "firebase_analytics_dart|firebase_analytics/firebase_analytics_dart|"
+  "cloud_functions_dart|cloud_functions/cloud_functions_dart|"
+  "firebase_app_check_dart|firebase_app_check/firebase_app_check_dart|"
   "firebase_ai_dart|firebase_ai/firebase_ai_dart|"
 )
 

@@ -46,8 +46,11 @@ Future<void> openInSystemBrowser(Uri url) async {
 /// What it protects against: the answer is taken only from the loopback interface, on the flow's
 /// path, with the flow's `Host` (no DNS rebinding), with the state of this run (compared in
 /// constant time, good once), before the timeout; nothing of the flow is logged. What it does not
-/// protect against: another program of the same user (it can read the URL from the list of
-/// processes while the browser starts, or drive the browser), and a browser that is not the
+/// protect against: other local programs, and on Linux other local users. The URL is in the
+/// arguments of the opener (`xdg-open`, `open`, `rundll32`) and, when the browser was not running
+/// yet, of the browser for as long as it runs; on Linux `/proc/<pid>/cmdline` shows them to every
+/// local account by default. Any local account can reach the loopback port, and a program of the
+/// same user can drive the browser. Nor does it protect against a browser that is not the
 /// person's.
 final class SystemBrowserPresenter extends LoopbackPresenter {
   /// A presenter that opens URLs with [open]; replace it only in tests.
@@ -101,9 +104,10 @@ final class ConsolePresenter extends LoopbackPresenter
 
   @override
   String timeoutHint(SecureFlowSession session) =>
-      'If the browser runs on another machine (an SSH session), forward the port while the flow '
-      'waits: ssh -L ${session.port}:${session.host.hostName}:${session.port} <this machine>, '
-      'then open the URL again.';
+      'If the browser runs on another machine (an SSH session), run the flow again and, while '
+      'it waits, forward the port of the URL it shows: '
+      'ssh -L <port>:${session.host.hostName}:<port> <this machine>. This run is over and its '
+      'port is closed; the next run listens on a new port unless the app fixes one.';
 
   @override
   Future<String> prompt(String prompt) async {
