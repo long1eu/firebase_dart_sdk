@@ -92,7 +92,7 @@ from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migratio
 | Package | pub.dev | Who needs it |
 |---|---|---|
 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.2 | Any Dart program, server or Flutter app that calls Firestore through this client |
-| [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.3 | Every user of `cloud_firestore_dart`: the `FirebaseApp` and its options |
+| [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.4 | Every user of `cloud_firestore_dart`: the `FirebaseApp` and its options |
 | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) | 0.4.1 | Apps with signed-in users, and servers with a service account or Application Default Credentials |
 | [`secure_flow`](secure_flow/secure_flow/) | 0.2.0 | Desktop apps and command line tools with a browser step (OAuth sign-in, reCAPTCHA, a typed code); used by `firebase_auth_providers_dart` |
 | [`cloud_firestore_dart_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) | 0.1.3 | Anyone who wants the offline cache on disk instead of in memory |
@@ -278,7 +278,7 @@ Windows and Linux apps, command-line tools and servers, with `firebase_analytics
 the official `firebase_analytics` API. It sends to a web data stream through a relay you run ([`examples/analytics_relay`](examples/analytics_relay/))
 or directly, has no automatic events or attribution, and is in development and not released
 ([guide](docs/guides/analytics.md), [parity](docs/analytics_parity.md)).
-`firebase_ai/firebase_ai_dart` calls Gemini models through Firebase AI Logic (0.1.0, unreleased): generate, stream, chat,
+`firebase_ai_dart` calls Gemini models through Firebase AI Logic (0.1.0, unreleased): generate, stream, chat,
 function calling and structured output, with App Check and Auth tokens, on the Dart VM and the web
 ([guide](docs/guides/ai_logic.md), [parity](docs/ai_logic_parity.md), [decisions](docs/ai_logic_decisions.md)).
 The other directories under `firebase_auth`, and `google_sign_in_dart`, are
