@@ -126,111 +126,122 @@ void main() {
     );
 
     for (final int status in <int>[400, 500]) {
-      test(
-        'error body ($status): cut at 64 KiB, the status\'s code kept',
-        () async {
-          final FakeServer server = FakeServer(
-            answer: ScriptedAnswer.endless(
-              _megabyte,
-              status: status,
-              headers: jsonHeaders,
-            ),
+      test('error body ($status): cut at 64 KiB, the status\'s code kept', () async {
+        final FakeServer server = FakeServer(
+          answer: ScriptedAnswer.generated(
+            () => repeatChunk(_megabyte, count: 8),
+            status: status,
+            headers: jsonHeaders,
+          ),
+          // Aborts are only recorded, so a cancelled body shows the client stopped reading by itself.
+          // The body ends a few MiB past the cap: a client that never stops fails instead of hanging.
+          honourAbort: false,
+        );
+        final AiTestEnv env = AiTestEnv(server: server);
+        final GenerativeModel model = env.googleAI().generativeModel(
+          model: 'ok',
+        );
+        final String code = status == 400 ? 'invalid-argument' : 'internal';
+        for (final Future<Object?> Function() call
+            in <Future<Object?> Function()>[
+              () => model.generateContent(_prompt),
+              () => model.countTokens(_prompt),
+              () => model.generateContentStream(_prompt).toList(),
+            ]) {
+          final FirebaseAIException error = await _failure(call());
+          expect(error.code, code);
+          expect(error.httpStatus, status);
+          expect(
+            error.message,
+            'The server answered $status. The error body was cut at 64 KiB.',
           );
-          final AiTestEnv env = AiTestEnv(server: server);
-          final GenerativeModel model = env.googleAI().generativeModel(
-            model: 'ok',
-          );
-          final String code = status == 400 ? 'invalid-argument' : 'internal';
-          for (final Future<Object?> Function() call
-              in <Future<Object?> Function()>[
-                () => model.generateContent(_prompt),
-                () => model.countTokens(_prompt),
-                () => model.generateContentStream(_prompt).toList(),
-              ]) {
-            final FirebaseAIException error = await _failure(call());
-            expect(error.code, code);
-            expect(error.httpStatus, status);
-            expect(
-              error.message,
-              'The server answered $status. The error body was cut at 64 KiB.',
-            );
-            expect(error.serverMessage, isNull);
-            expect(error.serverStatus, isNull);
-            expect(error.reason, isNull);
-            expect(error.retryAfter, isNull);
-          }
-          for (final FakeExchange exchange in server.exchanges) {
-            expect(exchange.body.bytesRead, lessThanOrEqualTo(2 * _mib));
-            expect(exchange.body.cancelled || exchange.request.aborted, isTrue);
-          }
-        },
-      );
+          expect(error.serverMessage, isNull);
+          expect(error.serverStatus, isNull);
+          expect(error.reason, isNull);
+          expect(error.retryAfter, isNull);
+        }
+        for (final FakeExchange exchange in server.exchanges) {
+          expect(exchange.body.bytesRead, lessThanOrEqualTo(2 * _mib));
+          // Both on every path: the abort trigger completes (recorded one turn later) and the
+          // subscription to the body is cancelled.
+          await pumpEventQueue();
+          expect(exchange.request.aborted, isTrue);
+          expect(exchange.body.cancelled, isTrue);
+        }
+      });
     }
 
-    test(
-      'one SSE event: 64 MiB → response-too-large, request aborted',
-      () async {
-        final FakeServer server = FakeServer(
-          answer: ScriptedAnswer.generated(() sync* {
-            yield utf8.encode('data: ');
-            yield* repeatChunk(_megabyte);
-          }, headers: sseHeaders),
-        );
-        final AiTestEnv env = AiTestEnv(server: server);
-        final FirebaseAIException error = await _failure(
-          env
-              .googleAI()
-              .generativeModel(model: 'ok')
-              .generateContentStream(_prompt)
-              .toList(),
-        );
-        _expectTooLarge(
-          error,
-          'A stream event is longer than its cap of 64 MiB.',
-        );
-        expect(error.response, isNull);
-        final FakeExchange exchange = server.exchanges.single;
-        expect(exchange.request.aborted || exchange.body.cancelled, isTrue);
-        expect(
-          exchange.body.bytesRead,
-          lessThanOrEqualTo(_generateCap + 2 * _mib),
-        );
-      },
-    );
+    test('one SSE event: 64 MiB → response-too-large, request aborted', () async {
+      final FakeServer server = FakeServer(
+        answer: ScriptedAnswer.generated(() sync* {
+          yield utf8.encode('data: ');
+          yield* repeatChunk(_megabyte, count: 72);
+        }, headers: sseHeaders),
+        // Aborts are only recorded, so a cancelled body shows the client stopped reading by itself.
+        // The body ends a few MiB past the cap: a client that never stops fails instead of hanging.
+        honourAbort: false,
+      );
+      final AiTestEnv env = AiTestEnv(server: server);
+      final FirebaseAIException error = await _failure(
+        env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContentStream(_prompt)
+            .toList(),
+      );
+      _expectTooLarge(
+        error,
+        'A stream event is longer than its cap of 64 MiB.',
+      );
+      expect(error.response, isNull);
+      final FakeExchange exchange = server.exchanges.single;
+      // Both: the abort trigger completes (recorded one turn later) and the body subscription is
+      // cancelled.
+      await pumpEventQueue();
+      expect(exchange.request.aborted, isTrue);
+      expect(exchange.body.cancelled, isTrue);
+      expect(
+        exchange.body.bytesRead,
+        lessThanOrEqualTo(_generateCap + 2 * _mib),
+      );
+    });
 
-    test(
-      'one stream: 256 MiB → response-too-large with the chunks so far',
-      () async {
-        final List<int> commentLine = <int>[
-          ...utf8.encode(': '),
-          ...List<int>.filled(_mib - 3, 0x61),
-          0x0a,
-        ];
-        final FakeServer server = FakeServer(
-          answer: ScriptedAnswer.generated(() sync* {
-            yield utf8.encode(sseEvent(generateResponseJson(text: 'first')));
-            yield* repeatChunk(commentLine);
-          }, headers: sseHeaders),
-        );
-        final AiTestEnv env = AiTestEnv(server: server);
-        final List<GenerateContentResponse> chunks =
-            <GenerateContentResponse>[];
-        final FirebaseAIException error = await _failure(
-          env
-              .googleAI()
-              .generativeModel(model: 'ok')
-              .generateContentStream(_prompt)
-              .forEach(chunks.add),
-        );
-        _expectTooLarge(error, 'The stream is longer than its cap of 256 MiB.');
-        expect(chunks.single.text, 'first');
-        expect(error.response?.text, 'first');
-        final FakeExchange exchange = server.exchanges.single;
-        expect(exchange.request.aborted || exchange.body.cancelled, isTrue);
-        expect(exchange.body.bytesRead, greaterThan(255 * _mib));
-        expect(exchange.body.bytesRead, lessThanOrEqualTo(258 * _mib));
-      },
-    );
+    test('one stream: 256 MiB → response-too-large with the chunks so far', () async {
+      final List<int> commentLine = <int>[
+        ...utf8.encode(': '),
+        ...List<int>.filled(_mib - 3, 0x61),
+        0x0a,
+      ];
+      final FakeServer server = FakeServer(
+        answer: ScriptedAnswer.generated(() sync* {
+          yield utf8.encode(sseEvent(generateResponseJson(text: 'first')));
+          yield* repeatChunk(commentLine, count: 264);
+        }, headers: sseHeaders),
+        // Aborts are only recorded, so a cancelled body shows the client stopped reading by itself.
+        // The body ends a few MiB past the cap: a client that never stops fails instead of hanging.
+        honourAbort: false,
+      );
+      final AiTestEnv env = AiTestEnv(server: server);
+      final List<GenerateContentResponse> chunks = <GenerateContentResponse>[];
+      final FirebaseAIException error = await _failure(
+        env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContentStream(_prompt)
+            .forEach(chunks.add),
+      );
+      _expectTooLarge(error, 'The stream is longer than its cap of 256 MiB.');
+      expect(chunks.single.text, 'first');
+      expect(error.response?.text, 'first');
+      final FakeExchange exchange = server.exchanges.single;
+      // Both: the abort trigger completes (recorded one turn later) and the body subscription is
+      // cancelled.
+      await pumpEventQueue();
+      expect(exchange.request.aborted, isTrue);
+      expect(exchange.body.cancelled, isTrue);
+      expect(exchange.body.bytesRead, greaterThan(255 * _mib));
+      expect(exchange.body.bytesRead, lessThanOrEqualTo(258 * _mib));
+    });
   });
 
   group('a gzip body served by HttpServer stops at the cap', () {
