@@ -1,9 +1,6 @@
-## 0.2.4
-
-- Doc comments of `isAutomaticDataCollectionEnabled` name its reader.
-
 ## 0.2.3
 
+- Doc comments of `isAutomaticDataCollectionEnabled` name its reader.
 - Documentation: point S8 of the provider contract: a `getToken(forceRefresh: true)` that cannot run answers with
   the cached token when it is still valid, with no error; callers never throttle forced refreshes themselves. S2
   gains one exception: a refresh that fails while the cached token has not expired yet answers with that token and

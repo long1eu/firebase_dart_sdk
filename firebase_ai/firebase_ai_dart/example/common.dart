@@ -4,11 +4,15 @@
 // There is no emulator for AI Logic: the examples talk to the project you name,
 // and every call is billed to it. Run any of them with
 //
-//     dart run example/<name>.dart --api-key <key> --app-id <id> \
+//     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
+//     dart run example/<name>.dart --app-id <id> \
 //         --project-id <project> --model <model name> [--backend agent-platform] \
 //         [--location <location>] [prompt]
 //
-// The prompt is whatever follows the options. Without App Check enforcement in
+// The API key comes from the FIREBASE_API_KEY environment variable, not from
+// the command line, where it would show in the process list and the shell
+// history; `read -rs` keeps it out of both. The prompt is whatever follows the
+// options. Without App Check enforcement in
 // the project, the calls need no token; with it, give the FirebaseApp an App
 // Check provider (see the README).
 
@@ -22,7 +26,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 class ExampleSetup {
   ExampleSetup._(this.app, this.ai, this.model, this.prompt);
 
-  /// The app built from `--api-key`, `--app-id` and `--project-id`.
+  /// The app built from FIREBASE_API_KEY, `--app-id` and `--project-id`.
   final FirebaseApp app;
 
   /// The instance for `--backend` (and `--location`).
@@ -57,11 +61,10 @@ class ExampleSetup {
 }
 
 /// Reads the options of [arguments]. The program stops with a usage message
-/// when `--api-key`, `--app-id`, `--project-id` or `--model` is missing, or
+/// when FIREBASE_API_KEY, `--app-id`, `--project-id` or `--model` is missing, or
 /// `--backend` is not `google-ai` or `agent-platform`.
 ExampleSetup exampleSetup(List<String> arguments) {
   final ArgParser parser = ArgParser()
-    ..addOption('api-key', help: 'The API key of the project.')
     ..addOption('app-id', help: 'The app id, for example 1:123:web:abc.')
     ..addOption('project-id', help: 'The project id.')
     ..addOption('model', help: 'The model name. There is no default.')
@@ -82,14 +85,17 @@ ExampleSetup exampleSetup(List<String> arguments) {
   } on FormatException catch (error) {
     _usage(parser, error.message);
   }
-  final String? apiKey = results.option('api-key');
+  final String? apiKey = Platform.environment['FIREBASE_API_KEY'];
   final String? appId = results.option('app-id');
   final String? projectId = results.option('project-id');
   final String? model = results.option('model');
-  if (apiKey == null || appId == null || projectId == null || model == null) {
+  if (apiKey == null || apiKey.isEmpty) {
+    _usage(parser, 'Set FIREBASE_API_KEY to the API key of the app.');
+  }
+  if (appId == null || projectId == null || model == null) {
     _usage(
       parser,
-      'The options --api-key, --app-id, --project-id and --model are required.',
+      'The options --app-id, --project-id and --model are required.',
     );
   }
   final FirebaseApp app = FirebaseApp.withOptions(

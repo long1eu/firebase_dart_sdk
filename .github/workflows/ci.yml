@@ -328,6 +328,11 @@ jobs:
         run: |
           find lib test example tool -name '*.dart' -not -path 'test/readme/*' -print0 \
             | xargs -0 dart format --output=none --set-exit-if-changed
+      - name: Analyze example and tool (firebase_ai_dart)
+        # test_all.sh analyzes lib only.
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_ai/firebase_ai_dart
+        run: dart analyze --fatal-infos example tool
       - name: Lowest versions of the dependencies (firebase_auth_providers_dart)
         # The package claims `googleapis_auth: ^2.0.0`, `http: ^1.2.0` and `crypto: ^3.0.3`: run its
         # tests with the lowest versions this SDK resolves (only the runtime dependencies are

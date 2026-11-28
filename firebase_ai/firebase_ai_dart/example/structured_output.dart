@@ -1,6 +1,7 @@
 // Structured output: the answer is JSON that follows a schema.
 //
-//     dart run example/structured_output.dart --api-key <key> --app-id <id> \
+//     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
+//     dart run example/structured_output.dart --app-id <id> \
 //         --project-id <project> --model <model>
 
 import 'dart:convert';

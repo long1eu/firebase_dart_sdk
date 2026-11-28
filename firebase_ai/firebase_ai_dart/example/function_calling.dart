@@ -1,7 +1,8 @@
 // Manual function calling: the model asks for a function, the program runs it
 // and sends the result back in the same chat.
 //
-//     dart run example/function_calling.dart --api-key <key> --app-id <id> \
+//     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
+//     dart run example/function_calling.dart --app-id <id> \
 //         --project-id <project> --model <model>
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';

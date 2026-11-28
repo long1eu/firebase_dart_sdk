@@ -606,7 +606,7 @@ void main() {
 
   group('logging', () {
     test(
-      'the info line without a provider, logged once at the first request',
+      'the info line without an App Check provider, logged once at the first request',
       () async {
         final AiTestEnv env = AiTestEnv(server: _okServer());
         final GenerativeModel model = env.googleAI().generativeModel(

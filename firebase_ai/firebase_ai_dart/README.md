@@ -88,8 +88,8 @@ final GenerativeModel model = ai.generativeModel(model: '<a model name>');
 
 The instance reads `app.appCheckProvider` and `app.authProvider` at every request, so a provider set later is
 used from the next request. An Auth token goes out as `Authorization: Firebase <ID token>`, an App Check token as
-`X-Firebase-AppCheck`. Without a provider the header is left out, and the instance logs one `info` line at its
-first request (when you pass a `logger`): with App Check enforced for AI Logic such requests are refused.
+`X-Firebase-AppCheck`. Without an App Check provider the header is left out, and the instance logs one `info` line
+at its first request (when you pass a `logger`): with App Check enforced for AI Logic such requests are refused.
 
 A pure-Dart program has no device attestation of its own. These packages do not attest a device: you supply the
 tokens. The sources a program can use:
