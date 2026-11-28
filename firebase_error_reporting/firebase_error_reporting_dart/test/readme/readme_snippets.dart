@@ -79,3 +79,14 @@ Future<void> readmeLine135() async {
     ),
   );
 }
+
+// README.md:158
+Future<void> readmeLine158() async {
+    final ErrorReporter reporter = ErrorReporter(
+      app,
+      service: 'notes-desktop',
+      transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+      libraryFramePrefixes: const <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
+      // or `const <String>{}` to send every frame
+    );
+}
