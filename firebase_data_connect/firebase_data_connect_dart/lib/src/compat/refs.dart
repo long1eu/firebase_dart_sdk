@@ -10,6 +10,8 @@ import 'package:firebase_data_connect_dart/src/compat/cache_types.dart';
 import 'package:firebase_data_connect_dart/src/compat/errors.dart';
 import 'package:firebase_data_connect_dart/src/compat/firebase_data_connect.dart';
 import 'package:firebase_data_connect_dart/src/errors.dart' as core;
+import 'package:firebase_data_connect_dart/src/value/canonical_json.dart';
+import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 
 /// Where a result came from.
 enum DataSource {
@@ -73,15 +75,21 @@ abstract class OperationRef<Data, Variables> {
   final Variables? variables;
 
   /// The operation name and the canonical JSON of the variables: equal ids are the same query for
-  /// `subscribe()`.
-  late final String operationId = _coreRef().operationId;
+  /// `subscribe()`. Computed without the core client.
+  ///
+  /// Throws an [ArgumentError] for variables the value rules refuse.
+  late final String operationId = operationIdOf(
+    operationName,
+    switch (_encodedVariables()) {
+      final Map<String, Object?> encoded => checkVariables(encoded),
+      null => null,
+    },
+  );
 
   /// Executes the operation.
   ///
   /// Throws a [DataConnectError] for a failure of the call.
   Future<OperationResult<Data, Variables>> execute();
-
-  core.OperationRef<Data, Map<String, Object?>> _coreRef();
 
   Data _decode(Map<String, Object?> data) => deserializer(jsonEncode(data));
 
@@ -189,7 +197,6 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
     return QueryResult<Data, Variables>(dataConnect, result.data, source, this);
   }
 
-  @override
   core.QueryRef<Data, Map<String, Object?>> _coreRef() {
     return coreClientOf(dataConnect).query<Data, Map<String, Object?>>(
       operationName,
@@ -240,7 +247,6 @@ class MutationRef<Data, Variables> extends OperationRef<Data, Variables> {
     }
   }
 
-  @override
   core.MutationRef<Data, Map<String, Object?>> _coreRef() {
     return coreClientOf(dataConnect).mutation<Data, Map<String, Object?>>(
       operationName,

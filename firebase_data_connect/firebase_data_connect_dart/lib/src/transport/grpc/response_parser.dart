@@ -13,8 +13,9 @@ const int protobufRecursionLimit = 310;
 
 /// Reads one `ExecuteQueryResponse` message: the `RpcMethod.decode` of `ExecuteQuery`.
 ///
-/// Throws a [FormatException] for more than [maxResponseBytes] bytes, and the protobuf exception
-/// for bytes that do not parse (see [isParseFailure]).
+/// Throws a [FormatException] for more than [maxResponseBytes] bytes (a fallback: the channel's
+/// inbound limit refuses such a message before it is read), and the protobuf exception for bytes
+/// that do not parse (see [isParseFailure]).
 pb.ExecuteQueryResponse parseExecuteQueryResponse(List<int> bytes) =>
     _parse(bytes, pb.ExecuteQueryResponse());
 
@@ -37,13 +38,24 @@ T _parse<T extends GeneratedMessage>(List<int> bytes, T message) {
   return message;
 }
 
+/// Whether [error] carries a status the server sent, as opposed to one `package:grpc` made itself.
+///
+/// In grpc 5.2.0 a status read from the server's trailers gets a fresh trailer map (possibly
+/// empty, `toCustomTrailers` in `lib/src/shared/status.dart`), while every error the client makes
+/// with a named constructor shares the constant empty map, and `GrpcError.internal` has none. The
+/// text of a local error can name the host and port, so only a server status keeps its message.
+bool isFromServer(GrpcError error) {
+  final Map<String, String>? trailers = error.trailers;
+  return trailers != null && !identical(trailers, const <String, String>{});
+}
+
 /// Whether [error] is how `package:grpc` reports that a parser of this file threw.
 ///
 /// `package:grpc` 5.2.0 replaces whatever the response deserializer throws with
 /// `GrpcError.dataLoss('Error parsing response')` (`lib/src/client/call.dart`,
-/// `ClientCall._onResponseData`), without trailers. A status the server sends always carries
-/// trailers, so a server's `DATA_LOSS` is not mistaken for it.
+/// `ClientCall._onResponseData`), a local error (see [isFromServer]); a server's `DATA_LOSS` with
+/// the same text is not mistaken for it.
 bool isParseFailure(GrpcError error) =>
     error.code == StatusCode.dataLoss &&
     error.message == 'Error parsing response' &&
-    (error.trailers?.isEmpty ?? true);
+    !isFromServer(error);

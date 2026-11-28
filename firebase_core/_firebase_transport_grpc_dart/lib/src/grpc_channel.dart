@@ -19,7 +19,8 @@ import 'package:_firebase_transport_grpc_dart/src/grpc_target.dart';
 import 'package:_firebase_transport_grpc_dart/src/inbound_limit.dart';
 import 'package:_firebase_transport_grpc_dart/src/keep_alive_transport.dart';
 import 'package:grpc/grpc.dart';
-import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
+import 'package:grpc/grpc_connection_interface.dart'
+    show ClientChannelBase, ClientConnection;
 
 /// The HTTP/2 flow-control window of a channel, for the connection and for each call: 256 KiB, the
 /// `grpcFlowControlWindow` of the Android and JS SDKs.
@@ -68,7 +69,7 @@ ClientChannelBase createGrpcChannel(
         : const ChannelCredentials.insecure(),
     connectTimeout: connectTimeout,
   );
-  return ClientTransportConnectorChannel(
+  return _UntracedChannel(
     KeepAliveTransportConnector(
       host: target.host,
       port: target.port,
@@ -81,4 +82,31 @@ ClientChannelBase createGrpcChannel(
     ),
     options: options,
   );
+}
+
+/// A channel whose calls never record anything on the Dart developer timeline.
+///
+/// When an application or any package sets `package:grpc`'s global `isTimelineLoggingEnabled`,
+/// the stock channel gives every `ClientCall` a `TimelineTask`, and the call then records its
+/// metadata (which holds the Auth and App Check tokens), its requests and its responses on the
+/// timeline (grpc 5.2.0 `client/channel.dart:118-120`, `client/call.dart:297-306, 391-394`), where
+/// DevTools, the VM service or a saved trace can read them. This channel builds each call without a
+/// task; the rest is the stock `ClientChannelBase.createCall`.
+final class _UntracedChannel extends ClientTransportConnectorChannel {
+  _UntracedChannel(super.transportConnector, {required super.options});
+
+  @override
+  ClientCall<Q, R> createCall<Q, R>(
+    ClientMethod<Q, R> method,
+    Stream<Q> requests,
+    CallOptions options,
+  ) {
+    final ClientCall<Q, R> call = ClientCall<Q, R>(method, requests, options);
+    getConnection().then((ClientConnection connection) {
+      if (!call.isCancelled) {
+        connection.dispatchCall(call);
+      }
+    }, onError: call.onConnectionError);
+    return call;
+  }
 }

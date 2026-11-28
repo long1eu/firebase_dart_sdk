@@ -17,7 +17,9 @@ final class RpcMethod<
   /// The method at [path], whose responses are [newResponse] messages.
   const RpcMethod(this.path, this.newResponse, {this.decode});
 
-  /// `/package.Service/Method`; also the key under which [GrpcCaller] keeps the method.
+  /// `/package.Service/Method`; also the key under which [GrpcCaller] keeps the method. The first
+  /// [RpcMethod] a caller sees for a path is the one it keeps: a later one with another [decode] is
+  /// not used.
   final String path;
 
   /// Creates an empty response message; the default reading merges the bytes into it.
@@ -43,7 +45,7 @@ final class GrpcCaller {
   /// [channel] in tests.
   ///
   /// [maxInboundMessageBytes] is the largest response message a call may receive (see
-  /// [InboundLimitExceeded]); it applies to a channel this caller creates.
+  /// [InboundLimitExceeded]); it applies only to a channel this caller creates, not to [channel].
   GrpcCaller(
     this.target, {
     required int maxInboundMessageBytes,
@@ -161,11 +163,7 @@ final class _InboundLimitCall<Q, R> extends ClientCall<Q, R> {
 
   void _unwrap(Object error, StackTrace stackTrace, EventSink<R> sink) {
     final Object? raw = error is GrpcError ? error.rawResponse : null;
-    if (raw is InboundLimitExceeded) {
-      sink.addError(raw, stackTrace);
-      return;
-    }
-    sink.addError(error, stackTrace);
+    sink.addError(raw is InboundLimitExceeded ? raw : error, stackTrace);
   }
 
   @override

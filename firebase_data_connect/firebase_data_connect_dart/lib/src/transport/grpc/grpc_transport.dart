@@ -69,40 +69,58 @@ final class GrpcTransport implements OperationTransport {
     final pb.Struct? encoded = variables == null
         ? null
         : encodeStruct(variables);
-    final ResponseStream<GeneratedMessage> call = switch (kind) {
-      OperationKind.query => _caller.startCall(
-        _executeQuery,
-        Stream<pb.ExecuteQueryRequest>.value(
+    final String name = _config.connectorResourceName;
+    return _receive(
+      () => switch (kind) {
+        OperationKind.query => _start(
+          _executeQuery,
           pb.ExecuteQueryRequest(
-            name: _config.connectorResourceName,
+            name: name,
             operationName: operationName,
             variables: encoded,
           ),
+          headers,
+          tokens,
+          timeout,
         ),
-        tokens: tokens,
-        auth: AuthHeaderStyle.firebaseAuthToken,
-        headers: headers,
-        timeout: timeout,
-      ),
-      OperationKind.mutation => _caller.startCall(
-        _executeMutation,
-        Stream<pb.ExecuteMutationRequest>.value(
+        OperationKind.mutation => _start(
+          _executeMutation,
           pb.ExecuteMutationRequest(
-            name: _config.connectorResourceName,
+            name: name,
             operationName: operationName,
             variables: encoded,
           ),
+          headers,
+          tokens,
+          timeout,
         ),
-        tokens: tokens,
-        auth: AuthHeaderStyle.firebaseAuthToken,
-        headers: headers,
-        timeout: timeout,
-      ),
-    };
-    return _receive(call);
+      },
+    );
   }
 
-  /// The metadata of rule 4, in its order; the token headers are added by [GrpcCaller].
+  /// Starts a unary call of [method]: a one-element request stream.
+  ///
+  /// The [StateError] of tokens fetched for another origin or used before is a defect and is not
+  /// caught by [_receive].
+  ResponseStream<Res>
+  _start<Req extends GeneratedMessage, Res extends GeneratedMessage>(
+    RpcMethod<Req, Res> method,
+    Req request,
+    Map<String, String> headers,
+    RequestTokens tokens,
+    Duration timeout,
+  ) {
+    return _caller.startCall(
+      method,
+      Stream<Req>.value(request),
+      tokens: tokens,
+      auth: AuthHeaderStyle.firebaseAuthToken,
+      headers: headers,
+      timeout: timeout,
+    );
+  }
+
+  /// The metadata of 5.4 rule 4, in its order; the token headers are added by [GrpcCaller].
   ///
   /// Throws the [StateError] or [ArgumentError] of [TransportConfig.checkedAppId] (5.6 rule 6).
   Map<String, String> _headers() {
@@ -118,11 +136,14 @@ final class GrpcTransport implements OperationTransport {
     };
   }
 
-  /// Waits for the one response of [call] and turns it, or the failure, into a [WireResult].
-  Future<WireResult> _receive(ResponseStream<GeneratedMessage> call) async {
+  /// Starts the call with [start], waits for its one response and turns it, or the failure, into
+  /// a [WireResult].
+  Future<WireResult> _receive(
+    ResponseStream<GeneratedMessage> Function() start,
+  ) async {
     try {
       GeneratedMessage? response;
-      await for (final GeneratedMessage message in call) {
+      await for (final GeneratedMessage message in start()) {
         if (response != null) {
           return WireFailure(RpcStatus.internal);
         }
@@ -133,7 +154,9 @@ final class GrpcTransport implements OperationTransport {
       }
       return _toWire(response);
     } on InboundLimitExceeded {
-      return WireFailure(RpcStatus.internal, invalidResponse: true);
+      return _closed
+          ? WireFailure(RpcStatus.cancelled)
+          : WireFailure(RpcStatus.internal, invalidResponse: true);
     } on GrpcError catch (error) {
       return _failureOf(error);
     } on IOException {
@@ -172,8 +195,9 @@ final class GrpcTransport implements OperationTransport {
     }
   }
 
-  /// Rule 5: a status the server sent keeps its sanitized message; a failure `package:grpc` made
-  /// itself (connection, deadline, cancel) keeps nothing of its text, which can name the host.
+  /// 5.4 rule 5: a status the server sent keeps its sanitized message; a failure `package:grpc` made
+  /// itself (connection, deadline, cancel) keeps nothing of its text, which can name the host (see
+  /// [isFromServer]).
   WireFailure _failureOf(GrpcError error) {
     if (_closed) {
       return WireFailure(RpcStatus.cancelled);
@@ -181,11 +205,10 @@ final class GrpcTransport implements OperationTransport {
     if (isParseFailure(error)) {
       return WireFailure(RpcStatus.internal, invalidResponse: true);
     }
-    final bool fromServer = error.trailers?.isNotEmpty ?? false;
     final String? message = error.message;
     return WireFailure(
       rpcStatusOfGrpcError(error),
-      serverMessage: fromServer && message != null
+      serverMessage: isFromServer(error) && message != null
           ? sanitizeServerText(message)
           : null,
     );
