@@ -545,12 +545,14 @@ void main() {
               ),
         );
 
-        async.elapse(const Duration(seconds: 2));
+        // The trigger completes 1 ms after the deadline, inside the same elapse and before the
+        // test reads the outcome: the caller still gets the deadline's error. (The transport's
+        // deadline timer gets what remains on a real Stopwatch, so it fires a few real
+        // milliseconds before 2 s; a trigger closer than that cannot be ordered under fake time.)
+        Timer(const Duration(milliseconds: 2001), trigger.complete);
+        async.elapse(const Duration(seconds: 3));
+        expect(trigger.isCompleted, isTrue);
         _expectDeadline(call.error);
-        // No re-check after completing the trigger: the future has completed, and a future
-        // completes once, so such a check could not fail. Completing it must not throw.
-        trigger.complete();
-        async.flushMicrotasks();
       });
     });
 
