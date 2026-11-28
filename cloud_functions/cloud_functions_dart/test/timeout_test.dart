@@ -953,6 +953,38 @@ void main() {
       expect(sentAtClose, <int>{0, 1});
     });
 
+    // The app is deleted at every hop from the token's answer to the hop before the send. The
+    // deletion reaches close() one hop later, so on the last hop only the check made in the step
+    // of the send (abortedBeforeSend) can see it.
+    for (final bool stream in <bool>[false, true]) {
+      test('app deleted (${stream ? 'stream' : 'call'})', () {
+        final int sendHop = TokenArrival.sendHop(stream: stream);
+        expect(sendHop, greaterThanOrEqualTo(2));
+        for (int hop = 0; hop < sendHop; hop++) {
+          fakeAsync((FakeAsync async) {
+            final TokenArrival arrival = TokenArrival(async, stream: stream);
+            bool landed = false;
+            arrival.answerToken();
+            afterHops(hop, () {
+              expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+              unawaited(arrival.app.delete());
+              landed = true;
+            });
+            async.elapse(const Duration(seconds: 1));
+            expect(landed, isTrue, reason: 'hop: $hop');
+            expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+            expect(arrival.error, _closed, reason: 'hop: $hop');
+            if (stream) {
+              expect(arrival.recorder!.events, isEmpty, reason: 'hop: $hop');
+              expect(arrival.recorder!.done, isTrue, reason: 'hop: $hop');
+            }
+            expect(arrival.functions.isClosed, isTrue, reason: 'hop: $hop');
+            arrival.dispose();
+          });
+        }
+      });
+    }
+
     test('subscription cancel (stream)', () {
       final Set<int> sentAtCancel = <int>{};
       for (int hops = 0; hops <= _maxHops; hops++) {

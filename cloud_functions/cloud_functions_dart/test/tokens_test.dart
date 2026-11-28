@@ -858,6 +858,42 @@ void main() {
       expect(appCheck.calls, <bool>[false, false, false, false]);
     });
 
+    test('a 401 envelope too deep to decode is not a bare 401', () async {
+      // Both bodies are 516 levels deep, one past the body scan's 515 (512 for the value plus
+      // three for the deepest envelope): JSON a callable server sent, not a transport's 401.
+      String nested(int depth) => '${'[' * depth}1${']' * depth}';
+      for (final String body in <String>[
+        '[{"error":{"status":"UNAUTHENTICATED","message":"m","details":${nested(513)}}}]',
+        '{"error":{"status":"UNAUTHENTICATED","message":"m","details":${nested(514)}}}',
+      ]) {
+        final FirebaseApp app = testApp();
+        final FakeAuthProvider auth = FakeAuthProvider();
+        installAuth(app, auth);
+        final FakeServer server = FakeServer.answering(<ScriptedAnswer>[
+          ScriptedAnswer.text(body, status: 401, headers: jsonHeaders),
+          ScriptedAnswer.result(2),
+        ]);
+        final FirebaseFunctions functions = _open(app, server);
+        final FirebaseFunctionsException error = await _failure(
+          functions.httpsCallable('f').call(),
+        );
+        expect(error.code, 'internal', reason: body);
+        expect(
+          error.message,
+          'Response is nested more than 512 levels deep.',
+          reason: body,
+        );
+        expect(error.httpStatus, 401, reason: body);
+        // The failed call is not resent.
+        expect(server.requests, hasLength(1), reason: body);
+
+        // The next call does not force an Auth refresh.
+        expect((await functions.httpsCallable('f').call()).data, 2);
+        expect(auth.calls, <bool>[false, false], reason: body);
+        expect(server.requests, hasLength(2), reason: body);
+      }
+    });
+
     test('a bare 401 with no Auth token sent → no forced refresh', () async {
       final FirebaseApp app = testApp();
       final FakeAuthProvider auth = FakeAuthProvider('');
