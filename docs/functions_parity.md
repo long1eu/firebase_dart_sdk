@@ -129,7 +129,7 @@ What the other SDKs have that this package does not, in 0.1.0:
 | `NaN` and infinities in a response | | | | | | in a unary 2xx body `internal`, with a message that names the likely cause; in a non-2xx body the status table decides; in a stream event "The server sent an event that is not valid JSON." | different | A Python function can send bare `NaN`. |
 | `DateTime` | `toISOString()`, never decoded back | throws | throws | | | `ArgumentError` | different | D12. |
 | Map keys that are not strings | | rejected AND:Serializer.kt:69 | | | | `ArgumentError` with the path | same (Android) | |
-| Nesting depth | none | none | none | none | | 512 levels of the value, in requests and responses; the envelope around a response value (the `{"data": …}` object, or the error body and its list form) is not counted | different | Also stops cycles. |
+| Nesting depth | none | none | none | none | | 512 levels of the value, in requests and responses; the envelope around a response value (the `{"data": …}` object, the error body and its list form, and a stream event's `{"message": …}` or `{"result": …}` object) is not counted | different | Also stops cycles. |
 | Response size | `response.json()` without a cap | none | none | none | | a 2xx body over 32 MiB is `internal`, "Response is larger than 32 MiB."; a non-2xx body is read up to 1 MiB, and a body cut at the cap is not parsed, so the HTTP-status table decides | different | D25. |
 
 ## Responses and errors
