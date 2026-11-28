@@ -229,11 +229,17 @@ final class _ChatStream {
   }
 
   void _onError(Object error, StackTrace stackTrace) {
-    _inner?.cancel().ignore();
+    final StreamSubscription<GenerateContentResponse>? inner = _inner;
+    // Cleared first: closing the controller runs _onCancel, which must not wait on this cancel.
+    _inner = null;
+    inner?.cancel().ignore();
     _fail(error, stackTrace);
   }
 
   void _onDone() {
+    // The inner stream has ended; cleared first so the _onCancel that closing the controller runs
+    // has no finished subscription to wait on, and done reaches the listener in the same step.
+    _inner = null;
     try {
       if (_chunks.isNotEmpty) {
         _chat._appendTurn(_message, aggregateResponses(_chunks));
