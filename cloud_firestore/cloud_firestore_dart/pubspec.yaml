@@ -35,7 +35,9 @@ dependencies:
   # through pubspec_overrides.yaml (not published).
   firebase_app_dart: ^0.2.0
   fixnum: ^1.1.0
-  grpc: ^5.1.0
+  # Held to 5.2.x: the channel of grpc_channel.dart overrides createCall with a copy of grpc 5.2.0's
+  # (without the TimelineTask that records the tokens). Re-check that copy before widening.
+  grpc: '>=5.2.0 <5.3.0'
   # grpc 5.2 requires http2 ^2.3.1; move to 3.x together with grpc (the keepalive transport
   # implements ClientTransportConnection, which gains a member in 3.1).
   http2: ^2.3.1

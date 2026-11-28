@@ -108,7 +108,8 @@ abstract interface class RecaptchaPresenter implements SecurePresenter {
 /// * An empty token is rejected ([SecureAnswerRejected]): the person can check the box again.
 ///
 /// Whether Google accepts a token made on a localhost page depends on the site key's allowed
-/// domains and on the project; this package has not checked it against Google.
+/// domains and on the project. Google issued a token on a localhost page for the project's own key
+/// (2026-11-28); whether Firebase accepts such a token has not been checked.
 final class RecaptchaFlow extends SecureFlow<String> {
   /// A reCAPTCHA v2 check with [siteKey] (letters, digits, `-` and `_`; otherwise an
   /// [ArgumentError] that does not repeat the value). [languageCode] becomes the widget's `hl`

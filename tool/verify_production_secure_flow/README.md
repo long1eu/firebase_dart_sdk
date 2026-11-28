@@ -13,6 +13,8 @@ sign-ins, and prints `PASS`, `FAIL`, `INCONCLUSIVE` or `SKIPPED` for each check 
 - reCAPTCHA Enterprise on a `localhost` page, and whether Firebase accepts the token, when the project protects email
   and password sign-in with it.
 
+Results of real runs are kept in `reports/` (latest: [2026-11-28](reports/2026-11-28.md)).
+
 It is a small package of its own: `lib/verify_production_secure_flow.dart` holds the checks, `bin/` the command line,
 `test/` the unit tests against fakes (`dart test` in this folder). `run.sh` runs it.
 
