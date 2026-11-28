@@ -40,6 +40,52 @@ Matcher _argumentErrorWith(String text) => isA<ArgumentError>().having(
   contains(text),
 );
 
+/// Hybrid code (run on the VM by `spawnHybridCode`): prints
+/// `FirebaseFunctions.emulatorHostFromEnvironment` from child processes with several
+/// environments and sends back what each printed.
+const String _environmentProbe = r'''
+import 'dart:io';
+
+import 'package:stream_channel/stream_channel.dart';
+
+const String script =
+    "import 'package:cloud_functions_dart/cloud_functions_dart.dart';\n"
+    'void main() => print(FirebaseFunctions.emulatorHostFromEnvironment);\n';
+
+const String variable = 'FIREBASE_FUNCTIONS_EMULATOR_HOST';
+
+Future<void> hybridMain(StreamChannel<Object?> channel) async {
+  final Directory dir = await Directory.systemTemp.createTemp('functions_env_');
+  final File main = File('${dir.path}/main.dart')..writeAsStringSync(script);
+  final String packages = File('.dart_tool/package_config.json').absolute.path;
+  Future<String> run(Map<String, String> environment) async {
+    final Map<String, String> base = Map<String, String>.of(Platform.environment)
+      ..remove(variable);
+    final ProcessResult result = await Process.run(
+      Platform.resolvedExecutable,
+      <String>['--packages=$packages', main.path],
+      environment: <String, String>{...base, ...environment},
+      includeParentEnvironment: false,
+    );
+    if (result.exitCode != 0) {
+      return 'exit ${result.exitCode}: ${result.stderr}';
+    }
+    return (result.stdout as String).trim();
+  }
+
+  final Map<String, Object?> seen = <String, Object?>{
+    'set': await run(<String, String>{variable: '127.0.0.1:9999'}),
+    'trimmed': await run(<String, String>{variable: '  localhost:5001\t'}),
+    'empty': await run(<String, String>{variable: ''}),
+    'other variable only': await run(<String, String>{
+      'FIREBASE_STORAGE_EMULATOR_HOST': '127.0.0.1:9199',
+    }),
+  };
+  await dir.delete(recursive: true);
+  channel.sink.add(seen);
+}
+''';
+
 void main() {
   group('§5.2 URL rule 1: by name', () {
     test('production', () {
@@ -618,11 +664,25 @@ void main() {
       });
     }
 
-    test('emulatorHostFromEnvironment is a String or null', () {
-      expect(
-        FirebaseFunctions.emulatorHostFromEnvironment,
-        anyOf(isNull, isA<String>()),
-      );
-    });
+    test(
+      'emulatorHostFromEnvironment reads FIREBASE_FUNCTIONS_EMULATOR_HOST',
+      () async {
+        // Child VM processes with the variable set, padded, empty and unset; the hybrid runs on
+        // the VM, so this file needs no dart:io.
+        final Stream<Object?> answers = spawnHybridCode(
+          _environmentProbe,
+        ).stream;
+        final Map<String, Object?> seen =
+            (await answers.first)! as Map<String, Object?>;
+        expect(seen, <String, Object?>{
+          'set': '127.0.0.1:9999',
+          'trimmed': 'localhost:5001',
+          'empty': 'null',
+          'other variable only': 'null',
+        });
+      },
+      testOn: 'vm',
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
   });
 }
