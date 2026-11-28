@@ -762,6 +762,43 @@ void main() {
           ? false
           : 'this platform has no sub-millisecond DateTime',
     );
+    test('a late forced answer that repeats the rejected token is dropped', () {
+      fakeAsync((FakeAsync async) {
+        final List<_CustomCall> calls = <_CustomCall>[];
+        final AppCheckRig rig = AppCheckRig.custom(
+          getToken: _recording(calls),
+          fakeTime: async,
+          useStore: false,
+          autoRefresh: false,
+        );
+        final _Call<AppCheckToken> first = _run(async, rig.appCheck.getToken());
+        calls[0].answer.complete(_customToken(rig.clocks, _tokenA));
+        async.flushMicrotasks();
+        final DateTime firstExpiry = first.value.expireTime;
+
+        async.elapse(const Duration(seconds: 31));
+        final _Call<AppCheckToken> forced = _Call<AppCheckToken>(
+          rig.appCheck.getToken(forceRefresh: true),
+        );
+        async.elapse(const Duration(seconds: 7));
+        expect(forced.error, _appCheckError('provider-timeout'));
+
+        // At 9 s the callback answers the string it was asked to replace, with a new expiry.
+        async.elapse(const Duration(seconds: 2));
+        calls[1].answer.complete(_customToken(rig.clocks, _tokenA));
+        async.flushMicrotasks();
+
+        final AppCheckToken cached = _run(async, rig.appCheck.getToken()).value;
+        expect(cached.token, _tokenA);
+        expect(
+          cached.expireTime,
+          firstExpiry,
+          reason: 'the late answer was not kept',
+        );
+        expect(calls, hasLength(2));
+        rig.tearDownInFake(async);
+      });
+    });
   });
 
   group('boundaries', () {

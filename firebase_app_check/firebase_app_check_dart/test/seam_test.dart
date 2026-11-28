@@ -930,6 +930,7 @@ void main() {
           expect(identical(rig.app.appCheckProvider, seam), isTrue);
           expect(logger.lines, isEmpty);
           expect(store.calls, isEmpty);
+          expect(store.hasChangeListener, isFalse);
           async.elapse(const Duration(minutes: 1));
           expect(client.requests, isEmpty);
           expect(
