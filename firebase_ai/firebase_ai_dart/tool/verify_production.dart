@@ -324,7 +324,7 @@ void _printPlan(_Settings settings) {
   );
   print(
     '  K11 large requests:      '
-    '${settings.largeRequests ? 'yes (expensive if the server accepts them)' : 'no (skipped)'}',
+    '${settings.largeRequests ? 'yes (expensive: about 1.2 M input tokens and 21 MiB)' : 'no (skipped)'}',
   );
 }
 

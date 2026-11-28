@@ -268,7 +268,8 @@ print(chat.history.length); // 4
   parts or none.
 - **Sends are serialized.** A send starts after the previous one finished, whether it completed, failed, was cancelled
   or timed out. `sendMessageStream` takes its place in the queue when the stream is listened to, so a stream that is
-  never listened to blocks nothing. A paused subscription keeps its place, and both idle timers stop while it is
+  never listened to blocks nothing; its deadline timer still runs from the call until the deadline or `close()`, which
+  can keep a VM program alive. A paused subscription keeps its place, and both idle timers stop while it is
   paused: **cancel** a chat stream the app no longer reads instead of pausing it.
 - **Starting from a history.** `startChat(history: ...)` requires that the first content has the role `user`, that
   every role is `user`, `model` or `function`, that no content is empty, and that user-side and model turns
@@ -283,9 +284,9 @@ print(chat.history.length); // 4
   into one message, and call `countTokens` only when the history has grown.
 - **Trimming.** There is no cap and no automatic trimming: the model's context window bounds a request, and the
   server is expected to answer `invalid-argument` beyond it. To check the size, call `countTokens(chat.history)` on a
-  model created with the chat's settings, then start a new session from a shorter or summarized history (below). A
-  trimmed history must still start with a `user` content and alternate roles, so cut an even number of entries from
-  the front.
+  model created with the chat's settings once the history is not empty (an empty one is an `ArgumentError`), then
+  start a new session from a shorter or summarized history (below). A trimmed
+  history must still start with a `user` content and alternate roles, so cut an even number of entries from the front.
 - **Media in a kept history.** Image and audio replies stay in the history and are re-encoded on every later turn; a
   response you hold in memory takes about 2.3 times one copy (`raw` plus the decoded bytes). Drop media turns from a
   history you keep if you do not need them.

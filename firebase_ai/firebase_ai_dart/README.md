@@ -131,7 +131,8 @@ binary you ship: a distributed app uses a custom provider backed by your own ser
 When a token cannot be had, the call is not failed by the client: a failed limited-use mint sends the placeholder
 token, and a provider that cannot mint limited-use tokens sends no App Check header. Whether the service then
 refuses the request depends on your project's App Check enforcement. An Auth token that cannot be had fails the
-call (`unauthenticated`, or `unavailable` when the provider does not answer in time).
+call (`unauthenticated`, or `unavailable` when the provider does not answer in time); an Auth token longer than
+8192 characters fails it with `failed-precondition`.
 
 ### Keys per platform
 
@@ -220,7 +221,8 @@ print(chat.history.length); // 4: two entries per successful turn
   an empty candidate or a blocking finish reason, the history is unchanged. Replies that end with `MAX_TOKENS` or
   `OTHER` are added. This is one rule for `sendMessage` and `sendMessageStream`.
 - **Sends are serialized.** A send starts only after the previous one finished. `sendMessageStream` takes its
-  place in the queue when the stream is listened to; a stream that is never listened to blocks nothing. A paused
+  place in the queue when the stream is listened to; a stream that is never listened to blocks nothing, but its
+  deadline timer runs from the call until the deadline or `close()`, which can keep a VM program alive. A paused
   subscription keeps its place and stops both idle timers: cancel a chat stream the app no longer reads instead of
   pausing it.
 - **Starting from a history.** `startChat(history: ...)` checks that the first content has the role `user`, that
@@ -232,7 +234,8 @@ print(chat.history.length); // 4: two entries per successful turn
   turns into one message and start a new session from that history, and call `countTokens` only when the history
   has grown.
 - **Trimming.** The client keeps every turn and never trims. To check the size, call `countTokens(chat.history)`
-  on a model created with the chat's settings, and start a new session from a shortened history.
+  on a model created with the chat's settings once the history is not empty (an empty one is an `ArgumentError`),
+  and start a new session from a shortened history.
 - **Media.** Image and audio replies are kept in the history and re-encoded on every later turn. Drop media turns
   from a history you keep if you do not need them.
 
