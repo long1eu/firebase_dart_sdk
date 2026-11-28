@@ -106,8 +106,9 @@ final class TokenEvent {
   /// Where it came from.
   final TokenOrigin origin;
 
-  /// False for a loaded record that is unexpired but no longer usable: it is about to be replaced,
-  /// so `onTokenChanged` and the seam's stream skip it.
+  /// False for a stored record, loaded at the start or adopted later, that is not usable: it is
+  /// about to be replaced, so `onTokenChanged` and the seam's stream skip it. True for every token
+  /// of an exchange.
   final bool announce;
 
   @override

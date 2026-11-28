@@ -6,8 +6,8 @@
 // FIREBASE_APPCHECK_DEBUG_TOKEN, and delete it in the console when you are
 // done. This program never prints it.
 //
-//     FIREBASE_APPCHECK_DEBUG_TOKEN=<token> \
-//       dart run example/debug_provider.dart --api-key <key> --app-id <id> --project-id <project>
+//     read -rs FIREBASE_APPCHECK_DEBUG_TOKEN && export FIREBASE_APPCHECK_DEBUG_TOKEN
+//     dart run example/debug_provider.dart --api-key <key> --app-id <id> --project-id <project>
 
 import 'package:args/args.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';

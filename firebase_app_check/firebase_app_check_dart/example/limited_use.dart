@@ -4,8 +4,8 @@
 //
 // Needs the same setup as debug_provider.dart:
 //
-//     FIREBASE_APPCHECK_DEBUG_TOKEN=<token> \
-//       dart run example/limited_use.dart --api-key <key> --app-id <id> --project-id <project>
+//     read -rs FIREBASE_APPCHECK_DEBUG_TOKEN && export FIREBASE_APPCHECK_DEBUG_TOKEN
+//     dart run example/limited_use.dart --api-key <key> --app-id <id> --project-id <project>
 
 import 'package:args/args.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';

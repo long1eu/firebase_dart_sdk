@@ -143,6 +143,11 @@ final class TokenRefresher {
   /// At the due time: adopt a stored token that was issued later; otherwise let the manager wait
   /// for the exchange in flight or run one. A new token arrives as an event, which schedules the
   /// next run; without one, this method schedules the retry.
+  ///
+  /// The manager reports its failures in the gate and the log and does not throw. Anything that
+  /// still escapes (a clock or random source given to the constructor that throws) is not
+  /// caught: it surfaces as an uncaught error of the zone. The retry is scheduled all the same,
+  /// so the refresher never stops by itself.
   Future<void> _run() async {
     if (_running) {
       return;
@@ -157,20 +162,33 @@ final class TokenRefresher {
       }
     } finally {
       _running = false;
+      _scheduleAfterRun(before);
     }
+  }
+
+  /// Schedules the next run after one that brought no event: from the token that replaced
+  /// [before] during the run, or for when the session gate opens and at least 30 s from now.
+  /// Should the clock or the random source throw here, the retry is set for 30 s from now and the
+  /// error is rethrown.
+  void _scheduleAfterRun(SessionToken? before) {
     if (_closed || !_enabled || _timer != null) {
       return;
     }
-    final SessionToken? after = _manager.current;
-    if (after != null && !identical(after, before)) {
-      // The token was replaced during this run; the timer its event set may have fired, and
-      // been skipped, while the run was still busy.
-      _schedule(after);
-      return;
+    try {
+      final SessionToken? after = _manager.current;
+      if (after != null && !identical(after, before)) {
+        // The token was replaced during this run; the timer its event set may have fired, and
+        // been skipped, while the run was still busy.
+        _schedule(after);
+        return;
+      }
+      // A timer may fire a moment early; the slack keeps the retry from finding the gate still
+      // closed and slipping by another 30 s.
+      final Duration gate = _manager.sessionGateRemaining + _timerSlack;
+      _setTimer(gate > _floor ? gate : _floor);
+    } on Object {
+      _setTimer(_floor);
+      rethrow;
     }
-    // A timer may fire a moment early; the slack keeps the retry from finding the gate still
-    // closed and slipping by another 30 s.
-    final Duration gate = _manager.sessionGateRemaining + _timerSlack;
-    _setTimer(gate > _floor ? gate : _floor);
   }
 }
