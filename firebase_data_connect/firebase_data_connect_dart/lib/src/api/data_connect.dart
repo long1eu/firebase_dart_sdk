@@ -45,7 +45,7 @@ final class DataConnect {
   /// type names, never a token or a URL. [elapsed] and [transportFactory] are for tests.
   ///
   /// Throws an [ArgumentError] when:
-  /// - the project id of [app] is missing, has a `/`, or is not printable ASCII;
+  /// - the project id of [app] is missing, has a `/`, is `.` or `..`, or is not printable ASCII;
   /// - a part of [connector] is not 1 to 63 characters of `a-z`, `0-9` and `-`, or starts or
   ///   ends with `-`;
   /// - the app id or the API key of [app] is set and cannot be sent in a header;
@@ -97,8 +97,14 @@ final class DataConnect {
     );
     final TokenSource tokenSource = TokenSource(
       app,
-      origins: <Uri>[Uri(scheme: 'https', host: _productionHost)],
-      emulator: emulator,
+      origins: <Uri>[
+        Uri(scheme: 'https', host: _productionHost),
+        // An emulator behind TLS is one more HTTPS origin: its tokens are not in clear text, so
+        // it is not declared as an emulator, which would log the clear-text warning.
+        if (emulator != null && emulatorSecure)
+          Uri(scheme: 'https', host: emulator.host, port: emulator.port),
+      ],
+      emulator: emulatorSecure ? null : emulator,
       onWarning: logger,
       // The shared package marks its clock argument as test-only; this passes on the test-only
       // argument of this constructor, which is null outside tests.
@@ -160,9 +166,7 @@ final class DataConnect {
 
   /// The streams of `QueryRef.subscribe()` on this instance; [close] closes them.
   @internal
-  late final SubscriptionHub subscriptions = SubscriptionHub(
-    uid: () => app.authProvider.uid,
-  );
+  late final SubscriptionHub subscriptions = SubscriptionHub(uid: _uid);
 
   final Completer<void> _closeDone = Completer<void>();
   OperationTransport? _transport;
@@ -340,6 +344,13 @@ final class DataConnect {
     );
   }
 
+  /// The id of the signed-in user. An app without an Auth provider answers as its own provider,
+  /// and its `uid` throws; such an app has no user.
+  String? _uid() {
+    final AuthTokenProvider provider = app.authProvider;
+    return identical(provider, app) ? null : provider.uid;
+  }
+
   bool get _isAppDeleted {
     try {
       app.name;
@@ -368,11 +379,13 @@ final class DataConnect {
   /// The project id becomes a path segment on REST and part of a header on gRPC.
   static String _checkedProjectId(String? projectId) {
     if (projectId == null ||
+        projectId == '.' ||
+        projectId == '..' ||
         projectId.contains('/') ||
         !isHeaderValue(projectId)) {
       throw ArgumentError(
-        'FirebaseOptions.projectId must be set, in printable ASCII and '
-        'without "/"',
+        'FirebaseOptions.projectId must be set, in printable ASCII, without '
+        '"/", and not "." or ".."',
       );
     }
     return projectId;
