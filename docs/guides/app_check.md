@@ -188,6 +188,17 @@ by itself. `autoRefresh: false` or `setTokenAutoRefreshEnabled(false)` stops it;
 the call that needs it. `onTokenChanged` emits each new session token, with no replay for a new listener and no
 errors.
 
+```dart
+import 'dart:async';
+
+import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
+
+final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChanged.listen(
+  (AppCheckToken token) => print('new token, expires ${token.expireTime}'),
+);
+await subscription.cancel();
+```
+
 An instance that holds a token keeps a timer for the next refresh, so **the process does not exit** until you call
 `close()`. A command-line tool calls `close()` when it is done, or passes `autoRefresh: false`.
 
