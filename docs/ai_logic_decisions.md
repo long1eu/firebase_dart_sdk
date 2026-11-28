@@ -347,7 +347,8 @@ string needs no client release.
 
 **Rejected.** An enum that lags the server.
 
-**Pinned by.** The request-body tests (request_shape) that cover it are pending.
+**Pinned by.** `request_shape_test.dart`, group "image configuration" (tests "an aspect ratio and a size"
+and "one of the two, and a value the client does not know").
 
 ### Row 26. The history is a synchronous copy
 
@@ -372,7 +373,9 @@ in JS or Android; iOS turns non-`data:` lines into an error only at the end of t
 
 **Rejected.** Decoding the event as a response with no candidate.
 
-**Pinned by.** `stream_test.dart`, "an error event ends the stream with its envelope and aborts the request".
+**Pinned by.** `stream_test.dart`, "an error event ends the stream with its envelope and aborts the request" and,
+for the event without `error.code`, the test "an error event without error.code has httpStatus null" and group
+"an error event with no error.code (E-N1)".
 
 ### Row 28. A failed stream's exception carries the partial answer
 
@@ -536,8 +539,10 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 
 Run on 2026-11-28 with `firebase_ai` 5.2.0 (with `firebase_core` 5.2.0, `firebase_auth` 7.1.0, `firebase_app_check`
 0.5.2) and Flutter 3.47.8 (Dart 3.13.7), as a throwaway macOS desktop app (this Mac has no Linux display). The Dart
-`firebase_core` came from `FirebaseRemoteConfigDart.use(useDartCore: true)` (`LinuxFirebaseCore`), the same core
-every `_platform` package of this repository installs on Linux. Requests went to `tool/ai_fake_server.dart` (project
+`firebase_core` came from `FirebaseRemoteConfigDart.use(useDartCore: true)`, which installs Remote Config's
+`LinuxFirebaseCore`. The Analytics, Storage, Database and Auth `_platform` packages each define a class of that name;
+Firestore's `_platform` package installs `DartFirebaseCore` instead, which the probe did not use. Nothing was run on
+Linux: every statement below about Linux was read from the code, not observed. Requests went to `tool/ai_fake_server.dart` (project
 `demo`); nothing reached Google.
 
 **Pointing it at a server.** `firebase_ai` hard-codes `https://firebasevertexai.googleapis.com` (`base_model.dart`)
@@ -551,7 +556,7 @@ no client and were not tried.
   sequence and the closing CR LF) worked on the shim's core with no extra code.
 - The request carried `x-goog-api-key`, `X-Firebase-AppId` and `x-goog-api-client`; on macOS the plugin's native code
   added `x-ios-bundle-identifier`. On Linux `firebase_ai` has no native part: its header channel call fails and is
-  caught (answers `{}`).
+  caught (answers `{}`); this was read from the code, not observed.
 - With `FirebaseAuthDart.use()` (this repository's Auth shim) signed in anonymously against the Auth emulator,
   `firebase_ai` found `FirebaseAuth` through `app.getService` and sent `Authorization: Firebase <ID token>`.
 - Errors: `bad-request` gave `ServerException`, `quota` gave `QuotaExceeded`. `disabled` gave `ServerException`, not
@@ -559,7 +564,7 @@ no client and were not tried.
   on. `redirect` gave a `FormatException`: `dart:io` does not follow a 302 for a POST, and `firebase_ai` parses the
   empty body.
 
-**Not covered.** App Check: this repository has no implementation of FlutterFire's `firebase_app_check` for Linux, so
+**Not covered.** The statements here are read from the code and were not run on Linux. App Check: this repository has no implementation of FlutterFire's `firebase_app_check` for Linux, so
 there `firebase_ai` sends no App Check token, and a project that enforces App Check on AI Logic refuses it. A Linux app
 that uses only `firebase_ai` also needs some package to install the Dart `firebase_core`; today one comes only with a
 product `_platform` package (Remote Config, Auth, Firestore, Storage, Database, Analytics).
