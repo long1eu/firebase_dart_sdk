@@ -959,6 +959,88 @@ void main() {
       expect(await second, isA<OAuthTokens>());
     });
 
+    test('a cancel while a new sign-in waits for the previous cancel opens no '
+        'sheet', () async {
+      final Completer<void> sheetGone = Completer<void>();
+      fake.onCancel = (int generation) {
+        open[generation]?.completeError(appCanceled());
+      };
+      final Future<Object?> Function(MethodCall) base = fake.handle;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, (MethodCall call) async {
+            if (call.method == 'cancel') {
+              await base(call);
+              await sheetGone.future;
+              return null;
+            }
+            return base(call);
+          });
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await expectLater(
+        _flow().run(
+          presenter: presenter,
+          timeout: const Duration(milliseconds: 50),
+        ),
+        throwsA(isA<SecureFlowTimeout>()),
+      );
+      final Future<OAuthResult> second = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      expect(fake.signIns, hasLength(1)); // waiting for the first cancel
+      final Future<void> cancelling = presenter.cancelPending();
+      sheetGone.complete();
+      await expectLater(second, throwsA(isA<SecureFlowCancelled>()));
+      await cancelling;
+      expect(
+        fake.signIns,
+        hasLength(1),
+      ); // no signIn, so no sheet nobody listens to
+    });
+
+    test('a cancel the native side never answers is released after '
+        'cancelWait', () async {
+      // iOS 16+, if Apple never reported the sheet gone: the native cancel is never answered, and
+      // the native side stays busy.
+      fake.onCancel = (int generation) {
+        open[generation]?.completeError(appCanceled());
+      };
+      final Future<Object?> Function(MethodCall) base = fake.handle;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, (MethodCall call) async {
+            if (call.method == 'cancel') {
+              await base(call);
+              await Completer<void>().future; // never
+            }
+            if (call.method == 'signIn' && fake.signIns.isNotEmpty) {
+              fake.calls.add(call);
+              throw PlatformException(code: 'busy');
+            }
+            return base(call);
+          });
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final Future<OAuthResult> first = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      final Future<void> firstFails = expectLater(
+        first,
+        throwsA(isA<SecureFlowCancelled>()),
+      );
+      final Stopwatch clock = Stopwatch()..start();
+      await presenter.cancelPending(); // completes after cancelWait
+      expect(
+        clock.elapsed,
+        greaterThanOrEqualTo(ProviderAppChannel.cancelWait),
+      );
+      await firstFails;
+      // Released here; the native side is still busy, and says so at once.
+      clock.reset();
+      await expectLater(
+        _flow().run(presenter: presenter),
+        throwsA(reason(ProviderAppFailureReason.busy)),
+      );
+      expect(clock.elapsed, lessThan(ProviderAppChannel.cancelWait));
+    });
+
     test('iOS 15: busy while the old sheet is up, then a new sign-in gets its '
         'own answer', () async {
       bool oldSheetUp = false;

@@ -48,7 +48,8 @@ final class SecureFlowNoPresenter extends SecureFlowException {
 }
 
 /// What kind of [ProviderAppException] happened, coarsely, for callers that map it to their own
-/// errors without knowing the presenter.
+/// errors without knowing the presenter. Callers may switch on it exhaustively: a new kind comes
+/// only in a breaking version.
 enum ProviderAppExceptionKind {
   /// The ID token does not carry the nonce of the request (or carries none).
   nonceMismatch,
@@ -62,11 +63,12 @@ enum ProviderAppExceptionKind {
 }
 
 /// An error of a provider app (a `ProviderAppPresenter`) that is neither a cancel nor a refusal:
-/// presenters outside this package extend it, so that callers such as
-/// `firebase_auth_providers_dart` can map it without knowing the presenter.
+/// presenters outside this package extend it (a `base` class: they cannot implement it and miss
+/// the default of [kind]), so that callers such as `firebase_auth_providers_dart` can map it
+/// without knowing the presenter.
 ///
 /// [message] must never contain a token, a nonce or an authorization code.
-abstract class ProviderAppException implements Exception {
+abstract base class ProviderAppException implements Exception {
   /// For subclasses.
   const ProviderAppException();
 

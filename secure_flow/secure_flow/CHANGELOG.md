@@ -2,13 +2,18 @@
 
 Not published yet.
 
-- `OAuthAppRequest.abandoned`: a future that completes when `SecureFlow.run` gives up on a provider-app sign-in
-  because its timeout or cancel came first, so that the presenter can close its sheet and free itself for the next
-  sign-in. It comes from `SecureFlow.presentDirectlyUntil`, which `run` now calls; its default calls
-  `presentDirectly`, so flows and presenters written for 0.3.0 work unchanged. `ProviderAppException`: a base class
-  for the errors of provider apps, with a coarse `kind` (`nonceMismatch`, `invalidRequest`, `other`), for callers
-  to map. `SecureFlowCancelled` also covers a person's cancel in a
-  provider app.
+- `OAuthAppRequest(abandoned:)` and `OAuthAppRequest.abandoned`: a future that completes when `SecureFlow.run` gives
+  up on a provider-app sign-in because its timeout or cancel came first (never after a result or an error), so that
+  the presenter can close its sheet and free itself for the next sign-in. It completes before `run` throws its
+  `SecureFlowTimeout` or `SecureFlowCancelled`, so the presenter is free by the time the caller retries.
+- `SecureFlow.presentDirectlyUntil(presenter, abandoned:)`, which `run` now calls instead of `presentDirectly`. Its
+  default calls `presentDirectly`, so a flow that extends `SecureFlow` and was written for 0.3.0 works unchanged.
+  Breaking for a class that `implements SecureFlow` (rather than extending it): it must add
+  `presentDirectlyUntil`. `OAuthFlow` and `map` pass the signal on.
+- `ProviderAppException`: an `abstract base class` for the errors of provider apps, with a coarse `kind`, a
+  `ProviderAppExceptionKind` (`nonceMismatch`, `invalidRequest`, `other`; `other` by default), for callers to map.
+  A new kind comes only in a breaking version.
+- `SecureFlowCancelled` also covers a person's cancel in a provider app.
 - Documentation: the README and the `RecaptchaFlow` dartdoc record the real runs of 2026-11-28 (Google through
   `OAuthFlow.discovery`, the discovery cache, GitHub, a reCAPTCHA v2 token on localhost); the README warns that
   `CallbackPresenter` defaults to `kind: systemBrowser`, so an embedded web view must pass its true kind; and it

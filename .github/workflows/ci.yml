@@ -1015,7 +1015,7 @@ jobs:
           set -o pipefail
           xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination 'platform=macOS' 2>&1 \
             | tee "$RUNNER_TEMP/xctest_macos.log" | grep -E "Test [Cc]ase|TEST (SUCCEEDED|FAILED)|error:"
-          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_macos.log"
+          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_macos.log" RunnerTests=21
       - name: Run the XCTests of the plugin on the iOS simulator
         working-directory: secure_flow/secure_flow_flutter/example/ios
         run: |
@@ -1029,7 +1029,7 @@ jobs:
           xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination "id=$udid" \
             CODE_SIGNING_ALLOWED=NO 2>&1 \
             | tee "$RUNNER_TEMP/xctest_ios.log" | grep -E "Test [Cc]ase|TEST (SUCCEEDED|FAILED)|error:"
-          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_ios.log"
+          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_ios.log" RunnerTests=21
 
   # The IndexedDB cache engine against the official JS SDK in headless Chrome, both ways, on one database at a time:
   # tool/bench/web_idb/js_import/interop_check.sh (documents, pending writes of two users, indexes, bundles and garbage
