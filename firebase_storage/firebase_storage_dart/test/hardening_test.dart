@@ -5,6 +5,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 import 'package:firebase_storage_dart/src/errors.dart';
 import 'package:firebase_storage_dart/src/request/requester.dart';
+import 'package:firebase_storage_dart/src/version.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -106,7 +107,10 @@ void main() {
           reason: '${request.url}',
         );
         expect(request.headers.containsKey('X-Firebase-AppCheck'), isFalse);
-        expect(request.headers['X-Firebase-Storage-Version'], 'dart/0.2.0');
+        expect(
+          request.headers['X-Firebase-Storage-Version'],
+          'dart/$packageVersion',
+        );
       }
     });
 
