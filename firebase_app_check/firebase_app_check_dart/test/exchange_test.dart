@@ -458,7 +458,7 @@ void main() {
         fakeOptions(),
         name: uniqueAppName(),
       );
-      final FirebaseAppCheck appCheck = FirebaseAppCheck(
+      final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
         app,
         provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
         httpClient: client,
@@ -625,22 +625,6 @@ void main() {
       },
     );
   });
-
-  test(
-    'firebaseAppCheckExceptionCodes is exactly the codes of 5.9, in order',
-    () {
-      expect(firebaseAppCheckExceptionCodes, <String>[
-        'fetch-network-error',
-        'fetch-timeout',
-        'fetch-status-error',
-        'fetch-parse-error',
-        'throttled',
-        'provider-error',
-        'provider-timeout',
-        'app-check-closed',
-      ]);
-    },
-  );
 
   group('a body that stalls after the headers', () {
     for (final int status in <int>[200, 403]) {

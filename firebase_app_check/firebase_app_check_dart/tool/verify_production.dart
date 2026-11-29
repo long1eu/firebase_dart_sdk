@@ -26,7 +26,6 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
-import 'package:firebase_app_check_dart/io.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/io.dart';
 import 'package:http/http.dart' as http;
@@ -242,8 +241,8 @@ _Kit? _configure(ArgResults flags) {
 /// The provider for the debug token of the environment, or null when the variable is unset, empty or not a UUID.
 DebugAppCheckProvider? _providerFromEnvironment() {
   try {
-    return debugProviderFromEnvironment();
-  } on StateError {
+    return DebugAppCheckProvider.fromEnvironment();
+  } on FormatException {
     return null;
   }
 }

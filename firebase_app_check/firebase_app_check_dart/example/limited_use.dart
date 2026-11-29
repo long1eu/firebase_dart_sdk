@@ -9,7 +9,6 @@
 
 import 'package:args/args.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
-import 'package:firebase_app_check_dart/io.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 import 'common.dart';
@@ -19,7 +18,7 @@ Future<void> main(List<String> arguments) async {
   final FirebaseApp app = exampleApp(parser, parser.parse(arguments));
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    provider: debugProviderFromEnvironment(),
+    provider: DebugAppCheckProvider.fromEnvironment(),
     logger: exampleLogger,
     autoRefresh: false,
   );

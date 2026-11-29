@@ -91,10 +91,22 @@ final class ExchangeClient {
   final Future<void> _closed;
   bool _isClosed = false;
 
-  /// Throws an [ArgumentError] when `apiKey`, `appId` or `projectId` of [options] is present but
-  /// malformed. The error names the option and never its value. A missing or empty option passes:
-  /// [exchange] refuses it.
+  /// Throws an [ArgumentError] when `apiKey`, `appId` or `projectId` of [options] is missing,
+  /// empty or malformed. The error names the option and never its value.
   static void checkOptions(FirebaseOptions options) {
+    final String? missing = options.apiKey.isEmpty
+        ? 'apiKey'
+        : options.appId.isEmpty
+        ? 'appId'
+        : (options.projectId ?? '').isEmpty
+        ? 'projectId'
+        : null;
+    if (missing != null) {
+      throw ArgumentError(
+        'is missing; the App Check debug provider needs it.',
+        'FirebaseOptions.$missing',
+      );
+    }
     _checkWellFormed(
       apiKey: options.apiKey,
       appId: options.appId,

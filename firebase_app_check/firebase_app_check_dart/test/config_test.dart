@@ -1,6 +1,6 @@
-// App Check specification v3, 5.4.1: the options of the app with a debug provider. Present but
-// malformed is an ArgumentError in the constructor; missing or empty is a StateError at the
-// first exchange; a custom provider needs none of them.
+// App Check specification v3, 5.4.1: the options of the app with a debug provider. Missing,
+// empty or malformed is an ArgumentError in the constructor; a custom provider needs none of
+// them.
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:test/test.dart';
@@ -153,7 +153,7 @@ void main() {
 
           Object? thrown;
           try {
-            FirebaseAppCheck(
+            FirebaseAppCheck.test(
               app,
               provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
               httpClient: client,
@@ -199,122 +199,45 @@ void main() {
     };
     missing.forEach((String name, (String, FirebaseOptions) row) {
       final (String option, FirebaseOptions options) = row;
-      final String text =
-          'FirebaseOptions.$option is missing; the App Check debug provider '
-          'needs it.';
 
-      test('$name → no error in the constructor', () {
-        expect(
-          () => _debugInstance(options, ScriptedClient()),
-          returnsNormally,
-        );
-      });
-
-      test('$name → StateError from the first getToken, no request', () async {
+      test('$name → ArgumentError from the constructor, no request', () {
         final ScriptedClient client = ScriptedClient(<ScriptStep>[
           ScriptStep.token(fakeAppCheckToken),
         ]);
-        final FirebaseAppCheck appCheck = _debugInstance(options, client);
+        final FirebaseApp app = _app(options);
 
-        await expectLater(
-          appCheck.getToken(),
-          throwsA(
-            isA<StateError>().having(
-              (StateError e) => e.message,
-              'message',
-              text,
-            ),
+        expect(
+          () => FirebaseAppCheck.test(
+            app,
+            provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
+            httpClient: client,
           ),
-        );
-        await expectLater(
-          appCheck.getToken(forceRefresh: true),
-          throwsA(isA<StateError>()),
-        );
-        await expectLater(
-          appCheck.getLimitedUseToken(),
           throwsA(
-            isA<StateError>().having(
-              (StateError e) => e.message,
-              'message',
-              text,
-            ),
+            isA<ArgumentError>()
+                .having(
+                  (ArgumentError e) => e.name,
+                  'name',
+                  'FirebaseOptions.$option',
+                )
+                .having(
+                  (ArgumentError e) => e.message,
+                  'message',
+                  'is missing; the App Check debug provider needs it.',
+                ),
           ),
         );
         expect(client.requests, isEmpty);
-      });
-
-      test(
-        '$name → a failure result with that StateError on the seam',
-        () async {
-          final ScriptedClient client = ScriptedClient(<ScriptStep>[
-            ScriptStep.token(fakeAppCheckToken),
-          ]);
-          final FirebaseAppCheck appCheck = _debugInstance(options, client);
-          final AppCheckTokenProvider seam = appCheck.tokenProvider;
-
-          final AppCheckTokenResult session = await seam.getToken(
-            forceRefresh: false,
-          );
-          final AppCheckTokenResult limited =
-              await (seam as LimitedUseAppCheckTokenProvider)
-                  .getLimitedUseToken();
-
-          for (final AppCheckTokenResult result in <AppCheckTokenResult>[
-            session,
-            limited,
-          ]) {
-            expect(result.token, AppCheckTokenResult.placeholderToken);
-            expect(
-              result.error,
-              isA<StateError>().having(
-                (StateError e) => e.message,
-                'message',
-                text,
-              ),
-            );
-          }
-          expect(client.requests, isEmpty);
-        },
-      );
-
-      test('$name → no gate is touched', () async {
-        final RecordingLogger logger = RecordingLogger();
-        final ScriptedClient client = ScriptedClient();
-        final FirebaseAppCheck appCheck = FirebaseAppCheck(
-          _app(options),
-          provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
-          httpClient: client,
-          autoRefresh: false,
-          logger: logger.log,
-        );
-        addTearDown(appCheck.close);
-
-        for (int i = 0; i < 3; i++) {
-          // Still the StateError, never `throttled`.
-          await expectLater(appCheck.getToken(), throwsA(isA<StateError>()));
-          await expectLater(
-            appCheck.getLimitedUseToken(),
-            throwsA(isA<StateError>()),
-          );
-        }
-        expect(client.requests, isEmpty);
-        // Only the debug-provider notice: no "request failed" or "paused" line.
-        expect(logger.messages, <String>[
-          'App Check debug provider in use for app ${appCheck.app.name}. A '
-              'debug token is a secret: do not ship it in a distributed build.',
-        ]);
+        expect(app.appCheckProvider, isNull, reason: 'nothing left on the app');
       });
     });
   });
 
   group('a custom provider', () {
-    Future<AppCheckToken> getToken({
-      required bool limitedUse,
-      required bool forceRefresh,
-    }) async => AppCheckToken(
-      token: 'fake-custom-token',
-      expireTime: fakeWallStart.add(const Duration(hours: 1)),
-    );
+    Future<AppCheckToken> getToken(AppCheckTokenRequest request) async =>
+        AppCheckToken(
+          token: 'fake-custom-token',
+          expireTime: fakeWallStart.add(const Duration(hours: 1)),
+        );
 
     // An empty appId is refused by FirebaseApp itself; every other option is empty here.
     test('with empty options → no error', () async {
@@ -322,7 +245,7 @@ void main() {
       final FirebaseApp app = _app(
         const FirebaseOptions(apiKey: '', appId: fakeAppId, projectId: ''),
       );
-      final FirebaseAppCheck appCheck = FirebaseAppCheck(
+      final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
         app,
         provider: CustomAppCheckProvider(getToken: getToken),
         autoRefresh: false,
@@ -347,7 +270,7 @@ void main() {
           projectId: '-bad project',
         ),
       );
-      final FirebaseAppCheck appCheck = FirebaseAppCheck(
+      final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
         app,
         provider: CustomAppCheckProvider(getToken: getToken),
         autoRefresh: false,

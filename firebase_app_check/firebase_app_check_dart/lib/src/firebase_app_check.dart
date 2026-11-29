@@ -51,7 +51,7 @@ final class FirebaseAppCheck {
   ///   that use the same store. Null keeps the token in memory only. Pass the store object that
   ///   `FirebaseInstallations` uses, if the app has one. It is never closed here.
   /// - [autoRefresh]: refresh the session token before it stops being usable. See
-  ///   [setTokenAutoRefreshEnabled].
+  ///   [FirebaseAppCheck.autoRefresh].
   /// - [install]: set [tokenProvider] as `app.appCheckProvider`, so the services of the app use
   ///   it. Pass false for a second instance of an app.
   /// - [httpClient]: the client of the debug provider's requests. It is not closed here; one
@@ -59,14 +59,12 @@ final class FirebaseAppCheck {
   /// - [logger]: receives the log lines. Without it nothing is logged or printed. What it throws
   ///   is dropped.
   ///
-  /// [serverOrigin], [clock], [elapsed] and [random] are for tests: use [FirebaseAppCheck.test].
+  /// Tests that need to control the clock or the server use [FirebaseAppCheck.test].
   ///
-  /// Throws an [ArgumentError] when [serverOrigin] is not an `https` origin (or `http` to a
-  /// loopback host); its text names the scheme and the host that were refused. With a
-  /// [DebugAppCheckProvider] it also throws one, which names the option and never its value, when
-  /// the `apiKey`, `appId` or `projectId` of the app is present but malformed. A missing or empty
-  /// one is a [StateError] at the first token request instead; a [CustomAppCheckProvider] needs
-  /// none of them.
+  /// A configuration mistake fails here and not at the first token request. Throws an
+  /// [ArgumentError] when the `apiKey`, `appId` or `projectId` of the app is missing, empty or
+  /// malformed and [provider] is a [DebugAppCheckProvider]; its text names the option and never
+  /// its value. A [CustomAppCheckProvider] needs none of them.
   ///
   /// Throws a [StateError] when [install] is true and the app already has a token provider that
   /// is not the one a closed [FirebaseAppCheck] left behind.
@@ -78,10 +76,6 @@ final class FirebaseAppCheck {
     bool install = true,
     http.Client? httpClient,
     AppCheckLogger? logger,
-    @Deprecated('Use FirebaseAppCheck.test') Uri? serverOrigin,
-    @Deprecated('Use FirebaseAppCheck.test') DateTime Function()? clock,
-    @Deprecated('Use FirebaseAppCheck.test') Duration Function()? elapsed,
-    @Deprecated('Use FirebaseAppCheck.test') double Function()? random,
   }) => FirebaseAppCheck._create(
     app,
     provider: provider,
@@ -90,10 +84,10 @@ final class FirebaseAppCheck {
     install: install,
     httpClient: httpClient,
     logger: logger,
-    serverOrigin: serverOrigin,
-    clock: clock,
-    elapsed: elapsed,
-    random: random,
+    serverOrigin: null,
+    clock: null,
+    elapsed: null,
+    random: null,
   );
 
   /// Like the main constructor, with the hooks that tests need: [serverOrigin] (the token
@@ -141,7 +135,10 @@ final class FirebaseAppCheck {
   }) {
     final Uri origin = checkOrigin(serverOrigin ?? _defaultOrigin);
     final FirebaseOptions options = app.options;
-    final bool debug = provider is DebugAppCheckProvider;
+    final bool debug = switch (provider) {
+      DebugAppCheckProvider() => true,
+      CustomAppCheckProvider() => false,
+    };
     if (debug) {
       ExchangeClient.checkOptions(options);
     }
@@ -253,6 +250,16 @@ final class FirebaseAppCheck {
   String? _lastAnnounced;
   Future<void>? _closing;
 
+  /// True once [close] has been called (or the app was deleted). A closed instance throws a
+  /// [StateError] from every new call.
+  bool get isClosed => _closing != null;
+
+  void _checkOpen() {
+    if (_closing != null) {
+      throw StateError('This FirebaseAppCheck was closed.');
+    }
+  }
+
   /// The object through which Firebase services ask this instance for tokens. With
   /// `install: true` it is also `app.appCheckProvider`.
   ///
@@ -271,9 +278,9 @@ final class FirebaseAppCheck {
   /// Throws a [FirebaseAppCheckException] when no token could be had; see its codes. When the
   /// request fails while the cached token has not expired, a call that is not forced gets that
   /// token and a forced one gets the exception. A call that is still waiting when [close] runs
-  /// throws `app-check-closed`, never a token. Throws a [StateError] when the debug provider
-  /// lacks the `apiKey`, `appId` or `projectId` of the app.
+  /// throws `app-check-closed`, never a token. Throws a [StateError] when called after [close].
   Future<AppCheckToken> getToken({bool forceRefresh = false}) async {
+    _checkOpen();
     final Outcome outcome = await _manager.obtain(forceRefresh: forceRefresh);
     if (_closing != null) {
       throw appCheckClosed();
@@ -293,8 +300,9 @@ final class FirebaseAppCheck {
   /// (replay protection). Every call fetches one; it is never cached, stored or announced on
   /// [onTokenChanged].
   ///
-  /// Throws a [FirebaseAppCheckException], or a [StateError] as [getToken] does.
+  /// Throws a [FirebaseAppCheckException], or a [StateError] after [close] as [getToken] does.
   Future<AppCheckToken> getLimitedUseToken() async {
+    _checkOpen();
     final SessionToken token = await _manager.limitedUse();
     if (_closing != null) {
       throw appCheckClosed();
@@ -308,14 +316,15 @@ final class FirebaseAppCheck {
   Stream<AppCheckToken> get onTokenChanged => _changes.stream;
 
   /// Whether the session token is refreshed before it stops being usable. Kept in memory only.
-  bool get isTokenAutoRefreshEnabled => _refresher.enabled;
+  ///
+  /// Off, every token is fetched inside some request. Setting it switches the proactive refresh
+  /// at any time: off cancels the timer, on schedules from the cached token, if there is one.
+  /// Setting it after [close] throws a [StateError].
+  bool get autoRefresh => _refresher.enabled;
 
-  /// Switches the proactive refresh on or off, at any time. Off, every token is fetched inside
-  /// some request. Does nothing after [close].
-  // Published API; batch B/C.
-  // ignore: avoid_positional_boolean_parameters
-  void setTokenAutoRefreshEnabled(bool enabled) {
-    _refresher.setEnabled(enabled: enabled);
+  set autoRefresh(bool value) {
+    _checkOpen();
+    _refresher.setEnabled(enabled: value);
   }
 
   /// Closes this instance: every waiting call is answered (with `app-check-closed`; a service's
@@ -327,7 +336,9 @@ final class FirebaseAppCheck {
   /// that kept it. The store is not closed and the stored token stays until it expires. An
   /// `http.Client` passed to the constructor is not closed.
   ///
-  /// Idempotent. It also runs when the app is deleted.
+  /// Idempotent: later calls return the same future. It also runs when the app is deleted. After
+  /// it [isClosed] is true and new calls throw a [StateError]; a call that was already waiting
+  /// throws `app-check-closed`.
   Future<void> close() => _closing ??= _close();
 
   @override

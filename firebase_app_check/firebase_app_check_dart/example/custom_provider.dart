@@ -38,11 +38,11 @@ Future<void> main(List<String> arguments) async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
-      getToken: ({required bool limitedUse, required bool forceRefresh}) async {
+      getToken: (AppCheckTokenRequest request) async {
         final Uri url = Uri.parse(tokenUrl).replace(
           queryParameters: <String, String>{
-            if (limitedUse) 'limitedUse': 'true',
-            if (forceRefresh) 'forceRefresh': 'true',
+            if (request.limitedUse) 'limitedUse': 'true',
+            if (request.forceRefresh) 'forceRefresh': 'true',
           },
         );
         final http.Response response = await client.post(url);

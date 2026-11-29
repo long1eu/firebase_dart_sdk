@@ -34,7 +34,7 @@ Future<void> main(List<String> arguments) async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
-      getToken: ({required bool limitedUse, required bool forceRefresh}) async {
+      getToken: (AppCheckTokenRequest request) async {
         return AppCheckToken(
           token: fixedToken,
           expireTime: DateTime.now().toUtc().add(const Duration(hours: 1)),

@@ -359,8 +359,8 @@ void _scenario({
 
       expect(exposure.codes, containsAll(expectedCodes));
       expect(
-        exposure.codes,
-        contains('app-check-closed'),
+        exposure.thrown.whereType<StateError>(),
+        isNotEmpty,
         reason: 'the calls after close',
       );
       expect(rig.logger.at(AppCheckLogLevel.warning), isNotEmpty);
@@ -475,7 +475,8 @@ void main() {
 
   test('the fixed texts hold no needle (the windows give no false alarm)', () {
     final List<(String, String)> texts = <(String, String)>[
-      for (final String code in firebaseAppCheckExceptionCodes) ('code', code),
+      for (final AppCheckErrorCode code in AppCheckErrorCode.values)
+        ('code', code.code),
       ('placeholder', AppCheckTokenResult.placeholderToken),
       ('wall', fakeWallStart.add(const Duration(hours: 1)).toIso8601String()),
       ('app id', fakeAppId),
@@ -895,29 +896,27 @@ void main() {
       );
     });
 
-    test('a missing option (StateError)', () {
+    test('a missing option (ArgumentError at construction)', () {
       _withoutPrint(
         () => fakeAsync((FakeAsync async) {
-          final AppCheckRig rig = AppCheckRig.debug(
-            debugToken: _debugSentinel,
-            options: FirebaseOptions(apiKey: _apiKeySentinel, appId: fakeAppId),
-            fakeTime: async,
-            useStore: false,
-          );
           final _Exposure exposure = _Exposure();
-          _probe(async, rig, exposure);
-          _collectObjects(
-            rig,
-            exposure,
-            const <AppCheckToken>[],
-            const <AppCheckTokenResult>[],
-          );
-
-          expect(exposure.thrown.whereType<StateError>(), isNotEmpty);
-          expect(rig.client.requests, isEmpty);
+          Object? thrown;
+          try {
+            AppCheckRig.debug(
+              debugToken: _debugSentinel,
+              options: FirebaseOptions(
+                apiKey: _apiKeySentinel,
+                appId: fakeAppId,
+              ),
+              fakeTime: async,
+              useStore: false,
+            );
+          } on Object catch (error) {
+            thrown = error;
+          }
+          expect(thrown, isA<ArgumentError>());
+          exposure.outcome('construction', (value: null, error: thrown));
           exposure.expectClean();
-          _expectStoreClean(rig.store);
-          rig.tearDownInFake(async);
         }),
       );
     });
@@ -961,8 +960,7 @@ void main() {
       _scenario(
         build: (FakeAsync async) => _customRig(
           async,
-          ({required bool limitedUse, required bool forceRefresh}) =>
-              Future<AppCheckToken>.error(leak),
+          (AppCheckTokenRequest request) => Future<AppCheckToken>.error(leak),
         ),
         expectedCodes: <String>{'provider-error', 'throttled'},
         after: (AppCheckRig rig, _Exposure exposure) {
@@ -979,7 +977,7 @@ void main() {
       _scenario(
         build: (FakeAsync async) => _customRig(
           async,
-          ({required bool limitedUse, required bool forceRefresh}) =>
+          (AppCheckTokenRequest request) =>
               throw StateError('$_callbackSentinel $_tokenSentinel'),
         ),
         expectedCodes: <String>{'provider-error', 'throttled'},
@@ -999,11 +997,10 @@ void main() {
       _scenario(
         build: (FakeAsync async) => _customRig(
           async,
-          ({required bool limitedUse, required bool forceRefresh}) async =>
-              AppCheckToken(
-                token: '$_tokenSentinel with spaces',
-                expireTime: fakeWallStart.add(const Duration(hours: 1)),
-              ),
+          (AppCheckTokenRequest request) async => AppCheckToken(
+            token: '$_tokenSentinel with spaces',
+            expireTime: fakeWallStart.add(const Duration(hours: 1)),
+          ),
         ),
         expectedCodes: <String>{'provider-error'},
         after: (AppCheckRig rig, _Exposure exposure) {
@@ -1021,11 +1018,10 @@ void main() {
       _scenario(
         build: (FakeAsync async) => _customRig(
           async,
-          ({required bool limitedUse, required bool forceRefresh}) async =>
-              AppCheckToken(
-                token: _tokenSentinel,
-                expireTime: fakeWallStart.add(const Duration(seconds: 30)),
-              ),
+          (AppCheckTokenRequest request) async => AppCheckToken(
+            token: _tokenSentinel,
+            expireTime: fakeWallStart.add(const Duration(seconds: 30)),
+          ),
         ),
         expectedCodes: <String>{'provider-error'},
         after: (AppCheckRig rig, _Exposure exposure) {
@@ -1044,11 +1040,10 @@ void main() {
       _scenario(
         build: (FakeAsync async) => _customRig(
           async,
-          ({required bool limitedUse, required bool forceRefresh}) async =>
-              AppCheckToken(
-                token: _tokenSentinel,
-                expireTime: fakeWallStart.add(const Duration(hours: 1)),
-              ),
+          (AppCheckTokenRequest request) async => AppCheckToken(
+            token: _tokenSentinel,
+            expireTime: fakeWallStart.add(const Duration(hours: 1)),
+          ),
         ),
         // Past the forced floor, so the forced call asks the callback again.
         beforeForced: const Duration(seconds: 31),
@@ -1070,14 +1065,13 @@ void main() {
       _scenario(
         build: (FakeAsync async) => _customRig(
           async,
-          ({required bool limitedUse, required bool forceRefresh}) =>
-              Future<AppCheckToken>.delayed(
-                const Duration(seconds: 9),
-                () => AppCheckToken(
-                  token: _tokenSentinel,
-                  expireTime: fakeWallStart.add(const Duration(hours: 2)),
-                ),
-              ),
+          (AppCheckTokenRequest request) => Future<AppCheckToken>.delayed(
+            const Duration(seconds: 9),
+            () => AppCheckToken(
+              token: _tokenSentinel,
+              expireTime: fakeWallStart.add(const Duration(hours: 2)),
+            ),
+          ),
         ),
         expectedCodes: <String>{'provider-timeout'},
         after: (AppCheckRig rig, _Exposure exposure) {
@@ -1093,8 +1087,7 @@ void main() {
       _scenario(
         build: (FakeAsync async) => _customRig(
           async,
-          ({required bool limitedUse, required bool forceRefresh}) =>
-              Completer<AppCheckToken>().future,
+          (AppCheckTokenRequest request) => Completer<AppCheckToken>().future,
         ),
         expectedCodes: <String>{'provider-timeout', 'throttled'},
       );

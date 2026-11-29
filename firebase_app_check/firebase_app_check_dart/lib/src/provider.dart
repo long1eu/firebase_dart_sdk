@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:firebase_app_check_dart/src/app_check_token.dart';
+import 'package:firebase_app_check_dart/src/environment.dart';
 import 'package:meta/meta.dart';
 
 final RegExp _uuid4Pattern = RegExp(
@@ -11,9 +12,12 @@ final RegExp _uuid4Pattern = RegExp(
 /// What produces App Check tokens for a `FirebaseAppCheck`: a [DebugAppCheckProvider] or a
 /// [CustomAppCheckProvider].
 ///
-/// It cannot be extended or implemented outside this package. More providers may be added in a
-/// later release.
-abstract final class AppCheckProvider {}
+/// It is sealed: it cannot be extended or implemented outside this package, and a `switch` over it
+/// is exhaustive. More providers may be added in a later release, which then makes such a
+/// `switch` fail to compile until it handles them.
+sealed class AppCheckProvider {
+  const AppCheckProvider();
+}
 
 /// Exchanges a debug token for App Check tokens.
 ///
@@ -28,6 +32,18 @@ final class DebugAppCheckProvider extends AppCheckProvider {
   /// `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`, ignoring case.
   DebugAppCheckProvider({required String debugToken})
     : _debugToken = _checked(debugToken);
+
+  /// A provider whose debug token is the value of the environment variable [name].
+  ///
+  /// A debug token is a secret: set the variable outside the program and keep it out of source
+  /// control and logs.
+  ///
+  /// Throws a [FormatException] that names the variable, and never its value, when the variable
+  /// is unset, empty or not a version 4 UUID. Throws an [UnsupportedError] on the web, which has
+  /// no process environment.
+  factory DebugAppCheckProvider.fromEnvironment({
+    String name = 'FIREBASE_APPCHECK_DEBUG_TOKEN',
+  }) => debugProviderFromMap(processEnvironment(), name);
 
   final String _debugToken;
 
@@ -61,29 +77,55 @@ final class DebugAppCheckProvider extends AppCheckProvider {
   String toString() => 'DebugAppCheckProvider(<redacted>)';
 }
 
+/// What a [CustomAppCheckProvider]'s callback is asked for.
+///
+/// - [limitedUse]: the token is for `getLimitedUseToken` and must be minted for one use;
+/// - [forceRefresh]: the previous token was rejected; return a different one.
+///
+/// New fields may be added in a later release without breaking a callback.
+final class AppCheckTokenRequest {
+  /// A request for a token with [limitedUse] and [forceRefresh].
+  const AppCheckTokenRequest({
+    this.limitedUse = false,
+    this.forceRefresh = false,
+  });
+
+  /// True when the token is for one request to a backend that consumes App Check tokens.
+  final bool limitedUse;
+
+  /// True when the previous session token was rejected and a different one is wanted.
+  final bool forceRefresh;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AppCheckTokenRequest &&
+      other.limitedUse == limitedUse &&
+      other.forceRefresh == forceRefresh;
+
+  @override
+  int get hashCode => Object.hash(limitedUse, forceRefresh);
+
+  @override
+  String toString() =>
+      'AppCheckTokenRequest(limitedUse: $limitedUse, forceRefresh: $forceRefresh)';
+}
+
+/// The function of a [CustomAppCheckProvider]: gets a token for [request].
+typedef AppCheckTokenCallback =
+    Future<AppCheckToken> Function(AppCheckTokenRequest request);
+
 /// Gets App Check tokens from the app's own function, for example one that asks the app's server.
 ///
-/// The callback is called for every exchange, with a deadline of 7 s:
-/// - `limitedUse`: the token is for `getLimitedUseToken` and must be minted for one use;
-/// - `forceRefresh`: the previous token was rejected; return a different one.
+/// The callback is called for every exchange, with a deadline of 7 s; see [AppCheckTokenRequest].
 ///
 /// The token must be 1 to 8192 printable ASCII characters without a space and must expire at
 /// least 60 s from now; an expiry later than 7 days from now is treated as 7 days.
 final class CustomAppCheckProvider extends AppCheckProvider {
   /// A provider that calls [getToken] for every exchange.
-  CustomAppCheckProvider({
-    required Future<AppCheckToken> Function({
-      required bool limitedUse,
-      required bool forceRefresh,
-    })
-    getToken,
-  }) : _getToken = getToken;
+  const CustomAppCheckProvider({required AppCheckTokenCallback getToken})
+    : _getToken = getToken;
 
-  final Future<AppCheckToken> Function({
-    required bool limitedUse,
-    required bool forceRefresh,
-  })
-  _getToken;
+  final AppCheckTokenCallback _getToken;
 
   @override
   String toString() => 'CustomAppCheckProvider()';
@@ -100,8 +142,27 @@ String debugTokenOf(DebugAppCheckProvider provider) => provider._debugToken;
 
 /// The callback of [provider].
 @internal
-Future<AppCheckToken> Function({
-  required bool limitedUse,
-  required bool forceRefresh,
-})
-customCallbackOf(CustomAppCheckProvider provider) => provider._getToken;
+AppCheckTokenCallback customCallbackOf(CustomAppCheckProvider provider) =>
+    provider._getToken;
+
+/// The debug provider for the variable [name] of [environment]; see
+/// [DebugAppCheckProvider.fromEnvironment].
+@internal
+DebugAppCheckProvider debugProviderFromMap(
+  Map<String, String> environment,
+  String name,
+) {
+  final String? value = environment[name];
+  if (value == null) {
+    throw FormatException('The environment variable $name is not set.');
+  }
+  if (value.isEmpty) {
+    throw FormatException('The environment variable $name is empty.');
+  }
+  if (!isValidDebugToken(value)) {
+    throw FormatException(
+      'The environment variable $name does not hold a version 4 UUID.',
+    );
+  }
+  return DebugAppCheckProvider(debugToken: value);
+}

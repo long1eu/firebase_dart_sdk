@@ -65,7 +65,6 @@ later that use the shared token helper; they have no such order.
 
 ```dart
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
-import 'package:firebase_app_check_dart/io.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 Future<void> main() async {
@@ -78,7 +77,7 @@ Future<void> main() async {
   );
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    provider: debugProviderFromEnvironment(),
+    provider: DebugAppCheckProvider.fromEnvironment(),
     logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
   );
   final AppCheckToken token = await appCheck.getToken();
@@ -100,9 +99,9 @@ tokens). Whoever holds it gets App Check tokens for that app until you delete it
   FlutterFire's native providers on mobile.
 - `DebugAppCheckProvider(debugToken: …)` takes it from the constructor; nothing else is read. There is no global switch,
   no page variable and the Firebase CLI's configuration file is not read.
-- On the VM, `debugProviderFromEnvironment()` from `package:firebase_app_check_dart/io.dart` reads the variable
-  `FIREBASE_APPCHECK_DEBUG_TOKEN`. When it is unset, empty or not a version 4 UUID it throws a `StateError` that names
-  the variable, never its value.
+- On the VM, `DebugAppCheckProvider.fromEnvironment()` reads the variable `FIREBASE_APPCHECK_DEBUG_TOKEN` (or the
+  one named by its `name` argument). When it is unset, empty or not a version 4 UUID it throws a `FormatException`
+  that names the variable, never its value. On the web, which has no environment, it throws an `UnsupportedError`.
 - `DebugAppCheckProvider.generateDebugToken()` returns a new random UUID for you to register. The package never logs
   or stores it, and nothing prints it for you.
 - Pass a `logger` while developing. Without one the package prints and logs nothing. With one it writes a warning that
@@ -134,8 +133,8 @@ Future<String> mintTokenOnMyServer({required bool limitedUse}) async {
 final FirebaseAppCheck appCheck = FirebaseAppCheck(
   app,
   provider: CustomAppCheckProvider(
-    getToken: ({required bool limitedUse, required bool forceRefresh}) async {
-      final String token = await mintTokenOnMyServer(limitedUse: limitedUse);
+    getToken: (AppCheckTokenRequest request) async {
+      final String token = await mintTokenOnMyServer(limitedUse: request.limitedUse);
       return AppCheckToken(
         token: token,
         expireTime: DateTime.now().toUtc().add(const Duration(hours: 1)),
@@ -145,9 +144,10 @@ final FirebaseAppCheck appCheck = FirebaseAppCheck(
 );
 ```
 
-- The callback is called for every exchange. `limitedUse` is true for `getLimitedUseToken()`: mint a token for one use.
-  `forceRefresh` is true when a service says the backend refused the previous token: return a different one. A
-  callback that returns the token it was asked to replace gets a `provider-error`.
+- The callback gets an `AppCheckTokenRequest` for every exchange. `request.limitedUse` is true for
+  `getLimitedUseToken()`: mint a token for one use. `request.forceRefresh` is true when a service says the backend
+  refused the previous token: return a different one. A callback that returns the token it was asked to replace gets a
+  `provider-error`. New request fields can be added later without breaking a callback.
 - It is not called while a gate window is open (after a failure, calls fail with `throttled` until the window ends).
 - It has 7 seconds. After that the call fails with `provider-timeout`, but a **late answer to a session request is
   kept**: a valid token becomes the session token and is announced. A late answer to a limited-use request is dropped.
@@ -171,7 +171,7 @@ final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 - The session token is reused while it has more than `min(5 minutes, lifetime / 2)` left. Concurrent calls share one
   exchange.
 - Auto-refresh is on by default and starts with the first token: about 35 minutes after a one-hour token was issued
-  the instance gets a new one. `autoRefresh: false` or `setTokenAutoRefreshEnabled(false)` turns it off.
+  the instance gets a new one. `autoRefresh: false`, or `appCheck.autoRefresh = false` later, turns it off.
 - `onTokenChanged` emits each new session token. It does not replay to a new listener and never emits an error.
 - **An instance that holds a token keeps a timer, so the process does not exit until `close()` is called.** A
   command-line tool calls `close()` when done, or passes `autoRefresh: false`. After `close()`, services created
@@ -193,11 +193,11 @@ in a message, a `toString` or a log line.
 | `throttled` | A gate refused the call after a failure (`retryAfter`; it can be null on the `fetch-*` and `provider-*` codes when an older exchange's failure was ignored). |
 | `provider-error` | The custom callback threw or broke a rule (`cause`). |
 | `provider-timeout` | The custom callback did not answer in 7 seconds. |
-| `app-check-closed` | A call after `close()`. |
+| `app-check-closed` | A call that was still waiting when `close()` ran. A call made after `close()` throws a `StateError` instead; `isClosed` tells. |
 
-With a debug provider, a malformed API key, app id or project id is an `ArgumentError` in the `FirebaseAppCheck`
-constructor (it names the option, never the value), and a missing or empty one is a `StateError` at the first
-exchange. A custom provider needs none of the three. `FirebaseAppCheckException.errorCode` gives the code as an `AppCheckErrorCode` value to `switch` on.
+With a debug provider, a missing, empty or malformed API key, app id or project id is an `ArgumentError` in the
+`FirebaseAppCheck` constructor (it names the option, never the value), so a configuration mistake fails at startup and
+not at the first token. A custom provider needs none of the three. `FirebaseAppCheckException.errorCode` gives the code as an `AppCheckErrorCode` value to `switch` on.
 
 ## Persistence
 

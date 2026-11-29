@@ -112,7 +112,7 @@ void main() {
       );
       // Lead 0.1 × 2 min = 12 s: due at 35 min − 12 s = 2088 s.
       final ScriptedClient secondClient = ScriptedClient();
-      final FirebaseAppCheck second = FirebaseAppCheck(
+      final FirebaseAppCheck second = FirebaseAppCheck.test(
         first.app,
         provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
         store: store,
@@ -243,18 +243,18 @@ void main() {
           ScriptStep.token('fake-app-check-token-2'),
         ],
       );
-      expect(rig.appCheck.isTokenAutoRefreshEnabled, isTrue);
+      expect(rig.appCheck.autoRefresh, isTrue);
       _valueOf(async, rig.appCheck.getToken());
 
       async.elapse(const Duration(minutes: 1));
-      rig.appCheck.setTokenAutoRefreshEnabled(false);
-      expect(rig.appCheck.isTokenAutoRefreshEnabled, isFalse);
+      rig.appCheck.autoRefresh = false;
+      expect(rig.appCheck.autoRefresh, isFalse);
       async.elapse(const Duration(minutes: 39));
       expect(rig.client.requests, hasLength(1));
 
       // On again at 40 min: the due time (35 min) has passed, so it runs at once.
-      rig.appCheck.setTokenAutoRefreshEnabled(true);
-      expect(rig.appCheck.isTokenAutoRefreshEnabled, isTrue);
+      rig.appCheck.autoRefresh = true;
+      expect(rig.appCheck.autoRefresh, isTrue);
       async.elapse(_ms);
       expect(rig.client.requests, hasLength(2));
       rig.tearDownInFake(async);
@@ -269,7 +269,7 @@ void main() {
         autoRefresh: false,
         script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
       );
-      expect(rig.appCheck.isTokenAutoRefreshEnabled, isFalse);
+      expect(rig.appCheck.autoRefresh, isFalse);
       _valueOf(async, rig.appCheck.getToken());
 
       async.elapse(const Duration(hours: 2));
@@ -287,7 +287,7 @@ void main() {
       rig = AppCheckRig.custom(
         fakeTime: async,
         useStore: false,
-        getToken: ({required bool limitedUse, required bool forceRefresh}) {
+        getToken: (AppCheckTokenRequest request) {
           calls++;
           if (failing) {
             return Future<AppCheckToken>.error(
@@ -426,7 +426,7 @@ void main() {
               fakeOptions(),
               name: uniqueAppName(),
             );
-            final FirebaseAppCheck appCheck = FirebaseAppCheck(
+            final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
               app,
               provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
               httpClient: client,

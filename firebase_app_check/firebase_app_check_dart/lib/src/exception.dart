@@ -52,19 +52,6 @@ enum AppCheckErrorCode {
   }
 }
 
-/// The codes of [FirebaseAppCheckException], in the order of its table.
-@Deprecated('Use AppCheckErrorCode')
-const List<String> firebaseAppCheckExceptionCodes = <String>[
-  'fetch-network-error',
-  'fetch-timeout',
-  'fetch-status-error',
-  'fetch-parse-error',
-  'throttled',
-  'provider-error',
-  'provider-timeout',
-  'app-check-closed',
-];
-
 /// Thrown when getting an App Check token fails.
 ///
 /// It extends [FirebaseException] with the [plugin] `firebase_app_check`, so
@@ -82,8 +69,8 @@ const List<String> firebaseAppCheckExceptionCodes = <String>[
 /// | `provider-timeout` | the custom provider's callback did not answer in 7 s |
 /// | `app-check-closed` | the instance was closed |
 ///
-/// A missing or malformed option of the app is not one of these: it is a [StateError] or an
-/// [ArgumentError].
+/// Misuse is not one of these: a missing or malformed option of the app is an [ArgumentError] at
+/// construction, and a call after `close()` is a [StateError].
 class FirebaseAppCheckException extends FirebaseException {
   /// Creates an exception with [code] and [message]. The package creates them; you need this only
   /// in tests.
