@@ -28,8 +28,7 @@ class RestTransport implements FirestoreTransport {
     this._options, {
     Duration timeout = RestClient.defaultTimeout,
   }) : _baseUrl =
-           '${databaseInfo.sslEnabled ? 'https' : 'http'}://'
-           '${databaseInfo.host}:${databaseInfo.port}' {
+           '${databaseInfo.sslEnabled ? 'https' : 'http'}://${databaseInfo.authority}' {
     checkProto3JsonNames();
     _rest = RestClient(
       _http,

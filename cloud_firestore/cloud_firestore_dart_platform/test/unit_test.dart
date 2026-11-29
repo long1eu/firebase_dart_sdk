@@ -158,6 +158,197 @@ void main() {
     });
   });
 
+  group('emulator host', () {
+    (String, int) parse(String text) =>
+        DartFirebaseFirestore.hostAndPortOf(text);
+
+    // cloud_firestore's useFirestoreEmulator(host, 8080) sets the host
+    // '$host:8080' on Android, iOS, macOS and Windows.
+    for (final (String given, String host) in <(String, String)>[
+      ('::1', '::1'),
+      ('[::1]', '::1'),
+      ('fe80::1', 'fe80::1'),
+      ('[fe80::1]', 'fe80::1'),
+      ('localhost', 'localhost'),
+      ('127.0.0.1', '127.0.0.1'),
+      ('emulator.example.test', 'emulator.example.test'),
+    ]) {
+      test('useFirestoreEmulator on a native platform: $given', () {
+        expect(parse('$given:8080'), (host, 8080));
+      });
+
+      test('useEmulator, as cloud_firestore calls it on the web: $given', () {
+        final DartFirebaseFirestore firestore = DartFirebaseFirestore()
+          ..useEmulator(given, 8080);
+        final fs.Settings settings = DartFirebaseFirestore.dartSettingsOf(
+          firestore.settings,
+        );
+        expect((settings.host, settings.port), (host, 8080));
+        expect(settings.sslEnabled, isFalse);
+      });
+    }
+
+    test('an IPv6 host without a port keeps the default port', () {
+      expect(parse('::1'), ('::1', 443));
+      expect(parse('fe80::1'), ('fe80::1', 443));
+      expect(parse('[fe80::1]'), ('fe80::1', 443));
+      expect(parse('[0:0:0:0:0:0:0:1]:8080'), ('0:0:0:0:0:0:0:1', 8080));
+      expect(parse('[FE80::1]:8080'), ('fe80::1', 8080));
+    });
+
+    test('a zone id is kept for the socket, and refused on the web', () {
+      expect(parse('fe80::1%en0'), ('fe80::1%en0', 443));
+      expect(parse('fe80::1%en0:8080'), ('fe80::1%en0', 8080));
+      expect(parse('[FE80::1%en0]:8080'), ('fe80::1%en0', 8080));
+      expect(parse('[fe80::1%lo0]'), ('fe80::1%lo0', 443));
+      final DartFirebaseFirestore firestore = DartFirebaseFirestore()
+        ..useEmulator('fe80::1%en0', 8080);
+      final fs.Settings settings = DartFirebaseFirestore.dartSettingsOf(
+        firestore.settings,
+      );
+      expect((settings.host, settings.port), ('fe80::1%en0', 8080));
+      for (final String text in <String>[
+        'fe80::1%en0',
+        'fe80::1%en0:8080',
+        '[fe80::1%en0]:8080',
+      ]) {
+        expect(
+          () => DartFirebaseFirestore.hostAndPortOf(text, web: true),
+          throwsArgumentError,
+          reason: text,
+        );
+      }
+      expect(DartFirebaseFirestore.hostAndPortOf('[fe80::1]:8080', web: true), (
+        'fe80::1',
+        8080,
+      ));
+      for (final String text in <String>[
+        'fe80::1%',
+        '[fe80::1%]:8080',
+        '[fe80::1%en:0]:8080',
+        '::1%25%en0',
+      ]) {
+        expect(() => parse(text), throwsArgumentError, reason: text);
+      }
+    });
+
+    test('a URL-encoded zone is refused, a numeric zone 25 is kept', () {
+      for (final String text in <String>[
+        'fe80::1%25en0',
+        'fe80::1%25en0:8080',
+        '[fe80::1%25en0]:8080',
+        '[fe80::1%25lo0]',
+      ]) {
+        try {
+          parse(text);
+          fail('accepted: $text');
+        } on ArgumentError catch (e) {
+          expect(e.message, contains('write the zone without %25'));
+          expect(e.toString(), isNot(contains('en0')), reason: text);
+          expect(e.toString(), isNot(contains('lo0')), reason: text);
+        }
+      }
+      expect(parse('[fe80::1%25]:8080'), ('fe80::1%25', 8080));
+      expect(parse('fe80::1%25'), ('fe80::1%25', 443));
+      expect(parse('[fe80::1%251]'), ('fe80::1%251', 443));
+      expect(parse('[fe80::1%2en0]'), ('fe80::1%2en0', 443));
+    });
+
+    test('an IPv4-mapped IPv6 address is an IPv6 address', () {
+      expect(parse('::ffff:1.2.3.4'), ('::ffff:1.2.3.4', 443));
+      expect(parse('[::ffff:1.2.3.4]:8080'), ('::ffff:1.2.3.4', 8080));
+      expect(parse('::ffff:1.2.3.4:8080'), ('::ffff:1.2.3.4', 8080));
+    });
+
+    test('useEmulator refuses port 0 and a port above 65535', () {
+      for (final String host in <String>['localhost', '::1', '[::1]']) {
+        for (final int port in <int>[0, 65536]) {
+          expect(
+            () => DartFirebaseFirestore().useEmulator(host, port),
+            throwsArgumentError,
+            reason: '$host $port',
+          );
+        }
+      }
+    });
+
+    test('a portless bare IPv6 host reads its last group as the port', () {
+      expect(parse('2001:db8::1:2'), ('2001:db8::1', 2));
+      expect(parse('[2001:db8::1:2]'), ('2001:db8::1:2', 443));
+    });
+
+    test('characters that could change the server are refused', () {
+      for (final String text in <String>[
+        'user@evil:8080',
+        ' localhost:8080',
+        'localhost :8080',
+        'localhost:8080 ',
+        'a/b:8080',
+        'a?b:8080',
+        'a#b:8080',
+        r'a\b:8080',
+        '+localhost:8080',
+        '[::1]:8080/x',
+        'fe80::1%en\t0',
+        'localhost\n',
+      ]) {
+        try {
+          parse(text);
+          fail('accepted: $text');
+        } on ArgumentError catch (e) {
+          expect(e.invalidValue, isNull, reason: text);
+          expect(e.toString(), isNot(contains(text)), reason: text);
+        }
+      }
+      expect(
+        () => DartFirebaseFirestore().settings = const Settings(
+          host: 'user@evil:8080',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('a port inside the host is refused', () {
+      for (final String host in <String>[
+        'localhost:8080',
+        '127.0.0.1:8080',
+        '[::1]:8080',
+      ]) {
+        expect(
+          () => DartFirebaseFirestore().useEmulator(host, 8080),
+          throwsArgumentError,
+          reason: host,
+        );
+        expect(() => parse('$host:8080'), throwsArgumentError, reason: host);
+      }
+    });
+
+    test('other bad hosts are refused, also by the settings setter', () {
+      for (final String text in <String>[
+        'localhost:0',
+        'localhost:65536',
+        'localhost:port',
+        ':8080',
+        '[localhost]:8080',
+        '[127.0.0.1]',
+        '[::1',
+        '[::1]8080',
+        '[::1]:',
+        '[::1]:0',
+        '1:2:3:4:5:6:7:8:9:10',
+        'gg::1',
+      ]) {
+        expect(() => parse(text), throwsArgumentError, reason: text);
+      }
+      final DartFirebaseFirestore firestore = DartFirebaseFirestore();
+      expect(
+        () => firestore.settings = const Settings(host: 'fe80::1%:8080'),
+        throwsArgumentError,
+      );
+      expect(firestore.settings.host, isNull);
+    });
+  });
+
   group('value codec', () {
     test('encodes the platform interface types', () {
       final Uint8List bytes = Uint8List.fromList(<int>[1, 2, 3]);

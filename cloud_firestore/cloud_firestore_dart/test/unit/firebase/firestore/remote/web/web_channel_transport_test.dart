@@ -47,6 +47,28 @@ void main() {
     );
   });
 
+  test('an IPv6 host is put in brackets in the URL', () async {
+    final DatabaseId databaseId = DatabaseId.forProject('demo-test');
+    final WebChannelTransport ipv6 = WebChannelTransport(
+      http,
+      DatabaseInfo(databaseId, 'key', 'fe80::1',
+          port: 8080, sslEnabled: false),
+      ChannelOptionsProvider(
+          databaseId: databaseId, credentialsProvider: _TokenProvider()),
+    );
+    final Future<List<proto.CommitResponse>> responses = ipv6
+        .startCall(
+            FirestoreRpc.commit,
+            Stream<proto.CommitRequest>.value(
+                proto.CommitRequest()..database = database))
+        .toList();
+    final FakeRequest call = await http.next();
+    expect(call.url.host, 'fe80::1');
+    expect(call.url.toString(), startsWith('http://[fe80::1]:8080/v1/'));
+    unawaited(responses.catchError((Object _) => <proto.CommitResponse>[]));
+    await ipv6.shutdown();
+  });
+
   group('REST', () {
     test('Commit posts the request without its database to :commit', () async {
       final proto.CommitRequest request = proto.CommitRequest()

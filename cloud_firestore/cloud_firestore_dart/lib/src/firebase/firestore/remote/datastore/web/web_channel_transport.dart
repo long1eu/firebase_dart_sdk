@@ -39,8 +39,7 @@ class WebChannelTransport implements FirestoreTransport {
          databaseInfo.longPollingOptions.timeoutSeconds,
        ),
        _baseUrl =
-           '${databaseInfo.sslEnabled ? 'https' : 'http'}://'
-           '${databaseInfo.host}:${databaseInfo.port}',
+           '${databaseInfo.sslEnabled ? 'https' : 'http'}://${databaseInfo.authority}',
        _database =
            'projects/${databaseInfo.databaseId.projectId}'
            '/databases/${databaseInfo.databaseId.databaseId}' {

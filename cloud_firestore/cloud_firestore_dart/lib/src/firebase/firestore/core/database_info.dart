@@ -35,6 +35,27 @@ class DatabaseInfo {
   /// The host name of the backend, without scheme or port, e.g. `firestore.googleapis.com`.
   final String host;
 
+  /// `host:port` for a URL: an IPv6 [host], given with or without brackets, is put in brackets (RFC 3986 section
+  /// 3.2.2), so the emulator at `::1` port 8080 is `[::1]:8080`, not `::1:8080`.
+  ///
+  /// Throws an [ArgumentError] for an IPv6 zone id (`fe80::1%en0`). Only the web transports build URLs, and browsers
+  /// cannot use a zone id: the WHATWG URL parser refuses `%` in an IPv6 host, the `%25` of RFC 6874 included. The gRPC
+  /// transport, which connects a socket, takes the zone id.
+  String get authority {
+    if (!host.contains(':')) {
+      return '$host:$port';
+    }
+    final String address = host.startsWith('[') && host.endsWith(']')
+        ? host.substring(1, host.length - 1)
+        : host;
+    if (address.contains('%')) {
+      throw ArgumentError(
+        'An IPv6 zone id (%) cannot be used in a browser URL; use the address without it',
+      );
+    }
+    return '[$address]:$port';
+  }
+
   /// The TCP port of [host]; the default is 443, the HTTPS port, and emulators use their own.
   final int port;
 

@@ -1,5 +1,10 @@
 ## (unreleased)
 
+- The web and Lite (REST) transports put an IPv6 host in brackets in the URL: the emulator at `::1` port 8080 is
+  `http://[::1]:8080`, no longer `http://::1:8080`. The gRPC transport already did. They refuse a zone id
+  (`fe80::1%en0`) with an `ArgumentError`: browsers cannot use one in a URL. The gRPC transport keeps it.
+- `Settings` also refuses a host with a leading `+`, and its `ArgumentError` for a bad host no longer repeats the host,
+  which may hold a password.
 - Dart-style names, all additive: `FirebaseFirestore.pendingWriteCount()` (beside `getPendingWriteCount()`),
   `setIndexConfigurationFromJson` (`setIndexConfigurationFromJSON` stays as a deprecated alias),
   `SetOptions.merge()` and `SetOptions.mergeFields(...)`, and `FirestoreErrorCode.fromCode(String)` (`unknown` for a
