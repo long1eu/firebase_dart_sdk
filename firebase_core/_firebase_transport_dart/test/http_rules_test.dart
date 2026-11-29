@@ -1587,6 +1587,99 @@ void main() {
     });
   });
 
+  group('redaction of the values a caller names', () {
+    const String fid = 'fAAAAAAAAAAAAAAAAAAAAA';
+    final Uri url = Uri.parse(
+      'https://api.example.test/v1/projects/p/installations/$fid/authTokens:generate',
+    );
+    final String message =
+        'Connection closed while reading /installations/$fid';
+
+    String? sendCappedDetail({List<String> redact = const <String>[]}) {
+      return fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(
+          error: http.ClientException(message),
+        );
+        final Outcome<CappedResponse> outcome = Outcome<CappedResponse>(
+          sendCapped(
+            client,
+            _get(url),
+            successCap: 16,
+            errorCap: 8,
+            deadline: _deadline,
+            redact: redact,
+          ),
+        );
+        async.flushMicrotasks();
+        return (outcome.error! as TransportException).detail;
+      });
+    }
+
+    test('a path segment alone is not a secret of the request', () {
+      expect(sendCappedDetail(), contains(fid));
+    });
+
+    test('sendCapped redacts each value of redact', () {
+      final String? detail = sendCappedDetail(redact: <String>[fid]);
+      expect(
+        detail,
+        'Connection closed while reading /installations/<redacted>',
+      );
+    });
+
+    test('sendStreaming redacts redact in a body error', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient();
+        final Outcome<http.StreamedResponse> streaming =
+            Outcome<http.StreamedResponse>(
+              sendStreaming(
+                client,
+                _get(_url),
+                headersDeadline: _headersDeadline,
+                redact: <String>[fid],
+              ),
+            );
+        async.flushMicrotasks();
+        final BodyRecorder recorder = BodyRecorder(streaming.value!.stream);
+        client.body.addError(http.ClientException(message));
+        async.flushMicrotasks();
+
+        final TransportException error =
+            recorder.errors.single as TransportException;
+        expect(error.detail, isNot(contains(fid)));
+        expect(error.detail, contains('<redacted>'));
+      });
+    });
+
+    test('readCapped redacts redact in a client body error', () {
+      fakeAsync((FakeAsync async) {
+        final FakeBody body = FakeBody();
+        final Outcome<CappedResponse> outcome = Outcome<CappedResponse>(
+          readCapped(
+            http.StreamedResponse(body.stream, 503),
+            cap: 64,
+            deadline: _deadline,
+            redact: <String>['{"appInstanceId":"$fid"}', fid],
+          ),
+        );
+        body.addError(
+          http.ClientException('bad body {"appInstanceId":"$fid"}'),
+        );
+        async.flushMicrotasks();
+
+        final TransportException error = outcome.error! as TransportException;
+        expect(error.detail, 'bad body <redacted>');
+      });
+    });
+
+    test('a value of redact shorter than four characters is not redacted', () {
+      expect(
+        sendCappedDetail(redact: <String>['p']),
+        contains('/installations/'),
+      );
+    });
+  });
+
   group('redaction of a ClientException message', () {
     String? detailOf(Uri url, String message, {Map<String, String>? headers}) {
       return fakeAsync((FakeAsync async) {

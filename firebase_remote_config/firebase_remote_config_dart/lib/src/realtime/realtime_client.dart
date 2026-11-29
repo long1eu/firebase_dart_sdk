@@ -408,6 +408,8 @@ final class RealtimeClient {
         (Future<void> abort) => _build(abort, project, installation),
         headersDeadline: null,
         cancel: connection.abort.future,
+        // The FID travels in the body, where the URL rule does not see it.
+        redact: <String>[installation.id],
       );
     } catch (error) {
       if (connection.finished) {

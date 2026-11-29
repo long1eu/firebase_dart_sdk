@@ -128,6 +128,7 @@ final class InstallationsRestClient {
     final CappedResponse response = await _send(
       'POST',
       <String>['installations'],
+      fid: fid,
       body: <String, Object?>{
         'fid': fid,
         'authVersion': 'FIS_v2',
@@ -166,6 +167,7 @@ final class InstallationsRestClient {
     final CappedResponse response = await _send(
       'POST',
       <String>['installations', _checkedFid(fid), 'authTokens:generate'],
+      fid: fid,
       body: <String, Object?>{
         'installation': <String, Object?>{'sdkVersion': 'd:$packageVersion'},
       },
@@ -187,6 +189,7 @@ final class InstallationsRestClient {
     final CappedResponse response = await _send(
       'DELETE',
       <String>['installations', _checkedFid(fid)],
+      fid: fid,
       refreshToken: refreshToken,
       beforeAttempt: beforeAttempt,
     );
@@ -207,6 +210,7 @@ final class InstallationsRestClient {
   Future<CappedResponse> _send(
     String method,
     List<String> path, {
+    required String fid,
     Map<String, Object?>? body,
     String? refreshToken,
     Future<void> Function()? beforeAttempt,
@@ -230,6 +234,8 @@ final class InstallationsRestClient {
           successCap: _successCap,
           errorCap: _errorCap,
           deadline: requestDeadline,
+          // The FID travels in the path or the body, where the URL rule does not see it alone.
+          redact: <String>[fid],
         );
       } on CapExceededException {
         throw _invalidResponse(

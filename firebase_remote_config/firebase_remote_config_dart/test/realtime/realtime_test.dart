@@ -732,6 +732,91 @@ void main() {
     });
   });
 
+  group('transport review of #311', () {
+    test('a 200 from another origin stops with "refused with HTTP 200"', () {
+      fakeAsync((FakeAsync async) {
+        final DirectRealtime d = DirectRealtime(
+          async,
+          wrapClient: (http.Client server) => _ForeignOriginClient(server),
+        );
+        final UpdateLog log = d.listen();
+        d.elapseTo(const Duration(hours: 24));
+
+        expect(d.server.connections, hasLength(1));
+        expect(log.codes, <String>['stream-error']);
+        final FirebaseRemoteConfigException error =
+            log.errors.single as FirebaseRemoteConfigException;
+        expect(error.httpStatus, 200);
+        expect(error.message, contains('refused with HTTP 200'));
+        d.dispose();
+      });
+    });
+
+    test('a 503 from another origin is a server failure (2 min)', () {
+      fakeAsync((FakeAsync async) {
+        final DirectRealtime d = DirectRealtime(
+          async,
+          wrapClient: (http.Client server) => _ForeignOriginClient(server),
+        );
+        d.server.realtimeAnswer = (RealtimeConnection c) => c.refuse(503);
+        final UpdateLog log = d.listen();
+        d.elapseTo(s(119));
+        expect(d.server.connections, hasLength(1));
+        d.elapseTo(s(120));
+        expect(d.server.connections, hasLength(2));
+        expect(log.errors, isEmpty);
+        d.dispose();
+      });
+    });
+
+    test(
+      'the watchdog ends a wait for headers with a client that ignores the abort',
+      () {
+        fakeAsync((FakeAsync async) {
+          final DirectRealtime d = DirectRealtime(async);
+          // The fake server leaves a held answer alone on abort: the client ignores it.
+          final Completer<http.StreamedResponse> held =
+              Completer<http.StreamedResponse>();
+          int answered = 0;
+          d.server.realtimeAnswer = (RealtimeConnection c) =>
+              ++answered == 1 ? held.future : c.accept();
+          final UpdateLog log = d.listen();
+          final RealtimeConnection first = d.server.last;
+          d.elapseTo(s(329));
+          expect(first.aborted, isFalse);
+          d.elapseTo(s(330));
+          expect(first.aborted, isTrue);
+          d.elapseTo(s(331));
+          expect(
+            d.server.connections,
+            hasLength(2),
+            reason: 'the silent wait is a clean end, followed after the floor',
+          );
+          expect(d.server.last.isOpen, isTrue);
+
+          // The stuck client answers at last: its body is let go unread.
+          bool listened = false;
+          bool cancelled = false;
+          final StreamController<List<int>> late = StreamController<List<int>>(
+            onListen: () => listened = true,
+            onCancel: () => cancelled = true,
+          );
+          held.complete(
+            http.StreamedResponse(late.stream, 200, request: first.request),
+          );
+          late.add(utf8.encode('{"latestTemplateVersionNumber": "9"}'));
+          async.flushMicrotasks();
+          expect(listened, isTrue);
+          expect(cancelled, isTrue);
+          expect(d.fetchAttempts, isEmpty);
+          expect(log.errors, isEmpty);
+          expect(d.server.last.isOpen, isTrue);
+          d.dispose();
+        });
+      },
+    );
+  });
+
   group('5.9 messages', () {
     test('5.9 three invalid messages end the connection as a failure', () {
       fakeAsync((FakeAsync async) {
@@ -1696,4 +1781,36 @@ void main() {
       );
     });
   });
+}
+
+/// A client whose every response says it came from another origin than the request, as a client
+/// that followed a redirect would.
+final class _ForeignOriginClient extends http.BaseClient {
+  _ForeignOriginClient(this._inner);
+
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final http.StreamedResponse response = await _inner.send(request);
+    return _ResponseWithUrl(
+      response.stream,
+      response.statusCode,
+      url: Uri.parse('https://elsewhere.example.test/v1/stream'),
+      request: request,
+    );
+  }
+}
+
+final class _ResponseWithUrl extends http.StreamedResponse
+    implements http.BaseResponseWithUrl {
+  _ResponseWithUrl(
+    super.stream,
+    super.statusCode, {
+    required this.url,
+    super.request,
+  });
+
+  @override
+  final Uri url;
 }

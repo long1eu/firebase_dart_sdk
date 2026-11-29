@@ -31,6 +31,10 @@ The package was never published, so these changes have no deprecation path; the 
   a `cancel` future is required (without one the call throws `ArgumentError` before it sends or reads). `readCapped`
   takes an optional `cancel` future, which ends the read with `TransportFailure.cancelled`. An accepted 304 also
   completes the request's abort future, so its connection is released whatever the client does with the body.
+- `sendCapped`, `sendStreaming` and `readCapped` take `redact`: values the request carries outside its URL query and
+  headers (an id in a path segment, a field of the body) that are redacted from a client error's detail too, as
+  written and percent-decoded, when they have four characters or more. Before, a message that quoted only such a value
+  kept it.
 
 ## 0.1.0
 
