@@ -22,9 +22,11 @@ record the decisions of the Storage and Realtime Database clients.
    (Storage: the app id header is never sent, error bodies are never read, a paused upload cannot
    be canceled), fix it, and list it in the product's parity document with the test that pins it.
 4. **Configuration is immutable.** Settings go to the constructor: no global instance cache and no
-   setters that must be called before the first request. Provide
-   `emulatorHostFromEnvironment` for the official `FIREBASE_<PRODUCT>_EMULATOR_HOST` variable and a
-   `close()`. Inject the clock, randomness and delays so retries are tested without waiting.
+   setters that must be called before the first request. Provide a `.emulator(...)` constructor,
+   a static `emulatorFromEnvironment` for the official `FIREBASE_<PRODUCT>_EMULATOR_HOST` variable
+   and a `close()`. Inject the clock, randomness and delays through a `.test(...)` constructor so
+   retries are tested without waiting. The details and examples are in
+   [contributing_conventions.md](contributing_conventions.md).
 5. **Tokens come from the app.** The user's ID token comes from `app.authProvider` (no dependency
    on the Auth package) and the App Check token from `app.appCheckProvider`. Send them only over
    https, to the configured emulator, or to a loopback host. New packages get tokens through `TokenSource` of
@@ -62,7 +64,8 @@ dart tool/new_package.dart ai --name "AI Logic"
 `firebase_<product>`, the product name in prose is the product in title case (`Remote Config`;
 pass `--name` for one such as `AI Logic`), and the stubs of the parity and decisions documents are
 `docs/<product>_parity.md` and `docs/<product>_decisions.md`. The script refuses a package name
-that is not a valid pub name, is a Dart reserved word or is already a package of the repository,
+that is not a valid pub name, is a Dart reserved word or is already a package of the repository, a product
+whose kebab-case form is not a pub.dev topic (2 to 32 characters) or is `firebase` or `dart`,
 `--dir` segments other than letters, digits, `_`, `-` and `.` (no `..`, no backslash), and a target
 that exists, as a file or a directory. It uses no package, writes nothing until every file is
 rendered and checked, and fails when the root `LICENSE` is missing. It prints the manual steps it
@@ -76,11 +79,14 @@ What the skeleton holds, so that a new package starts like the others:
 - A barrel `lib/<package>.dart` with `library;` and `show` exports only.
 - `Firebase<Product>`: immutable configuration, a `@visibleForTesting` `.test(...)` constructor for
   the clock and the random source, `Future<void> close()` (idempotent), `isClosed`, and a
-  `StateError` for a call after close.
+  `StateError` for a call after close. The constructor refuses an app that was deleted already
+  (its `onDeleteApp` has fired, so the client would never close).
 - `Firebase<Product>Exception` (a `FirebaseException`), the `<Product>ErrorCode` enum with
   `fromCode`, the `errorCode` getter and the line "New values may be added in any minor release".
+- `example/main.dart`, a program that creates the client and closes it.
 - Tests: every error code maps to its value and back (it iterates the enum, so a new code is
-  covered at once), the close tests, and the README snippet test with its generated file.
+  covered at once), the close tests (with the deleted app), and the README snippet test with its
+  generated file.
 - `README.md` and `CHANGELOG.md` stubs, `LICENSE` (copied from the root), `NOTICE` (with the
   trademark paragraph of the other packages), the parity document stub in the table format of
   [app_check_parity.md](app_check_parity.md), and the decisions document stub in the format of
@@ -88,7 +94,8 @@ What the skeleton holds, so that a new package starts like the others:
 
 The template is a starting point, not a design: replace the placeholder operation
 (`newRequestId`) and the example codes with the product's, after the protocol and the parity
-work of "Order of work". The conventions behind it are the design rules above.
+work of "Order of work". The conventions behind it are the design rules above and
+[contributing_conventions.md](contributing_conventions.md).
 
 ### Checklist: the wiring a new package needs
 
@@ -116,7 +123,9 @@ work of "Order of work". The conventions behind it are the design rules above.
       on the shared transport adds `_firebase_transport_dart`, one that reads installations adds
       `firebase_installations_dart` (see `firebase_app_check_dart`).
 - [ ] `tool/public_api/bin/check_public_api.dart`: add the directory to `defaultPackages`, then run
-      `dart tool/public_api/bin/check_public_api.dart --update` and commit the golden it writes.
+      `dart tool/public_api/bin/check_public_api.dart --update` and commit
+      `tool/public_api_allowlist.txt`, the file it rewrites. A new package should add no line to it:
+      fix a finding instead (see [contributing_conventions.md](contributing_conventions.md#the-public-api-scanner)).
 - [ ] `docs/<product>_parity.md` and `docs/<product>_decisions.md`: fill in the rows from the
       JS, Android, iOS and C++ sources and the decisions with their alternatives, and regenerate
       the product's tab of the "Firebase Dart Parity" page.

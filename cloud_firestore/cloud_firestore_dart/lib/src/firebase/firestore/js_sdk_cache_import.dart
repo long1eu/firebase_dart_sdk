@@ -126,6 +126,7 @@ enum JsSdkCacheImportRefusal {
 
 /// The error of [importJsSdkCache] and [deleteJsSdkCache] when they refuse to run. Nothing was imported or deleted.
 final class JsSdkCacheImportException implements Exception {
+  /// Thrown by the importer only; [message] is for people, [reason] for code.
   const JsSdkCacheImportException(this.reason, this.message);
 
   /// Why it refused.
@@ -140,6 +141,7 @@ final class JsSdkCacheImportException implements Exception {
 
 /// The result of [importJsSdkCache].
 final class JsSdkCacheImportResult {
+  /// The counts default to zero and [skipped] to empty, the result of a run that found nothing.
   const JsSdkCacheImportResult({
     required this.status,
     required this.databaseName,

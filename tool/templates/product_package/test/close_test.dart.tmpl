@@ -41,6 +41,12 @@ void main() {
     expect(client.isClosed, isTrue);
   });
 
+  test('a client of an app that was deleted already is refused', () async {
+    await app.delete();
+    expect(() => Firebase__Product__(app), throwsA(isA<AppDeletedException>()));
+    expect(() => Firebase__Product__.test(app), throwsStateError);
+  });
+
   test('the clock and random seams are used', () async {
     final Firebase__Product__ client = Firebase__Product__.test(
       app,

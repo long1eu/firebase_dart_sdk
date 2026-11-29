@@ -34,8 +34,10 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 
 /// Helper for parsing raw user input (provided via the API) into internal model classes.
 class UserDataConverter {
+  /// A converter for the documents of one database.
   UserDataConverter(this.databaseId);
 
+  /// The database that document references in the input must point to; one to another database is refused.
   final DatabaseId databaseId;
 
   /// Parse document data from a non-merge set() call.

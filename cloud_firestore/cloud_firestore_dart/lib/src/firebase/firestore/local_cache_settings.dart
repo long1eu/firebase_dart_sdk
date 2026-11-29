@@ -636,6 +636,8 @@ final class MemoryLruGcSettings extends MemoryGarbageCollectorSettings {
 /// Creates [IndexedDbCacheSettings] for the entry library of the engine, and gives the client its persistence factory.
 /// Not exported by the public libraries.
 extension IndexedDbCacheSettingsInternal on IndexedDbCacheSettings {
+  /// Called by `indexedDbCacheSettings` with the web factory; a null [indexBackfill] becomes the default
+  /// [IndexBackfillSettings].
   static IndexedDbCacheSettings create(
     IndexedDbPersistenceFactory createPersistence, {
     required int sizeBytes,
@@ -655,6 +657,8 @@ extension IndexedDbCacheSettingsInternal on IndexedDbCacheSettings {
     createSharedClientStateStorage: createSharedClientStateStorage,
   );
 
+  /// The factory the client calls when it starts, with the instance's persistence key, database id, serializer,
+  /// cache size and [multiTab].
   IndexedDbPersistenceFactory get createPersistence => _createPersistence;
 
   /// The storage of the tabs of this origin ([multiTab]), or null where there is none.
@@ -665,6 +669,8 @@ extension IndexedDbCacheSettingsInternal on IndexedDbCacheSettings {
 /// Creates [KeyValueCacheSettings] for the entry library of the key-value cache, and gives the client its persistence
 /// factory. Not exported by the public libraries.
 extension KeyValueCacheSettingsInternal on KeyValueCacheSettings {
+  /// Called by `keyValueCacheSettings` with the [store] it was given; a null [indexBackfill] becomes the default
+  /// [IndexBackfillSettings].
   static KeyValueCacheSettings create(
     CacheStore store,
     KeyValuePersistenceFactory createPersistence, {
@@ -681,5 +687,6 @@ extension KeyValueCacheSettingsInternal on KeyValueCacheSettings {
     mergeUnsentWrites: mergeUnsentWrites,
   );
 
+  /// The factory the client calls when it starts, with the instance's database id, serializer and cache size.
   KeyValuePersistenceFactory get createPersistence => _createPersistence;
 }

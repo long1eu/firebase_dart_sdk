@@ -12,6 +12,7 @@ import 'package:firebase_app_dart/internal.dart' show Log;
 
 /// Multi-resource container for Firestore.
 class FirestoreMultiDbComponent {
+  /// Holds what [get] needs; nothing is created or registered until it is called.
   FirestoreMultiDbComponent(
     this.app,
     this.authProvider,
@@ -100,10 +101,14 @@ class FirestoreMultiDbComponent {
   static Future<void>? closing(String appName, String database) =>
       _closing[keyFor(appName, database)];
 
+  /// The app of the instances: [get] keys them by its name, and a deleted app's instance is replaced.
   final FirebaseApp app;
 
+  /// The source of ID tokens for an instance that [get] creates; an existing instance keeps its own.
   final AuthTokenProvider authProvider;
 
+  /// The settings of an instance that [get] creates. Null takes an existing instance as it is; settings that differ
+  /// from the existing instance's make [get] throw a [StateError].
   final Settings? settings;
 
   /// Source of App Check tokens; null sends no App Check header.

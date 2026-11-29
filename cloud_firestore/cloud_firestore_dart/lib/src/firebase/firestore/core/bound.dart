@@ -34,11 +34,8 @@ class Bound {
   /// The index position of this bound
   final List<FieldValue> position;
 
-  /// The position as it is written into the canonical id of a target.
-  ///
-  /// PORTING NOTE: upstream separates the values with a comma. The port never
-  /// did, and canonical ids are persisted with the targets, so it stays.
-  /// The position in the canonical id of a query: the canonical strings of the values, separated by commas (as JS).
+  /// The position as it is written into the canonical id of a target: the canonical strings of the values, separated
+  /// by commas, as in the JS SDK. Canonical ids are stored with the cached targets, so the separator must not change.
   String positionString() => position.map(canonifyValue).join(',');
 
   /// Returns true if a document sorts before a bound using the provided sort

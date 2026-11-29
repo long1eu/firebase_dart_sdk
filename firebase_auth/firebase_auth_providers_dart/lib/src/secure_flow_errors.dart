@@ -82,33 +82,32 @@ Future<T> secureFlowErrorsToAuth<T>(
     final String code = switch (e.kind) {
       ProviderAppExceptionKind.nonceMismatch => 'missing-or-invalid-nonce',
       ProviderAppExceptionKind.invalidRequest => 'argument-error',
-      ProviderAppExceptionKind.other => 'internal-error',
+      // `other`, and a kind added in a later secure_flow.
+      _ => 'internal-error',
     };
     _rethrowAs(code, e.message, e, stackTrace);
   } on RecaptchaFailure catch (e, stackTrace) {
     final String code = switch (e.reason) {
-      RecaptchaFailureReason.scriptLoad => 'internal-error',
       RecaptchaFailureReason.loadTimeout ||
       RecaptchaFailureReason.widget => 'network-request-failed',
       RecaptchaFailureReason.noToken => 'missing-app-credential',
       RecaptchaFailureReason.superseded => 'cancelled',
+      // scriptLoad, and a reason added in a later secure_flow.
+      _ => 'internal-error',
     };
     _rethrowAs(code, e.message, e, stackTrace);
   } on FacebookDeviceFailure catch (e, stackTrace) {
     final String code = switch (e.reason) {
       FacebookDeviceFailureReason.network => 'network-request-failed',
-      FacebookDeviceFailureReason.status ||
-      FacebookDeviceFailureReason.response ||
-      FacebookDeviceFailureReason.deviceLoginDisabled ||
-      FacebookDeviceFailureReason.refused => 'invalid-oauth-response',
+      // status, response, deviceLoginDisabled, refused, and a reason added in a later secure_flow.
+      _ => 'invalid-oauth-response',
     };
     _rethrowAs(code, e.message, e, stackTrace);
   } on AppleWebFailure catch (e, stackTrace) {
     final String code = switch (e.reason) {
       AppleWebFailureReason.nonceMismatch => 'missing-or-invalid-nonce',
-      AppleWebFailureReason.response ||
-      AppleWebFailureReason.refused ||
-      AppleWebFailureReason.claims => 'invalid-oauth-response',
+      // response, refused, claims, and a reason added in a later secure_flow.
+      _ => 'invalid-oauth-response',
     };
     _rethrowAs(code, e.message, e, stackTrace);
   }

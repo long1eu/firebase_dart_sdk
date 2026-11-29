@@ -20,7 +20,10 @@ import 'package:meta/meta.dart';
 /// }
 /// ```
 final class Firebase__Product__ {
-  /// Creates the client of [app]. Reads nothing and sends nothing.
+  /// Creates the client of [app]. Sends nothing and opens no storage.
+  ///
+  /// Throws an `AppDeletedException` (a `StateError`) when [app] was deleted: its
+  /// [FirebaseApp.onDeleteApp] has fired already, so the client would never close.
   Firebase__Product__(FirebaseApp app) : this._(app, null, null);
 
   /// Like the main constructor, with the hooks that tests need: [clock] (the wall clock) and
@@ -38,6 +41,9 @@ final class Firebase__Product__ {
     double Function()? random,
   ) : _clock = clock ?? DateTime.now,
       _random = random ?? Random().nextDouble {
+    // The name of a deleted app throws an AppDeletedException, so this refuses one: a deleted app
+    // never emits on onDeleteApp again, and a client of it would never close.
+    final String _ = app.name;
     _appDeleted = app.onDeleteApp.listen((String _) => unawaited(close()));
   }
 
