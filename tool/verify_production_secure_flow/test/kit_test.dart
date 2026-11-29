@@ -82,6 +82,8 @@ void main() {
       'recaptcha-v2': Outcome.pass,
       'recaptcha-enterprise': Outcome.pass,
       'facebook-device': Outcome.pass,
+      'apple-no-relay': Outcome.pass,
+      'apple-web': Outcome.pass,
     }, reason: harness.output);
     expect(results[0].summary, contains('oauth2.googleapis.com/token'));
     expect(results[0].summary, contains('a new account'));
@@ -89,8 +91,12 @@ void main() {
     expect(results[3].summary, contains('not the project\'s key'));
     expect(results[3].summary, contains('sends an SMS'));
     expect(results[4].summary, contains('Firebase accepted it'));
+    expect(
+      results[7].summary,
+      contains('revokeToken with the relay\'s code and redirectUri passed'),
+    );
     // Each browser page was answered with the kit's done page.
-    expect(harness.browser.pages, <int>[200, 200]);
+    expect(harness.browser.pages, <int>[200, 200, 200]);
   });
 
   test(
@@ -656,6 +662,38 @@ void main() {
   });
 
   test(
+    'apple-web: no relay refuses first; then the relay\'s token, the raw nonce and revokeToken with redirectUri',
+    () async {
+      harness = created = Harness();
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'apple-web'},
+      );
+      expect(results.last.outcome, Outcome.pass, reason: harness.output);
+      final Uri authorization = harness.browser.shown.single;
+      expect(authorization.host, 'appleid.apple.com');
+      expect(authorization.queryParameters['client_id'], appleServicesId);
+      expect(authorization.queryParameters['redirect_uri'], appleReturnUrl);
+      expect(authorization.queryParameters['response_mode'], 'form_post');
+      final Map<String, String> idp = Uri.splitQueryString(
+        harness.services.bodiesOf('accounts:signInWithIdp').single['postBody']!
+            as String,
+      );
+      expect(idp['providerId'], 'apple.com');
+      expect(
+        sha256.convert(utf8.encode(idp['nonce']!)).toString(),
+        authorization.queryParameters['nonce'],
+      );
+      final Map<String, Object?> revoke = harness.services
+          .bodiesOf('accounts:revokeToken')
+          .single;
+      expect(revoke['token'], appleCode);
+      expect(revoke['tokenType'], '3');
+      expect(revoke['redirectUri'], appleReturnUrl);
+      expect(harness.output, isNot(contains(appleCode)));
+    },
+  );
+
+  test(
     'checks without their variables are skipped and say which ones',
     () async {
       harness = created = Harness(
@@ -670,6 +708,8 @@ void main() {
         'recaptcha-v2': Outcome.pass,
         'recaptcha-enterprise': Outcome.skipped,
         'facebook-device': Outcome.skipped,
+        'apple-no-relay': Outcome.pass,
+        'apple-web': Outcome.skipped,
       });
       expect(results[2].summary, contains('GITHUB_CLIENT_SECRET'));
       // Without Firebase, the v2 check does not ask for the project's key.

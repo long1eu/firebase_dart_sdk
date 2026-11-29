@@ -274,6 +274,41 @@ The client token is a public identifier: "Because client tokens are embedded in 
 other permissions beyond `public_profile` may need App Review. See the
 [package README](../../firebase_auth/firebase_auth_providers_dart/README.md#facebook-on-desktop-and-command-line-login-for-devices).
 
+### Sign in with Apple on desktops
+
+On iOS and macOS, Sign in with Apple uses Apple's native sheet (`AppleSignInPresenter` of `secure_flow_flutter`). On
+Windows, Linux and the command line **it is not available without a relay that the app supplies**: Apple sends its
+answer only to an `https` return URL on a domain registered with the app's Services ID, never to `127.0.0.1`, and
+Firebase's `/__/auth/handler` hands its result only to the Firebase JavaScript SDK in a page. Without a relay,
+`canSignInWithApple()` is false and `signInWithApple` throws `operation-not-supported-in-this-environment` before
+anything is shown.
+
+```dart
+final auth = await FirebaseUserAuth.forApp(app);
+final relay = AppleRelay(
+  servicesId: 'com.example.app.web',
+  returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
+);
+final result = await auth.signInWithApple(relay: relay);
+print(result.user?.uid);
+```
+
+The relay receives Apple's answer and hands it, in a form POST, to the app's one-shot listener on `127.0.0.1`. The
+repository's [`examples/apple_relay`](../../examples/apple_relay/README.md) is a reference relay (a plain Dart server for any
+`https` host, with an optional Cloud Functions for Firebase wrapper), with the Apple and Firebase setup. The rules a relay
+must follow and what it sees are in the
+[`secure_flow` README](../../secure_flow/secure_flow/README.md#sign-in-with-apple-through-a-relay): it sees the
+person's ID token, code, name and email, never the raw nonce, so it cannot sign in as them.
+
+`authorizeWithApple(relay: relay)` returns Apple's tokens without signing in, for an app that sends them elsewhere.
+Before deleting an account, reauthenticate and pass the fresh code to `revokeToken(code, redirectUri:
+result.redirectUri)`; never store the code.
+
+On a machine shared with other people, whoever can read the authorization URL (on Linux, another local user, through
+`/proc`) can deliver a token of their own Apple account, and the app signs in to their account. Mount `/proc` with
+`hidepid=invisible`, or start the browser before the sign-in, and show the person which account they signed in to
+(see "What it does not protect against" in the `secure_flow` README).
+
 ### Tenants, language and the password policy
 
 - `auth.tenantId = 'tenant-1'` signs users in to an Identity Platform tenant: the id goes with the requests the

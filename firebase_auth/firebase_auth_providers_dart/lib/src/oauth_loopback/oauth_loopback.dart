@@ -91,6 +91,10 @@ class OAuthLoopbackProvider {
   /// with an app, so without a server of yours the constructor throws an [ArgumentError]. Use
   /// [OAuthLoopbackProvider.facebook] with Facebook's SDK as a provider app, or `signInWithFacebookDevice` on desktop
   /// and in command line tools.
+  ///
+  /// A provider for `apple.com` (exactly [AppleAuthProvider.PROVIDER_ID]) throws an [ArgumentError], here and in
+  /// [OAuthLoopbackProvider.oidc] and [OAuthLoopbackProvider.discover]: Apple never redirects to 127.0.0.1, and its
+  /// code exchange needs the Apple private key. Use `FirebaseUserAuth.signInWithApple` or `authorizeWithApple`.
   OAuthLoopbackProvider({
     required String providerId,
     required Uri authorizationEndpoint,
@@ -150,6 +154,7 @@ class OAuthLoopbackProvider {
             'command line tools, or exchangeCode with a server of yours that holds the secret',
       );
     }
+    _refuseApple(providerId);
     _checkEndpoint(authorizationEndpoint, 'authorizationEndpoint');
     _checkEndpoint(tokenEndpoint, 'tokenEndpoint');
     if (providerId.isEmpty) {
@@ -341,6 +346,7 @@ class OAuthLoopbackProvider {
     http.Client? httpClient,
     OidcDiscovery? discovery,
   }) async {
+    _refuseApple(providerId);
     if (httpClient != null && discovery != null) {
       throw ArgumentError('Pass httpClient or discovery, not both.');
     }
@@ -385,6 +391,20 @@ class OAuthLoopbackProvider {
       redirectPath: redirectPath,
       port: port,
     );
+  }
+
+  /// Throws the [ArgumentError] of a provider for `apple.com`.
+  static void _refuseApple(String providerId) {
+    if (providerId == AppleAuthProvider.PROVIDER_ID) {
+      throw ArgumentError.value(
+        providerId,
+        'providerId',
+        'apple.com cannot use the loopback flow: Apple redirects only to registered https URLs, '
+            'never to 127.0.0.1, and its code exchange needs your Apple private key. Use '
+            'FirebaseUserAuth.signInWithApple (the native sheet on iOS and macOS, or a relay you '
+            'supply on Windows, Linux and the command line)',
+      );
+    }
   }
 
   /// The HTTP layer of an `OidcDiscovery` over [client]: one GET, no redirects followed.

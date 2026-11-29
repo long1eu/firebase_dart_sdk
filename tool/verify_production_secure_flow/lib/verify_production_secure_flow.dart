@@ -129,6 +129,21 @@ const List<KitCheck> checks = <KitCheck>[
     'no browser here: the report shows a code to type on Facebook\'s device page, on any device, '
         'within ten minutes',
   ),
+  KitCheck._(
+    'apple-no-relay',
+    <String>[],
+    'nothing: Sign in with Apple without a relay must refuse before anything is shown',
+  ),
+  KitCheck._(
+    'apple-web',
+    <String>[
+      'APPLE_SERVICES_ID',
+      'APPLE_RETURN_URL',
+      'FIREBASE_API_KEY',
+      'FIREBASE_TEST_PROJECT_ID',
+    ],
+    'the browser shows one Sign in with Apple page, and your relay hands the answer back',
+  ),
 ];
 
 /// The ids of [checks].
@@ -155,6 +170,8 @@ final class KitConfig {
     'RECAPTCHA_ENTERPRISE_SITE_KEY',
     'FACEBOOK_APP_ID',
     'FACEBOOK_CLIENT_TOKEN',
+    'APPLE_SERVICES_ID',
+    'APPLE_RETURN_URL',
   };
 
   final Map<String, String> _values;
@@ -555,6 +572,8 @@ final class _Run {
         'recaptcha-v2' => _recaptchaV2(),
         'recaptcha-enterprise' => _recaptchaEnterprise(),
         'facebook-device' => _facebookDevice(),
+        'apple-no-relay' => _appleNoRelay(),
+        'apple-web' => _appleWeb(),
         _ => throw ArgumentError.value(id, 'id', 'unknown check'),
       });
       return result;
@@ -910,6 +929,105 @@ final class _Run {
       Outcome.pass,
       'Facebook Login for Devices (Graph API $facebookGraphApiVersion) gave an access token; '
       'signInWithIdp: $account',
+    );
+  }
+
+  // --- apple-web --------------------------------------------------------------------------------
+
+  /// Sign in with Apple without a relay or a provider app: `canSignInWithApple` is false, and
+  /// `authorizeWithApple` throws `operation-not-supported-in-this-environment` without showing
+  /// anything. Needs no variable and contacts nothing.
+  Future<CheckResult> _appleNoRelay() async {
+    const String id = 'apple-no-relay';
+    final List<Uri> shown = <Uri>[];
+    final CallbackPresenter recorder = CallbackPresenter(shown.add);
+    if (canSignInWithApple(presenter: recorder)) {
+      throw const _KitFailure('canSignInWithApple is true without a relay');
+    }
+    try {
+      await authorizeWithApple(presenter: recorder);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'operation-not-supported-in-this-environment' &&
+          shown.isEmpty) {
+        return const CheckResult(
+          id,
+          Outcome.pass,
+          'canSignInWithApple is false and authorizeWithApple refused with '
+          'operation-not-supported-in-this-environment; nothing was shown',
+        );
+      }
+      throw _KitFailure(
+        '${e.code}${shown.isEmpty ? '' : ', and a URL was shown'}',
+      );
+    }
+    throw const _KitFailure(
+      'without a relay, authorizeWithApple did not refuse to run',
+    );
+  }
+
+  /// Sign in with Apple through the relay at `APPLE_RETURN_URL` (`AppleWebFlow`), then
+  /// `signInWithIdp` with the ID token and the raw nonce, then `revokeToken` with the relay's code
+  /// and `redirectUri`.
+  Future<CheckResult> _appleWeb() async {
+    const String id = 'apple-web';
+    final AppleRelay relay;
+    try {
+      relay = AppleRelay(
+        servicesId: config['APPLE_SERVICES_ID']!,
+        returnUrl: Uri.parse(config['APPLE_RETURN_URL']!),
+      );
+    } on ArgumentError {
+      throw const _KitFailure(
+        'APPLE_SERVICES_ID or APPLE_RETURN_URL is not valid (an https URL on a domain)',
+      );
+    }
+    final AppleSignInResult apple = await authorizeWithApple(
+      relay: relay,
+      presenter: oauthPresenter,
+      timeout: flowTimeout,
+      cancel: cancel,
+    );
+    final Map<String, Object?> claims =
+        jwtClaims(apple.idToken) ?? const <String, Object?>{};
+    final FirebaseUserAuth auth = newAuth();
+    final UserCredential credential;
+    try {
+      credential = await auth.signInWithCredential(apple.credential);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'invalid-credential') {
+        throw _KitFailure(
+          'invalid-credential: the Apple provider\'s Services ID in Firebase is not APPLE_SERVICES_ID, '
+          'or the provider is off',
+        );
+      }
+      rethrow;
+    }
+    final String account = await signedIn(id, auth, credential);
+    final String details =
+        'aud is the Services ID and the nonce matched; email ${claims['email'] == null ? 'absent' : 'present'}; '
+        '${apple.user == null ? 'not the first authorization (no user)' : 'first authorization (user sent)'}';
+    final String? code = apple.authorizationCode;
+    if (code == null) {
+      return CheckResult(
+        id,
+        Outcome.inconclusive,
+        '$details; signInWithIdp: $account; Apple sent no code, so revokeToken was not tried',
+      );
+    }
+    try {
+      await auth.revokeToken(code, redirectUri: apple.redirectUri);
+    } on FirebaseAuthException catch (e) {
+      return CheckResult(
+        id,
+        Outcome.fail,
+        '$details; signInWithIdp: $account; revokeToken with redirectUri: ${describe(e)} (check '
+        'the OAuth code flow configuration of the Apple provider: team ID, key ID, private key)',
+      );
+    }
+    return CheckResult(
+      id,
+      Outcome.pass,
+      '$details; signInWithIdp: $account; revokeToken with the relay\'s code and redirectUri passed',
     );
   }
 

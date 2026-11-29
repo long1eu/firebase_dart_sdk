@@ -16,7 +16,7 @@ Future<void> main() async {
 Pure Dart, no dependencies. The library compiles on the web: there the loopback server and its
 presenters throw an `UnsupportedError`, and a `RecaptchaFlow` runs in the app's own page
 (`InPageRecaptchaPresenter`). It is used by `firebase_auth_providers_dart` for its OAuth sign-in, its Facebook device
-sign-in and its reCAPTCHA checks.
+sign-in, its Sign in with Apple on desktops and its reCAPTCHA checks.
 
 ## Flows choose their presenters
 
@@ -37,6 +37,7 @@ to drive each kind: a browser over the loopback server, a terminal prompt, or a 
 | `RecaptchaFlow` (v2 widget) and `RecaptchaFlow.enterprise` (an Enterprise token for an action) | the token | inPage (a `RecaptchaPresenter`: no server), embeddedWebView, systemBrowser, console | `localhost` (127.0.0.1 and ::1 bound); POST of the page's form, random path |
 | `CodeEntryFlow` | the code, trimmed | console (a prompt from the injected input: no browser, no server), systemBrowser | exactly `127.0.0.1`; POST of the page's form, random path |
 | `FacebookDeviceFlow` (Facebook Login for Devices) | `FacebookDeviceToken`: a user access token | console, other (a `DeviceCodePresenter`: no browser, no server) | none: the flow polls Facebook |
+| `AppleWebFlow` (Sign in with Apple through a relay the app supplies) | `AppleWebResult`: Apple's ID token, the authorization code, the first-time name and email | systemBrowser, console | exactly `127.0.0.1`; POST of the relay's form (its `Origin` only), random path |
 
 A **presenter** is a way to show a flow and collect its answer. It has a `SecurePresenterKind`
 (`providerApp`, `systemBrowser`, `inAppBrowser`, `embeddedWebView`, `console`, `inPage`, `other`), and what
@@ -258,6 +259,88 @@ Facebook) ends it first. A run that ends, with a token or not, leaves no timer b
 seconds or a code lifetime above one hour is refused as an unusable answer. To sign in to Firebase with the token, use
 `signInWithFacebookDevice` of `firebase_auth_providers_dart`.
 
+## Sign in with Apple through a relay
+
+`AppleWebFlow` signs a person in with Apple on Windows, Linux and the command line, and returns **Apple's** tokens: the
+ID token, the authorization code, and on a first sign-in the name and email. What the app does with them is its own
+choice: sign in to Firebase (`signInWithApple` of `firebase_auth_providers_dart`, or
+`AppleAuthProvider.credentialWithIDToken` with the raw nonce), or send them to a backend of its own. On macOS and iOS
+use Apple's native sheet instead (`AppleSignInPresenter` of `secure_flow_flutter`).
+
+**It needs a relay that the app supplies; without one, Sign in with Apple is not available on these systems.** Apple
+sends its answer only to an `https` return URL on a domain registered with the app's Services ID, never to
+`127.0.0.1` ("can't be an IP address or localhost"), and Firebase's own `/__/auth/handler` hands its result only to
+the Firebase JavaScript SDK in a page. So something on an `https` domain must receive Apple's answer and hand it to the
+app. `AppleRelay` names it; there is no `AppleWebFlow` without one. `examples/apple_relay` of the repository is a
+reference relay: a plain Dart server with no Firebase dependency, for any `https` host (a container), with an optional
+wrapper that deploys it as a Cloud Functions for Firebase function.
+
+```dart
+final AppleWebResult result = await AppleWebFlow(
+  relay: AppleRelay(
+    servicesId: 'com.example.app.web',
+    returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
+  ),
+  hashedNonce: hashedNonce, // hex SHA-256 of a raw nonce the app keeps
+).run();
+```
+
+1. The flow binds `127.0.0.1` on a free port and makes two values of 32 random bytes each, base64url without padding
+   (43 characters of `[A-Za-z0-9_-]`): the path of its listener and a secret. It opens
+   `https://appleid.apple.com/auth/authorize` with the Services ID, the return URL, `response_type=code id_token`,
+   the scopes, the hashed nonce, `state=<port>.<path>.<secret>` and always `response_mode=form_post` (with or
+   without scopes), so that **no token is ever in a URL**: not in the address bar, the history, a `Referer` or a log.
+2. Apple posts the answer to the relay. The relay's page posts `state=<secret>`, `id_token`, `code`, `user` and
+   `error` as a top-level form to `http://127.0.0.1:<port>/<path>`.
+3. The listener takes that form only on its path, with `Host: 127.0.0.1:<port>`, with no `Origin` or exactly the
+   relay's origin (`SecureAnswer.crossOriginForm`; `Origin: null` never), and with the secret, compared in constant
+   time. The first such form decides the run: there is no retry, every later request gets a 404, and the listener
+   closes when the run ends. A refused request gets a 400 page that names the check that refused it (`host`,
+   `origin`, `content-type`, `state`, also in the `x-secure-flow-refusal` header), never a value.
+4. `error=user_cancelled_authorize` is a `SecureFlowCancelled`; another error, no ID token, or a token whose `iss` is
+   not `https://appleid.apple.com`, whose `aud` is not the Services ID, whose `exp` passed (60 seconds of skew), or
+   whose `nonce` is not the hashed nonce, is an `AppleWebFailure`. The signature is checked by whoever accepts the
+   token (Firebase does).
+
+A flow runs once (a second `run` throws a `StateError`). The `user` JSON comes through the browser unsigned: a field
+longer than 256 characters or with control characters is dropped. The code is single use and valid five minutes:
+pass it right away to whatever revokes it (`FirebaseUserAuth.revokeToken(code, redirectUri: result.redirectUri)`
+after a fresh sign-in, before deleting an account), and never store it. On macOS and iOS the native sheet's code is
+read with `AppleSignInPresenter.detailsOf(tokens)` and revoked without a `redirectUri`; store that one neither.
+
+### The relay's rules
+
+A relay of your own must keep all of them; the reference relay does, with a test for each.
+
+0. Run on an origin of its own (a host that serves nothing else): the listener takes forms from that origin.
+1. Only `POST <return path>` with `application/x-www-form-urlencoded`, at most 64 KiB. Any other method (a `GET`
+   too) gets a 405 and another path a 404, with the same headers and a page that does not echo the request.
+2. `state` must match `^([0-9]{4,5})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$`, with the port from 1024 to 65535.
+3. The target is always `http://127.0.0.1:<port>/<path>` from the checked state; no URL or host is read from the
+   request.
+4. Forward exactly `state` (the secret only), `id_token`, `code`, `user` and `error`, each escaped for a
+   double-quoted HTML attribute (`&`, `"`, `'`, `<`, `>`), in a form submitted at once by a script allowed by a CSP
+   hash, with a "Return to the app" button. Headers: that CSP (`default-src 'none'`, `form-action
+   http://127.0.0.1:<port>`, `base-uri 'none'`, `frame-ancestors 'none'`), `Cache-Control: no-store`,
+   `Referrer-Policy: origin` (measured in Chrome: under `no-referrer` and the `strict-*` policies the https page's
+   form to `http://127.0.0.1` goes with `Origin: null`, which the listener refuses; never `unsafe-url`, which sends the
+   full URL), `X-Content-Type-Options: nosniff`. Never a redirect: a 307 would send
+   `Origin: null`, and a GET would put the token in a URL.
+5. Store nothing; never log the body or a field.
+6. Check the ID token before forwarding it, by default: its RS256 signature against Apple's keys
+   (`https://appleid.apple.com/auth/keys`), `iss`, `aud` and `exp`. Forward an answer with only `error` without a
+   token.
+
+### What the relay sees
+
+Apple's ID token (the person's Apple user id, their email or private relay email, and the hashed nonce), the
+authorization code, on a first sign-in the `user` JSON with their name and email, or an `error`, and the state; and
+the usual request metadata (IP address, user agent, time). It never sees the raw nonce, so the token alone cannot sign in to Firebase, which refuses an
+Apple token with a nonce unless the matching raw nonce comes with it; and it cannot use the code, whose exchange
+needs the Apple private key that only the Firebase console holds. A compromised relay exposes personal data, not
+access. If another backend of yours accepts Apple ID tokens for the same Services ID without checking a nonce, a
+leaked token works there: check nonces everywhere.
+
 ## What the loopback server checks
 
 - It binds 127.0.0.1, plus ::1 on the same port for `localhost` flows (so that no other process can
@@ -291,6 +374,15 @@ seconds or a code lifetime above one hour is refused as an unusable answer. To s
   hides a URL from them. On a Linux machine shared with other people, mount `/proc` with
   `hidepid=invisible` (or `hidepid=2`) so that other users cannot read the arguments, or start the
   browser yourself before the flow so that only the short-lived opener carries the URL.
+- **Sign in with Apple through a relay (`AppleWebFlow`).** Everything that binds the answer to this run (the port,
+  the random path and the secret) travels in the `state` of the authorization URL, with the hashed nonce next to it,
+  so whoever reads that URL can complete the run, as the first point above says for every flow. For Apple they need
+  nothing but a browser and an Apple account of their own: on Linux another local user reads the URL from
+  `/proc/<pid>/cmdline` of the opener or the browser, signs in with their account, and Apple and your relay deliver
+  *their* ID token, carrying your nonce, to your listener before yours arrives. Your app then signs in to their
+  account (login CSRF); there is no code exchange or PKCE to stop it. The same mitigations apply: `hidepid=invisible`
+  on `/proc`, or a browser that is already running, so that only the short-lived opener carries the URL. Show the
+  person which account they signed in to.
 - **Whoever sees the terminal or its logs** of a `ConsolePresenter`. The URL it prints carries the
   state of the run and, for an OAuth request with PKCE, the code challenge (and the nonce hash when
   one is sent).
@@ -321,6 +413,10 @@ The unit tests run the flows against fake identity providers and a fake `grecapt
 project with `secure_flow` 0.3.0: Google through `OAuthFlow.discovery`, the discovery cache on disk, the GitHub
 loopback sign-in and a reCAPTCHA v2 token on localhost passed; reCAPTCHA Enterprise was not run. See the
 [report](../../tool/verify_production_secure_flow/reports/2026-11-28.md).
+
+`AppleWebFlow` is tested against a fake Apple and a fake relay (the state format over 5,000 flows, the one delivery,
+the relay's `Origin`, every check of the ID token, both response modes). It has not been run against the real Apple;
+the kit's `apple-web` check does that with your Services ID and relay.
 
 `FacebookDeviceFlow` is tested against a fake Graph API in fake time (the interval, `slow_down`, expiry, the run's
 timeout and cancel, every failure). It has not been run against the real Facebook; the kit's `facebook-device` check

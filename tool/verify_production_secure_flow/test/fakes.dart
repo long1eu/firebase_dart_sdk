@@ -27,6 +27,9 @@ const String facebookClientToken = 'fbclienttoken0123456789abcdef0000';
 const String facebookDeviceCode = 'the-facebook-device-code-0123';
 const String facebookUserCode = 'A1NWZ9';
 const String facebookAccessToken = 'EAAB-facebook-user-access-token';
+const String appleServicesId = 'com.example.kit.web';
+const String appleReturnUrl = 'https://apple-relay.example.com/apple';
+const String appleCode = 'the-apple-authorization-code';
 
 /// Every value the kit must never print.
 const List<String> secrets = <String>[
@@ -43,6 +46,7 @@ const List<String> secrets = <String>[
   facebookClientToken,
   facebookDeviceCode,
   facebookAccessToken,
+  appleCode,
 ];
 
 /// The environment of a run with every check configured.
@@ -57,6 +61,8 @@ Map<String, String> fullEnvironment() => <String, String>{
   'RECAPTCHA_ENTERPRISE_SITE_KEY': enterpriseKey,
   'FACEBOOK_APP_ID': facebookAppId,
   'FACEBOOK_CLIENT_TOKEN': facebookClientToken,
+  'APPLE_SERVICES_ID': appleServicesId,
+  'APPLE_RETURN_URL': appleReturnUrl,
 };
 
 String _part(Object json) =>
@@ -142,12 +148,55 @@ final class FakeBrowser {
   }
 
   Future<void> _follow(Uri url) async {
+    if (url.host == 'appleid.apple.com') {
+      return _appleAndRelay(url);
+    }
     final Uri target = Uri.parse(
       url.queryParameters['redirect_uri']!,
     ).replace(queryParameters: redirect(url));
     final HttpClient client = HttpClient();
     try {
       final HttpClientRequest request = await client.getUrl(target);
+      final HttpClientResponse response = await request.close();
+      await response.drain<void>();
+      pages.add(response.statusCode);
+    } on Object {
+      pages.add(-1);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Apple and the relay: the form the relay's page posts to the listener named in the state, with
+  /// an ID token for the Services ID that carries the nonce of the request.
+  Future<void> _appleAndRelay(Uri url) async {
+    final List<String> state = url.queryParameters['state']!.split('.');
+    final int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final String idToken = jwt(<String, Object?>{
+      'iss': 'https://appleid.apple.com',
+      'aud': url.queryParameters['client_id'],
+      'sub': 'apple-user',
+      'exp': now + 600,
+      'nonce': url.queryParameters['nonce'],
+      'email': 'apple-user@privaterelay.example',
+    });
+    final HttpClient client = HttpClient();
+    try {
+      final HttpClientRequest request = await client.postUrl(
+        Uri.parse('http://127.0.0.1:${state[0]}/${state[1]}'),
+      );
+      request.headers
+        ..contentType = ContentType('application', 'x-www-form-urlencoded')
+        ..set('origin', Uri.parse(appleReturnUrl).origin);
+      request.write(
+        Uri(
+          queryParameters: <String, String>{
+            'state': state[2],
+            'id_token': idToken,
+            'code': appleCode,
+          },
+        ).query,
+      );
       final HttpClientResponse response = await request.close();
       await response.drain<void>();
       pages.add(response.statusCode);
@@ -433,6 +482,8 @@ final class FakeServices {
         return _json(<String, Object?>{
           'kind': 'identitytoolkit#DeleteAccountResponse',
         });
+      case 'accounts:revokeToken':
+        return _json(<String, Object?>{});
       case 'recaptchaParams':
         return _json(<String, Object?>{'recaptchaSiteKey': projectSiteKey});
       case 'recaptchaConfig':

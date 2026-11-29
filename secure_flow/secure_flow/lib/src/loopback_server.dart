@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:secure_flow/src/deadline.dart';
 import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/flow.dart';
+import 'package:secure_flow/src/origins.dart';
 import 'package:secure_flow/src/pages.dart';
 import 'package:secure_flow/src/presenter.dart';
 import 'package:secure_flow/src/secrets.dart';
@@ -139,7 +140,7 @@ final class _Round<T> {
     }
     if (request.headers.value(HttpHeaders.hostHeader)?.toLowerCase() !=
         session.hostHeader) {
-      return _reject(request);
+      return _reject(request, _Refusal.host);
     }
     final SecureAnswer answer = flow.answer;
     if (request.method == 'GET') {
@@ -152,7 +153,7 @@ final class _Round<T> {
         return _respond(request, HttpStatus.notFound, flow.notFoundPage);
       }
       if (!_carriesState(query)) {
-        return _reject(request);
+        return _reject(request, _Refusal.state);
       }
       return _respond(request, HttpStatus.ok, page);
     }
@@ -164,11 +165,12 @@ final class _Round<T> {
   }
 
   Future<void> _takeForm(HttpRequest request) async {
-    final String? origin = request.headers.value('origin');
-    if ((origin != null && origin.toLowerCase() != session.origin) ||
-        request.headers.contentType?.mimeType !=
-            'application/x-www-form-urlencoded') {
-      return _reject(request);
+    if (!_fromAllowedOrigin(request.headers.value('origin'))) {
+      return _reject(request, _Refusal.origin);
+    }
+    if (request.headers.contentType?.mimeType !=
+        'application/x-www-form-urlencoded') {
+      return _reject(request, _Refusal.contentType);
     }
     final Uint8List? body = await _readBody(request);
     if (body == null) {
@@ -199,7 +201,7 @@ final class _Round<T> {
     Map<String, String>? parameters,
   ) async {
     if (!_carriesState(parameters)) {
-      return _reject(request);
+      return _reject(request, _Refusal.state);
     }
     if (_busy || _decided) {
       return _respond(request, HttpStatus.notFound, flow.notFoundPage);
@@ -240,18 +242,47 @@ final class _Round<T> {
     }
   }
 
+  /// Whether a form with the `Origin` header [origin] may answer: no header (the state binds it), the
+  /// server's own origin, or, for a [SecureAnswer.crossOriginForm], exactly its allowed origin. An
+  /// opaque origin (`null`) never.
+  bool _fromAllowedOrigin(String? origin) {
+    if (origin == null) {
+      return true;
+    }
+    if (origin.toLowerCase() == session.origin) {
+      return true;
+    }
+    final String? allowed = flow.answer.allowedOrigin;
+    return allowed != null && httpsOriginOf(origin) == allowed;
+  }
+
   bool _carriesState(Map<String, String>? parameters) =>
       parameters != null &&
       constantTimeEquals(parameters['state'] ?? '', session.state);
 
-  Future<void> _reject(HttpRequest request) =>
-      _respond(request, HttpStatus.badRequest, flow.rejectedPage);
+  /// The rejected page with [reason]: in the `x-secure-flow-refusal` header and, on a message
+  /// page, at the end of the text. The reason names the check (`host`, `origin`, `content-type`,
+  /// `state`), never a value of the request or of the run.
+  Future<void> _reject(HttpRequest request, _Refusal reason) {
+    final SecurePage page = flow.rejectedPage;
+    final String? title = page.title;
+    final String? text = page.text;
+    return _respond(
+      request,
+      HttpStatus.badRequest,
+      title == null || text == null
+          ? page
+          : SecurePage.message(title: title, text: '$text ${reason.text}'),
+      refusal: reason.header,
+    );
+  }
 
   Future<void> _respond(
     HttpRequest request,
     int status,
-    SecurePage page,
-  ) async {
+    SecurePage page, {
+    String? refusal,
+  }) async {
     final ({String html, String contentSecurityPolicy}) rendered = renderPage(
       page,
     );
@@ -263,8 +294,14 @@ final class _Round<T> {
         ..headers.set('referrer-policy', page.referrerPolicy)
         ..headers.set('x-content-type-options', 'nosniff')
         ..headers.set('x-frame-options', 'DENY')
-        ..headers.set('content-security-policy', rendered.contentSecurityPolicy)
-        ..write(rendered.html);
+        ..headers.set(
+          'content-security-policy',
+          rendered.contentSecurityPolicy,
+        );
+      if (refusal != null) {
+        response.headers.set('x-secure-flow-refusal', refusal);
+      }
+      response.write(rendered.html);
       await response.close();
     } on Object {
       // The browser went away, or the server was closed; nothing to tell it.
@@ -390,4 +427,23 @@ Future<bool> hasIPv6Loopback() async {
   } on SocketException {
     return false;
   }
+}
+
+/// Why the loopback server refused a request of the flow's path.
+enum _Refusal {
+  host('host', '(Refused: the Host header is not this server\'s.)'),
+  origin(
+    'origin',
+    '(Refused: the page that sent it is not of an allowed origin.)',
+  ),
+  contentType('content-type', '(Refused: not a form.)'),
+  state('state', '(Refused: it does not carry the state of this run.)');
+
+  const _Refusal(this.header, this.text);
+
+  /// The value of the `x-secure-flow-refusal` header.
+  final String header;
+
+  /// The sentence added to the rejected page.
+  final String text;
 }

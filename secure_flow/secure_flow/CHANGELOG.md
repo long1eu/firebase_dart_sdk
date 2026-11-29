@@ -23,6 +23,26 @@ Not published yet.
   version is pinned (`facebookGraphApiVersion`, `v25.0`). The HTTP layer is `dart:io`'s `HttpClient` and can be
   replaced (`post`, a `DeviceHttpPost`); on the web there is none, so `run` fails with an `UnsupportedError` unless
   `post` is given.
+- `AppleWebFlow` and `AppleRelay`: Sign in with Apple on Windows, Linux and the command line, through a relay the app
+  supplies (an `https` return URL of its Services ID; Apple never redirects to `127.0.0.1`). There is no
+  `AppleWebFlow` without a relay. The result is Apple's tokens (`AppleWebResult`: the ID token, the authorization code,
+  the redirect URI it was issued for, and `AppleWebUser` with the first-time name and email); the app decides what to
+  do with them. The flow makes its own listener path and secret (32 random bytes each, base64url without padding)
+  and sends `state=<port>.<path>.<secret>`, `response_type=code id_token`, the hashed nonce (64 lowercase hex
+  digits), and always `response_mode=form_post`, so that no token is ever in a URL. Its listener takes only
+  a form of the relay's origin (or one without `Origin`) carrying the secret; the first one decides the run (no
+  retry). It checks `iss`, `aud` (the Services ID), `exp` (60 seconds of skew) and the nonce (constant time), not the
+  signature. Apple's cancel is a `SecureFlowCancelled`; other failures an `AppleWebFailure` (`response`, `refused`,
+  `claims`, `nonceMismatch`) whose message holds no token, code or nonce. A flow runs once. Presenters: the system
+  browser and the console. The README has the relay's rules, what the relay sees, and a paragraph on shared machines
+  in "What it does not protect against".
+- `SecureAnswer.crossOriginForm(path:, allowedOrigin:)`: a form answer that a page of one other `https` origin may
+  post. The origin must be `https` with a host and no user info, path, query or fragment (`ArgumentError`
+  otherwise), and is compared as `Uri.origin`; `Origin: null` is never taken. `SecureAnswer.allowedOrigin` is null for
+  the other answers, whose behaviour does not change.
+- A request the loopback server refuses (400) names the check that refused it, at the end of a message page and in
+  the `x-secure-flow-refusal` header: `host`, `origin`, `content-type` or `state`. No value of the request or of the
+  run is in it.
 - `DeviceCode`, `DeviceCodePresenter` and `DeviceCodeCallbackPresenter` (kind `other`): a code for the person to
   type on another device; `DeviceCode.verificationUriWithCode` is the page with the code filled in, for a QR code.
   `ConsolePresenter` is a `DeviceCodePresenter` too: it writes one line with the page and the code.

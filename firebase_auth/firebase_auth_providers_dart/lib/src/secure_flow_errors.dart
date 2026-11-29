@@ -45,9 +45,12 @@ Future<T> runSecureFlow<T>(
 ///   `internal-error`; with the presenter's message;
 /// * a [FacebookDeviceFailure] into `network-request-failed` (Facebook could not be reached) or
 ///   `invalid-oauth-response` (Facebook refused the request, Login from Devices is off, or the
-///   answer is unusable; the message says which).
+///   answer is unusable; the message says which);
+/// * an [AppleWebFailure] into `missing-or-invalid-nonce` (the ID token does not carry the nonce)
+///   or `invalid-oauth-response` (no token, a token of another issuer or audience or an expired
+///   one, or another error of Apple).
 ///
-/// The last five keep the original error as [FirebaseAuthException.cause]. Other errors (of the
+/// The last six keep the original error as [FirebaseAuthException.cause]. Other errors (of the
 /// presenter itself) are rethrown as they are.
 Future<T> secureFlowErrorsToAuth<T>(
   Future<T> Function() body, {
@@ -98,6 +101,14 @@ Future<T> secureFlowErrorsToAuth<T>(
       FacebookDeviceFailureReason.response ||
       FacebookDeviceFailureReason.deviceLoginDisabled ||
       FacebookDeviceFailureReason.refused => 'invalid-oauth-response',
+    };
+    _rethrowAs(code, e.message, e, stackTrace);
+  } on AppleWebFailure catch (e, stackTrace) {
+    final String code = switch (e.reason) {
+      AppleWebFailureReason.nonceMismatch => 'missing-or-invalid-nonce',
+      AppleWebFailureReason.response ||
+      AppleWebFailureReason.refused ||
+      AppleWebFailureReason.claims => 'invalid-oauth-response',
     };
     _rethrowAs(code, e.message, e, stackTrace);
   }

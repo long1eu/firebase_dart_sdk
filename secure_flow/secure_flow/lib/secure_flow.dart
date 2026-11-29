@@ -6,8 +6,9 @@
 ///   [OAuthFlow] (an OAuth sign-in: the redirect of a code request, or the tokens of a provider
 ///   app; [OAuthFlow.discovery] reads the endpoints from the issuer's discovery document,
 ///   [OidcDiscovery]), [RecaptchaFlow] (a reCAPTCHA v2 or Enterprise token), [CodeEntryFlow] (a code the
-///   person types) and [FacebookDeviceFlow] (Facebook Login for Devices: a code the person types on
-///   another device while the flow polls Facebook; no browser here).
+///   person types), [FacebookDeviceFlow] (Facebook Login for Devices: a code the person types on
+///   another device while the flow polls Facebook; no browser here) and [AppleWebFlow] (Sign in
+///   with Apple on Windows, Linux and the command line, through an [AppleRelay] the app supplies).
 /// * A [SecurePresenter] is a way to show a flow and collect its answer, with a
 ///   [SecurePresenterKind]: [SystemBrowserPresenter], [ConsolePresenter], [CallbackPresenter],
 ///   [DeviceCodeCallbackPresenter] (a device code shown by the app),
@@ -39,6 +40,7 @@ import 'package:secure_flow/src/environment.dart';
 import 'package:secure_flow/src/file_cache_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/file_cache_io.dart';
 import 'package:secure_flow/src/flow.dart';
+import 'package:secure_flow/src/flows/apple_web_flow.dart';
 import 'package:secure_flow/src/flows/code_entry_flow.dart';
 import 'package:secure_flow/src/flows/facebook_device_flow.dart';
 import 'package:secure_flow/src/flows/oauth_flow.dart';
@@ -68,6 +70,7 @@ export 'package:secure_flow/src/errors.dart';
 export 'package:secure_flow/src/file_cache_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/file_cache_io.dart';
 export 'package:secure_flow/src/flow.dart';
+export 'package:secure_flow/src/flows/apple_web_flow.dart';
 export 'package:secure_flow/src/flows/code_entry_flow.dart';
 export 'package:secure_flow/src/flows/facebook_device_flow.dart';
 export 'package:secure_flow/src/flows/oauth_flow.dart';
