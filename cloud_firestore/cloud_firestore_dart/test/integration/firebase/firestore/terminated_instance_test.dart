@@ -350,6 +350,12 @@ final List<Entry> entries = <Entry>[
     (Fixture f) => f.firestore.getPendingWriteCount(),
   ),
   Entry(
+    'FirebaseFirestore.pendingWriteCount',
+    <String>{'FirebaseFirestore.pendingWriteCount'},
+    After.futureFails,
+    (Fixture f) => f.firestore.pendingWriteCount(),
+  ),
+  Entry(
     'FirebaseFirestore.pendingWriteCounts',
     <String>{'FirebaseFirestore.pendingWriteCounts'},
     After.streamFails,
@@ -377,6 +383,13 @@ final List<Entry> entries = <Entry>[
     // ignore: deprecated_member_use_from_same_package
     (Fixture f) =>
         f.firestore.setIndexConfigurationFromJSON(_indexConfiguration),
+  ),
+  Entry(
+    'FirebaseFirestore.setIndexConfigurationFromJson',
+    <String>{'FirebaseFirestore.setIndexConfigurationFromJson'},
+    After.futureFails,
+    (Fixture f) =>
+        f.firestore.setIndexConfigurationFromJson(_indexConfiguration),
   ),
   Entry(
     'PersistentCacheIndexManager.enableIndexAutoCreation',

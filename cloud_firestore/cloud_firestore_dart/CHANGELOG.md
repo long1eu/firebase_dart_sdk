@@ -5,7 +5,8 @@
   `SetOptions.merge()` and `SetOptions.mergeFields(...)`, and `FirestoreErrorCode.fromCode(String)` (`unknown` for a
   string that is no code). `QuerySnapshot.size` is deprecated; use `length`.
 - `Filter.or`, `Filter.and`, `FieldValue.arrayUnion` and `FieldValue.arrayRemove` take any `Iterable` and copy it.
-  `Filter` and `AggregateField` are `sealed` (they were never meant to be subclassed).
+- `FirebaseFirestore` gains `pendingWriteCount()` and `setIndexConfigurationFromJson`: a class that implements
+  `FirebaseFirestore` (a hand-written fake) must add them.
 - Docs: `FirestoreException.errorCode` is the way to branch on a failure, a transaction past its timeout and a bundle
   that cannot be loaded are reached through it, `Filter` is the preferred typed form of `where`, and every public
   stream says whether it is broadcast or single-subscription and whether it replays.

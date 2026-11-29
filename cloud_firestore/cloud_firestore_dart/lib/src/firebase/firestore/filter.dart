@@ -49,8 +49,8 @@ import 'package:meta/meta.dart';
 /// Prefer [Filter] to the loose arguments of `Query.where` when you build conditions in code: the combinators
 /// take any [Iterable] of filters and the type of a filter is checked by the compiler.
 ///
-/// This class is `sealed`: it cannot be extended or implemented outside this package.
-sealed class Filter {
+/// **Subclassing Note**: Firestore classes are not meant to be subclassed.
+class Filter {
   const Filter._();
 
   /// A filter on [field], a [String] (dots separate nested fields) or a [FieldPath], with exactly one

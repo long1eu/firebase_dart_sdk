@@ -784,11 +784,10 @@ class FirebaseFirestore {
   /// The future fails with an [ArgumentError] when [json] is not a valid index definition and with a [StateError] when
   /// this instance uses a memory cache. On a terminated instance it fails with the same
   /// [FirestoreException] as every other operation, whatever the cache.
-  @Deprecated(
-    'Instead of creating cache indexes manually, consider using '
-    'persistentCacheIndexManager.enableIndexAutoCreation() to let the SDK '
-    'decide whether to create cache indexes for queries running locally.',
-  )
+  ///
+  /// Instead of creating cache indexes manually, consider
+  /// `persistentCacheIndexManager.enableIndexAutoCreation()`, which lets the SDK decide whether to create cache
+  /// indexes for queries running locally.
   Future<void> setIndexConfigurationFromJson(String json) async {
     client.verifyNotTerminated();
     if (!client.supportsFieldIndexes) {
@@ -803,7 +802,6 @@ class FirebaseFirestore {
     'persistentCacheIndexManager.enableIndexAutoCreation().',
   )
   Future<void> setIndexConfigurationFromJSON(String json) {
-    // ignore: deprecated_member_use_from_same_package
     return setIndexConfigurationFromJson(json);
   }
 

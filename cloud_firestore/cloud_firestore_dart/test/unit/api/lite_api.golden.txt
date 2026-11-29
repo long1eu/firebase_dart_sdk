@@ -125,7 +125,7 @@ abstract class FieldValue
   new FieldValue.maximum(num value)
   new FieldValue.minimum(num value)
   new FieldValue.serverTimestamp()
-abstract class Filter
+class Filter
   new Filter(Object field, {Object isEqualTo, Object isNotEqualTo, Object isLessThan, Object isLessThanOrEqualTo, Object isGreaterThan, Object isGreaterThanOrEqualTo, Object arrayContains, Iterable<Object> arrayContainsAny, Iterable<Object> whereIn, Iterable<Object> whereNotIn, bool isNull})
   static and(Iterable<Filter> filters): Filter
   static or(Iterable<Filter> filters): Filter

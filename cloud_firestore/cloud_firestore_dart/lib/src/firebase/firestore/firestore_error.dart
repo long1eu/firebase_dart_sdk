@@ -37,6 +37,8 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 ///
 /// The names follow the Android SDK in lowerCamelCase; [code] is the string of
 /// FlutterFire and the JS SDK, for example `'permission-denied'`.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 enum FirestoreErrorCode {
   /// The operation completed successfully. Never the code of a thrown [FirestoreException].
   ok(0, 'ok'),
@@ -235,9 +237,9 @@ extension FirestoreErrorCodeInternal on FirestoreErrorCode {
 /// Note that [code] is a `String`: compare [errorCode] with the
 /// [FirestoreErrorCode] values; [errorCode] is the way to branch on a failure.
 ///
-/// Every failure the client reports is a [FirestoreException]: a transaction
-/// that runs past its `timeout` fails with [FirestoreErrorCode.deadlineExceeded],
-/// and a bundle that cannot be loaded with [FirestoreErrorCode.invalidArgument].
+/// A transaction that runs past its `timeout` fails with a [FirestoreException]
+/// with [FirestoreErrorCode.deadlineExceeded], and a bundle that cannot be
+/// loaded with one with [FirestoreErrorCode.invalidArgument].
 ///
 /// ```dart
 /// firestore.collection('cities').snapshots().listen(

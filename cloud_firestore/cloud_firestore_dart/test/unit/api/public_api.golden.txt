@@ -154,7 +154,7 @@ abstract class FieldValue
   new FieldValue.maximum(num value)
   new FieldValue.minimum(num value)
   new FieldValue.serverTimestamp()
-abstract class Filter
+class Filter
   new Filter(Object field, {Object isEqualTo, Object isNotEqualTo, Object isLessThan, Object isLessThanOrEqualTo, Object isGreaterThan, Object isGreaterThanOrEqualTo, Object arrayContains, Iterable<Object> arrayContainsAny, Iterable<Object> whereIn, Iterable<Object> whereNotIn, bool isNull})
   static and(Iterable<Filter> filters): Filter
   static or(Iterable<Filter> filters): Filter
@@ -184,7 +184,7 @@ class FirebaseFirestore
   runTransaction((.Transaction) -> dart.async.Future updateFunction, {Duration timeout, int maxAttempts, bool readOnly, Timestamp readTime}): Future<dynamic>
   set settings=(Settings settings)
   setIndexConfigurationFromJSON(String json): Future<void> @deprecated
-  setIndexConfigurationFromJson(String json): Future<void> @deprecated
+  setIndexConfigurationFromJson(String json): Future<void>
   snapshotsInSync(): Stream<void>
   static get instance: FirebaseFirestore
   static instanceFor({FirebaseApp app, String databaseId, (dart.core.String, {onConfigure: dart.core.(.Database) -> dart.async.Future, onCreate: dart.core.(.Database, dart.core.int) -> dart.async.Future, onDowngrade: dart.core.(.Database, dart.core.int, dart.core.int) -> dart.async.Future, onOpen: dart.core.(.Database) -> dart.async.Future, onUpgrade: dart.core.(.Database, dart.core.int, dart.core.int) -> dart.async.Future, version: dart.core.int}) -> dart.async.Future openDatabase, Settings settings}): FirebaseFirestore
