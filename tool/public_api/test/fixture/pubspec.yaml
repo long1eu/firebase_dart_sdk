@@ -1,0 +1,9 @@
+name: api_fixture
+description: Fixture of the public API scanner test. Has the violations on purpose.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  meta: ^1.15.0
