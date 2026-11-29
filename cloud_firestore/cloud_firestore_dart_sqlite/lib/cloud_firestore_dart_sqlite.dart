@@ -13,10 +13,13 @@ library;
 
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 
+import 'src/defaults.dart';
 import 'src/opener_stub.dart'
     if (dart.library.io) 'src/opener_io.dart'
     if (dart.library.js_interop) 'src/opener_web.dart';
 
+export 'src/defaults.dart'
+    show defaultSqlite3Wasm, defaultStoragePrefix, setupWebOpfsWorker;
 export 'src/memory_fallback.dart' show openWithMemoryFallback;
 export 'src/sqlite_opfs_exception.dart' show SqliteOpfsException;
 export 'src/sqlite_web_setup_exception.dart'
@@ -43,7 +46,7 @@ export 'src/sqlite_web_setup_exception.dart'
 /// browsers are untested.
 ///
 /// * [sqlite3Wasm] is the URL of the `sqlite3.wasm` build of the `sqlite3`
-///   package version the app resolves (default: `sqlite3.wasm` next to the
+///   package version the app resolves (default: [defaultSqlite3Wasm], next to the
 ///   page). It is fetched on the first open.
 /// * [opfsWorker] is the URL of the OPFS worker compiled to JavaScript
 ///   (`dart run cloud_firestore_dart_sqlite:setup_web` writes
@@ -51,7 +54,8 @@ export 'src/sqlite_web_setup_exception.dart'
 ///   synchronous OPFS access in workers, the database is in IndexedDB. The
 ///   first OPFS open of a cache that is in IndexedDB moves it to OPFS.
 /// * [storagePrefix] names the IndexedDB databases and OPFS directories
-///   (`<prefix>/<database name>`) and the Web Locks.
+///   (`<prefix>/<database name>`) and the Web Locks (default:
+///   [defaultStoragePrefix]).
 /// * [lockTimeout] is how long an open waits for a cache that is open
 ///   elsewhere: long enough for a page that was just reloaded to be gone,
 ///   short for a second tab. After it the open fails with a `FirestoreException`
@@ -70,19 +74,23 @@ export 'src/sqlite_web_setup_exception.dart'
 ///
 /// Relative URLs are resolved against the page. `FirebaseFirestore.clearPersistence`
 /// deletes the file, the IndexedDB database or the OPFS directory.
+///
+/// The `FirebaseFirestore` that receives the returned opener owns the database
+/// it opens: `terminate()` closes it. Terminate the instance before clearing
+/// its persistence or deleting the directory.
 OpenDatabase sqliteOpener({
   String? directory,
   int? pageCacheMb,
   Uri? sqlite3Wasm,
   Uri? opfsWorker,
-  String storagePrefix = 'cloud_firestore_dart',
+  String storagePrefix = defaultStoragePrefix,
   Duration lockTimeout = const Duration(seconds: 2),
   bool acceptIndexedDbWriteLoss = false,
 }) {
   return platformSqliteOpener(
     directory: directory,
     pageCacheMb: pageCacheMb,
-    sqlite3Wasm: sqlite3Wasm ?? Uri.parse('sqlite3.wasm'),
+    sqlite3Wasm: sqlite3Wasm ?? Uri.parse(defaultSqlite3Wasm),
     opfsWorker: opfsWorker,
     storagePrefix: storagePrefix,
     lockTimeout: lockTimeout,

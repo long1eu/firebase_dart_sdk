@@ -26,7 +26,7 @@ void main() {
   tearDown(() => fixture.dispose());
 
   SqlitePersistence persistence() =>
-      SqlitePersistence(fixture.directory, options: fixture.options());
+      SqlitePersistence.test(fixture.directory, options: fixture.options());
 
   void run(PersistenceStorageEngine engine, void Function() body) {
     engine.beginTransaction();

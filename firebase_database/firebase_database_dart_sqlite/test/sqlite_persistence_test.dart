@@ -27,7 +27,7 @@ void main() {
 
   setUp(() {
     fixture = StoreFixture();
-    persistence = SqlitePersistence(
+    persistence = SqlitePersistence.test(
       fixture.directory,
       options: fixture.options(),
     );
@@ -224,7 +224,7 @@ void main() {
     });
 
     test('is refused while another process holds a live lease', () async {
-      final SqlitePersistence other = SqlitePersistence(
+      final SqlitePersistence other = SqlitePersistence.test(
         fixture.directory,
         options: fixture.options(),
       );
@@ -246,7 +246,7 @@ void main() {
       () async {
         // Fails if clear decides by `expires_at_ms` against the clock again instead of watching
         // the row (SqlitePersistence._tombstone and SqliteLease.writeTombstone).
-        final SqlitePersistence other = SqlitePersistence(
+        final SqlitePersistence other = SqlitePersistence.test(
           fixture.directory,
           options: fixture.options(),
         );

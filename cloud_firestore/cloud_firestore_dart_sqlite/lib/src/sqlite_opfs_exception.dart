@@ -3,9 +3,9 @@
 /// The errors that may go away on their own, and after which nothing of the
 /// failed statement or its transaction can have been stored, come as a
 /// `TransientDatabaseException` with this as its cause instead (the worker
-/// decides): FirebaseFirestore then goes offline and retries. An I/O error at a COMMIT
-/// that may have stored the transaction stays a [SqliteOpfsException], fatal
-/// for the operation, because running it again would apply it twice.
+/// decides): FirebaseFirestore then goes offline and retries. An I/O error at a
+/// COMMIT that may have stored the transaction stays a [SqliteOpfsException],
+/// fatal for the operation, because running it again would apply it twice.
 ///
 /// Only thrown in a browser, by the OPFS storage of `sqliteOpener`.
 class SqliteOpfsException implements Exception {
@@ -20,5 +20,9 @@ class SqliteOpfsException implements Exception {
   final int? resultCode;
 
   @override
-  String toString() => 'SqliteOpfsException: $message';
+  String toString() {
+    final int? code = resultCode;
+    return 'SqliteOpfsException: $message'
+        '${code == null ? '' : ' (result code $code)'}';
+  }
 }
