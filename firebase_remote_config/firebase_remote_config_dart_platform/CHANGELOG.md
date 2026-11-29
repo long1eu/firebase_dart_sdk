@@ -2,8 +2,10 @@
 
 - Follows the breaking changes of the unreleased `firebase_remote_config_dart` and `firebase_installations_dart`
   (the sealed exceptions, `fetchTimeout`, the renamed `ValueSource`, `KeyValueStore.remove`). The adapter keeps its
-  API: the warnings the Dart client reports on `onRealtimeWarning` are delivered as error events of
-  `onConfigUpdated`, as before.
+  API and behaviour: the warnings the Dart client reports on `onRealtimeWarning` are delivered as error events of
+  `onConfigUpdated`, as before, and a fatal realtime error (a refused request, an Installations refusal) is delivered
+  as an error event after which `onConfigUpdated` stays open, as before, although the Dart client's own stream now
+  ends there. Only `realtime-unavailable` ends it, as before.
 
 ## 0.1.0
 

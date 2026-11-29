@@ -63,8 +63,8 @@ enum InstallationsErrorCode {
 /// | [InstallationsClientException] | `networkError` | the request could not be sent or took more than 10 s |
 /// | [InstallationsClientException] | `storageError` | the store is misconfigured, in use by another process, or could not be written |
 /// | [InstallationsClientException] | `installationsClosed` | the instance was closed |
-/// | [InstallationsBadConfigException] | `badConfig` | the server answered 400 or 403 (no request for 24 h), or 401 or 404 to a registration |
-/// | [InstallationsThrottledException] | `tooManyRequests` | the server answered 429, or the call fell inside a backoff window opened by a 429, 5xx, 3xx, unexpected 4xx or 409 (windows opened by `badConfig` rethrow it) |
+/// | [InstallationsBadConfigException] (an [InstallationsBackoffException]) | `badConfig` | the server answered 400 or 403 (no request for 24 h), or 401 or 404 to a registration |
+/// | [InstallationsThrottledException] (an [InstallationsBackoffException]) | `tooManyRequests` | the server answered 429, or the call fell inside a backoff window opened by a 429, 5xx, 3xx, unexpected 4xx or 409 (windows opened by `badConfig` rethrow it) |
 /// | [InstallationsServiceException] | `installationNotFound` | the server forgot the installation twice in one call (401 or 404 to a token request) |
 /// | [InstallationsServiceException] | `unavailable` | the server kept failing (5xx), the call took more than 60 s, or the record kept changing under the call |
 /// | [InstallationsServiceException] | `invalidResponse` | the server's answer could not be used (a bad body, a redirect, an unexpected 4xx status), or it rejected a new installation id twice (409) |
@@ -72,8 +72,8 @@ enum InstallationsErrorCode {
 /// ```dart
 /// try {
 ///   await installations.getToken();
-/// } on InstallationsThrottledException catch (e) {
-///   print('retry after ${e.retryAfter}');
+/// } on InstallationsBackoffException catch (e) {
+///   print('${e.errorCode}: retry after ${e.retryAfter}');
 /// } on FirebaseInstallationsException catch (e) {
 ///   print(e.errorCode);
 /// }
@@ -82,6 +82,8 @@ enum InstallationsErrorCode {
 /// The package creates these; you catch them. [message] and [toString] never hold a token, the API key or
 /// a request body; text from the server is only in [InstallationsServerException.serverStatus] and
 /// [InstallationsServerException.serverMessage].
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 sealed class FirebaseInstallationsException extends FirebaseException {
   FirebaseInstallationsException._({
     required InstallationsErrorCode errorCode,
@@ -119,6 +121,8 @@ final class InstallationsClientException
 
 /// A failure whose cause is a reply of the server, or the lack of one the server owes: the HTTP status
 /// and the server's own error text, when it had them.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 sealed class InstallationsServerException
     extends FirebaseInstallationsException {
   InstallationsServerException._({
@@ -150,40 +154,55 @@ sealed class InstallationsServerException
   }
 }
 
-/// `bad-config`: the server refused the app's configuration (the API key, its restrictions, the project
-/// or app id). Requests are not repeated before [retryAfter].
-final class InstallationsBadConfigException
+/// `bad-config` or `too-many-requests`: a refusal that opened a backoff window. Requests are not
+/// repeated before [retryAfter]; catch this type to read it for both.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
+sealed class InstallationsBackoffException
     extends InstallationsServerException {
+  InstallationsBackoffException._({
+    required super.errorCode,
+    required super.message,
+    super.httpStatus,
+    super.serverStatus,
+    super.serverMessage,
+    this.retryAfter,
+    super.cause,
+    super.stackTrace,
+  }) : super._();
+
+  /// When requests are allowed again: 24 h after a 400 or 403, the end of the window after a 429 or
+  /// another failure. Null only on a failure of `delete`, which opens no window.
+  final DateTime? retryAfter;
+}
+
+/// `bad-config`: the server refused the app's configuration (the API key, its restrictions, the project
+/// or app id).
+final class InstallationsBadConfigException
+    extends InstallationsBackoffException {
   InstallationsBadConfigException._({
     required super.message,
     super.httpStatus,
     super.serverStatus,
     super.serverMessage,
-    this.retryAfter,
+    super.retryAfter,
     super.cause,
     super.stackTrace,
   }) : super._(errorCode: InstallationsErrorCode.badConfig);
-
-  /// When requests are allowed again (24 h after a 400 or 403).
-  final DateTime? retryAfter;
 }
 
-/// `too-many-requests`: the server answered 429, or the call fell inside a backoff window. Requests are
-/// not repeated before [retryAfter].
+/// `too-many-requests`: the server answered 429, or the call fell inside a backoff window.
 final class InstallationsThrottledException
-    extends InstallationsServerException {
+    extends InstallationsBackoffException {
   InstallationsThrottledException._({
     required super.message,
     super.httpStatus,
     super.serverStatus,
     super.serverMessage,
-    this.retryAfter,
+    super.retryAfter,
     super.cause,
     super.stackTrace,
   }) : super._(errorCode: InstallationsErrorCode.tooManyRequests);
-
-  /// When requests are allowed again.
-  final DateTime? retryAfter;
 }
 
 /// `installation-not-found`, `unavailable` or `invalid-response`; [errorCode] tells which.

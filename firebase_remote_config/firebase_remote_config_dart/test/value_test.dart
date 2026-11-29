@@ -35,13 +35,13 @@ void main() {
     };
     for (final MapEntry<String, bool> entry in table.entries) {
       test('5.7 asBool of "${entry.key}" is ${entry.value}', () {
-        expect(remote(entry.key).asBool, entry.value);
+        expect(remote(entry.key).asBool(), entry.value);
       });
     }
 
     for (final String text in <String>['2', '01', 'maybe', 'truee', '0x1']) {
       test('5.7 asBool of "$text" is null', () {
-        expect(remote(text).asBool, isNull);
+        expect(remote(text).asBool(), isNull);
       });
     }
   });
@@ -59,7 +59,7 @@ void main() {
     };
     for (final MapEntry<String, int> entry in accepted.entries) {
       test('5.7 asInt of "${entry.key}" is ${entry.value}', () {
-        expect(remote(entry.key).asInt, entry.value);
+        expect(remote(entry.key).asInt(), entry.value);
       });
     }
 
@@ -79,7 +79,7 @@ void main() {
       '-9223372036854775809',
     ]) {
       test('5.7 asInt of "$text" is null', () {
-        expect(remote(text).asInt, isNull);
+        expect(remote(text).asInt(), isNull);
       });
     }
 
@@ -89,11 +89,11 @@ void main() {
       const String up = '9007199254740992';
       const String down = '-9007199254740992';
       if (isWebCompiled) {
-        expect(remote(up).asInt, isNull);
-        expect(remote(down).asInt, isNull);
+        expect(remote(up).asInt(), isNull);
+        expect(remote(down).asInt(), isNull);
       } else {
-        expect(remote(up).asInt, 9007199254740992);
-        expect(remote(down).asInt, -9007199254740992);
+        expect(remote(up).asInt(), 9007199254740992);
+        expect(remote(down).asInt(), -9007199254740992);
       }
     });
   });
@@ -109,7 +109,7 @@ void main() {
     };
     for (final MapEntry<String, double> entry in accepted.entries) {
       test('5.7 asDouble of "${entry.key}" is ${entry.value}', () {
-        expect(remote(entry.key).asDouble, entry.value);
+        expect(remote(entry.key).asDouble(), entry.value);
       });
     }
 
@@ -124,7 +124,7 @@ void main() {
       '1,5',
     ]) {
       test('5.7 asDouble of "$text" is null', () {
-        expect(remote(text).asDouble, isNull);
+        expect(remote(text).asDouble(), isNull);
       });
     }
   });
@@ -136,10 +136,10 @@ void main() {
           text,
           ValueSource.none,
         );
-        expect(value.asBool, isNull, reason: text);
-        expect(value.asInt, isNull, reason: text);
-        expect(value.asDouble, isNull, reason: text);
-        expect(value.asString, text);
+        expect(value.asBool(), isNull, reason: text);
+        expect(value.asInt(), isNull, reason: text);
+        expect(value.asDouble(), isNull, reason: text);
+        expect(value.asString(), text);
       }
     });
 

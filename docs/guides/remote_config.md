@@ -132,10 +132,10 @@ Constructing the objects sends nothing and reads nothing from the network. `Fire
 stored records at once; `ensureInitialized()` completes when they are loaded. Reads made before that answer from the
 defaults, as the JS SDK does.
 
-`FirebaseInstallations` throws `FirebaseInstallationsException('invalid-app-config')` when the API key, app id or
-project id is missing or malformed (the API key must start with `A` and have 39 characters, as the Android and iOS
-SDKs check), and `FirebaseRemoteConfig` throws `FirebaseRemoteConfigException('invalid-app-config')` when one is
-missing. Neither client keeps a global instance: two objects are two clients, and you decide who owns them. Closing
+`FirebaseInstallations` throws an `InstallationsClientException` with the code `invalid-app-config` when the API
+key, app id or project id is missing or malformed (the API key must start with `A` and have 39 characters, as the
+Android and iOS SDKs check), and `FirebaseRemoteConfig` throws a `RemoteConfigClientException` with the code
+`invalid-app-config` when one is missing. Neither client keeps a global instance: two objects are two clients, and you decide who owns them. Closing
 a `FirebaseRemoteConfig` does not close its `FirebaseInstallations`; close both when you are done, or delete the
 app, which closes them.
 
@@ -271,7 +271,7 @@ void readValues(FirebaseRemoteConfig remoteConfig) {
   final double ratio = remoteConfig.getDouble('ratio');
 
   final RemoteConfigValue value = remoteConfig.getValue('welcome_message');
-  print('$message ${value.source.name} ${value.asBool} $checkout $items $ratio');
+  print('$message ${value.source.name} ${value.asBool()} $checkout $items $ratio');
 
   for (final MapEntry<String, RemoteConfigValue> entry in remoteConfig.getAll().entries) {
     print('${entry.key} = ${entry.value.text} (${entry.value.source.name})');
@@ -288,8 +288,8 @@ void readMore(FirebaseRemoteConfig remoteConfig) {
   final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
   final RemoteConfigValue remoteOnly =
       remoteConfig.getValueFrom('welcome_message', ValueSource.remote);
-  final Object? layout = remoteConfig.getValue('layout').asJson;
-  final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes;
+  final Object? layout = remoteConfig.getValue('layout').asJson();
+  final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
   print('$themeKeys ${remoteOnly.source.name} $layout ${bytes.length}');
 }
 ```
@@ -465,7 +465,7 @@ A program that starts without a network keeps working:
 - `getId()` works offline: it creates the installation id and stores it, and registers it with the server later.
 - `fetch()` throws `FirebaseRemoteConfigException`. When the installation is already registered and has a valid
   token, the code is `fetch-client-network`. When there is nothing registered yet, the call cannot get a token, and
-  the code is `installations-error` with a `FirebaseInstallationsException('network-error')` as `cause`. Both mean
+  the code is `installations-error` with an `InstallationsClientException` of code `network-error` as `cause`. Both mean
   "try again when the network is back"; neither stores anything or starts a throttle window.
 - `onConfigUpdated` keeps trying to connect with the back-off of the next section; see `onNetworkConnected` above
   to make it reconnect as soon as the network returns.

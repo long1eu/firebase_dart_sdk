@@ -13,8 +13,9 @@ The package has never been published, so these change the API of 0.1.0 before it
 - `FirebaseInstallationsException` is a sealed class with the subtypes `InstallationsClientException`,
   `InstallationsBadConfigException`, `InstallationsThrottledException` and `InstallationsServiceException`.
   `httpStatus`, `serverStatus` and `serverMessage` moved to `InstallationsServerException` (the three
-  server subtypes) and `retryAfter` to the bad-config and throttled ones. Migration: `on
-  InstallationsThrottledException catch (e)` and read `e.retryAfter`, or switch on the sealed family.
+  server subtypes) and `retryAfter` to `InstallationsBackoffException`, the sealed parent of the bad-config and
+  throttled ones. Migration: `on InstallationsBackoffException catch (e)` and read `e.retryAfter`, or switch on
+  the sealed family.
 - The exception constructor is gone; the package creates its exceptions and tests build them through
   `installationsError` from `src/exception.dart`. `code` and `errorCode` keep their values.
 - `firebaseInstallationsExceptionCodes` is removed. Migration: `InstallationsErrorCode.values`.

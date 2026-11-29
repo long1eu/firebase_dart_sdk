@@ -450,6 +450,8 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
     }
     // FlutterFire has one stream for updates and errors: the warnings the Dart client reports on a
     // stream of their own come back as error events of this one, and the stream goes on after them.
+    // A fatal error ends the Dart client's stream; this one gets the error and stays open, as it did
+    // before the split, except after `realtime-unavailable` (realtime is off for the app).
     final Stream<RemoteConfigUpdate> updates = remoteConfig.onConfigUpdated.map(
       (rc.RemoteConfigUpdate update) => RemoteConfigUpdate(update.updatedKeys),
     );
@@ -461,10 +463,20 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
       ) {
         final StreamSubscription<rc.FirebaseRemoteConfigException> warning =
             warnings.listen(controller.addErrorSync);
+        Object? fatal;
         final StreamSubscription<RemoteConfigUpdate> data = updates.listen(
           controller.addSync,
-          onError: controller.addErrorSync,
+          onError: (Object error, StackTrace stackTrace) {
+            fatal = error;
+            controller.addErrorSync(error, stackTrace);
+          },
           onDone: () {
+            final Object? error = fatal;
+            if (error is rc.FirebaseRemoteConfigException &&
+                error.errorCode !=
+                    rc.RemoteConfigErrorCode.realtimeUnavailable) {
+              return;
+            }
             unawaited(warning.cancel());
             controller.closeSync();
           },

@@ -835,7 +835,7 @@ class FirebaseInstallations {
       case _Effect.slow:
         _backoff.afterRecoverableFailure(now, _random());
     }
-    if (error.code != 'bad-config' && error.code != 'too-many-requests') {
+    if (error is! InstallationsBackoffException) {
       _lastBadConfig = null;
       return error;
     }
@@ -843,7 +843,9 @@ class FirebaseInstallations {
       error,
       _backoff.retryAfter,
     );
-    _lastBadConfig = error.code == 'bad-config' ? reported : null;
+    _lastBadConfig = reported is InstallationsBadConfigException
+        ? reported
+        : null;
     return reported;
   }
 
@@ -874,19 +876,16 @@ class FirebaseInstallations {
     FirebaseInstallationsException error,
     DateTime? retryAfter,
   ) => switch (error) {
-    InstallationsServerException() &&
-        (InstallationsBadConfigException() ||
-            InstallationsThrottledException()) =>
-      installationsError(
-        error.errorCode,
-        error.message ?? '',
-        httpStatus: error.httpStatus,
-        serverStatus: error.serverStatus,
-        serverMessage: error.serverMessage,
-        retryAfter: retryAfter,
-        cause: error.cause,
-        stackTrace: error.stackTrace,
-      ),
+    InstallationsBackoffException() => installationsError(
+      error.errorCode,
+      error.message ?? '',
+      httpStatus: error.httpStatus,
+      serverStatus: error.serverStatus,
+      serverMessage: error.serverMessage,
+      retryAfter: retryAfter,
+      cause: error.cause,
+      stackTrace: error.stackTrace,
+    ),
     _ => error,
   };
 

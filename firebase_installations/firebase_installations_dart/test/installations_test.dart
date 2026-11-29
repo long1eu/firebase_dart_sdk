@@ -502,6 +502,11 @@ void main() {
           final Outcome<String> blocked = env.getToken();
           env.async.flushMicrotasks();
           expect(blocked.error, isFisException('too-many-requests'));
+          expect(
+            (blocked.error! as InstallationsServerException).httpStatus,
+            isNull,
+            reason: 'a blocked call sends nothing',
+          );
           expect(retryAfterOf(blocked.error), retryAfter);
           expect(env.fis.count(FisRoute.create), n);
           env.async.elapse(retryAfter!.difference(env.clock()));

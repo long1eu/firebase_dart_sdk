@@ -968,7 +968,7 @@ void main() {
     );
 
     test('A41 asBytes is the UTF-8 encoding of the text', () {
-      expect(const RemoteConfigValue('é€😀', ValueSource.remote).asBytes, <int>[
+      expect(const RemoteConfigValue('é€😀', ValueSource.remote).asBytes(), <int>[
         0xC3,
         0xA9,
         0xE2,
@@ -980,10 +980,10 @@ void main() {
         0x80,
       ]);
       expect(
-        const RemoteConfigValue('plain', ValueSource.defaults).asBytes,
+        const RemoteConfigValue('plain', ValueSource.defaults).asBytes(),
         utf8.encode('plain'),
       );
-      expect(const RemoteConfigValue('', ValueSource.none).asBytes, isEmpty);
+      expect(const RemoteConfigValue('', ValueSource.none).asBytes(), isEmpty);
     });
 
     fakeTest('A41 asBytes of a fetched value with non-ASCII text', (
@@ -997,8 +997,8 @@ void main() {
       );
       expect(h.settle(env.remoteConfig.fetchAndActivate()), isTrue);
 
-      expect(env.remoteConfig.getValue('k').asBytes, <int>[0xC3, 0xB1]);
-      expect(env.remoteConfig.getValue('missing').asBytes, isEmpty);
+      expect(env.remoteConfig.getValue('k').asBytes(), <int>[0xC3, 0xB1]);
+      expect(env.remoteConfig.getValue('missing').asBytes(), isEmpty);
     });
 
     final Map<String, (String, Object?)> validJson =
@@ -1022,8 +1022,8 @@ void main() {
     for (final MapEntry<String, (String, Object?)> entry in validJson.entries) {
       test('A41 asJson of ${entry.key} returns the decoded value', () {
         final (String text, Object? expected) = entry.value;
-        expect(RemoteConfigValue(text, ValueSource.remote).asJson, expected);
-        expect(RemoteConfigValue(text, ValueSource.defaults).asJson, expected);
+        expect(RemoteConfigValue(text, ValueSource.remote).asJson(), expected);
+        expect(RemoteConfigValue(text, ValueSource.defaults).asJson(), expected);
       });
     }
 
@@ -1032,7 +1032,7 @@ void main() {
       () {
         final String text = '${'[' * 32}${']' * 32}';
         expect(
-          RemoteConfigValue(text, ValueSource.remote).asJson,
+          RemoteConfigValue(text, ValueSource.remote).asJson(),
           isA<List<Object?>>(),
         );
       },
@@ -1040,7 +1040,7 @@ void main() {
 
     test('A41 asJson of text exactly at the size bound returns the value', () {
       final String text = '"${'a' * (maxRecordBytes - 2)}"';
-      final Object? json = RemoteConfigValue(text, ValueSource.remote).asJson;
+      final Object? json = RemoteConfigValue(text, ValueSource.remote).asJson();
       expect(json, isA<String>());
       expect((json! as String).length, maxRecordBytes - 2);
     });
@@ -1059,7 +1059,7 @@ void main() {
     for (final MapEntry<String, String> entry in nullJson.entries) {
       test('A41 asJson of ${entry.key} returns null without throwing', () {
         expect(
-          RemoteConfigValue(entry.value, ValueSource.remote).asJson,
+          RemoteConfigValue(entry.value, ValueSource.remote).asJson(),
           isNull,
         );
       });
@@ -1069,10 +1069,10 @@ void main() {
       'A41 asJson of a static value returns null, even for valid JSON text',
       () {
         expect(
-          const RemoteConfigValue('{"a":1}', ValueSource.none).asJson,
+          const RemoteConfigValue('{"a":1}', ValueSource.none).asJson(),
           isNull,
         );
-        expect(const RemoteConfigValue('', ValueSource.none).asJson, isNull);
+        expect(const RemoteConfigValue('', ValueSource.none).asJson(), isNull);
       },
     );
 

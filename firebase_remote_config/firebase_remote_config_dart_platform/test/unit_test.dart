@@ -469,6 +469,52 @@ void main() {
       expect(backend.to(realtimeHost), hasLength(1));
     });
 
+    test(
+      '5.12 onConfigUpdated: after a fatal realtime error (a 403) the '
+      'stream gets the error and stays open, as FlutterFire expects',
+      () async {
+        final FirebaseApp app = await newApp();
+        backend.realtimeStatus = 403;
+        final List<Object> errors = <Object>[];
+        final Completer<void> first = Completer<void>();
+        bool done = false;
+        final StreamSubscription<RemoteConfigUpdate> subscription =
+            FirebaseRemoteConfig.instanceFor(app: app).onConfigUpdated.listen(
+              (RemoteConfigUpdate _) {},
+              onError: (Object error) {
+                errors.add(error);
+                if (!first.isCompleted) {
+                  first.complete();
+                }
+              },
+              onDone: () => done = true,
+            );
+        await first.future.timeout(const Duration(seconds: 10));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(errors, hasLength(1));
+        expect(errors.single, isRemoteConfigCode('internal'));
+        expect(done, isFalse);
+        await subscription.cancel();
+      },
+    );
+
+    test('5.12 onConfigUpdated: featureDisabled (realtime-unavailable) ends '
+        'the stream after its error', () async {
+      final FirebaseApp app = await newApp();
+      backend.realtimeFirstChunk = '[{\n  "featureDisabled": true\n}\n';
+      final List<Object> errors = <Object>[];
+      final Completer<void> done = Completer<void>();
+      FirebaseRemoteConfig.instanceFor(app: app).onConfigUpdated.listen(
+        (RemoteConfigUpdate _) {},
+        onError: errors.add,
+        onDone: done.complete,
+      );
+      await done.future.timeout(const Duration(seconds: 10));
+
+      expect(errors, hasLength(1));
+    });
+
     testWidgets('5.12 onConfigUpdated: an update is FlutterFire\'s '
         'RemoteConfigUpdate with the changed keys', (
       WidgetTester tester,

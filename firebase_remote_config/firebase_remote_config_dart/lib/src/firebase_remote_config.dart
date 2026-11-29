@@ -295,9 +295,10 @@ class FirebaseRemoteConfig {
   /// Fetches the template of this installation and stores it as the fetched record.
   ///
   /// Answers [FetchResult.cached] without a request while the last successful fetch is younger than
-  /// [minimumFetchInterval] (this call's, else the constructor's), unless custom signals or the
-  /// installation changed since. Inside a throttle window it throws `fetch-throttle` at once and sends
-  /// nothing. [fetchTimeout] (else the constructor's) covers the whole call, Installations included. Calls made
+  /// the `minimumFetchInterval` argument (when null, the [FirebaseRemoteConfig.minimumFetchInterval]
+  /// field), unless custom signals or the installation changed since. Inside a throttle window it throws
+  /// `fetch-throttle` at once and sends nothing. The `fetchTimeout` argument (when null, the
+  /// [FirebaseRemoteConfig.fetchTimeout] field) covers the whole call, Installations included. Calls made
   /// while one is in flight share its result, unless custom signals or the installation changed since
   /// that request was built (it then waits and sends its own); a realtime retry, which sends no
   /// `If-None-Match`, never joins a request that sends one.
@@ -594,15 +595,15 @@ class FirebaseRemoteConfig {
   /// The active value of [key] if it is a boolean (see [RemoteConfigValue.asBool]), else the default if
   /// it is one, else false.
   bool getBool(String key) =>
-      _convert(key, (RemoteConfigValue value) => value.asBool) ?? false;
+      _convert(key, (RemoteConfigValue value) => value.asBool()) ?? false;
 
   /// The active value of [key] if it is an integer, else the default if it is one, else 0.
   int getInt(String key) =>
-      _convert(key, (RemoteConfigValue value) => value.asInt) ?? 0;
+      _convert(key, (RemoteConfigValue value) => value.asInt()) ?? 0;
 
   /// The active value of [key] if it is a finite number, else the default if it is one, else 0.0.
   double getDouble(String key) =>
-      _convert(key, (RemoteConfigValue value) => value.asDouble) ?? 0.0;
+      _convert(key, (RemoteConfigValue value) => value.asDouble()) ?? 0.0;
 
   /// The state of the fetches and the template versions.
   RemoteConfigInfo get info => RemoteConfigInfo(

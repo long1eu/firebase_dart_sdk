@@ -98,6 +98,28 @@ void main() {
       expect(throttled.toString(), contains('HTTP 429'));
     });
 
+    test('bad-config and too-many-requests share InstallationsBackoffException '
+        'and its retryAfter', () {
+      final DateTime until = DateTime.utc(2026, 1, 2);
+      for (final InstallationsErrorCode code in <InstallationsErrorCode>[
+        InstallationsErrorCode.badConfig,
+        InstallationsErrorCode.tooManyRequests,
+      ]) {
+        final FirebaseInstallationsException error = installationsError(
+          code,
+          'm',
+          httpStatus: 400,
+          retryAfter: until,
+        );
+        expect(error, isA<InstallationsBackoffException>(), reason: '$code');
+        expect((error as InstallationsBackoffException).retryAfter, until);
+      }
+      expect(
+        _with(InstallationsErrorCode.unavailable),
+        isNot(isA<InstallationsBackoffException>()),
+      );
+    });
+
     test('a client error drops the server fields', () {
       final FirebaseInstallationsException error = installationsError(
         InstallationsErrorCode.storageError,

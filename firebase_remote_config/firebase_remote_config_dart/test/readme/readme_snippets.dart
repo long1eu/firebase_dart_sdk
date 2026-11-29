@@ -95,8 +95,8 @@ Future<void> remoteConfigReadmeLine149() async {
     'welcome_message',
     ValueSource.defaults,
   );
-  final Object? layout = remoteConfig.getValue('layout').asJson;
-  final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes;
+  final Object? layout = remoteConfig.getValue('layout').asJson();
+  final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
   print('$themeKeys, ${fromDefaults.text}, $layout, ${bytes.length}');
 }
 
@@ -201,12 +201,12 @@ Future<void> installationsReadmeLine141() async {
   );
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:178
-Future<void> installationsReadmeLine178() async {
+// ../../firebase_installations/firebase_installations_dart/README.md:179
+Future<void> installationsReadmeLine179() async {
   try {
     await installations.getToken();
-  } on InstallationsThrottledException catch (e) {
-    print('Retry after ${e.retryAfter}');
+  } on InstallationsBackoffException catch (e) {
+    print('${e.errorCode}: retry after ${e.retryAfter}');
   } on FirebaseInstallationsException catch (e) {
     print('Failed: ${e.errorCode}');
   }
@@ -313,7 +313,7 @@ Future<void> remoteConfigGuideLine266() async {
     final double ratio = remoteConfig.getDouble('ratio');
 
     final RemoteConfigValue value = remoteConfig.getValue('welcome_message');
-    print('$message ${value.source.name} ${value.asBool} $checkout $items $ratio');
+    print('$message ${value.source.name} ${value.asBool()} $checkout $items $ratio');
 
     for (final MapEntry<String, RemoteConfigValue> entry in remoteConfig.getAll().entries) {
       print('${entry.key} = ${entry.value.text} (${entry.value.source.name})');
@@ -327,8 +327,8 @@ Future<void> remoteConfigGuideLine286() async {
     final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
     final RemoteConfigValue remoteOnly =
         remoteConfig.getValueFrom('welcome_message', ValueSource.remote);
-    final Object? layout = remoteConfig.getValue('layout').asJson;
-    final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes;
+    final Object? layout = remoteConfig.getValue('layout').asJson();
+    final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
     print('$themeKeys ${remoteOnly.source.name} $layout ${bytes.length}');
   }
 }

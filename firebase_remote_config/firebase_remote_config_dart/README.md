@@ -152,8 +152,8 @@ final RemoteConfigValue fromDefaults = remoteConfig.getValueFrom(
   'welcome_message',
   ValueSource.defaults,
 );
-final Object? layout = remoteConfig.getValue('layout').asJson;
-final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes;
+final Object? layout = remoteConfig.getValue('layout').asJson();
+final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
 print('$themeKeys, ${fromDefaults.text}, $layout, ${bytes.length}');
 ```
 

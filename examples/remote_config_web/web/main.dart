@@ -174,7 +174,7 @@ void _showValues(FirebaseRemoteConfig config) {
           ..textContent = entry.value.source.name;
     row
       ..append(_cell(entry.key))
-      ..append(_cell(entry.value.asString))
+      ..append(_cell(entry.value.asString()))
       ..append(source);
     body.append(row);
   }

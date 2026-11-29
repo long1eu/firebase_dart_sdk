@@ -172,7 +172,8 @@ On Linux, Windows and macOS the codes are those the platform interface documents
 `onConfigUpdated` reports an error through the stream it returns; it does not throw when it is called. Like the
 official plugin it has one stream for updates and errors: the Dart client keeps the problems it recovers from on a
 stream of their own (`onRealtimeWarning`), and the adapter delivers them here as error events, after which the stream
-goes on. A fatal error (a refused request, `realtime-unavailable`) is followed by the end of the stream.
+goes on. A fatal error of the Dart client (a refused request or an Installations refusal) is delivered here too, and
+the stream stays open, as before; only `realtime-unavailable` (realtime is off for the app) ends it.
 
 On the web the client's codes pass through, as the official plugin passes the JS SDK's: `fetch-client-network`,
 `fetch-timeout`, `fetch-throttle`, `fetch-client-parse`, `fetch-status`, `stream-error`, `realtime-unavailable`,

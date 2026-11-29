@@ -24,7 +24,7 @@ Future<void> main(List<String> arguments) async {
     for (final MapEntry<String, RemoteConfigValue> entry
         in remoteConfig.getAll().entries) {
       print(
-        '${entry.key} = "${entry.value.asString}" '
+        '${entry.key} = "${entry.value.asString()}" '
         '(${entry.value.source.name})',
       );
     }

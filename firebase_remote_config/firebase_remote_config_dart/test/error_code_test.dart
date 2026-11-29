@@ -136,16 +136,16 @@ void main() {
   });
 
   test(
-    'the parsing as* getters give null where the typed getters of the instance give a default',
+    'the parsing as* methods give null where the typed getters of the instance give a default',
     () {
       const RemoteConfigValue value = RemoteConfigValue(
         'maybe',
         ValueSource.remote,
       );
-      expect(value.asBool, isNull);
-      expect(value.asInt, isNull);
-      expect(value.asDouble, isNull);
-      expect(value.asString, 'maybe');
+      expect(value.asBool(), isNull);
+      expect(value.asInt(), isNull);
+      expect(value.asDouble(), isNull);
+      expect(value.asString(), 'maybe');
     },
   );
 }

@@ -168,18 +168,19 @@ kebab-case form of `errorCode`.
 | Subtype | Fields |
 |---|---|
 | `InstallationsClientException` | `cause` |
-| `InstallationsBadConfigException` | `httpStatus`, `serverStatus`, `serverMessage`, `retryAfter` |
-| `InstallationsThrottledException` | `httpStatus`, `serverStatus`, `serverMessage`, `retryAfter` |
+| `InstallationsBadConfigException` (an `InstallationsBackoffException`) | `httpStatus`, `serverStatus`, `serverMessage`, `retryAfter` |
+| `InstallationsThrottledException` (an `InstallationsBackoffException`) | `httpStatus`, `serverStatus`, `serverMessage`, `retryAfter` |
 | `InstallationsServiceException` | `httpStatus`, `serverStatus`, `serverMessage` |
 
 `httpStatus`, `serverStatus` and `serverMessage` describe the server's answer; `retryAfter` says when requests
-are allowed again.
+are allowed again (null only on a failure of `delete`, which opens no window). Catch `InstallationsBackoffException`
+to read it for both `bad-config` and `too-many-requests`.
 
 ```dart
 try {
   await installations.getToken();
-} on InstallationsThrottledException catch (e) {
-  print('Retry after ${e.retryAfter}');
+} on InstallationsBackoffException catch (e) {
+  print('${e.errorCode}: retry after ${e.retryAfter}');
 } on FirebaseInstallationsException catch (e) {
   print('Failed: ${e.errorCode}');
 }

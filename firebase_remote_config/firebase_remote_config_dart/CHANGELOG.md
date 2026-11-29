@@ -37,8 +37,6 @@ The package has never been published, so these change the API of 0.1.0 before it
 - The deprecated `serverOrigin`, `realtimeOrigin`, `clock`, `random` and `delay` parameters of the
   `FirebaseRemoteConfig` constructor are removed. Migration: `FirebaseRemoteConfig.test`.
 - `ValueSource.valueStatic`, `valueDefault` and `valueRemote` are now `ValueSource.none`, `defaults` and `remote`.
-- The `as*` conversions of `RemoteConfigValue` are getters: `asString`, `asBytes`, `asJson`, `asBool`, `asInt`
-  and `asDouble` (migration: drop the parentheses).
 - `fetch` and `fetchAndActivate` take `fetchTimeout` per call, as the constructor does (it was `timeout`).
 - `onConfigUpdated` carries updates only. An error event is fatal (`realtime-unavailable`, or a `stream-error`
   that stopped the stream) and is followed by the end of the stream, where it used to leave the stream open

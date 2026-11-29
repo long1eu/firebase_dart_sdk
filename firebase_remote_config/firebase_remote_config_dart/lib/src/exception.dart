@@ -99,6 +99,8 @@ enum RemoteConfigErrorCode {
 ///   print(e.errorCode);
 /// }
 /// ```
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 sealed class FirebaseRemoteConfigException extends FirebaseException {
   FirebaseRemoteConfigException._({
     required RemoteConfigErrorCode errorCode,
