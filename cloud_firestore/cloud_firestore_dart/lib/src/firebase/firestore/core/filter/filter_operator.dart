@@ -21,7 +21,8 @@ class FilterOperator {
   /// Field equals the value (`==`).
   static const FilterOperator equal = FilterOperator._('==');
 
-  /// Field differs from the value and exists (`!=`).
+  /// Field exists, is not null and differs from the value (`!=`). Documents without the field and documents where it
+  /// is null do not match.
   static const FilterOperator notEqual = FilterOperator._('!=');
 
   /// Field is greater than the value (`>`). The misspelling is historic.

@@ -16,10 +16,10 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';
 
 /// Whether a query limit keeps the first or the last matching results.
 enum LimitType {
-  /// Keeps the first results of the sort order.
+  /// Keeps the first [Query.getLimit] results of the sort order.
   limitToFirst,
 
-  /// Keeps the last results of the sort order.
+  /// Keeps the last [Query.getLimit] results of the sort order.
   limitToLast,
 }
 
@@ -41,7 +41,7 @@ class Query {
        _startAt = startAt,
        _endAt = endAt;
 
-  /// The limit value of a query without a limit.
+  /// The value of the limit of a query without a limit; the same sentinel as [Target.noLimit].
   static const int noLimit = Target.noLimit;
 
   /// The order by document key that ends the sort order when the last explicit
@@ -108,7 +108,7 @@ class Query {
     return _limit;
   }
 
-  /// Whether the query has a limit, see [getLimit].
+  /// _limit != noLimit; => Whether the query has a limit; when false, [getLimit] must not be called.
   bool get hasLimit => _limit != noLimit;
 
   /// Whether this query keeps the first [getLimit] matching results.
@@ -411,8 +411,8 @@ class Query {
   String get canonicalId =>
       '${toTarget().canonicalId}|lt:${limitType == LimitType.limitToFirst ? 'F' : 'L'}';
 
-  /// Returns a copy of this query with the given values replaced; omitted
-  /// values are kept, so a value cannot be reset to null.
+  /// Returns a copy of this query with the given values replaced. Omitted values are kept, so a value cannot be reset
+  /// to null this way.
   Query copyWith({
     List<Filter>? filters,
     String? collectionGroup,
@@ -452,8 +452,8 @@ class Query {
   }
 }
 
-/// Compares documents with a list of orderings, in order, until one tells them
-/// apart. The list must contain the key ordering so that the order is total.
+/// Compares documents with a list of orderings, in order, until one tells them apart. The list must contain the
+/// key ordering, so that documents with equal field values still have a total order.
 class QueryComparator {
   /// Creates the comparator. Throws an [ArgumentError] when [order] has no
   /// ordering by document key.
@@ -471,11 +471,11 @@ class QueryComparator {
 
   const QueryComparator._(this.sortOrder);
 
-  /// The orderings applied in turn.
+  /// The orderings in the order they are tried; the first one that tells two documents apart decides.
   final List<OrderBy> sortOrder;
 
-  /// A comparison function over [sortOrder], returning 0 only for equal
-  /// documents.
+  /// Returns a comparison function over [sortOrder]. It returns 0 only for two documents with the same key, because
+  /// the key ordering is always the last one and never ties for different documents.
   Comparator<Document> get comparator {
     return (Document doc1, Document doc2) {
       for (final OrderBy order in sortOrder) {

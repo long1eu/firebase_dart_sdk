@@ -257,7 +257,7 @@ class ListenOptions {
   /// The source the query listens to.
   final ListenSource source;
 
-  /// Returns a copy of these options with the given values replaced.
+  /// Returns a copy of these options with the given values replaced; omitted values keep the current ones.
   ListenOptions copyWith({
     bool? includeDocumentMetadataChanges,
     bool? includeQueryMetadataChanges,

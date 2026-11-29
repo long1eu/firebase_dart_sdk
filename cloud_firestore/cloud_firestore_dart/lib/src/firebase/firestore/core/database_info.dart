@@ -25,17 +25,17 @@ class DatabaseInfo {
     this.appId,
   });
 
-  /// The project and database this client talks to.
+  /// The project and database that the requests are addressed to; also part of the identity of the on-disk cache.
   final DatabaseId databaseId;
 
-  /// Key that identifies this client's on-disk cache among the caches of other
-  /// apps and databases.
+  /// The name of the Firebase app (`app.name`). With the database ID it identifies the on-disk cache and the
+  /// multi-tab lease of this client, so two apps never share a cache.
   final String persistenceKey;
 
-  /// Host name of the backend, without scheme or port.
+  /// The host name of the backend, without scheme or port, e.g. `firestore.googleapis.com`.
   final String host;
 
-  /// Port of the backend; 443 unless overridden.
+  /// The TCP port of [host]; the default is 443, the HTTPS port, and emulators use their own.
   final int port;
 
   /// Whether the connection to [host] uses TLS. False is meant for emulators.

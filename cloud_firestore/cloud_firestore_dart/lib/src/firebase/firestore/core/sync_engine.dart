@@ -130,7 +130,8 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   /// set that keeps the insertion order: the resolutions are started in the order they were enqueued.
   final Set<DocumentKey> _enqueuedLimboResolutions;
 
-  /// Basically the inverse of [_activeLimboTargetsByKey], a map of target id to a [_LimboResolution] (which includes the
+  /// Basically the inverse of [_activeLimboTargetsByKey], a map of target id to a [_LimboResolution] (which includes
+  /// the
   /// DocumentKey as well as whether we've received a document for the target).
   final Map<int, _LimboResolution> _activeLimboResolutionsByTarget;
 
@@ -1694,19 +1695,19 @@ abstract class SyncEngineCallback {
 /// QueryView contains all of the info that SyncEngine needs to track for a particular query and
 /// view.
 class QueryView {
-  /// Creates the record of a listened query.
+  /// Creates the record of a listened query; [view] holds the results that the sync engine keeps up to date.
   const QueryView(this.query, this.targetId, this.view, this.queryData);
 
-  /// The query that was listened to.
+  /// The query as it was listened to, before it is turned into a [Target] for the backend.
   final Query query;
 
   /// The target data of the query, used to listen to the backend after the query
   /// has been listened to locally only.
   final QueryData queryData;
 
-  /// The id of the backend target the query listens to.
+  /// The ID of the backend target for [query]; the watch stream and the local cache refer to the query by it.
   final int targetId;
 
-  /// The view that computes the results of the query.
+  /// The view that computes the results of the query from the documents it is given and raises snapshots.
   final View view;
 }

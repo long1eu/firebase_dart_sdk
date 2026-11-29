@@ -70,29 +70,31 @@ class ViewSnapshot {
     );
   }
 
-  /// The query the documents are the result of.
+  /// The query the snapshot answers; [documents] and [oldDocuments] are sorted by its comparator.
   final Query query;
 
-  /// The documents of the result, sorted by [query].
+  /// The full result, sorted in the order of [query]; includes documents with pending writes.
   final DocumentSet documents;
 
-  /// The documents of the previous snapshot.
+  /// The result of the previous snapshot, which [changes] are computed against; empty for a first snapshot.
   final DocumentSet oldDocuments;
 
-  /// What changed from [oldDocuments] to [documents].
+  /// The differences between [oldDocuments] and [documents], sorted by change type and then by the query order.
   final List<DocumentViewChange> changes;
 
-  /// The keys of the documents that have local mutations not yet acknowledged.
+  /// The keys of the documents in [documents] that have local mutations not yet acknowledged by the backend.
   final ImmutableSortedSet<DocumentKey> mutatedKeys;
 
-  /// Whether the result may be stale because it is not confirmed by the
-  /// backend.
+  /// True while the view is not confirmed by the backend ([ViewSnapshotSyncState.local]), so the result may be stale.
   final bool isFromCache;
 
-  /// Whether [isFromCache] changed since the previous snapshot.
+  /// Whether the sync state of the view ([ViewSnapshotSyncState]) changed since the previous snapshot. It is
+  /// independent of [isFromCache]: [ViewSnapshot.copyWith] sets them separately, a first snapshot always has it true,
+  /// and
+  /// a snapshot can be raised for this alone, with no document changes.
   final bool didSyncStateChange;
 
-  /// Whether the metadata-only changes were removed from [changes].
+  /// True when the metadata-only changes were removed from [changes] because the listener did not ask for them.
   final bool excludesMetadataChanges;
 
   /// Whether the snapshot was computed from a target that has been synced with the backend before (it has a resume
@@ -107,11 +109,10 @@ class ViewSnapshot {
   /// [operator ==] or [hashCode].
   final SnapshotVersion readTime;
 
-  /// Whether any document of the snapshot has local mutations not yet
-  /// acknowledged.
+  /// => Whether any document of [documents] has local writes the backend has not acknowledged yet.
   bool get hasPendingWrites => mutatedKeys.isNotEmpty;
 
-  /// Returns a copy of this snapshot with the given values replaced.
+  /// Returns a copy of this snapshot; arguments that are omitted keep the value of this one.
   ViewSnapshot copyWith({
     Query? query,
     DocumentSet? documents,

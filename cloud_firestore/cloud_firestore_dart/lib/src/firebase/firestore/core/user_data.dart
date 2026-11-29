@@ -38,10 +38,10 @@ class UserDataSource {
   /// or `whereNotIn` query).
   static const UserDataSource arrayArgument = UserDataSource._(4);
 
-  /// The name of the source, for messages.
+  /// => The name of the source, as it is shown in the error messages about invalid data.
   String get name => _stringValues[_value];
 
-  /// All the sources, in declaration order.
+  /// All the sources, in declaration order, which is the order of their internal value.
   static const List<UserDataSource> values = <UserDataSource>[
     set,
     mergeSet,
@@ -116,8 +116,7 @@ class UserDataParseContext {
     }
   }
 
-  /// Returns the context of the child field [fieldName] of this location.
-  /// Validates the segment.
+  /// Returns the context of the child field [fieldName] of this location, which validates the segment.
   UserDataParseContext childContextForSegment(String fieldName) {
     final FieldPath? path = this.path;
     final FieldPath? childPath = path?.appendSegment(fieldName);
@@ -129,8 +128,7 @@ class UserDataParseContext {
     return context.._validatePathSegment(fieldName);
   }
 
-  /// Returns the context of the child at [fieldPath] below this location.
-  /// Validates the path.
+  /// Returns the context of the child at [fieldPath] below this location, which validates the path.
   UserDataParseContext childContextForField(FieldPath fieldPath) {
     final FieldPath? path = this.path;
     final FieldPath? childPath = path?.appendField(fieldPath);
@@ -204,8 +202,7 @@ class UserDataParseContext {
 
 /// The result of parsing document data (e.g. for a setData call).
 class UserDataParsedSetData {
-  /// Holds the data, the optional field mask (non-null for a merge) and the
-  /// transforms of a set.
+  /// Holds the data, the optional field mask (non-null only for a merge) and the transforms of a set.
   UserDataParsedSetData(this._data, this._fieldMask, this._fieldTransforms);
 
   final ObjectValue _data;
@@ -232,14 +229,14 @@ class UserDataParsedSetData {
 
 /// The result of parsing 'update' data (i.e. for an updateData call).
 class UserDataParsedUpdateData {
-  /// Holds the data, the field mask and the transforms of an update.
+  /// Holds the data, the field mask of the fields to change and the transforms of an update.
   UserDataParsedUpdateData(this._data, this._fieldMask, this.fieldTransforms);
 
   final ObjectValue _data;
 
   final FieldMask _fieldMask;
 
-  /// The transforms to apply with the update, such as server timestamps.
+  /// The transforms, such as server timestamps and increments, that the backend computes when the update is applied.
   final List<FieldTransform> fieldTransforms;
 
   /// Builds the patch mutation that applies the update to [key].

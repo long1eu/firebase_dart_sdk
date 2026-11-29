@@ -16,10 +16,10 @@ part of 'filter.dart';
 
 /// The logical operation of a [CompositeFilter].
 enum CompositeFilterOperator {
-  /// Every sub-filter must match.
+  /// All the sub-filters must match; an empty list matches every document.
   and('and'),
 
-  /// At least one sub-filter must match.
+  /// At least one sub-filter must match; an empty list matches no document.
   or('or');
 
   const CompositeFilterOperator(this._text);
@@ -69,10 +69,10 @@ class CompositeFilter extends Filter {
     );
   }
 
-  /// Whether [operator] is AND.
+  /// => Whether the sub-filters are combined with AND, the operator that Firestore applies to filters added one by one.
   bool get isConjunction => operator == CompositeFilterOperator.and;
 
-  /// Whether [operator] is OR.
+  /// => Whether the sub-filters are combined with OR; an empty list matches no document.
   bool get isDisjunction => operator == CompositeFilterOperator.or;
 
   /// Returns true if this filter is a conjunction of field filters only.

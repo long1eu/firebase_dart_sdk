@@ -60,10 +60,11 @@ class DocumentViewChangeType implements Comparable<DocumentViewChangeType> {
 /// One change to one document of a view: what happened ([type]) and the
 /// document as it is after the change ([document]).
 class DocumentViewChange {
-  /// Creates a change of [type] for [document].
+  /// Creates a change; the same document key can have several changes in one batch until they are merged by
+  /// `DocumentViewChangeSet`.
   const DocumentViewChange(this.type, this.document);
 
-  /// What happened to [document].
+  /// What happened to [document]; changes are sorted by it before they are raised.
   final DocumentViewChangeType type;
 
   /// The document the change is about. For a removal this is the version that

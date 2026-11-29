@@ -32,7 +32,7 @@ class View {
       _limboDocuments = DocumentKey.emptyKeySet,
       mutatedKeys = DocumentKey.emptyKeySet;
 
-  /// The query this view computes the results of.
+  /// The query this view computes the results of; fixed for the life of the view.
   final Query query;
 
   /// Whether [applyChanges] computes the limbo documents. Only the primary client of a shared persistence resolves
@@ -41,7 +41,7 @@ class View {
 
   ViewSnapshotSyncState _syncState;
 
-  /// The sync state reported by the last [applyChanges]; none before the first.
+  /// => The sync state computed by the last [applyChanges]; [ViewSnapshotSyncState.none] before the first one.
   ViewSnapshotSyncState get syncState => _syncState;
 
   /// A flag whether the view is current with the backend. A view is considered current after it has seen the current
@@ -56,14 +56,15 @@ class View {
   /// [SnapshotVersion.none].
   SnapshotVersion get readTime => _readTime;
 
-  /// The documents currently in the view, sorted by the query.
+  /// The documents currently in the view, sorted by the query; replaced by each [applyChanges].
   DocumentSet documentSet;
 
   /// The set of documents that the server has told us belongs to the target associated with this view.
   ImmutableSortedSet<DocumentKey> _syncedDocuments;
 
   // The set is immutable, so it can be shared without copying.
-  /// The documents the backend told the client belong to the query.
+  /// => The keys of the documents the backend told the client belong to the query; a document in the view that is
+  /// not in this set is in limbo.
   ImmutableSortedSet<DocumentKey> get syncedDocuments => _syncedDocuments;
 
   /// Documents in the view but not in the remote target
@@ -350,7 +351,8 @@ class View {
   /// Every document that matches is added, and for a limit query the documents beyond the limit are dropped again.
   /// The result is the same as that of the general loop, which adds every document to the sorted set and then removes
   /// the ones beyond the limit one at a time; here the documents within the limit are selected first (the adjusted
-  /// order of the document set, the first or last [Query.getLimit] of them), and only those are added. A document beyond
+  /// order of the document set, the first or last [Query.getLimit] of them), and only those are added. A document
+  /// beyond
   /// the limit leaves no change (added, then removed), is not in the mutated keys and is not awaiting a sync.
   ViewDocumentChanges _computeInitialDocChanges<D extends MaybeDocument>(
     ImmutableSortedMap<DocumentKey, D> docChanges,

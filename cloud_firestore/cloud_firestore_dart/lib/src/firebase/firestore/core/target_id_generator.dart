@@ -50,7 +50,6 @@ class TargetIdGenerator {
 
   int _nextId;
 
-  /// Returns the next id in the sequence
   /// Makes the generator continue after [id] if it is not past it already. [id] may be an id of any generator.
   void advancePast(int id) {
     if (id >= _nextId) {

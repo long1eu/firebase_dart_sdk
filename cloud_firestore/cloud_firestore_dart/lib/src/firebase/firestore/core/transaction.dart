@@ -47,11 +47,11 @@ class Transaction {
   /// Whether this transaction can only read.
   final bool readOnly;
 
-  /// The version each document read in the transaction had, to verify that it
-  /// is unchanged at commit.
+  /// The version each document read in the transaction had, keyed by document key. Commit uses it to detect that a
+  /// document changed after it was read.
   final Map<DocumentKey, SnapshotVersion> readVersions;
 
-  /// The writes accumulated so far, sent at commit.
+  /// The writes accumulated so far, in call order; they are sent in one batch at commit.
   final List<Mutation> mutations;
 
   /// A deferred usage error that occurred previously in this transaction that will cause the
@@ -64,8 +64,7 @@ class Transaction {
   /// writes after the first are handled differently.
   final Set<DocumentKey> writtenDocs = <DocumentKey>{};
 
-  /// Whether [commit] was called; a committed transaction rejects further
-  /// operations.
+  /// Set by [commit]; once true, every further read or write on this transaction is rejected.
   bool committed;
 
   /// The time whose state a [readOnly] transaction reads, or null for the time it starts.
@@ -196,8 +195,8 @@ class Transaction {
     writtenDocs.add(key);
   }
 
-  /// Records the deletion of [key]. Throws when the transaction is read-only or
-  /// already committed.
+  /// Records the deletion of [key], with a precondition on the version that was read, if any. Throws when the
+  /// transaction is read-only or already committed.
   void delete(DocumentKey key) {
     _ensureWritable();
     _write(<DeleteMutation>[DeleteMutation(key, _precondition(key))]);
@@ -205,8 +204,9 @@ class Transaction {
   }
 
   /// Commits the writes together with a check of the version of every document
-  /// that was read but not written. Fails with the first usage error recorded
-  /// earlier. A read-only transaction only releases its backend transaction.
+  /// that was read but not written. If a usage error was recorded earlier (an `update` that failed to parse, or a read
+  /// after a write), the commit fails with the last one recorded, since each new error replaces the previous one.
+  /// A read-only transaction only releases its backend transaction.
   Future<void> commit() {
     _ensureCommitNotCalled();
     final FirestoreException? lastWriteError = _lastWriteError;

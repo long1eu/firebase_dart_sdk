@@ -13,10 +13,10 @@ class OrderByDirection {
 
   final int _comparisonModifier;
 
-  /// Smallest value first.
+  /// Smallest value first; the comparison of two documents keeps its sign.
   static const OrderByDirection ascending = OrderByDirection._(1);
 
-  /// Largest value first.
+  /// Largest value first; the comparison of two documents has its sign reversed.
   static const OrderByDirection descending = OrderByDirection._(-1);
 
   @override
@@ -32,16 +32,15 @@ class OrderByDirection {
 
 /// Represents a sort order for a Firestore Query
 class OrderBy {
-  /// Creates an ordering of documents by [field] in [direction].
-  /// [FieldPath.keyPath] orders by document key.
+  /// Creates an ordering of documents by [field] in [direction]; ordering by [FieldPath.keyPath] sorts by document key.
   OrderBy(this.direction, this.field) : _isKeyPath = field == FieldPath.keyPath;
 
-  /// Returns an ordering by [path] in [direction], same as the constructor.
+  /// Returns the ordering by [path] in [direction]; it creates a new one each time.
   factory OrderBy.getInstance(OrderByDirection direction, FieldPath path) {
     return OrderBy(direction, path);
   }
 
-  /// Whether documents are sorted ascending or descending by [field].
+  /// The direction applied to the comparison of [field]; descending reverses its sign.
   final OrderByDirection direction;
 
   /// The field to sort by; [FieldPath.keyPath] stands for the document key.

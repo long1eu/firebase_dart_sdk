@@ -49,10 +49,10 @@ class QueryStream extends Stream<ViewSnapshot> {
   OnlineState _onlineState = OnlineState.unknown;
   ViewSnapshot? _snapshot;
 
-  /// The query this stream listens to.
+  /// => The query this stream listens to; fixed for the life of the stream.
   Query get query => _query;
 
-  /// The options that decide which snapshots are raised.
+  /// => The options that decide which snapshots are raised, such as metadata-only changes and the source.
   ListenOptions get options => _options;
 
   /// Whether this listener needs the backend (false for cache only listeners).

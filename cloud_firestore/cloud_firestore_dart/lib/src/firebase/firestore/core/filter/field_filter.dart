@@ -69,14 +69,14 @@ class FieldFilter extends Filter {
   /// called from `Filter.create`.
   const FieldFilter._(this.field, this.operator, this.value) : super._();
 
-  /// The comparison this filter applies.
+  /// The comparison applied to the field; it also decides which subclass the factory creates.
   final FilterOperator operator;
 
   /// The value the field is compared to; an array for the `in` family of
   /// operators.
   final FieldValue value;
 
-  /// The field the filter reads from a document.
+  /// The path, inside the document, of the field that is compared; [FieldPath.keyPath] stands for the document key.
   final FieldPath field;
 
   @override
@@ -143,7 +143,7 @@ class FieldFilter extends Filter {
     }
   }
 
-  /// Whether [operator] is one of [FilterOperator.inequalityOperators].
+  /// => Whether [operator] is one of `<`, `<=`, `>`, `>=`, `!=` and `not-in`, the operators that count as inequalities.
   bool get isInequality =>
       FilterOperator.inequalityOperators.contains(operator);
 
