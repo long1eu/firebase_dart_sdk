@@ -1801,7 +1801,8 @@ jobs:
   # FIREBASE_DATABASE_EMULATOR_HOST, from tool/start_database_emulator.sh on 9100, for the Database
   # package: 5 of its tests skip without it), flutter analyze of examples/flutter_notes and of the
   # desktop examples (flutterfire_on_linux, flutterfire_on_windows, flutterfire_storage_on_linux,
-  # flutterfire_database_on_linux, flutterfire_database_on_windows; analyze only, no build), and
+  # flutterfire_database_on_linux, flutterfire_database_on_windows; analyze only, no build), flutter
+  # analyze and the widget tests of examples/error_reporting_on_linux (a MockClient relay), and
   # flutter analyze and the web builds
   # (`flutter build web` and `flutter build web --wasm`) of examples/flutter_web_two_users. Through tool/test_all.sh, with
   # TEST_ALL_REQUIRE_FLUTTER=1 so that a missing Flutter fails the job instead of skipping. The
@@ -1861,7 +1862,8 @@ jobs:
             examples/flutterfire_on_windows \
             examples/flutterfire_storage_on_linux \
             examples/flutterfire_database_on_linux \
-            examples/flutterfire_database_on_windows 2>&1 \
+            examples/flutterfire_database_on_windows \
+            examples/error_reporting_on_linux 2>&1 \
             | tee "$RUNNER_TEMP/flutter_summary.txt"
           if ! grep -Eq '^cloud_firestore_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
             "$RUNNER_TEMP/flutter_summary.txt"; then
