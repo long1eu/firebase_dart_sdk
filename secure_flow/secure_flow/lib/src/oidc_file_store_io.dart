@@ -98,7 +98,7 @@ final class OidcFileStore implements OidcConfigurationCache {
   }
 
   /// Creates the directory of [path] when it is missing, owner-only from the start whatever the
-  /// umask: a new directory (`Directory.createTemp`, mode 0700 on Linux and macOS) is renamed to
+  /// umask: a new directory (`Directory.createTemp`, then `chmod 700`) is renamed to
   /// it. When another program creates the directory first, that one is used (and checked like any
   /// other) or, while it is still empty, replaced. The directory's own parent must exist.
   Future<void> _createDirectory() async {
@@ -113,6 +113,7 @@ final class OidcFileStore implements OidcConfigurationCache {
       '${File(directory.path).uri.pathSegments.last}.',
     );
     try {
+      await _makeDirectoryOwnerOnly(created);
       await created.rename(directory.path);
     } on FileSystemException {
       try {
@@ -215,7 +216,7 @@ bool _deeperThan(Object? json, int depth) {
 }
 
 /// A new, empty file for the next contents of [target], in a new directory next to [target] that
-/// only this user can open (`Directory.createTemp`, mode 0700 on Linux and macOS), so that no other
+/// only this user can open (`Directory.createTemp`, then `chmod 700`), so that no other
 /// user can open the file while it is written. On Linux and macOS the file is made owner-only
 /// (`chmod 600`) before it is returned, and both modes are checked, so the mode the file carries
 /// to [target] when it is renamed does not depend on the umask.
@@ -233,6 +234,7 @@ Future<File> createPrivateFile(
   );
   final File created = File('${directory.path}${Platform.pathSeparator}next');
   try {
+    await _makeDirectoryOwnerOnly(directory);
     await created.create(exclusive: true);
     if (_posix) {
       await (restrict ?? _restrict)(directory, created);
@@ -247,6 +249,30 @@ Future<File> createPrivateFile(
     rethrow;
   }
   return created;
+}
+
+/// Makes [directory] owner-only (`chmod 700`) on Linux and macOS. `Directory.createTemp` does not
+/// do it on every SDK this package supports (Dart 3.8 on Linux gives the umask's mode), so the
+/// mode is set here rather than assumed.
+Future<void> _makeDirectoryOwnerOnly(Directory directory) async {
+  if (!_posix) {
+    return;
+  }
+  final ProcessResult result;
+  try {
+    result = await Process.run('chmod', <String>['700', directory.path]);
+  } on ProcessException catch (e) {
+    throw FileSystemException(
+      'Cannot make the OIDC cache directory owner-only: chmod did not run (${e.message})',
+      directory.path,
+    );
+  }
+  if (result.exitCode != 0) {
+    throw FileSystemException(
+      'Cannot make the OIDC cache directory owner-only (chmod exit ${result.exitCode})',
+      directory.path,
+    );
+  }
 }
 
 Future<void> _restrict(Directory directory, File file) async {
