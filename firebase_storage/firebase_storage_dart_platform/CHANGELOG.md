@@ -1,5 +1,10 @@
 ## Unreleased
 
+- A deleted `firebase_app_dart` app is no longer created again for a deleted FlutterFire app. When another package
+  deletes the `firebase_app_dart` app, the next call creates a new client on a new `firebase_app_dart` app while the
+  FlutterFire app exists; when the FlutterFire app was deleted too, it throws `firebase_core`'s `no-app`, as
+  `Firebase.app` does, and creates nothing. Before, the client of the deleted app stayed in use, and a new client
+  (after a retry-time setter) created the `firebase_app_dart` app again even without the FlutterFire app.
 - Documentation of `FirebaseStorageDart.use`: when the App Check provider reports a failure, the request carries
   its placeholder token in the `X-Firebase-AppCheck` header (`FlutterFireAppCheckProvider` of
   `cloud_firestore_dart_flutterfire` 0.1.3 does so); it goes without the header only when the provider throws or

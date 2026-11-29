@@ -129,6 +129,82 @@ void main() {
     });
   });
 
+  group('a deleted firebase_app_dart app', () {
+    bool dartAppNamed(String name) => dart_app.Firebase.apps.any(
+      (dart_app.FirebaseApp candidate) => candidate.name == name,
+    );
+    final Matcher noApp = isA<FirebaseException>()
+        .having((FirebaseException e) => e.plugin, 'plugin', 'core')
+        .having((FirebaseException e) => e.code, 'code', 'no-app');
+    DartFirebaseFirestore platformOf(FirebaseApp app) =>
+        DartFirebaseFirestore(app: app);
+
+    test('deleted alone (by another package): the next use starts a new '
+        'instance on a new firebase_app_dart app', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'dart-app-deleted',
+        options: _options,
+      );
+      final DartFirebaseFirestore platform = platformOf(app);
+      final fs.FirebaseFirestore before = platform.delegate;
+      await before.app.delete();
+      expect(dartAppNamed(app.name), isFalse);
+
+      final fs.FirebaseFirestore after = platform.delegate;
+      expect(after, isNot(same(before)));
+      expect(after.app, isNot(same(before.app)));
+      expect(after.app.name, app.name);
+      expect(dartAppNamed(app.name), isTrue);
+      expect(DartFirebaseFirestore.forDelegate(after), same(platform));
+      expect(DartFirebaseFirestore.forDelegate(before), isNull);
+      await app.delete();
+    });
+
+    test('settings set after the deletion go to the new instance, not to '
+        'the shut-down one', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'dart-app-deleted-settings',
+        options: _options,
+      );
+      final DartFirebaseFirestore platform = platformOf(app);
+      final fs.FirebaseFirestore before = platform.delegate;
+      final fs.Settings old = before.settings;
+      await before.app.delete();
+
+      const Settings settings = Settings(
+        host: 'localhost:8081',
+        sslEnabled: false,
+        persistenceEnabled: false,
+      );
+      platform.settings = settings;
+      expect(before.settings, old, reason: 'the shut-down one is untouched');
+
+      final fs.FirebaseFirestore after = platform.delegate;
+      expect(after, isNot(same(before)));
+      expect(after.settings, DartFirebaseFirestore.dartSettingsOf(settings));
+      expect(after.settings.host, 'localhost');
+      expect(after.settings.port, 8081);
+      await app.delete();
+    });
+
+    test('with the FlutterFire app deleted too: the next use throws '
+        "firebase_core's no-app and starts nothing", () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'flutterfire-app-deleted',
+        options: _options,
+      );
+      final DartFirebaseFirestore platform = platformOf(app);
+      final fs.FirebaseFirestore before = platform.delegate;
+      await app.delete();
+      await before.app.delete().catchError((Object _) {});
+      expect(dartAppNamed(app.name), isFalse);
+
+      expect(() => platform.delegate, throwsA(noApp));
+      await expectLater(platform.waitForPendingWrites(), throwsA(noApp));
+      expect(dartAppNamed(app.name), isFalse);
+    });
+  });
+
   group('settings', () {
     test('host with a port, as useFirestoreEmulator sets it', () {
       final fs.Settings settings = DartFirebaseFirestore.dartSettingsOf(

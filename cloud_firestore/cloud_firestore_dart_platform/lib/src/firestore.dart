@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart' as fs;
 import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
@@ -65,7 +66,35 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   fs.FirebaseFirestore? _terminated;
 
   /// The `cloud_firestore_dart` instance, created on the first call.
-  fs.FirebaseFirestore get delegate => _delegate ??= _start();
+  ///
+  /// When its `firebase_app_dart` app was deleted (by another package that
+  /// shares it), which shut it down, a new instance is started on a new
+  /// `firebase_app_dart` app while the FlutterFire app exists; when the
+  /// FlutterFire app was deleted too, this throws `firebase_core`'s `no-app`
+  /// exception and starts nothing.
+  fs.FirebaseFirestore get delegate => _live ?? (_delegate = _start());
+
+  /// The running `cloud_firestore_dart` instance, or null when none was
+  /// started or it was terminated. Every member that reaches the instance
+  /// goes through here (or [delegate]), so that none uses one that the
+  /// deletion of its `firebase_app_dart` app shut down: such an instance is
+  /// set aside as terminated, as [terminate] does, and the next operation
+  /// starts a new one with the [settings] set by then.
+  fs.FirebaseFirestore? get _live {
+    final fs.FirebaseFirestore? running = _delegate;
+    if (running != null && !_isListed(running.app)) {
+      _delegate = null;
+      _terminated = running;
+      _byDelegate.remove(running);
+      return null;
+    }
+    return running;
+  }
+
+  /// Whether [app] is still a live `firebase_app_dart` app.
+  static bool _isListed(dart_app.FirebaseApp app) => dart_app.Firebase.apps.any(
+    (dart_app.FirebaseApp candidate) => identical(candidate, app),
+  );
 
   fs.FirebaseFirestore _start() {
     final fs.FirebaseFirestore firestore = fs.FirebaseFirestore.instanceFor(
@@ -305,9 +334,7 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
 
   @override
   Future<void> clearPersistence() {
-    return guard(
-      () => (_delegate ?? _terminated ?? delegate).clearPersistence(),
-    );
+    return guard(() => (_live ?? _terminated ?? delegate).clearPersistence());
   }
 
   @override
@@ -394,7 +421,7 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
       // Refuses a bad host here, not at the first operation.
       hostAndPortOf(host);
     }
-    final fs.FirebaseFirestore? running = _delegate;
+    final fs.FirebaseFirestore? running = _live;
     if (running != null) {
       guardSync(() => running.settings = dartSettingsOf(settings));
     }
@@ -406,7 +433,7 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   /// clears the cache of the terminated one until then.
   @override
   Future<void> terminate() {
-    final fs.FirebaseFirestore? running = _delegate;
+    final fs.FirebaseFirestore? running = _live;
     if (running == null) {
       return Future<void>.value();
     }

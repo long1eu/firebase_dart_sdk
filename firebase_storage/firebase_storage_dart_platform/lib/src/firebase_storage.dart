@@ -92,6 +92,12 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
 
   /// The client of this instance's app and bucket with the current settings,
   /// created on first use.
+  ///
+  /// When the client's `firebase_app_dart` app was deleted (by another
+  /// package that shares it), a new client is created on a new
+  /// `firebase_app_dart` app while the FlutterFire app exists; when the
+  /// FlutterFire app was deleted too, this throws `firebase_core`'s `no-app`
+  /// exception and creates nothing.
   fs.FirebaseStorage get client {
     if (appInstance == null) {
       throw StateError(
@@ -99,7 +105,15 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
         'which has no app: use FirebaseStorage.instanceFor(app: ...).',
       );
     }
-    return _client ??= fs.FirebaseStorage(
+    final fs.FirebaseStorage? existing = _client;
+    if (existing != null &&
+        dart_app.Firebase.apps.any(
+          (dart_app.FirebaseApp candidate) =>
+              identical(candidate, existing.app),
+        )) {
+      return existing;
+    }
+    return _client = fs.FirebaseStorage(
       dartAppFor(
         app,
         tokenProviderFor: config.tokenProviderFor,

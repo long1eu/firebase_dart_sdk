@@ -6,6 +6,7 @@ library;
 
 import 'dart:async';
 
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart'
@@ -169,5 +170,46 @@ void main() {
     expect(await platform.activate(), isTrue);
     expect(platform.getString('greeting'), 'other');
     await again.delete();
+  });
+
+  group('a deleted firebase_app_dart app', () {
+    bool dartAppNamed(String name) => dart_app.Firebase.apps.any(
+      (dart_app.FirebaseApp candidate) => candidate.name == name,
+    );
+
+    test('deleted alone (by another package): the next use creates new '
+        'clients on a new firebase_app_dart app', () async {
+      final FirebaseApp app = await newApp();
+      final DartFirebaseRemoteConfig platform = platformOf(app);
+      final rc.FirebaseRemoteConfig before = platform.client;
+      await before.app.delete();
+      expect(dartAppNamed(app.name), isFalse);
+
+      final rc.FirebaseRemoteConfig after = platform.client;
+      expect(after, isNot(same(before)));
+      expect(after.app, isNot(same(before.app)));
+      expect(after.app.name, app.name);
+      expect(dartAppNamed(app.name), isTrue);
+      await app.delete();
+    });
+
+    test('with the FlutterFire app deleted too: the next use throws '
+        "firebase_core's no-app and creates nothing", () async {
+      final FirebaseApp app = await newApp();
+      final DartFirebaseRemoteConfig platform = platformOf(app);
+      final rc.FirebaseRemoteConfig before = platform.client;
+      await app.delete();
+      await before.app.delete().catchError((Object _) {});
+      expect(dartAppNamed(app.name), isFalse);
+      final int requests = backend.requests.length;
+
+      final Matcher noApp = isA<FirebaseException>()
+          .having((FirebaseException e) => e.plugin, 'plugin', 'core')
+          .having((FirebaseException e) => e.code, 'code', 'no-app');
+      expect(() => platform.client, throwsA(noApp));
+      await expectLater(platform.fetch(), throwsA(noApp));
+      expect(dartAppNamed(app.name), isFalse);
+      expect(backend.requests, hasLength(requests));
+    });
   });
 }

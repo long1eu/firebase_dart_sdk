@@ -137,8 +137,9 @@ values), the epoch and `noFetchYet`, and the cause is logged once with `debugPri
 The clients belong to the FlutterFire app and the options it had when they were created. Deleting the app closes
 them, on every platform; trying to delete the default app off the web, which throws, leaves them open. While a
 delete runs (or after it failed), no new clients are created: the reads answer from the defaults, and the other calls
-throw `internal` (an instance first created during the delete closes the clients it created then at its next use). If an app of the same name is created again with the same options, the next use creates new
-clients. With other options, the next use closes the old clients and creates new ones only when no
+throw `internal` (an instance first created during the delete closes the clients it created then at its next use). After
+the delete, the calls throw `firebase_core`'s `no-app`, as `Firebase.app` does, and nothing is created. If an app of
+the same name is created again with the same options, the next use creates new clients. With other options, the next use closes the old clients and creates new ones only when no
 `firebase_app_dart` app of that name with the old options is left: the Linux core deletes it with the FlutterFire app,
 but the native and web cores keep it, and this package does not delete it, because the other platform packages of
 this repository (Firestore, Storage, Realtime Database) may share it. There an app re-created under the same name
@@ -167,7 +168,7 @@ On Linux, Windows and macOS the codes are those the platform interface documents
 | `forbidden` | the server answered 403 (for example, the Remote Config API is disabled for the project) |
 | `remote-config-server-error` | the server answered another error status |
 | `invalid-argument` | `setCustomSignals` with a signal over a limit; `setConfigSettings` with a negative duration |
-| `internal` | anything else: a store failure, an Installations failure, a malformed response, a realtime failure, an app that was deleted or re-created with other options (above). A failure of Installations carries the Installations message (for example the store's); the others carry the client's or this package's |
+| `internal` | anything else: a store failure, an Installations failure, a malformed response, a realtime failure, an app that is being deleted or was re-created with other options (above); after the delete, `firebase_core`'s `no-app`. A failure of Installations carries the Installations message (for example the store's); the others carry the client's or this package's |
 
 `onConfigUpdated` reports an error through the stream it returns; it does not throw when it is called. Like the
 official plugin it has one stream for updates and errors: the Dart client keeps the problems it recovers from on a
@@ -179,5 +180,5 @@ On the web the client's codes pass through, as the official plugin passes the JS
 `fetch-timeout`, `fetch-throttle`, `fetch-client-parse`, `fetch-status`, `stream-error`, `realtime-unavailable`,
 `update-message-invalid`, `update-not-fetched` and `invalid-app-config`, plus three of this SDK's own:
 `installations-error` (getting the installation id or token failed), `storage-error` (the store failed) and
-`remote-config-closed` (the app was deleted). The errors of this package itself (a deleted or re-created app, an
-unexpected failure) are `internal` there too.
+`remote-config-closed` (the app was deleted). The errors of this package itself (an app being deleted or re-created, an
+unexpected failure) are `internal` there too, and a deleted app is `no-app`.

@@ -91,30 +91,24 @@ Matcher get _valueFreeInternal => isRemoteConfigCode('internal')
     );
 
 /// Expects every member of [platform] that needs the client to fail with
-/// `internal`, and the reads to answer from the defaults without throwing.
+/// [error] (`internal` when null), and the reads to answer from the defaults
+/// without throwing.
 Future<void> expectEveryMemberInternal(
-  DartFirebaseRemoteConfig platform,
-) async {
+  DartFirebaseRemoteConfig platform, {
+  Matcher? error,
+}) async {
+  final Matcher failure = error ?? isRemoteConfigCode('internal');
   await platform.setDefaults(<String, dynamic>{'greeting': 'default'});
-  await expectLater(platform.activate(), throwsRemoteConfigCode('internal'));
-  await expectLater(
-    platform.ensureInitialized(),
-    throwsRemoteConfigCode('internal'),
-  );
-  await expectLater(platform.fetch(), throwsRemoteConfigCode('internal'));
-  await expectLater(
-    platform.fetchAndActivate(),
-    throwsRemoteConfigCode('internal'),
-  );
+  await expectLater(platform.activate(), throwsA(failure));
+  await expectLater(platform.ensureInitialized(), throwsA(failure));
+  await expectLater(platform.fetch(), throwsA(failure));
+  await expectLater(platform.fetchAndActivate(), throwsA(failure));
   await expectLater(
     platform.setCustomSignals(<String, Object?>{'tier': 'gold'}),
-    throwsRemoteConfigCode('internal'),
+    throwsA(failure),
   );
-  await expectLater(
-    platform.onConfigUpdated,
-    emitsError(isRemoteConfigCode('internal')),
-  );
-  expect(() => platform.client, throwsA(isRemoteConfigCode('internal')));
+  await expectLater(platform.onConfigUpdated, emitsError(failure));
+  expect(() => platform.client, throwsA(failure));
 
   expect(platform.getString('greeting'), 'default');
   expect(platform.getValue('greeting').source, ValueSource.valueDefault);
@@ -153,14 +147,20 @@ void main() {
     });
 
     test('A18 after the app is deleted: every member that needs the client '
-        'throws internal; the reads answer from the defaults', () async {
+        "throws firebase_core's no-app, as Firebase.app does; the reads "
+        'answer from the defaults', () async {
       final FirebaseApp app = await newApp();
       final DartFirebaseRemoteConfig platform = platformOf(app);
       await platform.ensureInitialized();
       await app.delete();
       final int requests = backend.requests.length;
 
-      await expectEveryMemberInternal(platform);
+      await expectEveryMemberInternal(
+        platform,
+        error: isA<FirebaseException>()
+            .having((FirebaseException e) => e.plugin, 'plugin', 'core')
+            .having((FirebaseException e) => e.code, 'code', 'no-app'),
+      );
       expect(backend.requests, hasLength(requests));
     });
 
