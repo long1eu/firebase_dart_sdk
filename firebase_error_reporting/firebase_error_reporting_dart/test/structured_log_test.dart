@@ -34,16 +34,15 @@ const String _message =
 ErrorEvent _event({bool fatal = false, TraceContext? trace}) => ErrorEvent(
   eventTime: _time,
   message: _message,
-  fingerprint: 'k',
   reportLocation: const SourceLocation(
     filePath: 'package:notes/src/repository.dart',
     lineNumber: 42,
     functionName: 'NoteRepository.load',
   ),
   user: 'user-7f3a',
-  httpRequest: const HttpRequestContext(
+  httpRequest: HttpRequestContext(
     method: 'GET',
-    url: '/notes/42',
+    url: Uri.parse('/notes/42'),
     responseStatusCode: 500,
   ),
   fatal: fatal,
@@ -66,7 +65,7 @@ Future<String> _written(
   final StringBuffer out = StringBuffer();
   final ErrorReportingTransport transport =
       ErrorReportingTransport.structuredLog(sink: out, labels: labels);
-  final SendResult result = await transport.send(
+  final SendResult result = await transport.sendBody(
     http.Client(),
     newApp(projectId: projectId),
     event.toReportJson(service: 'notes-api', version: version),
@@ -103,10 +102,9 @@ void main() {
       final ErrorEvent event = ErrorEvent(
         eventTime: _time,
         message: 'StateError: Bad state: no element',
-        fingerprint: 'k',
       );
       final StringBuffer out = StringBuffer();
-      await ErrorReportingTransport.structuredLog(sink: out).send(
+      await ErrorReportingTransport.structuredLog(sink: out).sendBody(
         http.Client(),
         newApp(),
         event.toReportJson(service: 'notes-api'),
@@ -194,7 +192,7 @@ void main() {
         // stream"; their writes are synchronous, so there is nothing to wait for.
         final _FakeStdout out = _FakeStdout();
         final SendResult result =
-            await ErrorReportingTransport.structuredLog(sink: out).send(
+            await ErrorReportingTransport.structuredLog(sink: out).sendBody(
               http.Client(),
               newApp(),
               _event().toReportJson(service: 'notes-api'),
@@ -214,7 +212,7 @@ void main() {
         await ErrorReportingTransport.structuredLog(
           sink: out,
           traceProjectId: 'run-project',
-        ).send(
+        ).sendBody(
           http.Client(),
           newApp(projectId: null),
           event.toReportJson(service: 'notes-api'),
@@ -240,7 +238,7 @@ void main() {
         final _Consumer consumer = _Consumer();
         final IOSink sink = IOSink(consumer);
         final SendResult ok =
-            await ErrorReportingTransport.structuredLog(sink: sink).send(
+            await ErrorReportingTransport.structuredLog(sink: sink).sendBody(
               http.Client(),
               newApp(),
               _event().toReportJson(service: 'notes-api'),
@@ -252,7 +250,7 @@ void main() {
 
         final IOSink broken = IOSink(_Consumer(fail: true));
         final SendResult failed =
-            await ErrorReportingTransport.structuredLog(sink: broken).send(
+            await ErrorReportingTransport.structuredLog(sink: broken).sendBody(
               http.Client(),
               newApp(),
               _event().toReportJson(service: 'notes-api'),
@@ -308,7 +306,7 @@ void main() {
       final SendResult result =
           await ErrorReportingTransport.structuredLog(
             sink: _ThrowingSink(),
-          ).send(
+          ).sendBody(
             http.Client(),
             newApp(),
             _event().toReportJson(service: 'notes-api'),
@@ -432,7 +430,7 @@ void main() {
         final Map<String, Object?> json = event.toStoreJson()
           ..['trace'] = <String, Object?>{'traceId': 'bad'};
         expect(ErrorEvent.fromStoreJson(json).trace, isNull);
-        expect(event.copyWith(clearTrace: true).trace, isNull);
+        expect(event.withoutTrace().trace, isNull);
       },
     );
   });
@@ -441,7 +439,7 @@ void main() {
     test('writes an error at once, without the send delay, with its trace', () {
       fakeAsync((FakeAsync async) {
         final StringBuffer out = StringBuffer();
-        final ErrorReporter reporter = ErrorReporter(
+        final ErrorReporter reporter = ErrorReporter.forTesting(
           newApp(),
           service: 'notes-api',
           version: '1.4.0',
@@ -522,15 +520,10 @@ void main() {
           store.save(
             ErrorReportingState(
               queue: <ErrorEvent>[
-                ErrorEvent(
-                  eventTime: _time,
-                  message: 'first',
-                  fingerprint: 'a',
-                ),
+                ErrorEvent(eventTime: _time, message: 'first'),
                 ErrorEvent(
                   eventTime: _time.add(const Duration(seconds: 1)),
                   message: 'second',
-                  fingerprint: 'b',
                   fatal: true,
                 ),
               ],
@@ -538,7 +531,7 @@ void main() {
           );
           async.flushMicrotasks();
           final StringBuffer out = StringBuffer();
-          final ErrorReporter reporter = ErrorReporter(
+          final ErrorReporter reporter = ErrorReporter.forTesting(
             newApp(),
             service: 'notes-api',
             transport: ErrorReportingTransport.structuredLog(sink: out),
@@ -609,12 +602,12 @@ void main() {
         fakeAsync((FakeAsync async) {
           final _FlakySink sink = _FlakySink(failures: 1);
           final List<String> logs = <String>[];
-          final ErrorReporter reporter = ErrorReporter(
+          final ErrorReporter reporter = ErrorReporter.forTesting(
             newApp(),
             service: 'notes-api',
             transport: ErrorReportingTransport.structuredLog(sink: sink),
             clock: () => _time.add(async.elapsed),
-            onDiagnostic: logs.add,
+            onDiagnostic: (ReporterDiagnostic d) => logs.add(d.message),
           );
           reporter.recordError(StateError('no element'), StackTrace.current);
           async.flushMicrotasks();

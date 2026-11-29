@@ -43,7 +43,7 @@ Future<void> main() async {
     service: _service,
     version: tag,
     transport: ErrorReportingTransport.structuredLog(sink: out),
-    onDiagnostic: (String line) => stderr.writeln(line),
+    onDiagnostic: (ReporterDiagnostic d) => stderr.writeln(d.message),
   );
   await reporter.recordError(
     StateError('no element [probe $tag X1]'),

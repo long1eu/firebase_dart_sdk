@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -28,7 +29,6 @@ void main() {
       final ErrorEvent event = ErrorEvent(
         eventTime: DateTime.utc(2026, 11, 28),
         message: 'StateError: x',
-        fingerprint: 'f',
       );
       await store.save(
         ErrorReportingState(
@@ -70,10 +70,10 @@ void main() {
 
     test('a reporter on the file sends the queue of an earlier run', () async {
       final Server failing = Server(<int>[503]);
-      final ErrorReporter first = ErrorReporter.test(
+      final ErrorReporter first = ErrorReporter.forTesting(
         newApp(),
         service: 's',
-        transport: ErrorReportingTransport.direct(apiKey: 'k'),
+        transport: ErrorReportingTransport.directWithApiKey('k'),
         store: FileErrorReportingStore(directory),
         httpClient: failing.client,
         onDiagnostic: (_) {},
@@ -82,10 +82,10 @@ void main() {
       await first.close(timeout: const Duration(seconds: 1));
 
       final Server working = Server();
-      final ErrorReporter second = ErrorReporter.test(
+      final ErrorReporter second = ErrorReporter.forTesting(
         newApp(),
         service: 's',
-        transport: ErrorReportingTransport.direct(apiKey: 'k'),
+        transport: ErrorReportingTransport.directWithApiKey('k'),
         store: FileErrorReportingStore(directory),
         httpClient: working.client,
         onDiagnostic: (_) {},
@@ -100,17 +100,19 @@ void main() {
     'C2: concurrent saves leave a readable file holding every event',
     () async {
       final List<String> diagnostics = <String>[];
-      final ErrorReporter reporter = ErrorReporter.test(
+      final ErrorReporter reporter = ErrorReporter.forTesting(
         newApp(),
         service: 's',
-        transport: ErrorReportingTransport.direct(apiKey: 'k'),
+        transport: ErrorReportingTransport.directWithApiKey('k'),
         store: FileErrorReportingStore(directory),
         httpClient: Server(<int>[503]).client,
-        sendDelay: const Duration(hours: 1),
-        maxQueueLength: 1000,
-        maxEventsPerMinute: 1000,
-        maxSimilarEventsPerMinute: 1000,
-        onDiagnostic: diagnostics.add,
+        onDiagnostic: (ReporterDiagnostic d) => diagnostics.add(d.message),
+        options: ErrorReporterOptions(
+          sendDelay: const Duration(hours: 1),
+          maxQueueLength: 1000,
+          maxEventsPerMinute: 1000,
+          maxSimilarEventsPerMinute: 1000,
+        ),
       );
       for (int round = 0; round < 30; round++) {
         await Future.wait(<Future<void>>[
@@ -153,7 +155,6 @@ void main() {
               ErrorEvent(
                 eventTime: DateTime.utc(2026, 11, 28, 0, 0, i),
                 message: '$i $big',
-                fingerprint: 'f',
               ),
           ],
         ),
@@ -171,13 +172,13 @@ void main() {
 
   test('watchIsolate records the uncaught errors of another isolate', () async {
     final Server server = Server();
-    final ErrorReporter reporter = ErrorReporter.test(
+    final ErrorReporter reporter = ErrorReporter.forTesting(
       newApp(),
       service: 's',
-      transport: ErrorReportingTransport.direct(apiKey: 'k'),
+      transport: ErrorReportingTransport.directWithApiKey('k'),
       httpClient: server.client,
-      sendDelay: Duration.zero,
       onDiagnostic: (_) {},
+      options: ErrorReporterOptions(sendDelay: Duration.zero),
     );
     final Isolate isolate = await Isolate.spawn(
       _failLater,
@@ -185,12 +186,12 @@ void main() {
       paused: true,
       errorsAreFatal: false,
     );
-    final void Function() stop = reporter.watchIsolate(isolate);
+    final StreamSubscription<void> watching = reporter.watchIsolate(isolate);
     isolate.resume(isolate.pauseCapability!);
     for (int i = 0; i < 100 && server.requests.isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    stop();
+    await watching.cancel();
     isolate.kill();
     expect(
       server.requests.single.message,

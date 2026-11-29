@@ -11,6 +11,7 @@ final class SourceLocation {
   });
 
   /// Decodes the JSON of [toJson].
+  @internal
   factory SourceLocation.fromJson(Map<String, Object?> json) => SourceLocation(
     filePath: json['filePath'] as String? ?? '',
     lineNumber: _int(json['lineNumber']),
@@ -27,6 +28,7 @@ final class SourceLocation {
   final String functionName;
 
   /// The JSON of the API's `SourceLocation`.
+  @internal
   Map<String, Object?> toJson() => <String, Object?>{
     'filePath': filePath,
     'lineNumber': lineNumber,
@@ -62,12 +64,13 @@ final class HttpRequestContext {
   });
 
   /// Decodes the JSON of [toJson].
+  @internal
   factory HttpRequestContext.fromJson(Map<String, Object?> json) =>
       HttpRequestContext(
         method: json['method'] as String?,
-        url: json['url'] as String?,
+        url: _uri(json['url']),
         userAgent: json['userAgent'] as String?,
-        referrer: json['referrer'] as String?,
+        referrer: _uri(json['referrer']),
         responseStatusCode: json['responseStatusCode'] == null
             ? null
             : _int(json['responseStatusCode']),
@@ -77,14 +80,15 @@ final class HttpRequestContext {
   /// The method, such as `GET`.
   final String? method;
 
-  /// The URL of the request. Leave out query parameters that hold secrets.
-  final String? url;
+  /// The URL of the request. The reporter sends it without its query, fragment and user info, which may hold
+  /// secrets.
+  final Uri? url;
 
   /// The `User-Agent` of the request.
   final String? userAgent;
 
-  /// The `Referer` of the request.
-  final String? referrer;
+  /// The `Referer` of the request. Sent without its query, fragment and user info, like [url].
+  final Uri? referrer;
 
   /// The status the server answered with.
   final int? responseStatusCode;
@@ -93,11 +97,12 @@ final class HttpRequestContext {
   final String? remoteIp;
 
   /// The JSON of the API's `HttpRequestContext`, without the fields that are null.
+  @internal
   Map<String, Object?> toJson() => <String, Object?>{
     'method': ?method,
-    'url': ?url,
+    'url': ?url?.toString(),
     'userAgent': ?userAgent,
-    'referrer': ?referrer,
+    'referrer': ?referrer?.toString(),
     'responseStatusCode': ?responseStatusCode,
     'remoteIp': ?remoteIp,
   };
@@ -124,16 +129,21 @@ final class HttpRequestContext {
 
   @override
   String toString() =>
-      'HttpRequestContext(${method ?? '-'} ${_withoutQuery(url) ?? '-'}, status: ${responseStatusCode ?? '-'})';
+      'HttpRequestContext(${method ?? '-'} ${url == null ? '-' : withoutSecrets(url!)}, status: ${responseStatusCode ?? '-'})';
 
-  /// [url] without its query and fragment, which may hold secrets and should not reach logs.
-  static String? _withoutQuery(String? url) {
-    if (url == null) {
-      return null;
-    }
-    final int end = url.indexOf(RegExp('[?#]'));
-    return end < 0 ? url : url.substring(0, end);
-  }
+  /// [uri] without its query, fragment and user info, which may hold secrets and should not reach logs.
+  @internal
+  static Uri withoutSecrets(Uri uri) => uri.hasAuthority
+      ? Uri(
+          scheme: uri.hasScheme ? uri.scheme : null,
+          host: uri.host,
+          port: uri.hasPort ? uri.port : null,
+          path: uri.path,
+        )
+      : Uri(scheme: uri.hasScheme ? uri.scheme : null, path: uri.path);
+
+  static Uri? _uri(Object? value) =>
+      value is String ? Uri.tryParse(value) : null;
 }
 
 /// The trace a server was handling when the error happened, for the structured-log transport: Cloud Logging links
@@ -222,6 +232,7 @@ final class TraceContext {
   }
 
   /// Decodes the JSON of [toJson], or null when [json] is not valid.
+  @internal
   static TraceContext? tryFromJson(Object? json) {
     if (json is! Map<String, Object?>) {
       return null;
@@ -259,6 +270,7 @@ final class TraceContext {
   final bool? sampled;
 
   /// The JSON kept in the store.
+  @internal
   Map<String, Object?> toJson() => <String, Object?>{
     'traceId': traceId,
     'spanId': ?spanId,
@@ -286,8 +298,21 @@ final class TraceContext {
 /// drop it.
 @immutable
 final class ErrorEvent {
-  /// Creates an event. The reporter creates them; you need this only in tests and in `beforeSend`.
+  /// Creates an event. The reporter creates them; you need this only in tests, in a custom store, and in
+  /// `beforeSend`, where [copyWith] and the `without*` methods are usually enough.
   const ErrorEvent({
+    required this.eventTime,
+    required this.message,
+    this.reportLocation,
+    this.user,
+    this.httpRequest,
+    this.fatal = false,
+    this.trace,
+  }) : fingerprint = '';
+
+  /// An event as the reporter records it, with the [fingerprint] its rate limit counts by.
+  @internal
+  const ErrorEvent.recorded({
     required this.eventTime,
     required this.message,
     required this.fingerprint,
@@ -299,6 +324,7 @@ final class ErrorEvent {
   });
 
   /// Decodes the JSON of [toStoreJson]. Throws a [FormatException] for anything else.
+  @internal
   factory ErrorEvent.fromStoreJson(Map<String, Object?> json) {
     final Object? time = json['eventTime'];
     final Object? message = json['message'];
@@ -307,7 +333,7 @@ final class ErrorEvent {
     }
     final Object? location = json['reportLocation'];
     final Object? request = json['httpRequest'];
-    return ErrorEvent(
+    return ErrorEvent.recorded(
       eventTime: DateTime.parse(time).toUtc(),
       message: message,
       fingerprint: json['fingerprint'] as String? ?? '',
@@ -342,38 +368,86 @@ final class ErrorEvent {
   /// Whether the error was recorded as fatal.
   final bool fatal;
 
-  /// The error type and the top frame, which the reporter's rate limit counts by. Not sent.
+  /// The error type and the top frame, which the reporter's rate limit counts by; empty for an event made with
+  /// the public constructor. Not sent.
+  @internal
   final String fingerprint;
 
   /// The trace of the request, sent only by the structured-log transport.
   final TraceContext? trace;
 
-  /// A copy with the given fields replaced. Pass [clearUser], [clearHttpRequest], [clearReportLocation] or
-  /// [clearTrace] to remove a field.
+  /// A copy with the given fields replaced; a field passed as null keeps its value. To remove one, use
+  /// [withoutUser], [withoutHttpRequest], [withoutReportLocation] or [withoutTrace].
   ErrorEvent copyWith({
     String? message,
     SourceLocation? reportLocation,
     String? user,
     HttpRequestContext? httpRequest,
-    bool clearUser = false,
-    bool clearHttpRequest = false,
-    bool clearReportLocation = false,
     TraceContext? trace,
-    bool clearTrace = false,
-  }) => ErrorEvent(
-    eventTime: eventTime,
+  }) => _copy(
     message: message ?? this.message,
+    reportLocation: reportLocation ?? this.reportLocation,
+    user: user ?? this.user,
+    httpRequest: httpRequest ?? this.httpRequest,
+    trace: trace ?? this.trace,
+  );
+
+  /// A copy without the user.
+  ErrorEvent withoutUser() => _copy(
+    message: message,
+    reportLocation: reportLocation,
+    user: null,
+    httpRequest: httpRequest,
+    trace: trace,
+  );
+
+  /// A copy without the HTTP request.
+  ErrorEvent withoutHttpRequest() => _copy(
+    message: message,
+    reportLocation: reportLocation,
+    user: user,
+    httpRequest: null,
+    trace: trace,
+  );
+
+  /// A copy without the report location. An event whose message holds no stack trace that Error Reporting
+  /// parses needs a location, or the API refuses it.
+  ErrorEvent withoutReportLocation() => _copy(
+    message: message,
+    reportLocation: null,
+    user: user,
+    httpRequest: httpRequest,
+    trace: trace,
+  );
+
+  /// A copy without the trace.
+  ErrorEvent withoutTrace() => _copy(
+    message: message,
+    reportLocation: reportLocation,
+    user: user,
+    httpRequest: httpRequest,
+    trace: null,
+  );
+
+  ErrorEvent _copy({
+    required String message,
+    required SourceLocation? reportLocation,
+    required String? user,
+    required HttpRequestContext? httpRequest,
+    required TraceContext? trace,
+  }) => ErrorEvent.recorded(
+    eventTime: eventTime,
+    message: message,
     fingerprint: fingerprint,
-    reportLocation: clearReportLocation
-        ? null
-        : reportLocation ?? this.reportLocation,
-    user: clearUser ? null : user ?? this.user,
-    httpRequest: clearHttpRequest ? null : httpRequest ?? this.httpRequest,
+    reportLocation: reportLocation,
+    user: user,
+    httpRequest: httpRequest,
     fatal: fatal,
-    trace: clearTrace ? null : trace ?? this.trace,
+    trace: trace,
   );
 
   /// The `ReportedErrorEvent` JSON for [service] and [version].
+  @internal
   Map<String, Object?> toReportJson({
     required String service,
     String? version,
@@ -395,6 +469,7 @@ final class ErrorEvent {
   }
 
   /// The JSON the stores keep.
+  @internal
   Map<String, Object?> toStoreJson() => <String, Object?>{
     'eventTime': eventTime.toUtc().toIso8601String(),
     'message': message,

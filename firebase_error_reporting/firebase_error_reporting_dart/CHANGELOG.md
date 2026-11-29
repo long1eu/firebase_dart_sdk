@@ -1,5 +1,37 @@
 ## Unreleased
 
+Breaking changes (the package is not published yet):
+
+- **`ErrorReportingTransport` is an `abstract interface class`.** A program may implement it, for another
+  destination or a fake in a test:
+  - its method is `send(ErrorEvent event, TransportContext context)`, where the context holds the app, the HTTP
+    client, the `serviceContext` and `proceed`;
+  - the results `SendResult`, `Delivered`, `RetryLater`, `Dropped` and `Cancelled` are exported.
+- **`ErrorReportingTransport.direct({credentials, apiKey})` is replaced** by
+  `ErrorReportingTransport.directWithCredentials(credentials)` and `ErrorReportingTransport.directWithApiKey(key)`.
+- **`ErrorReporterOptions` holds the tuning:** `messageFormat`, `libraryFramePrefixes`,
+  `collectionEnabledByDefault`, `maxQueueLength`, `maxEventsPerMinute`, `maxSimilarEventsPerMinute` and
+  `sendDelay`.
+  - `ErrorReporter` takes it as `options:`, in place of those parameters, and exposes it as `options`.
+  - The limits `maxEventAge`, `maxAttemptsPerEvent`, `maxUserLength` and `maxRequestFieldLength` are private.
+- **`ErrorReporter.test` is now `ErrorReporter.forTesting`**, and the deprecated `clock` and `random` parameters
+  of the main constructor are removed.
+- **`onDiagnostic` receives a `ReporterDiagnostic`**, a `ReporterDiagnosticKind` with a line of text, instead of
+  a `String`.
+- **`ErrorEvent`:**
+  - the `fingerprint` argument of the constructor is removed;
+  - `copyWith` loses its `clear*` flags; `withoutUser()`, `withoutHttpRequest()`, `withoutReportLocation()` and
+    `withoutTrace()` remove a field;
+  - `toReportJson`, `toStoreJson` and `fromStoreJson` are `@internal`, as are the JSON methods of
+    `SourceLocation`, `HttpRequestContext` and `TraceContext`.
+- **`HttpRequestContext.url` and `referrer` are `Uri`s.** The reporter sends them without their query, fragment
+  and user info, which often hold tokens. A URL over 2,048 characters is left out instead of cut.
+- **`ErrorReportingState.queue` is unmodifiable.** The constructor copies the list, so it is no longer `const`,
+  and `ErrorReportingState.empty` is a `final`.
+- **`watchIsolate` returns a `StreamSubscription<void>`;** cancelling it stops watching the isolate.
+
+Other changes:
+
 - `ErrorReportingTransport.structuredLog({sink, labels, traceProjectId})` writes each event as one JSON line on
   standard output, in Cloud Logging's structured-logging format, with the `@type` of a `ReportedErrorEvent`.
   - On Cloud Run, Cloud Run functions, GKE and App Engine the logging agent passes the line to Error Reporting, so
@@ -12,15 +44,13 @@
 - `TraceContext` (`tryParseCloudTraceContext`, `tryParseTraceparent`) and `recordError(trace:)`: the
   structured-log transport links the entry to the request's trace. The trace is kept in the store, and the other
   transports do not send it.
-- `ErrorReporter.test(...)` carries the test seams (`clock`, `random`). The same parameters of the main
-  constructor are deprecated and still work. `httpClient` stays a supported parameter of the main constructor
-  (a proxy, custom TLS).
+- `ErrorReporter.forTesting(...)` carries the test seams (`clock`, `random`). `httpClient` stays a supported
+  parameter of the main constructor (a proxy, custom TLS).
 - `HttpRequestContext.toString` prints the URL without its query and fragment.
 - `HttpRequestContext` has a `toString`; `ErrorReportingState` has `==`, `hashCode` and `toString`.
-- The docs of `ErrorReportingTransport.send` no longer link to types the library does not export.
 - In the V8 format, the `dart:` and `package:flutter` frames above the first frame of the program's own code are
   left out, and the header says how many: Error Reporting titles and groups by the top frames as sent. The
-  `libraryFramePrefixes` option of `ErrorReporter` adds other libraries, or keeps every frame when empty
+  `libraryFramePrefixes` option adds other libraries, or keeps every frame when empty
   (`defaultLibraryFramePrefixes` is the default).
 - An error without stack frames gets a placeholder `reportLocation`. The API refuses an event whose message holds
   no stack trace it parses and that has no location, so such errors were dropped.

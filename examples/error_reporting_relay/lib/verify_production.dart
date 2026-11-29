@@ -176,13 +176,16 @@ Future<List<CheckResult>> runKit(
       service: kitService,
       version: config.runTag,
       transport: transport,
-      messageFormat: format,
       httpClient: via ?? client,
-      sendDelay: Duration.zero,
-      onDiagnostic: (String line) {
+      onDiagnostic: (ReporterDiagnostic diagnostic) {
+        final String line = diagnostic.message;
         diagnostics.add(line);
         note('[$label] $line');
       },
+      options: ErrorReporterOptions(
+        messageFormat: format,
+        sendDelay: Duration.zero,
+      ),
     );
     await reporter.recordError(
       StateError('verify-kit $label ${config.runTag}'),
@@ -221,7 +224,7 @@ Future<List<CheckResult>> runKit(
       judge(
         'direct-api-key',
         await send(
-          ErrorReportingTransport.direct(apiKey: apiKey),
+          ErrorReportingTransport.directWithApiKey(apiKey),
           'direct-api-key',
         ),
         'the API took a report sent with the key',
@@ -241,9 +244,8 @@ Future<List<CheckResult>> runKit(
       results.add(CheckResult(id, Outcome.skipped, 'no ER_ACCESS_TOKEN'));
     }
   } else {
-    final ErrorReportingTransport direct = ErrorReportingTransport.direct(
-      credentials: _StaticToken(token),
-    );
+    final ErrorReportingTransport direct =
+        ErrorReportingTransport.directWithCredentials(_StaticToken(token));
     results
       ..add(
         judge(
@@ -320,7 +322,7 @@ Future<List<CheckResult>> runKit(
     );
   } else {
     final (bool delivered, List<String> diagnostics) = await send(
-      ErrorReportingTransport.direct(apiKey: otherKey),
+      ErrorReportingTransport.directWithApiKey(otherKey),
       'refused-key',
     );
     final String last = diagnostics.isEmpty

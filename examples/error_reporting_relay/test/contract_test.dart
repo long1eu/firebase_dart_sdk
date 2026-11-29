@@ -95,7 +95,7 @@ void main() {
         ),
         name: 'contract-${_apps++}',
       )..appCheckProvider = _AppCheck(appCheck);
-      final ErrorReporter reporter = ErrorReporter.test(
+      final ErrorReporter reporter = ErrorReporter.forTesting(
         app,
         service: service,
         version: '1.0.0',

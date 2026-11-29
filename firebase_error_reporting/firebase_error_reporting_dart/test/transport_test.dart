@@ -29,7 +29,7 @@ void main() {
       final Server server = Server();
       final SendResult result = await ErrorReportingTransport.relay(
         Uri.parse('https://example.com/errors'),
-      ).send(server.client, app, _body);
+      ).sendBody(server.client, app, _body);
       expect(result, isA<Delivered>());
       final Received request = server.requests.single;
       expect(request.url, Uri.parse('https://example.com/errors'));
@@ -44,13 +44,13 @@ void main() {
       final ErrorReportingTransport relay = ErrorReportingTransport.relay(
         Uri.parse('https://example.com/errors'),
       );
-      await relay.send(server.client, app, _body);
+      await relay.sendBody(server.client, app, _body);
       app.appCheckProvider = FakeAppCheck(
         const AppCheckTokenResult(''),
         error: StateError('down'),
       );
       app.authProvider = FakeAuth(<String?>[null]);
-      await relay.send(server.client, app, _body);
+      await relay.sendBody(server.client, app, _body);
       for (final Received request in server.requests) {
         expect(request.headers.keys, isNot(contains('x-firebase-appcheck')));
         expect(request.headers.keys, isNot(contains('authorization')));
@@ -88,9 +88,9 @@ void main() {
       'with an API key: the key query parameter and no Authorization',
       () async {
         final Server server = Server();
-        await ErrorReportingTransport.direct(
-          apiKey: 'AIzaTestKey_1-2',
-        ).send(server.client, app, _body);
+        await ErrorReportingTransport.directWithApiKey(
+          'AIzaTestKey_1-2',
+        ).sendBody(server.client, app, _body);
         final Received request = server.requests.single;
         expect(
           request.url,
@@ -107,9 +107,10 @@ void main() {
       () async {
         final FakeAuth credentials = FakeAuth(<String>['old', 'new']);
         final Server server = Server(<int>[401, 200]);
-        final SendResult result = await ErrorReportingTransport.direct(
-          credentials: credentials,
-        ).send(server.client, app, _body);
+        final SendResult result =
+            await ErrorReportingTransport.directWithCredentials(
+              credentials,
+            ).sendBody(server.client, app, _body);
         expect(result, isA<Delivered>());
         expect(credentials.calls, <bool>[false, true]);
         expect(
@@ -122,9 +123,10 @@ void main() {
 
     test('a second 401 drops the event', () async {
       final Server server = Server(<int>[401]);
-      final SendResult result = await ErrorReportingTransport.direct(
-        credentials: FakeAuth(<String>['t']),
-      ).send(server.client, app, _body);
+      final SendResult result =
+          await ErrorReportingTransport.directWithCredentials(
+            FakeAuth(<String>['t']),
+          ).sendBody(server.client, app, _body);
       expect(
         result,
         isA<Dropped>().having((Dropped d) => d.status, 'status', 401),
@@ -133,11 +135,10 @@ void main() {
     });
 
     test('credentials that fail: retry later, without their message', () async {
-      final SendResult result = await ErrorReportingTransport.direct(
-        credentials: FakeAuth(<String>[
-          't',
-        ], error: StateError('secret-in-message')),
-      ).send(Server().client, app, _body);
+      final SendResult result =
+          await ErrorReportingTransport.directWithCredentials(
+            FakeAuth(<String>['t'], error: StateError('secret-in-message')),
+          ).sendBody(Server().client, app, _body);
       expect(result, isA<RetryLater>());
       expect(
         (result as RetryLater).reason,
@@ -145,18 +146,10 @@ void main() {
       );
     });
 
-    test('exactly one of credentials and apiKey, and a plausible key', () {
-      expect(() => ErrorReportingTransport.direct(), throwsArgumentError);
-      expect(
-        () => ErrorReportingTransport.direct(
-          apiKey: 'k',
-          credentials: FakeAuth(<String>['t']),
-        ),
-        throwsArgumentError,
-      );
+    test('a plausible API key', () {
       for (final String key in <String>['', 'a b', 'a&b=c', 'a/b', 'k\n']) {
         expect(
-          () => ErrorReportingTransport.direct(apiKey: key),
+          () => ErrorReportingTransport.directWithApiKey(key),
           throwsA(
             isA<ArgumentError>().having(
               (ArgumentError e) => '$e',
@@ -171,14 +164,13 @@ void main() {
   });
 
   group('answers', () {
-    final ErrorReportingTransport transport = ErrorReportingTransport.direct(
-      apiKey: 'k',
-    );
+    final ErrorReportingTransport transport =
+        ErrorReportingTransport.directWithApiKey('k');
 
     for (final int status in <int>[200, 204]) {
       test('$status is delivered', () async {
         expect(
-          await transport.send(Server(<int>[status]).client, app, _body),
+          await transport.sendBody(Server(<int>[status]).client, app, _body),
           isA<Delivered>(),
         );
       });
@@ -186,7 +178,7 @@ void main() {
     for (final int status in <int>[408, 429, 500, 503]) {
       test('$status is retried', () async {
         expect(
-          await transport.send(Server(<int>[status]).client, app, _body),
+          await transport.sendBody(Server(<int>[status]).client, app, _body),
           isA<RetryLater>(),
         );
       });
@@ -194,7 +186,7 @@ void main() {
     for (final int status in <int>[301, 302, 400, 403, 404]) {
       test('$status is dropped', () async {
         expect(
-          await transport.send(Server(<int>[status]).client, app, _body),
+          await transport.sendBody(Server(<int>[status]).client, app, _body),
           isA<Dropped>().having((Dropped d) => d.status, 'status', status),
         );
       });
@@ -204,19 +196,22 @@ void main() {
       final Server server = Server(<int>[429])
         ..responseHeaders = <String, String>{'retry-after': '120'};
       expect(
-        ((await transport.send(server.client, app, _body)) as RetryLater).after,
+        ((await transport.sendBody(server.client, app, _body)) as RetryLater)
+            .after,
         const Duration(seconds: 120),
       );
       server.responseHeaders = <String, String>{'retry-after': '99999'};
       expect(
-        ((await transport.send(server.client, app, _body)) as RetryLater).after,
+        ((await transport.sendBody(server.client, app, _body)) as RetryLater)
+            .after,
         const Duration(hours: 1),
       );
       server.responseHeaders = <String, String>{
         'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT',
       };
       expect(
-        ((await transport.send(server.client, app, _body)) as RetryLater).after,
+        ((await transport.sendBody(server.client, app, _body)) as RetryLater)
+            .after,
         isNull,
       );
     });
@@ -231,7 +226,7 @@ void main() {
           headers: <String, String>{'location': 'https://elsewhere.example/'},
         );
       });
-      await transport.send(client, app, _body);
+      await transport.sendBody(client, app, _body);
       expect(followed, isFalse);
     });
 
@@ -239,7 +234,7 @@ void main() {
       final Server server = Server(<int>[400])
         ..responseBody = 'x' * (200 * 1024);
       final Dropped dropped =
-          (await transport.send(server.client, app, _body)) as Dropped;
+          (await transport.sendBody(server.client, app, _body)) as Dropped;
       expect(utf8.encode(dropped.body).length, maxResponseBytes);
     });
 
@@ -253,7 +248,7 @@ void main() {
           );
         });
         final RetryLater retry =
-            (await transport.send(client, app, _body)) as RetryLater;
+            (await transport.sendBody(client, app, _body)) as RetryLater;
         expect(retry.reason, 'the request failed (ClientException)');
       },
     );
@@ -264,7 +259,9 @@ void main() {
           (http.Request request) => Completer<http.Response>().future,
         );
         SendResult? result;
-        transport.send(client, app, _body).then((SendResult r) => result = r);
+        transport
+            .sendBody(client, app, _body)
+            .then((SendResult r) => result = r);
         async.elapse(requestTimeout - const Duration(seconds: 1));
         expect(result, isNull);
         async.elapse(const Duration(seconds: 2));

@@ -174,17 +174,17 @@ final reporter = ErrorReporter(
   service: 'notes-desktop',                         // serviceContext.service, required
   version: '1.4.0',                                 // serviceContext.version: the release, not the build
   transport: ErrorReportingTransport.relay(Uri.parse('https://example.com/errors')),
-  // or ErrorReportingTransport.direct(credentials: oauthTokenProvider)  // servers, jobs
-  // or ErrorReportingTransport.direct(apiKey: '...')                     // internal tools only
+  // or ErrorReportingTransport.directWithCredentials(oauthTokenProvider)  // servers, jobs
+  // or ErrorReportingTransport.directWithApiKey('...')                     // internal tools only
   store: FileErrorReportingStore(directory),        // from io.dart; ErrorReportingStore.memory() by default
-  collectionEnabledByDefault: true,
+  options: const ErrorReporterOptions(collectionEnabledByDefault: true),  // limits, format, send delay
   beforeSend: (ErrorEvent event) => event,          // return null to drop, or a scrubbed copy
-  httpClient: client, clock: clock, random: random,
+  httpClient: client,                               // a proxy or custom TLS; ErrorReporter.forTesting adds clock and random
 );
 
 await reporter.runGuarded(() async { /* the program */ });  // a zone that reports uncaught errors
 await reporter.recordError(error, stack, reason: 'while syncing', fatal: false);
-await reporter.recordError(error, stack, httpRequest: HttpRequestContext(method: 'GET', url: url));
+await reporter.recordError(error, stack, httpRequest: HttpRequestContext(method: 'GET', url: Uri.parse(url)));
 await reporter.setUser('user-123');                 // context.user; null clears it
 await reporter.setCollectionEnabled(false);         // persisted; the queue is dropped
 await reporter.flush();
@@ -192,7 +192,7 @@ await reporter.close();
 ```
 
 `lib/io.dart` adds `reporter.watchIsolate(Isolate isolate)`, which reports the errors of another isolate
-through `Isolate.addErrorListener`.
+through `Isolate.addErrorListener` until the `StreamSubscription` it returns is cancelled.
 
 Decisions behind the proposal:
 

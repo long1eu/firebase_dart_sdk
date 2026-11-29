@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
+import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart';
+import 'package:firebase_error_reporting_dart/src/transport.dart'
+    show BuiltInTransport;
 import 'package:http/testing.dart';
 
 int _appCount = 0;
@@ -113,3 +116,21 @@ final StackTrace appStack = StackTrace.fromString('''
 #2      NoteListModel.refresh (package:notes/src/model.dart:88:12)
 #3      main (package:notes/main.dart:12:3)
 ''');
+
+/// Sends a raw `ReportedErrorEvent` body through one of the package's transports, as the reporter does after it
+/// built the body.
+extension SendBody on ErrorReportingTransport {
+  Future<SendResult> sendBody(
+    http.Client client,
+    FirebaseApp app,
+    Map<String, Object?> body, {
+    bool Function()? proceed,
+    ErrorEvent? event,
+  }) => (this as BuiltInTransport).sendBody(
+    client,
+    app,
+    body,
+    proceed: proceed,
+    event: event,
+  );
+}
