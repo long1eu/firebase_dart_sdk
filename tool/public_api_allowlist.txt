@@ -133,7 +133,6 @@ firebase_database_dart|QuerySpec.toListenSpec|internal-annotation
 firebase_database_dart|QuerySpec|internal-annotation
 firebase_database_dart|TransactionResult.internal|internal-annotation
 firebase_database_dart|TransactionResult.internal|internal-ctor
-firebase_error_reporting_dart|ErrorReporter.trackedKinds|visible-for-testing
 firebase_remote_config_dart|FirebaseRemoteConfigException.withThrottle|internal-annotation
 firebase_storage_dart|DownloadTask.start|internal-annotation
 firebase_storage_dart|FirebaseStorage.host|internal-annotation

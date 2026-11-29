@@ -28,13 +28,15 @@ Breaking changes (the package is not published yet):
     `TransportContext.reportedErrorEvent`;
   - `==` no longer compares a fingerprint.
 - **`HttpRequestContext.url` and `referrer` are `Uri`s, and the class has a `copyWith`.** They are sent without
-  their query, fragment and user info, which often hold tokens. The strip happens when the event is serialized,
-  so it also covers a `beforeSend` and a queue saved by an older version. A URL still over 2,048 characters is
-  left out instead of cut.
+  their query, fragment and user info, which often hold tokens. They are stripped when the error is recorded, so
+  neither `beforeSend` nor the store sees them. The serializers of the API body and of the stores strip them
+  again, for a `beforeSend` that changed the event and a queue saved by an older version. A URL still over 2,048
+  characters is left out instead of cut. `withoutRemoteIp()` drops the client's address.
 - **`ErrorReportingState.queue` is unmodifiable.** The constructor copies the list, so it is no longer `const`,
   and `ErrorReportingState.empty` is a `final`.
 - **`watchIsolate` returns a `StreamSubscription<void>`;** cancelling it stops watching the isolate.
 - `RetryLater` and `Dropped` have `==`, `hashCode` and `toString`.
+- `ErrorReporter.trackedKinds`, a test seam, is no longer on the public class.
 
 Other changes:
 

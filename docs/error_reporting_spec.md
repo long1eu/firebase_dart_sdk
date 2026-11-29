@@ -202,6 +202,11 @@ Decisions behind the proposal:
   store and sent at once, without waiting for the batch delay. It is also recorded in the message header
   (section 7), where the console shows it. It does not separate groups: a fatal and a non-fatal copy of one
   error share a group (section 11.1, answer 5).
+- **Request URLs carry no secrets.** `HttpRequestContext.url` and `referrer` are `Uri`s. They are stripped of
+  their query, fragment and user info, where tokens often sit, when the error is recorded, so neither `beforeSend`
+  nor the store sees them. The serializers of the API body and of the stores strip them again, for an event a
+  `beforeSend` changed or a queue an older version saved. A URL still longer than 2,048 characters is left out,
+  since a URL cannot be cut safely.
 - **No user id by default.** `context.user` is sent only after `setUser`. The client never reads the
   signed-in user on its own, because the console shows the value to everyone with access to the project.
 - **`beforeSend`** sees the event after it is formatted and before it is stored, and can scrub it (paths,
