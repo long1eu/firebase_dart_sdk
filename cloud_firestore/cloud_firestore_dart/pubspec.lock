@@ -189,14 +189,14 @@ packages:
       path: "../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.4.1"
+    version: "0.4.2"
   firebase_storage_dart:
     dependency: "direct dev"
     description:
       path: "../../firebase_storage/firebase_storage_dart"
       relative: true
     source: path
-    version: "0.2.0"
+    version: "0.2.1"
   fixnum:
     dependency: "direct main"
     description:
