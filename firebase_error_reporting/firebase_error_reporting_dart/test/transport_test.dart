@@ -230,6 +230,61 @@ void main() {
       expect(followed, isFalse);
     });
 
+    test(
+      'a refusal that echoes overlapping secrets shows no part of either',
+      () async {
+        // The two tokens overlap in the answer: the end of the App Check token is the start of the ID token. A
+        // secret replaced after the other was already replaced would no longer match, and its end would show.
+        app.appCheckProvider = FakeAppCheck(
+          const AppCheckTokenResult('appcheck-AAAA-overlap'),
+        );
+        app.authProvider = FakeAuth(<String>['AAAA-overlap-idtoken-tail']);
+        final Server server = Server(<int>[400])
+          ..responseBody =
+              'refused: appcheck-AAAA-overlap-idtoken-tail; '
+              'again AAAA-overlap-idtoken-tail and appcheck-AAAA-overlap.';
+        final Dropped dropped =
+            (await ErrorReportingTransport.relay(
+                  Uri.parse('https://example.com/errors'),
+                ).sendBody(server.client, app, _body))
+                as Dropped;
+        expect(
+          dropped.body,
+          'refused: <redacted>; again <redacted> and <redacted>.',
+        );
+      },
+    );
+
+    test(
+      'a refusal that echoes a secret percent-decoded shows none of it',
+      () async {
+        app.authProvider = FakeAuth(<String>['id%2Btoken%2Fwith%3Descapes']);
+        final Server server = Server(<int>[400])
+          ..responseBody =
+              'bad token id+token/with=escapes, sent as id%2Btoken%2Fwith%3Descapes';
+        final Dropped dropped =
+            (await ErrorReportingTransport.relay(
+                  Uri.parse('https://example.com/errors'),
+                ).sendBody(server.client, app, _body))
+                as Dropped;
+        expect(dropped.body, 'bad token <redacted>, sent as <redacted>');
+      },
+    );
+
+    test(
+      'a control character cannot split a secret out of the redaction',
+      () async {
+        final Server server = Server(<int>[400])
+          ..responseBody = 'key AIzaTest\u0000Key_1-2 refused';
+        final Dropped dropped =
+            (await ErrorReportingTransport.directWithApiKey(
+                  'AIzaTestKey_1-2',
+                ).sendBody(server.client, app, _body))
+                as Dropped;
+        expect(dropped.body, 'key <redacted> refused');
+      },
+    );
+
     test('at most 64 KiB of an answer is read', () async {
       final Server server = Server(<int>[400])
         ..responseBody = 'x' * (200 * 1024);

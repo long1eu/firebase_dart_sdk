@@ -41,11 +41,17 @@ final class CappedResponse {
 /// aborts and throws [TransportException] with [TransportFailure.redirected] and the response's
 /// [TransportException.statusCode], and its body is not read. With [acceptNotModified], a 304 Not
 /// Modified from the request's origin is returned instead, with an empty body (any bytes the server
-/// sent are not read); every other 3xx is still refused. A 2xx body past [successCap] aborts and throws [CapExceededException]. A non-2xx body is
-/// cut at [errorCap] and returned with [CappedResponse.truncated] true. Past [deadline], measured
-/// from the call to the end of the body, it aborts and throws [TimeoutException]. When [cancel]
-/// completes, it aborts and throws [TransportException] with [TransportFailure.cancelled]. Every
-/// exception of the client becomes a [TransportException]. The first failure wins.
+/// sent are not read, and the request is aborted so its connection is released); every other 3xx
+/// is still refused. A 2xx body past [successCap] aborts and throws [CapExceededException]. A
+/// non-2xx body is cut at [errorCap] and returned with [CappedResponse.truncated] true. Past
+/// [deadline], measured from the call to the end of the body, it aborts and throws
+/// [TimeoutException]. When [cancel] completes, it aborts and throws [TransportException] with
+/// [TransportFailure.cancelled]. Every exception of the client becomes a [TransportException]. The
+/// first failure wins.
+///
+/// The detail of that [TransportException] has the request's URL, its query values and its header
+/// values redacted, and each of [redact] too: a value the request carries elsewhere, such as an id in
+/// a path segment or a field of the body, that a client's message could quote.
 Future<CappedResponse> sendCapped(
   http.Client client,
   http.BaseRequest Function(Future<void> abort) build, {
@@ -54,6 +60,7 @@ Future<CappedResponse> sendCapped(
   required Duration deadline,
   Future<void>? cancel,
   bool acceptNotModified = false,
+  Iterable<String> redact = const <String>[],
 }) async {
   final Completer<void> abort = Completer<void>();
   final http.BaseRequest request = build(abort.future)..followRedirects = false;
@@ -63,6 +70,7 @@ Future<CappedResponse> sendCapped(
     successCap: successCap,
     errorCap: errorCap,
     acceptNotModified: acceptNotModified,
+    redact: redact,
   );
   final Timer timer = Timer(deadline, () {
     reader.fail(
@@ -88,7 +96,9 @@ Future<CappedResponse> sendCapped(
 /// [build] receives the future that aborts the request and must give it to `http.AbortableRequest`
 /// (or another `http.Abortable` request). Waits for the response headers at most
 /// [headersDeadline]; past it, aborts and throws [TimeoutException]. A null [headersDeadline] waits
-/// without a deadline, for a caller with its own watchdog (which then aborts through [cancel]). Redirects are refused as in
+/// without a deadline, for a caller with its own watchdog, which then aborts through [cancel]: a
+/// null [headersDeadline] without [cancel] could wait forever, so it throws [ArgumentError] before
+/// anything is sent. Redirects are refused as in
 /// [sendCapped]. The returned response has the status, headers, request and other fields of the
 /// client's response, and a single-subscription body stream that aborts the request when its
 /// subscription is cancelled or when [cancel] completes (it then ends with a [TransportException]
@@ -96,20 +106,33 @@ Future<CappedResponse> sendCapped(
 /// [TimeoutException] and aborts when no bytes arrive for that long; the idle timer starts when the
 /// body is listened to, restarts on every chunk and stops while the subscription is paused. It
 /// checks no status and applies no cap. Every exception of the client, before the headers or from
-/// the body stream, becomes a [TransportException].
+/// the body stream, becomes a [TransportException], redacted as in [sendCapped] with [redact].
 ///
 /// The response's `request` is the request [build] made, with its headers: a product must not
 /// print it, since the headers carry tokens.
 Future<http.StreamedResponse> sendStreaming(
   http.Client client,
   http.BaseRequest Function(Future<void> abort) build, {
-  Duration? headersDeadline,
+  required Duration? headersDeadline,
   Duration? idleTimeout,
   Future<void>? cancel,
+  Iterable<String> redact = const <String>[],
 }) async {
+  if (headersDeadline == null && cancel == null) {
+    throw ArgumentError.value(
+      headersDeadline,
+      'headersDeadline',
+      'A null headersDeadline needs a cancel future',
+    );
+  }
   final Completer<void> abort = Completer<void>();
   final http.BaseRequest request = build(abort.future)..followRedirects = false;
-  final _StreamingSend send = _StreamingSend(abort, request, idleTimeout);
+  final _StreamingSend send = _StreamingSend(
+    abort,
+    request,
+    idleTimeout,
+    List<String>.of(redact),
+  );
   final Timer? timer = headersDeadline == null
       ? null
       : Timer(headersDeadline, () {
@@ -143,15 +166,30 @@ Future<http.StreamedResponse> sendStreaming(
 /// [CappedResponse.truncated] true; it never throws for size. A [TransportException], a
 /// [TimeoutException] or a [CapExceededException] from the body stream (the stream [sendStreaming]
 /// returns) is thrown unchanged; any other stream error completes the future with a
-/// [TransportException]. Past [deadline] the subscription is cancelled and [TimeoutException] is
-/// thrown. A null [deadline] reads without one (the body stream's own idle timeout or the caller's
-/// watchdog then ends a stalled body).
+/// [TransportException], redacted as in [sendCapped] with [redact]. Past [deadline] the subscription is cancelled and [TimeoutException] is
+/// thrown. When [cancel] completes, the subscription is cancelled and [TransportException] with
+/// [TransportFailure.cancelled] is thrown. A null [deadline] reads without one, for a caller with
+/// its own watchdog, which then ends the read through [cancel]: a null [deadline] without [cancel]
+/// could wait forever, so it throws [ArgumentError] before the body is listened to.
 Future<CappedResponse> readCapped(
   http.StreamedResponse response, {
   required int cap,
-  Duration? deadline,
+  required Duration? deadline,
+  Future<void>? cancel,
+  Iterable<String> redact = const <String>[],
 }) async {
-  final _LimitedReader reader = _LimitedReader(response, cap);
+  if (deadline == null && cancel == null) {
+    throw ArgumentError.value(
+      deadline,
+      'deadline',
+      'A null deadline needs a cancel future',
+    );
+  }
+  final _LimitedReader reader = _LimitedReader(
+    response,
+    cap,
+    List<String>.of(redact),
+  );
   final Timer? timer = deadline == null
       ? null
       : Timer(deadline, () {
@@ -162,11 +200,16 @@ Future<CappedResponse> readCapped(
             ),
           );
         });
+  final _CancelHook hook = _CancelHook.watch(
+    cancel,
+    () => reader.fail(const TransportException(TransportFailure.cancelled)),
+  );
   try {
     reader.start();
     return await reader.result.future;
   } finally {
     timer?.cancel();
+    hook.clear();
   }
 }
 
@@ -290,9 +333,13 @@ void _discard(Stream<List<int>> body) {
 
 /// The [TransportException] for [error], an exception of the client or of its body stream.
 ///
-/// [error] is not kept. The URL of [request] (when known), its header values and the exception's
-/// own URL are redacted from the message of an `http.ClientException`.
-TransportException _transportFailure(Object error, http.BaseRequest? request) {
+/// [error] is not kept. The URL of [request] (when known), its header values, the exception's own
+/// URL and each of [redact] are redacted from the message of an `http.ClientException`.
+TransportException _transportFailure(
+  Object error,
+  http.BaseRequest? request,
+  List<String> redact,
+) {
   final TransportFailure failure = error is http.RequestAbortedException
       ? TransportFailure.cancelled
       : TransportFailure.network;
@@ -300,7 +347,7 @@ TransportException _transportFailure(Object error, http.BaseRequest? request) {
     failure,
     causeType: error.runtimeType.toString(),
     detail: error is http.ClientException
-        ? _redactedDetail(error, request)
+        ? _redactedDetail(error, request, redact)
         : null,
   );
 }
@@ -310,14 +357,18 @@ TransportException _transportFailure(Object error, http.BaseRequest? request) {
 ///
 /// The secrets are the URLs, their query strings, each query value of four characters or more and
 /// each request header value and each whitespace-separated part of one (the bare token of
-/// `Bearer <token>`) of four characters or more, as written and percent-decoded. Control
-/// characters are removed from the message and from the secrets before matching, so they cannot
-/// split a secret so that it escapes the match.
+/// `Bearer <token>`) of four characters or more, and each of [redact] of four characters or more,
+/// as written and percent-decoded. Control characters are removed from the message and from the
+/// secrets before matching, so they cannot split a secret so that it escapes the match.
 ///
 /// The message is cut at its first `. [` (after the control characters are removed) before
 /// anything else: `dart:io`'s "Content size exceeds specified contentLength. N bytes written while
 /// expected M. [<chunk>]" quotes up to 1 KiB of the request body, which can hold a token.
-String _redactedDetail(http.ClientException error, http.BaseRequest? request) {
+String _redactedDetail(
+  http.ClientException error,
+  http.BaseRequest? request,
+  List<String> redact,
+) {
   final Set<String> secrets = <String>{};
   for (final Uri? url in <Uri?>[request?.url, error.uri]) {
     if (url != null) {
@@ -326,6 +377,9 @@ String _redactedDetail(http.ClientException error, http.BaseRequest? request) {
   }
   for (final String value in request?.headers.values ?? const <String>[]) {
     _addHeaderSecrets(secrets, value);
+  }
+  for (final String value in redact) {
+    _addForms(secrets, value, 4);
   }
   final String message = _withoutQuotedBody(_withoutControls(error.message));
   return sanitizeServerText(_redact(message, secrets));
@@ -426,13 +480,15 @@ final class _CappedReader {
     required this.successCap,
     required this.errorCap,
     required this.acceptNotModified,
-  });
+    required Iterable<String> redact,
+  }) : _redact = List<String>.of(redact);
 
   final Completer<void> _abort;
   final http.BaseRequest _request;
   final int successCap;
   final int errorCap;
   final bool acceptNotModified;
+  final List<String> _redact;
   final Completer<CappedResponse> result = Completer<CappedResponse>();
   final BytesBuilder _builder = BytesBuilder();
   StreamSubscription<List<int>>? _subscription;
@@ -446,10 +502,12 @@ final class _CappedReader {
     if (acceptNotModified &&
         response.statusCode == 304 &&
         !_isOffOrigin(response, _request.url)) {
-      // A 304 has no body and is not followed; any bytes sent with it are not read.
+      // A 304 has no body and is not followed; any bytes sent with it are not read, and the
+      // request is aborted so its connection is released whatever the client does with the body.
       _discard(response.stream);
       _response = response;
       _complete(truncated: false);
+      _stop();
       return;
     }
     if (_isRedirect(response, _request.url)) {
@@ -506,7 +564,7 @@ final class _CappedReader {
   /// stack trace is not kept: it can reference the client's exception.
   void failClient(Object error, StackTrace _) {
     _subscription = null;
-    fail(_transportFailure(error, _request));
+    fail(_transportFailure(error, _request, _redact));
   }
 
   /// Completes [result] with [error] unless it is already complete, then aborts the request. The
@@ -534,11 +592,12 @@ final class _CappedReader {
 /// The headers phase of [sendStreaming]: completes [result] once, then hands the body to a
 /// [_StreamingBody].
 final class _StreamingSend {
-  _StreamingSend(this._abort, this._request, this._idleTimeout);
+  _StreamingSend(this._abort, this._request, this._idleTimeout, this._redact);
 
   final Completer<void> _abort;
   final http.BaseRequest _request;
   final Duration? _idleTimeout;
+  final List<String> _redact;
   final Completer<http.StreamedResponse> result =
       Completer<http.StreamedResponse>();
 
@@ -564,6 +623,7 @@ final class _StreamingSend {
       _abort,
       _request,
       _idleTimeout,
+      _redact,
       onEnd: () => hook?.clear(),
     );
     _body = body;
@@ -583,7 +643,7 @@ final class _StreamingSend {
   /// An exception of the client before the headers, as a [TransportException]. The client's stack
   /// trace is not kept: it can reference the client's exception.
   void failClient(Object error, StackTrace _) {
-    fail(_transportFailure(error, _request));
+    fail(_transportFailure(error, _request, _redact));
   }
 
   /// Completes [result] with [error] unless it is complete, then aborts the request.
@@ -653,7 +713,8 @@ final class _StreamingBody {
     this._source,
     this._abort,
     this._request,
-    this._idleTimeout, {
+    this._idleTimeout,
+    this._redact, {
     required void Function() onEnd,
   }) : _onEnd = onEnd;
 
@@ -661,6 +722,7 @@ final class _StreamingBody {
   final Completer<void> _abort;
   final http.BaseRequest _request;
   final Duration? _idleTimeout;
+  final List<String> _redact;
   final void Function() _onEnd;
   late final StreamController<List<int>> _controller =
       StreamController<List<int>>(
@@ -703,7 +765,7 @@ final class _StreamingBody {
   /// The client's stack trace is not kept: it can reference the client's exception.
   void _onSourceError(Object error, StackTrace _) {
     _subscription = null;
-    _finish(_transportFailure(error, _request));
+    _finish(_transportFailure(error, _request, _redact));
   }
 
   void _onSourceDone() {
@@ -737,7 +799,7 @@ final class _StreamingBody {
     try {
       await subscription.cancel();
     } on Object catch (error) {
-      throw _transportFailure(error, _request);
+      throw _transportFailure(error, _request, _redact);
     }
   }
 
@@ -788,10 +850,11 @@ final class _StreamingBody {
 
 /// Reads one body for [readCapped] and completes [result] once.
 final class _LimitedReader {
-  _LimitedReader(this._response, this._cap);
+  _LimitedReader(this._response, this._cap, this._redact);
 
   final http.StreamedResponse _response;
   final int _cap;
+  final List<String> _redact;
   final Completer<CappedResponse> result = Completer<CappedResponse>();
   final BytesBuilder _builder = BytesBuilder();
   StreamSubscription<List<int>>? _subscription;
@@ -828,7 +891,7 @@ final class _LimitedReader {
         error is TransportException ||
         error is TimeoutException ||
         error is CapExceededException;
-    fail(ours ? error : _transportFailure(error, _response.request));
+    fail(ours ? error : _transportFailure(error, _response.request, _redact));
   }
 
   void _complete({required bool truncated}) {

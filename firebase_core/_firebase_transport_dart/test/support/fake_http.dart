@@ -99,11 +99,13 @@ final class FakeResponse extends http.StreamedResponse
 /// test can tell what the code under test stopped by itself.
 final class FakeClient extends http.BaseClient {
   /// A client whose response comes from [responseUrl] (the request's URL when null), and whose
-  /// headers wait for [releaseHeaders] when [holdHeaders] is true.
+  /// headers wait for [releaseHeaders] when [holdHeaders] is true. With `reportsUrl: false` the
+  /// response is a plain `http.StreamedResponse`, which does not say where it came from.
   FakeClient({
     this.statusCode = 200,
     this.headers = const <String, String>{},
     this.responseUrl,
+    this.reportsUrl = true,
     this.holdHeaders = false,
     this.error,
     this.errorTrace,
@@ -118,6 +120,9 @@ final class FakeClient extends http.BaseClient {
 
   /// The URL the response says it came from; the request's URL when null.
   final Uri? responseUrl;
+
+  /// When false, the response is not an `http.BaseResponseWithUrl`.
+  final bool reportsUrl;
 
   /// When true, the response waits for [releaseHeaders].
   final bool holdHeaders;
@@ -172,13 +177,20 @@ final class FakeClient extends http.BaseClient {
     }
     final http.BaseRequest request = requests.last;
     pending.complete(
-      FakeResponse(
-        body.stream,
-        statusCode,
-        url: responseUrl ?? request.url,
-        headers: headers,
-        request: request,
-      ),
+      reportsUrl
+          ? FakeResponse(
+              body.stream,
+              statusCode,
+              url: responseUrl ?? request.url,
+              headers: headers,
+              request: request,
+            )
+          : http.StreamedResponse(
+              body.stream,
+              statusCode,
+              headers: headers,
+              request: request,
+            ),
     );
   }
 

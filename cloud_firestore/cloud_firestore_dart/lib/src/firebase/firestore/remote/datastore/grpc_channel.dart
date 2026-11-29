@@ -2,6 +2,7 @@
 // io side of the transport may import this file.
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/firestore_settings.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/inbound_limit.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/keep_alive_transport.dart';
 import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart'
@@ -46,15 +47,17 @@ ChannelOptions grpcChannelOptions({
 /// [flowControlWindow] bytes for the connection and for each call (see
 /// `FlowControlWindow`).
 ///
-/// There is no limit on the size of a response message: package:grpc has
-/// none. The Android and JS SDKs raise the 4 MiB default limit of their gRPC
-/// libraries to 17 MiB, for documents of up to 16 MiB.
+/// No response message longer than [maxInboundMessageBytes] reaches gRPC
+/// (see `InboundLimitStream`): `package:grpc` has no limit of its own and
+/// allocates what a message's prefix announces, up to 4 GiB. A larger message
+/// fails its call with `RESOURCE_EXHAUSTED`. The default, 17 MiB, is the limit
+/// of the Android and JS SDKs, for documents of up to 16 MiB.
 ///
 /// No call of the channel records anything on the Dart developer timeline (see
 /// [_UntracedChannel]).
 ///
-/// [keepAlivePingInterval], [keepAliveTimeout] and [connectTimeout] can be
-/// overridden for tests.
+/// [keepAlivePingInterval], [keepAliveTimeout], [connectTimeout] and
+/// [maxInboundMessageBytes] can be overridden for tests.
 ClientChannelBase createGrpcChannel({
   required String host,
   required int port,
@@ -63,6 +66,7 @@ ClientChannelBase createGrpcChannel({
   Duration keepAliveTimeout = defaultKeepAliveTimeout,
   Duration connectTimeout = defaultConnectTimeout,
   int flowControlWindow = Settings.defaultGrpcFlowControlWindow,
+  int maxInboundMessageBytes = defaultMaxInboundMessageBytes,
 }) {
   final ChannelOptions options = grpcChannelOptions(
     sslEnabled: sslEnabled,
@@ -77,6 +81,7 @@ ClientChannelBase createGrpcChannel({
       pingTimeout: keepAliveTimeout,
       connectTimeout: options.connectTimeout,
       flowControlWindow: flowControlWindow,
+      maxInboundMessageBytes: maxInboundMessageBytes,
     ),
     options: options,
   );

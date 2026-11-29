@@ -10,6 +10,8 @@
   header values redacted from its text. An `Error` thrown by the HTTP client (`StateError`, `TypeError`,
   `ArgumentError` and the like) is now a `network-error` after the one retry, instead of escaping
   unchanged.
+- The FID is redacted from a `network-error` cause's text too, also where the client's message quotes only the
+  path segment or the body field that carries it.
 - A server origin over `http` must be a loopback host by the shared rule: an IPv4 part with a leading zero
   (`127.0.0.01`) is refused, and every spelling of `::1` is accepted and kept as `[::1]`.
 - `InstallationsErrorCode` and `FirebaseInstallationsException.errorCode`: the codes as an enum, with `unknown`
