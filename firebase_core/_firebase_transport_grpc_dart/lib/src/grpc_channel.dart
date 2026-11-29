@@ -27,7 +27,7 @@ import 'package:grpc/grpc_connection_interface.dart'
     show ClientChannelBase, ClientConnection;
 
 /// The HTTP/2 flow-control window of a channel, for the connection and for each call: 256 KiB, the
-/// `grpcFlowControlWindow` of the Android and JS SDKs.
+/// size the other Firebase SDKs use.
 const int defaultFlowControlWindow = 262144;
 
 /// How long one connection attempt of a channel may take by default: 15 s, as Firestore's.

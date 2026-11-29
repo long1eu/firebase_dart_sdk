@@ -1,3 +1,8 @@
+## Unreleased
+
+- `GrpcTarget` and `InboundLimitExceeded` get `==` and `hashCode`.
+- Docs: no longer cite the Android and JS SDKs as provenance.
+
 ## 0.1.0
 
 First version. Internal gRPC channel helpers shared by the `firebase_*_dart` packages of this repository. Not for

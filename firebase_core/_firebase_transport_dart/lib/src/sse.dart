@@ -11,6 +11,17 @@ final class SseEvent extends SseItem {
 
   /// The joined `data` lines.
   final String data;
+
+  /// Two events are equal when their data is equal.
+  @override
+  bool operator ==(Object other) => other is SseEvent && other.data == data;
+
+  @override
+  int get hashCode => data.hashCode;
+
+  /// `SseEvent(<n> chars)`; the data itself is left out because it may hold a payload.
+  @override
+  String toString() => 'SseEvent(${data.length} chars)';
 }
 
 /// From [SseDecoder.add]: invalid UTF-8, or a chunk value outside 0 to 255 (not a byte). From
