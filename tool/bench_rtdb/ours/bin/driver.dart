@@ -141,15 +141,20 @@ Future<void> snapshot(Map<String, Object?> s, DriverResult out) async {
       'get',
       'getVal',
       'val1',
+      'val1NoGc',
       'val2',
     ])
       k: <double>[],
   };
+  out.extra['first_val_runs_with_gc'] = 0;
   for (int r = 0; r < warmup + runs; r++) {
     final FreshRead f = FreshRead();
     await f.run(path);
+    // Cleared by any collection, new or old space, that runs while the value is built.
+    final WeakReference<Object> gcProbe = WeakReference<Object>(Object());
     final Object? j = f.snap.value;
     final double t2 = ms(f.t0);
+    final bool gcInVal1 = gcProbe.target == null;
     final Object? j2 =
         f.snap.value; // built once per node and kept (children_node.dart)
     final double t3 = ms(f.t0);
@@ -160,6 +165,12 @@ Future<void> snapshot(Map<String, Object?> s, DriverResult out) async {
       m['get']!.add(f.value);
       m['getVal']!.add(t2);
       m['val1']!.add(t2 - f.value);
+      if (gcInVal1) {
+        out.extra['first_val_runs_with_gc'] =
+            (out.extra['first_val_runs_with_gc']! as int) + 1;
+      } else {
+        m['val1NoGc']!.add(t2 - f.value);
+      }
       m['val2']!.add(t3 - t2);
       out.extra['leaves'] = f.snap.childrenCount;
       out.extra['second_val_identical'] = identical(j, j2);
@@ -175,6 +186,9 @@ Future<void> snapshot(Map<String, Object?> s, DriverResult out) async {
   out.metric('fresh_connection_get_ms', 'ms', m['get']!);
   out.metric('fresh_connection_get_plus_val_ms', 'ms', m['getVal']!);
   out.metric('first_val_ms', 'ms', m['val1']!);
+  if (m['val1NoGc']!.isNotEmpty) {
+    out.metric('first_val_no_gc_ms', 'ms', m['val1NoGc']!);
+  }
   out.metric('second_val_ms', 'ms', m['val2']!);
   final FirebaseDatabase db = open();
   await db.ref('bench/tiny').get();

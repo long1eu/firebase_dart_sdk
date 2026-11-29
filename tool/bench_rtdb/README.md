@@ -82,7 +82,12 @@ Dart drivers are compiled with `dart compile exe` (AOT) before running.
   `read_after_connect_ms` (the read after that), plus the total as before (`connect_to_first_value_ms`,
   `fresh_connection_get_ms`). The read is issued after the handshake, so the total has no overlap of the two.
 - `first_val_ms` and `second_val_ms`: two reads of the value of one snapshot. Ours builds the value once per node
-  and keeps it; the JS `val()` builds a new tree on every call.
+  and keeps it; the JS `val()` builds a new tree on every call. A collection that runs inside the first read
+  adds its whole pause to that run (about 12 ms at 10k), and whether one does depends on where the run's
+  allocations fall against the new space, not on the client's code; so a median over runs flips between two
+  modes. The Dart drivers of this client also report `first_val_no_gc_ms`, the runs with no collection in the
+  window (seen through a `WeakReference` that any collection clears), and `extra.first_val_runs_with_gc`;
+  compare two builds of this client on `first_val_no_gc_ms`.
 - `cold_connect_warm` and `snapshot_1k_warm` repeat `cold_connect` and `snapshot_1k` after `--warm-iterations`
   runs of the same operation in the same process, so V8 has optimised the connect and read path.
 - `write_update` pipelined is 1000 in-flight multi-path updates of disjoint children under one parent;
