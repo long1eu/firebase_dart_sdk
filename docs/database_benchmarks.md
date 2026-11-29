@@ -807,7 +807,25 @@ Findings:
   - worse, ranges do not overlap: `snapshot_10k` `first_val_ms` 17.94 to 28.20 ms; `snapshot_1k` `first_val_ms` 1.92 to
     2.02 ms; `snapshot_100k` `get_ms_warm_connection` 1,429 to 1,488 ms;
   - every other cell: no difference.
-- The slowdown of the 10,000-child first value is open. It is not explained, and the cause was not looked for.
+- The 10,000-child first value is a garbage collection, not more work. In the per-run values of `numbers.json`, every
+  run of both builds is either 15.9 to 19.8 ms or 26.5 to 36.8 ms; the slow runs are those in which a collection
+  falls inside the timed window, as in section 1's note on the 100,000-child first value. 0.1.1 has 32 slow runs of
+  50, the 2026-11-23 client 21 of 50, so the median of 0.1.1 lands in the slow group. Which runs a collection falls
+  into follows where the run's allocations fall against the new space; 0.1.1 allocates a little more per node.
+  - Without the slow runs (computed from the per-run values, runs under 23 ms), the median of the five repeat
+    medians is 18.08 (16.80-19.12) against 16.75 (16.56-17.42) ms: the ranges overlap, so no difference by the rule
+    of section 2.2. 0.1.1 is higher in 4 of the 5 repeats, by about 1 ms; that gap is open.
+  - The same way for the 1,000-child first value (runs under 3 ms): 1.99 (1.97-2.02) against 1.92 (1.90-1.95) ms.
+    The ranges do not overlap, so 0.07 ms is left; it is open. Built on its own, with no network, the value of 1,000
+    and 10,000 children took the same time on both builds; that measurement is outside this session.
+  - The collection explanation was checked outside this session, on the same machine with AOT builds: a
+    `WeakReference` that any collection clears was cleared in exactly the slow runs, and extra allocation before the
+    read changed which build looked slower. Since this change, the driver of this client also reports
+    `first_val_no_gc_ms` (the runs with no collection in the window) and `first_val_runs_with_gc`; compare two
+    builds of this client on that metric. This session predates it.
+- Open: in a later session on the same machine, outside this report's result files, `fresh_connection_get_ms` of the
+  100,000-child read was about 3 % slower for 0.1.1 than for the 2026-11-23 client, with ranges that do not overlap.
+  In this session the same cell shows no difference (1,489 against 1,507 ms). The cause was not found.
 
 Peak memory of this session is not reported. In `RESULTS.md` the `baseline` cell (runtime and client library, no
 client) reads 304.7 MB for the JS SDK and 304.6 MB for `firebase_dart`, `ours` and `ours_b`, which are different
