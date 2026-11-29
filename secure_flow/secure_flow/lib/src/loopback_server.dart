@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:secure_flow/src/deadline.dart';
@@ -17,19 +18,27 @@ import 'package:secure_flow/src/secrets.dart';
 /// The largest form body taken: a reCAPTCHA token is a few kilobytes.
 const int maxFormBytes = 64 * 1024;
 
-/// Runs [flow] on a new loopback server: [presenter] shows the URL, and the server is closed when
-/// this returns or throws, whatever the reason. See [SecureFlow.run].
+/// Runs [flow] on a new loopback server: [presenter] shows the URL, and the server stops taking
+/// answers when this returns or throws, whatever the reason. See [SecureFlow.run].
+///
+/// A run that ends after an answer was taken closes its port, and so does one that never handed
+/// its URL to the presenter. A run that showed its URL and ends without an answer (the timeout,
+/// the cancel, a presenter that throws) keeps its port bound for [hold]
+/// ([SecureFlow.abandonedPortHold] when null) and answers every request there with the flow's
+/// failed page, so that no other program can bind the port and receive an answer that comes late.
 Future<T> runOnLoopback<T>(
   SecureFlow<T> flow,
   LoopbackPresenter presenter, {
   required Duration timeout,
   Duration? reportedTimeout,
   Future<void>? cancel,
+  Duration? hold,
 }) async {
   final LoopbackServer server = await LoopbackServer.bind(
     port: flow.port,
     alsoIPv6: flow.host == SecureFlowHost.localhost,
   );
+  _Round<T>? round;
   try {
     final SecureFlowSession session = SecureFlowSession(
       host: flow.host,
@@ -37,9 +46,9 @@ Future<T> runOnLoopback<T>(
       path: flow.answer.path ?? '/${randomUnreservedString()}',
       state: flow.state ?? randomUnreservedString(),
     );
-    final _Round<T> round = _Round<T>(flow, session);
-    server.listen(round.handle);
-    return await round.run(
+    final _Round<T> started = round = _Round<T>(flow, session);
+    server.listen(started.handle);
+    return await started.run(
       show: presenter.show,
       timeout: timeout,
       reportedTimeout: reportedTimeout ?? timeout,
@@ -47,7 +56,208 @@ Future<T> runOnLoopback<T>(
       hint: presenter.timeoutHint(session),
     );
   } finally {
+    if (round != null && round.abandoned) {
+      await _holdPort(
+        server,
+        flow.failedPage,
+        hold ?? SecureFlow.abandonedPortHold,
+      );
+    }
     await server.close();
+  }
+}
+
+/// What the isolate that holds an abandoned port is started with. Only values that can be sent to
+/// another isolate: the page is rendered before.
+typedef _HoldRequest = ({
+  int port,
+  bool alsoIPv6,
+  Duration hold,
+  String html,
+  String contentSecurityPolicy,
+  String referrerPolicy,
+  SendPort ready,
+});
+
+/// The abandoned ports this isolate keeps bound, each with the port that releases it and the time
+/// its hold has run for.
+final Map<int, ({SendPort release, Stopwatch held, Duration hold})> _heldPorts =
+    <int, ({SendPort release, Stopwatch held, Duration hold})>{};
+
+/// Keeps the port of [server] bound for [hold] after its run ended without a taken answer, and
+/// answers every request there with [page] and status 400, reading nothing of it.
+///
+/// The port is held by an isolate of its own, bound before [server] closes, so that it is never
+/// free in between. An isolate, because a listening socket keeps its isolate alive: held here, it
+/// would keep a command line tool from exiting for the whole of [hold]. The process still exits
+/// when its main isolate is done, and the port is released then.
+Future<void> _holdPort(
+  LoopbackServer server,
+  SecurePage page,
+  Duration hold,
+) async {
+  if (hold <= Duration.zero) {
+    return;
+  }
+  final ({String html, String contentSecurityPolicy}) rendered = renderPage(
+    page,
+  );
+  final ReceivePort ready = ReceivePort();
+  try {
+    await Isolate.spawn<_HoldRequest>(_holdAbandonedPort, (
+      port: server.port,
+      alsoIPv6: server.addressCount > 1,
+      hold: hold,
+      html: rendered.html,
+      contentSecurityPolicy: rendered.contentSecurityPolicy,
+      referrerPolicy: page.referrerPolicy,
+      ready: ready.sendPort,
+    ), onExit: ready.sendPort);
+  } on IsolateSpawnException {
+    // No isolate can be started here: the port is released with the server, as before 0.4.1.
+    // The run already ends with an error of its own, which the caller must get.
+    ready.close();
+    return;
+  }
+  // The port that releases the hold, or null when the isolate ended without one.
+  final Object? release = await ready.first;
+  if (release is SendPort) {
+    _heldPorts[server.port] = (
+      release: release,
+      held: Stopwatch()..start(),
+      hold: hold,
+    );
+  }
+}
+
+/// Releases the hold on [port], if this isolate has one: a new run on the same fixed port has
+/// bound it and takes its requests from now on.
+Future<void> _releaseHeldPort(int port) async {
+  final ({SendPort release, Stopwatch held, Duration hold})? held = _heldPorts
+      .remove(port);
+  if (held == null || held.held.elapsed >= held.hold) {
+    return;
+  }
+  final ReceivePort released = ReceivePort();
+  held.release.send(released.sendPort);
+  // An isolate whose hold ended in this very moment never answers.
+  await released.first.timeout(_pageGrace, onTimeout: () => null);
+  released.close();
+}
+
+/// The isolate that holds an abandoned port: binds it next to the server that is about to close
+/// (`shared`, which only this process can do), sends the port that releases it to the `ready`
+/// port of [request], and ends after its `hold` or when released.
+Future<void> _holdAbandonedPort(_HoldRequest request) async {
+  final List<HttpServer> servers = <HttpServer>[];
+  try {
+    servers.add(
+      await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        request.port,
+        shared: true,
+      ),
+    );
+    if (request.alsoIPv6) {
+      servers.add(
+        await HttpServer.bind(
+          InternetAddress.loopbackIPv6,
+          request.port,
+          v6Only: true,
+          shared: true,
+        ),
+      );
+    }
+  } on SocketException {
+    for (final HttpServer server in servers) {
+      await server.close(force: true);
+    }
+    return;
+  }
+  final ReceivePort control = ReceivePort();
+  Timer? timer;
+  Future<void> release() async {
+    timer?.cancel();
+    control.close();
+    for (final HttpServer server in servers) {
+      await server.close(force: true);
+    }
+  }
+
+  timer = Timer(request.hold, () => unawaited(release()));
+  control.listen((Object? released) async {
+    await release();
+    if (released is SendPort) {
+      released.send(null);
+    }
+  });
+  for (final HttpServer server in servers) {
+    server.listen(
+      (HttpRequest received) => unawaited(_answerAbandoned(received, request)),
+      onError: (Object _) {},
+    );
+  }
+  request.ready.send(control.sendPort);
+}
+
+/// Answers a request to an abandoned port: status 400 and the failed page of its run, whatever
+/// the request is. Its body is dropped unread (see [_dropBody]).
+Future<void> _answerAbandoned(
+  HttpRequest received,
+  _HoldRequest request,
+) async {
+  await _dropBody(received);
+  await _writePage(
+    received,
+    HttpStatus.badRequest,
+    html: request.html,
+    contentSecurityPolicy: request.contentSecurityPolicy,
+    referrerPolicy: request.referrerPolicy,
+  );
+}
+
+/// Reads the body of [request] and drops it, up to [_maxDrainedBytes] and for at most
+/// [_pageGrace]: an answer sent while unread data waits closes the connection with a reset, and
+/// the browser then shows an error of its own instead of the page.
+Future<void> _dropBody(HttpRequest request) async {
+  int seen = 0;
+  try {
+    await for (final Uint8List chunk in request.timeout(_pageGrace)) {
+      seen += chunk.length;
+      if (seen > _maxDrainedBytes) {
+        return;
+      }
+    }
+  } on Object {
+    // A body that stalls or breaks off: the page is sent anyway.
+  }
+}
+
+/// Writes a page of the loopback server to [request] with its fixed headers.
+Future<void> _writePage(
+  HttpRequest request,
+  int status, {
+  required String html,
+  required String contentSecurityPolicy,
+  required String referrerPolicy,
+  String? refusal,
+}) async {
+  try {
+    final HttpResponse response = request.response
+      ..statusCode = status
+      ..headers.contentType = ContentType.html
+      ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
+      ..headers.set('referrer-policy', referrerPolicy)
+      ..headers.set('x-content-type-options', 'nosniff')
+      ..headers.set('x-frame-options', 'DENY')
+      ..headers.set('content-security-policy', contentSecurityPolicy);
+    if (refusal != null) {
+      response.headers.set('x-secure-flow-refusal', refusal);
+    }
+    response.write(html);
+    await response.close();
+  } on Object {
+    // The browser went away, or the server was closed; nothing to tell it.
   }
 }
 
@@ -74,6 +284,16 @@ final class _Round<T> {
   /// The request whose answer is being parsed, until it is given its page.
   HttpRequest? _parsing;
 
+  /// The URL of the run was handed to the presenter.
+  bool _shown = false;
+
+  /// An answer ended the run: its parser returned a result, or failed for good.
+  bool _answerTaken = false;
+
+  /// Whether the URL was shown and no answer ended the run (the timeout, the cancel or the
+  /// presenter did, or the run still goes on): an answer may still come to its port.
+  bool get abandoned => _shown && !_answerTaken;
+
   Future<T> run({
     required ShowUrl show,
     required Duration timeout,
@@ -93,7 +313,11 @@ final class _Round<T> {
     }
     // Not awaited before the wait: a presenter may return only once the browser is done.
     unawaited(
-      Future<void>.sync(() => show(flow.start(session))).then<void>(
+      Future<void>.sync(() {
+        final Uri url = flow.start(session);
+        _shown = true;
+        return show(url);
+      }).then<void>(
         (_) {},
         onError: (Object error, StackTrace stackTrace) =>
             unawaited(_end(error, stackTrace)),
@@ -132,7 +356,20 @@ final class _Round<T> {
     }
   }
 
-  void handle(HttpRequest request) => unawaited(_dispatch(request));
+  void handle(HttpRequest request) => unawaited(_guarded(request));
+
+  /// [_dispatch], with a request that `dart:io` cannot read (a header it refuses to parse)
+  /// answered as a rejected one. Without this its error has no handler, and an unhandled error
+  /// ends a command line tool.
+  Future<void> _guarded(HttpRequest request) async {
+    try {
+      await _dispatch(request);
+    } on HttpException {
+      await _reject(request, _Refusal.malformed);
+    } on FormatException {
+      await _reject(request, _Refusal.malformed);
+    }
+  }
 
   Future<void> _dispatch(HttpRequest request) async {
     if (request.uri.path != session.path || _decided || _busy) {
@@ -165,7 +402,9 @@ final class _Round<T> {
   }
 
   Future<void> _takeForm(HttpRequest request) async {
-    if (!_fromAllowedOrigin(request.headers.value('origin'))) {
+    final List<String> origins = request.headers['origin'] ?? const <String>[];
+    if (origins.length > 1 ||
+        !_fromAllowedOrigin(origins.isEmpty ? null : origins.single)) {
       return _reject(request, _Refusal.origin);
     }
     if (request.headers.contentType?.mimeType !=
@@ -226,6 +465,7 @@ final class _Round<T> {
         return;
       }
       _decided = true;
+      _answerTaken = true;
       _parsing = null;
       await _respond(request, HttpStatus.badRequest, flow.failedPage);
       _fail(error, stackTrace);
@@ -235,6 +475,7 @@ final class _Round<T> {
       return;
     }
     _decided = true;
+    _answerTaken = true;
     _parsing = null;
     await _respond(request, HttpStatus.ok, flow.donePage);
     if (!_result.isCompleted) {
@@ -262,7 +503,7 @@ final class _Round<T> {
 
   /// The rejected page with [reason]: in the `x-secure-flow-refusal` header and, on a message
   /// page, at the end of the text. The reason names the check (`host`, `origin`, `content-type`,
-  /// `state`), never a value of the request or of the run.
+  /// `malformed`, `state`), never a value of the request or of the run.
   Future<void> _reject(HttpRequest request, _Refusal reason) {
     final SecurePage page = flow.rejectedPage;
     final String? title = page.title;
@@ -282,30 +523,18 @@ final class _Round<T> {
     int status,
     SecurePage page, {
     String? refusal,
-  }) async {
+  }) {
     final ({String html, String contentSecurityPolicy}) rendered = renderPage(
       page,
     );
-    try {
-      final HttpResponse response = request.response
-        ..statusCode = status
-        ..headers.contentType = ContentType.html
-        ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
-        ..headers.set('referrer-policy', page.referrerPolicy)
-        ..headers.set('x-content-type-options', 'nosniff')
-        ..headers.set('x-frame-options', 'DENY')
-        ..headers.set(
-          'content-security-policy',
-          rendered.contentSecurityPolicy,
-        );
-      if (refusal != null) {
-        response.headers.set('x-secure-flow-refusal', refusal);
-      }
-      response.write(rendered.html);
-      await response.close();
-    } on Object {
-      // The browser went away, or the server was closed; nothing to tell it.
-    }
+    return _writePage(
+      request,
+      status,
+      html: rendered.html,
+      contentSecurityPolicy: rendered.contentSecurityPolicy,
+      referrerPolicy: page.referrerPolicy,
+      refusal: refusal,
+    );
   }
 }
 
@@ -365,6 +594,10 @@ final class LoopbackServer {
 
   /// Binds 127.0.0.1 on [port] (0: any free port), never another interface.
   ///
+  /// The sockets are `shared`: other isolates of this process may bind the same port (the one that
+  /// holds the port of a run that ended without an answer does), other processes may not. A hold
+  /// of this isolate on [port] ends once the new server is bound.
+  ///
   /// With [alsoIPv6], ::1 is bound on the same port too, so that a browser that resolves
   /// `localhost` to ::1 first reaches this server and not another process that holds ::1 on that
   /// port. When the machine has no IPv6 loopback at all, only 127.0.0.1 is bound (nothing can
@@ -378,8 +611,10 @@ final class LoopbackServer {
       final HttpServer ipv4 = await HttpServer.bind(
         InternetAddress.loopbackIPv4,
         port,
+        shared: true,
       );
       if (!alsoIPv6) {
+        await _releaseHeldPort(ipv4.port);
         return LoopbackServer._(<HttpServer>[ipv4]);
       }
       try {
@@ -387,7 +622,9 @@ final class LoopbackServer {
           InternetAddress.loopbackIPv6,
           ipv4.port,
           v6Only: true,
+          shared: true,
         );
+        await _releaseHeldPort(ipv4.port);
         return LoopbackServer._(<HttpServer>[ipv4, ipv6]);
       } on SocketException {
         if (!await hasIPv6Loopback()) {
@@ -437,6 +674,7 @@ enum _Refusal {
     '(Refused: the page that sent it is not of an allowed origin.)',
   ),
   contentType('content-type', '(Refused: not a form.)'),
+  malformed('malformed', '(Refused: the request cannot be read.)'),
   state('state', '(Refused: it does not carry the state of this run.)');
 
   const _Refusal(this.header, this.text);

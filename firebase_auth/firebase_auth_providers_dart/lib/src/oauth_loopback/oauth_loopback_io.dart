@@ -448,7 +448,7 @@ Future<Map<String, Object?>> _exchange(
   return body;
 }
 
-/// The S256 code challenge of RFC 7636: the unpadded base64url of the SHA-256 of the verifier.
+/// The SHA-256 of [value] as lowercase hex: the hashed nonce sent to the provider.
 String _sha256Hex(String value) =>
     sha256.convert(utf8.encode(value)).toString();
 

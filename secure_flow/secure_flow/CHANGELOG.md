@@ -1,5 +1,37 @@
 ## 0.4.1 (unreleased)
 
+Two fixes from an independent review of 0.4.0, and smaller ones from the same review.
+
+- **Fix: after a timeout or a cancel, the loopback port is no longer released while the person may still be on the
+  provider's page.** In 0.4.0 the port was free the moment `run` threw, so another program on the machine (another
+  local account's too) could bind it and receive the answer when the person finished: for `AppleWebFlow` the ID
+  token and the authorization code. Now a run that showed its URL and ended without an answer keeps its port bound
+  for one hour (`SecureFlow.abandonedPortHold`) and answers every request there with the flow's failed page and
+  status 400, without reading the request. This applies to every loopback flow. The hold runs in an isolate of its
+  own, so it does not keep a command line tool from exiting; it ends after the hour, when the process exits, or
+  when a new run binds the same fixed port. A run that ended with an answer closes its port at once, as before.
+  Not covered: an app that exits while the page is open, and an answer that comes after the hour (see "What it
+  does not protect against" in the README). For this the server's sockets are bound with `shared: true`.
+- **Fix: `OAuthFlow` with `pkce: true` makes a new verifier and challenge for each run.** In 0.4.0 the pair was
+  made once per flow object, so a flow that was run again reused it, and a code issued for an earlier run (a tab
+  left open after a timeout) passed the provider's PKCE check in the next run. The docs said "for the run"; the
+  code now does that. `start` and `parse` of an `OAuthFlow` with `pkce: true` that `prepare` has not prepared throw
+  a `StateError` (`run` prepares it; this only matters to code that calls them directly).
+- With `pkce: true` the challenge is added at the end of the query, and the rest of the authorization URL is sent
+  as the caller built it. In 0.4.0 the whole query was decoded and encoded again: repeated keys were regrouped,
+  `key=` became `key`, `%20` became `+`, and a percent escape that is not UTF-8 threw a `FormatException`.
+- With `pkce: true` a URL that sets `code_challenge` or `code_challenge_method` in another letter case
+  (`Code_Challenge`) is refused too.
+- Fix: a request on the flow's path with two `Origin` headers, or with a `Content-Type` that `dart:io` cannot
+  parse, threw an error that nothing handled, which ends a command line tool. It is now refused with status 400
+  (`x-secure-flow-refusal: origin` or `malformed`) and the run goes on.
+- `AppleRelay` refuses a return URL whose host has letters outside ASCII (give the `xn--` form): the browser sends
+  that form as its `Origin`, so no answer could ever match the other.
+- Docs: what PKCE cannot prove, that a relay makes the Services ID usable by any local program (RFC 8252 section
+  8.6), and that the listener's `Origin` rule is not a barrier against other web pages.
+- Tests: the SHA-256 is compared with `package:crypto` for every length from 0 to 300 (`crypto` is a dev
+  dependency; the package still has no dependencies), verifiers are checked for 32 bytes and all byte values, and
+  an Apple ID token without `exp` is refused.
 - `OAuthTokens` is a `base class` instead of a `final class`, so that a presenter can return a subclass with the
   provider's extra data (`AppleOAuthTokens` of `secure_flow_flutter`). Not breaking: it only opens the class, and
   nothing changes for code that uses it.
