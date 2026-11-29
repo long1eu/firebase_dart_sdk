@@ -316,6 +316,7 @@ void main() {
         StoredStateRepaired() => 'repaired',
         StoredEventsDropped() => 'dropped',
         StoredEventTooLarge() => 'large',
+        EventNotEncoded() => 'not encoded',
         QueueOverflow() => 'overflow',
         EventsExpired() => 'expired',
         RequestTimedOut() => 'timeout',

@@ -26,6 +26,21 @@ runs gtag.js from a local page, and the developer tools record what it sends.
 6. In GA4, open DebugView and check that the `capture_debug` event of step 7 is there. Note whether the other
    events show in Realtime.
 
+## Consent without a default
+
+The steps above set a consent default with all four types granted, as the first capture did. Two more runs
+show what gtag.js sends for a consent type that was never set, which no capture has shown yet. Run each in a
+new private window, so that neither the cookie nor the consent of an earlier run carries over:
+
+- `http://localhost:8765/gtag_capture.html?id=G-XXXXXXXXXX&consent=none`: no `gtag('consent', 'default', …)` call
+  at all. Loading the page sends the page view; press button 1 for one more event. Note `gcs`, `gcd`, `npa` and
+  `dma_cps` of both requests.
+- `http://localhost:8765/gtag_capture.html?id=G-XXXXXXXXXX&consent=update-only`: no default either, and two more
+  buttons. Press button 1, then 9 (all four updated to granted, then an event), then 10 (`ad_storage`,
+  `ad_user_data` and `ad_personalization` updated to denied, then an event). Note the same parameters after each.
+
+The status line of the page names the mode it runs in.
+
 ## Saving
 
 Right-click in the request list, then "Save all as HAR". The file holds the measurement id, the client id from
