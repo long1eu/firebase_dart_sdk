@@ -74,6 +74,10 @@ void main() {
       : null;
   final _PlainProvider plain = _PlainProvider();
   final _FakeUser bridgeUser = _FakeUser();
+  // The provider closes for good when its source ends (as when the app of a
+  // FirebaseAuth is deleted), so the fake stream stays open like the plugin's.
+  final StreamController<IdTokenUser?> bridgeChanges =
+      StreamController<IdTokenUser?>()..add(bridgeUser);
   final List<String> asked = <String>[];
 
   setUpAll(() {
@@ -88,7 +92,7 @@ void main() {
           // fromSource takes the user from a fake instead of the plugin.
           'with-bridge' => FlutterFireAuthTokenProvider.fromSource(
             currentUser: () => bridgeUser,
-            idTokenChanges: Stream<IdTokenUser?>.value(bridgeUser),
+            idTokenChanges: bridgeChanges.stream,
           ),
           _ => null,
         };
