@@ -8,7 +8,6 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart'
     as platform;
 import 'package:http/http.dart';
@@ -20,6 +19,14 @@ part 'src/common.dart';
 part 'src/crypto.dart';
 part 'src/data_storage.dart';
 part 'src/token_sign_in.dart';
+
+// The error codes of package:google_sign_in (GoogleSignIn and
+// GoogleSignInAccount). Copied rather than imported: google_sign_in declares no
+// Windows or Linux support, and importing it hides those platforms on pub.dev.
+const String _kSignInRequiredError = 'sign_in_required';
+const String _kSignInFailedError = 'sign_in_failed';
+const String _kFailedToRecoverAuthError = 'failed_to_recover_auth';
+const String _kUserRecoverableAuthError = 'user_recoverable_auth';
 
 /// Signature used by the [_codeExchangeSignIn] to allow opening a browser window
 /// in a platform specific way.
@@ -37,6 +44,10 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         _clientId = clientId,
         _port = port,
         _exchangeEndpoint = exchangeEndpoint;
+
+  /// Called by Flutter's Dart plugin registration on startup. It does nothing:
+  /// the sign-in needs a client id, so the app calls [register] itself.
+  static void registerWith() {}
 
   /// Registers this implementation as default implementation for GoogleSignIn
   ///
@@ -130,11 +141,11 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         return _storage.userData;
       } catch (e) {
         throw PlatformException(
-            code: GoogleSignIn.kSignInFailedError, message: e.toString());
+            code: _kSignInFailedError, message: e.toString());
       }
     }
 
-    throw PlatformException(code: GoogleSignIn.kSignInRequiredError);
+    throw PlatformException(code: _kSignInRequiredError);
   }
 
   @override
@@ -169,8 +180,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       await _performSignIn(_scopes);
       return _tokenData!;
     } else {
-      throw PlatformException(
-          code: GoogleSignInAccount.kUserRecoverableAuthError);
+      throw PlatformException(code: _kUserRecoverableAuthError);
     }
   }
 
@@ -252,7 +262,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
           await signOut();
         }
         throw PlatformException(
-          code: GoogleSignInAccount.kFailedToRecoverAuthError,
+          code: _kFailedToRecoverAuthError,
           message: response.body,
         );
       }
@@ -291,7 +301,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     final Map<String, dynamic> result = await future.catchError(
       (dynamic error, StackTrace s) {
         throw PlatformException(
-          code: GoogleSignInAccount.kFailedToRecoverAuthError,
+          code: _kFailedToRecoverAuthError,
           message: error.toString(),
         );
       },

@@ -24,6 +24,9 @@ import 'src/options.dart';
 export 'src/app_check_provider.dart'
     show FlutterFireAppCheckProvider, FlutterFireLimitedUseAppCheckProvider;
 export 'src/auth_token_provider.dart'
-    show FlutterFireAuthTokenProvider, IdTokenUser;
+    show
+        FlutterFireAuthProviderClosedError,
+        FlutterFireAuthTokenProvider,
+        IdTokenUser;
 export 'src/bridge.dart' show FlutterFireBridge;
 export 'src/options.dart' show dartAppFor, firebaseOptionsFromFlutterFire;

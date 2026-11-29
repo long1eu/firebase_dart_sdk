@@ -1,3 +1,10 @@
+## 0.2.2 (unreleased)
+
+- **Security:** needs `firebase_auth_providers_dart` 0.4.3, whose disposed client gives no token. The client that
+  `FirebaseAuthDart.userAuthFor(app)` returned has no user and throws from `getAccessToken` once `app` is
+  deleted, so a token provider that outlives the app fails its requests instead of sending them for the old
+  session. Ask `userAuthFor` again for the new app.
+
 ## 0.2.1
 
 - Needs `firebase_auth_providers_dart` 0.4.1 and `secure_flow` 0.4.0, the version that adds `ProviderAppException`.

@@ -162,6 +162,47 @@ void main() {
     );
   });
 
+  group('token failure logging', () {
+    List<String> failureLogs(PRig rig) => rig.logs
+        .where((String l) => l.contains('Failed to get a token'))
+        .toList();
+
+    test('a provider that keeps failing is logged once at warning, then at '
+        'debug; a success starts a new run', () {
+      fakeAsync((FakeAsync async) {
+        final PRig rig = fakeTimeRig(async, timings: _growing());
+        int fetches = 0;
+        rig.tokens
+          ..error = Exception('provider down')
+          ..onAuthFetch = () {
+            fetches++;
+            if (fetches == 5) {
+              rig.tokens.error = null;
+            }
+          };
+        rig.connection.initialize();
+        elapseUntil(async, () => rig.connects == 1);
+        expect(
+          failureLogs(rig).where((String l) => l.startsWith('warning:')),
+          hasLength(1),
+        );
+        expect(failureLogs(rig), hasLength(4));
+
+        rig.tokens.error = Exception('provider down again');
+        _drop(async, rig);
+        elapseUntil(async, () => failureLogs(rig).length == 5);
+        elapseUntil(async, () => fetches >= 8);
+
+        // Breaks if _establish stops clearing _warnedTokenFailure after a successful fetch.
+        expect(
+          failureLogs(rig).where((String l) => l.startsWith('warning:')),
+          hasLength(2),
+        );
+        shutDownOnFakeTime(async, rig);
+      });
+    });
+  });
+
   group('T13: who may reset the delay', () {
     test(
       'answers that are all errors never reset the delay, however many arrive (m14)',

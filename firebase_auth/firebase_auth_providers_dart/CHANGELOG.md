@@ -1,5 +1,16 @@
 ## 0.4.3 (unreleased)
 
+- **Security: a disposed `FirebaseUserAuth` gives no token.** After `dispose()`, `getAccessToken` throws a
+  `FirebaseUserAuthDisposedError` at once (it kept answering, and refreshing, for the last session), also when
+  the instance is disposed while the token is refreshed; `currentUser`, `uid` and `refreshToken` are null, and
+  `onTokenChanged` emits a sign-out before it ends when a user was signed in. A service that still holds the
+  instance as its token provider (for example after the FlutterFire app of `firebase_auth_dart_platform` was
+  deleted) now fails its requests instead of sending them for a session nobody follows. The session stays in
+  the storage, as before.
+- **Security: a call that finishes after `dispose()` no longer writes the session.** A token refresh that was
+  under way at `dispose()` and came back with a new refresh token wrote its session to the storage (with a
+  storage that is not an `ObservableAuthStorage`), over the session of a new instance that may be of another
+  user. After `dispose()` nothing is written, and no token event follows the sign-out event.
 - Needs `secure_flow` 0.4.2: the random values (state, raw nonce), the comparison of the nonce and the reading of
   an ID token's claims in Sign in with Apple, the OAuth loopback sign-in and the provider-app sign-in now come from
   `package:secure_flow/crypto.dart`, not from copies in this package.
