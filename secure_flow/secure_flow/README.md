@@ -295,7 +295,8 @@ final AppleWebResult result = await AppleWebFlow(
 3. The listener takes that form only on its path, with `Host: 127.0.0.1:<port>`, with no `Origin` or exactly the
    relay's origin (`SecureAnswer.crossOriginForm`; `Origin: null` never), and with the secret, compared in constant
    time. The first such form decides the run: there is no retry, every later request gets a 404, and the listener
-   closes when the run ends.
+   closes when the run ends. A refused request gets a 400 page that names the check that refused it (`host`,
+   `origin`, `content-type`, `state`, also in the `x-secure-flow-refusal` header), never a value.
 4. `error=user_cancelled_authorize` is a `SecureFlowCancelled`; another error, no ID token, or a token whose `iss` is
    not `https://appleid.apple.com`, whose `aud` is not the Services ID, whose `exp` passed (60 seconds of skew), or
    whose `nonce` is not the hashed nonce, is an `AppleWebFailure`. The signature is checked by whoever accepts the
@@ -321,7 +322,8 @@ A relay of your own must keep all of them; the reference relay does, with a test
    double-quoted HTML attribute (`&`, `"`, `'`, `<`, `>`), in a form submitted at once by a script allowed by a CSP
    hash, with a "Return to the app" button. Headers: that CSP (`default-src 'none'`, `form-action
    http://127.0.0.1:<port>`, `base-uri 'none'`, `frame-ancestors 'none'`), `Cache-Control: no-store`,
-   `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`. Never a redirect: a 307 would send
+   `Referrer-Policy: strict-origin` (not `no-referrer`, under which browsers send the form with `Origin: null` and the
+   listener refuses it; never `unsafe-url`), `X-Content-Type-Options: nosniff`. Never a redirect: a 307 would send
    `Origin: null`, and a GET would put the token in a URL.
 5. Store nothing; never log the body or a field.
 6. Check the ID token before forwarding it, by default: its RS256 signature against Apple's keys

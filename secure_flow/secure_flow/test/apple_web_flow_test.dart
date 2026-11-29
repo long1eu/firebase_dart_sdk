@@ -426,6 +426,12 @@ void main() {
       'another origin, an opaque origin, http, a wrong state, path or host',
       () async {
         final List<int> statuses = <int>[];
+        final List<String?> refusals = <String?>[];
+        void note(Answer a) {
+          statuses.add(a.status);
+          refusals.add(a.headers.value('x-secure-flow-refusal'));
+        }
+
         final AppleWebResult result = await _run(_flow(), (Uri url) async {
           final AppleAnswer answer = appleAnswer(url);
           for (final String origin in <String>[
@@ -436,7 +442,7 @@ void main() {
             'https://example.com',
             'https://sub.apple-relay.example.com',
           ]) {
-            statuses.add((await relayForward(answer, origin: origin)).status);
+            note(await relayForward(answer, origin: origin));
           }
           final Match match = RegExp(
             r'^(\d+)\.([^.]+)\.([^.]+)$',
@@ -444,31 +450,41 @@ void main() {
           final Uri target = Uri.parse(
             'http://127.0.0.1:${match[1]}/${match[2]}',
           );
-          statuses
-            ..add(
-              (await postForm(target, <String, String>{
-                'state': 'x' * 43,
-                'id_token': answer['id_token']!,
-              }, origin: relayOrigin)).status,
-            )
-            ..add(
-              (await postForm(target.replace(path: '/other'), <String, String>{
+          note(
+            await postForm(target, <String, String>{
+              'state': 'x' * 43,
+              'id_token': answer['id_token']!,
+            }, origin: relayOrigin),
+          );
+          note(
+            await postForm(target.replace(path: '/other'), <String, String>{
+              'state': match[3]!,
+              'id_token': answer['id_token']!,
+            }, origin: relayOrigin),
+          );
+          note(
+            await postForm(
+              target,
+              <String, String>{
                 'state': match[3]!,
                 'id_token': answer['id_token']!,
-              }, origin: relayOrigin)).status,
-            )
-            ..add(
-              (await postForm(
-                target,
-                <String, String>{
-                  'state': match[3]!,
-                  'id_token': answer['id_token']!,
-                },
-                origin: relayOrigin,
-                hostHeader: 'localhost:${match[1]}',
-              )).status,
-            )
-            ..add((await send('GET', target)).status);
+              },
+              origin: relayOrigin,
+              hostHeader: 'localhost:${match[1]}',
+            ),
+          );
+          note(await send('GET', target));
+          note(
+            await postForm(
+              target,
+              <String, String>{
+                'state': match[3]!,
+                'id_token': answer['id_token']!,
+              },
+              origin: relayOrigin,
+              contentType: 'text/plain',
+            ),
+          );
           // The relay's origin, written in capitals, is the same origin.
           await relayForward(answer, origin: 'https://Apple-Relay.Example.com');
         });
@@ -483,6 +499,21 @@ void main() {
           404,
           400,
           404,
+          400,
+        ]);
+        // Which check refused each: never a value of the request or of the run.
+        expect(refusals, <String?>[
+          'origin',
+          'origin',
+          'origin',
+          'origin',
+          'origin',
+          'origin',
+          'state',
+          null,
+          'host',
+          null,
+          'content-type',
         ]);
         expect(result.idToken, isNotEmpty);
       },

@@ -338,6 +338,12 @@ Response _forward({
     html,
     headers: <String, String>{
       ..._securityHeaders,
+      // Not no-referrer: under no-referrer a browser sends the form with `Origin: null` (Fetch,
+      // "serializing a request origin"), which the app's listener refuses, as it must. With
+      // strict-origin the form carries the relay's origin, and a Referer of the origin alone
+      // (127.0.0.1 is potentially trustworthy, so it is no downgrade); the page's URL holds no
+      // token either way. Never unsafe-url.
+      'referrer-policy': formPageReferrerPolicy,
       'content-type': 'text/html; charset=utf-8',
       'content-security-policy':
           "default-src 'none'; script-src '${_hash(_script)}'; style-src '${_hash(_style)}'; "
@@ -345,6 +351,10 @@ Response _forward({
     },
   );
 }
+
+/// The `Referrer-Policy` of the page that posts the form to the app: one that keeps the `Origin` of
+/// the form (see [relayHandler]). Error pages send `no-referrer`.
+const String formPageReferrerPolicy = 'strict-origin';
 
 /// The script that submits the form at once.
 const String _script = 'document.forms[0].submit();';

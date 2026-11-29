@@ -40,6 +40,9 @@ Not published yet.
   post. The origin must be `https` with a host and no user info, path, query or fragment (`ArgumentError`
   otherwise), and is compared as `Uri.origin`; `Origin: null` is never taken. `SecureAnswer.allowedOrigin` is null for
   the other answers, whose behaviour does not change.
+- A request the loopback server refuses (400) names the check that refused it, at the end of a message page and in
+  the `x-secure-flow-refusal` header: `host`, `origin`, `content-type` or `state`. No value of the request or of the
+  run is in it.
 - `DeviceCode`, `DeviceCodePresenter` and `DeviceCodeCallbackPresenter` (kind `other`): a code for the person to
   type on another device; `DeviceCode.verificationUriWithCode` is the page with the code filled in, for a QR code.
   `ConsolePresenter` is a `DeviceCodePresenter` too: it writes one line with the page and the code.
