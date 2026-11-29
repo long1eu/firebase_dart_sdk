@@ -87,27 +87,17 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
 
   /// The `cloud_firestore_dart` settings for the FlutterFire [settings].
   ///
-  /// `host` may carry a port (`'127.0.0.1:8080'`, as `useFirestoreEmulator`
-  /// of `cloud_firestore` sets it); `cloud_firestore_dart` keeps the port
-  /// apart. The disk cache is used when an `openDatabase` function was
-  /// configured and `persistenceEnabled` is not false. The web-only settings
-  /// are ignored.
+  /// `host` may carry a port, as `useFirestoreEmulator` of `cloud_firestore`
+  /// sets it (`'$host:$port'`); see [hostAndPortOf]. The disk cache is used
+  /// when an `openDatabase` function was configured and `persistenceEnabled`
+  /// is not false. The web-only settings are ignored.
   @visibleForTesting
   static fs.Settings dartSettingsOf(Settings settings) {
     String host = fs.Settings.defaultHost;
     int port = fs.Settings.defaultPort;
     final String? hostAndPort = settings.host;
     if (hostAndPort != null && hostAndPort.isNotEmpty) {
-      final int colon = hostAndPort.lastIndexOf(':');
-      final int? parsed = colon > 0
-          ? int.tryParse(hostAndPort.substring(colon + 1))
-          : null;
-      if (parsed != null && !hostAndPort.endsWith(']')) {
-        host = hostAndPort.substring(0, colon);
-        port = parsed;
-      } else {
-        host = hostAndPort;
-      }
+      (host, port) = hostAndPortOf(hostAndPort);
     }
     final int? cacheSizeBytes = settings.cacheSizeBytes;
     return fs.Settings(
@@ -118,6 +108,141 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
       // Both use -1 for an unlimited cache.
       cacheSizeBytes: cacheSizeBytes ?? fs.Settings.defaultCacheSizeBytes,
     );
+  }
+
+  /// The host and the port of the FlutterFire `Settings.host` [text], the
+  /// port 443 when it has none. An IPv6 host comes back without brackets, the
+  /// address in lowercase, as `cloud_firestore_dart` takes it.
+  ///
+  /// Accepted: a name or an IPv4 address (`localhost`, `127.0.0.1`,
+  /// `firestore.example.com`), each with an optional `:port`; an IPv6 address
+  /// in brackets with an optional port (`[::1]`, `[fe80::1]:8080`); and an
+  /// IPv6 address without brackets, alone (`::1`) or followed by `:port`, as
+  /// `useFirestoreEmulator('::1', 8080)` of `cloud_firestore` sets it
+  /// (`::1:8080`). An IPv6 address may carry a zone id (`fe80::1%en0`,
+  /// `[fe80::1%en0]:8080`), which the gRPC transport passes to the socket; on
+  /// the web ([web]) it is refused, since browsers cannot use one in a URL.
+  /// A zone written as in a URL (`fe80::1%25en0`: `25` then a non-digit) is
+  /// refused; a zone of digits (`fe80::1%25`, `fe80::1%251`) is kept.
+  ///
+  /// Throws an [ArgumentError] for a port that is not 1 to 65535, a host with
+  /// a port inside it (`localhost:8080:8080`, `[::1]:8080` given as the host
+  /// of `useFirestoreEmulator`), whitespace, `/`, `@`, `?`, `#`, `\` or a
+  /// leading `+` (the rule of `Settings` in `cloud_firestore_dart`), and
+  /// anything else that is not one of the forms above. Its message does not
+  /// repeat the text, which may hold a password.
+  @visibleForTesting
+  static (String, int) hostAndPortOf(String text, {bool web = kIsWeb}) {
+    if (_notHostCharacters.hasMatch(text) || text.startsWith('+')) {
+      throw ArgumentError(_badHost);
+    }
+    final (String host, int port) = _split(text);
+    final int percent = host.indexOf('%');
+    if (percent != -1 && _encodedZone.hasMatch(host.substring(percent + 1))) {
+      // `%25` is how a URL writes `%` (RFC 6874): `fe80::1%25en0` pasted
+      // from a URL means the zone `en0`. A zone of digits only (`%25`, the
+      // interface 25) is a zone of its own.
+      throw ArgumentError(
+        'Firestore host: an IPv6 zone id starting with %25 is URL-encoded; '
+        'write the zone without %25',
+      );
+    }
+    if (web && host.contains('%')) {
+      throw ArgumentError(
+        'Firestore host: an IPv6 zone id (%) cannot be used on the web, '
+        'where the host becomes part of a URL; use the address without it',
+      );
+    }
+    return (host, port);
+  }
+
+  static (String, int) _split(String text) {
+    if (text.startsWith('[')) {
+      final int close = text.indexOf(']');
+      final String? address = close == -1
+          ? null
+          : _ipv6OrNull(text.substring(1, close));
+      final String rest = close == -1 ? '' : text.substring(close + 1);
+      final int? port = rest.isEmpty
+          ? fs.Settings.defaultPort
+          : rest.startsWith(':')
+          ? _portOrNull(rest.substring(1))
+          : null;
+      if (address == null || port == null) {
+        throw ArgumentError(_badHost);
+      }
+      return (address, port);
+    }
+    final int colon = text.lastIndexOf(':');
+    if (colon == -1) {
+      return (text, fs.Settings.defaultPort);
+    }
+    final String head = text.substring(0, colon);
+    final int? port = _portOrNull(text.substring(colon + 1));
+    if (!head.contains(':')) {
+      // A name or an IPv4 address with a port.
+      if (head.isEmpty || port == null) {
+        throw ArgumentError(_badHost);
+      }
+      return (head, port);
+    }
+    // An IPv6 address without brackets. cloud_firestore always appends the
+    // port ('$host:$port'), so the last group is read as the port whenever
+    // what is before it is an IPv6 address by itself: 'fe80::1:8080' is
+    // fe80::1 port 8080. A portless Settings(host: '2001:db8::1:2') is
+    // therefore 2001:db8::1 port 2; brackets are the escape:
+    // '[2001:db8::1:2]' is that address on port 443.
+    final String? withPort = port == null ? null : _ipv6OrNull(head);
+    if (withPort != null) {
+      return (withPort, port!);
+    }
+    final String? alone = _ipv6OrNull(text);
+    if (alone == null) {
+      throw ArgumentError(_badHost);
+    }
+    return (alone, fs.Settings.defaultPort);
+  }
+
+  static const String _badHost =
+      'Firestore host: expected a host name, an IPv4 address or an IPv6 '
+      'address (in brackets or not), with an optional :port of 1 to 65535, '
+      'and without whitespace, /, @, ?, #, \\, a leading + or a second port';
+
+  static final RegExp _notHostCharacters = RegExp(r'[/@?#\\\s]');
+  static final RegExp _ipv6Text = RegExp(r'^[0-9A-Fa-f:.]+$');
+  static final RegExp _zoneText = RegExp(r'^[A-Za-z0-9._~-]+$');
+  static final RegExp _encodedZone = RegExp(r'^25[^0-9]');
+  static final RegExp _portText = RegExp(r'^[0-9]{1,5}$');
+
+  /// [text] when it is an IPv6 address (without brackets), the address in
+  /// lowercase and its zone id, if any, as given; else null. The address is
+  /// checked with `Uri.parseIPv6Address`, which works on the VM and the web.
+  static String? _ipv6OrNull(String text) {
+    final int percent = text.indexOf('%');
+    final String address = percent == -1 ? text : text.substring(0, percent);
+    final String? zone = percent == -1 ? null : text.substring(percent + 1);
+    if (!address.contains(':') || !_ipv6Text.hasMatch(address)) {
+      return null;
+    }
+    if (zone != null && !_zoneText.hasMatch(zone)) {
+      return null;
+    }
+    try {
+      Uri.parseIPv6Address(address);
+    } on FormatException {
+      return null;
+    }
+    final String lowercase = address.toLowerCase();
+    return zone == null ? lowercase : '$lowercase%$zone';
+  }
+
+  /// The port [text] when it is 1 to 65535, else null.
+  static int? _portOrNull(String text) {
+    if (!_portText.hasMatch(text)) {
+      return null;
+    }
+    final int port = int.parse(text);
+    return port >= 1 && port <= 65535 ? port : null;
   }
 
   /// Runs [create] when the returned broadcast stream gets its first listener,
@@ -157,9 +282,22 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
     );
   }
 
+  /// Called by `useFirestoreEmulator` of `cloud_firestore` on the web; on the
+  /// other platforms it sets [settings] itself, after mapping `localhost` and
+  /// `127.0.0.1` to `10.0.2.2` on Android. [host] is a name, an IPv4 address
+  /// or an IPv6 address with or without brackets (`::1`, `[::1]`). Throws an
+  /// [ArgumentError] as [hostAndPortOf] does, for example for a port inside
+  /// [host], or a zone id on the web.
   @override
   void useEmulator(String host, int port) {
-    settings = settings.copyWith(host: '$host:$port', sslEnabled: false);
+    final String bare = host.startsWith('[') && host.endsWith(']')
+        ? host.substring(1, host.length - 1)
+        : host;
+    final String hostAndPort = bare.contains(':')
+        ? '[$bare]:$port'
+        : '$bare:$port';
+    hostAndPortOf(hostAndPort);
+    settings = settings.copyWith(host: hostAndPort, sslEnabled: false);
   }
 
   @override
@@ -244,11 +382,17 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
 
   /// Sets the settings of the `cloud_firestore_dart` instance. Throws a
   /// `failed-precondition` [FirebaseException] when it has started already
-  /// (after the first operation) and [settings] differ.
+  /// (after the first operation) and [settings] differ, and an
+  /// [ArgumentError] for a host that [hostAndPortOf] refuses.
   @override
   set settings(Settings settings) {
     if (settings == _settings) {
       return;
+    }
+    final String? host = settings.host;
+    if (host != null && host.isNotEmpty) {
+      // Refuses a bad host here, not at the first operation.
+      hostAndPortOf(host);
     }
     final fs.FirebaseFirestore? running = _delegate;
     if (running != null) {

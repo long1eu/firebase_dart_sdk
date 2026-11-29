@@ -307,13 +307,16 @@ class Settings {
 
   /// [host] is used as the authority of the URLs and connections of the
   /// transport. Anything that could change which server that is (a user info
-  /// part, a path, a scheme) is rejected: requests carry credentials.
+  /// part, a path, a scheme) is rejected: requests carry credentials. The same
+  /// rule is applied by `cloud_firestore_dart_platform`.
   static String _checkHost(String host) {
-    if (host.isEmpty || _notHostCharacters.hasMatch(host)) {
-      throw ArgumentError.value(
-        host,
+    if (host.isEmpty ||
+        _notHostCharacters.hasMatch(host) ||
+        host.startsWith('+')) {
+      // The message does not repeat the host, which may hold a password.
+      throw ArgumentError(
+        'Must be a host name or an IP address, without scheme, user info, path, whitespace or a leading +',
         'host',
-        'Must be a host name or an IP address, without scheme, user info or path',
       );
     }
     return host;

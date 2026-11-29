@@ -1,3 +1,15 @@
+## (unreleased)
+
+- An IPv6 emulator host is read correctly, with or without brackets: `useFirestoreEmulator('::1', 8080)`,
+  `('[::1]', 8080)`, `('fe80::1', 8080)` and `('[fe80::1]', 8080)` reach the emulator at that address, also through
+  `Settings(host: '[::1]:8080')`. A bracketed host used to reach `cloud_firestore_dart` with its brackets, and on the
+  web a bare one was put into the URL without them. A zone id (`fe80::1%en0`, `[fe80::1%en0]:8080`) still reaches the
+  socket, as in 0.1.2, except one written as in a URL (`fe80::1%25en0`; a numeric zone such as `%25` stays valid); on
+  the web, where browsers cannot use one in a URL, it throws an `ArgumentError`. So do a port
+  inside the host (`useFirestoreEmulator('localhost:8080', 8080)`), a port outside 1 to 65535, and whitespace, `/`,
+  `@`, `?`, `#`, `\` or a leading `+` in the host, when the host is set rather than at the first operation. The
+  message does not repeat the host.
+
 ## 0.1.2
 
 No code change. A shorter package description (it was 208 characters, which pub.dev scores as too long) and the

@@ -59,10 +59,21 @@ void main() {
       r'evil.example\@firestore.googleapis.com',
       'evil.example firestore.googleapis.com',
       'http://evil.example',
+      '+evil.example',
+      ' localhost',
       '',
     ]) {
       expect(() => Settings(host: host), throwsArgumentError,
           reason: host);
+      // The message never repeats the host, which may hold a password.
+      try {
+        Settings(host: host);
+      } on ArgumentError catch (e) {
+        expect(e.invalidValue, isNull, reason: host);
+        if (host.isNotEmpty) {
+          expect(e.toString(), isNot(contains(host)), reason: host);
+        }
+      }
       expect(
           () => Settings().copyWith(host: host), throwsArgumentError,
           reason: host);

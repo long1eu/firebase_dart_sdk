@@ -365,6 +365,50 @@ void main() {
     await commitFails;
   });
 
+  test('an IPv6 host is put in brackets in the URL', () async {
+    final DatabaseId databaseId = DatabaseId.forProject('p');
+    final RestTransport ipv6 = RestTransport(
+      http,
+      DatabaseInfo(databaseId, 'key', '::1', port: 8080, sslEnabled: false),
+      ChannelOptionsProvider(
+        databaseId: databaseId,
+        credentialsProvider: EmptyCredentialsProvider(),
+      ),
+    );
+    final Future<List<proto.CommitResponse>> responses = ipv6
+        .startCall(
+          FirestoreRpc.commit,
+          Stream<proto.CommitRequest>.value(
+            proto.CommitRequest()..database = database,
+          ),
+        )
+        .toList();
+    final FakeRequest sent = await http.next();
+    expect(sent.url.host, '::1');
+    expect(sent.url.port, 8080);
+    expect(sent.url.toString(), startsWith('http://[::1]:8080/v1/'));
+    unawaited(responses.catchError((Object _) => <proto.CommitResponse>[]));
+    await ipv6.shutdown();
+  });
+
+  test('the authority of a URL puts an IPv6 host in brackets once', () {
+    DatabaseInfo info(String host) => DatabaseInfo(
+      DatabaseId.forProject('p'),
+      'key',
+      host,
+      port: 8080,
+      sslEnabled: false,
+    );
+    expect(info('localhost').authority, 'localhost:8080');
+    expect(info('127.0.0.1').authority, '127.0.0.1:8080');
+    expect(info('::1').authority, '[::1]:8080');
+    expect(info('[::1]').authority, '[::1]:8080');
+    expect(info('::ffff:1.2.3.4').authority, '[::ffff:1.2.3.4]:8080');
+    // Browsers cannot use a zone id in a URL (WHATWG URL refuses it).
+    expect(() => info('fe80::1%en0').authority, throwsArgumentError);
+    expect(() => info('[fe80::1%25en0]').authority, throwsArgumentError);
+  });
+
   test('refuses to run without the protobuf names', () {
     expect(
       () => RestTransport.checkProto3JsonNames(
