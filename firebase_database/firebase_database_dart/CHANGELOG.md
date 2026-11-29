@@ -1,5 +1,10 @@
 ## Unreleased
 
+- New: `DatabasePersistence.openedAfter(previous, {timeout})` returns the persistence with its store opened only after
+  `previous` completes (at most `timeout`, 5 s, later; an error of `previous` is ignored). Pass the `close()` of a
+  client that the new one replaces on the same app name and database URL: the new client then opens the store after
+  the old one released it, instead of finding it in use (`sqlitePersistence` then waited about 7.5 s for the file, or
+  kept the data in memory when the same persistence object had opened it).
 - A token fetch that fails on every reconnect attempt is logged at warning once per run of failures; later failures
   in the run are logged at debug. A successful fetch starts a new run.
 - Raised the floor of `firebase_app_dart` from `^0.2.0` to `^0.2.3` (the tests use `AppDeletedException`, added in 0.2.3).
