@@ -24,6 +24,7 @@ import 'app_verification.dart';
 import 'auth_credential.dart';
 import 'auth_emulator_config.dart';
 import 'auth_exception.dart';
+import 'loopback.dart';
 import 'auth_storage.dart';
 import 'auth_user.dart';
 import 'multi_factor.dart';
@@ -450,7 +451,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         'protection of the real service',
       );
     }
-    if (!_isLoopback(normalized) && !options.disableWarnings) {
+    if (!isLoopbackHost(normalized) && !options.disableWarnings) {
       Log.w(
         'FirebaseUserAuth',
         'WARNING: You are using the Auth Emulator at $scheme://$authority, which is intended for local testing '
@@ -463,22 +464,6 @@ class FirebaseUserAuth implements AuthTokenProvider {
       port: port,
       options: options,
     );
-  }
-
-  static bool _isLoopback(String host) {
-    if (host == 'localhost' || host.endsWith('.localhost')) {
-      return true;
-    }
-    if (host == '[::1]') {
-      return true;
-    }
-    final List<String> octets = host.split('.');
-    return octets.length == 4 &&
-        octets[0] == '127' &&
-        octets.every((String o) {
-          final int? n = int.tryParse(o);
-          return n != null && n >= 0 && n <= 255;
-        });
   }
 
   AuthStorage _storage;

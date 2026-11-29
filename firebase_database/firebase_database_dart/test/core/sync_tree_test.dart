@@ -722,6 +722,334 @@ void main() {
     });
   });
 
+  group('a view no registration hears child events of', () {
+    const Set<EventType> childTypes = <EventType>{
+      EventType.childAdded,
+      EventType.childRemoved,
+      EventType.childChanged,
+      EventType.childMoved,
+    };
+
+    CallbackEventRegistration typed(QuerySpec query, Set<EventType> types) =>
+        CallbackEventRegistration(
+          query,
+          types,
+          onEvent: (DataEvent _) {},
+          onCancel: (DatabaseError _) {},
+        );
+
+    List<String> describe(List<Event> events) => <String>[
+      for (final Event e in events)
+        if (e is DataEvent)
+          '${e.eventType.name} ${e.snapshotPath} prev=${e.previousName?.name} '
+              '${e.snapshot.toJson()}',
+    ];
+
+    test('raises a value event exactly when the data changes', () {
+      tree.addEventRegistration(typed(defaultA, <EventType>{EventType.value}));
+      expect(
+        valuesOf(
+          tree.applyServerOverwrite(p('a'), n(<String, Object?>{'x': 1})),
+        ),
+        <Object?>[
+          <String, Object?>{'x': 1},
+        ],
+      );
+      // The same data again, a deep change, a priority change, a leaf, then children again.
+      expect(
+        tree.applyServerOverwrite(p('a'), n(<String, Object?>{'x': 1})),
+        isEmpty,
+      );
+      expect(
+        valuesOf(tree.applyServerMerge(p('a'), <Path, Node>{p('x'): n(2)})),
+        <Object?>[
+          <String, Object?>{'x': 2},
+        ],
+      );
+      expect(
+        tree.applyServerMerge(p('a'), <Path, Node>{p('x'): n(2)}),
+        isEmpty,
+      );
+      expect(
+        describe(tree.applyServerOverwrite(p('a/.priority'), n(5))),
+        <String>['value /a prev=null {x: 2}'],
+      );
+      expect(valuesOf(tree.applyServerOverwrite(p('a'), n('leaf'))), <Object?>[
+        'leaf',
+      ]);
+      expect(tree.applyServerOverwrite(p('a'), n('leaf')), isEmpty);
+      expect(
+        valuesOf(
+          tree.applyServerOverwrite(p('a'), n(<String, Object?>{'y': 3})),
+        ),
+        <Object?>[
+          <String, Object?>{'y': 3},
+        ],
+      );
+    });
+
+    test(
+      'a child listener added later and removed again leaves value events right',
+      () {
+        tree.addEventRegistration(
+          typed(defaultA, <EventType>{EventType.value}),
+        );
+        tree.applyServerOverwrite(p('a'), n(<String, Object?>{'b': 2, 'a': 1}));
+        final CallbackEventRegistration children = typed(defaultA, childTypes);
+        expect(describe(tree.addEventRegistration(children)), <String>[
+          'childAdded /a/a prev=null 1',
+          'childAdded /a/b prev=a 2',
+        ]);
+        expect(
+          describe(tree.applyServerMerge(p('a'), <Path, Node>{p('c'): n(3)})),
+          <String>[
+            'childAdded /a/c prev=b 3',
+            'value /a prev=null {a: 1, b: 2, c: 3}',
+          ],
+        );
+        tree.removeEventRegistration(children);
+        expect(
+          describe(
+            tree.applyServerMerge(p('a'), <Path, Node>{p('a'): n(null)}),
+          ),
+          <String>['value /a prev=null {b: 2, c: 3}'],
+        );
+        // A child listener added after changes it did not hear starts from the current data.
+        expect(
+          describe(tree.addEventRegistration(typed(defaultA, childTypes))),
+          <String>['childAdded /a/b prev=null 2', 'childAdded /a/c prev=b 3'],
+        );
+      },
+    );
+
+    test('user writes, their acknowledgement and revert raise the values', () {
+      tree.addEventRegistration(typed(defaultA, <EventType>{EventType.value}));
+      tree.applyServerOverwrite(p('a'), n(<String, Object?>{'x': 1}));
+      expect(
+        valuesOf(
+          tree.applyUserOverwrite(
+            p('a/y'),
+            n(2),
+            n(2),
+            1,
+            visible: true,
+            persist: false,
+          ),
+        ),
+        <Object?>[
+          <String, Object?>{'x': 1, 'y': 2},
+        ],
+      );
+      // The server echoes the write under it: nothing changes, then or at the ack.
+      expect(
+        tree.applyServerMerge(p('a'), <Path, Node>{p('y'): n(2)}),
+        isEmpty,
+      );
+      expect(
+        tree.ackUserWrite(
+          1,
+          revert: false,
+          persist: false,
+          serverValues: const <String, Object?>{},
+        ),
+        isEmpty,
+      );
+      expect(
+        valuesOf(
+          tree.applyUserOverwrite(
+            p('a/x'),
+            n(9),
+            n(9),
+            2,
+            visible: true,
+            persist: false,
+          ),
+        ),
+        <Object?>[
+          <String, Object?>{'x': 9, 'y': 2},
+        ],
+      );
+      expect(
+        valuesOf(
+          tree.ackUserWrite(
+            2,
+            revert: true,
+            persist: false,
+            serverValues: const <String, Object?>{},
+          ),
+        ),
+        <Object?>[
+          <String, Object?>{'x': 1, 'y': 2},
+        ],
+      );
+    });
+
+    for (final QuerySpec query in <QuerySpec>[firstA, lastA]) {
+      test('$query gives the window as children enter and leave it', () {
+        tree.addEventRegistration(typed(query, <EventType>{EventType.value}));
+        final Tag tag = tree.tagForQuery(query)!;
+        expect(
+          valuesOf(
+            tree.applyTaggedQueryOverwrite(
+              p('a'),
+              n(<String, Object?>{query == firstA ? 'b' : 'y': 2}),
+              tag,
+            ),
+          ),
+          <Object?>[
+            <String, Object?>{query == firstA ? 'b' : 'y': 2},
+          ],
+        );
+        // A local write of a child that sorts into the window pushes the other one out.
+        final String entering = query == firstA ? 'a' : 'z';
+        expect(
+          valuesOf(
+            tree.applyUserOverwrite(
+              p('a/$entering'),
+              n(1),
+              n(1),
+              1,
+              visible: true,
+              persist: false,
+            ),
+          ),
+          <Object?>[
+            <String, Object?>{entering: 1},
+          ],
+        );
+        // Its revert brings the old child back.
+        expect(
+          valuesOf(
+            tree.ackUserWrite(
+              1,
+              revert: true,
+              persist: false,
+              serverValues: const <String, Object?>{},
+            ),
+          ),
+          <Object?>[
+            <String, Object?>{query == firstA ? 'b' : 'y': 2},
+          ],
+        );
+        // The server moves the window: the child leaves, another enters.
+        expect(
+          valuesOf(
+            tree.applyTaggedQueryMerge(p('a'), <Path, Node>{
+              p(query == firstA ? 'b' : 'y'): n(null),
+              p(query == firstA ? 'c' : 'x'): n(3),
+            }, tag),
+          ),
+          <Object?>[
+            <String, Object?>{query == firstA ? 'c' : 'x': 3},
+          ],
+        );
+      });
+    }
+
+    test('single-type child listeners each get only their own events', () {
+      final CallbackEventRegistration added = typed(defaultA, <EventType>{
+        EventType.childAdded,
+      });
+      final CallbackEventRegistration changed = typed(defaultA, <EventType>{
+        EventType.childChanged,
+      });
+      tree
+        ..addEventRegistration(added)
+        ..addEventRegistration(changed);
+      List<String> heard(List<Event> events) => <String>[
+        for (final Event e in events)
+          if (e is DataEvent)
+            '${identical(e.eventRegistration, added) ? 'added' : 'changed'}: '
+                '${e.eventType.name} ${e.snapshotPath} '
+                'prev=${e.previousName?.name} ${e.snapshot.toJson()}',
+      ];
+      expect(
+        heard(
+          tree.applyServerOverwrite(
+            p('a'),
+            n(<String, Object?>{'c': 3, 'a': 1, 'b': 2}),
+          ),
+        ),
+        <String>[
+          'added: childAdded /a/a prev=null 1',
+          'added: childAdded /a/b prev=a 2',
+          'added: childAdded /a/c prev=b 3',
+        ],
+      );
+      // a removed, b moved to the end by its priority (and changed), d added, c changed.
+      expect(
+        heard(
+          tree.applyServerMerge(p('a'), <Path, Node>{
+            p('a'): n(null),
+            p('b'): n(<String, Object?>{'.value': 2, '.priority': 1}),
+            p('c'): n(30),
+            p('d'): n(4),
+          }),
+        ),
+        <String>[
+          'added: childAdded /a/d prev=c 4',
+          'changed: childChanged /a/c prev=null 30',
+          'changed: childChanged /a/b prev=d 2',
+        ],
+      );
+      // With the childChanged-only listener left alone, its view still builds child changes.
+      tree.removeEventRegistration(added);
+      expect(
+        heard(
+          tree.applyServerMerge(p('a'), <Path, Node>{
+            p('d'): n(40),
+            p('e'): n(5),
+          }),
+        ),
+        <String>['changed: childChanged /a/d prev=c 40'],
+      );
+    });
+
+    test('a child and a value listener on the view get every event', () {
+      tree.addEventRegistration(typed(defaultA, <EventType>{EventType.value}));
+      tree.addEventRegistration(typed(defaultA, childTypes));
+      expect(
+        describe(
+          tree.applyServerOverwrite(
+            p('a'),
+            n(<String, Object?>{'b': 2, 'a': 1}),
+          ),
+        ),
+        <String>[
+          'childAdded /a/a prev=null 1',
+          'childAdded /a/b prev=a 2',
+          'value /a prev=null {a: 1, b: 2}',
+        ],
+      );
+      expect(
+        describe(
+          tree.applyServerMerge(p('a'), <Path, Node>{
+            p('a'): n(<String, Object?>{'.value': 1, '.priority': 1}),
+            p('b'): n(null),
+            p('c'): n(3),
+          }),
+        ),
+        <String>[
+          'childRemoved /a/b prev=null 2',
+          'childAdded /a/c prev=null 3',
+          'childMoved /a/a prev=c 1',
+          'childChanged /a/a prev=c 1',
+          'value /a prev=null {c: 3, a: 1}',
+        ],
+      );
+      expect(
+        tree.applyServerOverwrite(
+          p('a'),
+          n(<String, Object?>{
+            'c': 3,
+            'a': <String, Object?>{'.value': 1, '.priority': 1},
+          }),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
   group('pending writes count as complete data (JS SyncTree.ts:646-657)', () {
     test('a new listener gets an unacknowledged write as its value', () {
       tree.applyUserOverwrite(

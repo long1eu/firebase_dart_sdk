@@ -12,7 +12,7 @@ environment:
 
 dependencies:
   crypto: ^3.0.3
-  firebase_auth_providers_dart: ^0.4.0
+  firebase_auth_providers_dart: ^0.4.2
   flutter:
     sdk: flutter
   secure_flow: ^0.4.1

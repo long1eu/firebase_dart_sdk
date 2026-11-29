@@ -90,7 +90,9 @@ final class AuthTokenResult {
 /// Statuses map to error codes per endpoint: 400 and 403 are `bad-config`; 401 and 404 are `bad-config`
 /// on create (the project or the key is wrong: no installation exists yet) and `installation-not-found`
 /// on generate; 429 is `too-many-requests`; 5xx is `unavailable`; a 3xx and any other 4xx (405, 408,
-/// 409, 410 and so on) are `invalid-response`: they say nothing about the app's configuration.
+/// 409, 410 and so on) are `invalid-response`: they say nothing about the app's configuration. An answer
+/// from another origin (a client that followed a redirect) is `invalid-response` whatever its status,
+/// with the status in `httpStatus` and the transport's `redirected` refusal as its `cause`.
 final class InstallationsRestClient {
   /// A client sending to `origin` (already checked) with the app's `apiKey`, `projectId` and `appId`.
   InstallationsRestClient({
@@ -247,9 +249,15 @@ final class InstallationsRestClient {
           failure: TransportFailure.redirected,
           :final int? statusCode,
         )) {
-          // A refused redirect is an answer, not a network failure: no retry, and its status feeds
-          // the slower backoff.
-          throw _invalidResponse(statusCode, _unexpectedStatus);
+          // A refused redirect is an answer, not a network failure: no retry. The status is kept for
+          // the caller; the cause marks the answer as refused, so the backoff counts it as a
+          // recoverable failure whatever the status says.
+          throw installationsError(
+            InstallationsErrorCode.invalidResponse,
+            _unexpectedStatus,
+            httpStatus: statusCode,
+            cause: error,
+          );
         }
         if (attempt == 0) {
           await _delay(_retryDelay);

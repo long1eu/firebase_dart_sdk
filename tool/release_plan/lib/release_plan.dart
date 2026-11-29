@@ -88,10 +88,15 @@ String? pubspecField(String pubspec, String key) {
   return value.isEmpty ? null : value;
 }
 
-/// The pubspec without its `version:` line, to tell a version bump from other pubspec changes.
+/// The pubspec without its `version:` and `resolution:` lines, to tell a version bump from other
+/// pubspec changes. `resolution: workspace` only says how this repository resolves the package (in a
+/// pub workspace); pub ignores it in a package that is a dependency, so it needs no release.
 String _withoutVersion(String pubspec) => pubspec
     .split('\n')
-    .where((String line) => !line.startsWith('version:'))
+    .where(
+      (String line) =>
+          !line.startsWith('version:') && !line.startsWith('resolution:'),
+    )
     .join('\n')
     .trim();
 
@@ -571,7 +576,7 @@ class ReleasePlanner {
       if (rel == 'CHANGELOG.md') {
         bookkeeping.add(file);
       } else if (rel == 'pubspec.yaml' &&
-          await _onlyVersionChanged(file, base)) {
+          await _onlyVersionOrResolutionChanged(file, base)) {
         bookkeeping.add(file);
       } else {
         changed.add(file);
@@ -632,7 +637,7 @@ class ReleasePlanner {
     return found;
   }
 
-  Future<bool> _onlyVersionChanged(String path, String base) async {
+  Future<bool> _onlyVersionOrResolutionChanged(String path, String base) async {
     final String? before = await git.show(base, path);
     final String? after = await git.show(ref, path);
     if (before == null || after == null) return false;

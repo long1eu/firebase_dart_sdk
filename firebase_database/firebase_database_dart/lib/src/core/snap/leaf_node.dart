@@ -46,7 +46,10 @@ final class LeafNode implements Node {
     if (value is! bool && value is! num && value is! String) {
       throw ArgumentError.value(value, 'value', 'Unsupported leaf value type');
     }
-    validatePriorityNode(priority);
+    // The empty node is always a valid priority, and most leaves have it.
+    if (!identical(priority, ChildrenNode.empty)) {
+      validatePriorityNode(priority);
+    }
     return LeafNode._(value, priority);
   }
 

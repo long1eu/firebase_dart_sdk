@@ -204,6 +204,14 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
       dartApp = dartAppFor(current);
     } on StateError {
       throw _staleDartApp(current.name);
+    } on FirebaseException catch (e) {
+      // Firebase.app returned the app just now: its delete is running, or
+      // failed. Only dartAppFor's service tells it when no clients of this
+      // instance were registered (their creation threw).
+      if (e.plugin == 'core' && e.code == 'no-app') {
+        throw _beingDeleted(current.name);
+      }
+      rethrow;
     }
     final fis.FirebaseInstallations installations = fis.FirebaseInstallations(
       dartApp,

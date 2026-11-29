@@ -345,6 +345,33 @@ void main() {
       expect(pubspecSection(p, 'dev_dependencies'), <String>{'test', 'b'});
     });
 
+    test(
+      'a `resolution: workspace` line ends a section and adds no dependency',
+      () {
+        final String p =
+            pubspec('x', '1.0.0', deps: <String>['a'], devDeps: <String>['b'])
+                .replaceFirst(
+                  '\ndependencies:',
+                  '\nresolution: workspace\n\ndependencies:',
+                )
+                .replaceFirst(
+                  '\ndev_dependencies:',
+                  '\nresolution: workspace\ndev_dependencies:',
+                );
+        expect(pubspecSection(p, 'dependencies'), <String>{
+          'collection',
+          'a',
+          'flutter',
+        });
+        expect(pubspecSection(p, 'dev_dependencies'), <String>{'test', 'b'});
+        expect(pubspecSection(p, 'resolution'), isEmpty);
+        expect(
+          roundEdges(<String, String>{'x': p, 'a': pubspec('a', '0.1.0')}),
+          <Edge>[edge('x', 'a')],
+        );
+      },
+    );
+
     test('a dev dependency orders the packages too', () {
       final List<Edge> edges = roundEdges(<String, String>{
         'a_platform': pubspec(

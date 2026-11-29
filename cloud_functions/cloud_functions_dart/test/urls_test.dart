@@ -64,7 +64,13 @@ const String variable = 'FIREBASE_FUNCTIONS_EMULATOR_HOST';
 Future<void> hybridMain(StreamChannel<Object?> channel) async {
   final Directory dir = await Directory.systemTemp.createTemp('functions_env_');
   final File main = File('${dir.path}/main.dart')..writeAsStringSync(script);
-  final String packages = File('.dart_tool/package_config.json').absolute.path;
+  // The package config of this package, or of the pub workspace it is in (at the root only).
+  Directory config = Directory.current.absolute;
+  while (!File('${config.path}/.dart_tool/package_config.json').existsSync() &&
+      config.parent.path != config.path) {
+    config = config.parent;
+  }
+  final String packages = '${config.path}/.dart_tool/package_config.json';
   Future<String> run(Map<String, String> environment) async {
     final Map<String, String> base = Map<String, String>.of(Platform.environment)
       ..remove(variable);

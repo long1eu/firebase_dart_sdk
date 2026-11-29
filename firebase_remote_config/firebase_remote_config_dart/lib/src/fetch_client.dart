@@ -143,16 +143,13 @@ final class FetchClient {
         acceptNotModified: true,
       );
     } on TransportException catch (error) {
-      if (error.failure != TransportFailure.redirected) {
-        return FetchFailed(_networkError(error));
+      if (error case TransportException(
+        failure: TransportFailure.redirected,
+        :final int statusCode?,
+      )) {
+        return FetchFailed(_refusedError(statusCode, error));
       }
-      // The transport refuses a redirect before reading its body: there is no server text.
-      return FetchFailed(
-        _statusError(error.statusCode!, (
-          status: null,
-          message: null,
-        ), redirect: true),
-      );
+      return FetchFailed(_networkError(error));
     } on TimeoutException {
       return FetchFailed(
         remoteConfigError(
@@ -224,9 +221,7 @@ final class FetchClient {
       return const FetchUnchanged();
     }
     if (status != 200) {
-      return FetchFailed(
-        _statusError(status, parseServerError(response), redirect: false),
-      );
+      return FetchFailed(_statusError(status, parseServerError(response)));
     }
     try {
       return _parseSuccess(response);
@@ -312,25 +307,33 @@ final class FetchClient {
     );
   }
 
-  /// The error of an answer with [status]; [redirect] when the transport refused it as a redirect
-  /// (a 3xx, or an answer from another origin).
-  FirebaseRemoteConfigException _statusError(
-    int status,
-    ServerError server, {
-    required bool redirect,
-  }) {
+  /// The error of a non-200 answer with [status] from the server's own origin; [server] is its error
+  /// body.
+  FirebaseRemoteConfigException _statusError(int status, ServerError server) {
     return remoteConfigError(
       status == 429
           ? RemoteConfigErrorCode.fetchThrottle
           : RemoteConfigErrorCode.fetchStatus,
-      redirect
-          ? 'The fetch was answered with a redirect, which the client does not follow.'
-          : 'The fetch failed with HTTP $status.',
+      'The fetch failed with HTTP $status.',
       httpStatus: status,
       serverStatus: server.status,
       serverMessage: server.message,
     );
   }
+
+  /// The error of an answer the transport refused ([refusal]): a 3xx, or a response of any status
+  /// from another origin. It is `fetch-status` whatever the status (a foreign 429 is not the
+  /// server's throttle), with [status] kept for the caller and [refusal] as its cause. The transport
+  /// refuses it before reading its body: there is no server text.
+  static FirebaseRemoteConfigException _refusedError(
+    int status,
+    TransportException refusal,
+  ) => remoteConfigError(
+    RemoteConfigErrorCode.fetchStatus,
+    'The fetch was answered with a redirect, which the client does not follow.',
+    httpStatus: status,
+    cause: refusal,
+  );
 }
 
 /// The `error.status` and `error.message` of an error body, sanitized.

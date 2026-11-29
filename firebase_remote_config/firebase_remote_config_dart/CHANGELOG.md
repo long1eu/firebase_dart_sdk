@@ -5,7 +5,10 @@
   message ids.
 - A redirect is refused before its body is read: the `fetch-status` or `stream-error` keeps the 3xx status
   and has no server status or message. An answer from another origin (a client that followed a redirect)
-  is refused the same way, with its status. A fetch's `fetch-client-network` cause is the transport's
+  is refused the same way, with its status. For a fetch it is `fetch-status` whatever the status (a
+  foreign 429 is not `fetch-throttle`), with the transport's `redirected` refusal as its `cause`, and it
+  opens no throttle window (a foreign 429 or 503 does not delay the next fetch); a refusal without a
+  status is `fetch-client-network`. A fetch's `fetch-client-network` cause is the transport's
   failure, with the request's URL and header values redacted from its text; `close()` ends a fetch in
   flight at once, also with a client that ignores the abort.
 - A realtime transport failure's text has the FID redacted, also where the client's message quotes only the
