@@ -1044,6 +1044,67 @@ void main() {
       ); // no signIn, so no sheet nobody listens to
     });
 
+    test('a third sign-in still waits for the first cancel after the second '
+        'sign-in was cancelled while it waited (no transient busy)', () async {
+      // The native side answers the cancel of the first sign-in only once its sheet is gone, and
+      // the cancel of a sign-in it never saw at once.
+      final Completer<void> sheetGone = Completer<void>();
+      bool sheetUp = true;
+      fake.onCancel = (int generation) {
+        open[generation]?.completeError(appCanceled());
+      };
+      final Future<Object?> Function(MethodCall) base = fake.handle;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, (MethodCall call) async {
+            if (call.method == 'cancel') {
+              final bool active = open.containsKey(
+                (call.arguments as Map<Object?, Object?>)['generation'],
+              );
+              await base(call);
+              if (active) {
+                await sheetGone.future;
+                sheetUp = false;
+              }
+              return null;
+            }
+            if (call.method == 'signIn' && fake.signIns.isNotEmpty && sheetUp) {
+              fake.calls.add(call);
+              throw PlatformException(code: 'busy');
+            }
+            return base(call);
+          });
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      await expectLater(
+        _flow().run(
+          presenter: presenter,
+          timeout: const Duration(milliseconds: 50),
+        ),
+        throwsA(isA<SecureFlowTimeout>()),
+      );
+      final Future<OAuthResult> second = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      final Future<void> secondFails = expectLater(
+        second,
+        throwsA(isA<SecureFlowCancelled>()),
+      );
+      await presenter
+          .cancelPending(); // answered at once: it never reached the native side
+      expect(cancels(), hasLength(2));
+      final Future<OAuthResult> third = _flow().run(presenter: presenter);
+      await pumpEventQueue();
+      expect(
+        fake.signIns,
+        hasLength(1),
+      ); // waiting for the first sheet, not busy
+      sheetGone.complete();
+      await secondFails;
+      await pumpEventQueue();
+      expect(fake.signIns, hasLength(2));
+      open[generations().last]!.complete(credential('user-3'));
+      expect(await third, isA<OAuthTokens>());
+    });
+
     test('a cancel the native side never answers is released after '
         'cancelWait', () async {
       // iOS 16+, if Apple never reported the sheet gone: the native cancel is never answered, and
@@ -1259,7 +1320,11 @@ void main() {
       'the first sign-in carries the name, the email and the code',
       () async {
         fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
-          'identityToken': _jwt(<String, Object?>{'nonce': args['nonce']}),
+          'identityToken': _jwt(<String, Object?>{
+            'sub': 'user-1',
+            'email': 'person@privaterelay.appleid.com',
+            'nonce': args['nonce'],
+          }),
           'authorizationCode': 'auth-code-1',
           'user': 'user-1',
           'email': 'person@privaterelay.appleid.com',
@@ -1308,7 +1373,10 @@ void main() {
       final AppleOAuthTokens first =
           await _flow().run(presenter: presenter) as AppleOAuthTokens;
       fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
-        'identityToken': _jwt(<String, Object?>{'nonce': args['nonce']}),
+        'identityToken': _jwt(<String, Object?>{
+          'sub': 'user-2',
+          'nonce': args['nonce'],
+        }),
         'user': 'user-2',
       };
       final AppleOAuthTokens second =
@@ -1318,6 +1386,60 @@ void main() {
       // A copy made from the token alone has no details: it is not an AppleOAuthTokens.
       final OAuthResult copy = OAuthTokens(idToken: first.idToken);
       expect(copy, isNot(isA<AppleOAuthTokens>()));
+    });
+
+    // The user identifier and the email cross the channel next to the token, unsigned: a value
+    // the token does not carry is dropped, the rest of the result stays.
+    final Map<String, (Map<String, Object?>, Map<String, Object?>)> untied =
+        <String, (Map<String, Object?>, Map<String, Object?>)>{
+          'a user that is not the sub of the token': (
+            <String, Object?>{'sub': 'user-1', 'email': 'person@example.com'},
+            <String, Object?>{'user': 'user-2', 'email': 'person@example.com'},
+          ),
+          'a user when the token has no sub': (
+            <String, Object?>{'email': 'person@example.com'},
+            <String, Object?>{'user': 'user-1', 'email': 'person@example.com'},
+          ),
+          'a user when the sub of the token is not a string': (
+            <String, Object?>{'sub': 1, 'email': 'person@example.com'},
+            <String, Object?>{'user': '1', 'email': 'person@example.com'},
+          ),
+          'an email that is not the email of the token': (
+            <String, Object?>{'sub': 'user-1', 'email': 'person@example.com'},
+            <String, Object?>{'user': 'user-1', 'email': 'other@example.com'},
+          ),
+          'an email when the token has none': (
+            <String, Object?>{'sub': 'user-1'},
+            <String, Object?>{'user': 'user-1', 'email': 'person@example.com'},
+          ),
+        };
+    untied.forEach((
+      String name,
+      (Map<String, Object?>, Map<String, Object?>) sent,
+    ) {
+      test('$name is dropped', () async {
+        final (Map<String, Object?> claims, Map<String, Object?> beside) = sent;
+        fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+          'identityToken': _jwt(<String, Object?>{
+            ...claims,
+            'nonce': args['nonce'],
+          }),
+          'authorizationCode': 'auth-code-1',
+          ...beside,
+        };
+        final AppleSignInPresenter presenter =
+            await AppleSignInPresenter.create();
+        final AppleOAuthTokens tokens =
+            await _flow().run(presenter: presenter) as AppleOAuthTokens;
+        final AppleSignInDetails details = tokens.details;
+        final bool userTied = beside['user'] == claims['sub'];
+        final bool emailTied = beside['email'] == claims['email'];
+        expect(userTied && emailTied, isFalse);
+        expect(details.user, userTied ? 'user-1' : isNull);
+        expect(details.email, emailTied ? 'person@example.com' : isNull);
+        expect(details.authorizationCode, 'auth-code-1');
+        expect(tokens.idToken, isNotEmpty);
+      });
     });
 
     test('AppleOAuthTokens is an OAuthTokens with the ID token only', () async {

@@ -47,6 +47,11 @@ final class DebugAppCheckProvider extends AppCheckProvider {
   /// is unset, empty or not a version 4 UUID. On the web, which has no process environment, it
   /// reads nothing and throws an [UnsupportedError] that says to pass the debug token to the
   /// constructor instead.
+  ///
+  /// [name] is the name of the variable, never the debug token. A [name] that is itself a version
+  /// 4 UUID is taken for a token passed by mistake: it throws an [ArgumentError] that says so
+  /// without the value. The [FormatException] prints [name] only when it is made of ASCII letters,
+  /// digits and `_`; any other name is described, not printed.
   factory DebugAppCheckProvider.fromProcessEnvironment({
     String name = 'FIREBASE_APPCHECK_DEBUG_TOKEN',
   }) => debugProviderFromMap(processEnvironment(), name);
@@ -158,17 +163,33 @@ DebugAppCheckProvider debugProviderFromMap(
   Map<String, String> environment,
   String name,
 ) {
+  if (isValidDebugToken(name.trim())) {
+    // The token itself, passed where the name of its variable belongs: say so, without it.
+    throw ArgumentError(
+      'is a version 4 UUID, which looks like the debug token itself and not the name of an '
+          'environment variable; it is not printed here. Pass the name of the variable that holds '
+          'the token, or pass the token to the DebugAppCheckProvider constructor',
+      'name',
+    );
+  }
+  final String shown = _variableNamePattern.hasMatch(name)
+      ? 'The environment variable $name'
+      : 'The environment variable given as name (not printed: it is not made of ASCII letters, '
+            'digits and "_" only)';
   final String? value = environment[name];
   if (value == null) {
-    throw FormatException('The environment variable $name is not set.');
+    throw FormatException('$shown is not set.');
   }
   if (value.isEmpty) {
-    throw FormatException('The environment variable $name is empty.');
+    throw FormatException('$shown is empty.');
   }
   if (!isValidDebugToken(value)) {
-    throw FormatException(
-      'The environment variable $name does not hold a version 4 UUID.',
-    );
+    throw FormatException('$shown does not hold a version 4 UUID.');
   }
   return DebugAppCheckProvider(debugToken: value);
 }
+
+/// The names of environment variables that an error may print: ASCII letters, digits and `_`. A
+/// debug token, or a text that holds one, never has this form (a UUID has hyphens), so a secret
+/// passed as the name is not echoed.
+final RegExp _variableNamePattern = RegExp(r'^[A-Za-z0-9_]+$');

@@ -469,6 +469,9 @@ final class TokenManager {
     final String? replacing = forceRefresh && !limitedUse
         ? _current?.token
         : null;
+    // The session token cached now: a limited-use answer may not be that string (see
+    // [_onCustomAnswer]).
+    final String? session = limitedUse ? _current?.token : null;
     final Timer deadline = Timer(providerDeadline, () {
       if (!done.isCompleted) {
         done.completeError(providerTimeout(), StackTrace.current);
@@ -491,6 +494,7 @@ final class TokenManager {
             done,
             limitedUse: limitedUse,
             replacing: replacing,
+            session: session,
           );
         },
         onError: (Object error, StackTrace stack) {
@@ -509,11 +513,17 @@ final class TokenManager {
 
   /// The callback returned [answer]: in time, it settles [done]; late, a session answer that
   /// passes the rules is kept and one that fails a rule is dropped.
+  ///
+  /// A limited-use answer that is the session token is refused with `provider-error`: a callback
+  /// that ignores `limitedUse` would otherwise hand the cached session token to a backend that
+  /// consumes it, and every later request of the session would be rejected. It is compared with
+  /// the token cached when the call began ([session]) and with the one cached now.
   void _onCustomAnswer(
     AppCheckToken answer,
     Completer<SessionToken> done, {
     required bool limitedUse,
     required String? replacing,
+    required String? session,
   }) {
     if (_closed) {
       return;
@@ -525,6 +535,10 @@ final class TokenManager {
         _clocks,
         replacing: replacing,
       );
+      if (limitedUse &&
+          (token.token == session || token.token == _current?.token)) {
+        throw providerError(ProviderProblem.sessionTokenForLimitedUse);
+      }
       if (!late) {
         done.complete(token);
       } else if (!limitedUse) {

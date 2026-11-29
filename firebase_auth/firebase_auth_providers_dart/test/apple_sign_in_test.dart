@@ -386,6 +386,30 @@ void main() {
       );
     });
 
+    // The presenter of secure_flow_flutter checks the claim itself; another provider app for
+    // apple.com may not, so this layer must refuse a token minted for another sign-in.
+    test('a token with the nonce of another sign-in: '
+        'missing-or-invalid-nonce', () async {
+      await expectLater(
+        authorizeWithApple(
+          presenter: _FakeSheet((_) => _appleToken(nonce: 'cd' * 32)),
+        ),
+        throwsA(_authError('missing-or-invalid-nonce')),
+      );
+    });
+
+    test(
+      'a token whose nonce is not a string: missing-or-invalid-nonce',
+      () async {
+        await expectLater(
+          authorizeWithApple(
+            presenter: _FakeSheet((_) => _appleToken(nonce: 42)),
+          ),
+          throwsA(_authError('missing-or-invalid-nonce')),
+        );
+      },
+    );
+
     test(
       'the tokens of the sheet are in the result, for AppleOAuthTokens.details',
       () async {

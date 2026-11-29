@@ -233,9 +233,12 @@ void main() {
   });
 
   group('a custom provider', () {
+    // A token of its own for a limited-use request: the session token is refused there.
     Future<AppCheckToken> getToken(AppCheckTokenRequest request) async =>
         AppCheckToken(
-          token: 'fake-custom-token',
+          token: request.limitedUse
+              ? 'fake-custom-limited-use-token'
+              : 'fake-custom-token',
           expireTime: fakeWallStart.add(const Duration(hours: 1)),
         );
 
@@ -258,7 +261,7 @@ void main() {
       final AppCheckToken limited = await appCheck.getLimitedUseToken();
 
       expect(token.token, 'fake-custom-token');
-      expect(limited.token, 'fake-custom-token');
+      expect(limited.token, 'fake-custom-limited-use-token');
     });
 
     test('with malformed options → no error', () async {

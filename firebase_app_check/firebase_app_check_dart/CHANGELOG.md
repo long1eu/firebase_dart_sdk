@@ -5,6 +5,12 @@
 - `AppCheckToken` has `==` and `hashCode`, and `expireTime` is always in UTC.
 - `errorCode` is a new member of `FirebaseAppCheckException`; a class that implements it must add it.
 - Added `FirebaseAppCheck.isClosed`, `AppCheckTokenRequest`, `AppCheckTokenCallback` and `DebugAppCheckProvider.fromProcessEnvironment`.
+- `DebugAppCheckProvider.fromProcessEnvironment(name:)` never prints a debug token passed as `name` by mistake. A
+  `name` that is a version 4 UUID throws an `ArgumentError` that says so without the value, and the
+  `FormatException` prints `name` only when it is made of ASCII letters, digits and `_`.
+- A custom callback that answers a limited-use request with the session token (it ignored `request.limitedUse`)
+  gets a `provider-error`: a backend that consumes the token would otherwise use up the one every later request
+  sends. A fixed-string callback therefore fails `getLimitedUseToken()` once that string is the session token.
 
 ### Breaking (unreleased API)
 

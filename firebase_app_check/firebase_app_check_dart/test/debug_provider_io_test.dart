@@ -124,6 +124,94 @@ void main() {
     );
   });
 
+  // A developer may pass the debug token where the name of its variable belongs: the token is a
+  // secret, so no error may print it.
+  group('a debug token passed as the name', () {
+    final Map<String, String> tokens = <String, String>{
+      'as it is': _valid,
+      'in upper case': _valid.toUpperCase(),
+      'with spaces around it': ' $_valid ',
+      'with a trailing new line': '$_valid\n',
+    };
+    tokens.forEach((String how, String name) {
+      test('$how is refused, with the reason and without the value', () {
+        for (final Map<String, String> environment in <Map<String, String>>[
+          <String, String>{},
+          <String, String>{name: _valid},
+        ]) {
+          expect(
+            () => debugProviderFromMap(environment, name),
+            throwsA(
+              isA<ArgumentError>()
+                  .having((ArgumentError e) => e.name, 'name', 'name')
+                  .having(
+                    (ArgumentError e) => '${e.message}',
+                    'message',
+                    allOf(
+                      contains('looks like the debug token itself'),
+                      contains('not the name of an environment variable'),
+                    ),
+                  )
+                  .having(
+                    (ArgumentError e) =>
+                        '$e ${e.message} ${e.invalidValue}'.toLowerCase(),
+                    'printed',
+                    isNot(contains(_valid)),
+                  ),
+            ),
+          );
+        }
+      });
+    });
+
+    test('the public constructor refuses it the same way', () {
+      expect(
+        () => DebugAppCheckProvider.fromProcessEnvironment(name: _valid),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => '$e'.toLowerCase(),
+            'printed',
+            allOf(contains('debug token'), isNot(contains(_valid))),
+          ),
+        ),
+      );
+    });
+
+    // Not a valid token as it stands, but it holds one: unset, empty and malformed must not
+    // print it either.
+    final Map<String, String> near = <String, String>{
+      'in quotes': '"$_valid"',
+      'after a prefix': 'token=$_valid',
+      'twice': '$_valid,$_valid',
+    };
+    near.forEach((String how, String name) {
+      test('a name that holds a token ($how) is never printed', () {
+        for (final Map<String, String> environment in <Map<String, String>>[
+          <String, String>{},
+          <String, String>{name: ''},
+          <String, String>{name: 'SENTINEL-not-a-uuid'},
+        ]) {
+          expect(
+            () => debugProviderFromMap(environment, name),
+            throwsA(
+              isA<FormatException>()
+                  .having(
+                    (FormatException e) => e.message,
+                    'message',
+                    startsWith('The environment variable given as name '),
+                  )
+                  .having(
+                    (FormatException e) => '$e'.toLowerCase(),
+                    'printed',
+                    isNot(contains(_valid)),
+                  ),
+            ),
+          );
+        }
+      });
+    });
+  });
+
   test('valid → a provider that exchanges that token', () async {
     final DebugAppCheckProvider provider = debugProviderFromMap(
       <String, String>{_variable: _valid},
