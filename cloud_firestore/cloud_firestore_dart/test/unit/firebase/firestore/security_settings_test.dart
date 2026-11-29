@@ -93,6 +93,46 @@ void main() {
     }
   });
 
+  test('a host with NUL or another control character is rejected', () {
+    // What a resolver or a TLS name check makes of such a host is not something to rely on, and
+    // 'firestore.googleapis.com\x00x' is not the production host for the sslEnabled rule.
+    for (final String host in <String>[
+      'firestore.googleapis.com\x00x',
+      'firestore.googleapis.com\x00',
+      '\x00localhost',
+      'local\x01host',
+      'localhost\x08',
+      'localhost\x1b[0m',
+      'localhost\x1f',
+      'localhost\x7f',
+      'localhost\x80',
+      'localhost\x9f',
+      'local\thost',
+      'localhost\r\n',
+    ]) {
+      for (final Settings Function() create in <Settings Function()>[
+        () => Settings(host: host),
+        () => Settings(host: host, sslEnabled: false),
+        () => Settings().copyWith(host: host),
+        () => Settings().withEmulator(host, 8080),
+      ]) {
+        try {
+          create();
+          fail('accepted: ${host.codeUnits}');
+        } on ArgumentError catch (e) {
+          // No echo, as for the other refused hosts.
+          expect(e.invalidValue, isNull, reason: '${host.codeUnits}');
+          expect(e.name, 'host');
+          expect(e.toString(), isNot(contains(host)));
+          expect(e.toString(), isNot(contains('googleapis')));
+        }
+      }
+    }
+    // The characters next to the refused ranges are not control characters.
+    expect(Settings(host: 'local~host').host, 'local~host');
+    expect(Settings(host: 'h\u00e9te.example').host, 'h\u00e9te.example');
+  });
+
   test('TLS stays on by default and for a custom host', () {
     expect(Settings().sslEnabled, isTrue);
     expect(Settings(host: 'example.com').sslEnabled, isTrue);
