@@ -14,15 +14,13 @@ class DocumentViewChangeSet {
 
   // Insertion ordered. The order of the changes is not significant:
   // [View.applyChanges] sorts them (by type and query order) before use.
-  /// The pending change of each document, keyed by document key. Adding a
-  /// change for a key that already has one merges the two (see [addChange]).
+  /// The pending change of each document, keyed by document key. Adding a change for a key that already has one merges
+  /// the two (see [addChange]).
   final Map<DocumentKey, DocumentViewChange> changes;
 
-  /// Records [change], merging it with the change already held for the same
-  /// document so that the set holds the net effect: for example an addition
-  /// followed by a removal cancels out, and a removal followed by an addition
-  /// becomes a modification. Throws for sequences that cannot happen, such as
-  /// two additions in a row.
+  /// Records [change], merging it with the change already held for the same document so that the set holds the net
+  /// effect: for example an addition followed by a removal cancels out, and a removal followed by an addition becomes a
+  /// modification. Throws for sequences that cannot happen, such as two additions in a row.
   void addChange(DocumentViewChange change) {
     final DocumentKey key = change.document.key;
     final DocumentViewChange? old = changes[key];

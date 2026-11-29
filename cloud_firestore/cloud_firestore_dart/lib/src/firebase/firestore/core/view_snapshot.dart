@@ -24,11 +24,10 @@ enum ViewSnapshotSyncState {
   synced,
 }
 
-/// The results of a query at one moment, with what changed since the previous
-/// snapshot and whether they are from the cache or have pending writes.
+/// The results of a query at one moment, with what changed since the previous snapshot and whether they are from the
+/// cache or have pending writes.
 class ViewSnapshot {
-  /// Creates a snapshot; see [ViewSnapshot.fromInitialDocuments] for the
-  /// snapshot of a first result.
+  /// Creates a snapshot; see [ViewSnapshot.fromInitialDocuments] for the snapshot of a first result.
   const ViewSnapshot(
     this.query,
     this.documents,
@@ -90,8 +89,7 @@ class ViewSnapshot {
 
   /// Whether the sync state of the view ([ViewSnapshotSyncState]) changed since the previous snapshot. It is
   /// independent of [isFromCache]: [ViewSnapshot.copyWith] sets them separately, a first snapshot always has it true,
-  /// and
-  /// a snapshot can be raised for this alone, with no document changes.
+  /// and a snapshot can be raised for this alone, with no document changes.
   final bool didSyncStateChange;
 
   /// True when the metadata-only changes were removed from [changes] because the listener did not ask for them.

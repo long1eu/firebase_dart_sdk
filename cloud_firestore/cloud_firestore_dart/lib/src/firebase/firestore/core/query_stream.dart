@@ -19,9 +19,8 @@ typedef OnCancelListener = Future<void> Function(QueryStream listener);
 /// [QueryStream] takes a series of internal view snapshots and determines
 /// when to raise events.
 class QueryStream extends Stream<ViewSnapshot> {
-  /// Creates a stream of the snapshots of [query], raised according to
-  /// [options]. [onCancel] runs when the subscriber cancels, so that the
-  /// listener can be unregistered.
+  /// Creates a stream of the snapshots of [query], raised according to [options]. [onCancel] runs when the subscriber
+  /// cancels, so that the listener can be unregistered.
   factory QueryStream(
     Query query, [
     ListenOptions options = const ListenOptions(),

@@ -140,8 +140,8 @@ class UserDataParseContext {
     return context.._validatePath();
   }
 
-  /// Returns the context of an element of an array at this location. The path
-  /// is lost (null) because array paths are not supported.
+  /// Returns the context of an element of an array at this location. The path is lost (null) because array paths are
+  /// not supported.
   UserDataParseContext childContextForArrayIndex(int arrayIndex) {
     // TODO(long1eu): We don't support array paths right now; so make path null.
     return UserDataParseContext._(
@@ -209,8 +209,7 @@ class UserDataParsedSetData {
   final FieldMask? _fieldMask;
   final List<FieldTransform> _fieldTransforms;
 
-  /// Builds the mutation for [key]: a patch when a field mask is set (merge), a
-  /// set otherwise.
+  /// Builds the mutation for [key]: a patch when a field mask is set (merge), a set otherwise.
   Mutation toMutation(DocumentKey key, Precondition precondition) {
     final FieldMask? fieldMask = _fieldMask;
     if (fieldMask != null) {

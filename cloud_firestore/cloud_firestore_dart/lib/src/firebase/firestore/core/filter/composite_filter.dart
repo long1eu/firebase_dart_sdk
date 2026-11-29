@@ -36,8 +36,7 @@ enum CompositeFilterOperator {
 /// Represents a filter that is the conjunction or disjunction of other
 /// filters.
 class CompositeFilter extends Filter {
-  /// Creates a filter that combines [filters] with [operator]. The list is
-  /// copied and cannot be modified afterwards.
+  /// Creates a filter that combines [filters] with [operator]. The list is copied and cannot be modified afterwards.
   CompositeFilter(List<Filter> filters, this.operator)
     : filters = List<Filter>.unmodifiable(filters),
       super._();

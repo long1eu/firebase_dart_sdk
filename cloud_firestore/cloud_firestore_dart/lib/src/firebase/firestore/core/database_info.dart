@@ -9,8 +9,8 @@ import 'package:firebase_app_dart/internal.dart';
 
 /// Contains info about host, project id and database
 class DatabaseInfo {
-  /// Describes the backend to connect to; [port] defaults to 443, and the
-  /// transport options default to the SDK's own defaults.
+  /// Describes the backend to connect to; [port] defaults to 443, and the transport options default to the SDK's own
+  /// defaults.
   const DatabaseInfo(
     this.databaseId,
     this.persistenceKey,
@@ -28,8 +28,8 @@ class DatabaseInfo {
   /// The project and database that the requests are addressed to; also part of the identity of the on-disk cache.
   final DatabaseId databaseId;
 
-  /// The name of the Firebase app (`app.name`). With the database ID it identifies the on-disk cache and the
-  /// multi-tab lease of this client, so two apps never share a cache.
+  /// The name of the Firebase app (`app.name`). With the database ID it identifies the on-disk cache and the multi-tab
+  /// lease of this client, so two apps never share a cache.
   final String persistenceKey;
 
   /// The host name of the backend, without scheme or port, e.g. `firestore.googleapis.com`.

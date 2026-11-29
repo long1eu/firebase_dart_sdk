@@ -203,10 +203,10 @@ class Transaction {
     writtenDocs.add(key);
   }
 
-  /// Commits the writes together with a check of the version of every document
-  /// that was read but not written. If a usage error was recorded earlier (an `update` that failed to parse, or a read
-  /// after a write), the commit fails with the last one recorded, since each new error replaces the previous one.
-  /// A read-only transaction only releases its backend transaction.
+  /// Commits the writes together with a check of the version of every document that was read but not written. If a
+  /// usage error was recorded earlier (an `update` that failed to parse, or a read after a write), the commit fails
+  /// with the last one recorded, since each new error replaces the previous one. A read-only transaction only releases
+  /// its backend transaction.
   Future<void> commit() {
     _ensureCommitNotCalled();
     final FirestoreException? lastWriteError = _lastWriteError;

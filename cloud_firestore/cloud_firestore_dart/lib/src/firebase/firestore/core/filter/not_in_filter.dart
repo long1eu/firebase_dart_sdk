@@ -16,8 +16,7 @@ part of 'filter.dart';
 
 /// A Filter that implements the not-in operator.
 class NotInFilter extends FieldFilter {
-  /// Matches documents whose field exists, is not null and equals none of the
-  /// elements of the array [value] (`not-in`).
+  /// Matches documents whose field exists, is not null and equals none of the elements of the array [value] (`not-in`).
   NotInFilter(FieldPath field, FieldValue value)
     : super._(field, FilterOperator.NOT_IN, value) {
     hardAssert(value is ArrayValue, 'NotInFilter expects an ArrayValue');

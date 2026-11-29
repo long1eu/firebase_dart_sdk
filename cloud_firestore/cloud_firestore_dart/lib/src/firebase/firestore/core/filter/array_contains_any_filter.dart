@@ -6,8 +6,7 @@ part of 'filter.dart';
 
 /// A Filter that implements the array-contains-any operator.
 class ArrayContainsAnyFilter extends FieldFilter {
-  /// Matches documents whose array field shares at least one element with the
-  /// array [value] (`array-contains-any`).
+  /// Matches documents whose array field shares at least one element with the array [value] (`array-contains-any`).
   ArrayContainsAnyFilter(FieldPath field, FieldValue value)
     : super._(field, FilterOperator.arrayContainsAny, value);
 

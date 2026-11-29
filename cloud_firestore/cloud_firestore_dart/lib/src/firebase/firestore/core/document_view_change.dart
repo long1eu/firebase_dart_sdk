@@ -11,8 +11,7 @@ class DocumentViewChangeType implements Comparable<DocumentViewChangeType> {
 
   final int _i;
 
-  /// The document left the view, because it was deleted or no longer matches
-  /// the query.
+  /// The document left the view, because it was deleted or no longer matches the query.
   static const DocumentViewChangeType removed = DocumentViewChangeType._(0);
 
   /// The document entered the view.
@@ -21,8 +20,7 @@ class DocumentViewChangeType implements Comparable<DocumentViewChangeType> {
   /// The document is in the view and its data changed.
   static const DocumentViewChangeType modified = DocumentViewChangeType._(2);
 
-  /// The document is in the view and only its metadata (such as pending writes)
-  /// changed.
+  /// The document is in the view and only its metadata (such as pending writes) changed.
   static const DocumentViewChangeType metadata = DocumentViewChangeType._(3);
 
   @override
@@ -57,8 +55,8 @@ class DocumentViewChangeType implements Comparable<DocumentViewChangeType> {
   int get hashCode => _i.hashCode;
 }
 
-/// One change to one document of a view: what happened ([type]) and the
-/// document as it is after the change ([document]).
+/// One change to one document of a view: what happened ([type]) and the document as it is after the change
+/// ([document]).
 class DocumentViewChange {
   /// Creates a change; the same document key can have several changes in one batch until they are merged by
   /// `DocumentViewChangeSet`.
@@ -67,8 +65,7 @@ class DocumentViewChange {
   /// What happened to [document]; changes are sorted by it before they are raised.
   final DocumentViewChangeType type;
 
-  /// The document the change is about. For a removal this is the version that
-  /// was in the view before.
+  /// The document the change is about. For a removal this is the version that was in the view before.
   final Document document;
 
   @override

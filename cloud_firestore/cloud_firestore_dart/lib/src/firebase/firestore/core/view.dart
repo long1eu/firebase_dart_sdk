@@ -23,9 +23,8 @@ import 'package:firebase_app_dart/internal.dart';
 /// View is responsible for computing the final merged truth of what docs are in a query. It gets notified of local and
 /// remote changes to docs, and applies the query filters and limits to determine the most correct possible results.
 class View {
-  /// Creates a view of [query] that starts from [_syncedDocuments], the
-  /// documents the backend already told the client belong to the query.
-  /// [limboResolutionEnabled] is the field of the same name.
+  /// Creates a view of [query] that starts from [_syncedDocuments], the documents the backend already told the client
+  /// belong to the query. [limboResolutionEnabled] is the field of the same name.
   View(this.query, this._syncedDocuments, {this.limboResolutionEnabled = true})
     : _syncState = ViewSnapshotSyncState.none,
       documentSet = DocumentSet.emptySet(query.comparator),
@@ -52,8 +51,7 @@ class View {
   /// The snapshot version of the last remote event applied to this view (see [ViewSnapshot.readTime]).
   SnapshotVersion _readTime = SnapshotVersion.none;
 
-  /// The snapshot version of the last remote event applied to this view, or
-  /// [SnapshotVersion.none].
+  /// The snapshot version of the last remote event applied to this view, or [SnapshotVersion.none].
   SnapshotVersion get readTime => _readTime;
 
   /// The documents currently in the view, sorted by the query; replaced by each [applyChanges].
@@ -63,15 +61,15 @@ class View {
   ImmutableSortedSet<DocumentKey> _syncedDocuments;
 
   // The set is immutable, so it can be shared without copying.
-  /// => The keys of the documents the backend told the client belong to the query; a document in the view that is
-  /// not in this set is in limbo.
+  /// => The keys of the documents the backend told the client belong to the query; a document in the view that is not
+  /// in this set is in limbo.
   ImmutableSortedSet<DocumentKey> get syncedDocuments => _syncedDocuments;
 
   /// Documents in the view but not in the remote target
   ImmutableSortedSet<DocumentKey> _limboDocuments;
 
-  /// The documents that are in the view but not in the backend's result
-  /// (limbo); they have to be resolved against the backend.
+  /// The documents that are in the view but not in the backend's result (limbo); they have to be resolved against the
+  /// backend.
   List<DocumentKey> get limboDocuments => _limboDocuments.toList();
 
   /// Documents that have local changes
@@ -502,9 +500,8 @@ class View {
     return kept;
   }
 
-  /// Whether the change from [oldDoc] to [newDoc] is held back until watch
-  /// sends the document: true when [oldDoc] had local mutations that the
-  /// backend acknowledged, so the change is not shown twice.
+  /// Whether the change from [oldDoc] to [newDoc] is held back until watch sends the document: true when [oldDoc] had
+  /// local mutations that the backend acknowledged, so the change is not shown twice.
   bool shouldWaitForSyncedDocument(Document oldDoc, Document newDoc) {
     // We suppress the initial change event for documents that were modified as part of a write acknowledgment (e.g.
     // when the value of a server transform is applied) as Watch will send us the same document again. By suppressing

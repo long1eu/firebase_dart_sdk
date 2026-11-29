@@ -44,15 +44,13 @@ class Query {
   /// The value of the limit of a query without a limit; the same sentinel as [Target.noLimit].
   static const int noLimit = Target.noLimit;
 
-  /// The order by document key that ends the sort order when the last explicit
-  /// order is ascending (or there is none).
+  /// The order by document key that ends the sort order when the last explicit order is ascending (or there is none).
   static final OrderBy keyOrderingAsc = OrderBy.getInstance(
     OrderByDirection.ascending,
     FieldPath.keyPath,
   );
 
-  /// The order by document key that ends the sort order when the last explicit
-  /// order is descending.
+  /// The order by document key that ends the sort order when the last explicit order is descending.
   static final OrderBy keyOrderingDesc = OrderBy.getInstance(
     OrderByDirection.descending,
     FieldPath.keyPath,
@@ -69,8 +67,8 @@ class Query {
   /// The base path of the query.
   final ResourcePath path;
 
-  /// The id of the collection group that is queried across all parents, or null
-  /// for a query of one collection or document.
+  /// The id of the collection group that is queried across all parents, or null for a query of one collection or
+  /// document.
   final String? collectionGroup;
 
   final int _limit;
@@ -452,11 +450,10 @@ class Query {
   }
 }
 
-/// Compares documents with a list of orderings, in order, until one tells them apart. The list must contain the
-/// key ordering, so that documents with equal field values still have a total order.
+/// Compares documents with a list of orderings, in order, until one tells them apart. The list must contain the key
+/// ordering, so that documents with equal field values still have a total order.
 class QueryComparator {
-  /// Creates the comparator. Throws an [ArgumentError] when [order] has no
-  /// ordering by document key.
+  /// Creates the comparator. Throws an [ArgumentError] when [order] has no ordering by document key.
   factory QueryComparator(List<OrderBy> order) {
     bool hasKeyOrdering = false;
     for (final OrderBy orderBy in order) {
@@ -474,8 +471,8 @@ class QueryComparator {
   /// The orderings in the order they are tried; the first one that tells two documents apart decides.
   final List<OrderBy> sortOrder;
 
-  /// Returns a comparison function over [sortOrder]. It returns 0 only for two documents with the same key, because
-  /// the key ordering is always the last one and never ties for different documents.
+  /// Returns a comparison function over [sortOrder]. It returns 0 only for two documents with the same key, because the
+  /// key ordering is always the last one and never ties for different documents.
   Comparator<Document> get comparator {
     return (Document doc1, Document doc2) {
       for (final OrderBy order in sortOrder) {

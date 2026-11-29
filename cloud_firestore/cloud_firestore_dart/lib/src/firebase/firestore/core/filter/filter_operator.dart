@@ -4,8 +4,8 @@
 
 part of 'filter.dart';
 
-/// The comparison of a field filter. The names are those of the JS SDK and are
-/// part of the canonical ids stored in the cache.
+/// The comparison of a field filter. The names are those of the JS SDK and are part of the canonical ids stored in the
+/// cache.
 class FilterOperator {
   // The names of the operators in the JS SDK.
   const FilterOperator._(this._value);
@@ -21,15 +21,14 @@ class FilterOperator {
   /// Field equals the value (`==`).
   static const FilterOperator equal = FilterOperator._('==');
 
-  /// Field exists, is not null and differs from the value (`!=`). Documents without the field and documents where it
-  /// is null do not match.
+  /// Field exists, is not null and differs from the value (`!=`). Documents without the field and documents where it is
+  /// null do not match.
   static const FilterOperator notEqual = FilterOperator._('!=');
 
   /// Field is greater than the value (`>`). The misspelling is historic.
   static const FilterOperator graterThan = FilterOperator._('>');
 
-  /// Field is greater than or equal to the value (`>=`). The misspelling is
-  /// historic.
+  /// Field is greater than or equal to the value (`>=`). The misspelling is historic.
   static const FilterOperator graterThanOrEqual = FilterOperator._('>=');
 
   /// Field is an array that contains the value (`array-contains`).
@@ -37,8 +36,7 @@ class FilterOperator {
     'array-contains',
   );
 
-  /// Field is an array that contains any element of the value array
-  /// (`array-contains-any`).
+  /// Field is an array that contains any element of the value array (`array-contains-any`).
   static const FilterOperator arrayContainsAny = FilterOperator._(
     'array-contains-any',
   );

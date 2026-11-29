@@ -49,8 +49,8 @@ class OrderBy {
   /// Whether [field] is the key path, computed once: [compare] runs for every comparison of a sort.
   final bool _isKeyPath;
 
-  /// Compares [d1] with [d2] by [field], reversed for a descending [direction].
-  /// Both documents must have the field unless it is the key.
+  /// Compares [d1] with [d2] by [field], reversed for a descending [direction]. Both documents must have the field
+  /// unless it is the key.
   int compare(Document d1, Document d2) {
     if (_isKeyPath) {
       return direction._comparisonModifier * d1.key.compareTo(d2.key);

@@ -72,11 +72,9 @@ import 'package:meta/meta.dart';
 /// learn about the results through the [SharedClientState] (the [SharedClientStateSyncer] methods). A client that does
 /// not share its persistence is primary, with a [MemorySharedClientState].
 class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
-  /// Creates the engine over [_localStore] and [_remoteStore] for
-  /// [_currentUser]. [maxConcurrentLimboResolutions] caps the limbo listens
-  /// that run at once; [sharedClientState] is null for a client whose
-  /// persistence is not shared. [startAsPrimary] false leaves the primary role
-  /// undecided until the engine is told.
+  /// Creates the engine over [_localStore] and [_remoteStore] for [_currentUser]. [maxConcurrentLimboResolutions] caps
+  /// the limbo listens that run at once; [sharedClientState] is null for a client whose persistence is not shared.
+  /// [startAsPrimary] false leaves the primary role undecided until the engine is told.
   SyncEngine(
     this._localStore,
     this._remoteStore,
