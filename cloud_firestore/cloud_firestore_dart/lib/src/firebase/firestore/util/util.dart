@@ -164,8 +164,7 @@ String typeName(Object? value) {
   return value == null ? 'null' : '${value.runtimeType}';
 }
 
-/// Returns a random identifier of 20 characters from the letters and digits, as used for the ids of
-/// new documents.
+/// Returns a random identifier of 20 characters from the letters and digits, as used for the ids of new documents.
 String autoId() {
   final StringBuffer builder = StringBuffer();
   const int maxRandom = _autoIdAlphabet.length;
@@ -177,8 +176,7 @@ String autoId() {
 
 /// Runs [operation] and completes when it does; it returns no value. An error that is not already a
 /// [FirestoreException] is replaced by one with the unknown error code, whose message is the error's string form, and
-/// the
-/// stack trace is kept.
+/// the stack trace is kept.
 Future<void> voidErrorTransformer(Future<void> Function() operation) async {
   try {
     await operation();

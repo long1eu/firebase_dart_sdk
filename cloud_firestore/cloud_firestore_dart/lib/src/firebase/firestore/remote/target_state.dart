@@ -98,8 +98,7 @@ class TargetState {
     _documentChanges.clear();
   }
 
-  /// Records the change of a document of this target since the last snapshot and marks the state as
-  /// changed.
+  /// Records the change of a document of this target since the last snapshot and marks the state as changed.
   void addDocumentChange(DocumentKey key, DocumentViewChangeType changeType) {
     _hasChanges = true;
     _documentChanges[key] = changeType;
@@ -121,8 +120,8 @@ class TargetState {
     --_outstandingResponses;
   }
 
-  /// Marks the target as current, meaning the backend sent every change up to the point the target
-  /// was added, and marks the state as changed.
+  /// Marks the target as current, meaning the backend sent every change up to the point the target was added, and marks
+  /// the state as changed.
   void markCurrent() {
     _hasChanges = true;
     _current = true;

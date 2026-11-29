@@ -43,12 +43,11 @@ import 'package:fixnum/fixnum.dart';
 /// the equivalent protos and then to model objects with the [RemoteSerializer], so that documents loaded from a bundle
 /// are identical to the ones received from the backend.
 class BundleSerializer {
-  /// Creates a serializer that reuses [remoteSerializer] for the parts of a bundle that have the
-  /// same shape as backend responses.
+  /// Creates a serializer that reuses [remoteSerializer] for the parts of a bundle that have the same shape as backend
+  /// responses.
   const BundleSerializer(this.remoteSerializer);
 
-  /// The serializer used for values, keys and queries, which are encoded in a bundle exactly as the
-  /// backend sends them.
+  /// The serializer used for values, keys and queries, which are encoded in a bundle exactly as the backend sends them.
   final RemoteSerializer remoteSerializer;
 
   /// Decodes a proto3 JSON `Value` into a model [FieldValue].
@@ -67,8 +66,8 @@ class BundleSerializer {
     return NamedQuery(name, bundledQuery, readTime);
   }
 
-  /// Decodes the `metadata` element that opens a bundle: id, schema version, creation time, and the
-  /// document and byte totals.
+  /// Decodes the `metadata` element that opens a bundle: id, schema version, creation time, and the document and byte
+  /// totals.
   BundleMetadata decodeBundleMetadata(Map<String, dynamic> bundleMetadata) {
     final String bundleId = _getString(bundleMetadata, 'id');
     final int version = _asInt(_get(bundleMetadata, 'version'));
@@ -86,8 +85,8 @@ class BundleSerializer {
     );
   }
 
-  /// Decodes a `documentMetadata` element, which announces the document that follows it: its key,
-  /// read time, whether it exists and the names of the queries it matches.
+  /// Decodes a `documentMetadata` element, which announces the document that follows it: its key, read time, whether it
+  /// exists and the names of the queries it matches.
   BundledDocumentMetadata decodeBundledDocumentMetadata(
     Map<String, dynamic> bundledDocumentMetadata,
   ) {

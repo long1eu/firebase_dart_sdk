@@ -66,8 +66,8 @@ class PipelineFailure implements Exception {
 
 /// Runs pipelines locally.
 class PipelineExecutor {
-  /// Creates an executor for the database [databaseId]. [now] provides the current time and
-  /// [random] the random numbers, both replaceable in tests.
+  /// Creates an executor for the database [databaseId]. [now] provides the current time and [random] the random
+  /// numbers, both replaceable in tests.
   PipelineExecutor(
     this.databaseId, {
     Timestamp Function()? now,

@@ -41,8 +41,7 @@ class FirestoreRpc<Req extends GeneratedMessage, Res extends GeneratedMessage> {
         proto.BatchGetDocumentsResponse
       >._('BatchGetDocuments', proto.BatchGetDocumentsResponse.create);
 
-  /// The server-streaming `RunQuery` RPC: runs a structured query and streams the matching
-  /// documents.
+  /// The server-streaming `RunQuery` RPC: runs a structured query and streams the matching documents.
   static const FirestoreRpc<proto.RunQueryRequest, proto.RunQueryResponse>
   runQuery = FirestoreRpc<proto.RunQueryRequest, proto.RunQueryResponse>._(
     'RunQuery',
@@ -71,8 +70,7 @@ class FirestoreRpc<Req extends GeneratedMessage, Res extends GeneratedMessage> {
         proto.ExecutePipelineResponse
       >._('ExecutePipeline', proto.ExecutePipelineResponse.create);
 
-  /// The unary `BeginTransaction` RPC: starts a read-write or read-only transaction and returns its
-  /// id.
+  /// The unary `BeginTransaction` RPC: starts a read-write or read-only transaction and returns its id.
   static const FirestoreRpc<
     proto.BeginTransactionRequest,
     proto.BeginTransactionResponse
@@ -94,8 +92,8 @@ class FirestoreRpc<Req extends GeneratedMessage, Res extends GeneratedMessage> {
         proto.CommitResponse.create,
       );
 
-  /// The bidirectional `Listen` RPC behind the watch stream: the client sends targets to add or
-  /// remove and receives watch changes.
+  /// The bidirectional `Listen` RPC behind the watch stream: the client sends targets to add or remove and receives
+  /// watch changes.
   static const FirestoreRpc<proto.ListenRequest, proto.ListenResponse> listen =
       FirestoreRpc<proto.ListenRequest, proto.ListenResponse>._(
         'Listen',
@@ -103,8 +101,8 @@ class FirestoreRpc<Req extends GeneratedMessage, Res extends GeneratedMessage> {
         clientStreaming: true,
       );
 
-  /// The bidirectional `Write` RPC behind the write stream: the client sends mutation batches and
-  /// receives their results.
+  /// The bidirectional `Write` RPC behind the write stream: the client sends mutation batches and receives their
+  /// results.
   static const FirestoreRpc<proto.WriteRequest, proto.WriteResponse> write =
       FirestoreRpc<proto.WriteRequest, proto.WriteResponse>._(
         'Write',
@@ -136,8 +134,8 @@ abstract class FirestoreTransport {
 
 /// A gRPC response producing a stream of values.
 class ResponseStream<R> extends DelegatingStream<R> implements Response {
-  /// Wraps the response stream of a call. [response] provides the values, [_response] the headers
-  /// and the cancel; [connected] is the optional connection signal, see [ResponseStream.connected].
+  /// Wraps the response stream of a call. [response] provides the values, [_response] the headers and the cancel;
+  /// [connected] is the optional connection signal, see [ResponseStream.connected].
   ResponseStream(this._response, Stream<R> response, {this.connected})
     : super(response);
 
@@ -162,8 +160,7 @@ class ResponseStream<R> extends DelegatingStream<R> implements Response {
 
 /// A gRPC response producing a single value.
 class ResponseFuture<R> extends DelegatingFuture<R> implements Response {
-  /// Wraps the pending value of a call, with [_response] providing the headers, trailers and
-  /// cancel.
+  /// Wraps the pending value of a call, with [_response] providing the headers, trailers and cancel.
   ResponseFuture(this._response, Future<R> future) : super(future);
 
   final Response _response;

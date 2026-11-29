@@ -33,8 +33,8 @@ import 'package:firebase_app_dart/internal.dart';
 /// The stream may deliver the bytes in chunks of any size: a chunk boundary can fall in the middle of a length prefix,
 /// of a JSON string, or of a multi-byte UTF-8 character.
 class BundleReader {
-  /// Creates a reader over [bundleStream], decoding its elements with [serializer]. Nothing is read
-  /// until an element is requested.
+  /// Creates a reader over [bundleStream], decoding its elements with [serializer]. Nothing is read until an element is
+  /// requested.
   BundleReader(this.serializer, Stream<List<int>> bundleStream)
     : _chunks = StreamIterator<List<int>>(bundleStream);
 

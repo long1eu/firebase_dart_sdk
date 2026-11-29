@@ -67,9 +67,8 @@ part 'write_stream.dart';
 /// higher-level protocol involved in actually making changes or reading data,
 /// and is otherwise stateless.
 class Datastore {
-  /// Creates the datastore of the database in [databaseInfo], with its own serializer and client.
-  /// The transport comes from [transportFactory] when given, then from [transportOverride], and
-  /// otherwise from the platform's default.
+  /// Creates the datastore of the database in [databaseInfo], with its own serializer and client. The transport comes
+  /// from [transportFactory] when given, then from [transportOverride], and otherwise from the platform's default.
   factory Datastore(
     TaskScheduler scheduler,
     DatabaseInfo databaseInfo,

@@ -37,12 +37,10 @@ class FirestoreIndexValueWriter {
 
   const FirestoreIndexValueWriter._();
 
-  /// Type label written before null values. The labels order the types against each other in an
-  /// index.
+  /// Type label written before null values. The labels order the types against each other in an index.
   static const int indexTypeNull = 5;
 
-  /// Type label written before the BSON min key. The labels order the types against each other in
-  /// an index.
+  /// Type label written before the BSON min key. The labels order the types against each other in an index.
   static const int indexTypeMinKey = 7;
 
   /// Type label written before booleans. The labels order the types against each other in an index.
@@ -51,16 +49,14 @@ class FirestoreIndexValueWriter {
   /// Type label written before NaN. The labels order the types against each other in an index.
   static const int indexTypeNan = 13;
 
-  /// Type label written before numbers (integers, doubles and decimal128, which compare with each
-  /// other). The labels order the types against each other in an index.
+  /// Type label written before numbers (integers, doubles and decimal128, which compare with each other). The labels
+  /// order the types against each other in an index.
   static const int indexTypeNumber = 15;
 
-  /// Type label written before timestamps. The labels order the types against each other in an
-  /// index.
+  /// Type label written before timestamps. The labels order the types against each other in an index.
   static const int indexTypeTimestamp = 20;
 
-  /// Type label written before BSON timestamps. The labels order the types against each other in an
-  /// index.
+  /// Type label written before BSON timestamps. The labels order the types against each other in an index.
   static const int indexTypeBsonTimestamp = 22;
 
   /// Type label written before strings. The labels order the types against each other in an index.
@@ -69,24 +65,19 @@ class FirestoreIndexValueWriter {
   /// Type label written before blobs. The labels order the types against each other in an index.
   static const int indexTypeBlob = 30;
 
-  /// Type label written before BSON binary data. The labels order the types against each other in
-  /// an index.
+  /// Type label written before BSON binary data. The labels order the types against each other in an index.
   static const int indexTypeBsonBinary = 31;
 
-  /// Type label written before document references. The labels order the types against each other
-  /// in an index.
+  /// Type label written before document references. The labels order the types against each other in an index.
   static const int indexTypeReference = 37;
 
-  /// Type label written before BSON object ids. The labels order the types against each other in an
-  /// index.
+  /// Type label written before BSON object ids. The labels order the types against each other in an index.
   static const int indexTypeBsonObjectId = 43;
 
-  /// Type label written before geo points. The labels order the types against each other in an
-  /// index.
+  /// Type label written before geo points. The labels order the types against each other in an index.
   static const int indexTypeGeopoint = 45;
 
-  /// Type label written before regular expressions. The labels order the types against each other
-  /// in an index.
+  /// Type label written before regular expressions. The labels order the types against each other in an index.
   static const int indexTypeRegex = 47;
 
   /// Type label written before arrays. The labels order the types against each other in an index.
@@ -98,12 +89,11 @@ class FirestoreIndexValueWriter {
   /// Type label written before maps. The labels order the types against each other in an index.
   static const int indexTypeMap = 55;
 
-  /// Type label written before one segment of a document reference. The labels order the types
-  /// against each other in an index.
+  /// Type label written before one segment of a document reference. The labels order the types against each other in an
+  /// index.
   static const int indexTypeReferenceSegment = 60;
 
-  /// Type label written before the BSON max key. The labels order the types against each other in
-  /// an index.
+  /// Type label written before the BSON max key. The labels order the types against each other in an index.
   static const int indexTypeMaxKey = 999;
 
   /// The label of the internal max value, which sorts after every value

@@ -21,8 +21,7 @@ void hardAssertLazy(bool condition, String Function() message) {
   }
 }
 
-/// Returns [reference] if it is not null; otherwise throws an [ArgumentError] carrying
-/// [errorMessage].
+/// Returns [reference] if it is not null; otherwise throws an [ArgumentError] carrying [errorMessage].
 T checkNotNull<T extends Object>(T? reference, [Object? errorMessage]) {
   if (reference == null) {
     throw ArgumentError('$errorMessage');

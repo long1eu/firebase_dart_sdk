@@ -6,8 +6,7 @@ import 'package:cloud_firestore_dart/src/database_collection/array_sorted_map.da
 import 'package:cloud_firestore_dart/src/database_collection/llrb_node.dart';
 import 'package:cloud_firestore_dart/src/database_collection/rb_tree_sorted_map.dart';
 
-/// Translates a key of one type to the key of another, for building a map from keys and a separate
-/// lookup.
+/// Translates a key of one type to the key of another, for building a map from keys and a separate lookup.
 typedef KeyTranslator<C, D> = D Function(C key);
 
 /// Whether [list] is in ascending order of [comparator] applied to [keyOf] of its elements.
@@ -24,9 +23,9 @@ bool isSortedBy<E, K>(
   return true;
 }
 
-/// A sorted map that is never modified: [insert] and [remove] return a new map and the old one
-/// stays valid. It is an [ArraySortedMap] for small maps and an [RBTreeSortedMap] for large ones.
-/// Mirrors the Android SDK's `ImmutableSortedMap`.
+/// A sorted map that is never modified: [insert] and [remove] return a new map and the old one stays valid. It is an
+/// [ArraySortedMap] for small maps and an [RBTreeSortedMap] for large ones. Mirrors the Android SDK's
+/// `ImmutableSortedMap`.
 abstract class ImmutableSortedMap<K, V> extends Iterable<MapEntry<K, V>> {
   /// Base constructor of the immutable map implementations; they hold no state of their own to initialise.
   const ImmutableSortedMap();
@@ -70,8 +69,8 @@ abstract class ImmutableSortedMap<K, V> extends Iterable<MapEntry<K, V>> {
   /// but don't expect much gain in real world performance.
   static const int arrayToRbTreeSizeThreshold = 25;
 
-  /// Builds a map from [keys], reading the value of each key from [values] under the key
-  /// [translator] gives for it. The [keys] list is sorted in place.
+  /// Builds a map from [keys], reading the value of each key from [values] under the key [translator] gives for it. The
+  /// [keys] list is sorted in place.
   static ImmutableSortedMap<A, C> buildFrom<A, B, C>(
     List<A> keys,
     Map<B, C> values,
@@ -128,12 +127,10 @@ abstract class ImmutableSortedMap<K, V> extends Iterable<MapEntry<K, V>> {
   /// An iterator over the entries from [key], or the first key before it, downwards.
   Iterator<MapEntry<K, V>> reverseIteratorFrom(K key);
 
-  /// Returns the greatest key smaller than [key], or null when there is none. Throws if [key] is
-  /// not in the map.
+  /// Returns the greatest key smaller than [key], or null when there is none. Throws if [key] is not in the map.
   K? getPredecessorKey(K key);
 
-  /// Returns the smallest key greater than [key], or null when there is none. Throws if [key] is
-  /// not in the map.
+  /// Returns the smallest key greater than [key], or null when there is none. Throws if [key] is not in the map.
   K? getSuccessorKey(K key);
 
   /// Returns the position of [key] in key order, or -1 when the map does not have it.

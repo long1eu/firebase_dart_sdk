@@ -21,9 +21,8 @@ import 'dart:typed_data';
 class Decimal {
   Decimal._(this._kind, this.negative, this.coefficient, this.exponent);
 
-  /// Creates the number `coefficient * 10^exponent`, negative when [negative] is given as true or,
-  /// by default, when [coefficient] is. The coefficient is stored as its absolute value and rounded
-  /// to 34 digits.
+  /// Creates the number `coefficient * 10^exponent`, negative when [negative] is given as true or, by default, when
+  /// [coefficient] is. The coefficient is stored as its absolute value and rounded to 34 digits.
   factory Decimal.finite(BigInt coefficient, int exponent, {bool? negative}) {
     final bool isNegative = negative ?? coefficient.isNegative;
     return Decimal._(
@@ -295,9 +294,8 @@ class Decimal {
     );
   }
 
-  /// Returns the quotient, rounded to 34 digits. Dividing by zero gives an infinity of the matching
-  /// sign, zero over zero and infinity over infinity give NaN, and a finite number over infinity
-  /// gives zero.
+  /// Returns the quotient, rounded to 34 digits. Dividing by zero gives an infinity of the matching sign, zero over
+  /// zero and infinity over infinity give NaN, and a finite number over infinity gives zero.
   Decimal operator /(Decimal other) {
     if (isNaN || other.isNaN) {
       return nan;
@@ -488,8 +486,8 @@ class Decimal {
     }
   }
 
-  /// Orders the numbers numerically, so equal values with different exponents compare equal. NaN
-  /// equals itself and sorts before every other number.
+  /// Orders the numbers numerically, so equal values with different exponents compare equal. NaN equals itself and
+  /// sorts before every other number.
   int compareTo(Decimal other) {
     // NaN is equal to itself and smaller than every other number.
     if (isNaN || other.isNaN) {
@@ -527,8 +525,8 @@ class Decimal {
     return coefficient % _ten.pow(-exponent) == BigInt.zero;
   }
 
-  /// Returns the nearest double, parsing the decimal string of the number; NaN and the infinities
-  /// map to their double counterparts.
+  /// Returns the nearest double, parsing the decimal string of the number; NaN and the infinities map to their double
+  /// counterparts.
   double toDouble() {
     if (isNaN) {
       return double.nan;

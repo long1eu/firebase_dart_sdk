@@ -54,17 +54,15 @@ import 'package:meta/meta.dart';
 
 /// Serializer that converts to and from Firestore API protos.
 class RemoteSerializer {
-  /// Creates a serializer bound to [databaseId]; every key it encodes or decodes must belong to
-  /// that database.
+  /// Creates a serializer bound to [databaseId]; every key it encodes or decodes must belong to that database.
   RemoteSerializer(this.databaseId)
     : databaseName = _encodedDatabaseId(databaseId).canonicalString;
 
-  /// The project and database that every encoded name is qualified with and every decoded name is
-  /// checked against.
+  /// The project and database that every encoded name is qualified with and every decoded name is checked against.
   final DatabaseId databaseId;
 
-  /// Fully qualified resource name of the database, for example `projects/p/databases/(default)`,
-  /// precomputed from [databaseId].
+  /// Fully qualified resource name of the database, for example `projects/p/databases/(default)`, precomputed from
+  /// [databaseId].
   final String databaseName;
 
   // Timestamps and Versions
@@ -100,8 +98,8 @@ class RemoteSerializer {
     return encodeTimestamp(version.timestamp);
   }
 
-  /// Decodes a proto timestamp into a version. The zero timestamp (0 seconds, 0 nanos) maps to
-  /// [SnapshotVersion.none], which means "no version".
+  /// Decodes a proto timestamp into a version. The zero timestamp (0 seconds, 0 nanos) maps to [SnapshotVersion.none],
+  /// which means "no version".
   SnapshotVersion decodeVersion(proto.Timestamp proto) {
     if (proto.seconds == 0 && proto.nanos == 0) {
       return SnapshotVersion.none;
@@ -144,8 +142,8 @@ class RemoteSerializer {
     return _encodeResourceName(databaseId, key.path);
   }
 
-  /// Decodes a fully qualified document name into a key. Fails a hard assert when the name belongs
-  /// to a different project or database than [databaseId].
+  /// Decodes a fully qualified document name into a key. Fails a hard assert when the name belongs to a different
+  /// project or database than [databaseId].
   DocumentKey decodeKey(String name) {
     final ResourcePath resource = _decodeResourceName(name);
     hardAssert(
@@ -581,8 +579,8 @@ class RemoteSerializer {
     );
   }
 
-  /// Decodes the top-level fields of a document into an object value. Unlike [decodeMapFields] it
-  /// does not keep the proto key order.
+  /// Decodes the top-level fields of a document into an object value. Unlike [decodeMapFields] it does not keep the
+  /// proto key order.
   ObjectValue decodeDocumentFields(Map<String, proto_v1.Value> fields) {
     ObjectValue result = ObjectValue.empty;
     for (final MapEntry<String, proto_v1.Value> entry in fields.entries) {
@@ -595,8 +593,7 @@ class RemoteSerializer {
 
   // Documents
 
-  /// Encodes [value] as a proto document named after [key], with every field encoded and the result
-  /// frozen.
+  /// Encodes [value] as a proto document named after [key], with every field encoded and the result frozen.
   proto.Document encodeDocument(DocumentKey key, ObjectValue value) {
     final proto.Document builder = proto.Document.create()
       ..name = encodeKey(key);
@@ -607,8 +604,8 @@ class RemoteSerializer {
     return builder..freeze();
   }
 
-  /// Decodes a batch-get response into a found [Document] or a missing [NoDocument]; throws
-  /// [ArgumentError] when the response holds neither.
+  /// Decodes a batch-get response into a found [Document] or a missing [NoDocument]; throws [ArgumentError] when the
+  /// response holds neither.
   MaybeDocument decodeMaybeDocument(proto.BatchGetDocumentsResponse response) {
     if (response.hasFound()) {
       return _decodeFoundDocument(response);
@@ -882,8 +879,8 @@ class RemoteSerializer {
     return elementsProto.values.map(decodeValue).toList();
   }
 
-  /// Decodes a write result. When the server gives no update time (deletes), [commitVersion] is
-  /// used as the version, since the change cannot be later than the commit.
+  /// Decodes a write result. When the server gives no update time (deletes), [commitVersion] is used as the version,
+  /// since the change cannot be later than the commit.
   MutationResult decodeMutationResult(
     proto.WriteResult proto,
     SnapshotVersion commitVersion,
@@ -905,8 +902,8 @@ class RemoteSerializer {
 
   // Queries
 
-  /// Builds the request labels for a listen request. Only non-default purposes get a `goog-listen-
-  /// tags` label, so plain listens return an empty map.
+  /// Builds the request labels for a listen request. Only non-default purposes get a `goog-listen- tags` label, so
+  /// plain listens return an empty map.
   Map<String, String> encodeListenRequestLabels(QueryData queryData) {
     final String? value = _encodeLabel(queryData.purpose);
     if (value == null) {
@@ -929,9 +926,8 @@ class RemoteSerializer {
     }
   }
 
-  /// Encodes [queryData] as a listen target: a documents target for a single-document query,
-  /// otherwise a query target. A resume token is sent when there is one, otherwise the snapshot
-  /// version is sent as read time.
+  /// Encodes [queryData] as a listen target: a documents target for a single-document query, otherwise a query target.
+  /// A resume token is sent when there is one, otherwise the snapshot version is sent as read time.
   proto_v1.Target encodeTarget(QueryData queryData) {
     final proto_v1.Target builder = proto_v1.Target.create();
     final Target target = queryData.target;
@@ -964,16 +960,14 @@ class RemoteSerializer {
     return builder..freeze();
   }
 
-  /// Encodes a single-document [target] as a documents target holding the fully qualified path of
-  /// that document.
+  /// Encodes a single-document [target] as a documents target holding the fully qualified path of that document.
   proto.Target_DocumentsTarget encodeDocumentsTarget(Target target) {
     return proto.Target_DocumentsTarget.create()
       ..documents.add(_encodeQueryPath(target.path))
       ..freeze();
   }
 
-  /// Decodes a documents target, which must name exactly one document, back into the equivalent
-  /// target.
+  /// Decodes a documents target, which must name exactly one document, back into the equivalent target.
   Target decodeDocumentsTarget(proto.Target_DocumentsTarget target) {
     final int count = target.documents.length;
     hardAssertLazy(
@@ -985,8 +979,8 @@ class RemoteSerializer {
     return Query(_decodeQueryPath(name)).toTarget();
   }
 
-  /// Encodes [target] as a query target: the parent path and a structured query with the
-  /// collection, filters, orders, bounds and limit.
+  /// Encodes [target] as a query target: the parent path and a structured query with the collection, filters, orders,
+  /// bounds and limit.
   proto.Target_QueryTarget encodeQueryTarget(Target target) {
     // Dissect the path into [parent], [collectionId], and optional [key] filter.
     final proto.Target_QueryTarget builder = proto.Target_QueryTarget.create();
@@ -1050,8 +1044,7 @@ class RemoteSerializer {
     return builder..freeze();
   }
 
-  /// Decodes a query target back into a [Target]; the structured query may select at most one
-  /// collection.
+  /// Decodes a query target back into a [Target]; the structured query may select at most one collection.
   Target decodeQueryTarget(proto.Target_QueryTarget target) {
     ResourcePath path = _decodeQueryPath(target.parent);
 
@@ -1158,8 +1151,8 @@ class RemoteSerializer {
     }
   }
 
-  /// Encodes a composite filter. A composite with a single child is encoded as that child, without
-  /// a wrapper. Exposed for tests.
+  /// Encodes a composite filter. A composite with a single child is encoded as that child, without a wrapper. Exposed
+  /// for tests.
   @visibleForTesting
   proto.StructuredQuery_Filter encodeCompositeFilter(CompositeFilter filter) {
     final List<proto.StructuredQuery_Filter> protos = filter.filters
@@ -1206,9 +1199,8 @@ class RemoteSerializer {
     );
   }
 
-  /// Encodes a field filter. Equality and inequality against NaN or null become unary filters
-  /// (IS_NAN, IS_NOT_NAN, IS_NULL, IS_NOT_NULL); everything else becomes a field filter with its
-  /// operator and value. Exposed for tests.
+  /// Encodes a field filter. Equality and inequality against NaN or null become unary filters (IS_NAN, IS_NOT_NAN,
+  /// IS_NULL, IS_NOT_NULL); everything else becomes a field filter with its operator and value. Exposed for tests.
   @visibleForTesting
   proto.StructuredQuery_Filter encodeUnaryOrFieldFilter(FieldFilter filter) {
     if (filter.operator == FilterOperator.equal ||
@@ -1244,8 +1236,7 @@ class RemoteSerializer {
       ..freeze();
   }
 
-  /// Decodes a proto field filter into a [FieldFilter] on the server-format field path. Exposed for
-  /// tests.
+  /// Decodes a proto field filter into a [FieldFilter] on the server-format field path. Exposed for tests.
   @visibleForTesting
   FieldFilter decodeFieldFilter(proto.StructuredQuery_FieldFilter builder) {
     final FieldPath fieldPath = FieldPath.fromServerFormat(
@@ -1410,9 +1401,8 @@ class RemoteSerializer {
 
   // Watch changes
 
-  /// Decodes a listen response into the matching watch change (target change, document change,
-  /// document delete, document remove or existence filter); throws [ArgumentError] for an unknown
-  /// kind.
+  /// Decodes a listen response into the matching watch change (target change, document change, document delete,
+  /// document remove or existence filter); throws [ArgumentError] for an unknown kind.
   WatchChange decodeWatchChange(proto.ListenResponse protoChange) {
     final WatchChange watchChange;
 
@@ -1503,9 +1493,8 @@ class RemoteSerializer {
     return watchChange;
   }
 
-  /// Returns the snapshot version of a listen response, or [SnapshotVersion.none] unless it is a
-  /// global target change (one without target ids) carrying a read time, which marks a consistent
-  /// snapshot of the whole stream.
+  /// Returns the snapshot version of a listen response, or [SnapshotVersion.none] unless it is a global target change
+  /// (one without target ids) carrying a read time, which marks a consistent snapshot of the whole stream.
   SnapshotVersion decodeVersionFromListenResponse(
     proto.ListenResponse watchChange,
   ) {

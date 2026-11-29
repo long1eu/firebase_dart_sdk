@@ -32,8 +32,8 @@ import 'package:cloud_firestore_dart/src/proto/index.dart' as proto;
 /// stored values directly with the [RemoteSerializer], which is lossless. Documents of the port have no read time, so
 /// callers pass one (see `ViewSnapshot.readTime`) or the document version is used.
 class BundleBuilder {
-  /// Creates a builder that encodes documents and queries with [_serializer] and writes [bundleId]
-  /// in the bundle metadata.
+  /// Creates a builder that encodes documents and queries with [_serializer] and writes [bundleId] in the bundle
+  /// metadata.
   BundleBuilder(this._serializer, this.bundleId);
 
   static const int _bundleVersion = 1;

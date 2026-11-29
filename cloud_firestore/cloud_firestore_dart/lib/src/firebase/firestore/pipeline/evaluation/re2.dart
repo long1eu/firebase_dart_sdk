@@ -884,9 +884,8 @@ class _Compiler {
 
 /// A match of an [Re2] in a string. Positions are UTF-16 indices.
 class Re2Match {
-  /// Creates a match over [input] with the capture offsets [_captures] (start and end of each
-  /// group, -1 for a group that did not take part) and the group indices of the named groups in
-  /// [_names].
+  /// Creates a match over [input] with the capture offsets [_captures] (start and end of each group, -1 for a group
+  /// that did not take part) and the group indices of the named groups in [_names].
   Re2Match(this.input, this._captures, this._names);
 
   /// The string that was matched.
@@ -911,8 +910,8 @@ class Re2Match {
     return s < 0 || e < 0 ? null : input.substring(s, e);
   }
 
-  /// The text of the group called [name], or null if it did not take part in the match. Throws an
-  /// [ArgumentError] if the pattern has no such group.
+  /// The text of the group called [name], or null if it did not take part in the match. Throws an [ArgumentError] if
+  /// the pattern has no such group.
   String? namedGroup(String name) {
     final int? index = _names[name];
     if (index == null) {

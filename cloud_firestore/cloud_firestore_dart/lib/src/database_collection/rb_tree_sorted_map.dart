@@ -52,8 +52,8 @@ class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
   @override
   Comparator<K> comparator;
 
-  /// Builds a map from [keys], reading the value of each key from [values] under the key
-  /// [translator] gives for it. The [keys] list is sorted in place.
+  /// Builds a map from [keys], reading the value of each key from [values] under the key [translator] gives for it. The
+  /// [keys] list is sorted in place.
   static RBTreeSortedMap<A, C> buildFrom<A, B, C>(
     List<A> keys,
     Map<B, C> values,
@@ -257,9 +257,8 @@ class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
   }
 }
 
-/// Builds a tree from sorted keys and values in linear time, as the Android SDK's
-/// `RBTreeSortedMap.Builder` does: the length is split into red and black "pennants" of power-of-
-/// two sizes.
+/// Builds a tree from sorted keys and values in linear time, as the Android SDK's `RBTreeSortedMap.Builder` does: the
+/// length is split into red and black "pennants" of power-of- two sizes.
 class RBTreeSortedMapBuilder<A, C> {
   /// Creates a builder over [keys] and [values], which are parallel lists of the same length; the keys are already
   /// sorted.
@@ -314,8 +313,8 @@ class RBTreeSortedMapBuilder<A, C> {
     }
   }
 
-  /// Builds a tree from [keys], reading the value of each key from [values] under the key
-  /// [translator] gives for it. The [keys] list is sorted in place.
+  /// Builds a tree from [keys], reading the value of each key from [values] under the key [translator] gives for it.
+  /// The [keys] list is sorted in place.
   static RBTreeSortedMap<A, C> buildFrom<A, B, C>(
     List<A> keys,
     Map<B, C> values,
@@ -370,8 +369,8 @@ class BooleanChunk {
 }
 
 // ignore: camel_case_types
-/// The digits, most significant first, of the number of entries in base {1, 2}: a numeral system
-/// whose digits are 1 and 2, which gives the sizes of the subtrees [RBTreeSortedMapBuilder] builds.
+/// The digits, most significant first, of the number of entries in base {1, 2}: a numeral system whose digits are 1 and
+/// 2, which gives the sizes of the subtrees [RBTreeSortedMapBuilder] builds.
 class Base1_2 extends Iterable<BooleanChunk> {
   /// Creates the digits for a map of [size] entries.
   factory Base1_2(int size) {

@@ -30,9 +30,9 @@ enum LLRBNodeColor {
   black,
 }
 
-/// A node of a left-leaning red-black tree, the structure behind `RBTreeSortedMap`. Nodes are
-/// immutable: operations return a new node and share the unchanged subtrees. An empty subtree is an
-/// `LLRBEmptyNode`. Mirrors the Android SDK's `LLRBNode`.
+/// A node of a left-leaning red-black tree, the structure behind `RBTreeSortedMap`. Nodes are immutable: operations
+/// return a new node and share the unchanged subtrees. An empty subtree is an `LLRBEmptyNode`. Mirrors the Android
+/// SDK's `LLRBNode`.
 abstract class LLRBNode<K, V> {
   /// Base constructor; the nodes are immutable, so it is const.
   const LLRBNode();
@@ -47,8 +47,7 @@ abstract class LLRBNode<K, V> {
     LLRBNode<K, V>? right,
   );
 
-  /// Returns the tree with [key] set to [value], using [comparator] to find its place; an equal key
-  /// is replaced.
+  /// Returns the tree with [key] set to [value], using [comparator] to find its place; an equal key is replaced.
   LLRBNode<K, V> insert(K key, V value, Comparator<K> comparator);
 
   /// Returns the tree without [key]. The nodes on the path to the key are rebuilt even when the key is absent, so
@@ -85,14 +84,14 @@ abstract class LLRBNode<K, V> {
   /// Calls [visitor] for every entry, from the smallest key to the largest.
   void inOrderTraversal(NodeVisitor<K, V> visitor);
 
-  /// Visits the entries in ascending key order until [visitor] returns false. Returns false when it
-  /// was stopped, true when every entry was visited.
+  /// Visits the entries in ascending key order until [visitor] returns false. Returns false when it was stopped, true
+  /// when every entry was visited.
   bool shortCircuitingInOrderTraversal(
     ShortCircuitingNodeVisitor<K, V> visitor,
   );
 
-  /// Visits the entries in descending key order until [visitor] returns false. Returns false when
-  /// it was stopped, true when every entry was visited.
+  /// Visits the entries in descending key order until [visitor] returns false. Returns false when it was stopped, true
+  /// when every entry was visited.
   bool shortCircuitingReverseOrderTraversal(
     ShortCircuitingNodeVisitor<K, V> visitor,
   );

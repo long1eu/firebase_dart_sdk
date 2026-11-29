@@ -4,16 +4,16 @@
 
 part of 'datastore.dart';
 
-/// Base of the persistent gRPC streams (watch and write). It owns the call, its request controller,
-/// the idle and health timers and the backoff between restarts, and publishes [StreamEvent]s to its
-/// listeners. Mirrors the Android SDK's `AbstractStream`.
+/// Base of the persistent gRPC streams (watch and write). It owns the call, its request controller, the idle and health
+/// timers and the backoff between restarts, and publishes [StreamEvent]s to its listeners. Mirrors the Android SDK's
+/// `AbstractStream`.
 abstract class BaseStream<
   Req extends GeneratedMessage,
   Res extends GeneratedMessage
 >
     extends DelegatingStream<StreamEvent> {
-  /// Creates a stream that publishes its events on [eventsController] and schedules its idle,
-  /// backoff and health timers on [scheduler] under the given task ids.
+  /// Creates a stream that publishes its events on [eventsController] and schedules its idle, backoff and health timers
+  /// on [scheduler] under the given task ids.
   BaseStream(
     StreamController<StreamEvent> eventsController,
     TaskScheduler scheduler,
@@ -54,16 +54,16 @@ abstract class BaseStream<
   /// Completes when the close in flight (if any) has finished tearing down.
   Future<void>? _closeFuture;
 
-  /// Whether the stream is starting, open or waiting to restart after an error, that is, whether
-  /// [stop] has something to do.
+  /// Whether the stream is starting, open or waiting to restart after an error, that is, whether [stop] has something
+  /// to do.
   bool get isStarted =>
       _state == State.starting || isOpen || _state == State.backoff;
 
   /// => Whether a call is open, whether or not it has been open long enough to count as healthy.
   bool get isOpen => _state == State.open || _state == State.healthy;
 
-  /// Opens a call and moves the stream to [State.open]. When the stream is in [State.error] it only
-  /// schedules the backed-off restart instead. Does nothing if a [stop] raced the call being built.
+  /// Opens a call and moves the stream to [State.open]. When the stream is in [State.error] it only schedules the
+  /// backed-off restart instead. Does nothing if a [stop] raced the call being built.
   @mustCallSuper
   Future<void> start() async {
     // A close that is still releasing its call must finish first, otherwise it
@@ -142,8 +142,8 @@ abstract class BaseStream<
     });
   }
 
-  /// Closes the stream on request (client side): the requests are half-closed, backoff is reset,
-  /// and a [CloseEvent] with an OK status is emitted. Does nothing if the stream is not started.
+  /// Closes the stream on request (client side): the requests are half-closed, backoff is reset, and a [CloseEvent]
+  /// with an OK status is emitted. Does nothing if the stream is not started.
   Future<void> stop() async {
     if (isStarted) {
       return _close(State.initial, const GrpcError.ok());
@@ -154,16 +154,16 @@ abstract class BaseStream<
   /// so subclasses can drop their per-call state or send a last request. Not run for closes caused by an error.
   void tearDown() {}
 
-  /// Returns a stopped stream to [State.initial] and resets the backoff, so the next [start]
-  /// connects at once. Only valid while the stream is not started.
+  /// Returns a stopped stream to [State.initial] and resets the backoff, so the next [start] connects at once. Only
+  /// valid while the stream is not started.
   void inhibitBackoff() {
     assert(!isStarted, 'Can inhibit backoff only after in a stopped state');
     _changeState(State.initial);
     _backoff.reset();
   }
 
-  /// Sends [request] on the open call and cancels a pending idle timer. If the stream was torn down
-  /// in the meantime the request is dropped, since it is sent again when the stream restarts.
+  /// Sends [request] on the open call and cancels a pending idle timer. If the stream was torn down in the meantime the
+  /// request is dropped, since it is sent again when the stream restarts.
   void writeRequest(Req request) {
     if (Log.isDebugEnabled) {
       Log.d(
@@ -517,7 +517,7 @@ class CloseEvent extends StreamEvent {
   /// Creates a close event carrying [error].
   const CloseEvent(this.error);
 
-  /// The status that closed the stream. An OK status means the close was requested by the client or
-  /// the stream went idle; any other status makes the stream back off before it restarts.
+  /// The status that closed the stream. An OK status means the close was requested by the client or the stream went
+  /// idle; any other status makes the stream back off before it restarts.
   final GrpcError error;
 }

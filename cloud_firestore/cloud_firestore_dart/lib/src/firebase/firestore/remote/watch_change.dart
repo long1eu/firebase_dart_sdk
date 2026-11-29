@@ -49,16 +49,16 @@ class WatchChangeExistenceFilterWatchChange extends WatchChange {
   /// The target the filter applies to.
   final int targetId;
 
-  /// The expected state sent by the server: the number of documents it has for the target and,
-  /// optionally, a bloom filter of the unchanged ones.
+  /// The expected state sent by the server: the number of documents it has for the target and, optionally, a bloom
+  /// filter of the unchanged ones.
   final ExistenceFilter existenceFilter;
 }
 
 /// A document change represents a change document and a list of target ids to which this change applies. If the
 /// document has been deleted, the deleted document will be provided.
 class WatchChangeDocumentChange extends WatchChange {
-  /// Creates a change that sets [newDocument] for the targets in [updatedTargetIds] and removes it
-  /// from those in [removedTargetIds]; [documentKey] identifies it.
+  /// Creates a change that sets [newDocument] for the targets in [updatedTargetIds] and removes it from those in
+  /// [removedTargetIds]; [documentKey] identifies it.
   const WatchChangeDocumentChange(
     this.updatedTargetIds,
     this.removedTargetIds,
@@ -117,9 +117,8 @@ class WatchChangeDocumentChange extends WatchChange {
 
 /// The state of a target has changed. This can mean removal, addition, current or reset.
 class WatchChangeWatchTargetChange extends WatchChange {
-  /// Creates a change of kind [changeType] for the targets in [targetIds]. A null [resumeToken]
-  /// becomes the empty token; [cause] may be set only for removals, and an OK status is dropped as
-  /// it is not an error.
+  /// Creates a change of kind [changeType] for the targets in [targetIds]. A null [resumeToken] becomes the empty
+  /// token; [cause] may be set only for removals, and an OK status is dropped as it is not an error.
   WatchChangeWatchTargetChange(
     this.changeType,
     this.targetIds, [

@@ -6,8 +6,7 @@ part of 'datastore.dart';
 
 /// Wrapper class for transaction specific gRPC methods
 class TransactionClient {
-  /// Creates a client that sends transaction RPCs through [_client] and encodes them with
-  /// [_serializer].
+  /// Creates a client that sends transaction RPCs through [_client] and encodes them with [_serializer].
   const TransactionClient(this._client, this._serializer);
 
   final FirestoreClient _client;
@@ -15,8 +14,8 @@ class TransactionClient {
 
   String get _databaseName => _serializer.databaseName;
 
-  /// Commits [mutations] in one request and returns their results, each carrying the commit version
-  /// when the server gave no update time.
+  /// Commits [mutations] in one request and returns their results, each carrying the commit version when the server
+  /// gave no update time.
   Future<List<MutationResult>> commit(List<Mutation> mutations) async {
     final proto.CommitRequest builder =
         proto.CommitRequest() //

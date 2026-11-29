@@ -19,8 +19,7 @@ class OrderedCodeWriter {
   // Note: This code is copied from the backend. Code that is not used by
   // Firestore was removed.
 
-  /// Escape byte that starts the escaped forms of a zero byte ([nullByte]) and of the terminator
-  /// ([separator]).
+  /// Escape byte that starts the escaped forms of a zero byte ([nullByte]) and of the terminator ([separator]).
   static const int escape1 = 0x00;
 
   /// Follows [escape1] to encode a zero byte of the data.
@@ -28,8 +27,7 @@ class OrderedCodeWriter {
   /// Follows [escape1] to terminate a byte string or a string.
   static const int separator = 0x01; // Combined with escape1
 
-  /// Escape byte that starts the escaped forms of an 0xff byte ([ffByte]) and of the infinity
-  /// marker ([infinity]).
+  /// Escape byte that starts the escaped forms of an 0xff byte ([ffByte]) and of the infinity marker ([infinity]).
   static const int escape2 = 0xff;
 
   /// Follows [escape2] to encode the infinity marker, which sorts after every other value.
@@ -62,8 +60,8 @@ class OrderedCodeWriter {
   Uint8List _buffer;
   int _position = 0;
 
-  /// Writes [value] so that encodings compare as the byte strings do. Zero and 0xff bytes are
-  /// escaped and the string ends with a separator, so that one value cannot run into the next.
+  /// Writes [value] so that encodings compare as the byte strings do. Zero and 0xff bytes are escaped and the string
+  /// ends with a separator, so that one value cannot run into the next.
   void writeBytesAscending(List<int> value) {
     for (int i = 0; i < value.length; ++i) {
       _writeByteAscending(value[i] & 0xff);
@@ -206,8 +204,8 @@ class OrderedCodeWriter {
     writeSignedLongAscending(~value);
   }
 
-  /// Writes [val] as an ordered double: the encodings compare as the doubles do, with -0.0 before
-  /// 0.0 and NaN after all other values.
+  /// Writes [val] as an ordered double: the encodings compare as the doubles do, with -0.0 before 0.0 and NaN after all
+  /// other values.
   void writeDoubleAscending(double val) {
     // This particular encoding has the following properties:
     // The order matches the IEEE 754 floating-point comparison results with the

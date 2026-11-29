@@ -48,8 +48,8 @@ class IndexByteEncoder {
   /// Appends [encodedBytes] as they are.
   void seed(List<int> encodedBytes) => _orderedCode.seed(encodedBytes);
 
-  /// Returns the encoder that writes the given segment kind: descending for
-  /// [SegmentKind.descending], otherwise ascending. Both write to the same buffer.
+  /// Returns the encoder that writes the given segment kind: descending for [SegmentKind.descending], otherwise
+  /// ascending. Both write to the same buffer.
   DirectionalIndexByteEncoder forKind(SegmentKind kind) {
     return kind == SegmentKind.descending ? _descending : _ascending;
   }

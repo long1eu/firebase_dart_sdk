@@ -44,8 +44,8 @@ import 'dart:typed_data';
 /// source stays paused).
 final class RawSocketStreams extends Stream<List<int>>
     implements StreamSink<List<int>> {
-  /// Wraps [_socket] as a stream of incoming byte chunks and a sink for outgoing ones. [underlying]
-  /// is the socket beneath a TLS socket, when there is one, so that it can be destroyed as well.
+  /// Wraps [_socket] as a stream of incoming byte chunks and a sink for outgoing ones. [underlying] is the socket
+  /// beneath a TLS socket, when there is one, so that it can be destroyed as well.
   RawSocketStreams(this._socket, {RawSocket? underlying})
     : _underlying = underlying {
     _incoming = StreamController<List<int>>(

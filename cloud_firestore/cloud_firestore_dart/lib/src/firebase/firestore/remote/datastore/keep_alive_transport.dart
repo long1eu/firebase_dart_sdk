@@ -46,10 +46,10 @@ import 'package:meta/meta.dart';
 /// saturation) stays open until the channel is terminated, also after its
 /// last call ended. gRPC does the same with its own connector.
 class KeepAliveTransportConnector implements ClientTransportConnector {
-  /// Creates a connector to [host]:[port] that pings the server every [pingInterval] while calls
-  /// are active and drops the connection when no frame arrives within [pingTimeout] of a ping. A
-  /// connection that fails to connect within [connectTimeout] (when set) fails the attempt.
-  /// [uselessConnectionWindow] and [flowControlWindow] are described on their fields.
+  /// Creates a connector to [host]:[port] that pings the server every [pingInterval] while calls are active and drops
+  /// the connection when no frame arrives within [pingTimeout] of a ping. A connection that fails to connect within
+  /// [connectTimeout] (when set) fails the attempt. [uselessConnectionWindow] and [flowControlWindow] are described on
+  /// their fields.
   KeepAliveTransportConnector({
     required this.host,
     required this.port,
@@ -111,8 +111,8 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
   @visibleForTesting
   int connectionsOpened = 0;
 
-  /// Counts the attempts that were failed without connecting because the previous connection was
-  /// lost within [uselessConnectionWindow] before any call used it. Read by tests.
+  /// Counts the attempts that were failed without connecting because the previous connection was lost within
+  /// [uselessConnectionWindow] before any call used it. Read by tests.
   @visibleForTesting
   int attemptsFailedFast = 0;
 
@@ -456,10 +456,9 @@ const Duration gracefulFinishTimeout = RawSocketStreams.closeTimeout;
 /// Decorates a [ClientTransportConnection] with the keepalive logic of
 /// [KeepAliveTransportConnector].
 class KeepAliveTransportConnection implements ClientTransportConnection {
-  /// Wraps [_inner] and watches its frames and active state. It pings every [pingInterval] while
-  /// there are active streams and calls [destroySocket] when no frame arrives within [pingTimeout]
-  /// of a ping, or when the connection stays open after it finished. [socketDone] completes when
-  /// the underlying socket closes.
+  /// Wraps [_inner] and watches its frames and active state. It pings every [pingInterval] while there are active
+  /// streams and calls [destroySocket] when no frame arrives within [pingTimeout] of a ping, or when the connection
+  /// stays open after it finished. [socketDone] completes when the underlying socket closes.
   KeepAliveTransportConnection(
     this._inner, {
     required this.pingInterval,

@@ -76,8 +76,7 @@ class EvaluationInput {
 /// [EvaluateResult.error] this says nothing about the data: the caller has to
 /// send the pipeline to the backend instead.
 class UnsupportedExpression implements Exception {
-  /// Creates an exception that explains in [message] why the expression cannot be evaluated
-  /// locally.
+  /// Creates an exception that explains in [message] why the expression cannot be evaluated locally.
   UnsupportedExpression(this.message);
 
   /// Why the expression cannot be evaluated locally.
@@ -138,8 +137,8 @@ typedef _Function = EvaluateResult Function(_Call call);
 
 /// Evaluates pipeline expressions for the database [databaseId].
 class ExpressionEvaluator {
-  /// Creates an evaluator for the database [databaseId]. [now] provides the current time and
-  /// [random] the random numbers, both replaceable in tests.
+  /// Creates an evaluator for the database [databaseId]. [now] provides the current time and [random] the random
+  /// numbers, both replaceable in tests.
   ExpressionEvaluator(
     this.databaseId, {
     Timestamp Function()? now,

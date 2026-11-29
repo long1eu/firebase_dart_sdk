@@ -4,12 +4,12 @@
 
 part of 'datastore.dart';
 
-/// The stream that carries listen requests (targets to add or remove) to the backend and delivers
-/// the resulting watch changes. Mirrors the Android SDK's `WatchStream`.
+/// The stream that carries listen requests (targets to add or remove) to the backend and delivers the resulting watch
+/// changes. Mirrors the Android SDK's `WatchStream`.
 class WatchStream
     extends BaseStream<proto.ListenRequest, proto.ListenResponse> {
-  /// Creates a watch stream on [client] that schedules its timers on [scheduler] and decodes
-  /// responses with [serializer].
+  /// Creates a watch stream on [client] that schedules its timers on [scheduler] and decodes responses with
+  /// [serializer].
   factory WatchStream({
     required FirestoreClient client,
     required TaskScheduler scheduler,
@@ -21,8 +21,7 @@ class WatchStream
     return WatchStream.test(client, scheduler, serializer, controller);
   }
 
-  /// Creates a watch stream that publishes on [eventsController]. For tests, which inject their own
-  /// controller.
+  /// Creates a watch stream that publishes on [eventsController]. For tests, which inject their own controller.
   @visibleForTesting
   WatchStream.test(
     FirestoreClient client,
@@ -96,12 +95,11 @@ class WatchStream
 
 /// A watch change arrived on the stream.
 class OnWatchChange extends StreamEvent {
-  /// Creates an event for [watchChange], decoded together with the [snapshotVersion] of its
-  /// response.
+  /// Creates an event for [watchChange], decoded together with the [snapshotVersion] of its response.
   const OnWatchChange(this.snapshotVersion, this.watchChange);
 
-  /// The snapshot version of the response: [SnapshotVersion.none] unless the response is a
-  /// consistent snapshot of the whole stream.
+  /// The snapshot version of the response: [SnapshotVersion.none] unless the response is a consistent snapshot of the
+  /// whole stream.
   final SnapshotVersion snapshotVersion;
 
   /// The decoded change, which the remote store hands to the watch change aggregator.

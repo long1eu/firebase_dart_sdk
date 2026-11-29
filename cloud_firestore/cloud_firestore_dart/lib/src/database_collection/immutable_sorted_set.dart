@@ -5,11 +5,10 @@
 import 'package:cloud_firestore_dart/src/database_collection/immutable_sorted_map.dart';
 import 'package:cloud_firestore_dart/src/database_collection/standard_compartor.dart';
 
-/// A sorted set that is never modified: [insert] and [remove] return a new set. It is an
-/// [ImmutableSortedMap] whose values are not used. Mirrors the Android SDK's `ImmutableSortedSet`.
+/// A sorted set that is never modified: [insert] and [remove] return a new set. It is an [ImmutableSortedMap] whose
+/// values are not used. Mirrors the Android SDK's `ImmutableSortedSet`.
 class ImmutableSortedSet<T> extends Iterable<T> {
-  /// Creates a set of [elements] ordered by [comparator], which defaults to the natural order of
-  /// the elements.
+  /// Creates a set of [elements] ordered by [comparator], which defaults to the natural order of the elements.
   factory ImmutableSortedSet([List<T>? elements, Comparator<T>? comparator]) {
     return ImmutableSortedSet<T>._(
       ImmutableSortedMap.buildFrom(

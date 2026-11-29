@@ -31,8 +31,8 @@ import 'package:firebase_app_dart/internal.dart';
 
 /// A helper class to accumulate watch changes into a [RemoteEvent] and other target information.
 class WatchChangeAggregator {
-  /// Creates an aggregator that reads the targets it needs to know about (their remote keys,
-  /// queries and the database id) from [_targetMetadataProvider].
+  /// Creates an aggregator that reads the targets it needs to know about (their remote keys, queries and the database
+  /// id) from [_targetMetadataProvider].
   WatchChangeAggregator(this._targetMetadataProvider);
 
   final TargetMetadataProvider _targetMetadataProvider;

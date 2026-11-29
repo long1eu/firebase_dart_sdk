@@ -15,9 +15,9 @@ import 'package:firebase_app_dart/internal.dart';
 /// A unit of delayed work, run when its timer fires.
 typedef TaskFunction = FutureOr<void> Function();
 
-/// Schedules delayed tasks, at most one per [TaskId], and lets tests list, run early or cancel
-/// them. Used for the timers of the streams, the online state and the retry queues. Mirrors the
-/// delayed operations of the Android SDK's `AsyncQueue`.
+/// Schedules delayed tasks, at most one per [TaskId], and lets tests list, run early or cancel them. Used for the
+/// timers of the streams, the online state and the retry queues. Mirrors the delayed operations of the Android SDK's
+/// `AsyncQueue`.
 class TaskScheduler {
   /// Tasks whose id is in [manualTasks] never run on their own: only [runUntil] runs them. Tests use it to hold back
   /// a timer that the JS spec runner would still see pending when it checks a step (a timer with no delay that the
@@ -32,9 +32,8 @@ class TaskScheduler {
 
   int _index = 0;
 
-  /// Schedules [function] to run after [delay] and returns its handle. Throws an [ArgumentError] if
-  /// a task with the same [id] is already scheduled; the task leaves the scheduler once it ran or
-  /// was cancelled.
+  /// Schedules [function] to run after [delay] and returns its handle. Throws an [ArgumentError] if a task with the
+  /// same [id] is already scheduled; the task leaves the scheduler once it ran or was cancelled.
   TimerTask add(TaskId id, Duration delay, TaskFunction function) {
     _log('Adding task $id after $delay');
     if (_tasks.containsKey(id)) {
@@ -96,8 +95,8 @@ class TaskScheduler {
   }
 }
 
-/// A task scheduled on a [TaskScheduler]: its due time, and the means to cancel it. Tasks are
-/// ordered by the time they are due, then by the order they were added.
+/// A task scheduled on a [TaskScheduler]: its due time, and the means to cancel it. Tasks are ordered by the time they
+/// are due, then by the order they were added.
 class TimerTask implements Comparable<TimerTask> {
   TimerTask._({
     required int index,
@@ -126,8 +125,7 @@ class TimerTask implements Comparable<TimerTask> {
   /// Set once the task ran or was canceled; a finished task is never run again.
   bool _finished = false;
 
-  /// Cancels the task so it never runs, and removes it from the scheduler. Safe to call on a task
-  /// that already ran.
+  /// Cancels the task so it never runs, and removes it from the scheduler. Safe to call on a task that already ran.
   void cancel() {
     _log('Canceling task $_id');
     _finished = true;
@@ -223,8 +221,7 @@ class TaskId implements Comparable<TaskId> {
   /// here because a scheduler runs one task per id).
   static const TaskId listenStreamHealthCheck = TaskId._(11);
 
-  /// Timer of the health check of the write stream, which marks it healthy once it has been open
-  /// long enough.
+  /// Timer of the health check of the write stream, which marks it healthy once it has been open long enough.
   static const TaskId writeStreamHealthCheck = TaskId._(12);
 
   @override

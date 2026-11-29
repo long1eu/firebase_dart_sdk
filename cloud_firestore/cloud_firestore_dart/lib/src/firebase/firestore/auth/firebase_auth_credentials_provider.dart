@@ -14,8 +14,8 @@ import 'package:rxdart/rxdart.dart';
 /// [FirebaseAuthCredentialsProvider] uses Firebase Auth via [FirebaseApp] to
 /// get an auth token.
 class FirebaseAuthCredentialsProvider extends CredentialsProvider {
-  /// Creates a provider that gets tokens from [authProvider] and follows its sign-in changes while
-  /// the user changes are being listened to.
+  /// Creates a provider that gets tokens from [authProvider] and follows its sign-in changes while the user changes are
+  /// being listened to.
   FirebaseAuthCredentialsProvider(this.authProvider) {
     _onUserChange = BehaviorSubject<User>.seeded(
       getUser(),
