@@ -1,5 +1,8 @@
 ## 0.2.2 (unreleased)
 
+- Tokens go over plain HTTP only to a loopback host by the rule of the other packages: `127.x.y.z` with each part
+  at most 255 and without a leading zero, `localhost`, and `::1` in any spelling (`[0:0:0:0:0:0:0:1]` was
+  refused). `127.999.1.1` and `127.0.0.01` no longer count as loopback. The emulator host still may carry tokens.
 - The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
   tested with.
 

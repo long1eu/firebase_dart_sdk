@@ -14,6 +14,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/flow_control_window.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/inbound_limit.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/raw_socket_streams.dart';
 import 'package:grpc/grpc.dart';
 import 'package:http2/transport.dart';
@@ -48,8 +49,8 @@ import 'package:meta/meta.dart';
 class KeepAliveTransportConnector implements ClientTransportConnector {
   /// Creates a connector to [host]:[port] that pings the server every [pingInterval] while calls are active and drops
   /// the connection when no frame arrives within [pingTimeout] of a ping. A connection that fails to connect within
-  /// [connectTimeout] (when set) fails the attempt. [uselessConnectionWindow] and [flowControlWindow] are described on
-  /// their fields.
+  /// [connectTimeout] (when set) fails the attempt. [uselessConnectionWindow], [flowControlWindow] and
+  /// [maxInboundMessageBytes] are described on their fields.
   KeepAliveTransportConnector({
     required this.host,
     required this.port,
@@ -59,7 +60,11 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
     this.connectTimeout,
     this.uselessConnectionWindow = const Duration(seconds: 10),
     this.flowControlWindow = http2DefaultWindowSize,
+    this.maxInboundMessageBytes = defaultMaxInboundMessageBytes,
   });
+
+  /// The largest response message a call may receive, in bytes; see [InboundLimitStream].
+  final int maxInboundMessageBytes;
 
   /// Host of the backend to connect to.
   final String host;
@@ -170,6 +175,7 @@ class KeepAliveTransportConnector implements ClientTransportConnector {
       transport,
       pingInterval: pingInterval,
       pingTimeout: pingTimeout,
+      maxInboundMessageBytes: maxInboundMessageBytes,
       destroySocket: link.destroy,
       // Ends a pending finish and the timers with the socket, and keeps the
       // connection from reporting to gRPC once its socket is gone. http2 sees
@@ -458,11 +464,13 @@ const Duration gracefulFinishTimeout = RawSocketStreams.closeTimeout;
 class KeepAliveTransportConnection implements ClientTransportConnection {
   /// Wraps [_inner] and watches its frames and active state. It pings every [pingInterval] while there are active
   /// streams and calls [destroySocket] when no frame arrives within [pingTimeout] of a ping, or when the connection
-  /// stays open after it finished. [socketDone] completes when the underlying socket closes.
+  /// stays open after it finished. [socketDone] completes when the underlying socket closes. No response message
+  /// longer than [maxInboundMessageBytes] reaches gRPC.
   KeepAliveTransportConnection(
     this._inner, {
     required this.pingInterval,
     required this.pingTimeout,
+    this.maxInboundMessageBytes = defaultMaxInboundMessageBytes,
     required void Function() destroySocket,
     Future<void>? socketDone,
   }) : _destroySocket = destroySocket {
@@ -483,6 +491,9 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
 
   /// How long to wait for any frame after a ping before the connection is considered dead.
   final Duration pingTimeout;
+
+  /// The largest response message a call may receive, in bytes; see [InboundLimitStream].
+  final int maxInboundMessageBytes;
   final void Function() _destroySocket;
 
   late final StreamSubscription<void> _frames;
@@ -609,13 +620,18 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   @override
   bool get isOpen => _inner.isOpen;
 
+  /// Starts a stream whose response messages are limited to [maxInboundMessageBytes] each (see
+  /// [InboundLimitStream]).
   @override
   ClientTransportStream makeRequest(
     List<Header> headers, {
     bool endStream = false,
   }) {
     wasUsed = true;
-    return _inner.makeRequest(headers, endStream: endStream);
+    return InboundLimitStream(
+      _inner.makeRequest(headers, endStream: endStream),
+      maxInboundMessageBytes: maxInboundMessageBytes,
+    );
   }
 
   @override

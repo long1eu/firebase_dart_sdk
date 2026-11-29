@@ -6,6 +6,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
+import 'loopback.dart';
 import 'model.dart';
 import 'wire.dart';
 import 'stdout_io.dart'
@@ -271,19 +272,7 @@ bool mayCarryTokens(Uri url) {
   if (url.scheme != 'http') {
     return false;
   }
-  final String host = url.host.toLowerCase();
-  if (host == 'localhost' || host == '::1') {
-    return true;
-  }
-  final RegExpMatch? match = RegExp(
-    r'^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$',
-  ).firstMatch(host);
-  return match != null &&
-      <String?>[
-        match.group(1),
-        match.group(2),
-        match.group(3),
-      ].every((String? octet) => int.parse(octet!) <= 255);
+  return isLoopbackHost(url.host);
 }
 
 /// Whether [value] may go into a header: printable ASCII without spaces (tokens and keys have none).
@@ -640,20 +629,75 @@ Future<SendResult> _post(
   }
 }
 
+/// [text] without control characters, with each run covered by an occurrence of a secret replaced by one
+/// `<redacted>`.
+///
+/// The secrets are each of [secrets] and each whitespace-separated part of one (the bare token of
+/// `Bearer <token>`), as written and percent-decoded, of eight characters or more. Every occurrence of every
+/// secret is covered, also where occurrences overlap: the covered ranges are marked first and replaced after.
+/// Control characters are removed from the text and the secrets before matching, so they cannot split a secret so
+/// that it escapes the match.
+///
+/// The algorithm of `_redact` in `firebase_core/_firebase_transport_dart/lib/src/http_rules.dart`, which this
+/// package does not depend on; a fix to one copy must be made in the other.
 String _redact(String text, List<String> secrets) {
-  String out = text;
+  final Set<String> forms = <String>{};
   for (final String secret in secrets) {
-    for (final String value in <String>{
-      secret,
-      if (secret.startsWith('Bearer ')) secret.substring(7),
-    }) {
-      if (value.length >= 8) {
-        out = out.replaceAll(value, '<redacted>');
-      }
+    _addForms(forms, secret);
+    for (final String part in secret.split(_whitespace)) {
+      _addForms(forms, part);
     }
   }
-  return out;
+  final String plain = _withoutControls(text);
+  final List<bool> covered = List<bool>.filled(plain.length, false);
+  for (final String secret in forms) {
+    int start = plain.indexOf(secret);
+    while (start >= 0) {
+      covered.fillRange(start, start + secret.length, true);
+      start = plain.indexOf(secret, start + 1);
+    }
+  }
+  final StringBuffer buffer = StringBuffer();
+  for (int index = 0; index < plain.length; index++) {
+    if (!covered[index]) {
+      buffer.writeCharCode(plain.codeUnitAt(index));
+    } else if (index == 0 || !covered[index - 1]) {
+      buffer.write('<redacted>');
+    }
+  }
+  return buffer.toString();
 }
+
+/// The shortest secret [_redact] removes: shorter text is too likely to be ordinary words of the answer.
+const int _minSecretLength = 8;
+
+final RegExp _whitespace = RegExp(r'\s+');
+
+/// Adds [text] as written and percent-decoded, without control characters, to [forms]; each form only when it has
+/// at least [_minSecretLength] characters.
+void _addForms(Set<String> forms, String text) {
+  final List<String> decoded = <String>[text];
+  try {
+    decoded
+      ..add(Uri.decodeFull(text))
+      ..add(Uri.decodeQueryComponent(text));
+  } on ArgumentError {
+    // Malformed percent-encoding: only the forms decoded so far can appear.
+  } on FormatException {
+    // Percent-encoding of bytes that are not UTF-8: only the forms decoded so far can appear.
+  }
+  for (final String form in decoded) {
+    final String plain = _withoutControls(form);
+    if (plain.length >= _minSecretLength) {
+      forms.add(plain);
+    }
+  }
+}
+
+bool _isControl(int rune) => rune < 0x20 || (rune >= 0x7f && rune <= 0x9f);
+
+String _withoutControls(String text) =>
+    String.fromCharCodes(text.runes.where((int rune) => !_isControl(rune)));
 
 Future<String> _read(http.StreamedResponse response, Future<void> abort) async {
   final BytesBuilder builder = BytesBuilder(copy: false);

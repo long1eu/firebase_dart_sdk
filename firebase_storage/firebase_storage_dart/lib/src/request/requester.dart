@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import '../errors.dart';
+import '../loopback.dart';
 import '../version.dart';
 
 /// The most of an error response's body that is kept in `FirebaseStorageException.serverResponse`.
@@ -215,11 +216,8 @@ class Requester {
     if (url.scheme == 'https') {
       return true;
     }
-    final String host = url.host.toLowerCase();
     return url.authority.toLowerCase() == _emulatorHost ||
-        host == 'localhost' ||
-        host == '::1' ||
-        RegExp(r'^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$').hasMatch(host);
+        isLoopbackHost(url.host);
   }
 
   /// Whether [close] was called.

@@ -60,8 +60,11 @@ class EmulatorCredentialsProvider extends CredentialsProvider {
 /// the header is `{"alg":"none","type":"JWT"}`, missing claims get defaults
 /// and the signature is empty.
 ///
-/// Throws an [ArgumentError] when [token] has a `uid` claim (use `sub`) or has
-/// neither `sub` nor `user_id`.
+/// Throws an [ArgumentError] when [token] has a `uid` claim (use `sub`), has
+/// neither `sub` nor `user_id`, has an `iat` that is not a whole number of
+/// seconds within plus or minus 2^53 - 1, or has a claim value JSON cannot
+/// encode. A whole `iat` given as a double (`1.0`) is sent as the int `1`, so
+/// the token is the same on the VM and the web.
 String createMockUserToken(Map<String, Object?> token, [String? projectId]) {
   if (token['uid'] != null) {
     throw ArgumentError(
@@ -78,7 +81,7 @@ String createMockUserToken(Map<String, Object?> token, [String? projectId]) {
   final String project = projectId == null || projectId.isEmpty
       ? 'demo-project'
       : projectId;
-  final Object iat = _orDefault(token['iat'], 0)!;
+  final Object iatClaim = _orDefault(token['iat'], 0)!;
   final Object? sub = _orDefault(token['sub'], null) ?? token['user_id'];
   if (sub == null || sub == '') {
     throw ArgumentError("mockUserToken must contain 'sub' or 'user_id' field!");
@@ -90,13 +93,14 @@ String createMockUserToken(Map<String, Object?> token, [String? projectId]) {
       "The 'sub' or 'user_id' field must be a String",
     );
   }
-  if (iat is! num) {
+  if (iatClaim is! num || !_isWholeNumber(iatClaim)) {
     throw ArgumentError.value(
-      iat,
+      iatClaim,
       'mockUserToken',
-      "The 'iat' field must be a number",
+      "The 'iat' field must be a whole number of seconds",
     );
   }
+  final int iat = iatClaim.toInt();
 
   final Map<String, Object?> payload = <String, Object?>{
     // Set all required fields to decent defaults
@@ -114,15 +118,34 @@ String createMockUserToken(Map<String, Object?> token, [String? projectId]) {
     // Override with user options
     ...token,
   };
+  // The claims may hold `iat` as `1.0`, which the VM encodes as `1.0` and
+  // dart2js as `1`; the int keeps the claim's place and encodes as `1` on every
+  // compiler.
+  payload['iat'] = iat;
 
+  final String encodedPayload;
+  try {
+    encodedPayload = _base64UrlWithoutPadding(jsonEncode(payload));
+  } on JsonUnsupportedObjectError {
+    // The error would quote the value; a claim can hold anything.
+    throw ArgumentError('mockUserToken claims must be JSON values');
+  }
   // Unsecured JWTs use the empty string as a signature.
   const String signature = '';
   return <String>[
     _base64UrlWithoutPadding(jsonEncode(header)),
-    _base64UrlWithoutPadding(jsonEncode(payload)),
+    encodedPayload,
     signature,
   ].join('.');
 }
+
+/// 2^53 - 1, the largest integer every compiler holds exactly.
+const int _maxSafeInteger = 9007199254740991;
+
+/// Whether [value] is a whole number within plus or minus [_maxSafeInteger]. The range check comes first: it is
+/// false for NaN and the infinities.
+bool _isWholeNumber(num value) =>
+    value >= -_maxSafeInteger && value <= _maxSafeInteger && value % 1 == 0;
 
 /// JS `value || fallback`: falsy claims (null, 0, '' and false) use the
 /// default.
