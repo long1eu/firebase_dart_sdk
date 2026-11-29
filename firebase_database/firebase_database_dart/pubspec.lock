@@ -135,21 +135,21 @@ packages:
       path: "../../firebase_core/firebase_app_dart"
       relative: true
     source: path
-    version: "0.2.3"
+    version: "0.2.2"
   firebase_auth_providers_dart:
     dependency: "direct dev"
     description:
       path: "../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.4.1"
+    version: "0.4.0"
   firebase_database_dart_sqlite:
     dependency: "direct dev"
     description:
       path: "../firebase_database_dart_sqlite"
       relative: true
     source: path
-    version: "0.1.1"
+    version: "0.0.1"
   frontend_server_client:
     dependency: transitive
     description:
@@ -356,7 +356,7 @@ packages:
       path: "../../secure_flow/secure_flow"
       relative: true
     source: path
-    version: "0.4.0"
+    version: "0.2.0"
   shelf:
     dependency: transitive
     description:
