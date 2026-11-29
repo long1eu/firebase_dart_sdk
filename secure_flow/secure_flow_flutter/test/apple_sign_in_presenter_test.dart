@@ -136,8 +136,9 @@ void main() {
           'available': true,
         };
 
-    test('iOS 13.0 and later', () async {
-      expect(await canSignIn(TargetPlatform.iOS, os('ios', 13, 0)), isTrue);
+    test('iOS 15.0 and later', () async {
+      expect(await canSignIn(TargetPlatform.iOS, os('ios', 14, 8)), isFalse);
+      expect(await canSignIn(TargetPlatform.iOS, os('ios', 15, 0)), isTrue);
       expect(await canSignIn(TargetPlatform.iOS, os('ios', 18, 1)), isTrue);
     });
 

@@ -7,7 +7,7 @@ import PackageDescription
 let package = Package(
     name: "secure_flow_flutter",
     platforms: [
-        .iOS("13.0"),
+        .iOS("15.0"),
         .macOS("10.15"),
     ],
     products: [

@@ -18,7 +18,7 @@ const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 /// kind [SecurePresenterKind.providerApp], for an [OAuthFlow] whose provider is `apple.com`.
 ///
 /// Make one with [create], which asks the native side once whether Sign in with Apple is available
-/// (iOS 13 or later, macOS 10.15 or later). Then pass it to [SecureFlow.run] or register it in
+/// (iOS 15 or later, macOS 10.15 or later). Then pass it to [SecureFlow.run] or register it in
 /// [SecureEnvironment.registered]:
 ///
 /// ```dart
@@ -89,7 +89,7 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     switch (defaultTargetPlatform) {
       case TargetPlatform.iOS:
         expected = 'ios';
-        minimum = const <int>[13, 0];
+        minimum = const <int>[15, 0];
       case TargetPlatform.macOS:
         expected = 'macos';
         minimum = const <int>[10, 15];

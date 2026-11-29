@@ -69,7 +69,7 @@ class _SignInPageState extends State<SignInPage> {
       _status = <String>[
         apple.canSignIn(AppleSignInPresenter.providerId)
             ? 'Sign in with Apple: ready.'
-            : 'Sign in with Apple is not available here (iOS 13+ or macOS 10.15+ only).',
+            : 'Sign in with Apple is not available here (iOS 15+ or macOS 10.15+ only).',
         if (facebook != null)
           facebook.canSignIn(FacebookSignInPresenter.providerId)
               ? 'Facebook Login: ready (${facebook.tokenKind!.name}).'
