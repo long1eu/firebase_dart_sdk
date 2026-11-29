@@ -2,6 +2,7 @@
 // syncPointSpec.json cannot show: persistence calls and transaction boundaries, keepSynced, tag
 // bookkeeping, idempotent server data, pending writes as complete data, and exact ordering of
 // integers above 2^53. Expectations follow the upstream code paths named in each test.
+import 'package:firebase_database_dart/src/core/callback_event_registration.dart';
 import 'package:firebase_database_dart/src/core/compound_write.dart';
 import 'package:firebase_database_dart/src/core/connection/listen_hash_provider.dart';
 import 'package:firebase_database_dart/src/core/database_error.dart';
@@ -649,6 +650,74 @@ void main() {
       expect(
         tree.applyTaggedQueryOverwrite(p('a'), data, const Tag(1)),
         isEmpty,
+      );
+    });
+  });
+
+  group('a child listener after a value-only listener', () {
+    const Set<EventType> childTypes = <EventType>{
+      EventType.childAdded,
+      EventType.childRemoved,
+      EventType.childChanged,
+      EventType.childMoved,
+    };
+
+    CallbackEventRegistration typed(Set<EventType> types) =>
+        CallbackEventRegistration(
+          defaultA,
+          types,
+          onEvent: (DataEvent _) {},
+          onCancel: (DatabaseError _) {},
+        );
+
+    List<String> describe(List<Event> events) => <String>[
+      for (final Event e in events)
+        if (e is DataEvent)
+          '${e.eventType.name} ${e.snapshotPath} prev=${e.previousName?.name}',
+    ];
+
+    test('gets child events in index order with the previous child key', () {
+      final CallbackEventRegistration valueOnly = typed(<EventType>{
+        EventType.value,
+      });
+      tree.addEventRegistration(valueOnly);
+      // Priority order: c and a (no priority, by key a, c), then b (priority 1).
+      expect(
+        describe(
+          tree.applyServerOverwrite(
+            p('a'),
+            n(<String, Object?>{
+              'c': 3,
+              'b': <String, Object?>{'.value': 2, '.priority': 1},
+              'a': 1,
+            }),
+          ),
+        ),
+        <String>['value /a prev=null'],
+      );
+
+      expect(describe(tree.addEventRegistration(typed(childTypes))), <String>[
+        'childAdded /a/a prev=null',
+        'childAdded /a/c prev=a',
+        'childAdded /a/b prev=c',
+      ]);
+
+      // b moves to the front; a new child d lands between a and c.
+      expect(
+        describe(
+          tree.applyServerMerge(p('a'), <Path, Node>{
+            p('b'): n(<String, Object?>{'.value': 2, '.priority': null}),
+            p('d'): n(4),
+            p('c'): n(null),
+          }),
+        ),
+        <String>[
+          'childRemoved /a/c prev=null',
+          'childAdded /a/d prev=b',
+          'childMoved /a/b prev=a',
+          'childChanged /a/b prev=a',
+          'value /a prev=null',
+        ],
       );
     });
   });
