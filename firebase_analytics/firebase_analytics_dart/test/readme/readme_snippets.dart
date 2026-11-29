@@ -87,33 +87,39 @@ Future<void> analyticsGuideLine121() async {
 Future<void> analyticsGuideLine134() async {
   Future<void> privacy(FirebaseAnalytics analytics) async {
     await analytics.setAnalyticsCollectionEnabled(false); // drops the queue and stops sending
-    await analytics.setConsent(analyticsStorage: false, adUserData: false, adPersonalization: false);
+    await analytics.setConsent(
+      analyticsStorage: ConsentStatus.denied,
+      adUserData: ConsentStatus.denied,
+      adPersonalization: ConsentStatus.denied,
+    );
+    final ConsentState consent = await analytics.getConsent(); // what was set; null for a consent never set
+    print(consent.analyticsStorage);
     await analytics.resetAnalyticsData(); // a new client id, no user id, no properties, no queue
   }
 }
 
-// ../../docs/guides/analytics.md:155
-Future<void> analyticsGuideLine155() async {
+// ../../docs/guides/analytics.md:161
+Future<void> analyticsGuideLine161() async {
   void lifecycle(FirebaseAnalytics analytics, bool inForeground) {
     analytics.setAppActive(inForeground);
   }
 }
 
-// ../../docs/guides/analytics.md:163
-Future<void> analyticsGuideLine163() async {
+// ../../docs/guides/analytics.md:169
+Future<void> analyticsGuideLine169() async {
   Future<void> finish(FirebaseAnalytics analytics) async {
     await analytics.flush(); // send what is queued now; never throws
     await analytics.close(); // flush, save, release the HTTP client
   }
 }
 
-// ../../docs/guides/analytics.md:190
-Future<void> analyticsGuideLine190() async {
+// ../../docs/guides/analytics.md:197
+Future<void> analyticsGuideLine197() async {
   Future<void> safeLog(FirebaseAnalytics analytics, String name) async {
     try {
       await analytics.logEvent(name: name);
     } on FirebaseAnalyticsException catch (e) {
-      print('Not logged: ${e.code}');
+      print('Not logged: ${e.kind.name}');
     }
   }
 }

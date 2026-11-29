@@ -40,10 +40,30 @@ import 'package:http/http.dart' as http;
 export 'package:firebase_analytics_dart/firebase_analytics_dart.dart'
     show
         AnalyticsDevice,
+        AnalyticsOptions,
         AnalyticsRegion,
         AnalyticsStore,
         AnalyticsTransport,
-        AnalyticsUserLocation;
+        AnalyticsUserLocation,
+        AnalyticsWarning,
+        AnalyticsWarningHandler,
+        DeviceCategory,
+        EndpointRefused,
+        EndpointUnavailable,
+        EventsExpired,
+        IdTokenUnavailable,
+        QueueOverflow,
+        RequestFailed,
+        RequestRejected,
+        RequestTimedOut,
+        SendingStopped,
+        StoreReadFailed,
+        StoreWriteFailed,
+        StoredEventTooLarge,
+        StoredEventsDropped,
+        StoredItem,
+        StoredStateField,
+        StoredStateRepaired;
 export 'src/app.dart' show AppCheckProviderFactory, TokenProviderFactory;
 
 /// Selects `firebase_analytics_dart` as the implementation of the official
@@ -95,11 +115,11 @@ abstract final class FirebaseAnalyticsDart {
   ///   FlutterFire app (another platform package of this repository created
   ///   it) keeps its own user provider, and gets this App Check provider when
   ///   it has none.
-  /// * [region], [sessionTimeout], [collectionEnabledByDefault],
-  ///   [batchDelay], [maxQueuedEvents], [device], [userLocation] and
-  ///   [onWarning] are passed to the client as they are.
-  ///   `FirebaseAnalytics.setSessionTimeoutDuration` replaces
-  ///   [sessionTimeout] before the first event.
+  /// * [options], [device], [userLocation] and [onWarning] are passed to the
+  ///   client as they are. `FirebaseAnalytics.setSessionTimeoutDuration`
+  ///   replaces `options.sessionTimeout` before the first event. The
+  ///   collection endpoint of a direct transport is a setting of
+  ///   `AnalyticsTransport.direct(region:)`.
   /// * [useDartCore] replaces the implementation of `firebase_core` with a
   ///   small pure-Dart one. By default (null) that happens only on Linux, and
   ///   only while `firebase_core` has no other implementation; pass true to
@@ -114,14 +134,10 @@ abstract final class FirebaseAnalyticsDart {
     http.Client? httpClient,
     TokenProviderFactory? tokenProviderFor,
     AppCheckProviderFactory? appCheckProviderFor,
-    fa.AnalyticsRegion region = fa.AnalyticsRegion.global,
-    Duration sessionTimeout = const Duration(minutes: 30),
-    bool collectionEnabledByDefault = true,
-    Duration batchDelay = const Duration(seconds: 5),
-    int maxQueuedEvents = 1000,
+    fa.AnalyticsOptions options = const fa.AnalyticsOptions(),
     fa.AnalyticsDevice? device,
     fa.AnalyticsUserLocation? userLocation,
-    void Function(String message)? onWarning,
+    fa.AnalyticsWarningHandler? onWarning,
     bool? useDartCore,
   }) {
     if (DartFirebaseAnalytics.anyStarted) {
@@ -137,11 +153,7 @@ abstract final class FirebaseAnalyticsDart {
       httpClient: httpClient,
       tokenProviderFor: tokenProviderFor,
       appCheckProviderFor: appCheckProviderFor,
-      region: region,
-      sessionTimeout: sessionTimeout,
-      collectionEnabledByDefault: collectionEnabledByDefault,
-      batchDelay: batchDelay,
-      maxQueuedEvents: maxQueuedEvents,
+      options: options,
       device: device,
       userLocation: userLocation,
       onWarning: onWarning,

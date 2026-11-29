@@ -1,9 +1,23 @@
 ## Unreleased
 
 - Added `AnalyticsErrorCode` and `FirebaseAnalyticsException.errorCode`, the typed form of `code`.
-- `errorCode` is a new member of `FirebaseAnalyticsException`; a class that implements it must add it.
-- Added `FirebaseAnalytics.test` for the HTTP client, clock and random hooks. The `clock` and `random` parameters on the main constructor are deprecated; `httpClient` stays supported there (a proxy or custom TLS).
+- `errorCode` and `kind` are new members of `FirebaseAnalyticsException`; a class that implements it must add them.
+- Added `FirebaseAnalytics.test` for the clock and random hooks (and the HTTP client). `httpClient` stays supported on the main constructor (a proxy or custom TLS).
 - Added `copyWith` to `AnalyticsDevice` and `AnalyticsUserLocation`.
+
+### Breaking (unreleased API)
+
+The package has never been published (`publish_to: none`), so these change the API without a deprecation period.
+
+- `FirebaseAnalyticsException` takes a `kind` (an `AnalyticsErrorCode`) instead of a `code` string, and `code` is derived from it; `errorCode` is the same value. The constructor is no longer public: only the package creates them. Migration: branch on `e.kind` instead of `e.code`; code that built one, for example a test double, throws its own exception instead.
+- `setConsent` takes `ConsentStatus` (`granted` or `denied`) instead of `bool`, and `getConsent()` reads the `ConsentState` back. Migration: `setConsent(analyticsStorage: false)` becomes `setConsent(analyticsStorage: ConsentStatus.denied)`.
+- `region` moved from the `FirebaseAnalytics` constructor to `AnalyticsTransport.direct(apiSecret:, region:)`, and `DirectTransport.region` reads it. Migration: pass `region:` to `AnalyticsTransport.direct`; a relay never had a use for it.
+- `sessionTimeout`, `collectionEnabledByDefault`, `batchDelay` and `maxQueuedEvents` moved into one immutable `AnalyticsOptions` passed as `options:`, and the matching fields of `FirebaseAnalytics` are now `analytics.options`. Migration: `FirebaseAnalytics(app, sessionTimeout: x)` becomes `FirebaseAnalytics(app, options: AnalyticsOptions(sessionTimeout: x))`.
+- `onWarning` receives an `AnalyticsWarning`, a sealed type with one subclass per case (`RequestRejected`, `StoreReadFailed`, `StoreWriteFailed`, `QueueOverflow` and others), instead of a `String`. `warning.message` is the text, and `warning.toString()` the text with the `Analytics: ` prefix the client used to add. Adding a warning type is a breaking change and ships only in a major release. The sender (`AnalyticsSender`, `SendOutcome`) moved to `sender.dart`, a part of `transport.dart`, so the API secret of `DirectTransport` stays private to that library; neither was exported.
+- `AnalyticsLimits` keeps only what a caller checks values against: `maxParametersPerEvent` is now 23 (the parameters of the caller, default parameters included; it was 25, counting the two the client adds, which the `logEvent` doc already gave as 23), and `maxEventsPerRequest`, `maxBodyBytes`, `maxEventAge` and `maxCustomItemParameters` are no longer public. Migration: none for `maxUserProperties` and the length limits.
+- `AnalyticsDevice.category` is a `DeviceCategory` (`desktop`, `tablet`, `mobile`, `smartTv`) instead of a `String`, and `AnalyticsDevice.merge` is gone. Migration: `AnalyticsDevice(category: 'desktop')` becomes `AnalyticsDevice(category: DeviceCategory.desktop)`; `a.merge(b)` becomes `a.copyWith(model: b.model, ...)`.
+- The deprecated `clock` and `random` parameters of the main `FirebaseAnalytics` constructor are removed. Migration: use `FirebaseAnalytics.test(...)` in tests.
+- A missing `measurementId` (none given and none in `app.options`) throws `ArgumentError.notNull`; it no longer goes through an empty string.
 
 ## 0.1.0-dev.1
 

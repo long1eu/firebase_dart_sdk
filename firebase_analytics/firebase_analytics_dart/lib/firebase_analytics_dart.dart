@@ -9,10 +9,33 @@ library;
 import 'src/firebase_analytics.dart';
 import 'src/transport.dart';
 
-export 'src/device.dart' show AnalyticsDevice, AnalyticsUserLocation;
+export 'src/consent.dart' show ConsentState, ConsentStatus;
+export 'src/device.dart'
+    show AnalyticsDevice, AnalyticsUserLocation, DeviceCategory;
 export 'src/exception.dart' show AnalyticsErrorCode, FirebaseAnalyticsException;
 export 'src/firebase_analytics.dart' show FirebaseAnalytics;
 export 'src/limits.dart' show AnalyticsLimits;
+export 'src/options.dart' show AnalyticsOptions;
 export 'src/store.dart' show AnalyticsStore;
 export 'src/transport.dart'
     show AnalyticsRegion, AnalyticsTransport, DirectTransport, RelayTransport;
+export 'src/warning.dart'
+    show
+        AnalyticsWarning,
+        AnalyticsWarningHandler,
+        EndpointRefused,
+        EndpointUnavailable,
+        EventsExpired,
+        IdTokenUnavailable,
+        QueueOverflow,
+        RequestFailed,
+        RequestRejected,
+        RequestTimedOut,
+        SendingStopped,
+        StoreReadFailed,
+        StoreWriteFailed,
+        StoredEventTooLarge,
+        StoredEventsDropped,
+        StoredItem,
+        StoredStateField,
+        StoredStateRepaired;

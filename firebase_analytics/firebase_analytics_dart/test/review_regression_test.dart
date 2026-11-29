@@ -87,7 +87,7 @@ void main() {
     await a.logEvent(name: 'level_up');
     final f = a.flush();
     await auth.asked.future;
-    await a.setConsent(analyticsStorage: false);
+    await a.setConsent(analyticsStorage: ConsentStatus.denied);
     expect(reqs, isEmpty);
     auth.gate.complete();
     await f;
@@ -233,7 +233,7 @@ void main() {
     );
     final a = make([]);
     await a.setAnalyticsCollectionEnabled(false);
-    await a.setConsent(analyticsStorage: false);
+    await a.setConsent(analyticsStorage: ConsentStatus.denied);
     await a.close();
     store.failReads = 1;
     final reqs = <http.Request>[];
@@ -312,7 +312,7 @@ void main() {
         measurementId: 'G-TEST1234',
         transport: AnalyticsTransport.direct(apiSecret: 's'),
         onWarning: (m) => throw StateError('logger broke'),
-        batchDelay: Duration.zero,
+        options: const AnalyticsOptions(batchDelay: Duration.zero),
         httpClient: MockClient((r) async => http.Response('', 503)),
       );
       await a.logEvent(name: 'level_up');
@@ -372,7 +372,7 @@ void main() {
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 's'),
       store: store,
-      onWarning: warnings.add,
+      onWarning: (w) => warnings.add(w.toString()),
       httpClient: MockClient((r) async {
         reqs.add(r);
         return http.Response('', 204);
@@ -397,7 +397,7 @@ void main() {
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 's'),
       store: store,
-      onWarning: warnings.add,
+      onWarning: (w) => warnings.add(w.toString()),
       httpClient: MockClient((r) async => http.Response('', 204)),
     );
     await a.logEvent(name: 'good');

@@ -126,7 +126,7 @@ class _Rig {
       app ?? _app(),
       measurementId: 'G-TEST1234',
       transport: transport,
-      onWarning: warnings.add,
+      onWarning: (w) => warnings.add(w.toString()),
       httpClient:
           client ??
           MockClient((http.Request request) async {
@@ -190,8 +190,10 @@ void main() {
       final FirebaseAnalytics analytics = FirebaseAnalytics(
         _app(),
         measurementId: 'G-TEST1234',
-        transport: AnalyticsTransport.direct(apiSecret: _secret),
-        region: AnalyticsRegion.eu,
+        transport: AnalyticsTransport.direct(
+          apiSecret: _secret,
+          region: AnalyticsRegion.eu,
+        ),
         onWarning: (_) {},
         httpClient: MockClient((http.Request request) async {
           requests.add(request);
@@ -238,7 +240,7 @@ void main() {
           _app(),
           measurementId: 'G-TEST1234',
           transport: AnalyticsTransport.direct(apiSecret: _secret),
-          onWarning: warnings.add,
+          onWarning: (w) => warnings.add(w.toString()),
           httpClient: MockClient(
             (http.Request request) async =>
                 http.Response('bad request for ${request.url}', 400),
@@ -496,7 +498,7 @@ void main() {
           _app(),
           measurementId: 'G-TEST1234',
           transport: AnalyticsTransport.direct(apiSecret: _secret),
-          onWarning: warnings.add,
+          onWarning: (w) => warnings.add(w.toString()),
           httpClient: _RecordingClient(
             seen,
             302,
@@ -527,7 +529,7 @@ void main() {
           measurementId: 'G-TEST1234',
           transport: transport,
           store: store,
-          onWarning: warnings.add,
+          onWarning: (w) => warnings.add(w.toString()),
           httpClient: MockClient((http.Request request) async {
             calls++;
             if (transport is RelayTransport) {

@@ -109,14 +109,15 @@ class _Env {
   }) => FirebaseAnalytics.test(
     app ?? this.app,
     measurementId: measurementId,
-    transport: AnalyticsTransport.direct(apiSecret: 'secret123'),
+    transport: AnalyticsTransport.direct(apiSecret: 'secret123', region: region),
     store: store ?? AnalyticsStore.memory(),
-    region: region,
-    collectionEnabledByDefault: collectionEnabledByDefault,
-    maxQueuedEvents: maxQueuedEvents,
-    sessionTimeout: sessionTimeout,
+    options: AnalyticsOptions(
+      collectionEnabledByDefault: collectionEnabledByDefault,
+      maxQueuedEvents: maxQueuedEvents,
+      sessionTimeout: sessionTimeout,
+    ),
     device: device,
-    onWarning: warnings.add,
+    onWarning: (AnalyticsWarning w) => warnings.add(w.toString()),
     httpClient: client,
     clock: now,
     random: Random(seed),
@@ -208,7 +209,7 @@ void main() {
 
     fakeTest('the body', (_Env env) {
       final FirebaseAnalytics analytics = env.create(
-        device: const AnalyticsDevice(category: 'desktop', model: 'Test Box'),
+        device: const AnalyticsDevice(category: DeviceCategory.desktop, model: 'Test Box'),
       );
       env.wait(analytics.setUserId('user-1'));
       env.wait(analytics.setUserProperty(name: 'plan', value: 'pro'));
@@ -247,7 +248,7 @@ void main() {
       final FirebaseAnalytics analytics = env.create();
       env.wait(analytics.logEvent(name: 'before'));
       env.wait(
-        analytics.setConsent(adUserData: true, adPersonalization: false),
+        analytics.setConsent(adUserData: ConsentStatus.granted, adPersonalization: ConsentStatus.denied),
       );
       env.wait(analytics.logEvent(name: 'after'));
       env.wait(analytics.flush());
@@ -682,7 +683,7 @@ void main() {
       final FirebaseAnalytics analytics = env.create();
       env.wait(analytics.logEvent(name: 'a'));
       expect(env.wait(analytics.appInstanceId), matches(_clientIdPattern));
-      env.wait(analytics.setConsent(analyticsStorage: false));
+      env.wait(analytics.setConsent(analyticsStorage: ConsentStatus.denied));
       expect(env.wait(analytics.queuedEventCount), 0);
       expect(env.wait(analytics.appInstanceId), isNull);
       expect(env.wait(analytics.sessionId), isNull);
@@ -692,12 +693,12 @@ void main() {
       expect(env.sent, isEmpty);
 
       // Other consent leaves analytics storage denied.
-      env.wait(analytics.setConsent(adUserData: true));
+      env.wait(analytics.setConsent(adUserData: ConsentStatus.granted));
       env.wait(analytics.logEvent(name: 'c'));
       env.wait(analytics.flush());
       expect(env.sent, isEmpty);
 
-      env.wait(analytics.setConsent(analyticsStorage: true));
+      env.wait(analytics.setConsent(analyticsStorage: ConsentStatus.granted));
       env.wait(analytics.logEvent(name: 'd'));
       env.wait(analytics.flush());
       expect(env.sent.single.names, <String>['d']);
@@ -717,7 +718,7 @@ void main() {
           'app_version': '1.0',
         }),
       );
-      env.wait(first.setConsent(adUserData: true, adPersonalization: true));
+      env.wait(first.setConsent(adUserData: ConsentStatus.granted, adPersonalization: ConsentStatus.granted));
       env.wait(first.setAnalyticsCollectionEnabled(true));
       env.wait(first.logEvent(name: 'queued'));
       final String clientId = env.wait(first.appInstanceId)!;
@@ -771,7 +772,7 @@ void main() {
     fakeTest('denied analytics storage is kept', (_Env env) {
       final AnalyticsStore store = AnalyticsStore.memory();
       final FirebaseAnalytics first = env.create(store: store);
-      env.wait(first.setConsent(analyticsStorage: false));
+      env.wait(first.setConsent(analyticsStorage: ConsentStatus.denied));
       env.wait(first.close());
 
       final FirebaseAnalytics second = env.create(store: store);

@@ -45,7 +45,7 @@ void main() {
     () async {
       final Map<String, Object?> body = await _sentBody(
         device: const AnalyticsDevice(
-          category: 'desktop',
+          category: DeviceCategory.desktop,
           model: 'Box',
           browser: ' ',
           brand: 'B\nX',

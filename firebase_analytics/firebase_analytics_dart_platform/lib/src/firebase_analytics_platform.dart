@@ -21,11 +21,7 @@ class DartAnalyticsConfig {
     this.httpClient,
     this.tokenProviderFor,
     this.appCheckProviderFor,
-    this.region = fa.AnalyticsRegion.global,
-    this.sessionTimeout = const Duration(minutes: 30),
-    this.collectionEnabledByDefault = true,
-    this.batchDelay = const Duration(seconds: 5),
-    this.maxQueuedEvents = 1000,
+    this.options = const fa.AnalyticsOptions(),
     this.device,
     this.userLocation,
     this.onWarning,
@@ -52,21 +48,9 @@ class DartAnalyticsConfig {
   /// The App Check token a relay request carries.
   final AppCheckProviderFactory? appCheckProviderFor;
 
-  /// The collection endpoint of a direct transport.
-  final fa.AnalyticsRegion region;
-
-  /// The session timeout until `setSessionTimeoutDuration` sets another.
-  final Duration sessionTimeout;
-
-  /// Whether events are collected before `setAnalyticsCollectionEnabled` is
-  /// first called.
-  final bool collectionEnabledByDefault;
-
-  /// How long the first event of a batch waits for others.
-  final Duration batchDelay;
-
-  /// The most events kept unsent.
-  final int maxQueuedEvents;
+  /// The sessions, batching and queue of the client; its session timeout
+  /// holds until `setSessionTimeoutDuration` sets another.
+  final fa.AnalyticsOptions options;
 
   /// The `device` block of every request, when set.
   final fa.AnalyticsDevice? device;
@@ -75,7 +59,7 @@ class DartAnalyticsConfig {
   final fa.AnalyticsUserLocation? userLocation;
 
   /// Receives what the client cannot throw; the client's default when null.
-  final void Function(String message)? onWarning;
+  final fa.AnalyticsWarningHandler? onWarning;
 }
 
 /// The implementation of [FirebaseAnalyticsPlatform] on top of
@@ -148,7 +132,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   /// state of the first.
   fa.AnalyticsStore? _store;
 
-  /// Set by [setSessionTimeoutDuration]; [DartAnalyticsConfig.sessionTimeout]
+  /// Set by [setSessionTimeoutDuration]; [DartAnalyticsConfig.options]'s session timeout
   /// while null.
   Duration? _sessionTimeout;
 
@@ -194,11 +178,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       measurementId: settings.measurementId,
       transport: transport,
       store: _store ??= settings.store ?? defaultStore(),
-      region: settings.region,
-      sessionTimeout: _sessionTimeout ?? settings.sessionTimeout,
-      collectionEnabledByDefault: settings.collectionEnabledByDefault,
-      batchDelay: settings.batchDelay,
-      maxQueuedEvents: settings.maxQueuedEvents,
+      options: settings.options.copyWith(sessionTimeout: _sessionTimeout),
       device: settings.device,
       userLocation: settings.userLocation,
       onWarning: settings.onWarning,
@@ -332,7 +312,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         'firebase_analytics_dart takes the session timeout as configuration, '
         'and this app has already logged an event in this process. Call it '
         'at start-up, before the first logEvent or logScreenView, or pass '
-        'FirebaseAnalyticsDart.configure(sessionTimeout: ...).',
+        'FirebaseAnalyticsDart.configure(options: AnalyticsOptions(sessionTimeout: ...)).',
       );
     }
     if (timeout <= Duration.zero) {
@@ -374,12 +354,18 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     bool? securityStorageConsentGranted,
   }) => guard(
     () async => (await client()).setConsent(
-      adUserData: adUserDataConsentGranted,
-      adPersonalization: adPersonalizationSignalsConsentGranted,
-      analyticsStorage: analyticsStorageConsentGranted,
-      adStorage: adStorageConsentGranted,
+      adUserData: _consent(adUserDataConsentGranted),
+      adPersonalization: _consent(adPersonalizationSignalsConsentGranted),
+      analyticsStorage: _consent(analyticsStorageConsentGranted),
+      adStorage: _consent(adStorageConsentGranted),
     ),
   );
+
+  static fa.ConsentStatus? _consent(bool? granted) => switch (granted) {
+    true => fa.ConsentStatus.granted,
+    false => fa.ConsentStatus.denied,
+    null => null,
+  };
 
   @override
   Future<void> setDefaultEventParameters(
