@@ -10,12 +10,15 @@
   before its instance started.
 - While `FirebaseApp.delete()` of `firebase_core` runs, a Firestore call that needs the `firebase_app_dart` app throws
   `firebase_core`'s `no-app`, as it does once the delete is done, and creates nothing. `firebase_core` disposes the
-  services of the app first and forgets them only after the delete of the platform, and `Firebase.app` returns the
-  app in between. Before, a call made then created a new `firebase_app_dart` app that nothing deleted: a FlutterFire
-  app created again with the same options used it with the token provider of the deleted app, and with other options
-  every adapter threw a `StateError` until the restart. Two limits: a package whose first call for the app comes
-  while the delete runs, after the app of another package was deleted, still creates one; and after a delete of
-  another app than the default one failed, the calls throw `no-app` until a delete succeeds.
+  services of the app first and forgets them only after the delete of the platform, and `Firebase.app` returns the app
+  in between. Before, a call made then created a new `firebase_app_dart` app that nothing deleted: a FlutterFire app
+  created again with the same options used it with the token provider of the deleted app, and with other options every
+  adapter threw a `StateError` until the restart. Two limits: a package's first call for the app that comes while the
+  delete runs still creates one when there is none of the name, which the FlutterFire app created again takes over: that
+  package's next call for the name uses it and deletes it with that app, and it keeps its first providers; and after a
+  delete of another app than the default one failed, the calls throw `no-app` until a delete succeeds.
+- `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
+  which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
 - The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
   tested with.
 

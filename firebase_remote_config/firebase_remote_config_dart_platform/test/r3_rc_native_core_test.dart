@@ -184,6 +184,48 @@ void main() {
     await again.delete();
   });
 
+  test('A18 the delete window gives internal also when the clients for the '
+      'app created again could not be created', () async {
+    final FirebaseApp first = await newApp();
+    final DartFirebaseRemoteConfig platform = platformOf(first);
+    expect(platform.client, isNotNull);
+    await first.delete();
+    // Created again without a project id: the Remote Config client refuses
+    // the app after dartAppFor created its firebase_app_dart app, and this
+    // instance registers no service with the app created again.
+    final FirebaseApp app = await Firebase.initializeApp(
+      name: first.name,
+      options: const FirebaseOptions(
+        apiKey: apiKey,
+        appId: '1:1:web:1',
+        messagingSenderId: '1',
+        projectId: '',
+      ),
+    );
+    expect(platformOf(app), same(platform));
+    expect(() => platform.client, throwsA(isRemoteConfigCode('internal')));
+
+    final Completer<void> gate = Completer<void>();
+    core.deleteGate = gate;
+    final Future<void> deleting = app.delete();
+    await Future<void>.delayed(Duration.zero);
+    expect(Firebase.app(app.name).name, app.name, reason: 'still listed');
+    expect(
+      () => platform.client,
+      throwsA(
+        isRemoteConfigCode('internal').having(
+          (FirebaseException e) => e.message,
+          'message',
+          contains('delete is running'),
+        ),
+      ),
+    );
+    await expectLater(platform.fetch(), throwsRemoteConfigCode('internal'));
+
+    gate.complete();
+    await deleting;
+  });
+
   test('A18 native-style delete and re-create with the same options: the '
       'Dart app this package created is deleted with the FlutterFire app, and '
       'the next use creates a new one', () async {
