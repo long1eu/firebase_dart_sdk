@@ -159,9 +159,10 @@ none. The client keys the cache by app name and database URL, so one directory s
   the same object, and `clientFor` with the new or the old app object returns the client that object uses.
 - A use while `FirebaseApp.delete()` runs (after `firebase_core` disposed the services, before the core removed the app)
   throws `firebase_core`'s `no-app` exception and creates no client, on every core; the object works again once the app
-  is created again. After a delete of a named app that failed, its uses throw `no-app` until a delete succeeds. One case
-  is left: when this package's first use of the app comes while the delete runs, it cannot tell, and makes a client
-  that the delete does not close.
+  is created again. After a delete of a named app that failed, its uses throw `no-app` until a delete succeeds. When this
+  package's first use of the app comes while the delete runs, it cannot tell, and makes a client that this delete does
+  not close; the app created again (same options) takes it over and closes it with its own delete, and without one the
+  next use throws `no-app`.
 - When the `firebase_app_dart` app of the name is deleted directly and the FlutterFire app is kept, the next call
   creates a new client with the object's settings.
 - Created again under the same name with other options (any field that `FirebaseOptions ==` compares; `recaptchaSiteKey`

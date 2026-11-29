@@ -145,7 +145,9 @@ fs.FirebaseDatabase createClient(
 /// has when the delete starts. A use while the delete runs (`firebase_core`
 /// has disposed the services, the core still has the app) throws
 /// `firebase_core`'s `no-app` exception and creates no client, unless it is
-/// this package's first use of that app (see `dartAppFor`). A later use,
+/// this package's first use of that app (see `dartAppFor`): the client made
+/// then is not closed by that delete, and the app created again with the
+/// same options takes it over and closes it with its own. A later use,
 /// after an app of the same name was created again with the same options,
 /// creates a new client with the stored settings when the instance has none
 /// open; with other options it throws a [StateError] (see [forApp]). After
@@ -302,7 +304,7 @@ class DartFirebaseDatabase extends DatabasePlatform {
   /// and not created again.
   fs.FirebaseDatabase get client {
     final fs.FirebaseDatabase? existing = _client;
-    if (existing != null && !_appDeleted) {
+    if (existing != null && !_appDeleted && _closedWithApp) {
       return existing;
     }
     final FirebaseApp? stored = this.app;
@@ -321,14 +323,33 @@ class DartFirebaseDatabase extends DatabasePlatform {
       tokenProviderFor: config.tokenProviderFor,
       appCheckProviderFor: config.appCheckProviderFor,
     );
+    if (existing != null && identical(existing.app, dartApp)) {
+      // Made while a delete of the app ran: firebase_core forgot the service
+      // that closes it, and dartAppFor now deletes its firebase_app_dart app
+      // with the app created again.
+      _registerClose(app);
+      return existing;
+    }
     final DatabaseClientSettings settings = _clientSettings();
     final fs.FirebaseDatabase created = clientFactory(dartApp, settings);
+    _registerClose(app);
+    _settings = settings;
+    return _client = created;
+  }
+
+  /// Whether the service that closes this instance's client with its
+  /// FlutterFire app is registered. `firebase_core` keeps services per app
+  /// name and forgets them, without disposing them, at the end of a delete:
+  /// a client made while that delete ran has none.
+  bool get _closedWithApp => app?.getService<_DatabaseClients>() != null;
+
+  /// Registers the service that closes the clients of [app]'s name when
+  /// [app] is deleted.
+  static void _registerClose(FirebaseApp app) {
     app.registerService<_DatabaseClients>(
       _DatabaseClients(app.name),
       dispose: (_DatabaseClients clients) => clients.close(),
     );
-    _settings = settings;
-    return _client = created;
   }
 
   /// Forgets the client and what it was created with, then closes it.

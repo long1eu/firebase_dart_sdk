@@ -14,9 +14,12 @@
   object kept using it after the app was created again. After a delete of a named app that failed, the uses throw
   `no-app` until a delete succeeds. A limit: a package's first call of `dartAppFor` for the app that comes while the
   delete runs still creates one when there is none of the name, which the FlutterFire app created again takes over:
-  that package's next call for the name uses it and deletes it with that app, and it keeps its first providers. Left
-  open: a `FirebaseDatabase` object whose first use comes while the delete runs keeps the client it made then, and does
-  not call `dartAppFor` again while that client's app exists, so the delete of the app created again closes neither.
+  that package's next call for the name uses it and deletes it with that app, and it keeps its first providers.
+- A `FirebaseDatabase` object whose first use comes while its app's delete runs makes a client then, which
+  `firebase_core` forgets to close. Its next use after the delete goes through `dartAppFor` again: with the app created
+  again (same options) it keeps that client, now closed with that app, whose delete also deletes the client's
+  `firebase_app_dart` app; without it, it throws `no-app`. Before, it kept the client, and the delete of the app created
+  again closed neither.
 - `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
   which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
 - The adapter creates its client with `FirebaseDatabase.emulator` after `useDatabaseEmulator`, and maps `keepSynced`

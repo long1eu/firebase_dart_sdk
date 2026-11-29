@@ -6,6 +6,7 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:firebase_database_dart/firebase_database_dart.dart' as fs;
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -127,12 +128,94 @@ Future<String> earlierOptionsAgain(String name) async {
       '$viaClientFor, clientFor(old) $viaOld; ${hosts()}';
 }
 
+/// S11: this package's first use of the app (`clientFor`, which the cached
+/// object's client is) made from [duringDelete], while the delete runs; the
+/// cached object used after the delete; the app created again and its cached
+/// object used; then the app created again deleted. The client made during the delete is reused and closed with the
+/// app created again, and its `firebase_app_dart` app deleted with it.
+Future<String> firstUseDuringDelete(String name) async {
+  final FirebaseApp app = await Firebase.initializeApp(
+    name: name,
+    options: options,
+  );
+  final List<fs.FirebaseDatabase> window = <fs.FirebaseDatabase>[];
+  String during = 'not reached';
+  duringDelete = (String deleting) {
+    if (deleting != name) {
+      return;
+    }
+    try {
+      window.add(FirebaseDatabaseDart.clientFor(app));
+      during = 'ok';
+    } on Object catch (e) {
+      during = describe(e);
+    }
+  };
+  try {
+    await app.delete();
+  } finally {
+    duringDelete = null;
+  }
+  final String deleted = await outcome(
+    FirebaseDatabase.instanceFor(app: app).goOnline,
+  );
+  final FirebaseApp again = await Firebase.initializeApp(
+    name: name,
+    options: options,
+  );
+  final String used = await outcome(
+    FirebaseDatabase.instanceFor(app: again).goOnline,
+  );
+  final fs.FirebaseDatabase client = FirebaseDatabaseDart.clientFor(again);
+  final bool reused = window.isNotEmpty && identical(window.single, client);
+  await again.delete();
+  final bool windowClosed = window.isEmpty || await isClosed(window.single);
+  return 'during delete $during; after it $deleted; again goOnline $used; same client $reused; '
+      'after again.delete: dart apps ${_dartAppsNamed(name)}, window client '
+      'closed $windowClosed, client closed ${await isClosed(client)}; '
+      '${hosts()}';
+}
+
+/// S12: the cached object used, the app deleted (no use while the delete
+/// runs) and created again, the cached object used again, the app created
+/// again deleted.
+Future<String> plainRecreate(String name) async {
+  final FirebaseApp app = await Firebase.initializeApp(
+    name: name,
+    options: options,
+  );
+  final FirebaseDatabase db = FirebaseDatabase.instanceFor(app: app);
+  await db.goOnline();
+  final fs.FirebaseDatabase first = FirebaseDatabaseDart.clientFor(app);
+  await app.delete();
+  final bool firstClosed = await isClosed(first);
+  final FirebaseApp again = await Firebase.initializeApp(
+    name: name,
+    options: options,
+  );
+  final String used = await outcome(db.goOnline);
+  final fs.FirebaseDatabase second = FirebaseDatabaseDart.clientFor(again);
+  await again.delete();
+  return 'first client closed $firstClosed; again goOnline $used; same '
+      'client ${identical(first, second)}; after again.delete: dart apps '
+      '${_dartAppsNamed(name)}, client closed ${await isClosed(second)}; '
+      '${hosts()}';
+}
+
+int _dartAppsNamed(String name) => dart_app.Firebase.apps
+    .where((dart_app.FirebaseApp candidate) => candidate.name == name)
+    .length;
+
 /// The tests of this file. The outcomes are the same on every core: while
 /// the delete runs, `dartAppFor` refuses with `firebase_core`'s no-app, so no
 /// client is made in that time, on a core that deletes the
 /// firebase_app_dart app with the FlutterFire app (the Dart core) and on
 /// those that do not (the native-like and web-like cores).
-void defineDeleteWindowTests() {
+///
+/// [windowReached] is false on the Dart core, which removes the app before
+/// [duringDelete] could run (it has no such hook): no use comes while the
+/// delete runs there.
+void defineDeleteWindowTests({bool windowReached = true}) {
   const String emu = 'null|localhost:9000|memory';
   const String mem = 'null|null|memory';
   String clients(BeforeDelete s, int n) =>
@@ -188,6 +271,29 @@ void defineDeleteWindowTests() {
       'with other options E; with the earlier options again: cached ok, '
       'clientFor(new) ok, clientFor(old) ok; [$emu, $emu]',
     );
+  });
+
+  group('the first use while the delete runs', () {
+    test('S11 the client made then is reused by the app created again and '
+        'closed with it, and its firebase_app_dart app deleted', () async {
+      final String during = windowReached ? 'ok' : 'not reached';
+      expect(
+        await firstUseDuringDelete('w1'),
+        'during delete $during; after it core/no-app; again goOnline ok; '
+        'same client '
+        '$windowReached; after again.delete: dart apps 0, window client '
+        'closed true, client closed true; [$mem]',
+      );
+    });
+
+    test('S12 without a use then, the app created again gets a new client, '
+        'closed with it', () async {
+      expect(
+        await plainRecreate('w2'),
+        'first client closed true; again goOnline ok; same client false; '
+        'after again.delete: dart apps 0, client closed true; [$mem, $mem]',
+      );
+    });
   });
 
   group('one app name in two tests of one process', () {
