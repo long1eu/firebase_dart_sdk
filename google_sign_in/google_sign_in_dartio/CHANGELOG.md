@@ -1,3 +1,16 @@
+## 0.3.2 (unreleased)
+
+* Fix: `signOut` removed every value of the app's shared preferences. It now removes only the
+  package's own keys (`DataStorage___...`, the same layout in every release, so values written
+  by older versions go too). A custom `Store` should do the same in `clearAll`.
+* pub.dev now lists Windows and Linux besides Android, iOS and macOS: the package declares itself
+  a Dart-only plugin for those five platforms (not web: it needs `dart:io`). Flutter's automatic
+  registration calls the new `GoogleSignInDart.registerWith`, which does nothing; the app still
+  calls `GoogleSignInDart.register(clientId: ...)`. The library no longer imports
+  `package:google_sign_in`, whose platform list hid Windows and Linux; the error codes are the same.
+* README: which OAuth client type to create (Desktop app), why Android and iOS client IDs fail
+  with `Error 400: invalid_request`, what the `exchangeEndpoint` is, and a setup checklist.
+
 ## 0.3.1
 
 * Security: the sign-in no longer prints the token endpoint's response (access and refresh tokens) to the console.
