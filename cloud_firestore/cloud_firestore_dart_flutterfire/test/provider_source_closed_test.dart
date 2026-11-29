@@ -477,8 +477,9 @@ void main() {
       // Firestore hears the second report of the same user as a token refresh, and no change of user.
       expect(tokens, <String>[FlutterFireAuthTokenProvider.changedTokenMarker]);
       expect(
-        (await atOnce(provider.getAccessToken(forceRefresh: false)))
-            .claims['sub'],
+        (await atOnce(
+          provider.getAccessToken(forceRefresh: false),
+        )).claims['sub'],
         'alice',
       );
 
@@ -490,8 +491,9 @@ void main() {
       await auth.closeStreamLikeTheWeb();
       expect(auth.streams, 3);
       expect(
-        (await atOnce(provider.getAccessToken(forceRefresh: false)))
-            .claims['sub'],
+        (await atOnce(
+          provider.getAccessToken(forceRefresh: false),
+        )).claims['sub'],
         'bob',
       );
       await provider.dispose();
@@ -508,8 +510,9 @@ void main() {
       auth.changes.add(auth.currentUser);
       expect(provider.uid, 'bob');
       expect(
-        (await atOnce(provider.getAccessToken(forceRefresh: false)))
-            .claims['sub'],
+        (await atOnce(
+          provider.getAccessToken(forceRefresh: false),
+        )).claims['sub'],
         'bob',
       );
     });
