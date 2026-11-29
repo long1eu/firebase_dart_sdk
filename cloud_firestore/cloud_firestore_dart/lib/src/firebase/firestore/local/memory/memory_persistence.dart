@@ -77,7 +77,8 @@ class MemoryPersistence extends Persistence {
     return persistence;
   }
 
-  /// Creates a persistence whose documents are removed by an LRU collector tuned by [params]; [serializer] measures their
+  /// Creates a persistence whose documents are removed by an LRU collector tuned by [params]; [serializer] measures
+  /// their
   /// size.
   factory MemoryPersistence.createLruGcMemoryPersistence(
     LruGarbageCollectorParams params,
@@ -104,7 +105,8 @@ class MemoryPersistence extends Persistence {
   // persistence layers. Tests can create a new LocalStore wrapping this
   // Persistence instance and this will make the in-memory persistence layer
   // behave as if it were actually persisting values.
-  /// The mutation queue of each user, kept for the life of the persistence.
+  /// The mutation queue of each user that used this persistence, created on first use and kept for the life of the
+  /// persistence.
   Map<User, MemoryMutationQueue> mutationQueues;
 
   @override
@@ -159,7 +161,8 @@ class MemoryPersistence extends Persistence {
     return queue;
   }
 
-  /// Returns the mutation queues of all users that have used this persistence.
+  /// Returns the queues of all users, which the reference delegates scan to find documents that a pending write still
+  /// needs.
   Iterable<MemoryMutationQueue> getMutationQueues() => mutationQueues.values;
 
   final Map<User, MemoryDocumentOverlayCache> _overlays =

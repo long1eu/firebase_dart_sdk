@@ -61,13 +61,14 @@ abstract class GlobalsCache {
 /// queues of all users are empty: a queue whose oldest batch has an id up to [batchId] but was written after
 /// [localWriteTime] holds new batches with reused ids, and the mark does not apply to it.
 class QueuedWritesMergeMark {
-  /// Creates a mark for the batch [batchId], written at [localWriteTime].
+  /// Creates a mark meaning that the batches up to [batchId] were merged, written at [localWriteTime].
   const QueuedWritesMergeMark(this.batchId, this.localWriteTime);
 
   /// The id of the last batch of the queue that is already merged.
   final int batchId;
 
-  /// The local write time of the batch [batchId], used to tell reused batch ids from the marked ones.
+  /// The local write time of the batch [batchId]; a queue whose oldest batch was written later reuses ids and is not
+  /// covered by the mark.
   final Timestamp localWriteTime;
 
   @override

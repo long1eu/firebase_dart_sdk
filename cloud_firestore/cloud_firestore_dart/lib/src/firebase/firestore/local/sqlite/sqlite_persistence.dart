@@ -160,7 +160,7 @@ class SQLitePersistence extends Persistence {
   /// The name of the database file, derived from the persistence key and the database id (see [sDatabaseName]).
   final String databaseName;
 
-  /// Converts model objects to and from the stored rows and protobufs.
+  /// Converts model objects to and from the stored rows and protobufs; shared by all the caches of this persistence.
   final LocalSerializer serializer;
   final StatsCollector _statsCollector;
   final Semaphore _semaphore;

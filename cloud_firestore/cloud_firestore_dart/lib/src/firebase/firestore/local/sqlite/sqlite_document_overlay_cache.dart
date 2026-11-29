@@ -78,8 +78,11 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
   @visibleForTesting
   static int batchIdIndexMaxRows = 1000;
 
-  /// The statement that reads the next overlays of a collection group after a given batch, path and document, ordered by
-  /// batch id; exposed so tests can check its query plan.
+  /// The statement that reads the first overlays of a collection group whose batch id is greater than a given one,
+  /// ordered by batch id, then collection path, then document id, at most `LIMIT` rows. It has no path or document
+  /// cursor:
+  /// the rest of the last batch is read by [restOfBatchOfGroupSql] so that a batch is never split. Exposed so tests can
+  /// check its query plan.
   @visibleForTesting
   static const String nextOverlaysOfGroupSql = '''
           SELECT overlay_mutation, largest_batch_id, collection_path, document_id
@@ -89,8 +92,9 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
           LIMIT ?
         ''';
 
-  /// The statement that reads the rest of one batch's overlays in a collection group, after a given path and document, so
-  /// that a batch is never split across reads; exposed so tests can check its query plan.
+  /// The statement that reads the overlays of one batch of a collection group that come after a given collection path
+  /// and document id, so that a batch cut by the `LIMIT` of [nextOverlaysOfGroupSql] is completed. Exposed so tests can
+  /// check its query plan.
   @visibleForTesting
   static const String restOfBatchOfGroupSql = '''
           SELECT overlay_mutation, largest_batch_id
@@ -100,7 +104,7 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
             AND largest_batch_id = ?
         ''';
 
-  /// Creates the overlay cache of [user] over the database [_db]; an unauthenticated user is stored with an empty uid.
+  /// Creates the cache of the overlays of [user] in [_db]; an unauthenticated user is stored with an empty uid.
   SQLiteDocumentOverlayCache(this._db, this._serializer, User user)
     : _uid = user.isAuthenticated ? user.uid! : '';
 

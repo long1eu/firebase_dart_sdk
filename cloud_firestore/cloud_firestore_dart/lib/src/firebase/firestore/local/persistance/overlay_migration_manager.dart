@@ -23,7 +23,7 @@ abstract class OverlayMigrationManager {
 
 /// An [OverlayMigrationManager] for persistences that never need a data migration (memory).
 class NoOpOverlayMigrationManager implements OverlayMigrationManager {
-  /// Creates the manager.
+  /// Creates the manager; its [run] does nothing, as the memory cache has nothing to migrate.
   const NoOpOverlayMigrationManager();
 
   @override

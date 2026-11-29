@@ -6,7 +6,7 @@ part of 'memory_persistence.dart';
 
 /// The mutation queue of one user, kept in memory: the pending write batches in the order they were made.
 class MemoryMutationQueue implements MutationQueue {
-  /// Creates an empty queue owned by [persistence].
+  /// Creates an empty queue; [persistence] gives access to its referenced documents for garbage collection.
   MemoryMutationQueue(this.persistence, this._statsCollector)
     : _queue = <MutationBatch>[],
       _batchesByDocumentKey = ImmutableSortedSet<DocumentReference>(
@@ -42,7 +42,8 @@ class MemoryMutationQueue implements MutationQueue {
   @override
   Uint8List lastStreamToken;
 
-  /// The persistence this queue belongs to.
+  /// The persistence this queue belongs to; its reference delegate is told when a batch is removed and its documents
+  /// lose a reference.
   final MemoryPersistence persistence;
   final StatsCollector _statsCollector;
 

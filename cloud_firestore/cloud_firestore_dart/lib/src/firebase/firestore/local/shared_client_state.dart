@@ -406,7 +406,7 @@ class _RemoteClientState implements ClientState {
 /// clients to update their views.
 @visibleForTesting
 class SharedOnlineState {
-  /// Creates the state published by the client [clientId].
+  /// Creates the state that the primary client [clientId] publishes when its connection state changes.
   const SharedOnlineState(this.clientId, this.onlineState);
 
   /// The id of the primary client that published the state.

@@ -495,7 +495,8 @@ class LocalSerializer {
     return index;
   }
 
-  /// Decodes the fields of the stored field [index] into segments: array-contains, ascending or descending, in the stored
+  /// Decodes the fields of the stored field [index] into segments: array-contains, ascending or descending, in the
+  /// stored
   /// order.
   List<IndexSegment> decodeFieldIndexSegments(admin.Index index) {
     final List<IndexSegment> result = <IndexSegment>[];

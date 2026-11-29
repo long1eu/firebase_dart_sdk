@@ -21,10 +21,10 @@ class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
   /// Creates the cache over the database of [db]; [serializer] converts documents to and from the stored protobufs.
   SQLiteRemoteDocumentCache(this.db, this.serializer, this._statsCollector);
 
-  /// The persistence whose database holds the documents.
+  /// The persistence whose database holds the documents in the `remote_documents` table.
   final SQLitePersistence db;
 
-  /// Converts documents to and from their stored protobuf form.
+  /// Decodes and encodes the stored protobuf of each document; the same serializer as the other SQLite caches.
   final LocalSerializer serializer;
   final StatsCollector _statsCollector;
 

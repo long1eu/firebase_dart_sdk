@@ -308,7 +308,8 @@ class LocalStore implements BundleCallback {
     return (await handleUserChangeWithBatchIds(user)).affectedDocuments;
   }
 
-  /// Like [handleUserChange], and also returns the ids of the batches of the previous user ([UserChangeResult.removedBatchIds])
+  /// Like [handleUserChange], and also returns the ids of the batches of the previous user
+  /// ([UserChangeResult.removedBatchIds])
   /// and of the new user ([UserChangeResult.addedBatchIds]), which the other clients of a shared persistence are told
   /// about.
   Future<UserChangeResult> handleUserChangeWithBatchIds(User user) async {
@@ -649,7 +650,8 @@ class LocalStore implements BundleCallback {
     return true;
   }
 
-  /// NOT IN THE OFFICIAL SDKS: merges the next [maxBatches] batches of the queue (see [startMergingQueuedWrites]) in one
+  /// NOT IN THE OFFICIAL SDKS: merges the next [maxBatches] batches of the queue (see [startMergingQueuedWrites]) in
+  /// one
   /// transaction, and returns the merges it made, oldest first. Does nothing when the merge does not run. Once it
   /// reaches the end of the queue, or when another client uses the cache, the merge ends ([mergingQueuedWrites] is
   /// false); a failed transaction leaves it where it was.
@@ -1651,7 +1653,8 @@ class LocalStore implements BundleCallback {
         (doc is NoDocument && doc.hasCommittedMutations);
   }
 
-  /// Runs one collection of [garbageCollector] in a primary transaction, keeping the targets that are currently listened
+  /// Runs one collection of [garbageCollector] in a primary transaction, keeping the targets that are currently
+  /// listened
   /// to.
   Future<LruGarbageCollectorResults> collectGarbage(
     LruGarbageCollector garbageCollector,

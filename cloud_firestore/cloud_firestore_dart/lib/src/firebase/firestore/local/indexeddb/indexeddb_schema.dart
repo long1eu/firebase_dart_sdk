@@ -36,7 +36,8 @@ const int indexedDbPrimaryLeaseMs = 5000;
 /// `CLIENT_METADATA_REFRESH_INTERVAL_MS` of `indexeddb_persistence.ts`.
 const int indexedDbClientMetadataRefreshMs = 4000;
 
-/// `MAX_CLIENT_AGE_MS` of `indexeddb_persistence.ts`: the JS SDK counts a client as active while it refreshed its row in
+/// `MAX_CLIENT_AGE_MS` of `indexeddb_persistence.ts`: the JS SDK counts a client as active while it refreshed its row
+/// in
 /// `clientMetadata` less than 30 minutes ago (and it did not mark itself as closed in LocalStorage). A tab in the
 /// background refreshes less often than every 4 s.
 const int indexedDbMaxClientAgeMs = 30 * 60 * 1000;

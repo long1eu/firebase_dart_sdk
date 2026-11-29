@@ -6,7 +6,8 @@ part of 'memory_persistence.dart';
 
 /// Provides LRU garbage collection functionality for [MemoryPersistence].
 class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
-  /// Creates the delegate of [persistence]; its collector is tuned by [params], and [serializer] measures the size of the
+  /// Creates the delegate of [persistence]; its collector is tuned by [params], and [serializer] measures the size of
+  /// the
   /// cached documents.
   MemoryLruReferenceDelegate(
     this.persistence,
@@ -26,15 +27,17 @@ class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
   /// Used to measure the size of cached documents and mutation batches in bytes.
   final LocalSerializer serializer;
 
-  /// The sequence number at which each document that no target references was last used. Documents with a number at or
-  /// below the collector's upper bound are removed.
+  /// The sequence number at which this delegate last saw each document that was added to, removed from or updated in a
+  /// reference, whether or not the document is still referenced. The collector removes a document whose number is at or
+  /// below its upper bound only when nothing else pins it: a target, a mutation queue or an in-memory pin.
   final Map<DocumentKey, int> orphanedSequenceNumbers;
 
-  /// Hands out the listen sequence numbers of this client, continuing after the highest one in the query cache.
+  /// Hands out the listen sequence numbers of this client, continuing after the highest one of the query cache.
   final ListenSequence listenSequence;
   int _currentSequenceNumber;
 
-  /// The documents that are in memory (referenced by active views) and so must not be collected; set by the local store.
+  /// The documents that are in memory (referenced by active views) and so must not be collected; set by the local
+  /// store.
   @override
   late ReferenceSet inMemoryPins;
 

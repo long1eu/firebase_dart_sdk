@@ -23,7 +23,7 @@ class SharedClientStateStorageEvent {
     this.storageArea,
   );
 
-  /// The key of the entry that changed.
+  /// The key of the entry that changed, as it is named by the prefixes of the shared client state.
   final String key;
 
   /// The value before the change, or null if the entry did not exist.

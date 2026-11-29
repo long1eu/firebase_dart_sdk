@@ -5,7 +5,8 @@
 part of 'sqlite_persistence.dart';
 
 /// The reference delegate of the SQLite persistence: it stamps documents with listen sequence numbers and lets the LRU
-/// collector read and delete targets and orphaned documents in the database (Android SDK's `SQLiteLruReferenceDelegate`).
+/// collector read and delete targets and orphaned documents in the database (Android SDK's
+/// `SQLiteLruReferenceDelegate`).
 class SQLiteLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
   /// Creates the delegate of [persistence], with a collector tuned by [params]. Call [start] before use.
   SQLiteLruReferenceDelegate(this.persistence, LruGarbageCollectorParams params)
@@ -15,7 +16,8 @@ class SQLiteLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
 
   /// The batch size for orphaned document GC in [removeOrphanedDocuments].
   ///
-  /// Upstream (`REMOVE_ORPHANED_DOCUMENTS_BATCH_SIZE`) added it for https://github.com/firebase/firebase-android-sdk/issues/706,
+  /// Upstream (`REMOVE_ORPHANED_DOCUMENTS_BATCH_SIZE`) added it for
+  /// https://github.com/firebase/firebase-android-sdk/issues/706,
   /// where LRU GC hit a CursorWindow size limit during orphaned document removal. Here it bounds the rows a single
   /// query returns: the database adapter reads every row of a query into memory.
   @visibleForTesting
@@ -28,14 +30,16 @@ class SQLiteLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
   @visibleForTesting
   static const int orphanedSequenceNumbersPageSize = 1000;
 
-  /// The persistence whose database this delegate reads and writes.
+  /// The persistence whose database holds the targets and the document sequence numbers that the collector reads and
+  /// deletes.
   final SQLitePersistence persistence;
 
   /// Hands out the listen sequence numbers of this client; set by [start].
   late ListenSequence listenSequence;
   int _currentSequenceNumber;
 
-  /// The documents that are in memory (referenced by active views) and so must not be collected; set by the local store.
+  /// The documents that are in memory (referenced by active views) and so must not be collected; set by the local
+  /// store.
   @override
   late ReferenceSet inMemoryPins;
 

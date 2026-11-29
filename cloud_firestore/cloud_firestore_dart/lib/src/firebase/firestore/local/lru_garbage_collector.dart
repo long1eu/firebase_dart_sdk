@@ -65,7 +65,8 @@ class LruGarbageCollector {
     return delegate.removeOrphanedDocuments(upperBound);
   }
 
-  /// Runs one collection unless it is disabled or the cache is smaller than the minimum byte threshold, in which case it
+  /// Runs one collection unless it is disabled or the cache is smaller than the minimum byte threshold, in which case
+  /// it
   /// returns [LruGarbageCollectorResults.didNotRun]. Targets in [activeTargetIds] are never removed.
   Future<LruGarbageCollectorResults> collect(Set<int> activeTargetIds) async {
     if (_params.minBytesThreshold ==
@@ -177,7 +178,8 @@ class _RollingSequenceNumberBuffer {
 
 /// The tuning of the LRU collector: when it starts, and how much of the cache one run may remove.
 class LruGarbageCollectorParams {
-  /// Creates params with the given limits, which default to a 100 MB threshold, the least recently used 10 percent of the
+  /// Creates params with the given limits, which default to a 100 MB threshold, the least recently used 10 percent of
+  /// the
   /// sequence numbers, and at most 1000 of them per run.
   const LruGarbageCollectorParams({
     this.minBytesThreshold = _defaultCacheSizeBytes,
@@ -306,7 +308,8 @@ class LruGarbageCollectorScheduler {
     }
   }
 
-  /// Cancels the scheduled run and keeps a run that is already in flight from scheduling another one. [start] can resume
+  /// Cancels the scheduled run and keeps a run that is already in flight from scheduling another one. [start] can
+  /// resume
   /// it.
   void stop() {
     // A run that is already in flight must not reschedule itself afterwards.

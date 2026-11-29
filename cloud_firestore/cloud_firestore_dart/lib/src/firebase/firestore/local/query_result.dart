@@ -18,7 +18,8 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.d
 
 /// The result of executing a query against the local store.
 class QueryResult {
-  /// Creates the result from the matching [documents] and the [remoteKeys] of the target.
+  /// Creates the result of a local query: the matching documents, and and the keys the backend last reported for the
+  /// target.
   const QueryResult(this.documents, this.remoteKeys);
 
   /// The documents that match the query.

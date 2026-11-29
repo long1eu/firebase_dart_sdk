@@ -56,7 +56,8 @@ import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
 /// of `package:protobuf`; only the timestamps are rewritten to nine fraction digits. The keys of an object can come out
 /// in another order than the JS SDK's, which neither side looks at.
 class IndexedDbSerializer {
-  /// Creates a serializer that builds the protos of the rows with [localSerializer].
+  /// Creates a serializer that builds the protos of the rows with [localSerializer], which also serves the SQLite
+  /// cache.
   const IndexedDbSerializer(this.localSerializer);
 
   /// Builds the protos that are stored inside the rows; the same serializer the SQLite cache uses.
@@ -211,7 +212,8 @@ class IndexedDbSerializer {
   /// timestamp is `{timestampValue: {seconds, nanos}}` (`server_timestamps.ts`), bytes may be a `Uint8Array` (a map of
   /// indexes once it went through `JSON.stringify`), numbers may be strings or numbers, and a document cached from the
   /// backend writes a null as `nullValue: null` (which proto3 JSON readers take for an unset field). This rewrites them
-  /// to `NULL_VALUE`, RFC 3339 strings, base64 and the proto3 JSON number forms. As in [toProto3Json], a field is only rewritten when its
+  /// to `NULL_VALUE`, RFC 3339 strings, base64 and the proto3 JSON number forms. As in [toProto3Json], a field is
+  /// only rewritten when its
   /// value has the shape of such a value: inside `fields` the values are always objects of the `Value` message.
   static Object? fromJsProto3Json(Object? json) {
     if (json is Map) {

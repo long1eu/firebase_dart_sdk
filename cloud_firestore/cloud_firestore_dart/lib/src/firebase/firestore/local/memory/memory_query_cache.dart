@@ -7,7 +7,7 @@ part of 'memory_persistence.dart';
 /// An implementation of the [QueryCache] protocol that merely keeps queries in memory, suitable for online only clients
 /// with persistence disabled.
 class MemoryQueryCache implements QueryCache {
-  /// Creates an empty cache owned by [persistence].
+  /// Creates an empty cache; its targets are lost when the process ends.
   MemoryQueryCache(this.persistence);
 
   /// Maps a target to the data about that target.
@@ -27,7 +27,7 @@ class MemoryQueryCache implements QueryCache {
   /// The highest listen sequence number of any target that was stored; 0 when none was.
   int highestSequenceNumber = 0;
 
-  /// The persistence this cache belongs to.
+  /// The persistence this cache belongs to; its reference delegate is told when targets add or remove documents.
   final MemoryPersistence persistence;
 
   @override

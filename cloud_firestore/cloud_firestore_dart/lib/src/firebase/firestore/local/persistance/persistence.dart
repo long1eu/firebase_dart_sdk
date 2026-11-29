@@ -70,7 +70,7 @@ bool isPrimaryLeaseLoss(Object error) =>
 /// writes in order to avoid relying on being able to read back uncommitted
 /// writes.
 abstract class Persistence {
-  /// Creates a persistence; it is not usable until [start] completes.
+  /// Creates a persistence that is not started; every cache of it is unusable until [start] completes.
   Persistence();
 
   /// Called with the action of every transaction before the transaction starts. When it throws, the transaction fails
@@ -84,7 +84,7 @@ abstract class Persistence {
   /// Releases any resources held during eager shutdown.
   Future<void> shutdown();
 
-  /// Whether [start] has completed and [shutdown] has not been called.
+  /// Whether the persistence can be used: true after [start] completes, false again after [shutdown].
   bool get started;
 
   /// How many times a transaction of this client found the storage changed by another client (another connection to
@@ -92,7 +92,8 @@ abstract class Persistence {
   /// only while this stays the same. Always 0 for a storage that only this client uses.
   int get changesByOtherClients => 0;
 
-  /// The delegate that tracks which documents are referenced and decides which unreferenced ones are removed (at once, or
+  /// The delegate that tracks which documents are referenced and decides which unreferenced ones are removed (at
+  /// once, or
   /// by LRU).
   ReferenceDelegate get referenceDelegate;
 

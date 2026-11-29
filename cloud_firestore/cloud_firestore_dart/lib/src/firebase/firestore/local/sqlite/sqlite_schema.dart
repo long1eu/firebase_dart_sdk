@@ -13,7 +13,7 @@ part of 'sqlite_persistence.dart';
 /// changes can be made to the schema by adding a new migration method, bumping the [version], and adding a call to the
 /// migration method from [runMigrations].
 class SQLiteSchema {
-  /// Creates the schema migrator for the database [db].
+  /// Creates the migrator for the database [db]; [runMigrations] brings it from its stored version up to [version].
   const SQLiteSchema(this.db);
 
   /// The version of the schema. Increase this by one for each migration added to [runMigrations] below.
@@ -23,7 +23,7 @@ class SQLiteSchema {
   /// with the number of round trips.
   static const int migrationBatchSize = 100;
 
-  /// The database that is migrated.
+  /// The database that is migrated; its stored schema version decides which migrations run.
   final Database db;
 
   /// Runs the migration methods defined in this class, starting at the given version.

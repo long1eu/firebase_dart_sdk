@@ -6,7 +6,8 @@ part of 'sqlite_persistence.dart';
 
 /// Cached Queries backed by SQLite.
 class SQLiteQueryCache implements QueryCache {
-  /// Creates the cache over the database [_db]; [_localSerializer] converts the stored targets.
+  /// Creates the cache over [_db], which holds the `targets` and `target_globals` tables; [_localSerializer] converts
+  /// the stored targets.
   SQLiteQueryCache(this._db, this._localSerializer);
 
   final SQLitePersistence _db;

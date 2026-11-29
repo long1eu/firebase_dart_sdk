@@ -138,7 +138,7 @@ abstract class IndexManager {
 /// The parents of a collection id are kept sorted (a `SortedSet` upstream in
 /// JS), so [getEntries] returns them in path order.
 class MemoryCollectionParentIndex {
-  /// Creates an empty index.
+  /// Creates an empty index; parents are added as collections are written.
   MemoryCollectionParentIndex()
     : _index = <String, SplayTreeSet<ResourcePath>>{};
 
