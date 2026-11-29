@@ -93,8 +93,9 @@
   `<package>-v<version>` tag of the pub.dev version, else the commit that last set `version: <that>` in the pubspec.
   The compared files are what pub publishes: `lib/`, `bin/`, `example/`, `pubspec.yaml`, `README.md`, `CHANGELOG.md`,
   `LICENSE` and `NOTICE`, minus what the package's `.pubignore` leaves out (such as `example/README.md`; only the
-  `.pubignore` at the package root is read). `CHANGELOG.md`, and a `pubspec.yaml` whose only change is the `version:`
-  line, are listed in the JSON as bookkeeping but do not count as a change. The suggestion comes from the unreleased
+  `.pubignore` at the package root is read). `CHANGELOG.md`, and a `pubspec.yaml` whose only changes are the `version:`
+  and `resolution:` lines, are listed in the JSON as bookkeeping but do not count as a change (`resolution: workspace`
+  only matters inside this repository). The suggestion comes from the unreleased
   section of the CHANGELOG (`## Unreleased`, `## (unreleased)`, `## x.y.z (unreleased)`, or, once the pubspec is
   ahead of pub.dev, `## <pubspec version>`): a line that starts with `Breaking` (`- **Breaking:**`, `### Breaking
   changes`; not `### Breaking (unreleased API)`) is breaking, one that mentions a deprecation is a deprecation, and an

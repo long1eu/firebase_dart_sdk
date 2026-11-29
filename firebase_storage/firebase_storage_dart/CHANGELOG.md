@@ -1,3 +1,8 @@
+## 0.2.2 (unreleased)
+
+- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+  tested with.
+
 ## 0.2.1
 
 - New: `example/main.dart`, a short upload and download that points to the other examples, so that pub.dev shows an

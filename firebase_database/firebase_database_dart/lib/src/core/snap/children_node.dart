@@ -46,7 +46,7 @@ class ChildrenNode implements Node {
     IndexMap indexMap,
     SortedMap<ChildKey, Node>? hidden,
   ) {
-    if (priorityNode != null) {
+    if (priorityNode != null && !identical(priorityNode, _empty)) {
       validatePriorityNode(priorityNode);
     }
     return ChildrenNode._make(

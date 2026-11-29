@@ -1,3 +1,8 @@
+## 0.1.2 (unreleased)
+
+- The constraint on `firebase_auth_providers_dart` is `^0.4.2` instead of `^0.4.0`, the version this package is
+  developed and tested with.
+
 ## 0.1.1
 
 - The package description is shorter (180 characters at most), as pub.dev scores it.
