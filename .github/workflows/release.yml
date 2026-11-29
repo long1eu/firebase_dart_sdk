@@ -2,8 +2,8 @@ name: Release check
 
 # Validates a release when a version tag is pushed. It does NOT publish anything.
 #
-# Publishing is done by `publish.yml`, one package per `<package>-v<version>` tag, after the
-# maintainer approves the run. This workflow has no credentials for pub.dev and must never get
+# Publishing is done by `publish.yml`, one package per `<package>-v<version>` tag, which only the
+# maintainer pushes (`tool/release_plan/bin/release_round.dart`). This workflow has no credentials for pub.dev and must never get
 # any: there is no `dart pub publish` without `--dry-run` here, no OIDC token permission and no
 # secret.
 #

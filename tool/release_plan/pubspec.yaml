@@ -1,0 +1,13 @@
+name: release_plan
+description: >-
+  Tells which published packages of the repository changed since their release on pub.dev, and
+  checks a release tag before publish.yml publishes it. Not published.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+# No dependencies: publish.yml runs bin/release_plan.dart with plain `dart`, without `pub get`.
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0
