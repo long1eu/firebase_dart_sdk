@@ -6,6 +6,7 @@ import 'local_storage_stub.dart'
     if (dart.library.js_interop) 'local_storage_web.dart'
     as local_storage;
 import 'model.dart';
+import 'wire.dart';
 
 /// What an `ErrorReporter` keeps between runs: the user, the collection switch and the queue of events not
 /// sent yet.
@@ -55,9 +56,7 @@ final class ErrorReportingState {
     'version': 1,
     'user': ?user,
     'collectionEnabled': ?collectionEnabled,
-    'queue': <Object?>[
-      for (final ErrorEvent event in queue) event.toStoreJson(),
-    ],
+    'queue': <Object?>[for (final ErrorEvent event in queue) storeJson(event)],
   };
 
   @override
@@ -90,7 +89,7 @@ final class ErrorReportingState {
       return null;
     }
     try {
-      return ErrorEvent.fromStoreJson(item);
+      return eventFromStoreJson(item);
     } on FormatException {
       return null;
     } on TypeError {

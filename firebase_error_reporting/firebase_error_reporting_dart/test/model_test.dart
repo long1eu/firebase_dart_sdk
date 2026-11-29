@@ -1,4 +1,5 @@
 import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart';
+import 'package:firebase_error_reporting_dart/src/wire.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -21,7 +22,7 @@ void main() {
 
   test('the report JSON is a ReportedErrorEvent', () {
     expect(
-      full.toReportJson(service: 'svc', version: '1.0.0'),
+      reportJson(full, service: 'svc', version: '1.0.0'),
       <String, Object?>{
         'eventTime': '2026-11-28T10:00:00.000Z',
         'serviceContext': <String, Object?>{
@@ -53,7 +54,7 @@ void main() {
         eventTime: DateTime.utc(2026),
         message: 'm',
       );
-      final Map<String, Object?> json = bare.toReportJson(service: 'svc');
+      final Map<String, Object?> json = reportJson(bare, service: 'svc');
       expect(
         json.keys,
         unorderedEquals(<String>['eventTime', 'serviceContext', 'message']),
@@ -63,7 +64,7 @@ void main() {
   );
 
   test('the store JSON round-trips', () {
-    expect(ErrorEvent.fromStoreJson(full.toStoreJson()), full);
+    expect(eventFromStoreJson(storeJson(full)), full);
     final ErrorReportingState state = ErrorReportingState(
       user: 'u',
       collectionEnabled: false,
@@ -84,7 +85,7 @@ void main() {
           42,
           const <String, Object?>{'message': 'no time'},
           const <String, Object?>{'eventTime': 'not a date', 'message': 'm'},
-          full.toStoreJson(),
+          storeJson(full),
         ],
       },
     );

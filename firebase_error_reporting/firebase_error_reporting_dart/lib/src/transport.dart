@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import 'model.dart';
+import 'wire.dart';
 import 'stdout_io.dart'
     if (dart.library.js_interop) 'stdout_web.dart'
     as output;
@@ -25,6 +26,9 @@ import 'stdout_io.dart'
 ///
 /// Implement it to send events somewhere else, or to fake delivery in a test: [send] gets each event with a
 /// [TransportContext] and answers with a [SendResult], which decides what the reporter's queue does next.
+/// [TransportContext.reportedErrorEvent] builds the API's JSON for an event. Only the built-in [ErrorReportingTransport.structuredLog]
+/// transport makes `recordError` complete after the event is written; a transport of your own, even one that wraps
+/// it, is sent to after the send delay like the others.
 abstract interface class ErrorReportingTransport {
   /// Posts each event, as the JSON of a `ReportedErrorEvent`, to [url].
   ///
@@ -110,7 +114,7 @@ abstract interface class ErrorReportingTransport {
 
   /// Sends [event] once and says how it went. Must not throw: an exception counts as a [RetryLater].
   ///
-  /// Check [TransportContext.proceed] right before the event leaves (after slow steps such as fetching a token),
+  /// Check [TransportContext.wanted] right before the event leaves (after slow steps such as fetching a token),
   /// and answer [Cancelled] without sending when it is false.
   Future<SendResult> send(ErrorEvent event, TransportContext context);
 }
@@ -118,14 +122,14 @@ abstract interface class ErrorReportingTransport {
 /// What a transport gets with each event: the app, the HTTP client and the `serviceContext` of the reporter.
 @immutable
 final class TransportContext {
-  /// A context. The reporter makes one for each attempt.
+  /// A context. The reporter makes one for each attempt; [proceed] answers [wanted].
   const TransportContext({
     required this.app,
     required this.client,
     required this.service,
     this.version,
-    this.proceed,
-  });
+    bool Function()? proceed,
+  }) : _proceed = proceed;
 
   /// The app of the reporter: its options and its App Check and auth providers.
   final FirebaseApp app;
@@ -139,12 +143,17 @@ final class TransportContext {
   /// The `serviceContext.version`, or null.
   final String? version;
 
-  /// Whether the reporter still wants the event (it may have been closed, or collection turned off). Null means
-  /// yes.
-  final bool Function()? proceed;
+  final bool Function()? _proceed;
 
-  /// Whether the event may still leave now.
-  bool get wanted => proceed?.call() ?? true;
+  /// Whether the reporter still wants the event now: false once it was closed or collection was turned off. Ask
+  /// it right before the event leaves.
+  bool get wanted => _proceed?.call() ?? true;
+
+  /// The `ReportedErrorEvent` JSON of [event] for this reporter's `serviceContext`, as `events:report` takes it:
+  /// the body a transport of your own sends to the API or to a relay. The request's URL and referrer are without
+  /// their query, fragment and user info, and left out when longer than 2,048 characters.
+  Map<String, Object?> reportedErrorEvent(ErrorEvent event) =>
+      reportJson(event, service: service, version: version);
 }
 
 /// The outcome of one attempt at sending an event, which decides what the reporter's queue does next.
@@ -169,6 +178,17 @@ final class RetryLater extends SendResult {
 
   /// The `Retry-After` of the answer, or the pause the transport asks for, capped at an hour.
   final Duration? after;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RetryLater && other.reason == reason && other.after == after;
+
+  @override
+  int get hashCode => Object.hash(reason, after);
+
+  @override
+  String toString() =>
+      'RetryLater($reason${after == null ? '' : ', after: $after'})';
 }
 
 /// The server refused the event: sending it again would fail the same way, so it leaves the queue.
@@ -181,11 +201,21 @@ final class Dropped extends SendResult {
 
   /// The start of the answer, at most 64 KiB, with the credentials of the request removed.
   final String body;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Dropped && other.status == status && other.body == body;
+
+  @override
+  int get hashCode => Object.hash(status, body);
+
+  @override
+  String toString() => 'Dropped(HTTP $status)';
 }
 
 /// Nothing was sent: the reporter no longer wanted the event when it was about to go out. The queue stops.
 final class Cancelled extends SendResult {
-  /// The result when [TransportContext.proceed] answered false.
+  /// The result when [TransportContext.wanted] was false.
   const Cancelled();
 }
 
@@ -200,8 +230,8 @@ abstract base class BuiltInTransport implements ErrorReportingTransport {
       sendBody(
         context.client,
         context.app,
-        event.toReportJson(service: context.service, version: context.version),
-        proceed: context.proceed,
+        context.reportedErrorEvent(event),
+        proceed: () => context.wanted,
         event: event,
       );
 

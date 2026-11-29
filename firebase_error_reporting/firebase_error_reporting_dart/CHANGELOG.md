@@ -5,7 +5,8 @@ Breaking changes (the package is not published yet):
 - **`ErrorReportingTransport` is an `abstract interface class`.** A program may implement it, for another
   destination or a fake in a test:
   - its method is `send(ErrorEvent event, TransportContext context)`, where the context holds the app, the HTTP
-    client, the `serviceContext` and `proceed`;
+    client and the `serviceContext`, says whether the event is still `wanted`, and builds its JSON with
+    `reportedErrorEvent(event)`;
   - the results `SendResult`, `Delivered`, `RetryLater`, `Dropped` and `Cancelled` are exported.
 - **`ErrorReportingTransport.direct({credentials, apiKey})` is replaced** by
   `ErrorReportingTransport.directWithCredentials(credentials)` and `ErrorReportingTransport.directWithApiKey(key)`.
@@ -14,21 +15,26 @@ Breaking changes (the package is not published yet):
   `sendDelay`.
   - `ErrorReporter` takes it as `options:`, in place of those parameters, and exposes it as `options`.
   - The limits `maxEventAge`, `maxAttemptsPerEvent`, `maxUserLength` and `maxRequestFieldLength` are private.
-- **`ErrorReporter.test` is now `ErrorReporter.forTesting`**, and the deprecated `clock` and `random` parameters
-  of the main constructor are removed.
+- **The deprecated `clock` and `random` parameters of the main constructor are removed:** `ErrorReporter.test`
+  carries them.
 - **`onDiagnostic` receives a `ReporterDiagnostic`**, a `ReporterDiagnosticKind` with a line of text, instead of
   a `String`.
 - **`ErrorEvent`:**
-  - the `fingerprint` argument of the constructor is removed;
+  - the `fingerprint` argument and field are removed (the rate limit computes its own);
   - `copyWith` loses its `clear*` flags; `withoutUser()`, `withoutHttpRequest()`, `withoutReportLocation()` and
     `withoutTrace()` remove a field;
-  - `toReportJson`, `toStoreJson` and `fromStoreJson` are `@internal`, as are the JSON methods of
-    `SourceLocation`, `HttpRequestContext` and `TraceContext`.
-- **`HttpRequestContext.url` and `referrer` are `Uri`s.** The reporter sends them without their query, fragment
-  and user info, which often hold tokens. A URL over 2,048 characters is left out instead of cut.
+  - `toReportJson`, `toStoreJson` and `fromStoreJson` are removed, as are the JSON methods of `SourceLocation`,
+    `HttpRequestContext` and `TraceContext`: the wire formats live in unexported code, and a custom transport uses
+    `TransportContext.reportedErrorEvent`;
+  - `==` no longer compares a fingerprint.
+- **`HttpRequestContext.url` and `referrer` are `Uri`s, and the class has a `copyWith`.** They are sent without
+  their query, fragment and user info, which often hold tokens. The strip happens when the event is serialized,
+  so it also covers a `beforeSend` and a queue saved by an older version. A URL still over 2,048 characters is
+  left out instead of cut.
 - **`ErrorReportingState.queue` is unmodifiable.** The constructor copies the list, so it is no longer `const`,
   and `ErrorReportingState.empty` is a `final`.
 - **`watchIsolate` returns a `StreamSubscription<void>`;** cancelling it stops watching the isolate.
+- `RetryLater` and `Dropped` have `==`, `hashCode` and `toString`.
 
 Other changes:
 
@@ -44,7 +50,7 @@ Other changes:
 - `TraceContext` (`tryParseCloudTraceContext`, `tryParseTraceparent`) and `recordError(trace:)`: the
   structured-log transport links the entry to the request's trace. The trace is kept in the store, and the other
   transports do not send it.
-- `ErrorReporter.forTesting(...)` carries the test seams (`clock`, `random`). `httpClient` stays a supported
+- `ErrorReporter.test(...)` carries the test seams (`clock`, `random`). `httpClient` stays a supported
   parameter of the main constructor (a proxy, custom TLS).
 - `HttpRequestContext.toString` prints the URL without its query and fragment.
 - `HttpRequestContext` has a `toString`; `ErrorReportingState` has `==`, `hashCode` and `toString`.

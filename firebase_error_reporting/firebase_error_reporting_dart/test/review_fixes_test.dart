@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart';
+import 'package:firebase_error_reporting_dart/src/wire.dart';
 import 'package:firebase_error_reporting_dart/src/format.dart';
 import 'package:firebase_error_reporting_dart/src/transport.dart';
 import 'package:http/http.dart' as http;
@@ -63,7 +64,7 @@ ErrorReporter _reporter(
   ErrorReportingStore? store,
   List<String>? logs,
   void Function(String)? onDiagnostic,
-}) => ErrorReporter.forTesting(
+}) => ErrorReporter.test(
   app ?? newApp(),
   service: 's',
   transport:
@@ -183,7 +184,7 @@ void main() {
     'C7: a non-finite number from a store becomes 0; an event JSON cannot hold is dropped',
     () async {
       final Object? infinity = jsonDecode('1e999');
-      final ErrorEvent event = ErrorEvent.fromStoreJson(<String, Object?>{
+      final ErrorEvent event = eventFromStoreJson(<String, Object?>{
         'eventTime': '2026-11-28T00:00:00.000Z',
         'message': 'm',
         'reportLocation': <String, Object?>{
@@ -421,7 +422,7 @@ void main() {
                   as String;
           return http.Response('', message.contains('poison') ? 500 : 200);
         });
-        final ErrorReporter reporter = ErrorReporter.forTesting(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 's',
           transport: ErrorReportingTransport.directWithApiKey('k'),
@@ -454,7 +455,7 @@ void main() {
             headers: <String, String>{'retry-after': '60'},
           );
         });
-        final ErrorReporter reporter = ErrorReporter.forTesting(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 's',
           transport: ErrorReportingTransport.directWithApiKey('k'),

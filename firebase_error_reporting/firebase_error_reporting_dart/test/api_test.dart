@@ -35,7 +35,7 @@ void main() {
           const Delivered(),
         ]);
         final List<ReporterDiagnostic> diagnostics = <ReporterDiagnostic>[];
-        final ErrorReporter reporter = ErrorReporter.forTesting(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 'notes',
           version: '1.0.0',
@@ -67,7 +67,7 @@ void main() {
   test('a Dropped result removes the event and says so', () {
     fakeAsync((FakeAsync async) {
       final List<ReporterDiagnostic> diagnostics = <ReporterDiagnostic>[];
-      final ErrorReporter reporter = ErrorReporter.forTesting(
+      final ErrorReporter reporter = ErrorReporter.test(
         newApp(),
         service: 'notes',
         transport: _ListTransport(<SendResult>[const Dropped(400, 'bad')]),
@@ -104,6 +104,13 @@ void main() {
     );
   });
 
+  Map<String, Object?> sentRequest(_ListTransport transport) {
+    final (ErrorEvent event, TransportContext context) = transport.calls.last;
+    final Map<String, Object?> body = context.reportedErrorEvent(event);
+    return (body['context']! as Map<String, Object?>)['httpRequest']!
+        as Map<String, Object?>;
+  }
+
   test(
     'the request URL and referrer go without their query, fragment and user info',
     () {
@@ -111,7 +118,7 @@ void main() {
         final _ListTransport transport = _ListTransport(<SendResult>[
           const Delivered(),
         ]);
-        final ErrorReporter reporter = ErrorReporter.forTesting(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 'notes',
           transport: transport,
@@ -129,9 +136,9 @@ void main() {
           ),
         );
         async.elapse(const Duration(seconds: 2));
-        final HttpRequestContext sent = transport.calls.single.$1.httpRequest!;
-        expect(sent.url.toString(), 'https://api.example.com:8443/notes/42');
-        expect(sent.referrer.toString(), 'https://app.example.com/list');
+        final Map<String, Object?> request = sentRequest(transport);
+        expect(request['url'], 'https://api.example.com:8443/notes/42');
+        expect(request['referrer'], 'https://app.example.com/list');
         expect(
           HttpRequestContext(url: Uri.parse('/notes/42?x=1')).toString(),
           'HttpRequestContext(- /notes/42, status: -)',
@@ -141,6 +148,104 @@ void main() {
       });
     },
   );
+
+  test('a beforeSend that puts a query back still sends none', () {
+    fakeAsync((FakeAsync async) {
+      final _ListTransport transport = _ListTransport(<SendResult>[
+        const Delivered(),
+      ]);
+      final ErrorReporter reporter = ErrorReporter.test(
+        newApp(),
+        service: 'notes',
+        transport: transport,
+        clock: () => DateTime.utc(2026, 11, 29).add(async.elapsed),
+        beforeSend: (ErrorEvent event) => event.copyWith(
+          httpRequest: HttpRequestContext(
+            url: Uri.parse('https://api.example.com/x?token=leaked#f'),
+          ),
+        ),
+      );
+      reporter.recordError(StateError('x'), appStack);
+      async.elapse(const Duration(seconds: 2));
+      expect(sentRequest(transport)['url'], 'https://api.example.com/x');
+      reporter.close();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('an event stored by an older version sends no query either', () {
+    fakeAsync((FakeAsync async) {
+      // A queue written before B2: the URL as a string with its query, and a fingerprint.
+      final ErrorReportingStore store = ErrorReportingStore.memory();
+      store.save(
+        ErrorReportingState.fromJson(const <String, Object?>{
+          'version': 1,
+          'queue': <Object?>[
+            <String, Object?>{
+              'eventTime': '2026-11-29T10:00:00.000Z',
+              'message': 'StateError: Bad state: old',
+              'fingerprint': 'StateError|old|x',
+              'httpRequest': <String, Object?>{
+                'method': 'GET',
+                'url': 'https://u:p@api.example.com/old?token=secret',
+              },
+            },
+          ],
+        }),
+      );
+      async.flushMicrotasks();
+      final _ListTransport transport = _ListTransport(<SendResult>[
+        const Delivered(),
+      ]);
+      final ErrorReporter reporter = ErrorReporter.test(
+        newApp(),
+        service: 'notes',
+        transport: transport,
+        store: store,
+        clock: () => DateTime.utc(2026, 11, 29, 10, 5).add(async.elapsed),
+      );
+      async.flushMicrotasks();
+      async.elapse(Duration.zero);
+      expect(sentRequest(transport)['url'], 'https://api.example.com/old');
+      reporter.close();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('a URL longer than 2,048 characters once stripped is left out', () {
+    final ErrorEvent event = ErrorEvent(
+      eventTime: DateTime.utc(2026),
+      message: 'm',
+      httpRequest: HttpRequestContext(
+        method: 'GET',
+        url: Uri.parse('https://api.example.com/${'a' * 3000}'),
+      ),
+    );
+    final Map<String, Object?> body = TransportContext(
+      app: newApp(),
+      client: Server().client,
+      service: 'notes',
+    ).reportedErrorEvent(event);
+    final Map<String, Object?> request =
+        (body['context']! as Map<String, Object?>)['httpRequest']!
+            as Map<String, Object?>;
+    expect(request.containsKey('url'), isFalse);
+    expect(request['method'], 'GET');
+  });
+
+  test('the results are values', () {
+    expect(const RetryLater('busy'), const RetryLater('busy'));
+    expect(
+      const RetryLater('busy', after: Duration(seconds: 3)),
+      isNot(const RetryLater('busy')),
+    );
+    expect(const Dropped(400, 'x'), const Dropped(400, 'x'));
+    expect(const Dropped(400, 'x').toString(), 'Dropped(HTTP 400)');
+    expect(
+      HttpRequestContext(method: 'GET').copyWith(responseStatusCode: 500),
+      HttpRequestContext(method: 'GET', responseStatusCode: 500),
+    );
+  });
 
   test(
     'an event made with the public constructor has no fingerprint, and equal events are equal',

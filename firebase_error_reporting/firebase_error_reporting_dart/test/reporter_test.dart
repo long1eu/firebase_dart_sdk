@@ -65,7 +65,7 @@ class _Harness {
     ErrorReportingTransport? transport,
     Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
   }) : server = Server(statuses) {
-    reporter = ErrorReporter.forTesting(
+    reporter = ErrorReporter.test(
       app ?? newApp(),
       service: 'notes',
       version: '1.0.0',
@@ -615,7 +615,7 @@ void _seamTests() {
       fakeAsync((FakeAsync async) {
         final Server server = Server(<int>[200]);
         // ignore: deprecated_member_use_from_same_package
-        final ErrorReporter reporter = ErrorReporter.forTesting(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 'notes',
           transport: ErrorReportingTransport.directWithApiKey('AIzaSecretKey'),
