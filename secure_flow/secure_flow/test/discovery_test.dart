@@ -871,7 +871,7 @@ void main() {
         '{"version": 1, "entries": {"https://accounts.example.com": {"issuer": 1}}}',
         '\u0000\u0001',
       ]) {
-        File(path).writeAsStringSync(corrupt);
+        _writeFixture(path, corrupt);
         expect(await store.read(_issuer), isNull, reason: corrupt);
       }
       await store.write(entry(_issuer));
@@ -879,7 +879,8 @@ void main() {
     });
 
     test('an entry filed under another issuer is a miss', () async {
-      File(path).writeAsStringSync(
+      _writeFixture(
+        path,
         jsonEncode(<String, Object?>{
           'version': 1,
           'entries': <String, Object?>{
@@ -1023,7 +1024,8 @@ void main() {
           (30, true),
           (31, false),
         ]) {
-          File(path).writeAsStringSync(
+          _writeFixture(
+            path,
             jsonEncode(<String, Object?>{
               'version': 1,
               'entries': <String, Object?>{
@@ -1044,7 +1046,8 @@ void main() {
           );
         }
         // Thousands of levels: jsonEncode of the other entries would overflow the stack.
-        File(path).writeAsStringSync(
+        _writeFixture(
+          path,
           '{"version": 1, "entries": {"deep": ${'[' * 200000}${']' * 200000}}}',
         );
         final FileOidcConfigurationCache store = FileOidcConfigurationCache(
@@ -1876,4 +1879,19 @@ class _App implements ProviderAppPresenter {
   @override
   Future<OAuthResult> signIn(OAuthAppRequest request) async =>
       OAuthTokens(idToken: 'id-token');
+}
+
+/// Writes a cache fixture owner-only, as the store writes its file, so the test does not depend on
+/// the umask: under 002 a plain write is group-writable, and the store rightly does not trust it.
+void _writeFixture(String path, String contents) {
+  File(path).writeAsStringSync(contents);
+  if (!Platform.isWindows) {
+    final ProcessResult result = Process.runSync('chmod', <String>[
+      '600',
+      path,
+    ]);
+    if (result.exitCode != 0) {
+      throw StateError('chmod 600 $path failed: ${result.stderr}');
+    }
+  }
 }
