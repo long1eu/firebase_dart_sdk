@@ -89,10 +89,12 @@ final class AdminCallerVerifier implements CallerVerifier {
         projectNumber: projectNumber,
       )).appId;
     } on FirebaseAppCheckAdminException catch (e) {
-      if (e.code == 'internal-error') {
-        rethrow;
+      switch (e) {
+        case AppCheckKeysUnavailableException():
+          rethrow;
+        case InvalidAppCheckTokenException() || ExpiredAppCheckTokenException():
+          throw CallerRejected('App Check: ${e.code}');
       }
-      throw CallerRejected('App Check: ${e.code}');
     }
   }
 

@@ -63,7 +63,7 @@ delete the user.
 | --- | --- |
 | `package:firebase_admin_dart/firebase_admin_dart.dart` | What every admin area shares: `FirebaseAdminApp`, `AdminCredential`, `FirebaseAdminException` |
 | `package:firebase_admin_dart/auth.dart` | Firebase Auth: `FirebaseAuthAdmin` (`app.auth()`), `AdminUser`, `VerifiedIdToken`, `FirebaseAuthAdminException`. Exports the library above |
-| `package:firebase_admin_dart/app_check.dart` | Firebase App Check: `FirebaseAppCheckAdmin` (`app.appCheck()`), `VerifiedAppCheckToken`, `FirebaseAppCheckAdminException`. Exports the first library |
+| `package:firebase_admin_dart/app_check.dart` | Firebase App Check: `FirebaseAppCheckAdmin` (`app.appCheck()`), `VerifiedAppCheckToken`, the sealed `FirebaseAppCheckAdminException`. Exports the first library |
 | `package:firebase_admin_dart/adc.dart` | `applicationDefaultCredential()`: Application Default Credentials. Needs `dart:io` |
 
 The names do not collide with `firebase_app_dart` (`FirebaseApp`, `FirebaseException`) or with
@@ -124,8 +124,9 @@ Admin SDKs do: `typ` JWT, `alg` RS256, the signature with the key named by `kid`
 for an unknown `kid`, not retried for 30 seconds after a failure; RSA keys of 2048 to 8192 bits only), `iss`
 (`https://firebaseappcheck.googleapis.com/<project number>`), `aud` (a list holding `projects/<project id>`, or
 `projects/<projectNumber>` when it is given), a non-empty `sub` (the app id, returned as `appId`), `exp`, `iat`
-and `nbf` when present, with the clock skew of `verifyIdToken`. It throws a `FirebaseAppCheckAdminException` with the codes of the
-Node SDK: `invalid-argument`, `app-check-token-expired`, `internal-error`.
+and `nbf` when present, with the clock skew of `verifyIdToken`. It throws a `FirebaseAppCheckAdminException`, a sealed class with the codes of the
+Node SDK: `InvalidAppCheckTokenException` (`invalid-argument`, with a `reason` enum), `ExpiredAppCheckTokenException`
+(`app-check-token-expired`) and `AppCheckKeysUnavailableException` (`internal-error`).
 
 ## Errors
 

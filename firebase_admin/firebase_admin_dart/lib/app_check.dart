@@ -1,4 +1,4 @@
-/// Server-side checks of Firebase App Check tokens: `FirebaseAppCheckAdmin(app)` or `app.appCheck()`.
+/// Server-side checks of Firebase App Check tokens: `app.appCheck()`.
 ///
 /// ```dart
 /// import 'package:firebase_admin_dart/app_check.dart';

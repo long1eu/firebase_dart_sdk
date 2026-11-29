@@ -14,10 +14,7 @@ void main() {
         FirebaseAdminErrorCode.userNotFound,
       );
       expect(
-        const FirebaseAppCheckAdminException(
-          code: 'app-check-token-expired',
-          message: 'm',
-        ).errorCode,
+        const ExpiredAppCheckTokenException().errorCode,
         FirebaseAdminErrorCode.appCheckTokenExpired,
       );
       expect(
