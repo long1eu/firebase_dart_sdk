@@ -35,7 +35,16 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/mutation/field
 /// When the reference has a converter, `FirestoreDataConverter.toFirestore`
 /// receives these options. In the JS SDK these are the `{merge: true}` and
 /// `{mergeFields: [...]}` objects; this is FlutterFire's `SetOptions`.
+///
+/// [SetOptions.merge] and [SetOptions.mergeFields] are shorter ways to write the two forms.
 class SetOptions {
+  /// Options that merge the data into the document: the same as `SetOptions(merge: true)`.
+  const SetOptions.merge() : this(merge: true);
+
+  /// Options that merge only the fields in [fields] (each a [String] path or a [FieldPath]): the same as
+  /// `SetOptions(mergeFields: fields)`.
+  const SetOptions.mergeFields(List<Object> fields) : this(mergeFields: fields);
+
   /// Options for a `set` call: [merge] merges the data into the document, and
   /// [mergeFields] merges only the fields it names. Give at most one of them;
   /// with neither, `set` replaces the whole document.

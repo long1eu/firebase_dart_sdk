@@ -596,8 +596,8 @@ class FirebaseFirestore {
   /// snapshots that are raised together, also when none of the queries changed but only their metadata). It does not
   /// emit for changes that no snapshot listener is interested in.
   ///
-  /// This is the JS SDK `onSnapshotsInSync()`. On a terminated instance the stream fails with the [FirestoreException]
-  /// of a terminated instance and closes.
+  /// Each call returns a new single-subscription stream; it does not replay earlier events. On a terminated instance
+  /// the stream fails with the [FirestoreException] of a terminated instance and closes.
   ///
   /// ```dart
   /// final StreamSubscription<void> subscription = firestore.snapshotsInSync()
@@ -647,7 +647,16 @@ class FirebaseFirestore {
   /// final int pending = await firestore.getPendingWriteCount();
   /// print('$pending writes wait for the backend');
   /// ```
-  Future<int> getPendingWriteCount() {
+  Future<int> getPendingWriteCount() => pendingWriteCount();
+
+  /// Returns the number of write batches of the signed-in user that the backend has not acknowledged or rejected yet.
+  ///
+  /// The same as [getPendingWriteCount], under a name without the `get` prefix; see there for what counts as a batch.
+  ///
+  /// ```dart
+  /// final int pending = await firestore.pendingWriteCount();
+  /// ```
+  Future<int> pendingWriteCount() {
     return client.getPendingWriteCount();
   }
 
@@ -656,7 +665,8 @@ class FirebaseFirestore {
   ///
   /// A supported extension: the official SDKs have no equivalent.
   ///
-  /// The stream is throttled: the changes within 250 milliseconds are read together, so a queue that drains 100,000
+  /// Each call returns a new single-subscription stream; it does not replay earlier counts, but starts with the
+  /// current one. The stream is throttled: the changes within 250 milliseconds are read together, so a queue that drains 100,000
   /// writes emits at most 4 counts a second, the last one being the final count. A count equal to the previous one is
   /// not emitted. The stream closes when the instance is terminated; listened to on a terminated instance it fails with
   /// a [FirestoreException] (failed-precondition) and closes.
@@ -774,17 +784,25 @@ class FirebaseFirestore {
   /// The future fails with an [ArgumentError] when [json] is not a valid index definition and with a [StateError] when
   /// this instance uses a memory cache. On a terminated instance it fails with the same
   /// [FirestoreException] as every other operation, whatever the cache.
-  @Deprecated(
-    'Instead of creating cache indexes manually, consider using '
-    'persistentCacheIndexManager.enableIndexAutoCreation() to let the SDK '
-    'decide whether to create cache indexes for queries running locally.',
-  )
-  Future<void> setIndexConfigurationFromJSON(String json) async {
+  ///
+  /// Instead of creating cache indexes manually, consider
+  /// `persistentCacheIndexManager.enableIndexAutoCreation()`, which lets the SDK decide whether to create cache
+  /// indexes for queries running locally.
+  Future<void> setIndexConfigurationFromJson(String json) async {
     client.verifyNotTerminated();
     if (!client.supportsFieldIndexes) {
       throw StateError('Cannot enable indexes when persistence is disabled');
     }
     return client.configureFieldIndexes(parseIndexConfiguration(json));
+  }
+
+  /// The old spelling of [setIndexConfigurationFromJson].
+  @Deprecated(
+    'Use setIndexConfigurationFromJson, or better '
+    'persistentCacheIndexManager.enableIndexAutoCreation().',
+  )
+  Future<void> setIndexConfigurationFromJSON(String json) {
+    return setIndexConfigurationFromJson(json);
   }
 
   /// The [PersistentCacheIndexManager] of this instance, or null when it uses a memory cache.
@@ -890,7 +908,7 @@ class FirebaseFirestore {
   ///   final QuerySnapshot<Map<String, Object?>> stories = await latest.get(
   ///     const GetOptions(source: Source.cache),
   ///   );
-  ///   print(stories.size);
+  ///   print(stories.length);
   /// }
   /// ```
   Future<Query<Map<String, Object?>>?> namedQuery(String name) async {
@@ -930,9 +948,8 @@ class FirebaseFirestore {
   /// The document in [json] is loaded into the local cache (as with [loadBundle]) and the document is then listened
   /// to with [options], so the first event can be raised from the cache. Pass the [converter] of the original
   /// reference to get typed snapshots. Throws a [FirestoreException] if [json] is not a document snapshot JSON object;
-  /// errors loading the bundle are delivered on the stream.
-  ///
-  /// This is the JS SDK `onSnapshotResume()` for a `DocumentSnapshot`.
+  /// errors loading the bundle are delivered on the stream. The stream is single-subscription and starts with the
+  /// current state of the document; it does not replay.
   Stream<DocumentSnapshot<T>> documentSnapshotsFromJson<T>(
     Map<String, Object?> json, {
     bool includeMetadataChanges = false,
@@ -954,9 +971,7 @@ class FirebaseFirestore {
   /// listened to with [options]. The listen is resumed from the read time of the snapshot, so the backend only sends
   /// what changed since then. Pass the [converter] of the original query to get typed snapshots. Throws a
   /// [FirestoreException] if [json] is not a query snapshot JSON object; errors loading the bundle are delivered on the
-  /// stream.
-  ///
-  /// This is the JS SDK `onSnapshotResume()` for a `QuerySnapshot`.
+  /// stream. The stream is single-subscription and starts with the current results; it does not replay.
   ///
   /// ```dart
   /// // `json` was written by QuerySnapshot.toJson, for example on a server.

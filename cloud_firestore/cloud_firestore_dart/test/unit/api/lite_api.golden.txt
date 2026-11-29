@@ -118,8 +118,8 @@ class FieldPath
   static get documentId: FieldPath
   toString(): String
 abstract class FieldValue
-  new FieldValue.arrayRemove(List<Object> elements)
-  new FieldValue.arrayUnion(List<Object> elements)
+  new FieldValue.arrayRemove(Iterable<Object> elements)
+  new FieldValue.arrayUnion(Iterable<Object> elements)
   new FieldValue.delete()
   new FieldValue.increment(num value)
   new FieldValue.maximum(num value)
@@ -127,8 +127,8 @@ abstract class FieldValue
   new FieldValue.serverTimestamp()
 class Filter
   new Filter(Object field, {Object isEqualTo, Object isNotEqualTo, Object isLessThan, Object isLessThanOrEqualTo, Object isGreaterThan, Object isGreaterThanOrEqualTo, Object arrayContains, Iterable<Object> arrayContainsAny, Iterable<Object> whereIn, Iterable<Object> whereNotIn, bool isNull})
-  static and(List<Filter> filters): Filter
-  static or(List<Filter> filters): Filter
+  static and(Iterable<Filter> filters): Filter
+  static or(Iterable<Filter> filters): Filter
 class FirebaseFirestore
   batch(): WriteBatch
   collection(String collectionPath): CollectionReference<Map<String, Object>>
@@ -178,6 +178,7 @@ enum FirestoreErrorCode
   static final unimplemented: FirestoreErrorCode
   static final unknown: FirestoreErrorCode
   static final values: List<FirestoreErrorCode>
+  static fromCode(String code): FirestoreErrorCode
   toString(): String
 class FirestoreException extends FirebaseException
   final cause: Object
@@ -272,6 +273,8 @@ class SetOptions
   get merge: bool
   get mergeFields: List<FieldPath>
   new SetOptions({bool merge, List<Object> mergeFields})
+  new SetOptions.merge()
+  new SetOptions.mergeFields(List<Object> fields)
   toString(): String
 class Settings
   ==(Object other): bool

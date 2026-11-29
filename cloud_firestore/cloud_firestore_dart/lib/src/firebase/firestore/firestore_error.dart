@@ -37,6 +37,8 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 ///
 /// The names follow the Android SDK in lowerCamelCase; [code] is the string of
 /// FlutterFire and the JS SDK, for example `'permission-denied'`.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 enum FirestoreErrorCode {
   /// The operation completed successfully. Never the code of a thrown [FirestoreException].
   ok(0, 'ok'),
@@ -188,6 +190,17 @@ enum FirestoreErrorCode {
 
   const FirestoreErrorCode(this.value, this.code);
 
+  /// The code with the string [code] (for example `'permission-denied'`), or [unknown] for a string that is no
+  /// Firestore code.
+  static FirestoreErrorCode fromCode(String code) {
+    for (final FirestoreErrorCode candidate in values) {
+      if (candidate.code == code) {
+        return candidate;
+      }
+    }
+    return unknown;
+  }
+
   /// The numeric gRPC status code, for example 7 for [permissionDenied]. [values] is in the order
   /// of these numbers.
   final int value;
@@ -222,11 +235,15 @@ extension FirestoreErrorCodeInternal on FirestoreErrorCode {
 /// [FirestoreException].
 ///
 /// Note that [code] is a `String`: compare [errorCode] with the
-/// [FirestoreErrorCode] values.
+/// [FirestoreErrorCode] values; [errorCode] is the way to branch on a failure.
+///
+/// A transaction that runs past its `timeout` fails with a [FirestoreException]
+/// with [FirestoreErrorCode.deadlineExceeded], and a bundle that cannot be
+/// loaded with one with [FirestoreErrorCode.invalidArgument].
 ///
 /// ```dart
 /// firestore.collection('cities').snapshots().listen(
-///   (QuerySnapshot<Map<String, Object?>> snapshot) => print(snapshot.size),
+///   (QuerySnapshot<Map<String, Object?>> snapshot) => print(snapshot.length),
 ///   onError: (Object error) {
 ///     if (error is FirestoreException &&
 ///         error.errorCode == FirestoreErrorCode.permissionDenied) {

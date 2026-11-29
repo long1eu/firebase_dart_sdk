@@ -126,12 +126,13 @@ class QuerySnapshot<T extends dynamic>
   @override
   bool get isEmpty => snapshot.documents.isEmpty;
 
-  /// The number of documents in the QuerySnapshot. Same as [size].
+  /// The number of documents in the QuerySnapshot.
   @override
   int get length => snapshot.documents.length;
 
   /// The number of documents in the QuerySnapshot: the FlutterFire and JS SDK name of [length].
-  int get size => snapshot.documents.length;
+  @Deprecated('Use length')
+  int get size => length;
 
   /// Iterates over the documents of this snapshot in the order of the query.
   @override

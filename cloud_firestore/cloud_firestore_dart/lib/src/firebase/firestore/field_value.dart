@@ -74,8 +74,8 @@ abstract class FieldValue {
   ///   'regions': FieldValue.arrayUnion(<Object?>['west_coast', 'norcal']),
   /// });
   /// ```
-  factory FieldValue.arrayUnion(List<Object?> elements) {
-    return _ArrayUnionFieldValue._(elements);
+  factory FieldValue.arrayUnion(Iterable<Object?> elements) {
+    return _ArrayUnionFieldValue._(elements.toList());
   }
 
   /// Removes every value equal to one of [elements] from the array in the
@@ -90,8 +90,8 @@ abstract class FieldValue {
   ///   'regions': FieldValue.arrayRemove(<Object?>['norcal']),
   /// });
   /// ```
-  factory FieldValue.arrayRemove(List<Object?> elements) {
-    return _ArrayRemoveFieldValue._(elements);
+  factory FieldValue.arrayRemove(Iterable<Object?> elements) {
+    return _ArrayRemoveFieldValue._(elements.toList());
   }
 
   /// Adds [value] to the number in the field; use a negative [value] to subtract.
