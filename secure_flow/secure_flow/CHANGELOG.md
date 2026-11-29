@@ -13,8 +13,13 @@ Not published yet.
   document without the field is accepted. A provider app's redirect has no verifier. `Pkce.generate()`
   and `Pkce.challengeOf(verifier)` are public for apps that build their own request. secure_flow
   still has no dependencies: it carries its own SHA-256 (FIPS 180-4 vectors, VM and web).
-- **Breaking:** `SecureFlowPurpose.deviceCode`, the purpose of a device sign-in. A `switch` over
-  `SecureFlowPurpose` without a `default` (or a wildcard) no longer compiles until it handles the new case.
+- `FacebookDeviceFlow.purpose` is `SecureFlowPurpose.oauth`: no purpose is added, so a `switch` over
+  `SecureFlowPurpose` keeps compiling. New values may still come in a minor release, so such a `switch` needs a
+  `default` (or wildcard) branch.
+- `SecureFlowException` stays sealed with the four subtypes of 0.3.0 (timeout, cancel, refusal, no presenter); adding
+  one is a breaking change and ships only in a major release. An `on SecureFlowException` clause does not catch every
+  failure of a flow: `FacebookDeviceFailure`, `AppleWebFailure`, `ProviderAppException`, `RecaptchaFailure`,
+  `OidcDiscoveryException` and the errors of a flow's parser sit outside it.
 - `FacebookDeviceFlow`: Facebook Login for Devices, for desktop apps and command line tools.
   `POST graph.facebook.com/<facebookGraphApiVersion>/device/login` with `access_token=<app id>|<client token>` and
   `scope`; the user code and the verification URL go to a `DeviceCodePresenter`, and polling of
@@ -66,7 +71,7 @@ Not published yet.
   default calls `presentDirectly`, so a flow that extends `SecureFlow` and was written for 0.3.0 works unchanged.
   Breaking for a class that `implements SecureFlow` (rather than extending it): it must add
   `presentDirectlyUntil`. `OAuthFlow` and `map` pass the signal on.
-- `ProviderAppException`: an `abstract base class` for the errors of provider apps, with a coarse `kind`, a
+- `ProviderAppException`: an `abstract class` (a `SecureFlowException`) for the errors of provider apps, with a coarse `kind`, a
   `ProviderAppExceptionKind` (`nonceMismatch`, `invalidRequest`, `other`; `other` by default), for callers to map.
   A new kind comes only in a breaking version.
 - `SecureFlowCancelled` also covers a person's cancel in a provider app.
