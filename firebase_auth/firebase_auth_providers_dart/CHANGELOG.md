@@ -3,11 +3,12 @@
 - Needs `secure_flow` 0.4.2: the random values (state, raw nonce), the comparison of the nonce and the reading of
   an ID token's claims in Sign in with Apple, the OAuth loopback sign-in and the provider-app sign-in now come from
   `package:secure_flow/crypto.dart`, not from copies in this package.
-- The `nonce` claim of an ID token is read more strictly: a token whose header or payload is not base64url without
-  padding, or whose header is not a JSON object, is not read as a JWT. Sign in with Apple through a provider app
-  and every other provider-app sign-in then fail with `missing-or-invalid-nonce`. After the code exchange of the
-  loopback sign-in, where the claim is optional, such a token goes to the Firebase backend unchecked here, as a
-  token that is no JWT at all already did. The tokens of Apple, Google and Microsoft are not affected.
+- **The `nonce` claim of an ID token is read more strictly, and a token that cannot be read is always refused.** A
+  token whose header or payload is not base64url without padding, or whose header is not a JSON object, is not
+  read as a JWT, and every sign-in that sent a nonce then fails with `missing-or-invalid-nonce`: Sign in with
+  Apple, a provider-app sign-in, and now also the code exchange of the OAuth loopback sign-in. Before, the code
+  exchange let an ID token that was no JWT pass to the Firebase backend without the nonce check; the only token it
+  still lets pass is a JWT without a `nonce` claim. The tokens of Apple, Google and Microsoft are not affected.
 - The nonce comparison no longer returns early when the lengths differ. Results are unchanged.
 
 ## 0.4.2

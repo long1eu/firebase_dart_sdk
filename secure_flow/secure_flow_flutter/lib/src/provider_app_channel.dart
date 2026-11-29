@@ -206,7 +206,15 @@ final class ProviderAppChannel {
   /// [ProviderAppSignInException] with [ProviderAppFailureReason.invalidResponse] when it is not a
   /// non-empty JWT, and with [ProviderAppFailureReason.nonceMismatch] when the claim differs. The
   /// signature is Firebase's to check.
-  String checkedIdToken(Object? idToken, String hashedNonce) {
+  String checkedIdToken(Object? idToken, String hashedNonce) =>
+      checkedIdTokenAndClaims(idToken, hashedNonce).idToken;
+
+  /// [checkedIdToken] with the unverified claims it read, for a presenter that compares other
+  /// values of the native answer with them: the token is parsed once.
+  ({String idToken, Map<String, Object?> claims}) checkedIdTokenAndClaims(
+    Object? idToken,
+    String hashedNonce,
+  ) {
     if (idToken is! String || idToken.isEmpty) {
       throw ProviderAppSignInException(
         providerId,
@@ -227,7 +235,7 @@ final class ProviderAppChannel {
         ProviderAppFailureReason.nonceMismatch,
       );
     }
-    return idToken;
+    return (idToken: idToken, claims: claims);
   }
 }
 

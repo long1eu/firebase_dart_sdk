@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:secure_flow/crypto.dart';
 import 'package:secure_flow/secure_flow.dart';
 
 import 'provider_app_availability.dart';
@@ -190,22 +189,19 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
   Future<void> cancelPending() => _native.cancelPending();
 
   AppleOAuthTokens _tokens(Map<Object?, Object?>? answer, String hashedNonce) {
-    final String idToken = _native.checkedIdToken(
-      answer?['identityToken'],
-      hashedNonce,
-    );
+    final (:String idToken, :Map<String, Object?> claims) = _native
+        .checkedIdTokenAndClaims(answer?['identityToken'], hashedNonce);
     // The user identifier and the email come next to the token, unsigned: each is kept only when
     // the token carries the same value, so that the details never name another person than the
     // token does.
-    final Map<String, Object?>? claims = unverifiedJwtClaims(idToken);
     final String? user = _string(answer!['user']);
     final String? email = _string(answer['email']);
     return AppleOAuthTokens(
       idToken: idToken,
       details: AppleSignInDetails(
-        user: user != null && user == claims?['sub'] ? user : null,
+        user: user != null && user == claims['sub'] ? user : null,
         authorizationCode: _string(answer['authorizationCode']),
-        email: email != null && email == claims?['email'] ? email : null,
+        email: email != null && email == claims['email'] ? email : null,
         fullName: AppleFullName._fromMap(answer['fullName']),
       ),
     );

@@ -23,6 +23,29 @@ String _jwt(Map<String, Object?> claims) {
   return '${part(<String, String>{'alg': 'none'})}.${part(claims)}.c2ln';
 }
 
+/// [token] with its payload padded with `=`, as base64 (not base64url of a JWT) writes it. The
+/// claims are the same ones; a `pad` claim makes the length need padding.
+String _padded(String token) {
+  final List<String> parts = token.split('.');
+  final Map<String, Object?> claims =
+      jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))))
+          as Map<String, Object?>;
+  for (int i = 0; ; i++) {
+    final String payload = base64Url.encode(
+      utf8.encode(jsonEncode(<String, Object?>{...claims, 'pad': 'x' * i})),
+    );
+    if (payload.endsWith('=')) {
+      return '${parts[0]}.$payload.${parts[2]}';
+    }
+  }
+}
+
+/// [token] with a header that is JSON but not an object.
+String _withStringHeader(String token) {
+  final List<String> parts = token.split('.');
+  return '${base64Url.encode(utf8.encode(jsonEncode('RS256'))).replaceAll('=', '')}.${parts[1]}.${parts[2]}';
+}
+
 void main() {
   test('ProviderAppMessages has a default for the cancel by the app, and '
       'value equality', () {
@@ -175,6 +198,20 @@ void main() {
       expect(reasonOf(null), ProviderAppFailureReason.invalidResponse);
       expect(reasonOf(''), ProviderAppFailureReason.invalidResponse);
       expect(reasonOf('a.b'), ProviderAppFailureReason.invalidResponse);
+      // The nonce is the right one in both: only the strict reading of
+      // package:secure_flow/crypto.dart refuses them.
+      expect(
+        reasonOf(_padded(token)),
+        ProviderAppFailureReason.invalidResponse,
+      );
+      expect(
+        reasonOf(_withStringHeader(token)),
+        ProviderAppFailureReason.invalidResponse,
+      );
+      final ({String idToken, Map<String, Object?> claims}) checked = channel
+          .checkedIdTokenAndClaims(token, hashed);
+      expect(checked.idToken, token);
+      expect(checked.claims, <String, Object?>{'nonce': hashed});
       expect(
         reasonOf(_jwt(<String, Object?>{'nonce': 'other'})),
         ProviderAppFailureReason.nonceMismatch,

@@ -334,10 +334,12 @@ OAuthLoopbackResult _fromTokens(
   );
 }
 
-/// Throws `missing-or-invalid-nonce` when [idToken] has a `nonce` claim that is not
-/// [hashedNonce], or, when [required], none. Without [required] (a token from the code exchange,
-/// which PKCE ties to this request) a token without the claim passes: Firebase checks the raw
-/// nonce of the credential (as the JS SDK leaves the check to the backend).
+/// Throws `missing-or-invalid-nonce` when [idToken] cannot be read as a JWT, when it has a `nonce`
+/// claim that is not [hashedNonce], or, when [required], none. Without [required] (a token from
+/// the code exchange, which PKCE ties to this request) a readable token without the claim passes:
+/// Firebase checks the raw nonce of the credential (as the JS SDK leaves the check to the
+/// backend). A token that cannot be read never passes: nothing here could tell whether it carries
+/// another nonce.
 void _checkNonce(
   String? idToken,
   String? hashedNonce, {
@@ -346,7 +348,15 @@ void _checkNonce(
   if (idToken == null || hashedNonce == null) {
     return;
   }
-  final Object? nonce = unverifiedJwtClaims(idToken)?['nonce'];
+  final Map<String, Object?>? claims = unverifiedJwtClaims(idToken);
+  if (claims == null) {
+    throw const FirebaseAuthException(
+      code: 'missing-or-invalid-nonce',
+      message:
+          'The ID token is not a JWT, so its nonce cannot be compared with the one sent.',
+    );
+  }
+  final Object? nonce = claims['nonce'];
   if (nonce == null && required) {
     throw const FirebaseAuthException(
       code: 'missing-or-invalid-nonce',

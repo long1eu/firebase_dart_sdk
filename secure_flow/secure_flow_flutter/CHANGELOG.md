@@ -4,6 +4,8 @@
   `constantTimeEquals` of `package:secure_flow/crypto.dart` (`secure_flow` 0.4.2), not copies in this package. A
   token whose header or payload is not base64url without padding, or whose header is not a JSON object, is an
   `invalidResponse`.
+- `ProviderAppChannel.checkedIdTokenAndClaims` returns the checked ID token with the claims it read, so that a
+  presenter parses the token once; `checkedIdToken` is unchanged.
 - iOS 15.0 is the minimum, up from 13.0 (podspec, Package.swift and the availability check): Xcode 27 builds
   for iOS 15.0 and later only, and `secure_flow_flutter_facebook` already needed 15.0. iOS 13 and 14 report
   `unsupportedVersion`.
