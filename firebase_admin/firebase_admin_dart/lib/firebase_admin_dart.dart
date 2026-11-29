@@ -34,4 +34,5 @@ export 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
 
 export 'src/app.dart' show FirebaseAdminApp;
 export 'src/credential.dart' show AdminCredential;
+export 'src/error_code.dart' show FirebaseAdminErrorCode;
 export 'src/exception.dart' show FirebaseAdminException;

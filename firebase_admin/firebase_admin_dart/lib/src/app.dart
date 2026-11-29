@@ -41,8 +41,19 @@ class FirebaseAdminApp {
     required String projectId,
     required AdminCredential credential,
     http.Client? httpClient,
-    DateTime Function()? clock,
+    @Deprecated('Use FirebaseAdminApp.test') DateTime Function()? clock,
   }) : this._(projectId, credential, null, httpClient, clock);
+
+  /// Like [FirebaseAdminApp], or like [FirebaseAdminApp.emulator] when [authEmulatorHost] is given (then
+  /// [credential] must be null), with a [clock] that replaces `DateTime.now` for token times. For tests.
+  @visibleForTesting
+  FirebaseAdminApp.test({
+    required String projectId,
+    AdminCredential? credential,
+    String? authEmulatorHost,
+    http.Client? httpClient,
+    DateTime Function()? clock,
+  }) : this._(projectId, credential, authEmulatorHost, httpClient, clock);
 
   /// Admin calls against the Firebase emulators, for the project [projectId] (any id; use a `demo-` id, which
   /// never reaches a real project). [authEmulatorHost] (`host:port`, or `http://host:port`) is the Auth
@@ -58,7 +69,7 @@ class FirebaseAdminApp {
     required String projectId,
     required String authEmulatorHost,
     http.Client? httpClient,
-    DateTime Function()? clock,
+    @Deprecated('Use FirebaseAdminApp.test') DateTime Function()? clock,
   }) : this._(projectId, null, authEmulatorHost, httpClient, clock);
 
   FirebaseAdminApp._(
