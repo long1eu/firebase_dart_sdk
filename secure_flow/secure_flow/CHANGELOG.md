@@ -1,4 +1,4 @@
-## 0.4.1 (unreleased)
+## 0.4.1
 
 Fixes from independent reviews of 0.4.0.
 
