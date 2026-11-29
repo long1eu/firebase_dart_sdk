@@ -143,11 +143,14 @@ echo $! >"$PID"
 # The port answers before the connector is served (503 or not-found for a few seconds), so ready
 # means a real query of the fixture returns 200.
 RESOURCE="projects/demo-test/locations/us-central1/services/test-service/connectors/test-connector"
+BODY="{\"name\": \"$RESOURCE\", \"operationName\": \"ListItems\"}"
 ready() {
-  [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-    -H 'Content-Type: application/json' \
-    -d "{\"name\": \"$RESOURCE\", \"operationName\": \"ListItems\"}" \
-    "http://127.0.0.1:$PORT/v1/$RESOURCE:executeQuery")" = 200 ]
+  # The body is built beforehand and the code goes to a variable: bash 3.2 (macOS) brace-expands a
+  # `{a, b}` inside "$(...)" inside `[ ]`, runs curl twice and fails with `[: too many arguments`.
+  local code
+  code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+    -d "$BODY" "http://127.0.0.1:$PORT/v1/$RESOURCE:executeQuery")"
+  [ "$code" = 200 ]
 }
 for _ in $(seq 1 120); do
   ready && break

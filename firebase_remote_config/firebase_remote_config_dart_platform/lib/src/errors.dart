@@ -19,11 +19,15 @@ const String remoteConfigPlugin = 'firebase_remote_config';
 /// client's code is kept (the JS SDK's names, plus `installations-error`,
 /// `storage-error` and `remote-config-closed`); on the VM it becomes one of
 /// the codes the platform interface documents (see [vmErrorCode]). A
-/// [FirebaseException] of this plugin is returned unchanged. Anything else
-/// (an [Error], another plugin's exception) becomes `internal`, with a
-/// message that names only its type, so that no value it carries leaves.
+/// [FirebaseException] of this plugin is returned unchanged, and so is
+/// `firebase_core`'s `no-app` (the app was deleted), as the other platform
+/// packages of this repository let it through. Anything else (an [Error],
+/// another plugin's exception) becomes `internal`, with a message that names
+/// only its type, so that no value it carries leaves.
 Object convertError(Object error, [StackTrace? stackTrace]) {
-  if (error is FirebaseException && error.plugin == remoteConfigPlugin) {
+  if (error is FirebaseException &&
+      (error.plugin == remoteConfigPlugin ||
+          (error.plugin == 'core' && error.code == 'no-app'))) {
     return error;
   }
   if (error is! dart_app.FirebaseException) {

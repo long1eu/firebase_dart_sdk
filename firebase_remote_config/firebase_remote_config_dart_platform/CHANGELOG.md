@@ -1,5 +1,8 @@
 ## Unreleased
 
+- After its FlutterFire app was deleted, a call that needs the clients throws `firebase_core`'s `no-app`, as
+  `Firebase.app` does and as the Analytics and Realtime Database adapters do, instead of `internal`; nothing is
+  created. A `firebase_app_dart` app deleted alone (by another package) still gets new clients on a new one.
 - Follows the breaking changes of the unreleased `firebase_remote_config_dart` and `firebase_installations_dart`
   (the sealed exceptions, `fetchTimeout`, the renamed `ValueSource`, `KeyValueStore.remove`). The adapter keeps its
   API and behaviour: the warnings the Dart client reports on `onRealtimeWarning` are delivered as error events of

@@ -64,7 +64,8 @@ class DartRemoteConfigConfig {
 /// clients cannot be created until the app restarts (see [client]).
 ///
 /// Every error of these calls is a [FirebaseException] of the plugin
-/// `firebase_remote_config` (see `convertError`).
+/// `firebase_remote_config` (see `convertError`), except `firebase_core`'s
+/// `no-app` when the app was deleted and not created again.
 ///
 /// The reads ([getValue] and the typed getters, [getAll], [lastFetchTime],
 /// [lastFetchStatus]) never throw: while the clients cannot be created they
@@ -129,9 +130,10 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
   /// is reused when it has the app's options, as the other platform packages
   /// of this repository reuse it, and is never deleted here.
   ///
-  /// Throws a [FirebaseException] of the plugin `firebase_remote_config`:
-  /// `internal` on the registered instance, which has no app; when the app
-  /// was deleted and not created again; while the app is being deleted, or
+  /// Throws `firebase_core`'s `no-app` [FirebaseException] when the app was
+  /// deleted and not created again. Otherwise a [FirebaseException] of the
+  /// plugin `firebase_remote_config`: `internal` on the registered instance,
+  /// which has no app; while the app is being deleted, or
   /// after its delete failed; and when a `firebase_app_dart` app of that name
   /// has other options (the app was deleted and created again with other
   /// options on a core that keeps that app). The client's code when the app's
@@ -149,13 +151,13 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
     }
     final FirebaseApp current;
     try {
+      // FlutterFire's Firebase.app throws no-app when the app was deleted;
+      // it goes through as it is, as in the other platform packages of this
+      // repository, and nothing is created again.
       current = Firebase.app(stored.name);
     } on FirebaseException {
       unawaited(_dropClients());
-      throw internalError(
-        'The Firebase app "${stored.name}" was deleted: initialize it again, '
-        'or use another app.',
-      );
+      rethrow;
     }
     final _RemoteConfigClients? service = current
         .getService<_RemoteConfigClients>();

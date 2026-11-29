@@ -53,12 +53,16 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// app is created with the mapped options and the providers that
 /// [tokenProviderFor] and [appCheckProviderFor] return. Remote Config calls it
 /// without providers. Throws a [StateError] when an existing app has other
-/// options.
+/// options, and `firebase_core`'s `no-app` [core.FirebaseException] when the
+/// FlutterFire app no longer exists: no `firebase_app_dart` app is created for
+/// a deleted FlutterFire app.
 dart_app.FirebaseApp dartAppFor(
   core.FirebaseApp app, {
   TokenProviderFactory? tokenProviderFor,
   AppCheckProviderFactory? appCheckProviderFor,
 }) {
+  // FlutterFire's Firebase.app throws no-app when the app was deleted.
+  core.Firebase.app(app.name);
   final dart_app.FirebaseOptions options = dartOptionsOf(app.options);
   // Firebase.app(name) of firebase_app_dart throws when there is no app, and
   // Firebase.initializeApp is asynchronous: look the app up in the list.

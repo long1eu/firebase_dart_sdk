@@ -88,6 +88,45 @@ void main() {
     });
   });
 
+  group('a deleted firebase_app_dart app', () {
+    bool dartAppNamed(String name) => dart_app.Firebase.apps.any(
+      (dart_app.FirebaseApp candidate) => candidate.name == name,
+    );
+    final Matcher noApp = isA<FirebaseException>()
+        .having((FirebaseException e) => e.plugin, 'plugin', 'core')
+        .having((FirebaseException e) => e.code, 'code', 'no-app');
+
+    test('deleted alone (by another package): the next use creates a new '
+        'client on a new firebase_app_dart app', () async {
+      final FirebaseApp app = await newApp();
+      final fs.FirebaseStorage before = FirebaseStorageDart.clientFor(app);
+      await before.app.delete();
+      expect(dartAppNamed(app.name), isFalse);
+
+      final fs.FirebaseStorage after = FirebaseStorageDart.clientFor(app);
+      expect(after, isNot(same(before)));
+      expect(after.app, isNot(same(before.app)));
+      expect(after.app.name, app.name);
+      expect(dartAppNamed(app.name), isTrue);
+      backend.put(bucket, 'a', <int>[1]);
+      await FirebaseStorage.instanceFor(app: app).ref('a').getMetadata();
+      expect(backend.requests, hasLength(1));
+    });
+
+    test('with the FlutterFire app deleted too: the next use throws '
+        "firebase_core's no-app and creates nothing", () async {
+      final FirebaseApp app = await newApp();
+      final fs.FirebaseStorage before = FirebaseStorageDart.clientFor(app);
+      await app.delete();
+      await before.app.delete().catchError((Object _) {});
+      expect(dartAppNamed(app.name), isFalse);
+
+      expect(() => FirebaseStorageDart.clientFor(app), throwsA(noApp));
+      expect(dartAppNamed(app.name), isFalse);
+      expect(backend.requests, isEmpty);
+    });
+  });
+
   group('App Check', () {
     String? appCheckHeader(http.Request request) =>
         request.headers['X-Firebase-AppCheck'];

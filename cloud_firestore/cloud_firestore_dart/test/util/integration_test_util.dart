@@ -618,6 +618,51 @@ class IntegrationTestUtil {
         .first;
   }
 
+  /// The first snapshot of [doc] that is not from the cache, waited for at most [timeout]: the read that confirms
+  /// what the backend holds after an offline phase, in a test whose subject is not that read.
+  ///
+  /// Instead of a `get(GetOptions(source: Source.server))`, which fails with `unavailable` if the client is offline
+  /// when it is asked. The Firestore emulator (v1.22.0) sometimes answers a request of a new WebChannel session with
+  /// HTTP 400 "Unknown SID"; seen on the web transports in CI (writes_chaos_test,
+  /// merge_unsent_writes_sequences_test, property_mutation_test). After that one failure the client goes offline,
+  /// as the JS SDK does, and reconnects on its own after a backoff. This helper waits for that reconnection; it does
+  /// not retry. The chaos oracle has the same problem and retries its read instead (ChaosEnv.serverDocs).
+  ///
+  /// The bound is wide: on a busy emulator over long polling a listener took up to 20 s to be in sync, and a
+  /// `Source.server` get, which this replaces, waits without a bound while the client is online. The listener is
+  /// cancelled when the snapshot comes, on an error and on the timeout.
+  static Future<DocumentSnapshot<T>> serverSnapshot<T>(
+    DocumentReference<T> doc, {
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final Completer<DocumentSnapshot<T>> found =
+        Completer<DocumentSnapshot<T>>();
+    final StreamSubscription<DocumentSnapshot<T>> subscription = doc
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+          (DocumentSnapshot<T> s) {
+            if (!s.metadata.isFromCache && !found.isCompleted) {
+              found.complete(s);
+            }
+          },
+          onError: (Object e, StackTrace st) {
+            if (!found.isCompleted) {
+              found.completeError(e, st);
+            }
+          },
+          onDone: () {
+            if (!found.isCompleted) {
+              found.completeError(StateError('No snapshot from the server'));
+            }
+          },
+        );
+    try {
+      return await found.future.timeout(timeout);
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
   static List<Map<String, Object?>> querySnapshotToValues(
     QuerySnapshot querySnapshot,
   ) {

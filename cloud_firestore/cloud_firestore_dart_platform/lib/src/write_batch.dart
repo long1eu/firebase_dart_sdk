@@ -8,10 +8,16 @@ import 'value_codec.dart';
 
 /// A [WriteBatchPlatform] backed by `cloud_firestore_dart`.
 class DartWriteBatch extends WriteBatchPlatform {
-  /// A new batch of `firestore`.
-  DartWriteBatch(this._firestore) : _batch = _firestore.delegate.batch();
+  /// A new batch of `firestore`, on its current `cloud_firestore_dart`
+  /// instance.
+  DartWriteBatch(DartFirebaseFirestore firestore) : this._(firestore.delegate);
 
-  final DartFirebaseFirestore _firestore;
+  DartWriteBatch._(this._delegate) : _batch = _delegate.batch();
+
+  /// The instance that created [_batch]. Its writes are made on it also after
+  /// a new one replaced it (when its `firebase_app_dart` app was deleted):
+  /// the commit then fails as on that instance, with `failed-precondition`.
+  final fs.FirebaseFirestore _delegate;
   final fs.WriteBatch _batch;
 
   @override
@@ -19,7 +25,7 @@ class DartWriteBatch extends WriteBatchPlatform {
 
   @override
   void delete(String documentPath) {
-    guardSync(() => _batch.delete(_firestore.delegate.doc(documentPath)));
+    guardSync(() => _batch.delete(_delegate.doc(documentPath)));
   }
 
   @override
@@ -29,8 +35,9 @@ class DartWriteBatch extends WriteBatchPlatform {
     SetOptions? options,
   ]) {
     guardSync(() {
-      final fs.DocumentReference<Map<String, Object?>> ref = _firestore.delegate
-          .doc(documentPath);
+      final fs.DocumentReference<Map<String, Object?>> ref = _delegate.doc(
+        documentPath,
+      );
       final Map<String, Object?> encoded = ValueCodec.encodeMap(data);
       final fs.SetOptions? setOptions = setOptionsOf(options);
       return setOptions == null
@@ -42,8 +49,9 @@ class DartWriteBatch extends WriteBatchPlatform {
   @override
   void update(String documentPath, Map<FieldPath, dynamic> data) {
     guardSync(() {
-      final fs.DocumentReference<Map<String, Object?>> ref = _firestore.delegate
-          .doc(documentPath);
+      final fs.DocumentReference<Map<String, Object?>> ref = _delegate.doc(
+        documentPath,
+      );
       return _batch.update(ref, ValueCodec.encodeUpdate(data));
     });
   }

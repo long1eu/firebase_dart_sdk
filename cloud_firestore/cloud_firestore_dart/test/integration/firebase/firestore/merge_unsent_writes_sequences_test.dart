@@ -227,14 +227,14 @@ void main() {
               }
 
               final (Object? one, Map<String, Timestamp> oneTimes) = server(
-                await onCollection
-                    .doc('d$d')
-                    .get(const GetOptions(source: Source.server)),
+                await IntegrationTestUtil.serverSnapshot(
+                  onCollection.doc('d$d'),
+                ),
               );
               final (Object? two, Map<String, Timestamp> twoTimes) = server(
-                await offCollection
-                    .doc('d$d')
-                    .get(const GetOptions(source: Source.server)),
+                await IntegrationTestUtil.serverSnapshot(
+                  offCollection.doc('d$d'),
+                ),
               );
               expect(one, two, reason: 'd$d on the backend');
               expect(oneTimes.keys.toSet(), twoTimes.keys.toSet());
