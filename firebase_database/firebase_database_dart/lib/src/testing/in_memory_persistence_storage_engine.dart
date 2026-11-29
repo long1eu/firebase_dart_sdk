@@ -194,7 +194,7 @@ final class InMemoryPersistenceStorageEngine
         in _trackedQueries.entries.toList()) {
       if (entry.value.active) {
         _trackedQueries[entry.key] = entry.value
-            .withActiveState(active: false)
+            .withActiveState(false)
             .withLastUse(lastUse);
       }
     }

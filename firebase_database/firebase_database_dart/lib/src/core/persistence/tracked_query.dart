@@ -49,7 +49,9 @@ final class TrackedQuery {
   );
 
   /// With [active].
-  TrackedQuery withActiveState({required bool active}) => TrackedQuery(
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
+  TrackedQuery withActiveState(bool active) => TrackedQuery(
     id: id,
     querySpec: querySpec,
     lastUse: lastUse,

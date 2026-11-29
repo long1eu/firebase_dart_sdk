@@ -149,7 +149,7 @@ final class TrackedQueryManager {
     if (trackedQuery != null) {
       trackedQuery = trackedQuery
           .withLastUse(lastUse)
-          .withActiveState(active: isActive);
+          .withActiveState(isActive);
     } else {
       if (!isActive) {
         throw StateError(

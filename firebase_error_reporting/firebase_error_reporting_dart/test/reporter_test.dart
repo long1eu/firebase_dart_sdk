@@ -92,8 +92,8 @@ class _Harness {
     async.flushMicrotasks();
   }
 
-  void recordFatal(Object error, StackTrace stack) {
-    reporter.recordError(error, stack, fatal: true);
+  void recordFatal(Object error, [StackTrace? stack]) {
+    reporter.recordError(error, stack ?? appStack, fatal: true);
     async.flushMicrotasks();
   }
 }
