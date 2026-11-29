@@ -17,6 +17,7 @@
   button { background: var(--button); color: var(--fg); border: 1px solid var(--line); border-radius: 6px;
            padding: 10px 12px; font: inherit; text-align: left; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
+  button[hidden] { display: none; }
   #log { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; font: 13px ui-monospace, monospace;
          white-space: pre-wrap; color: var(--muted); }
 </style>
@@ -26,6 +27,9 @@
 <h1>gtag capture</h1>
 <p>Open with <code>?id=G-XXXXXXXXXX</code> (a test stream), the developer tools open on the Network tab and the
 filter set to <code>collect</code>. Press the buttons in order; see <code>tool/gtag_capture.md</code>.</p>
+<p>Consent: by default the page sets a default with all four types granted. Add <code>&amp;consent=none</code> for
+no consent default at all, or <code>&amp;consent=update-only</code> for no default and two more steps that update
+the consent.</p>
 <p id="status">No measurement id: add <code>?id=G-…</code> to the address.</p>
 <div class="steps">
   <button data-step="event" disabled>1. A custom event with a text and a number parameter</button>
@@ -36,20 +40,34 @@ filter set to <code>collect</code>. Press the buttons in order; see <code>tool/g
   <button data-step="items" disabled>6. A purchase with two items</button>
   <button data-step="debug" disabled>7. An event with debug_mode</button>
   <button data-step="long" disabled>8. A parameter of 150 characters and one with non-ASCII text</button>
+  <button data-step="update-granted" data-mode="update-only" hidden disabled>9. Consent: update all four to
+    granted (no default was set), then an event</button>
+  <button data-step="update-denied" data-mode="update-only" hidden disabled>10. Consent: update ad_storage,
+    ad_user_data and ad_personalization to denied, then an event</button>
 </div>
 <div id="log"></div>
 </main>
 <script>
 (function () {
-  const id = new URLSearchParams(location.search).get('id') || '';
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id') || '';
+  // 'default' (all four granted by default, as in the first capture), 'none' or 'update-only'.
+  const consent = params.get('consent') || 'default';
   const log = (text) => { document.getElementById('log').textContent += text + '\n'; };
   if (!/^G-[A-Z0-9]{4,20}$/.test(id)) { return; }
+  if (!['default', 'none', 'update-only'].includes(consent)) {
+    document.getElementById('status').textContent =
+      'Unknown consent mode "' + consent + '": use none or update-only, or leave it out.';
+    return;
+  }
 
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); };
-  gtag('consent', 'default', {
-    ad_user_data: 'granted', ad_personalization: 'granted', ad_storage: 'granted', analytics_storage: 'granted',
-  });
+  if (consent === 'default') {
+    gtag('consent', 'default', {
+      ad_user_data: 'granted', ad_personalization: 'granted', ad_storage: 'granted', analytics_storage: 'granted',
+    });
+  }
   gtag('js', new Date());
   gtag('config', id);
 
@@ -58,7 +76,9 @@ filter set to <code>collect</code>. Press the buttons in order; see <code>tool/g
   script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
   document.head.appendChild(script);
 
-  document.getElementById('status').textContent = 'Stream ' + id + ': the page view was sent on load.';
+  document.getElementById('status').textContent = 'Stream ' + id + ', consent ' +
+    (consent === 'default' ? 'default all granted' : consent === 'none' ? 'never set' : 'never set, then updated') +
+    ': the page view was sent on load.';
   const steps = {
     'event': () => gtag('event', 'capture_event', { capture_text: 'hello', capture_number: 42 }),
     'batch': () => { for (let i = 0; i < 5; i++) gtag('event', 'capture_batch', { capture_index: i }); },
@@ -84,12 +104,24 @@ filter set to <code>collect</code>. Press the buttons in order; see <code>tool/g
     }),
     'debug': () => gtag('event', 'capture_debug', { debug_mode: true }),
     'long': () => gtag('event', 'capture_long', { capture_long: 'a'.repeat(150), capture_text: 'ăîșț € 日本' }),
+    'update-granted': () => {
+      gtag('consent', 'update', {
+        ad_user_data: 'granted', ad_personalization: 'granted', ad_storage: 'granted', analytics_storage: 'granted',
+      });
+      gtag('event', 'capture_after_update_granted');
+    },
+    'update-denied': () => {
+      gtag('consent', 'update', { ad_user_data: 'denied', ad_personalization: 'denied', ad_storage: 'denied' });
+      gtag('event', 'capture_after_update_denied');
+    },
   };
   for (const button of document.querySelectorAll('button[data-step]')) {
+    if (button.dataset.mode && button.dataset.mode !== consent) { continue; }
+    button.hidden = false;
     button.disabled = false;
     button.addEventListener('click', () => {
       steps[button.dataset.step]();
-      log(new Date().toISOString() + '  ' + button.textContent);
+      log(new Date().toISOString() + '  ' + button.textContent.replace(/\s+/g, ' ').trim());
     });
   }
 })();

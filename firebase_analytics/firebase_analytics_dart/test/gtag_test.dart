@@ -450,6 +450,42 @@ void main() {
       expect(requests.expand((OutgoingRequest r) => r.events).length, 10);
     });
 
+    test('an event whose line alone reaches 130,000 bytes once encoded goes in '
+        'no request and is reported', () {
+      // 50 items of 500 characters of €: about 75 kB of UTF-8, about 225 kB percent-encoded.
+      final QueuedEvent huge = _event(
+        'huge',
+        parameters: <String, Object>{
+          'items': <Map<String, Object>>[
+            for (int i = 0; i < 50; i++)
+              <String, Object>{
+                for (final String key in <String>[
+                  'item_id',
+                  'item_name',
+                  'item_brand',
+                  'item_category',
+                  'item_variant',
+                ])
+                  key: '€' * 100,
+              },
+          ],
+        },
+      );
+      final List<QueuedEvent> tooLarge = <QueuedEvent>[];
+      final List<OutgoingRequest> requests = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[_event('a'), huge, _event('b')],
+        onTooLarge: tooLarge.add,
+      );
+      expect(tooLarge, <QueuedEvent>[huge]);
+      expect(
+        requests
+            .expand((OutgoingRequest r) => r.events)
+            .map((QueuedEvent e) => e.name),
+        <String>['a', 'b'],
+      );
+    });
+
     test('user properties go on the first event of every request', () {
       const EventContext context = EventContext(
         userId: 'capture-user-1',
@@ -1169,6 +1205,169 @@ void main() {
         sent.lines.single['pr150'],
         'idsku-149~nmItem number 149 of the order~pr10~qt1',
       );
+    });
+
+    group('an event the encoder cannot encode', () {
+      setUp(() {
+        GtagEncoder.debugBeforeEvent = (QueuedEvent event) {
+          if (event.name == 'bad') {
+            throw StateError('cannot encode');
+          }
+        };
+      });
+      tearDown(() => GtagEncoder.debugBeforeEvent = null);
+
+      fakeTest('is dropped with its own warning, and the rest of its batch is '
+          'sent', (_Env env) {
+        final FirebaseAnalytics analytics = env.create();
+        for (final String name in <String>['a', 'bad', 'c']) {
+          env.wait(analytics.logEvent(name: name));
+        }
+        env.wait(analytics.flush());
+        expect(env.delivered.expand((_Sent s) => s.names), <String>['a', 'c']);
+        expect(env.wait(analytics.queuedEventCount), 0);
+        final EventNotEncoded warning = env.warnings
+            .whereType<EventNotEncoded>()
+            .single;
+        expect(warning.eventName, 'bad');
+        expect(warning.errorType, StateError);
+        expect(warning.message, isNot(contains('cannot encode')));
+        expect(env.warnings.whereType<RequestFailed>(), isEmpty);
+        env.wait(analytics.close());
+      });
+
+      fakeTest('at the head of the queue, does not hold back later events', (
+        _Env env,
+      ) {
+        final FirebaseAnalytics analytics = env.create();
+        env.wait(analytics.logEvent(name: 'bad'));
+        env.wait(analytics.flush());
+        expect(env.sent, isEmpty);
+        expect(env.wait(analytics.queuedEventCount), 0);
+        env.wait(analytics.logEvent(name: 'later'));
+        env.wait(analytics.flush());
+        expect(env.delivered.single.names, <String>['later']);
+        expect(env.warnings.whereType<EventNotEncoded>(), hasLength(1));
+        env.wait(analytics.close());
+      });
+    });
+
+    fakeTest('non-ASCII text is split by its encoded size, and an event too '
+        'large once encoded is dropped', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      // The longest value the client takes: 11 €, 33 bytes of UTF-8, 99 once percent-encoded.
+      final String euros = '€' * 11;
+      List<Map<String, Object>> items(int count) => <Map<String, Object>>[
+        for (int i = 0; i < count; i++)
+          <String, Object>{
+            for (final String key in <String>[
+              'item_id',
+              'item_name',
+              'item_brand',
+              'item_category',
+              'item_variant',
+            ])
+              key: euros,
+          },
+      ];
+      // About 10 kB of JSON an event, so a Measurement Protocol batch holds a dozen of them, but about
+      // 22 kB once percent-encoded, so a gtag request holds five.
+      for (int i = 0; i < 20; i++) {
+        env.wait(
+          analytics.logEvent(
+            name: 'e$i',
+            parameters: <String, Object>{'items': items(40)},
+          ),
+        );
+      }
+      // About 75 kB of JSON, under the limit, but over 160 kB once encoded: no request can carry it.
+      env.wait(
+        analytics.logEvent(
+          name: 'huge',
+          parameters: <String, Object>{'items': items(300)},
+        ),
+      );
+      env.wait(analytics.logEvent(name: 'after'));
+      env.wait(analytics.flush());
+      expect(env.wait(analytics.queuedEventCount), 0);
+      env.wait(analytics.close());
+      expect(env.delivered.length, greaterThan(4));
+      for (final _Sent sent in env.delivered) {
+        expect(sent.request.bodyBytes.length, lessThan(130000));
+      }
+      expect(env.delivered.expand((_Sent s) => s.names), <String>[
+        for (int i = 0; i < 20; i++) 'e$i',
+        'after',
+      ]);
+      expect(env.warnings.whereType<StoredEventTooLarge>(), hasLength(1));
+    });
+
+    fakeTest('a session started on a resume counts the engagement since the '
+        'resume', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      // 8 s in the old session, then away past the timeout, then 4 s in the new one.
+      env.fa.elapse(const Duration(seconds: 8));
+      analytics.setAppActive(false);
+      env.fa.elapse(const Duration(minutes: 31));
+      analytics.setAppActive(true);
+      env.fa.elapse(const Duration(seconds: 4));
+      env.wait(analytics.logEvent(name: 'b'));
+      env.fa.elapse(const Duration(seconds: 7));
+      env.wait(analytics.logEvent(name: 'c'));
+      env.wait(analytics.close());
+      final Map<String, Map<String, String>> byName =
+          <String, Map<String, String>>{
+            for (final _Sent sent in env.sent)
+              for (final Map<String, String> e in sent.events)
+                e['en']!: <String, String>{...sent.query, ...e},
+          };
+      // b carries all 12 s since a, but only the 4 s after the resume count towards its session.
+      expect(byName['b']!['_ss'], '1');
+      expect(byName['b']!['_et'], '12000');
+      expect(byName['b']!['seg'], '0');
+      // 4 + 7 s: engaged.
+      expect(byName['c']!['seg'], '1');
+    });
+
+    fakeTest('a session started in a new run counts the engagement since the '
+        'run started, and one started while active does not', (_Env env) {
+      final AnalyticsStore store = AnalyticsStore.memory();
+      final FirebaseAnalytics first = env.create(store: store);
+      env.wait(first.logEvent(name: 'a'));
+      // Active all along: the gap ends the session, and none of it counts.
+      env.fa.elapse(const Duration(minutes: 31));
+      env.wait(first.logEvent(name: 'b'));
+      env.wait(first.close());
+      expect(env.sent.last.names, <String>['b']);
+      expect(env.sent.last.query['_ss'], '1');
+      expect(env.sent.last.query['seg'], '0');
+
+      env.fa.elapse(const Duration(minutes: 31));
+      final FirebaseAnalytics second = env.create(store: store, seed: 8);
+      env.fa.elapse(const Duration(seconds: 11));
+      env.wait(second.logEvent(name: 'c'));
+      env.wait(second.close());
+      expect(env.sent.last.names, <String>['c']);
+      expect(env.sent.last.query['_ss'], '1');
+      expect(env.sent.last.query['seg'], '1');
+    });
+
+    fakeTest('a session started while inactive counts the last active '
+        'stretch', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      analytics.setAppActive(false);
+      env.fa.elapse(const Duration(minutes: 31));
+      analytics.setAppActive(true);
+      env.fa.elapse(const Duration(seconds: 11));
+      analytics.setAppActive(false);
+      env.fa.elapse(const Duration(seconds: 30));
+      env.wait(analytics.logEvent(name: 'b'));
+      env.wait(analytics.close());
+      expect(env.sent.last.names, <String>['b']);
+      expect(env.sent.last.query['_ss'], '1');
+      expect(env.sent.last.query['seg'], '1');
     });
 
     test('the transport checks its measurement id, and the client checks it '

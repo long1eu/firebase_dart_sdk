@@ -136,12 +136,37 @@ void main() {
     'ad_personalization': 'GRANTED',
   };
 
+  // Whether the session was engaged at each event of the capture, request by request, by the client's own
+  // rule (SessionEngagement) over the capture's events and their `_et`, in the order gtag.js sent them. The
+  // `user_engagement` gtag.js added counts too: its `_et` is engagement of the session.
+  final List<List<bool>> engagedByRule = <List<bool>>[];
+  SessionEngagement? session;
+  for (final _Captured request in captured) {
+    final List<bool> engaged = <bool>[];
+    for (final Map<String, String> e
+        in request.lines.isEmpty
+            ? <Map<String, String>>[request.query]
+            : request.lines) {
+      final Map<String, String> parameters = <String, String>{
+        ...request.query,
+        ...e,
+      };
+      final int et = int.tryParse(parameters['_et'] ?? '') ?? 0;
+      // As the client does: a new session counts nothing spent before it (the first page view has no _et).
+      session = parameters['_ss'] == '1' || session == null
+          ? const SessionEngagement().after(parameters['en']!, 0)
+          : session.after(parameters['en']!, et);
+      engaged.add(session.engaged);
+    }
+    engagedByRule.add(engaged);
+  }
+
   QueuedEvent event(
     String name, {
     Map<String, Object> parameters = const <String, Object>{},
     EventContext context = const EventContext(),
     bool start = false,
-    bool engaged = true,
+    required bool engaged,
   }) => QueuedEvent(
     name: name,
     parameters: <String, Object>{
@@ -163,6 +188,20 @@ void main() {
     expect(captured, hasLength(9));
   });
 
+  test('the client\'s engaged-session rule gives the seg of every request of '
+      'the capture', () {
+    for (int i = 0; i < captured.length; i++) {
+      // Every event of a request shares its seg: the rule must not change within one.
+      for (final bool engaged in engagedByRule[i]) {
+        expect(
+          engaged ? '1' : '0',
+          captured[i].query['seg'],
+          reason: 'request ${i + 1}',
+        );
+      }
+    }
+  });
+
   group('each request of the capture', () {
     late GtagEncoder encoder;
 
@@ -176,7 +215,7 @@ void main() {
 
     test('1: the first page view of a new client', () {
       final OutgoingRequest request = encoder.encode(clientId, <QueuedEvent>[
-        event('page_view', start: true, engaged: false),
+        event('page_view', start: true, engaged: engagedByRule[0][0]),
       ]).single;
       expect(request.contentType, captured[0].contentType);
       final sent = _sent(encoder, request);
@@ -195,13 +234,13 @@ void main() {
             'capture_text': 'hello',
             'capture_number': 42,
           },
-          engaged: false,
+          engaged: engagedByRule[1][0],
         ),
         for (int i = 0; i < 5; i++)
           event(
             'capture_batch',
             parameters: <String, Object>{'capture_index': i},
-            engaged: false,
+            engaged: engagedByRule[1][i + 1],
           ),
       ]).single;
       expect(request.contentType, captured[1].contentType);
@@ -227,6 +266,7 @@ void main() {
             userId: 'capture-user-1',
             userProperties: user,
           ),
+          engaged: engagedByRule[2][0],
         ),
       ]).single;
       _expectSame(_sent(encoder, request).query, captured[2].query);
@@ -248,6 +288,7 @@ void main() {
                 'ad_personalization': status,
               },
             ),
+            engaged: engagedByRule[index][0],
           ),
         ]).single;
         _expectSame(
@@ -291,6 +332,7 @@ void main() {
             'transaction_id': 'capture-t1',
             'value': 30,
           },
+          engaged: engagedByRule[6][0],
         ),
       ]).single;
       _expectSame(_sent(encoder, request).query, captured[6].query);
@@ -305,6 +347,7 @@ void main() {
             consent: granted,
           ),
           parameters: <String, Object>{'debug_mode': true},
+          engaged: engagedByRule[7][0],
         ),
         event(
           'capture_long',
@@ -316,6 +359,7 @@ void main() {
             'capture_long': 'a' * 150,
             'capture_text': 'ăîșț € 日本',
           },
+          engaged: engagedByRule[7][1],
         ),
       ]).single;
       expect(request.contentType, captured[7].contentType);
@@ -340,9 +384,8 @@ void main() {
         parameters: const <String, Object>{'session_id': sessionId},
         timestampMicros: sessionId * 1000000,
         context: const EventContext(),
-        // The session was engaged before the reload, and the reload reset the page's consent to its
-        // defaults.
-        session: const SessionFacts(number: 1, engaged: true),
+        // The reload reset the page's consent to its defaults; the session goes on.
+        session: SessionFacts(number: 1, engaged: engagedByRule[8][0]),
       );
       final OutgoingRequest request = reloaded.encode(clientId, <QueuedEvent>[
         pageView,
