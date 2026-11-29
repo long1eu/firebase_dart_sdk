@@ -13,6 +13,9 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/util/grpc_status.dar
 
 /// Calls the REST endpoints of the Firestore service.
 class RestClient {
+  /// Creates a client of the endpoints under [_baseUrl], sending requests through [_http]. Each call times out after
+  /// [timeout]; [apiKey], when set, is sent with every call, and [forwardCloudWorkstationCredentials] sends cookies to
+  /// Cloud Workstations hosts.
   RestClient(
     this._http,
     this._baseUrl, {

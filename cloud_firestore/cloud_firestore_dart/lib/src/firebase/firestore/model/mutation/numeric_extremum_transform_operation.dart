@@ -93,6 +93,7 @@ abstract class _NumericExtremumTransformOperation
 /// transforms.
 class NumericMinimumTransformOperation
     extends _NumericExtremumTransformOperation {
+  /// Keeps the smaller of the current value and [operand]; a non-numeric field takes the [operand].
   NumericMinimumTransformOperation(super.operand);
 
   @override
@@ -106,6 +107,7 @@ class NumericMinimumTransformOperation
 /// transforms.
 class NumericMaximumTransformOperation
     extends _NumericExtremumTransformOperation {
+  /// Keeps the larger of the current value and [operand]; a non-numeric field takes the [operand].
   NumericMaximumTransformOperation(super.operand);
 
   @override

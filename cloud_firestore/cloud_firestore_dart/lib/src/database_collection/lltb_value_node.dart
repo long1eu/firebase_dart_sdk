@@ -7,7 +7,10 @@ import 'package:cloud_firestore_dart/src/database_collection/llrb_empty_node.dar
 import 'package:cloud_firestore_dart/src/database_collection/llrb_node.dart';
 import 'package:cloud_firestore_dart/src/database_collection/llrb_red_value_node.dart';
 
+/// A node that holds an entry, as opposed to the empty node; it is either red ([LLRBRedValueNode]) or black
+/// ([LLRBBlackValueNode]). Rebalancing happens in [insert] and [remove].
 abstract class LLRBValueNode<K, V> implements LLRBNode<K, V> {
+  /// Creates a node for [key] and [value] with the given subtrees; a missing subtree is empty.
   LLRBValueNode(
     this.key,
     this.value,
@@ -30,8 +33,10 @@ abstract class LLRBValueNode<K, V> implements LLRBNode<K, V> {
     return node.isRed ? LLRBNodeColor.black : LLRBNodeColor.red;
   }
 
+  /// The color of this node.
   LLRBNodeColor get color;
 
+  /// Returns a node of the same color with the given parts, each falling back to the current one when null.
   LLRBValueNode<K, V> copyWith(
     K? key,
     V? value,
@@ -174,6 +179,7 @@ abstract class LLRBValueNode<K, V> implements LLRBNode<K, V> {
     _left = left;
   }
 
+  /// Returns this subtree without its smallest entry, rebalanced.
   LLRBNode<K, V> removeMin() {
     if (left.isEmpty) {
       return LLRBEmptyNode<K, V>();

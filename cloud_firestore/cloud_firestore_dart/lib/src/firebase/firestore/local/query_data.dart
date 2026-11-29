@@ -39,11 +39,23 @@ class QueryData {
        lastLimboFreeSnapshotVersion =
            lastLimboFreeSnapshotVersion ?? SnapshotVersion.none;
 
+  /// The target (the query as the backend sees it) this metadata describes.
   final Target target;
+
+  /// The id that identifies the target on the stream and in the cache.
   final int targetId;
+
+  /// The listen sequence number of the last use of the target; the LRU collector orders targets by it.
   final int sequenceNumber;
+
+  /// Why the target is listened to: for a user query or for a special case such as a limbo resolution.
   final QueryPurpose purpose;
+
+  /// The version of the last snapshot the backend sent for the target; [SnapshotVersion.none] if there has been none.
   final SnapshotVersion snapshotVersion;
+
+  /// The opaque token the backend gave with the last snapshot, used to resume the listen without resending matching
+  /// documents; empty if there is none.
   final Uint8List resumeToken;
 
   /// The number of documents that last matched the query at the resume token or

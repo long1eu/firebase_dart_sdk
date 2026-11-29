@@ -94,6 +94,7 @@ class KvKeyWriter {
 
 /// Reads what a [KvKeyWriter] wrote, in the same order.
 class KvKeyReader {
+  /// Creates a reader of [_bytes] that starts at [_offset].
   KvKeyReader(this._bytes, [this._offset = 0]);
 
   final Uint8List _bytes;

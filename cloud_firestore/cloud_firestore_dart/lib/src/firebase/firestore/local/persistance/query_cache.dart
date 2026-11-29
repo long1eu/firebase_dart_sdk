@@ -91,6 +91,7 @@ abstract class QueryCache {
   /// Removes all the keys in the query results of the given [targetId].
   Future<void> removeMatchingKeysForTargetId(int targetId);
 
+  /// Returns the keys of the documents that matched the target [targetId].
   Future<ImmutableSortedSet<DocumentKey>> getMatchingKeysForTargetId(
     int targetId,
   );

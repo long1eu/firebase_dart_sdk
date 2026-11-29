@@ -9,6 +9,7 @@ import 'package:firebase_app_dart/internal.dart';
 /// fails the commit if it does not hold. It is only sent as part of a transaction, to verify the documents that were
 /// read but not written, and it is never applied locally.
 class VerifyMutation extends Mutation {
+  /// Writes nothing; only makes the commit fail if [precondition] does not hold for the document at [key].
   const VerifyMutation(super.key, super.precondition);
 
   @override

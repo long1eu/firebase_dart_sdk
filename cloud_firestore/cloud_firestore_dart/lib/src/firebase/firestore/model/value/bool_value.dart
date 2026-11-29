@@ -8,10 +8,15 @@ part of 'field_value.dart';
 class BoolValue extends FieldValue {
   const BoolValue._(this._value);
 
+  /// Returns the shared [trueValue] or [falseValue].
   // ignore: avoid_positional_boolean_parameters
+  /// Returns [trueValue] or [falseValue]; no other instances exist, so values can be compared by identity.
   factory BoolValue.valueOf(bool value) => value ? trueValue : falseValue;
 
+  /// The shared value of `true`.
   static const BoolValue trueValue = BoolValue._(true);
+
+  /// The shared value of `false`.
   static const BoolValue falseValue = BoolValue._(false);
 
   final bool _value;

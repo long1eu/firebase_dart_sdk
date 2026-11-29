@@ -28,6 +28,7 @@ typedef CancelCall = Future<void> Function();
 /// So a call whose outcome is known is not cancelled: its remaining responses are ignored and it is left to close by
 /// itself. Only a call that the backend really keeps open is cancelled, after [gracePeriod].
 class CallReleaser {
+  /// Creates a releaser that cancels a released call still open after [gracePeriod].
   CallReleaser({this.gracePeriod = const Duration(seconds: 10)});
 
   /// How long a released call may stay open before it is cancelled.

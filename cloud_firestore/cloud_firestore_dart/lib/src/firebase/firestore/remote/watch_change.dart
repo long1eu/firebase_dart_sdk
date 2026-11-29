@@ -13,7 +13,22 @@ import 'package:collection/collection.dart';
 import 'package:firebase_app_dart/internal.dart';
 
 /// The kind of change that happened to the watch target.
-enum WatchTargetChangeType { noChange, added, removed, current, reset }
+enum WatchTargetChangeType {
+  /// Nothing changed; the response only carries a resume token or read time.
+  noChange,
+
+  /// The backend added the targets.
+  added,
+
+  /// The backend removed the targets, possibly because of an error (the cause).
+  removed,
+
+  /// The targets are up to date and consistent with the rest of the stream.
+  current,
+
+  /// The backend asks the client to discard the documents it has for the targets and start over.
+  reset,
+}
 
 /// A Watch Change is the internal representation of the watcher API protocol buffers. This is an empty abstract class
 /// so that all the different kinds of changes can have a common base class. Note that this class is intended to be
@@ -25,19 +40,25 @@ abstract class WatchChange {
 /// An [WatchChangeExistenceFilterWatchChange] applies to the targets and is required to verify the current client state
 /// against expected state sent from the server.
 class WatchChangeExistenceFilterWatchChange extends WatchChange {
+  /// Creates a change that applies [existenceFilter] to the target [targetId].
   const WatchChangeExistenceFilterWatchChange(
     this.targetId,
     this.existenceFilter,
   ) : super._();
 
+  /// The target the filter applies to.
   final int targetId;
 
+  /// The expected state sent by the server: the number of documents it has for the target and, optionally, a bloom
+  /// filter of the unchanged ones.
   final ExistenceFilter existenceFilter;
 }
 
 /// A document change represents a change document and a list of target ids to which this change applies. If the
 /// document has been deleted, the deleted document will be provided.
 class WatchChangeDocumentChange extends WatchChange {
+  /// Creates a change that sets [newDocument] for the targets in [updatedTargetIds] and removes it from those in
+  /// [removedTargetIds]; [documentKey] identifies it.
   const WatchChangeDocumentChange(
     this.updatedTargetIds,
     this.removedTargetIds,
@@ -96,6 +117,8 @@ class WatchChangeDocumentChange extends WatchChange {
 
 /// The state of a target has changed. This can mean removal, addition, current or reset.
 class WatchChangeWatchTargetChange extends WatchChange {
+  /// Creates a change of kind [changeType] for the targets in [targetIds]. A null [resumeToken] becomes the empty
+  /// token; [cause] may be set only for removals, and an OK status is dropped as it is not an error.
   WatchChangeWatchTargetChange(
     this.changeType,
     this.targetIds, [

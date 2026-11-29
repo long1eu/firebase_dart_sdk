@@ -98,24 +98,30 @@ class TargetState {
     _documentChanges.clear();
   }
 
+  /// Records the change of a document of this target since the last snapshot and marks the state as changed.
   void addDocumentChange(DocumentKey key, DocumentViewChangeType changeType) {
     _hasChanges = true;
     _documentChanges[key] = changeType;
   }
 
+  /// Forgets the recorded change of a document of this target and marks the state as changed.
   void removeDocumentChange(DocumentKey key) {
     _hasChanges = true;
     _documentChanges.remove(key);
   }
 
+  /// Records that a target add or remove was sent and its response is still outstanding.
   void recordPendingTargetRequest() {
     ++_outstandingResponses;
   }
 
+  /// Records that the response to a target add or remove has arrived.
   void recordTargetResponse() {
     --_outstandingResponses;
   }
 
+  /// Marks the target as current, meaning the backend sent every change up to the point the target was added, and marks
+  /// the state as changed.
   void markCurrent() {
     _hasChanges = true;
     _current = true;

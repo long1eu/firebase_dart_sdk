@@ -2,20 +2,30 @@
 // Lung Razvan <long1eu>
 // on 17/09/2018
 
+/// Identifies a Firestore database by its project and database ID.
+///
+/// Instances compare by project ID, then by database ID.
 class DatabaseId implements Comparable<DatabaseId> {
   const DatabaseId._(this.projectId, this.databaseId);
 
+  /// Returns the ID of the default database of [projectId].
   factory DatabaseId.forProject(String projectId) {
     return DatabaseId.forDatabase(projectId, defaultDatabaseId);
   }
 
+  /// Returns the ID of the database named [databaseId] in [projectId].
   factory DatabaseId.forDatabase(String projectId, String databaseId) {
     return DatabaseId._(projectId, databaseId);
   }
 
+  /// The ID of the database that every project has (`(default)`), used when no database is named.
   static const String defaultDatabaseId = '(default)';
 
+  /// The Google Cloud project ID, as in `firebase_options`; the first part of the ordering and of resource names.
   final String projectId;
+
+  /// The database name inside the project, or [defaultDatabaseId]; the second part of the ordering and of resource
+  /// names.
   final String databaseId;
 
   @override

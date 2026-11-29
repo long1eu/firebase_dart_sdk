@@ -21,6 +21,7 @@ import 'package:firebase_app_dart/internal.dart';
 /// It handles 'fan-out.' (Identical queries will re-use the same watch on the
 /// backend.)
 class EventManager implements SyncEngineCallback {
+  /// Creates a manager that fans out the results of [_syncEngine] and registers itself as the engine's listener.
   EventManager(this._syncEngine) : _queries = <Query, _QueryListenersInfo>{} {
     _syncEngine.syncEngineListener = this;
   }
@@ -225,6 +226,7 @@ class _QueryListenersInfo {
 
 /// Holds (internal) options for listening
 class ListenOptions {
+  /// Creates options; every flag is off and [source] is the default source unless given.
   const ListenOptions({
     this.includeDocumentMetadataChanges = false,
     this.includeQueryMetadataChanges = false,
@@ -232,6 +234,7 @@ class ListenOptions {
     this.source = ListenSource.defaultSource,
   });
 
+  /// Creates options with every metadata and sync flag on and the default source.
   const ListenOptions.all()
     : includeDocumentMetadataChanges = true,
       includeQueryMetadataChanges = true,
@@ -251,6 +254,7 @@ class ListenOptions {
   /// The source the query listens to.
   final ListenSource source;
 
+  /// Returns a copy of these options with the given values replaced; omitted values keep the current ones.
   ListenOptions copyWith({
     bool? includeDocumentMetadataChanges,
     bool? includeQueryMetadataChanges,

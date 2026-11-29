@@ -113,6 +113,10 @@ class WebChannelChunkParser {
 
 /// One WebChannel session: a bidirectional stream of JSON messages.
 class WebChannelStream {
+  /// Creates a session on [_channelUrl] for [_database] that sends [_initHeaders] with the first request and talks
+  /// through [_http]. [forceLongPolling] starts in long-polling mode; [autoDetectLongPolling] switches to it when no
+  /// streaming data arrives within [longPollingDetectionTimeout]. The timeouts and delays are those of the JS SDK's
+  /// WebChannel and can be shortened by tests; [random] seeds the session ids.
   WebChannelStream(
     this._http,
     this._channelUrl,

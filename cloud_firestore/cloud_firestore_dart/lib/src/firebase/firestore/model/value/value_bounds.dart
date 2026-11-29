@@ -17,6 +17,7 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 class InternalMaxValue extends FieldValue {
   const InternalMaxValue._();
 
+  /// The only instance of the value.
   static const InternalMaxValue instance = InternalMaxValue._();
 
   /// After [FieldValue.typeOrderMaxKey].

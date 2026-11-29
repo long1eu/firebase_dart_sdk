@@ -35,8 +35,10 @@ abstract class WebHttpRequest {
 
 /// The response to a [WebHttpRequest].
 class WebHttpResponse {
+  /// Creates a response with the given HTTP status, headers and body.
   WebHttpResponse(this.statusCode, this.headers, this.body);
 
+  /// The HTTP status code of the response.
   final int statusCode;
 
   /// The response headers the platform exposes, with lower case names.

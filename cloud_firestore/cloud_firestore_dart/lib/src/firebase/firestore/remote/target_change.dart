@@ -31,6 +31,7 @@ class TargetChange {
     );
   }
 
+  /// Creates a change from its parts, see the fields.
   const TargetChange({
     required this.resumeToken,
     required this.addedDocuments,

@@ -9,12 +9,18 @@ import 'package:firebase_app_dart/internal.dart';
 
 /// A set of changes to documents with respect to a view. This set is mutable.
 class DocumentViewChangeSet {
+  /// Creates an empty set; `View.applyChanges` fills it from the document changes of a batch.
   DocumentViewChangeSet() : changes = <DocumentKey, DocumentViewChange>{};
 
   // Insertion ordered. The order of the changes is not significant:
   // [View.applyChanges] sorts them (by type and query order) before use.
+  /// The pending change of each document, keyed by document key. Adding a change for a key that already has one merges
+  /// the two (see [addChange]).
   final Map<DocumentKey, DocumentViewChange> changes;
 
+  /// Records [change], merging it with the change already held for the same document so that the set holds the net
+  /// effect: for example an addition followed by a removal cancels out, and a removal followed by an addition becomes a
+  /// modification. Throws for sequences that cannot happen, such as two additions in a row.
   void addChange(DocumentViewChange change) {
     final DocumentKey key = change.document.key;
     final DocumentViewChange? old = changes[key];
@@ -79,6 +85,7 @@ class DocumentViewChangeSet {
     }
   }
 
+  /// => Returns the merged changes as a new list in insertion order; changing the list does not change the set.
   List<DocumentViewChange> getChanges() => changes.values.toList();
 
   @override

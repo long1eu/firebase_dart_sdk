@@ -77,17 +77,36 @@ class FirestoreClient implements RemoteStoreCallback {
     this.supportsFieldIndexes,
   );
 
+  /// The tag under which this class writes its log messages.
   static const String logTag = 'FirestoreClient';
 
+  /// The backend this client talks to and the key of the cache it opens; fixed for the life of the client.
   final DatabaseInfo databaseInfo;
+
+  /// Source of the current user and of auth tokens; changes of user are observed through
+  /// [onCredentialChangeSubscription].
   final CredentialsProvider credentialsProvider;
+
+  /// Source of App Check tokens, or null when App Check is not in use.
   final FirebaseAppCheckTokenProvider? appCheckProvider;
 
+  /// The subscription to user changes of [credentialsProvider]. Cancelled on shutdown.
   late StreamSubscription<User> onCredentialChangeSubscription;
+
+  /// The cache the stores read and write. Assigned during initialisation and closed on shutdown.
   late Persistence persistence;
+
+  /// The local view of documents and mutations, on top of [persistence]; all reads and writes of users go through it.
   late LocalStore localStore;
+
+  /// The connection to the backend (watch and write streams); online state and network enabling are handled here.
   late RemoteStore remoteStore;
+
+  /// Coordinates [localStore], [remoteStore] and the views of the listened queries.
   late SyncEngine syncEngine;
+
+  /// Fans the results of [syncEngine] out to the listeners of each query; one query has one backend target however many
+  /// listeners it has.
   late EventManager eventManager;
   bool _isShutdown = false;
 
@@ -98,7 +117,8 @@ class FirestoreClient implements RemoteStoreCallback {
 
   LruGarbageCollectorScheduler? _lruScheduler;
 
-  /// Fills the field indexes in the background. Only with SQLite or IndexedDB persistence: memory persistence has no field indexes.
+  /// Fills the field indexes in the background. Only with SQLite or IndexedDB persistence: memory persistence has no
+  /// field indexes.
   IndexBackfillerScheduler? _indexBackfillScheduler;
   IndexBackfiller? _indexBackfiller;
 
@@ -118,7 +138,8 @@ class FirestoreClient implements RemoteStoreCallback {
     };
   }
 
-  /// Whether this client has field indexes: only with SQLite or IndexedDB persistence. Known when the client is created, before
+  /// Whether this client has field indexes: only with SQLite or IndexedDB persistence. Known when the client is
+  /// created, before
   /// the persistence is opened.
   final bool supportsFieldIndexes;
 
@@ -475,6 +496,9 @@ class FirestoreClient implements RemoteStoreCallback {
     );
   }
 
+  /// Stops using the network: listeners keep getting cached data and writes queue locally until [enableNetwork] is
+  /// called. The setting is stored in the persistence only when the cache is persistent (SQLite or IndexedDB); with the
+  /// memory cache it is not stored.
   Future<void> disableNetwork() async {
     _verifyNotShutdown();
     return _enqueue<void>(() async {
@@ -483,6 +507,8 @@ class FirestoreClient implements RemoteStoreCallback {
     });
   }
 
+  /// Resumes using the network after [disableNetwork]; queued writes are sent and listeners resync. As there, the
+  /// setting is stored only when the cache is persistent.
   Future<void> enableNetwork() async {
     _verifyNotShutdown();
     return _enqueue<void>(() async {
@@ -590,6 +616,9 @@ class FirestoreClient implements RemoteStoreCallback {
     return _enqueue<bool>(() => eventManager.removeQueryListener(listener));
   }
 
+  /// Reads [docKey] from the local cache only. Returns null when the cache knows that the document does not exist (a
+  /// cached deletion), and throws an `unavailable` error when the cache has nothing usable for it: the document is not
+  /// cached at all, or only an `UnknownDocument` is, whose data is not known yet.
   Future<Document?> getDocumentFromLocalCache(DocumentKey docKey) async {
     _verifyNotShutdown();
 
@@ -615,7 +644,8 @@ class FirestoreClient implements RemoteStoreCallback {
     }
   }
 
-  /// Fails with an `unavailable` [FirestoreException] when [future] fails because the persistence is not available (the JS
+  /// Fails with an `unavailable` [FirestoreException] when [future] fails because the persistence is not available
+  /// (the JS
   /// `wrapInUserErrorIfRecoverable`).
   static Future<T> _userErrorIfRecoverable<T>(
     Future<T> future,
@@ -630,6 +660,7 @@ class FirestoreClient implements RemoteStoreCallback {
     );
   }
 
+  /// Runs [query] against the local cache only and returns the result as a snapshot that is marked as from cache.
   Future<ViewSnapshot> getDocumentsFromLocalCache(Query query) async {
     _verifyNotShutdown();
 

@@ -44,11 +44,13 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 /// The local view of a document together with the fields that are mutated locally: [FieldMask.empty] if the document
 /// has no local mutations, null if a set or delete was applied (the whole document is mutated).
 class OverlayedDocument {
+  /// Creates a pairing of a local [document] with the [mutatedFields] that the local mutations changed.
   const OverlayedDocument(this.document, this.mutatedFields);
 
   /// The local view of the document, or null if there is neither a cached version nor a local mutation for it.
   final MaybeDocument? document;
 
+  /// The fields that local mutations changed: empty if there are none, null if the whole document was set or deleted.
   final FieldMask? mutatedFields;
 }
 
@@ -56,6 +58,7 @@ class OverlayedDocument {
 /// [remoteDocumentCache] or local mutations for the document). The view is computed by applying the document overlays
 /// in [documentOverlayCache] (the result of the mutations in the [MutationQueue]) to the [RemoteDocumentCache].
 class LocalDocumentsView {
+  /// Creates a view that computes the local state of documents from the four given caches.
   LocalDocumentsView({
     required this.remoteDocumentCache,
     required this.mutationQueue,
@@ -63,9 +66,16 @@ class LocalDocumentsView {
     required this.indexManager,
   });
 
+  /// The documents as the backend last sent them; the base that overlays are applied on.
   final RemoteDocumentCache remoteDocumentCache;
+
+  /// The pending write batches of the current user.
   final MutationQueue mutationQueue;
+
+  /// The stored result of applying the pending mutations to each document, per user.
   final DocumentOverlayCache documentOverlayCache;
+
+  /// The field indexes that let a query find its documents without a full collection scan.
   final IndexManager indexManager;
 
   /// The pending writes of the documents whose overlays an acknowledgement recalculated, kept for the next

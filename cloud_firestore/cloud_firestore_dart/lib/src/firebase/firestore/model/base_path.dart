@@ -9,12 +9,16 @@ import 'package:collection/collection.dart';
 /// BasePath represents a path sequence in the Firestore database. It is composed of an ordered
 /// sequence of string segments.
 abstract class BasePath<B extends BasePath<B>> implements Comparable<B> {
+  /// Wraps [segments] without copying, so callers must not modify the list afterwards.
   const BasePath(this.segments);
 
+  /// The path components from the root, e.g. `['users', 'abc']`; empty for the empty path.
   final List<String> segments;
 
+  /// Returns the segment at [index]; throws a [RangeError] when out of range.
   String getSegment(int index) => segments[index];
 
+  /// Returns the segment at [index], like [getSegment].
   String operator [](int index) => segments[index];
 
   /// Returns a new path whose segments are the current path plus the passed in path
@@ -102,26 +106,34 @@ abstract class BasePath<B extends BasePath<B>> implements Comparable<B> {
     return null;
   }
 
+  /// Whether this path sorts after [other] by [compareTo].
   bool operator >(B other) => compareTo(other) > 0;
 
+  /// Whether this path sorts after or at the same place as [other] by [compareTo].
   bool operator >=(B other) => compareTo(other) >= 0;
 
+  /// Whether this path sorts before [other] by [compareTo].
   bool operator <(B other) => compareTo(other) < 0;
 
+  /// Whether this path sorts before or at the same place as [other] by [compareTo].
   bool operator <=(B other) => compareTo(other) <= 0;
 
   /// Returns the last segment of the path
   String getLastSegment() => segments.last;
 
+  /// The last segment; throws a [StateError] on the empty path.
   String get last => segments.last;
 
   /// Returns the first segment of the path
   String getFirstSegment() => segments.first;
 
+  /// The first segment; throws a [StateError] on the empty path.
   String get first => segments.first;
 
+  /// => Whether the path is the empty (root) path.
   bool get isEmpty => segments.isEmpty;
 
+  /// => Whether the path has at least one segment, i.e. it is not the empty path.
   bool get isNotEmpty => segments.isNotEmpty;
 
   /// Checks to see if this path is a prefix of (or equals) another path.
@@ -154,10 +166,13 @@ abstract class BasePath<B extends BasePath<B>> implements Comparable<B> {
     return true;
   }
 
+  /// The `/`-joined form of the path, which is also the string sent to the backend and shown in logs.
   String get canonicalString;
 
+  /// Builds a path of the concrete subclass (e.g. `ResourcePath`) so that operations such as `child` keep the type.
   B createPathWithSegments(List<String> segments);
 
+  /// The number of segments; the empty path has length 0.
   int get length {
     return segments.length;
   }

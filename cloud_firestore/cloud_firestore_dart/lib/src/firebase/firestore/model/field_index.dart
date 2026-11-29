@@ -23,6 +23,7 @@ enum SegmentKind {
 /// An index component consisting of field path and index type. Port of
 /// `FieldIndex.Segment`.
 class IndexSegment implements Comparable<IndexSegment> {
+  /// Creates a segment: the index covers [fieldPath], with [kind] telling whether it is ordered or an array index.
   const IndexSegment(this.fieldPath, this.kind);
 
   /// The field path of the component.
@@ -135,6 +136,7 @@ class IndexOffset implements Comparable<IndexOffset> {
 /// Stores the "high water mark" that indicates how updated the index is for
 /// the current user. Port of `FieldIndex.IndexState`.
 class IndexState {
+  /// Creates the state of an index with its [sequenceNumber] and [offset].
   const IndexState(this.sequenceNumber, this.offset);
 
   /// A number that indicates when the index was last updated (relative to
@@ -171,6 +173,7 @@ class IndexState {
 /// collection group-scoped indices. Every index can be used for both single
 /// collection and collection group queries.
 class FieldIndex {
+  /// Creates an index; [segments] is copied, so later changes to the caller's list do not affect the index.
   FieldIndex(
     this.indexId,
     this.collectionGroup,

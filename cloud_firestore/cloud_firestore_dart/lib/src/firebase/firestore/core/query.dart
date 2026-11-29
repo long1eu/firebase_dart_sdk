@@ -15,7 +15,13 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/resource_path.
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';
 
 /// Whether a query limit keeps the first or the last matching results.
-enum LimitType { limitToFirst, limitToLast }
+enum LimitType {
+  /// Keeps the first [Query.getLimit] results of the sort order.
+  limitToFirst,
+
+  /// Keeps the last [Query.getLimit] results of the sort order.
+  limitToLast,
+}
 
 /// Represents the internal structure of a Firestore Query. It can be run
 /// against the LocalStore, as well as be converted to a [Target] (see
@@ -35,13 +41,16 @@ class Query {
        _startAt = startAt,
        _endAt = endAt;
 
+  /// The value of the limit of a query without a limit; the same sentinel as [Target.noLimit].
   static const int noLimit = Target.noLimit;
 
+  /// The order by document key that ends the sort order when the last explicit order is ascending (or there is none).
   static final OrderBy keyOrderingAsc = OrderBy.getInstance(
     OrderByDirection.ascending,
     FieldPath.keyPath,
   );
 
+  /// The order by document key that ends the sort order when the last explicit order is descending.
   static final OrderBy keyOrderingDesc = OrderBy.getInstance(
     OrderByDirection.descending,
     FieldPath.keyPath,
@@ -58,6 +67,8 @@ class Query {
   /// The base path of the query.
   final ResourcePath path;
 
+  /// The id of the collection group that is queried across all parents, or null for a query of one collection or
+  /// document.
   final String? collectionGroup;
 
   final int _limit;
@@ -95,6 +106,7 @@ class Query {
     return _limit;
   }
 
+  /// _limit != noLimit; => Whether the query has a limit; when false, [getLimit] must not be called.
   bool get hasLimit => _limit != noLimit;
 
   /// Whether this query keeps the first [getLimit] matching results.
@@ -397,6 +409,8 @@ class Query {
   String get canonicalId =>
       '${toTarget().canonicalId}|lt:${limitType == LimitType.limitToFirst ? 'F' : 'L'}';
 
+  /// Returns a copy of this query with the given values replaced. Omitted values are kept, so a value cannot be reset
+  /// to null this way.
   Query copyWith({
     List<Filter>? filters,
     String? collectionGroup,
@@ -436,7 +450,10 @@ class Query {
   }
 }
 
+/// Compares documents with a list of orderings, in order, until one tells them apart. The list must contain the key
+/// ordering, so that documents with equal field values still have a total order.
 class QueryComparator {
+  /// Creates the comparator. Throws an [ArgumentError] when [order] has no ordering by document key.
   factory QueryComparator(List<OrderBy> order) {
     bool hasKeyOrdering = false;
     for (final OrderBy orderBy in order) {
@@ -451,8 +468,11 @@ class QueryComparator {
 
   const QueryComparator._(this.sortOrder);
 
+  /// The orderings in the order they are tried; the first one that tells two documents apart decides.
   final List<OrderBy> sortOrder;
 
+  /// Returns a comparison function over [sortOrder]. It returns 0 only for two documents with the same key, because the
+  /// key ordering is always the last one and never ties for different documents.
   Comparator<Document> get comparator {
     return (Document doc1, Document doc2) {
       for (final OrderBy order in sortOrder) {

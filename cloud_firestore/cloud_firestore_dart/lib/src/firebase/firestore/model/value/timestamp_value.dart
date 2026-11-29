@@ -4,9 +4,12 @@
 
 part of 'field_value.dart';
 
+/// A point in time, as the Firestore timestamp type.
 class TimestampValue extends FieldValue {
+  /// Creates a value over [_value].
   const TimestampValue(this._value);
 
+  /// Creates a value over [value].
   factory TimestampValue.valueOf(Timestamp value) => TimestampValue(value);
 
   final Timestamp _value;

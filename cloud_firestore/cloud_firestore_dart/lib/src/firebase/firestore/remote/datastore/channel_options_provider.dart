@@ -14,6 +14,9 @@ import '../firestore_call_credentials.dart';
 
 /// Helper class to provide the headers that gRPC needs
 class ChannelOptionsProvider {
+  /// Creates a provider for [databaseId] that takes tokens from [credentialsProvider] and, when given,
+  /// [appCheckProvider]. [apiKey] and [appId] identify the app in the request headers; an empty or null value omits the
+  /// header.
   const ChannelOptionsProvider({
     required DatabaseId databaseId,
     required CredentialsProvider credentialsProvider,
@@ -44,6 +47,8 @@ class ChannelOptionsProvider {
     return key == null || key.isEmpty ? null : key;
   }
 
+  /// The call options with the transport's per-call metadata: the credentials of the user, the App Check token and the
+  /// Google client headers. The metadata is computed for each call.
   CallOptions get callOptions {
     return CallOptions(
       providers: <MetadataProvider>[
@@ -70,6 +75,8 @@ class ChannelOptionsProvider {
     );
   }
 
+  /// Invalidates the cached auth token and App Check token so that the next call fetches fresh ones. Called after the
+  /// backend rejected a token.
   void invalidateToken() {
     _credentialsProvider.invalidateToken();
     _appCheckProvider?.invalidateToken();

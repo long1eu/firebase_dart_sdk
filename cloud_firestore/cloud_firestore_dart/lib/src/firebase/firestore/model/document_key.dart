@@ -27,6 +27,7 @@ class DocumentKey implements Comparable<DocumentKey> {
     return DocumentKey._(ResourcePath.fromString(path));
   }
 
+  /// The reserved field name that refers to the key of a document in queries (`__name__`).
   static const String keyFieldName = '__name__';
 
   /// Returns the collection group (the ID of the collection that immediately contains the document) of this key.
@@ -40,9 +41,11 @@ class DocumentKey implements Comparable<DocumentKey> {
     return path.length >= 2 && path.segments[path.length - 2] == collectionId;
   }
 
+  /// Orders keys by their path, so it can be used wherever a [Comparator] of keys is expected.
   static int comparator(DocumentKey a, DocumentKey b) =>
       a.path.compareTo(b.path);
 
+  /// A sorted set of keys that holds no key.
   static final ImmutableSortedSet<DocumentKey> emptyKeySet =
       ImmutableSortedSet<DocumentKey>();
 

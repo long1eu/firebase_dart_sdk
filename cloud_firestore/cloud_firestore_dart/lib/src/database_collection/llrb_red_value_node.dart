@@ -6,7 +6,9 @@ import 'package:cloud_firestore_dart/src/database_collection/llrb_empty_node.dar
 import 'package:cloud_firestore_dart/src/database_collection/llrb_node.dart';
 import 'package:cloud_firestore_dart/src/database_collection/lltb_value_node.dart';
 
+/// A red node: it has no memoized length, as its length is cheap to compute from its black children.
 class LLRBRedValueNode<K, V> extends LLRBValueNode<K, V> {
+  /// Creates a red node for [key] and [value] with the given subtrees; a missing subtree is empty.
   LLRBRedValueNode(
     K key,
     V value, [

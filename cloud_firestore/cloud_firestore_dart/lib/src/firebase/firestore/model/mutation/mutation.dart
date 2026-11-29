@@ -56,12 +56,14 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 /// [fieldTransforms] and sent to the backend in the `updateTransforms` field of the write, rather
 /// than in a separate transform write.
 abstract class Mutation {
+  /// Base constructor: every mutation targets one document [key]; [fieldTransforms] default to none.
   const Mutation(
     this.key,
     this.precondition, [
     this.fieldTransforms = const <FieldTransform>[],
   ]);
 
+  /// The document this mutation applies to; applying it to a different document is an error.
   final DocumentKey key;
 
   /// The precondition for the mutation.
@@ -241,6 +243,8 @@ abstract class Mutation {
     return key.hashCode * 31 + precondition.hashCode;
   }
 
+  /// Throws if [maybeDoc] is not null and its key differs from [key], since a mutation only applies to its own
+  /// document.
   void verifyKeyMatches(MaybeDocument? maybeDoc) {
     if (maybeDoc != null) {
       hardAssert(
