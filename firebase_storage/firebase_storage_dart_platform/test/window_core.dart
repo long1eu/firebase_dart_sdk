@@ -22,6 +22,12 @@ class WindowCore extends FirebasePlatform {
   /// The next delete fails, after the services of the app were disposed.
   bool failNextDelete = false;
 
+  /// A delete removes the app before it waits, as on the web, where the
+  /// JavaScript app is gone at once: `Firebase.initializeApp` then creates a
+  /// new app of the name while `FirebaseApp.delete` of the earlier one has
+  /// not forgotten its services yet.
+  bool removeFirst = false;
+
   @override
   List<FirebaseAppPlatform> get apps => _apps.values.toList();
 
@@ -47,15 +53,23 @@ class WindowCore extends FirebasePlatform {
     final Completer<void> hold = Completer<void>();
     holdDelete = hold;
     final Future<void> deleting = app.delete();
-    await Future<void>.delayed(Duration.zero);
-    expect(Firebase.app(app.name), app, reason: 'the core still has the app');
-    return (
-      deleting: deleting,
-      release: () {
+    void release() {
+      if (!hold.isCompleted) {
         holdDelete = null;
         hold.complete();
-      },
-    );
+      }
+    }
+
+    // A test that fails in the window must not leave the delete waiting.
+    addTearDown(() async {
+      release();
+      await deleting.catchError((Object _) {});
+    });
+    await Future<void>.delayed(Duration.zero);
+    if (!removeFirst) {
+      expect(Firebase.app(app.name), app, reason: 'the core still has the app');
+    }
+    return (deleting: deleting, release: release);
   }
 }
 
@@ -68,6 +82,9 @@ class _WindowApp extends FirebaseAppPlatform {
   Future<void> delete() async {
     // Slower than a microtask, before and after the hold, as a platform
     // channel.
+    if (_core.removeFirst && identical(_core._apps[name], this)) {
+      _core._apps.remove(name);
+    }
     await Future<void>.delayed(Duration.zero);
     await _core.holdDelete?.future;
     await Future<void>.delayed(Duration.zero);
@@ -75,6 +92,8 @@ class _WindowApp extends FirebaseAppPlatform {
       _core.failNextDelete = false;
       throw FirebaseException(plugin: 'core', code: 'unknown');
     }
-    _core._apps.remove(name);
+    if (identical(_core._apps[name], this)) {
+      _core._apps.remove(name);
+    }
   }
 }

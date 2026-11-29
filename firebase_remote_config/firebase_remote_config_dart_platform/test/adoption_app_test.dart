@@ -103,7 +103,8 @@ void main() {
     madeAppCheck.clear();
     core
       ..holdDelete = null
-      ..failNextDelete = false;
+      ..failNextDelete = false
+      ..removeFirst = false;
   });
 
   tearDown(() async {
@@ -176,6 +177,59 @@ void main() {
       expect(fresh, isNot(same(second)));
       expect(fresh.authProvider, same(made.last));
       expect(made, hasLength(3));
+    });
+  });
+
+  group('a token factory that answers by app name, as firebase_auth does', () {
+    test('the app made in the window of n#1 is not handed to n#2, although '
+        'the factory returns the same provider for n#2', () async {
+      final Map<String, _Provider> byName = <String, _Provider>{};
+      final List<FirebaseApp> askedFor = <FirebaseApp>[];
+      dart_app.FirebaseApp call(FirebaseApp app) => dartAppFor(
+        app,
+        tokenProviderFor: (FirebaseApp app) {
+          askedFor.add(app);
+          return byName.putIfAbsent(app.name, () => _Provider(app.name));
+        },
+      );
+      final dart_app.FirebaseApp orphan = await firstCallInWindow(
+        'by-name',
+        call: call,
+      );
+
+      final FirebaseApp second = await create('by-name');
+      final dart_app.FirebaseApp fresh = call(second);
+
+      expect(fresh, isNot(same(orphan)), reason: 'the app of n#1 is reused');
+      expect(askedFor, hasLength(2), reason: 'the factory is asked for n#2');
+      expect(fresh.authProvider, same(byName['by-name']));
+      expect(dartAppNamed('by-name'), same(fresh));
+    });
+  });
+
+  group('a core that removes the app at the start of its delete (the web)', () {
+    test('n#2 is created and used while the delete of n#1 has not finished: '
+        'the app made for it then is not handed to n#3', () async {
+      core.removeFirst = true;
+      final FirebaseApp first = await create('web-order');
+      final ({Future<void> deleting, void Function() release}) window =
+          await core.startDelete(first);
+      // A new app of the core, although FirebaseApp.delete of n#1 still runs:
+      // what this package registers for it now is forgotten at the end of
+      // that delete.
+      final FirebaseApp second = await create('web-order');
+      final dart_app.FirebaseApp forSecond = appFor(second);
+      window.release();
+      await window.deleting;
+      expect(Firebase.app('web-order'), second, reason: 'n#2 lives on');
+      await second.delete();
+
+      final FirebaseApp third = await create('web-order');
+      final dart_app.FirebaseApp fresh = appFor(third);
+
+      expect(fresh, isNot(same(forSecond)), reason: 'the app of n#2 is reused');
+      expect(fresh.authProvider, same(made.last));
+      expect(made, hasLength(2), reason: 'the token factory is asked for n#3');
     });
   });
 
@@ -274,6 +328,98 @@ void main() {
       await app.delete();
 
       expect(outside.authProvider, same(own));
+    });
+  });
+
+  group('an app set up from outside, found by n#1 in a normal use', () {
+    test('n#3 gets it with providers made for n#3, and they are taken back '
+        'when n#3 is deleted', () async {
+      final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: 'again',
+      );
+      final FirebaseApp first = await create('again');
+      appFor(first);
+      await first.delete();
+      final FirebaseApp second = await create('again');
+      await second.delete();
+
+      final FirebaseApp third = await create('again');
+      expect(appFor(third), same(outside));
+      expect(made, hasLength(2), reason: 'the token factory is asked for n#3');
+      expect(outside.authProvider, same(made.last));
+      expect(outside.appCheckProvider, same(madeAppCheck.last));
+
+      await third.delete();
+      expect(
+        outside.authProvider,
+        same(outside),
+        reason: 'n#3: not taken back',
+      );
+      expect(outside.appCheckProvider, isNull);
+    });
+
+    test('the providers are taken back from the app that was found, not from '
+        'the app of that name', () async {
+      final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: 'renewed',
+      );
+      final FirebaseApp app = await create('renewed');
+      appFor(app);
+      final _Provider installed = made.single;
+      // Whoever set the app up deletes it and sets up another one, which
+      // happens to get the same provider object.
+      await outside.delete();
+      final dart_app.FirebaseApp renewed = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: 'renewed',
+      )..authProvider = installed;
+
+      await app.delete();
+
+      expect(
+        outside.authProvider,
+        same(outside),
+        reason: 'the app that was found keeps the provider of n#1',
+      );
+      expect(renewed.authProvider, same(installed), reason: 'not this one');
+      expect(dartAppNamed('renewed'), same(renewed));
+    });
+
+    test('a delete of n#1 that fails takes the providers back all the same, '
+        'and the app stays without them', () async {
+      final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: 'fails',
+      );
+      final FirebaseApp app = await create('fails');
+      appFor(app);
+      core.failNextDelete = true;
+
+      await expectLater(app.delete(), throwsA(isA<FirebaseException>()));
+
+      expect(Firebase.app('fails'), app, reason: 'the app was not deleted');
+      expect(
+        outside.authProvider,
+        same(outside),
+        reason: 'the provider of n#1 is still installed',
+      );
+      expect(outside.appCheckProvider, isNull);
+      // firebase_core has disposed the services of the app: nothing is
+      // installed again until a delete succeeds.
+      expect(
+        () => appFor(app),
+        throwsA(
+          isA<FirebaseException>().having(
+            (FirebaseException e) => e.code,
+            'code',
+            'no-app',
+          ),
+        ),
+      );
+      expect(made, hasLength(1));
+      expect(outside.authProvider, same(outside));
     });
   });
 

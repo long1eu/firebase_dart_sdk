@@ -13,6 +13,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_storage_dart_platform/firebase_storage_dart_platform.dart';
+import 'package:firebase_storage_dart/firebase_storage_dart.dart' as fs;
 import 'package:firebase_storage_dart_platform/src/app.dart' show dartOptionsOf;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -55,7 +56,8 @@ void main() {
     factoryAskedIn.clear();
     core
       ..holdDelete = null
-      ..failNextDelete = false;
+      ..failNextDelete = false
+      ..removeFirst = false;
   });
 
   tearDown(() async {
@@ -71,6 +73,10 @@ void main() {
     incarnation++;
     return Firebase.initializeApp(name: name, options: other ?? options);
   }
+
+  /// Whether [request] is a chunk of a resumable upload.
+  bool isOfUpload(http.Request request) =>
+      request.url.queryParameters.containsKey('upload_id');
 
   /// The `Authorization` header of the request that reading the metadata of
   /// `a.txt` through [storage] sends, or what the call throws.
@@ -229,6 +235,204 @@ void main() {
     );
   });
 
+  /// Starts an upload of three chunks through [storage] and returns once
+  /// its first chunk is on its way, held by the backend. `release` lets the
+  /// backend answer; `outcome` is how the upload ended.
+  Future<({Future<String> outcome, void Function() release})> heldUpload(
+    FirebaseStorage storage,
+  ) async {
+    final Completer<void> gate = backend.chunkGate = Completer<void>();
+    final UploadTask task = storage
+        .ref('big.bin')
+        .putData(Uint8List(600 * 1024));
+    final Future<String> outcome = task.then<String>(
+      (TaskSnapshot snapshot) => 'completed',
+      onError: (Object e) => 'failed',
+    );
+    while (!backend.requests.any(isOfUpload)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    return (
+      outcome: outcome,
+      release: () {
+        backend.chunkGate = null;
+        gate.complete();
+      },
+    );
+  }
+
+  test('a firebase_app_dart app set up from outside: an upload of n#1 that '
+      'is still running when n#3 uses the instance is ended by that use, and '
+      'does not go on with the token of n#3', () async {
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'finder-upload',
+    );
+    final FirebaseApp first = await create('finder-upload');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final ({Future<String> outcome, void Function() release}) upload =
+        await heldUpload(storage);
+    window.release();
+    await window.deleting;
+    final FirebaseApp second = await create('finder-upload');
+    await second.delete();
+
+    await create('finder-upload');
+    // The call that closes the client of n#1: the first use by n#3. The app
+    // from outside is kept, so nothing else ends the upload.
+    await tokenSentBy(storage);
+    final int sentBefore = backend.requests.length;
+    upload.release();
+
+    expect(
+      await upload.outcome.timeout(const Duration(seconds: 10)),
+      'failed',
+      reason: 'the upload of n#1 went on after n#3 used the instance',
+    );
+    expect(
+      backend.requests.sublist(sentBefore).where(isOfUpload),
+      isEmpty,
+      reason: 'the upload of n#1 sent a request for n#3',
+    );
+    expect(dart_app.Firebase.apps, contains(same(outside)), reason: 'kept');
+  });
+
+  test('a client that a setting replaced in the window of n#1 '
+      '(setMaxUploadRetryTime) is closed too: its upload ends when n#2 uses '
+      'the instance', () async {
+    final FirebaseApp first = await create('reconfigured');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final ({Future<String> outcome, void Function() release}) upload =
+        await heldUpload(storage);
+    // The instance forgets the client of the upload, without closing it.
+    storage.setMaxUploadRetryTime(const Duration(minutes: 5));
+    expect(await tokenSentBy(storage), 'Firebase token-n1');
+    window.release();
+    await window.deleting;
+
+    await create('reconfigured');
+    await tokenSentBy(storage);
+    final int sentBefore = backend.requests.length;
+    upload.release();
+
+    expect(
+      await upload.outcome.timeout(const Duration(seconds: 10)),
+      'failed',
+      reason: 'the upload of n#1 went on after n#2 used the instance',
+    );
+    expect(backend.requests.sublist(sentBefore).where(isOfUpload), isEmpty);
+  });
+
+  test('the same on an app set up from outside, which is kept: the replaced '
+      'client of n#1 does not go on with the token of n#3', () async {
+    dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'finder-reconfigured',
+    );
+    final FirebaseApp first = await create('finder-reconfigured');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<String> outcome, void Function() release}) upload =
+        await heldUpload(storage);
+    storage.setMaxUploadRetryTime(const Duration(minutes: 5));
+    await first.delete();
+
+    await create('finder-reconfigured');
+    await tokenSentBy(storage);
+    final int sentBefore = backend.requests.length;
+    upload.release();
+
+    expect(
+      await upload.outcome.timeout(const Duration(seconds: 10)),
+      'failed',
+      reason: 'the upload of n#1 went on in n#2',
+    );
+    expect(backend.requests.sublist(sentBefore).where(isOfUpload), isEmpty);
+  });
+
+  test('a firebase_app_dart app set up from outside, used by n#1: the '
+      'delete of n#1 closes the client, without a later use of the '
+      'instance', () async {
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'closed-with-app',
+    );
+    final FirebaseApp first = await create('closed-with-app');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    expect(await tokenSentBy(storage), 'Firebase token-n1');
+    final fs.FirebaseStorage client = DartFirebaseStorage.forApp(
+      first,
+      bucket,
+    ).client;
+    expect(client.app, same(outside));
+
+    await first.delete();
+
+    final int before = backend.requests.length;
+    await expectLater(
+      client.ref('a.txt').metadata(),
+      throwsA(
+        isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          'This FirebaseStorage was closed.',
+        ),
+      ),
+      reason: 'no service closes the client with its FlutterFire app',
+    );
+    expect(backend.requests, hasLength(before), reason: 'nothing is sent');
+    expect(dart_app.Firebase.apps, contains(same(outside)), reason: 'kept');
+  });
+
+  test('n#2 with other options is refused for an instance that n#1 used '
+      'only while its delete ran, and the token factory is not asked for '
+      'n#2', () async {
+    final FirebaseApp first = await create('other-options-window');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    expect(await tokenSentBy(storage), 'Firebase token-n1');
+    window.release();
+    await window.deleting;
+
+    await create(
+      'other-options-window',
+      other: FirebaseOptions(
+        apiKey: options.apiKey,
+        appId: '1:1:web:2',
+        messagingSenderId: options.messagingSenderId,
+        projectId: options.projectId,
+        storageBucket: bucket,
+      ),
+    );
+    final int before = backend.requests.length;
+    expect(
+      await tokenSentBy(storage),
+      'threw StateError',
+      reason: 'the client of n#1 serves an app with other options',
+    );
+    expect(backend.requests, hasLength(before), reason: 'nothing is sent');
+    expect(factoryAskedIn, <int>[1]);
+  });
+
   test('n#2 with other options is refused, also for an instance n#1 used '
       '(passes on main: it pins the refusal that passing the current app to '
       'dartAppFor would remove)', () async {
@@ -251,7 +455,7 @@ void main() {
       ),
     );
     final int before = backend.requests.length;
-    expect(await tokenSentBy(storage), startsWith('threw '));
+    expect(await tokenSentBy(storage), 'threw StateError');
     expect(backend.requests, hasLength(before), reason: 'nothing is sent');
   });
 }

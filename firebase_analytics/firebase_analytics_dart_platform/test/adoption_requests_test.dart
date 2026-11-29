@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:firebase_analytics_dart/firebase_analytics_dart.dart' as fa;
 import 'package:firebase_analytics_dart_platform/firebase_analytics_dart_platform.dart';
 import 'package:firebase_analytics_dart_platform/src/app.dart'
     show dartOptionsOf;
@@ -71,7 +72,8 @@ void main() {
     FirebasePlatform.instance = core;
     core
       ..holdDelete = null
-      ..failNextDelete = false;
+      ..failNextDelete = false
+      ..removeFirst = false;
   });
 
   tearDown(() async {
@@ -188,6 +190,84 @@ void main() {
     expect(dart_app.Firebase.apps, isNot(contains(same(orphan))));
   });
 
+  test(
+    'two uses by n#2 at once, the first of which replaces the client of '
+    'the window: both wait for the new client, and one client is made',
+    () async {
+      final FirebaseApp first = await create('at-once');
+      final ({Future<void> deleting, void Function() release}) window =
+          await core.startDelete(first);
+      await tokenSentFor(first);
+      window.release();
+      await window.deleting;
+
+      final FirebaseApp second = await create('at-once');
+      // The second call starts while the client of n#1 is being closed.
+      final Future<String> one = tokenSentFor(second);
+      final Future<String> two = tokenSentFor(second);
+
+      expect(await Future.wait(<Future<String>>[one, two]), <String>[
+        'Bearer token-n2',
+        'Bearer token-n2',
+      ], reason: 'the client made in the window of n#1 is still used');
+      expect(factoryAskedIn, <int>[1, 2]);
+    },
+  );
+
+  test('a firebase_app_dart app set up from outside, used by n#1: the '
+      'delete of n#1 closes the client, without a later use', () async {
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'closed-with-app',
+    );
+    final FirebaseApp first = await create('closed-with-app');
+    expect(await tokenSentFor(first), 'Bearer token-n1');
+    final fa.FirebaseAnalytics client = await FirebaseAnalyticsDart.clientFor(
+      first,
+    );
+    expect(client.app, same(outside));
+    expect(client.isClosed, isFalse);
+
+    await first.delete();
+
+    expect(
+      client.isClosed,
+      isTrue,
+      reason: 'no service closes the client with its FlutterFire app',
+    );
+    expect(dart_app.Firebase.apps, contains(same(outside)), reason: 'kept');
+  });
+
+  test('n#2 with other options is refused after n#1 was used only while its '
+      'delete ran, and the token factory is not asked for n#2', () async {
+    final FirebaseApp first = await create('other-options-window');
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    expect(await tokenSentFor(first), 'Bearer token-n1');
+    window.release();
+    await window.deleting;
+
+    incarnation++;
+    final FirebaseApp second = await Firebase.initializeApp(
+      name: 'other-options-window',
+      options: FirebaseOptions(
+        apiKey: options.apiKey,
+        appId: '1:1:web:2',
+        messagingSenderId: options.messagingSenderId,
+        projectId: options.projectId,
+        measurementId: options.measurementId,
+      ),
+    );
+    final int before = relay.requests.length;
+    expect(
+      await tokenSentFor(second),
+      'threw StateError',
+      reason: 'the client of n#1 serves an app with other options',
+    );
+    expect(relay.requests, hasLength(before), reason: 'nothing is sent');
+    expect(factoryAskedIn, <int>[1]);
+  });
+
   test('n#2 with other options is refused, also after n#1 was used (passes '
       'on main: it pins the refusal)', () async {
     final FirebaseApp first = await create('other-options');
@@ -206,7 +286,7 @@ void main() {
       ),
     );
     final int before = relay.requests.length;
-    expect(await tokenSentFor(second), startsWith('threw '));
+    expect(await tokenSentFor(second), 'threw StateError');
     expect(relay.requests, hasLength(before), reason: 'nothing is sent');
   });
 }
