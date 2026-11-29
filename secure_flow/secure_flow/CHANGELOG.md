@@ -34,6 +34,17 @@
   miss, and the next write replaces it with an owner-only one; while the group or other users can write its
   directory, every read is a miss and every write throws. The owner of the file is not checked (`dart:io` does not
   tell it). Windows is unchanged: the file inherits the ACL of its folder (use one in the user's profile).
+- **`FileOidcConfigurationCache` creates a missing directory, owner-only.** The first write creates the
+  directory of the file (its parent must exist), `0700` whatever the umask. A directory that the group or other
+  users can write is still not used: with a umask of `002` (user-private groups, the default of several Linux
+  distributions) an app's own directories are `0775`, so let the cache create its directory or `chmod 700` it;
+  the write's `FileSystemException` says so. Only the directory's mode is checked, not its owner, and symbolic
+  links are followed: every directory above the file must belong to the user (a program run as root must not
+  cache inside a directory an ordinary user owns).
+- `FileOidcConfigurationCache`: a file nested more than 32 levels deep is a miss, and the next write replaces it
+  (a file nested thousands of levels deep made every write overflow the stack and fail the fetch). A write whose
+  rename went through no longer throws when the empty temporary directory cannot be deleted; a failed write
+  reports its own failure when the cleanup fails too.
 - `OidcDiscovery` ignores an `Exception` of the cache's `write` and `remove` as before, but no longer an `Error`:
   that is a bug of the cache, and the fetch now fails with it.
 - Tests: the check that no API takes a secret reads the identifiers of `lib/` instead of using `dart:mirrors`,

@@ -1841,7 +1841,7 @@ jobs:
   # The step also reads those lines from the log, so a run that skipped the test or whose probe
   # proved nothing fails. Same setup as secure-storage-windows.
   secure-flow-windows:
-    name: secure_flow loopback bind (Windows)
+    name: secure_flow on Windows (loopback bind, cache)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
     runs-on: windows-2025

@@ -12,6 +12,11 @@ import 'package:secure_flow/src/replace_file_io.dart';
 /// The largest cache file read: 1 MiB. A larger one is a miss.
 const int _maxFileBytes = 1024 * 1024;
 
+/// The deepest nesting of JSON values read: a cache file holds four levels. A deeper file is a miss
+/// (`jsonEncode`, which a write runs over the other issuers' entries, recurses and would overflow
+/// the stack on one nested thousands of levels deep).
+const int _maxJsonDepth = 32;
+
 /// The mode bits `0o022`: the group and other users may write.
 const int _othersWrite = 0x12;
 
@@ -24,15 +29,21 @@ bool get _posix => Platform.isLinux || Platform.isMacOS;
 
 /// The implementation of `FileOidcConfigurationCache`, in the file at [path].
 final class OidcFileStore implements OidcConfigurationCache {
-  /// A store in the file at [path]; [readBytes] reads the file (`File.readAsBytes` by default; for
-  /// tests).
-  OidcFileStore(this.path, {Future<Uint8List> Function(File file)? readBytes})
-    : _readBytes = readBytes ?? ((File file) => file.readAsBytes());
+  /// A store in the file at [path]. For tests: [readBytes] reads the file (`File.readAsBytes` by
+  /// default), and [rename] renames each new file over it (`File.rename` by default).
+  OidcFileStore(
+    this.path, {
+    Future<Uint8List> Function(File file)? readBytes,
+    Future<File> Function(File source, String target)? rename,
+  }) : _readBytes = readBytes ?? ((File file) => file.readAsBytes()),
+       _rename = rename;
 
   /// The file.
   final String path;
 
   final Future<Uint8List> Function(File file) _readBytes;
+
+  final Future<File> Function(File source, String target)? _rename;
 
   Future<void> _writes = Future<void>.value();
 
@@ -68,9 +79,11 @@ final class OidcFileStore implements OidcConfigurationCache {
 
   Future<void> _update(void Function(Map<String, Object?> entries) change) {
     final Future<void> next = _writes.then<void>((_) async {
+      await _createDirectory();
       if (await _othersCanWriteDirectory()) {
         throw FileSystemException(
-          'Not writing the OIDC cache: other users can write its directory',
+          'The OIDC cache directory is group- or world-writable, so the cache is not used: '
+          'chmod 700 it',
           File(path).parent.path,
         );
       }
@@ -82,6 +95,35 @@ final class OidcFileStore implements OidcConfigurationCache {
     });
     _writes = next.then<void>((_) {}, onError: (_) {});
     return next;
+  }
+
+  /// Creates the directory of [path] when it is missing, owner-only from the start whatever the
+  /// umask: a new directory (`Directory.createTemp`, mode 0700 on Linux and macOS) is renamed to
+  /// it. When another program creates the directory first, that one is used (and checked like any
+  /// other) or, while it is still empty, replaced. The directory's own parent must exist.
+  Future<void> _createDirectory() async {
+    final Directory directory = File(path).parent;
+    Future<bool> exists() async =>
+        (await FileStat.stat(directory.path)).type !=
+        FileSystemEntityType.notFound;
+    if (await exists()) {
+      return;
+    }
+    final Directory created = await directory.parent.createTemp(
+      '${File(directory.path).uri.pathSegments.last}.',
+    );
+    try {
+      await created.rename(directory.path);
+    } on FileSystemException {
+      try {
+        await retryWhileInUse(() => created.delete());
+      } on FileSystemException {
+        // An empty directory that only this user can open stays next to the cache directory.
+      }
+      if (!await exists()) {
+        rethrow;
+      }
+    }
   }
 
   /// Whether the group or other users can write the directory of [path] (Linux and macOS only).
@@ -115,6 +157,9 @@ final class OidcFileStore implements OidcConfigurationCache {
     } on FormatException {
       return <String, Object?>{};
     }
+    if (_deeperThan(json, _maxJsonDepth)) {
+      return <String, Object?>{};
+    }
     if (json is Map<String, Object?> &&
         json['version'] == 1 &&
         json['entries'] is Map<String, Object?>) {
@@ -127,7 +172,7 @@ final class OidcFileStore implements OidcConfigurationCache {
     final File temporary = await createPrivateFile(path);
     try {
       await temporary.writeAsString(contents, flush: true);
-      await replaceFile(temporary, path);
+      await replaceFile(temporary, path, rename: _rename);
     } on Object {
       try {
         await retryWhileInUse(() => temporary.parent.delete(recursive: true));
@@ -136,8 +181,37 @@ final class OidcFileStore implements OidcConfigurationCache {
       }
       rethrow;
     }
-    await retryWhileInUse(() => temporary.parent.delete(recursive: true));
+    try {
+      await retryWhileInUse(() => temporary.parent.delete(recursive: true));
+    } on FileSystemException {
+      // The rename went through, so the write did: what is left is an empty directory that only
+      // this user can open, which no read looks at.
+    }
   }
+}
+
+/// Whether [json] (a decoded JSON value) nests deeper than [depth] lists and maps. Walks the value
+/// without recursion, so that a deep one cannot overflow the stack here either.
+bool _deeperThan(Object? json, int depth) {
+  final List<(Object?, int)> pending = <(Object?, int)>[(json, 0)];
+  while (pending.isNotEmpty) {
+    final (Object? value, int level) = pending.removeLast();
+    final Iterable<Object?> children = switch (value) {
+      final List<Object?> list => list,
+      final Map<String, Object?> map => map.values,
+      _ => const <Object?>[],
+    };
+    if (children.isEmpty) {
+      continue;
+    }
+    if (level == depth) {
+      return true;
+    }
+    for (final Object? child in children) {
+      pending.add((child, level + 1));
+    }
+  }
+  return false;
 }
 
 /// A new, empty file for the next contents of [target], in a new directory next to [target] that
@@ -147,8 +221,12 @@ final class OidcFileStore implements OidcConfigurationCache {
 /// to [target] when it is renamed does not depend on the umask.
 ///
 /// The caller deletes the file's directory when done. Throws a [FileSystemException] when the
-/// directory cannot be created or the file cannot be made owner-only.
-Future<File> createPrivateFile(String target) async {
+/// directory cannot be created or the file cannot be made owner-only. [restrict] makes the file
+/// owner-only and checks both modes (for tests).
+Future<File> createPrivateFile(
+  String target, {
+  Future<void> Function(Directory directory, File file)? restrict,
+}) async {
   final File file = File(target);
   final Directory directory = await file.parent.createTemp(
     '${file.uri.pathSegments.last}.',
@@ -157,10 +235,15 @@ Future<File> createPrivateFile(String target) async {
   try {
     await created.create(exclusive: true);
     if (_posix) {
-      await _restrict(directory, created);
+      await (restrict ?? _restrict)(directory, created);
     }
   } on Object {
-    await directory.delete(recursive: true);
+    try {
+      await retryWhileInUse(() => directory.delete(recursive: true));
+    } on FileSystemException {
+      // The first failure is the one to report. The directory, which only this user can open,
+      // stays next to the cache file; no read looks at it.
+    }
     rethrow;
   }
   return created;

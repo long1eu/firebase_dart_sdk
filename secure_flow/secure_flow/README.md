@@ -199,6 +199,12 @@ final String idToken = await flow.map((OAuthResult result) async {
   `FileOidcConfigurationCache` writes the file owner-only (`0600`) whatever the umask, and does not
   use a file, or a directory, that the group or other users can write; on Windows the file inherits
   the ACL of its folder (use one in the user's profile).
+- A missing cache directory is created by the first write, `0700` whatever the umask. An app
+  whose umask is `002` (user-private groups, the default of several Linux distributions) makes
+  `0775` directories, which the cache does not use (writes throw "chmod 700 it"): let the cache
+  create its directory, or `chmod 700` it. Only the mode of the directory is checked, not its
+  owner, and symbolic links are followed, so every directory above the file must belong to the
+  user too; a program run as root must not cache inside a directory an ordinary user owns.
 - On the web there is no default HTTP layer (pass `httpGet`, an `OidcHttpGet`), and
   `FileOidcConfigurationCache` throws an `UnsupportedError`. Tests pass their own `httpGet`.
 

@@ -16,7 +16,8 @@ import 'package:secure_flow/src/discovery.dart'
     show freshnessLifetime, isFresh, parseHttpDate;
 import 'package:secure_flow/src/discovery_http_io.dart' show defaultHttpGet;
 import 'package:secure_flow/src/loopback_settings.dart';
-import 'package:secure_flow/src/oidc_file_store_io.dart' show OidcFileStore;
+import 'package:secure_flow/src/oidc_file_store_io.dart'
+    show OidcFileStore, createPrivateFile;
 import 'package:test/test.dart' hide test;
 
 import 'at_once.dart';
@@ -942,27 +943,179 @@ void main() {
     });
 
     test(
-      'under umask 000 the cache file and a new file are owner-only',
+      'under umask 000 and 002 the new directory, the cache file and a new file are owner-only',
       () async {
-        final ProcessResult result = await Process.run('/bin/sh', <String>[
-          '-c',
-          r'umask 000 && exec "$0" "$@"',
-          Platform.resolvedExecutable,
-          'test/support/umask_cache_cli.dart',
-          path,
-        ]);
-        expect(result.exitCode, 0, reason: '${result.stderr}');
-        final Object? modes = jsonDecode(result.stdout as String);
-        expect(modes, <String, int>{
-          // The umask was 000: a plain new file is 0666.
-          'plain': 0x1b6,
-          'cache': 0x180,
-          'created': 0x180,
-          'createdLength': 0,
-          'createdDirectory': 0x1c0,
-        });
+        // The umask, and the mode it gives a plain new file.
+        for (final (String umask, int plain) in <(String, int)>[
+          ('000', 0x1b6),
+          ('002', 0x1b4),
+        ]) {
+          final String inMissing = '${directory.path}/cache-$umask/oidc.json';
+          final ProcessResult result = await Process.run('/bin/sh', <String>[
+            '-c',
+            'umask $umask && exec "\$0" "\$@"',
+            Platform.resolvedExecutable,
+            'test/support/umask_cache_cli.dart',
+            inMissing,
+          ]);
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          final Object? modes = jsonDecode(result.stdout as String);
+          expect(modes, <String, int>{
+            'plain': plain,
+            'directory': 0x1c0,
+            'cache': 0x180,
+            'created': 0x180,
+            'createdLength': 0,
+            'createdDirectory': 0x1c0,
+          }, reason: umask);
+          // Nothing but the cache file is left in the new directory.
+          expect(
+            File(inMissing).parent.listSync().map(
+              (FileSystemEntity e) => e.uri.pathSegments.last,
+            ),
+            <String>['oidc.json'],
+            reason: umask,
+          );
+        }
+        // Only the two directories are left next to them.
+        expect(
+          directory
+              .listSync()
+              .map(
+                (FileSystemEntity e) =>
+                    e.uri.pathSegments.where((String s) => s.isNotEmpty).last,
+              )
+              .toSet(),
+          <String>{'cache-000', 'cache-002'},
+        );
       },
       testOn: 'mac-os || linux',
+    );
+
+    test('a write creates a missing directory, but not its parent', () async {
+      final String nested = '${directory.path}/a/oidc.json';
+      final FileOidcConfigurationCache store = FileOidcConfigurationCache(
+        nested,
+      );
+      expect(await store.read(_issuer), isNull);
+      await store.write(entry(_issuer));
+      expect(await store.read(_issuer), isNotNull);
+      if (!Platform.isWindows) {
+        expect(_mode('${directory.path}/a'), 0x1c0);
+      }
+      await expectLater(
+        FileOidcConfigurationCache(
+          '${directory.path}/b/c/oidc.json',
+        ).write(entry(_issuer)),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(Directory('${directory.path}/b').existsSync(), isFalse);
+    });
+
+    test(
+      'a file nested deeper than 32 levels is a miss, and the next write replaces it',
+      () async {
+        final Uri other = Uri.parse('https://login.example.org');
+        Object? nested(int levels) =>
+            levels == 0 ? 0 : <Object?>[nested(levels - 1)];
+        // The entries sit two levels down: a value of 30 nested lists reaches the 32nd level.
+        for (final (int levels, bool kept) in <(int, bool)>[
+          (30, true),
+          (31, false),
+        ]) {
+          File(path).writeAsStringSync(
+            jsonEncode(<String, Object?>{
+              'version': 1,
+              'entries': <String, Object?>{
+                _issuer.toString(): entry(_issuer).toJson(),
+                'deep': nested(levels),
+              },
+            }),
+          );
+          final FileOidcConfigurationCache store = FileOidcConfigurationCache(
+            path,
+          );
+          expect(await store.read(_issuer), kept ? isNotNull : isNull);
+          await store.write(entry(other));
+          expect(
+            File(path).readAsStringSync().contains('"deep"'),
+            kept,
+            reason: '$levels',
+          );
+        }
+        // Thousands of levels: jsonEncode of the other entries would overflow the stack.
+        File(path).writeAsStringSync(
+          '{"version": 1, "entries": {"deep": ${'[' * 200000}${']' * 200000}}}',
+        );
+        final FileOidcConfigurationCache store = FileOidcConfigurationCache(
+          path,
+        );
+        expect(await store.read(_issuer), isNull);
+        await store.write(entry(_issuer));
+        expect(await store.read(_issuer), isNotNull);
+        expect(File(path).readAsStringSync(), isNot(contains('deep')));
+      },
+    );
+
+    test(
+      'a write whose rename went through succeeds when its empty directory cannot be deleted',
+      () async {
+        final OidcFileStore store = OidcFileStore(
+          path,
+          rename: (File source, String target) async {
+            final File renamed = await source.rename(target);
+            // Nothing can be deleted from the cache directory any more.
+            await _chmod('500', directory.path);
+            return renamed;
+          },
+        );
+        try {
+          await store.write(entry(_issuer));
+        } finally {
+          await _chmod('700', directory.path);
+        }
+        expect(await store.read(_issuer), isNotNull);
+        final List<String> left = directory
+            .listSync()
+            .map(
+              (FileSystemEntity e) =>
+                  e.uri.pathSegments.where((String s) => s.isNotEmpty).last,
+            )
+            .toList();
+        expect(left, hasLength(2));
+        expect(left, contains('oidc.json'));
+        final Directory empty = Directory(
+          '${directory.path}/${left.firstWhere((String name) => name != 'oidc.json')}',
+        );
+        expect(empty.listSync(), isEmpty);
+        expect(_mode(empty.path), 0x1c0);
+      },
+      testOn: 'mac-os || linux',
+      skip: _isRoot() ? 'root deletes from a 0500 directory' : false,
+    );
+
+    test(
+      'when making a new file fails and so does the cleanup, the first failure is thrown',
+      () async {
+        final StateError first = StateError('could not make it owner-only');
+        try {
+          await expectLater(
+            createPrivateFile(
+              path,
+              restrict: (Directory created, File file) async {
+                // The new directory cannot be deleted any more.
+                await _chmod('500', directory.path);
+                throw first;
+              },
+            ),
+            throwsA(same(first)),
+          );
+        } finally {
+          await _chmod('700', directory.path);
+        }
+      },
+      testOn: 'mac-os || linux',
+      skip: _isRoot() ? 'root deletes from a 0500 directory' : false,
     );
 
     test(
@@ -994,12 +1147,19 @@ void main() {
         await store.write(entry(_issuer));
         final String before = File(path).readAsStringSync();
         try {
-          for (final String mode in <String>['720', '702', '1777']) {
+          // 775: what a umask of 002 gives a directory the app makes itself.
+          for (final String mode in <String>['720', '702', '775', '1777']) {
             await _chmod(mode, directory.path);
             expect(await store.read(_issuer), isNull, reason: mode);
             await expectLater(
               store.write(entry(_issuer, token: 'https://t.example/2')),
-              throwsA(isA<FileSystemException>()),
+              throwsA(
+                isA<FileSystemException>().having(
+                  (FileSystemException e) => e.message,
+                  'message',
+                  contains('group- or world-writable'),
+                ),
+              ),
               reason: mode,
             );
             expect(File(path).readAsStringSync(), before, reason: mode);
