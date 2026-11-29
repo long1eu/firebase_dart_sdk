@@ -78,14 +78,13 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// what is registered from then on without disposing it, so an app created
 /// in that time would stay, with the providers of the deleted app, for a
 /// FlutterFire app created again under the name. That holds from the first
-/// call of this copy for the FlutterFire app. A package whose first call
-/// comes while the delete runs, after another package's app was deleted,
-/// cannot tell and creates an app. Its next call for the name, after that
-/// delete, finds that app with the options of the FlutterFire app created
-/// again, uses it and deletes it with that app, as one it created for it;
-/// the app keeps the providers it was created with, those of the deleted
-/// app. A package that reaches the app created again before then uses the
-/// same app, as one that another package set up. The refusal also holds
+/// call of this copy for the FlutterFire app. A first call that comes while
+/// the delete runs cannot tell, and creates an app when there is none of the
+/// name. Its next call for the name, after that delete, finds that app with
+/// the options of the FlutterFire app created again, uses it and deletes it
+/// with that app, as one it created for it; the app keeps its first
+/// providers. A package that reaches the app created again before then uses
+/// the same app, as one that another package set up. The refusal also holds
 /// after a delete of another app than the default one failed, until a delete
 /// succeeds.
 ///
@@ -179,13 +178,17 @@ void _register(core.FirebaseApp app, dart_app.FirebaseApp? created) {
   if (app.name == defaultFirebaseAppName && !kIsWeb) {
     return;
   }
+  final String name = app.name;
   final _DartAppOfFlutterFireApp service = _DartAppOfFlutterFireApp(created);
-  _registered[app.name] = service;
+  _registered[name] = service;
   app.registerService<_DartAppOfFlutterFireApp>(
     service,
     dispose: (_DartAppOfFlutterFireApp service) async {
       // First, and without a gap: dartAppFor reads it while the delete runs.
       service.disposed = true;
+      if (identical(_registered[name], service)) {
+        _registered.remove(name);
+      }
       // Nothing when it is deleted already. Not the app of that name: by
       // then it may be one that another package set up.
       await service.created?.delete();
@@ -194,7 +197,8 @@ void _register(core.FirebaseApp app, dart_app.FirebaseApp? created) {
 }
 
 /// The service that this package registered last with the FlutterFire app of
-/// each name, also one that `firebase_core` forgot since.
+/// each name, until it is disposed; also one that `firebase_core` forgot
+/// without disposing it.
 final Map<String, _DartAppOfFlutterFireApp> _registered =
     <String, _DartAppOfFlutterFireApp>{};
 
