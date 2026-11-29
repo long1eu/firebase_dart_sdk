@@ -86,6 +86,42 @@ void main() {
     });
   });
 
+  test(
+    'the first generation of a channel is at most 2^30, so 2^30 sign-ins '
+    'later it is still below 2^31 (an Int, not a Long, on the native side)',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const MethodChannel method = MethodChannel('secure_flow_flutter/test');
+      final List<int> generations = <int>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(method, (MethodCall call) async {
+            generations.add(
+              (call.arguments as Map<Object?, Object?>)['generation']! as int,
+            );
+            return <String, Object?>{};
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(method, null),
+      );
+      const OAuthAppRequest request = OAuthAppRequest(
+        providerId: 'test.com',
+        scopes: <String>[],
+        state: 's',
+      );
+      // 256 channels: a start drawn from a range of 2^31 would land above 2^30 for one of them
+      // with a probability of 1 - 2^-256.
+      for (int i = 0; i < 256; i++) {
+        await _channel().signIn(request, const <String, Object>{});
+      }
+      expect(generations, hasLength(256));
+      for (final int generation in generations) {
+        expect(generation, inInclusiveRange(1, 1 << 30));
+        expect(generation + (1 << 30) - 1, lessThan(1 << 31));
+      }
+    },
+  );
+
   group('checks', () {
     final String hashed = sha256.convert(utf8.encode('raw')).toString();
 

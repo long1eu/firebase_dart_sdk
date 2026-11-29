@@ -120,9 +120,11 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     if (!recentEnough) {
       return ProviderAppAvailability.unsupportedVersion;
     }
+    // The native side answers true on every version it reports as recent enough: any other value
+    // is a malformed answer.
     return answer['available'] == true
         ? ProviderAppAvailability.available
-        : ProviderAppAvailability.unsupportedVersion;
+        : ProviderAppAvailability.pluginMissing;
   }
 
   /// Whether Sign in with Apple can run here, as the native side reported it to [create]; the

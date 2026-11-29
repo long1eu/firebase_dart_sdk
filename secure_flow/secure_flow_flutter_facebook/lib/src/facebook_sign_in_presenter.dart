@@ -230,9 +230,9 @@ final class FacebookSignInPresenter implements ProviderAppPresenter {
         break;
       case ProviderAppAvailability.notConfigured:
         throw SecureFlowRefused(_native.messages.unavailable);
-      case ProviderAppAvailability.unsupportedPlatform ||
-          ProviderAppAvailability.unsupportedVersion ||
-          ProviderAppAvailability.pluginMissing:
+      // A wildcard: the enum belongs to secure_flow_flutter, which may add values in a minor
+      // release (unsupportedPlatform, unsupportedVersion, pluginMissing and any later one).
+      case _:
         throw const SecureFlowRefused(
           'Facebook Login is not available here (iOS and Android only).',
         );

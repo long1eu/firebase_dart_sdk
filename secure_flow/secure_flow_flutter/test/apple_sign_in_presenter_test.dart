@@ -203,6 +203,22 @@ void main() {
       );
     });
 
+    test('a recent OS whose native side does not answer available: true is '
+        'pluginMissing (a malformed answer)', () async {
+      for (final Object? value in <Object?>[false, null, 'true', 1]) {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        fake.availability = <String, Object?>{
+          ...os('ios', 17, 0),
+          'available': value,
+        };
+        expect(
+          (await AppleSignInPresenter.create()).availability,
+          ProviderAppAvailability.pluginMissing,
+          reason: '$value',
+        );
+      }
+    });
+
     test(
       'not when the native platform is not the one Flutter runs on',
       () async {
@@ -778,8 +794,8 @@ void main() {
       expect(cancels(), <int>[generations()[1]]);
     });
 
-    test('generations are unique across presenters (one native side per '
-        'engine)', () async {
+    test('generations start at a random value per presenter, so two presenters '
+        'on one native side do not share them', () async {
       final AppleSignInPresenter a = await AppleSignInPresenter.create();
       final AppleSignInPresenter b = await AppleSignInPresenter.create();
       final Future<OAuthResult> runA = _flow().run(presenter: a);

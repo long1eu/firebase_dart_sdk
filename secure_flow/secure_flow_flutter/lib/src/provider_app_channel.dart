@@ -33,10 +33,11 @@ final class ProviderAppChannel {
   static const Duration cancelWait = Duration(seconds: 2);
 
   /// The last generation given out by this channel. It starts at a random value from a secure
-  /// source, in a range of 2^31, so that a hot restart, which makes a new channel while the native
+  /// source, in a range of 2^30, so that a hot restart, which makes a new channel while the native
   /// side keeps its request, is unlikely to reuse the number of a native request that is still
-  /// alive.
-  int _generation = Random.secure().nextInt(1 << 31);
+  /// alive. The range leaves 2^30 sign-ins of room below 2^31: the standard codec sends a larger
+  /// number as a 64-bit Long, which the native side (`as? Int` on Android) would not read.
+  int _generation = Random.secure().nextInt(1 << 30);
 
   /// The Firebase provider id of the sign-ins.
   final String providerId;
