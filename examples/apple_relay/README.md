@@ -141,9 +141,13 @@ does), and the feature may change without notice. See
 firebase --version                       # 15.15.0 or later
 firebase experiments:enable dartfunctions
 cd examples/apple_relay_firebase
-echo 'APPLE_SERVICES_ID=com.example.app.web' > .env   # or let the CLI ask on deploy
+echo 'APPLE_SERVICES_ID=com.example.app.web' > .env
 firebase deploy --only functions --project my-project
 ```
+
+`APPLE_SERVICES_ID` is a deploy parameter: without it in `.env` the CLI asks for it, and `firebase deploy
+--non-interactive` refuses to deploy. The path is `/apple` unless `.env` also sets `APPLE_RELAY_PATH` (a plain
+variable). The package has `build_runner` as a dev dependency because the CLI runs it to build the function.
 
 Its `firebase.json` names that directory as the source (`"runtime": "dart3"`). The CLI compiles `bin/server.dart` on
 your machine and deploys it as the Cloud Run function `applerelay`, which anyone may call (`Invoker.public()`).
