@@ -103,13 +103,22 @@ fs.FirebaseDatabase createClient(
       logger: settings.logger,
     );
   }
-  // `host:port`, the host bracketed when it is IPv6; the client accepts it in
-  // brackets.
+  // `host:port`, the host bracketed when it is IPv6.
   final int colon = emulator.lastIndexOf(':');
+  final int? port = colon < 0
+      ? null
+      : int.tryParse(emulator.substring(colon + 1));
+  if (port == null) {
+    throw ArgumentError.value(emulator, 'emulatorHost', 'Must be host:port.');
+  }
+  String host = emulator.substring(0, colon);
+  if (host.startsWith('[') && host.endsWith(']')) {
+    host = host.substring(1, host.length - 1);
+  }
   return fs.FirebaseDatabase.emulator(
     app,
-    host: emulator.substring(0, colon),
-    port: int.parse(emulator.substring(colon + 1)),
+    host: host,
+    port: port,
     databaseUrl: settings.databaseUrl,
     persistence: settings.persistence,
     logger: settings.logger,

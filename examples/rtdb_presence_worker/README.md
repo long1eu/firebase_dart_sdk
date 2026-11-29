@@ -6,7 +6,7 @@
 | Platform | Dart VM on a server or a desktop (Linux, macOS, Windows); no Flutter |
 | Backend | Realtime Database emulator (project `demo-example`; start it from the repository root with `tool/start_database_emulator.sh` (port 9100)), or a real database by URL |
 | Run | `FIREBASE_DATABASE_EMULATOR_HOST=127.0.0.1:9100 dart run bin/presence_worker.dart --id worker-a` |
-| CI | `tool/test_all.sh` runs `dart pub get` and `dart analyze` here; no tests |
+| CI | `tool/test_all.sh` runs `dart pub get`, `dart analyze` and `dart test` here (the tests need no emulator) |
 | Web gallery | - |
 
 A long-running process that keeps `status/<id>` in the Realtime Database true: `online` while
@@ -56,4 +56,4 @@ The project is `demo-example`. For `watch` on a real database add `".indexOn": "
 
 Run by hand against the Database emulator: a worker goes online, a watcher sees it, and after the
 worker is killed with `SIGKILL` the watcher sees it leave, from the server's `onDisconnect` write.
-No tests.
+`test/database_from_env_test.dart` checks which emulator host values the configuration accepts.

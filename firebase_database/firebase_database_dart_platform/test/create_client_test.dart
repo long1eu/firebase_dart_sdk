@@ -54,4 +54,30 @@ void main() {
       'http://[::1]:9100?ns=other',
     );
   });
+
+  for (final String bad in <String>[
+    'localhost',
+    'localhost:abc',
+    'localhost:',
+  ]) {
+    test('an emulator host $bad that is not host:port: ArgumentError', () {
+      expect(
+        () => createClient(
+          _app(),
+          DatabaseClientSettings(logger: logger, emulatorHost: bad),
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((ArgumentError e) => e.runtimeType, 'type', ArgumentError)
+              .having((ArgumentError e) => e.name, 'name', 'emulatorHost')
+              .having((ArgumentError e) => e.invalidValue, 'invalidValue', bad)
+              .having(
+                (ArgumentError e) => e.message,
+                'message',
+                'Must be host:port.',
+              ),
+        ),
+      );
+    });
+  }
 }

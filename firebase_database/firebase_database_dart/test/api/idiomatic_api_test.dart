@@ -167,9 +167,15 @@ void main() {
       expect(await _readInChild('  '), isNull);
     });
 
-    test('throws an ArgumentError for a value that is not host:port', () async {
-      expect(await _readInChild('localhost'), 'ArgumentError');
-    });
+    test(
+      'throws an ArgumentError naming the variable for a value that is not host:port',
+      () async {
+        expect(
+          await _readInChild('localhost'),
+          'ArgumentError(FIREBASE_DATABASE_EMULATOR_HOST)',
+        );
+      },
+    );
   });
 
   group('isClosed', () {

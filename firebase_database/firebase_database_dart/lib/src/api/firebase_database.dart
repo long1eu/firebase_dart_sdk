@@ -142,7 +142,8 @@ final class FirebaseDatabase {
 
   /// Creates the database of [app] on the Database emulator at [host] and [port].
   ///
-  /// [host] is a host name or an IP address; an IPv6 address is given without brackets (`::1`).
+  /// [host] is a host name or an IP address; an IPv6 address is given without brackets
+  /// (`::1`); `[::1]` is accepted too.
   /// [port] is 1 to 65535. Throws an [ArgumentError] for an empty or invalid [host] and a [port]
   /// out of range.
   ///
@@ -299,7 +300,7 @@ final class FirebaseDatabase {
     } on FormatException catch (e) {
       throw ArgumentError(
         '${e.message} (in $_emulatorHostVariable)',
-        'emulatorHost',
+        _emulatorHostVariable,
       );
     }
     return FirebaseDatabase.emulator(
@@ -478,7 +479,7 @@ final class FirebaseDatabase {
       exceptionFromDatabaseError(DatabaseError.closed());
 
   Future<T> _request<T>(void Function(Repo repo, _Pending<T> pending) start) {
-    if (_closed) {
+    if (isClosed) {
       return Future<T>.error(_closedError());
     }
     final Object? startError = _startError;
@@ -507,7 +508,7 @@ final class FirebaseDatabase {
     Set<EventType> types,
   ) => Stream<DatabaseEvent>.multi((MultiStreamController<DatabaseEvent> c) {
     // After close the stream ends at once with done, as an open stream does at close.
-    if (_closed) {
+    if (isClosed) {
       c.close();
       return;
     }
@@ -667,14 +668,23 @@ final class FirebaseDatabase {
 
   /// Disconnects from the server and stays offline until [goOnline]. Writes stay queued and listeners
   /// keep their data. Synchronous and idempotent, valid before the first operation (that operation
-  /// then does not connect); a no-op after [close] or after a failed start.
-  void goOffline() => _withRepo((Repo repo) => repo.interrupt());
+  /// then does not connect); a no-op after [close], after `app.delete()` is called, or after a
+  /// failed start.
+  void goOffline() {
+    if (!isClosed) {
+      _withRepo((Repo repo) => repo.interrupt());
+    }
+  }
 
   /// Reconnects after [goOffline]. On an instance that has not connected yet it starts the
-  /// connection, as a first read or write would. Synchronous and idempotent; a no-op after [close]
-  /// or after a failed start. It does not undo a server kill: once the server has killed the
-  /// connection the instance stays offline until it is recreated.
-  void goOnline() => _withRepo((Repo repo) => repo.resume());
+  /// connection, as a first read or write would. Synchronous and idempotent; a no-op after [close],
+  /// after `app.delete()` is called, or after a failed start. It does not undo a server kill: once
+  /// the server has killed the connection the instance stays offline until it is recreated.
+  void goOnline() {
+    if (!isClosed) {
+      _withRepo((Repo repo) => repo.resume());
+    }
+  }
 
   /// Cancels every write the server has not acknowledged, and every running transaction.
   ///
