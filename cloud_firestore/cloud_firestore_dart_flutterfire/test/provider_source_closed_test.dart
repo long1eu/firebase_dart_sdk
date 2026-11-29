@@ -9,6 +9,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
+import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
+    show providerOfPlugin;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_auth/firebase_auth.dart' as flutterfire;
 import 'package:firebase_core/firebase_core.dart' as flutterfire;
@@ -55,14 +57,20 @@ class FakePluginUser extends Fake implements flutterfire.User {
 
 class FakeFirebaseAuth extends Fake implements flutterfire.FirebaseAuth {
   final NativeAuth native = NativeAuth();
-  final StreamController<flutterfire.User?> changes =
+  StreamController<flutterfire.User?> changes =
       StreamController<flutterfire.User?>.broadcast(sync: true);
+
+  /// How often idTokenChanges() was asked for.
+  int streams = 0;
 
   @override
   flutterfire.User? currentUser;
 
   @override
-  Stream<flutterfire.User?> idTokenChanges() => changes.stream;
+  Stream<flutterfire.User?> idTokenChanges() {
+    streams++;
+    return changes.stream;
+  }
 
   FakePluginUser userOf(String uid) => FakePluginUser(uid, native);
 
@@ -73,6 +81,21 @@ class FakeFirebaseAuth extends Fake implements flutterfire.FirebaseAuth {
     if (emit) {
       changes.add(currentUser);
     }
+  }
+
+  /// firebase_auth_web: the last userChanges() listener cancels after an idTokenChanges() listener did, and the
+  /// plugin closes the controller under the listeners that are left. Nobody was deleted; the next
+  /// idTokenChanges() gets a new controller, which starts with the current user.
+  Future<void> closeStreamLikeTheWeb() async {
+    final StreamController<flutterfire.User?> old = changes;
+    late final StreamController<flutterfire.User?> next;
+    next = StreamController<flutterfire.User?>.broadcast(
+      sync: true,
+      onListen: () => scheduleMicrotask(() => next.add(currentUser)),
+    );
+    changes = next;
+    await old.close();
+    await Future<void>.delayed(Duration.zero);
   }
 
   /// FirebaseApp.delete(): the FirebaseAuth is disposed and its streams end.
@@ -198,9 +221,34 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(auth.native.fetches, 1);
 
+      // The plugin still shows alice and the token is hers (the next app of that name has the same user): only
+      // the close tells that the provider must not answer.
       await auth.disposeLikeAppDelete();
       auth.native.gate!.complete();
       await expectation;
+      expect(auth.native.fetches, 1);
+    });
+
+    test('closed while signed out: no token and no error of its own, so '
+        'requests without a user go on', () async {
+      final FlutterFireAuthTokenProvider provider =
+          FlutterFireAuthTokenProvider(auth);
+      await auth.disposeLikeAppDelete();
+      expect(provider.isClosed, isTrue);
+      expect(provider.uid, isNull);
+      await expectLater(
+        atOnce(provider.getAccessToken(forceRefresh: false)),
+        throwsA(isA<FirebaseNoSignedInUserException>()),
+      );
+
+      // A user of the next app of that name is not the provider's: still no token.
+      auth.signIn('bob', emit: false);
+      await expectLater(
+        atOnce(provider.getAccessToken(forceRefresh: true)),
+        throwsA(isA<FirebaseNoSignedInUserException>()),
+      );
+      expect(auth.native.fetches, 0);
+      await expectLater(atOnce(provider.waitForCurrentUser()), throwsClosed);
     });
 
     test('a call that waits for the event of a user fails at once', () async {
@@ -361,6 +409,149 @@ void main() {
         atOnce(provider.getAccessToken(forceRefresh: false)),
         throwsClosed,
       );
+    });
+  });
+
+  group('on the web the end of the stream is not the end of the app', () {
+    late bool appExists;
+
+    FlutterFireAuthTokenProvider webProvider() => providerOfPlugin(
+      auth,
+      userChangeTimeout: const Duration(seconds: 10),
+      web: true,
+      appExists: () => appExists,
+    );
+
+    setUp(() => appExists = true);
+
+    test('the plugin closes the stream with the app alive: the provider '
+        'listens again and keeps serving', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      final List<String> tokens = <String>[];
+      provider.onTokenChanged.listen(
+        (AuthTokenChange change) => tokens.add(change.token),
+      );
+      expect(auth.streams, 1);
+
+      await auth.closeStreamLikeTheWeb();
+      expect(auth.streams, 2);
+      expect(provider.isClosed, isFalse);
+      expect(provider.uid, 'alice');
+      // The replay of the new stream is not a change for Firestore.
+      expect(tokens, isEmpty);
+      expect(
+        (await atOnce(
+          provider.getAccessToken(forceRefresh: false),
+        )).claims['sub'],
+        'alice',
+      );
+
+      // It follows the new stream: a switch, and a second close.
+      auth.signIn('bob');
+      expect(provider.uid, 'bob');
+      expect(tokens, hasLength(1));
+      await auth.closeStreamLikeTheWeb();
+      expect(auth.streams, 3);
+      expect(
+        (await atOnce(
+          provider.getAccessToken(forceRefresh: false),
+        )).claims['sub'],
+        'bob',
+      );
+      await provider.dispose();
+    });
+
+    test('a user that changed while nobody listened is picked up', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      final StreamController<flutterfire.User?> old = auth.changes;
+      auth.changes = StreamController<flutterfire.User?>.broadcast(sync: true);
+      await old.close();
+      auth.signIn('bob', emit: false);
+      await Future<void>.delayed(Duration.zero);
+      auth.changes.add(auth.currentUser);
+      expect(provider.uid, 'bob');
+      expect(
+        (await atOnce(
+          provider.getAccessToken(forceRefresh: false),
+        )).claims['sub'],
+        'bob',
+      );
+    });
+
+    test('the stream ends and the app is gone: closed', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      appExists = false;
+      await auth.closeStreamLikeTheWeb();
+      expect(auth.streams, 1);
+      expect(provider.isClosed, isTrue);
+      await expectLater(
+        atOnce(provider.getAccessToken(forceRefresh: false)),
+        throwsClosed,
+      );
+    });
+
+    test('the app is gone and the stream never ends: closed at the next '
+        'token, also during the fetch', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      auth.native.gate = Completer<void>();
+      final Future<GetTokenResult> token = provider.getAccessToken(
+        forceRefresh: false,
+      );
+      final Future<void> expectation = expectLater(atOnce(token), throwsClosed);
+      await Future<void>.delayed(Duration.zero);
+      appExists = false;
+      auth.native.gate!.complete();
+      await expectation;
+      expect(provider.isClosed, isTrue);
+      expect(provider.uid, isNull);
+      await expectLater(
+        atOnce(provider.getAccessToken(forceRefresh: false)),
+        throwsClosed,
+      );
+    });
+
+    test('the app is gone before the call: closed without a fetch', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      appExists = false;
+      await expectLater(
+        atOnce(provider.getAccessToken(forceRefresh: false)),
+        throwsClosed,
+      );
+      expect(auth.native.fetches, 0);
+    });
+
+    test('a stream that ends each time it is listened to closes the '
+        'provider instead of a loop', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      for (int i = 0; i < 6 && !provider.isClosed; i++) {
+        final StreamController<flutterfire.User?> old = auth.changes;
+        auth.changes = StreamController<flutterfire.User?>.broadcast(
+          sync: true,
+        );
+        await old.close();
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(provider.isClosed, isTrue);
+      expect(auth.streams, 4);
+    });
+
+    test('off the web the same end closes the provider', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = providerOfPlugin(
+        auth,
+        userChangeTimeout: const Duration(seconds: 10),
+        web: false,
+        appExists: () => true,
+      );
+      await auth.closeStreamLikeTheWeb();
+      expect(provider.isClosed, isTrue);
+      expect(auth.streams, 1);
     });
   });
 

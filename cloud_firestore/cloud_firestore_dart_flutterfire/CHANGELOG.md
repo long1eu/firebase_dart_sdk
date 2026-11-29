@@ -8,11 +8,22 @@
   - The provider is closed for good when `idTokenChanges()` ends, which is what the plugin does when the app is
     deleted, and when `dispose()` is called. A closed provider has no `uid`, `onTokenChanged` emits a sign-out
     and ends, and `getAccessToken` and `waitForCurrentUser` throw the new `FlutterFireAuthProviderClosedError`
-    (a `StateError`) at once. The new `isClosed` tells.
+    (a `StateError`) at once. The new `isClosed` tells. A provider that is closed while nobody is signed in
+    keeps answering "no user" (`FirebaseNoSignedInUserException`), so requests that need no user still work.
+  - On the web the end of `idTokenChanges()` does not close the provider: `firebase_auth_web` also ends that
+    stream when other listeners of `idTokenChanges()` and `userChanges()` cancel, with the app alive. There the
+    provider listens again, and is closed when no FlutterFire app of its name exists any more (it looks when
+    the stream ends and at each `getAccessToken`). Known gap: on the web, a provider kept across an app that is
+    deleted and created again under the same name is not closed. It follows the new app; the check below keeps
+    its tokens with the right user.
   - A token is only returned for the user it names. The provider compares the `sub` claim of the ID token with
     its `uid` instead of trusting `FirebaseAuth.currentUser`; a token of another user is dropped, and a token
     of `firebase_auth` that names no user throws a `StateError`. With `fromSource`, a token that is not a JWT
     passes as before.
+- Changed, for tests: a mock of `FirebaseAuth` given to the `FlutterFireAuthTokenProvider` constructor must
+  return ID tokens that are JWTs with a `sub` (or `user_id`) claim equal to the uid of the user, as the plugin
+  and the Auth emulator do. An opaque string such as `'token'` now gets a `StateError` from `getAccessToken`.
+  Use `FlutterFireAuthTokenProvider.fromSource` for such a mock.
 - Changed: after `dispose()`, `getAccessToken` throws instead of answering for the last user.
 - `FlutterFireBridge.firestore` throws a `StateError` for a `firebase_app_dart` app whose provider is closed:
   delete that app and call it again.
