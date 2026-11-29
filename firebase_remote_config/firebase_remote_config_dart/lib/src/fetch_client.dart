@@ -1,7 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:firebase_remote_config_dart/src/bounded.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show
+        decodeGuardedBytes,
+        decodeGuardedText,
+        decodeUtf8Lenient,
+        maxSafeInteger,
+        parseBoundedInt,
+        sanitizeServerText;
 import 'package:firebase_remote_config_dart/src/exception.dart';
 import 'package:firebase_remote_config_dart/src/http_rules.dart';
 import 'package:firebase_remote_config_dart/src/json_guard.dart';
@@ -312,7 +319,7 @@ typedef ServerError = ({String? status, String? message});
 ServerError parseServerError(CappedResponse response) {
   final Object? decoded;
   try {
-    decoded = decodeGuardedText(decodeLenient(response.body));
+    decoded = decodeGuardedText(decodeUtf8Lenient(response.body));
   } on FormatException {
     return (status: null, message: null);
   }

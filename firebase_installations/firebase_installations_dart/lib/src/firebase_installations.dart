@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show LogOnce, checkOrigin;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/src/backoff.dart';
 import 'package:firebase_installations_dart/src/exception.dart';
 import 'package:firebase_installations_dart/src/fid.dart';
-import 'package:firebase_installations_dart/src/http_rules.dart';
-import 'package:firebase_installations_dart/src/log_once.dart';
 import 'package:firebase_installations_dart/src/logger.dart';
 import 'package:firebase_installations_dart/src/record.dart';
 import 'package:firebase_installations_dart/src/rest_client.dart';

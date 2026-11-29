@@ -6,9 +6,10 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show checkOrigin;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
-import 'package:firebase_installations_dart/src/http_rules.dart';
 import 'package:firebase_installations_dart/src/record.dart';
 import 'package:test/test.dart';
 
@@ -29,6 +30,10 @@ void main() {
       'http://127.0.0.1:8080': 'http://127.0.0.1:8080',
       'http://127.255.10.3:1': 'http://127.255.10.3:1',
       'http://[::1]:9000': 'http://[::1]:9000',
+      // Wider than the earlier copy (only the literal `::1`): every spelling of ::1, canonical.
+      'http://[0:0:0:0:0:0:0:1]:9000': 'http://[::1]:9000',
+      'http://[::0001]': 'http://[::1]',
+      'http://[0::1]:1': 'http://[::1]:1',
     };
     for (final MapEntry<String, String> entry in accepted.entries) {
       test('5.11 rule 1: ${entry.key} is accepted as ${entry.value}', () {
@@ -46,6 +51,11 @@ void main() {
       'http://127.0.0.1.evil.example',
       'http://localhost.evil.example',
       'http://[::2]',
+      // Stricter than the earlier copy: an octet with a leading zero (read as octal by some resolvers).
+      'http://127.0.0.01',
+      'http://127.00.0.1',
+      'http://a.localhost',
+      'http://[::ffff:127.0.0.1]',
       'ws://localhost',
       'ftp://example.com',
       'file:///tmp/x',

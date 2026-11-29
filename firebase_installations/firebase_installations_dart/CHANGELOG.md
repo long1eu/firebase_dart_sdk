@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Depends on the internal `_firebase_transport_dart` for bounded numbers, server text and the one-time log,
+  in place of copies of them.
+- A server origin over `http` must be a loopback host by the shared rule: an IPv4 part with a leading zero
+  (`127.0.0.01`) is refused, and every spelling of `::1` is accepted and kept as `[::1]`.
 - `InstallationsErrorCode` and `FirebaseInstallationsException.errorCode`: the codes as an enum, with `unknown`
   for a code the package does not know.
 - `FirebaseInstallations.test(...)` and `FileKeyValueStore.test(...)` take the clock, random, delay and

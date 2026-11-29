@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:firebase_installations_dart/src/bounded.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show decodeUtf8Lenient, parseBoundedInt, sanitizeServerText;
 import 'package:firebase_installations_dart/src/exception.dart';
 import 'package:firebase_installations_dart/src/fid.dart';
 import 'package:firebase_installations_dart/src/http_rules.dart';
