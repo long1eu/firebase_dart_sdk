@@ -3,7 +3,7 @@ library;
 
 import 'dart:io';
 
-import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
+import 'package:secure_flow_store/secure_flow_store.dart';
 import 'package:test/test.dart';
 
 import 'store_contract.dart';
@@ -38,7 +38,7 @@ void main() {
       },
     );
 
-    test('without a Secret Service the error says unavailable', () async {
+    test('without a Secret Service the store is unavailable', () async {
       // A session bus address that does not exist makes libsecret fail to
       // connect, in a child process so this process keeps its bus.
       final ProcessResult result = await Process.run(
@@ -49,7 +49,8 @@ void main() {
         },
       );
       expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
-      expect('${result.stdout}', contains('isUnavailable=true'));
+      expect('${result.stdout}', contains('failure=unavailable'));
+      expect('${result.stdout}', contains('probe=unavailable'));
     });
   });
 }

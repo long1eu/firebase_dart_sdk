@@ -1,0 +1,33 @@
+name: secure_flow_store
+description: >-
+  The secret store of the operating system in pure Dart, for command line
+  tools, servers and desktop programs: Keychain, libsecret and DPAPI through
+  dart:ffi.
+version: 0.1.0
+homepage: https://github.com/long1eu/firebase_dart_sdk
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/secure_flow/secure_flow_store
+issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
+topics:
+  - secure-storage
+  - keychain
+  - ffi
+  - cli
+
+platforms:
+  linux:
+  macos:
+  windows:
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  # SHA-256 of the key in the file names on Windows.
+  crypto: ^3.0.3
+  # C strings, calloc and arenas for the calls into Security.framework,
+  # libsecret and crypt32.
+  ffi: ^2.2.0
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.25.0

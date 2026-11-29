@@ -1,5 +1,11 @@
 ## 0.1.2 (unreleased)
 
+- The secret store moved, unchanged, to the new package `secure_flow_store`, which has no Firebase dependency:
+  `SecretStore` and `SecretStoreError` are re-exported from there (the same types, so code written for 0.1.1 is
+  unchanged), and `isAvailable()` and `isUnavailable` use its probe and failure split with the same results as before.
+  The integration tests of the store moved with it; this package keeps one of `SecureAuthStorage` on the real store.
+  `ffi` is no longer a direct dependency.
+
 - The constraint on `firebase_auth_providers_dart` is `^0.4.2` instead of `^0.4.0`, the version this package is
   developed and tested with.
 

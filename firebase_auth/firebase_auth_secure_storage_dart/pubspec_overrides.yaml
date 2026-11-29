@@ -8,3 +8,6 @@ dependency_overrides:
   # A dependency of firebase_auth_providers_dart, not published yet.
   secure_flow:
     path: ../../secure_flow/secure_flow
+  # The store this package is built on, not published yet.
+  secure_flow_store:
+    path: ../../secure_flow/secure_flow_store

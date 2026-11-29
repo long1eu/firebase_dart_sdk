@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
-import 'package:firebase_auth_secure_storage_dart/src/windows/dpapi_store.dart';
+import 'package:secure_flow_store/secure_flow_store.dart';
+import 'package:secure_flow_store/src/windows/dpapi_store.dart';
 import 'package:test/test.dart';
 
 const String _account =
@@ -272,12 +272,8 @@ void main() {
       final SecretStoreError failure = error! as SecretStoreError;
       expect(failure.function, 'CryptUnprotectData');
       expect(
-        SecureAuthStorageException(
-          platform: 'windows',
-          operation: 'read',
-          cause: failure,
-        ).isUnavailable,
-        isFalse,
+        classifySecretStoreFailure(failure, platform: 'windows'),
+        isNot(SecretStoreFailure.unavailable),
       );
       expect(file.readAsBytesSync(), <int>[0xFF, 0x00, 0x42]);
       await store.delete(_account);

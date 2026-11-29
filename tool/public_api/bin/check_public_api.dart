@@ -22,6 +22,7 @@ import 'package:path/path.dart' as p;
 /// packages are not scanned: `dart pub get` cannot resolve them.
 const List<String> defaultPackages = <String>[
   'secure_flow/secure_flow',
+  'secure_flow/secure_flow_store',
   'firebase_core/firebase_app_dart',
   'firebase_core/_firebase_transport_dart',
   'firebase_core/_firebase_transport_grpc_dart',

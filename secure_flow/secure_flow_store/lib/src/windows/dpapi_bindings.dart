@@ -2,8 +2,8 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
-import 'package:firebase_auth_secure_storage_dart/src/windows/dpapi_store.dart';
+import 'package:secure_flow_store/src/secret_store.dart';
+import 'package:secure_flow_store/src/windows/dpapi_store.dart';
 
 /// `CRYPTPROTECT_UI_FORBIDDEN`: fail instead of showing a prompt.
 const int cryptProtectUiForbidden = 0x1;

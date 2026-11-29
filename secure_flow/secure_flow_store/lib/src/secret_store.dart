@@ -1,14 +1,15 @@
 import 'dart:io';
 
-import 'package:firebase_auth_secure_storage_dart/src/linux/libsecret_store.dart';
-import 'package:firebase_auth_secure_storage_dart/src/macos/keychain_store.dart';
-import 'package:firebase_auth_secure_storage_dart/src/windows/dpapi_store.dart';
+import 'package:secure_flow_store/src/failure.dart';
+import 'package:secure_flow_store/src/linux/libsecret_store.dart';
+import 'package:secure_flow_store/src/macos/keychain_store.dart';
+import 'package:secure_flow_store/src/windows/dpapi_store.dart';
 
-/// The secret store of the operating system, as `SecureAuthStorage` uses it:
-/// one secret (a UTF-8 string) per account name.
+/// The secret store of the operating system: one secret (a UTF-8 string) per
+/// account name.
 ///
 /// [SecretStore.platform] is the store of the running system. Implement this
-/// to keep the sessions in another store, or to fake the store in tests.
+/// to keep the secrets in another store, or to fake the store in tests.
 abstract interface class SecretStore {
   /// The store of the running operating system, for the items of [service]:
   ///
@@ -21,8 +22,8 @@ abstract interface class SecretStore {
   /// * Windows: one file per account, encrypted with DPAPI for the current
   ///   user, in `%LOCALAPPDATA%\<service>`.
   /// * Anywhere else: a store whose every call fails with a
-  ///   [SecretStoreError] that `SecureAuthStorageException.isUnavailable`
-  ///   reports as unavailable.
+  ///   [SecretStoreError] that [classifySecretStoreFailure] reports as
+  ///   [SecretStoreFailure.unavailable].
   ///
   /// Creating it does no I/O: nothing is loaded or opened before the first
   /// call.
@@ -40,8 +41,12 @@ abstract interface class SecretStore {
   }
 
   /// The service of the items when none is given:
-  /// `firebase_auth_secure_storage`, the Keychain service of the Flutter
-  /// package `firebase_auth_secure_storage_flutter` too.
+  /// `firebase_auth_secure_storage`, the service of
+  /// `firebase_auth_secure_storage_dart` (where this store comes from) and the
+  /// Keychain service of `firebase_auth_secure_storage_flutter`.
+  ///
+  /// It stays the default so that those packages keep their stored items. A
+  /// program or package of its own passes a service of its own.
   static const String defaultService = 'firebase_auth_secure_storage';
 
   /// The secret of [account], or null when there is none.

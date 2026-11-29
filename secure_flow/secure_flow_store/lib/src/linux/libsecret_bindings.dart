@@ -1,8 +1,8 @@
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_text.dart';
+import 'package:secure_flow_store/src/secret_store.dart';
+import 'package:secure_flow_store/src/secret_text.dart';
 
 /// The soname of libsecret (package `libsecret-1-0` on Debian and Ubuntu).
 const String libsecretName = 'libsecret-1.so.0';

@@ -1,4 +1,4 @@
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
+import 'package:secure_flow_store/secure_flow_store.dart';
 
 /// `errSecNotAvailable`: no keychain is available.
 const int _errSecNotAvailable = -25291;
@@ -168,27 +168,15 @@ class SecureAuthStorageMigrationException implements Exception {
   }
 }
 
-bool _isUnavailable(String platform, Exception cause) {
-  if (cause is! SecretStoreError) {
-    return false;
-  }
-  if (cause.function == 'dlopen' || cause.function == 'SecretStore.platform') {
-    return true;
-  }
-  return switch (platform) {
-    'macOS' =>
-      cause.status == _errSecNotAvailable ||
-          cause.status == _errSecNoDefaultKeychain,
-    'linux' =>
-      cause.domain == 'g-dbus-error-quark' ||
-          cause.domain == 'g-io-error-quark' ||
-          (cause.domain == 'secret-error' &&
-              cause.status == _secretErrorIsLocked),
-    'windows' =>
-      cause.function == 'LOCALAPPDATA' || _isDpapiAccessDenied(cause),
-    _ => false,
-  };
-}
+/// The split of `secure_flow_store`, with a locked Linux collection counted
+/// as unavailable, as this package always did. A locked macOS keychain that
+/// cannot prompt is not.
+bool _isUnavailable(String platform, Exception cause) =>
+    switch (classifySecretStoreFailure(cause, platform: platform)) {
+      SecretStoreFailure.unavailable => true,
+      SecretStoreFailure.locked => platform == 'linux',
+      SecretStoreFailure.other => false,
+    };
 
 bool _isDpapiAccessDenied(SecretStoreError cause) =>
     (cause.function == 'CryptProtectData' ||

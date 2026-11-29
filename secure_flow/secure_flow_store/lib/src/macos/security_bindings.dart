@@ -1,7 +1,7 @@
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
+import 'package:secure_flow_store/src/secret_store.dart';
 
 /// A `CFTypeRef`: any CoreFoundation object.
 typedef CFTypeRef = Pointer<Void>;

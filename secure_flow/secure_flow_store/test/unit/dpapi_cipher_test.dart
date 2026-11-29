@@ -2,8 +2,8 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
-import 'package:firebase_auth_secure_storage_dart/src/windows/dpapi_bindings.dart';
+import 'package:secure_flow_store/secure_flow_store.dart';
+import 'package:secure_flow_store/src/windows/dpapi_bindings.dart';
 import 'package:test/test.dart';
 
 /// A stand-in for the DPAPI functions: copies the input (XOR 0x5A) into
@@ -106,12 +106,10 @@ void main() {
       expect(e.function, 'CryptProtectData');
       expect(e.status, 5);
       expect(e.message, contains('ERROR_ACCESS_DENIED'));
-      final SecureAuthStorageException wrapped = SecureAuthStorageException(
-        platform: 'windows',
-        operation: 'write',
-        cause: e,
+      expect(
+        classifySecretStoreFailure(e, platform: 'windows'),
+        SecretStoreFailure.unavailable,
       );
-      expect(wrapped.isUnavailable, isTrue);
     }
   });
 
@@ -173,12 +171,8 @@ void main() {
     expect(procNotFound.status, 127);
     expect(procNotFound.message, contains('may be wrong'));
     expect(
-      SecureAuthStorageException(
-        platform: 'windows',
-        operation: 'write',
-        cause: procNotFound,
-      ).isUnavailable,
-      isFalse,
+      classifySecretStoreFailure(procNotFound, platform: 'windows'),
+      isNot(SecretStoreFailure.unavailable),
     );
   });
 
@@ -189,12 +183,8 @@ void main() {
     );
     expect(lost.message, contains('the error code was lost'));
     expect(
-      SecureAuthStorageException(
-        platform: 'windows',
-        operation: 'write',
-        cause: lost,
-      ).isUnavailable,
-      isFalse,
+      classifySecretStoreFailure(lost, platform: 'windows'),
+      isNot(SecretStoreFailure.unavailable),
     );
   });
 
@@ -250,12 +240,8 @@ void main() {
       expect(failure.status, dpapiLostError);
       expect(failure.message, contains('was lost'));
       expect(
-        SecureAuthStorageException(
-          platform: 'windows',
-          operation: 'write',
-          cause: failure,
-        ).isUnavailable,
-        isFalse,
+        classifySecretStoreFailure(failure, platform: 'windows'),
+        isNot(SecretStoreFailure.unavailable),
       );
     });
 

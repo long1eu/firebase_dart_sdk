@@ -1,5 +1,5 @@
-import 'package:firebase_auth_secure_storage_dart/src/linux/libsecret_bindings.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
+import 'package:secure_flow_store/src/linux/libsecret_bindings.dart';
+import 'package:secure_flow_store/src/secret_store.dart';
 
 /// A [SecretStore] in the Secret Service of Linux (GNOME Keyring, KDE
 /// Wallet, KeePassXC), through libsecret.
