@@ -195,7 +195,10 @@ final String idToken = await flow.map((OAuthResult result) async {
   picks a place on disk. A corrupt file is a miss; a write goes to a temporary file that is renamed
   over it. A cached document is checked again every time it is used.
 - Whoever can write the cache chooses the endpoints, within those checks (an `https` URL of any
-  host). Keep the file in a directory only this user can write.
+  host). Keep the file in a directory only this user can write. On Linux and macOS
+  `FileOidcConfigurationCache` writes the file owner-only (`0600`) whatever the umask, and does not
+  use a file, or a directory, that the group or other users can write; on Windows the file inherits
+  the ACL of its folder (use one in the user's profile).
 - On the web there is no default HTTP layer (pass `httpGet`, an `OidcHttpGet`), and
   `FileOidcConfigurationCache` throws an `UnsupportedError`. Tests pass their own `httpGet`.
 

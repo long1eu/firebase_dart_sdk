@@ -18,10 +18,24 @@
   file over one that another handle has open, so a write that met a reader (of this program or another, a virus
   scanner) failed with `Access is denied`. The rename is now tried again for up to 250 ms when Windows answers
   `ERROR_ACCESS_DENIED` or `ERROR_SHARING_VIOLATION`; it stays a single atomic rename, so a reader still sees the
-  old file or the new one, never a part. A write that still fails throws as before and leaves the old file and no
-  temporary file; `OidcDiscovery` ignores a failed cache write, so the sign-in goes on. Linux and macOS try the
+  old file or the new one, never a part. A write that still fails throws as before and leaves the old file; the
+  temporary file is deleted, the delete also tried again for up to 250 ms, and stays only when Windows still
+  refuses it then. `OidcDiscovery` ignores a failed cache write, so the sign-in goes on. Linux and macOS try the
   rename once, as before. A read that comes while the rename runs is refused by Windows (a sharing violation)
-  and is a miss, as an unreadable file always was.
+  and is a miss. Before a write, the file is read again for up to 250 ms while Windows refuses the read.
+- **`FileOidcConfigurationCache` no longer drops the other issuers' entries when the file cannot be read.** A file
+  that exists but cannot be read is still a miss, but a write now throws and leaves it, instead of replacing it
+  with a file that holds only the new entry. A missing, oversized or corrupt file is replaced as before.
+- **`FileOidcConfigurationCache` keeps the file owner-only on Linux and macOS.** The new file of each write took
+  the permissions of the umask, and the rename put them on the cache file, so with a umask of `002` or `000` the
+  group or every user could write the endpoints a sign-in uses. Each new file is now created in a new directory
+  that only this user can open and made `0600` (with `chmod`, which must be on the `PATH`) before anything is
+  written to it; a write that cannot do that throws. A cache file that the group or other users can write is a
+  miss, and the next write replaces it with an owner-only one; while the group or other users can write its
+  directory, every read is a miss and every write throws. The owner of the file is not checked (`dart:io` does not
+  tell it). Windows is unchanged: the file inherits the ACL of its folder (use one in the user's profile).
+- `OidcDiscovery` ignores an `Exception` of the cache's `write` and `remove` as before, but no longer an `Error`:
+  that is a bug of the cache, and the fetch now fails with it.
 - Tests: the check that no API takes a secret reads the identifiers of `lib/` instead of using `dart:mirrors`,
   which Dart 3.14 deprecates.
 

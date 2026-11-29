@@ -1,7 +1,7 @@
 // replaceFile: the rename over the cache file. On Windows a rename over a file that is open fails
 // with ERROR_ACCESS_DENIED or ERROR_SHARING_VIOLATION; it is tried again for 250 ms at most. Other
 // failures, and every failure elsewhere, are thrown at once. The tests with a held file run only on
-// Windows, where the problem exists.
+// Windows, where the problem exists (`testOn`, so other platforms count no skipped test).
 
 @TestOn('vm')
 library;
@@ -13,8 +13,6 @@ import 'dart:io';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/replace_file_io.dart';
 import 'package:test/test.dart';
-
-const String _onlyWindows = 'a held file blocks a rename only on Windows';
 
 FileSystemException _osFailure(int code) => FileSystemException(
   'Cannot rename file',
@@ -124,6 +122,39 @@ void main() {
     });
   });
 
+  group('retryWhileInUse', () {
+    test('on Windows, a delete of a file in use is tried again', () async {
+      final List<Duration> waits = <Duration>[];
+      int attempts = 0;
+      final String result = await retryWhileInUse<String>(
+        () async {
+          attempts++;
+          if (attempts < 3) {
+            throw _osFailure(32);
+          }
+          return 'deleted';
+        },
+        delay: (Duration d) async => waits.add(d),
+        windows: true,
+      );
+      expect(result, 'deleted');
+      expect(attempts, 3);
+      expect(waits, windowsRenameRetryDelays.take(2));
+    });
+
+    test('elsewhere, it runs once', () async {
+      int attempts = 0;
+      await expectLater(
+        retryWhileInUse<void>(() async {
+          attempts++;
+          throw _osFailure(32);
+        }, windows: false),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(attempts, 1);
+    });
+  });
+
   group('replaceFile on disk', () {
     late Directory directory;
     late String path;
@@ -165,7 +196,7 @@ void main() {
         }
         expect(File(path).readAsStringSync(), 'new');
       },
-      skip: Platform.isWindows ? false : _onlyWindows,
+      testOn: 'windows',
     );
 
     test(
@@ -202,7 +233,7 @@ void main() {
           <String>['target.json'],
         );
       },
-      skip: Platform.isWindows ? false : _onlyWindows,
+      testOn: 'windows',
     );
   });
 }

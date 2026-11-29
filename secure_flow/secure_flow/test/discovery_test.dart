@@ -9,12 +9,14 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/discovery.dart'
     show freshnessLifetime, isFresh, parseHttpDate;
 import 'package:secure_flow/src/discovery_http_io.dart' show defaultHttpGet;
 import 'package:secure_flow/src/loopback_settings.dart';
+import 'package:secure_flow/src/oidc_file_store_io.dart' show OidcFileStore;
 import 'package:test/test.dart' hide test;
 
 import 'at_once.dart';
@@ -792,6 +794,21 @@ void main() {
       ).fetch(_issuer);
       expect(configuration.issuer, _issuer);
     });
+
+    test(
+      'an Error of the cache\'s write is a bug of the cache and fails the fetch',
+      () async {
+        http.answer(200, json: _document(), headers: _googleHeaders(clock.now));
+        final StateError bug = StateError('a bug of the cache');
+        await expectLater(
+          OidcDiscovery(
+            cache: _FailingCache(bug),
+            httpGet: http.call,
+          ).fetch(_issuer),
+          throwsA(same(bug)),
+        );
+      },
+    );
   });
 
   group('FileOidcConfigurationCache', () {
@@ -888,6 +905,7 @@ void main() {
           (await store.read(_issuer))!.document,
           contains('https://t.example/2'),
         );
+        expect(_mode(path), 0x180, reason: 'owner-only (0600)');
         // No temporary file is left behind.
         expect(
           directory.listSync().map(
@@ -923,12 +941,151 @@ void main() {
       );
     });
 
+    test(
+      'under umask 000 the cache file and a new file are owner-only',
+      () async {
+        final ProcessResult result = await Process.run('/bin/sh', <String>[
+          '-c',
+          r'umask 000 && exec "$0" "$@"',
+          Platform.resolvedExecutable,
+          'test/support/umask_cache_cli.dart',
+          path,
+        ]);
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        final Object? modes = jsonDecode(result.stdout as String);
+        expect(modes, <String, int>{
+          // The umask was 000: a plain new file is 0666.
+          'plain': 0x1b6,
+          'cache': 0x180,
+          'created': 0x180,
+          'createdLength': 0,
+          'createdDirectory': 0x1c0,
+        });
+      },
+      testOn: 'mac-os || linux',
+    );
+
+    test(
+      'a cache file the group or others can write is a miss, and a write replaces it',
+      () async {
+        final Uri other = Uri.parse('https://login.example.org');
+        for (final String mode in <String>['620', '602']) {
+          final FileOidcConfigurationCache store = FileOidcConfigurationCache(
+            path,
+          );
+          await store.write(entry(_issuer));
+          await _chmod(mode, path);
+          expect(await store.read(_issuer), isNull, reason: mode);
+          await store.write(entry(other));
+          expect(await store.read(_issuer), isNull, reason: mode);
+          expect(await store.read(other), isNotNull, reason: mode);
+          expect(_mode(path), 0x180, reason: mode);
+        }
+      },
+      testOn: 'mac-os || linux',
+    );
+
+    test(
+      'while the group or others can write the directory, reads miss and writes throw',
+      () async {
+        final FileOidcConfigurationCache store = FileOidcConfigurationCache(
+          path,
+        );
+        await store.write(entry(_issuer));
+        final String before = File(path).readAsStringSync();
+        try {
+          for (final String mode in <String>['720', '702', '1777']) {
+            await _chmod(mode, directory.path);
+            expect(await store.read(_issuer), isNull, reason: mode);
+            await expectLater(
+              store.write(entry(_issuer, token: 'https://t.example/2')),
+              throwsA(isA<FileSystemException>()),
+              reason: mode,
+            );
+            expect(File(path).readAsStringSync(), before, reason: mode);
+          }
+        } finally {
+          await _chmod('700', directory.path);
+        }
+        expect(await store.read(_issuer), isNotNull);
+      },
+      testOn: 'mac-os || linux',
+    );
+
+    test(
+      'a file that cannot be read is a miss, and a write throws and keeps it',
+      () async {
+        final Uri other = Uri.parse('https://login.example.org');
+        await FileOidcConfigurationCache(path).write(entry(_issuer));
+        final String before = File(path).readAsStringSync();
+        final OidcFileStore refused = OidcFileStore(
+          path,
+          readBytes: (File file) => Future<Uint8List>.error(
+            FileSystemException(
+              'Cannot open file',
+              file.path,
+              const OSError('Permission denied', 13),
+            ),
+          ),
+        );
+        expect(await refused.read(_issuer), isNull);
+        await expectLater(
+          refused.write(entry(other)),
+          throwsA(isA<FileSystemException>()),
+        );
+        await expectLater(
+          refused.remove(_issuer),
+          throwsA(isA<FileSystemException>()),
+        );
+        // The refused read did not drop the entry of the other issuer.
+        expect(File(path).readAsStringSync(), before);
+        expect(
+          directory.listSync().map(
+            (FileSystemEntity e) => e.uri.pathSegments.last,
+          ),
+          <String>['oidc.json'],
+        );
+      },
+    );
+
+    test(
+      'a file with mode 000: a miss and a write that throws, except for root, who reads it',
+      () async {
+        final Uri other = Uri.parse('https://login.example.org');
+        final FileOidcConfigurationCache store = FileOidcConfigurationCache(
+          path,
+        );
+        await store.write(entry(_issuer));
+        await _chmod('000', path);
+        final bool root = _isRoot();
+        try {
+          if (root) {
+            // Permissions do not stop root: the file is read, and a write keeps its entries.
+            expect(await store.read(_issuer), isNotNull);
+            await store.write(entry(other));
+          } else {
+            expect(await store.read(_issuer), isNull);
+            await expectLater(
+              store.write(entry(other)),
+              throwsA(isA<FileSystemException>()),
+            );
+          }
+        } finally {
+          await _chmod('600', path);
+        }
+        expect(await store.read(_issuer), isNotNull);
+        expect(await store.read(other), root ? isNotNull : isNull);
+      },
+      testOn: 'mac-os || linux',
+    );
+
     test('a reader never sees a partial file while writes go on', () async {
       final String file = path;
       final FileOidcConfigurationCache store = FileOidcConfigurationCache(file);
       await store.write(entry(_issuer));
       bool writing = true;
       int failedWrites = 0;
+      int succeededWrites = 0;
       final Future<void> writes = () async {
         try {
           for (int i = 0; i < 40; i++) {
@@ -936,6 +1093,7 @@ void main() {
               await store.write(
                 entry(_issuer, token: 'https://t.example/${'x' * 20000}$i'),
               );
+              succeededWrites++;
             } on FileSystemException {
               // Windows refuses to rename over a file that is open, and the reader below keeps it
               // open almost all the time: after its retries such a write fails, as discovery
@@ -973,6 +1131,8 @@ void main() {
       if (!Platform.isWindows) {
         expect(failedWrites, 0);
       }
+      // Some writes landed while the reader ran, also on Windows.
+      expect(succeededWrites, greaterThan(0));
       // A failed write leaves the last complete file and no temporary file.
       expect(await store.read(_issuer), isNotNull);
       expect(
@@ -1496,6 +1656,18 @@ void main() {
   });
 }
 
+/// The permission bits of [path].
+int _mode(String path) => File(path).statSync().mode & 0x1ff;
+
+/// Whether the tests run as root (Linux and macOS), whom file modes do not stop.
+bool _isRoot() =>
+    (Process.runSync('id', <String>['-u']).stdout as String).trim() == '0';
+
+Future<void> _chmod(String mode, String path) async {
+  final ProcessResult result = await Process.run('chmod', <String>[mode, path]);
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+}
+
 /// A store that returns the same entry for every issuer.
 class _MisfiledCache implements OidcConfigurationCache {
   _MisfiledCache(this.entry);
@@ -1512,17 +1684,22 @@ class _MisfiledCache implements OidcConfigurationCache {
   void remove(Uri issuer) {}
 }
 
-/// A store whose writes fail.
+/// A store whose writes fail with [failure].
 class _FailingCache implements OidcConfigurationCache {
+  _FailingCache([this.failure = const FileSystemException('read-only')]);
+
+  final Object failure;
+
   @override
   OidcCacheEntry? read(Uri issuer) => null;
 
   @override
   Future<void> write(OidcCacheEntry entry) async =>
-      throw const FileSystemException('read-only');
+      Error.throwWithStackTrace(failure, StackTrace.current);
 
   @override
-  void remove(Uri issuer) => throw const FileSystemException('read-only');
+  void remove(Uri issuer) =>
+      Error.throwWithStackTrace(failure, StackTrace.current);
 }
 
 /// A provider app that returns tokens.
