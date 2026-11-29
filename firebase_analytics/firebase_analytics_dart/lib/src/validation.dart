@@ -15,8 +15,8 @@ const int _maxSafeInteger = 9007199254740991;
 // Source: protocol §4.
 int measuredLength(String value) => Uri.encodeComponent(value).length;
 
-FirebaseAnalyticsException _error(String code, String message) =>
-    FirebaseAnalyticsException(code: code, message: message);
+FirebaseAnalyticsException _error(AnalyticsErrorCode kind, String message) =>
+    FirebaseAnalyticsException(kind: kind, message: message);
 
 /// Checks an event name: its characters, its length, and the reserved names and prefixes.
 void checkEventName(String name) {
@@ -24,21 +24,21 @@ void checkEventName(String name) {
       name.length > AnalyticsLimits.maxEventNameLength ||
       !_namePattern.hasMatch(name)) {
     throw _error(
-      'invalid-event-name',
+      AnalyticsErrorCode.invalidEventName,
       'Event name "${_shown(name)}" must be 1 to ${AnalyticsLimits.maxEventNameLength} letters, digits or '
-          'underscores, starting with a letter.',
+      'underscores, starting with a letter.',
     );
   }
   if (reservedEventNames.contains(name)) {
     throw _error(
-      'reserved-name',
+      AnalyticsErrorCode.reservedName,
       'Event name "$name" is reserved by the Measurement Protocol${name == 'screen_view' ? '; use logScreenView, which sends page_view' : ''}.',
     );
   }
   for (final String prefix in reservedEventPrefixes) {
     if (name.startsWith(prefix)) {
       throw _error(
-        'reserved-name',
+        AnalyticsErrorCode.reservedName,
         'Event name "$name" starts with the reserved prefix "$prefix".',
       );
     }
@@ -68,27 +68,27 @@ void _checkParameterName(String name, {required String what}) {
       name.length > AnalyticsLimits.maxParameterNameLength ||
       !_namePattern.hasMatch(name)) {
     throw _error(
-      'invalid-parameter',
+      AnalyticsErrorCode.invalidParameter,
       '$what name "${_shown(name)}" must be 1 to ${AnalyticsLimits.maxParameterNameLength} letters, digits or '
-          'underscores, starting with a letter.',
+      'underscores, starting with a letter.',
     );
   }
   if (reservedParameterNames.contains(name)) {
     throw _error(
-      'reserved-name',
+      AnalyticsErrorCode.reservedName,
       '$what name "$name" is reserved by the Measurement Protocol.',
     );
   }
   if (clientParameterNames.contains(name)) {
     throw _error(
-      'reserved-name',
+      AnalyticsErrorCode.reservedName,
       '$what name "$name" is set by the client on every event.',
     );
   }
   for (final String prefix in reservedParameterPrefixes) {
     if (name.startsWith(prefix)) {
       throw _error(
-        'reserved-name',
+        AnalyticsErrorCode.reservedName,
         '$what name "$name" starts with the reserved prefix "$prefix".',
       );
     }
@@ -99,9 +99,9 @@ Object _normalizeValue(String name, Object value, {String what = 'Parameter'}) {
   if (value is String) {
     if (measuredLength(value) > AnalyticsLimits.maxParameterValueLength) {
       throw _error(
-        'invalid-parameter',
+        AnalyticsErrorCode.invalidParameter,
         '$what "$name" is longer than ${AnalyticsLimits.maxParameterValueLength} characters, counted in its '
-            'percent-encoded form.',
+        'percent-encoded form.',
       );
     }
     return value;
@@ -113,7 +113,7 @@ Object _normalizeValue(String name, Object value, {String what = 'Parameter'}) {
     return checkNumber(name, value, what: what);
   }
   throw _error(
-    'invalid-parameter',
+    AnalyticsErrorCode.invalidParameter,
     '$what "$name" is a ${value.runtimeType}; values are String, int, double or bool${what == 'Parameter' ? ', and items a list of maps' : ''}.',
   );
 }
@@ -123,11 +123,14 @@ Object _normalizeValue(String name, Object value, {String what = 'Parameter'}) {
 num checkNumber(String name, num value, {String what = 'Parameter'}) {
   // First: compiled to JavaScript, an infinity passes `is int`.
   if (!value.isFinite) {
-    throw _error('invalid-parameter', '$what "$name" is not a finite number.');
+    throw _error(
+      AnalyticsErrorCode.invalidParameter,
+      '$what "$name" is not a finite number.',
+    );
   }
   if (value is int && (value > _maxSafeInteger || value < -_maxSafeInteger)) {
     throw _error(
-      'invalid-parameter',
+      AnalyticsErrorCode.invalidParameter,
       '$what "$name" is an integer beyond 2^53, which loses precision.',
     );
   }
@@ -137,7 +140,7 @@ num checkNumber(String name, num value, {String what = 'Parameter'}) {
 List<Map<String, Object>> _normalizeItems(Object value) {
   if (value is! List) {
     throw _error(
-      'invalid-parameter',
+      AnalyticsErrorCode.invalidParameter,
       'Parameter "items" must be a list of maps.',
     );
   }
@@ -145,7 +148,10 @@ List<Map<String, Object>> _normalizeItems(Object value) {
   for (int i = 0; i < value.length; i++) {
     final Object? item = value[i];
     if (item is! Map) {
-      throw _error('invalid-parameter', 'Item $i of "items" is not a map.');
+      throw _error(
+        AnalyticsErrorCode.invalidParameter,
+        'Item $i of "items" is not a map.',
+      );
     }
     final Map<String, Object> out = <String, Object>{};
     int custom = 0;
@@ -153,14 +159,14 @@ List<Map<String, Object>> _normalizeItems(Object value) {
       final Object? key = entry.key;
       if (key is! String) {
         throw _error(
-          'invalid-parameter',
+          AnalyticsErrorCode.invalidParameter,
           'Item $i of "items" has a key that is not a String.',
         );
       }
       _checkParameterName(key, what: 'Item parameter');
       if (key == 'items') {
         throw _error(
-          'invalid-parameter',
+          AnalyticsErrorCode.invalidParameter,
           'Item $i of "items" cannot have items of its own.',
         );
       }
@@ -173,16 +179,16 @@ List<Map<String, Object>> _normalizeItems(Object value) {
       }
       out[key] = _normalizeValue(key, itemValue, what: 'Item parameter');
     }
-    if (custom > AnalyticsLimits.maxCustomItemParameters) {
+    if (custom > ProtocolLimits.maxCustomItemParameters) {
       throw _error(
-        'invalid-parameter',
+        AnalyticsErrorCode.invalidParameter,
         'Item $i of "items" has $custom custom parameters; at most '
-            '${AnalyticsLimits.maxCustomItemParameters} are allowed.',
+        '${ProtocolLimits.maxCustomItemParameters} are allowed.',
       );
     }
     if (!out.containsKey('item_id') && !out.containsKey('item_name')) {
       throw _error(
-        'invalid-parameter',
+        AnalyticsErrorCode.invalidParameter,
         'Item $i of "items" needs an item_id or an item_name.',
       );
     }
@@ -191,16 +197,15 @@ List<Map<String, Object>> _normalizeItems(Object value) {
   return items;
 }
 
-/// Checks the number of parameters of an event once the default parameters are merged in. The two session
-/// parameters the client adds count against the limit.
+/// Checks the number of parameters of an event once the default parameters are merged in. The limit is the
+/// protocol's, less the two session parameters the client adds.
 void checkParameterCount(int count) {
-  final int allowed =
-      AnalyticsLimits.maxParametersPerEvent - clientParameterNames.length;
+  const int allowed = AnalyticsLimits.maxParametersPerEvent;
   if (count > allowed) {
     throw _error(
-      'too-many-parameters',
+      AnalyticsErrorCode.tooManyParameters,
       'The event has $count parameters, default parameters included; at most $allowed are allowed, since the '
-          'client adds session_id and engagement_time_msec.',
+      'client adds session_id and engagement_time_msec.',
     );
   }
 }
@@ -219,18 +224,18 @@ bool isExperimentPropertyName(String name) =>
 void checkExperimentProperty(String name, String? value) {
   if (!isExperimentPropertyName(name)) {
     throw _error(
-      'invalid-user-property',
+      AnalyticsErrorCode.invalidUserProperty,
       'Experiment property name "${_shown(name)}" must be "firebase_exp_" followed by 1 to 24 letters, '
-          'digits or underscores.',
+      'digits or underscores.',
     );
   }
   if (value != null &&
       (value.isEmpty ||
           measuredLength(value) > AnalyticsLimits.maxUserPropertyValueLength)) {
     throw _error(
-      'invalid-user-property',
+      AnalyticsErrorCode.invalidUserProperty,
       'The value of experiment property "$name" must be 1 to ${AnalyticsLimits.maxUserPropertyValueLength} '
-          'characters, counted in its percent-encoded form.',
+      'characters, counted in its percent-encoded form.',
     );
   }
 }
@@ -248,21 +253,21 @@ void checkUserProperty(String name, String? value) {
       name.length > AnalyticsLimits.maxUserPropertyNameLength ||
       !_namePattern.hasMatch(name)) {
     throw _error(
-      'invalid-user-property',
+      AnalyticsErrorCode.invalidUserProperty,
       'User property name "${_shown(name)}" must be 1 to ${AnalyticsLimits.maxUserPropertyNameLength} letters, '
-          'digits or underscores, starting with a letter.',
+      'digits or underscores, starting with a letter.',
     );
   }
   if (reservedUserPropertyNames.contains(name)) {
     throw _error(
-      'reserved-name',
+      AnalyticsErrorCode.reservedName,
       'User property name "$name" is reserved by the Measurement Protocol${name == 'user_id' ? '; use setUserId' : ''}.',
     );
   }
   for (final String prefix in reservedUserPropertyPrefixes) {
     if (name.startsWith(prefix)) {
       throw _error(
-        'reserved-name',
+        AnalyticsErrorCode.reservedName,
         'User property name "$name" starts with the reserved prefix "$prefix".',
       );
     }
@@ -270,9 +275,9 @@ void checkUserProperty(String name, String? value) {
   if (value != null &&
       measuredLength(value) > AnalyticsLimits.maxUserPropertyValueLength) {
     throw _error(
-      'invalid-user-property',
+      AnalyticsErrorCode.invalidUserProperty,
       'The value of user property "$name" is longer than ${AnalyticsLimits.maxUserPropertyValueLength} '
-          'characters, counted in its percent-encoded form.',
+      'characters, counted in its percent-encoded form.',
     );
   }
 }
@@ -284,9 +289,9 @@ void checkUserId(String? id) {
   }
   if (id.isEmpty || measuredLength(id) > AnalyticsLimits.maxUserIdLength) {
     throw _error(
-      'invalid-user-id',
+      AnalyticsErrorCode.invalidUserId,
       'The user id must be 1 to ${AnalyticsLimits.maxUserIdLength} characters, counted in its percent-encoded '
-          'form; pass null to clear it.',
+      'form; pass null to clear it.',
     );
   }
 }

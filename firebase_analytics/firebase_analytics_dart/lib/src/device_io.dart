@@ -7,8 +7,8 @@ AnalyticsDevice detectDevice() {
   final String os = Platform.operatingSystem;
   return AnalyticsDevice(
     category: switch (os) {
-      'windows' || 'macos' || 'linux' => 'desktop',
-      'android' || 'ios' => 'mobile',
+      'windows' || 'macos' || 'linux' => DeviceCategory.desktop,
+      'android' || 'ios' => DeviceCategory.mobile,
       _ => null,
     },
     operatingSystem: switch (os) {

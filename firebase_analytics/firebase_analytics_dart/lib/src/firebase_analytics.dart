@@ -8,13 +8,17 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import 'client_identity.dart';
+import 'consent.dart';
 import 'device.dart';
 import 'exception.dart';
 import 'limits.dart';
+import 'options.dart';
+import 'sender.dart';
 import 'state.dart';
 import 'store.dart';
 import 'transport.dart';
 import 'validation.dart';
+import 'warning.dart';
 
 final RegExp _measurementIdPattern = RegExp(r'^G-[A-Z0-9]{4,20}$');
 
@@ -42,79 +46,63 @@ final RegExp _measurementIdPattern = RegExp(r'^G-[A-Z0-9]{4,20}$');
 /// Invalid events throw a [FirebaseAnalyticsException] instead of being dropped; delivery problems never
 /// throw, and the events stay queued.
 ///
-/// The configuration is fixed at construction. The collection switch, consent, the user id, user properties
+/// The configuration, an [AnalyticsOptions] among it, is fixed at construction. The collection switch, consent, the user id, user properties
 /// and default parameters are state, kept in the store across runs.
 class FirebaseAnalytics {
   /// Creates a client for [app] that sends to the web stream [measurementId] over [transport].
   ///
   /// - [measurementId]: the `G-…` id of a GA4 web data stream; defaults to `app.options.measurementId`.
   /// - [store]: where the state and the queue are kept; [AnalyticsStore.memory] by default.
-  /// - [region]: the collection endpoint of [AnalyticsTransport.direct].
-  /// - [sessionTimeout]: a new session starts when no event was logged for this long.
-  /// - [collectionEnabledByDefault]: whether events are collected until [setAnalyticsCollectionEnabled] is
-  ///   called; the value passed there is kept in the store and wins from then on.
-  /// - [batchDelay]: how long the first event of a batch waits for others.
-  /// - [maxQueuedEvents]: the most events kept unsent; when it is reached the oldest go first.
+  /// - [options]: sessions, batching and the size of the queue; see [AnalyticsOptions]. It is fixed for the
+  ///   life of the client.
   /// - [device]: sent with every request when set; none by default. The validation server in strict mode
   ///   refused a block without `model` and `browser`, which a program
   ///   cannot read, so pass one only when you can fill it. [AnalyticsDevice.detect] gives what the platform
   ///   tells.
   /// - [userLocation]: sent with every request when set; the client never guesses a location.
-  /// - [onWarning]: receives what the client cannot throw (a store that fails, a refused request); by
-  ///   default it goes to `dart:developer`'s `log`.
+  /// - [onWarning]: receives what the client cannot throw (a store that fails, a refused request) as an
+  ///   [AnalyticsWarning]; by default it goes to `dart:developer`'s `log`.
   /// - [httpClient]: the HTTP client to send with, for a proxy or custom TLS. A client passed in is not
   ///   closed by [close].
-  /// - [clock] and [random]: for tests, see [FirebaseAnalytics.test].
+  ///
+  /// The collection endpoint of a direct transport is a setting of [AnalyticsTransport.direct].
+  ///
+  /// Throws an [ArgumentError] when [measurementId] is missing or not a `G-` id, or [options] is out of
+  /// range.
   FirebaseAnalytics(
     FirebaseApp app, {
     String? measurementId,
     required AnalyticsTransport transport,
     AnalyticsStore? store,
-    AnalyticsRegion region = AnalyticsRegion.global,
-    Duration sessionTimeout = const Duration(minutes: 30),
-    bool collectionEnabledByDefault = true,
-    Duration batchDelay = const Duration(seconds: 5),
-    int maxQueuedEvents = 1000,
+    AnalyticsOptions options = const AnalyticsOptions(),
     AnalyticsDevice? device,
     AnalyticsUserLocation? userLocation,
-    void Function(String message)? onWarning,
+    AnalyticsWarningHandler? onWarning,
     http.Client? httpClient,
-    @Deprecated('Use FirebaseAnalytics.test') DateTime Function()? clock,
-    @Deprecated('Use FirebaseAnalytics.test') Random? random,
   }) : this._(
          app,
          measurementId: measurementId,
          transport: transport,
          store: store,
-         region: region,
-         sessionTimeout: sessionTimeout,
-         collectionEnabledByDefault: collectionEnabledByDefault,
-         batchDelay: batchDelay,
-         maxQueuedEvents: maxQueuedEvents,
+         options: options,
          device: device,
          userLocation: userLocation,
          onWarning: onWarning,
          httpClient: httpClient,
-         clock: clock,
-         random: random,
        );
 
-  /// Like the main constructor, with the hooks that tests need: [httpClient] (a client passed in is not
-  /// closed by [close]), [clock] and [random]. Not for application code.
+  /// Like the main constructor, with the hooks that tests need: [clock] and [random]. Not for application
+  /// code.
   @visibleForTesting
   FirebaseAnalytics.test(
     FirebaseApp app, {
     String? measurementId,
     required AnalyticsTransport transport,
     AnalyticsStore? store,
-    AnalyticsRegion region = AnalyticsRegion.global,
-    Duration sessionTimeout = const Duration(minutes: 30),
-    bool collectionEnabledByDefault = true,
-    Duration batchDelay = const Duration(seconds: 5),
-    int maxQueuedEvents = 1000,
+    AnalyticsOptions options = const AnalyticsOptions(),
     AnalyticsDevice? device,
     AnalyticsUserLocation? userLocation,
-    void Function(String message)? onWarning,
+    AnalyticsWarningHandler? onWarning,
     http.Client? httpClient,
     DateTime Function()? clock,
     Random? random,
@@ -123,11 +111,7 @@ class FirebaseAnalytics {
          measurementId: measurementId,
          transport: transport,
          store: store,
-         region: region,
-         sessionTimeout: sessionTimeout,
-         collectionEnabledByDefault: collectionEnabledByDefault,
-         batchDelay: batchDelay,
-         maxQueuedEvents: maxQueuedEvents,
+         options: options,
          device: device,
          userLocation: userLocation,
          onWarning: onWarning,
@@ -141,60 +125,42 @@ class FirebaseAnalytics {
     String? measurementId,
     required this.transport,
     AnalyticsStore? store,
-    required this.region,
-    required this.sessionTimeout,
-    required this.collectionEnabledByDefault,
-    required this.batchDelay,
-    required this.maxQueuedEvents,
+    required this.options,
     required this.device,
     required this.userLocation,
-    void Function(String message)? onWarning,
+    AnalyticsWarningHandler? onWarning,
     http.Client? httpClient,
     DateTime Function()? clock,
     Random? random,
-  }) : measurementId = measurementId ?? app.options.measurementId ?? '',
+  }) : measurementId = _resolveMeasurementId(app, measurementId),
        store = store ?? AnalyticsStore.memory(),
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure(),
-       _warn = _safeWarning(onWarning ?? _defaultWarning) {
-    if (!_measurementIdPattern.hasMatch(this.measurementId)) {
-      throw ArgumentError.value(
-        this.measurementId,
-        'measurementId',
-        'Must be the Measurement ID of a GA4 web data stream (G- followed by letters and digits); none was '
-            'given and app.options.measurementId is not one',
-      );
-    }
-    if (sessionTimeout <= Duration.zero) {
-      throw ArgumentError.value(
-        sessionTimeout,
-        'sessionTimeout',
-        'Must be positive',
-      );
-    }
-    if (maxQueuedEvents < AnalyticsLimits.maxEventsPerRequest) {
-      throw ArgumentError.value(
-        maxQueuedEvents,
-        'maxQueuedEvents',
-        'Must be at least ${AnalyticsLimits.maxEventsPerRequest}',
-      );
-    }
-    if (batchDelay < Duration.zero) {
-      throw ArgumentError.value(
-        batchDelay,
-        'batchDelay',
-        'Must not be negative',
-      );
-    }
+       _warn = safeWarningHandler(onWarning ?? _defaultWarning) {
+    options.check();
     _sender = AnalyticsSender(
       transport: transport,
       app: app,
       measurementId: this.measurementId,
-      region: region,
       warn: _warn,
       httpClient: httpClient,
     );
     _activeSince = _clock();
+  }
+
+  static String _resolveMeasurementId(FirebaseApp app, String? given) {
+    final String? id = given ?? app.options.measurementId;
+    if (id == null) {
+      throw ArgumentError.notNull('measurementId');
+    }
+    if (!_measurementIdPattern.hasMatch(id)) {
+      throw ArgumentError.value(
+        id,
+        'measurementId',
+        'Must be the Measurement ID of a GA4 web data stream (G- followed by letters and digits)',
+      );
+    }
+    return id;
   }
 
   /// The app whose tokens a relay request carries and whose app id is the `X-Firebase-GMPID` header.
@@ -209,20 +175,8 @@ class FirebaseAnalytics {
   /// Where the state and the queue are kept.
   final AnalyticsStore store;
 
-  /// The collection endpoint of [AnalyticsTransport.direct].
-  final AnalyticsRegion region;
-
-  /// A new session starts when no event was logged for this long.
-  final Duration sessionTimeout;
-
-  /// Whether events are collected before [setAnalyticsCollectionEnabled] is first called.
-  final bool collectionEnabledByDefault;
-
-  /// How long the first event of a batch waits for others.
-  final Duration batchDelay;
-
-  /// The most events kept unsent.
-  final int maxQueuedEvents;
+  /// The policy the client was created with.
+  final AnalyticsOptions options;
 
   /// The `device` block of every request, when set.
   final AnalyticsDevice? device;
@@ -232,7 +186,7 @@ class FirebaseAnalytics {
 
   final DateTime Function() _clock;
   final Random _random;
-  final void Function(String) _warn;
+  final AnalyticsWarningHandler _warn;
   late final AnalyticsSender _sender;
 
   static const Duration _firstRetry = Duration(seconds: 2);
@@ -241,7 +195,7 @@ class FirebaseAnalytics {
 
   /// Events older than this are dropped rather than sent: the documented limit, less a margin for clocks.
   static final Duration _sendableAge =
-      AnalyticsLimits.maxEventAge - const Duration(minutes: 10);
+      ProtocolLimits.maxEventAge - const Duration(minutes: 10);
 
   late AnalyticsState _state;
 
@@ -272,19 +226,11 @@ class FirebaseAnalytics {
   String get _stateKey => '${app.name}/$measurementId/state';
   String get _queueKey => '${app.name}/$measurementId/queue';
 
-  /// [warn], made safe to call from timers: a handler that throws is ignored rather than escaping as an
-  /// unhandled error.
-  static void Function(String) _safeWarning(void Function(String) warn) =>
-      (String message) {
-        try {
-          warn(message);
-        } on Object {
-          // The warning is lost; the client goes on.
-        }
-      };
-
-  static void _defaultWarning(String message) =>
-      developer.log(message, name: 'firebase_analytics_dart', level: 900);
+  static void _defaultWarning(AnalyticsWarning warning) => developer.log(
+    warning.toString(),
+    name: 'firebase_analytics_dart',
+    level: 900,
+  );
 
   // ---------------------------------------------------------------------------------------------------------
   // Events
@@ -295,8 +241,9 @@ class FirebaseAnalytics {
   /// the Measurement Protocol reserves (`first_open`, `session_start`, `screen_view` and others) and does not
   /// start with `firebase_`, `google_`, `ga_` or `_`. Parameter values are `String` (at most 100 characters),
   /// `int`, `double` or `bool` (sent as `1` or `0`); a null value leaves the parameter out. `items` is a list
-  /// of maps, as in GA4's e-commerce events. With the default parameters, an event has at most 23
-  /// parameters: the client adds `session_id` and `engagement_time_msec`.
+  /// of maps, as in GA4's e-commerce events. An event carries at most [AnalyticsLimits.maxParametersPerEvent]
+  /// (23) parameters, default parameters included: the client adds `session_id` and `engagement_time_msec`,
+  /// which brings a request to the protocol's 25.
   ///
   /// Throws a [FirebaseAnalyticsException] when a rule is broken; nothing is queued then. While collection is
   /// disabled or analytics storage is denied, a valid event is dropped.
@@ -323,7 +270,7 @@ class FirebaseAnalytics {
       final bool newSession =
           _state.sessionId == null ||
           last == null ||
-          (nowMicros - last).abs() > sessionTimeout.inMicroseconds;
+          (nowMicros - last).abs() > options.sessionTimeout.inMicroseconds;
       final int sessionId = newSession
           ? max(now.millisecondsSinceEpoch ~/ 1000, (_state.sessionId ?? 0) + 1)
           : _state.sessionId!;
@@ -339,11 +286,11 @@ class FirebaseAnalytics {
       );
       final String clientId = await _clientId();
       if (encodedSize(_requestBody(clientId, <QueuedEvent>[event])) >=
-          AnalyticsLimits.maxBodyBytes) {
+          ProtocolLimits.maxBodyBytes) {
         throw FirebaseAnalyticsException(
-          code: 'event-too-large',
+          kind: AnalyticsErrorCode.eventTooLarge,
           message:
-              'Event "$name" alone is larger than one request may be (${AnalyticsLimits.maxBodyBytes} bytes).',
+              'Event "$name" alone is larger than one request may be (${ProtocolLimits.maxBodyBytes} bytes).',
         );
       }
       _engagementMs(now, peek: false);
@@ -367,7 +314,7 @@ class FirebaseAnalytics {
     if (screenName.isEmpty ||
         measuredLength(screenName) > AnalyticsLimits.maxParameterValueLength) {
       throw FirebaseAnalyticsException(
-        code: 'invalid-parameter',
+        kind: AnalyticsErrorCode.invalidParameter,
         message:
             'The screen name must be 1 to ${AnalyticsLimits.maxParameterValueLength} characters, counted in its '
             'percent-encoded form.',
@@ -443,7 +390,7 @@ class FirebaseAnalytics {
         if (!_state.userProperties.containsKey(name) &&
             _state.userProperties.length >= AnalyticsLimits.maxUserProperties) {
           throw FirebaseAnalyticsException(
-            code: 'too-many-user-properties',
+            kind: AnalyticsErrorCode.tooManyUserProperties,
             message:
                 'A user has at most ${AnalyticsLimits.maxUserProperties} properties; remove one before adding '
                 '"$name".',
@@ -485,7 +432,7 @@ class FirebaseAnalytics {
       if (next.length > AnalyticsLimits.maxUserProperties &&
           next.length > _state.userProperties.length) {
         throw FirebaseAnalyticsException(
-          code: 'too-many-user-properties',
+          kind: AnalyticsErrorCode.tooManyUserProperties,
           message:
               'A user has at most ${AnalyticsLimits.maxUserProperties} properties; these experiment properties '
               'would make ${next.length}.',
@@ -501,35 +448,40 @@ class FirebaseAnalytics {
   // ---------------------------------------------------------------------------------------------------------
   // Consent and collection
 
-  /// Sets consent; a null argument leaves that consent as it is. Kept in the store.
+  /// Sets consent; a null argument leaves that consent as it is. Kept in the store. [getConsent] reads it
+  /// back.
   ///
   /// - [adUserData] and [adPersonalization] are sent as the `consent` of each request logged afterwards.
   ///   Until one of them is set, no `consent` is sent and Google Analytics keeps what it has for the client.
-  /// - [analyticsStorage]: while denied, nothing is queued or sent, the queue is dropped, and
+  /// - [analyticsStorage]: while [ConsentStatus.denied], nothing is queued or sent, the queue is dropped, and
   ///   [appInstanceId] and [sessionId] are null. The protocol has no field for it, and gtag's cookieless
   ///   pings have no equivalent here.
   /// - [adStorage] is kept but changes nothing: the client collects no advertising identifier.
   Future<void> setConsent({
-    bool? adUserData,
-    bool? adPersonalization,
-    bool? analyticsStorage,
-    bool? adStorage,
+    ConsentStatus? adUserData,
+    ConsentStatus? adPersonalization,
+    ConsentStatus? analyticsStorage,
+    ConsentStatus? adStorage,
   }) {
     return _locked(() async {
       _stateUnreadable = false;
-      _state.consent = _state.consent.merge(
+      _state.consent = _state.consent.copyWith(
         adUserData: adUserData,
         adPersonalization: adPersonalization,
         analyticsStorage: analyticsStorage,
         adStorage: adStorage,
       );
-      if (_state.consent.analyticsStorage == false) {
+      if (_state.consent.analyticsStorage == ConsentStatus.denied) {
         _dropQueue();
         await _saveQueueNow();
       }
       await _saveState();
     });
   }
+
+  /// The consent as it stands: what [setConsent] set, kept across runs. A consent that was never set is
+  /// null.
+  Future<ConsentState> getConsent() => _locked(() async => _state.consent);
 
   /// Turns collection on or off, kept in the store. Turning it off drops the queued events and stops
   /// sending; events logged while it is off are dropped.
@@ -569,7 +521,7 @@ class FirebaseAnalytics {
   /// The client id of this installation, made on first use and kept in the store; null while analytics
   /// storage is denied.
   Future<String?> get appInstanceId => _locked(() async {
-    if (_state.consent.analyticsStorage == false) {
+    if (_state.consent.analyticsStorage == ConsentStatus.denied) {
       return null;
     }
     return _clientId();
@@ -584,7 +536,7 @@ class FirebaseAnalytics {
       return null;
     }
     final int age = _clock().microsecondsSinceEpoch - last;
-    return age.abs() > sessionTimeout.inMicroseconds ? null : id;
+    return age.abs() > options.sessionTimeout.inMicroseconds ? null : id;
   });
 
   // ---------------------------------------------------------------------------------------------------------
@@ -650,8 +602,8 @@ class FirebaseAnalytics {
 
   bool get _collecting =>
       !_stateUnreadable &&
-      (_state.collectionEnabled ?? collectionEnabledByDefault) &&
-      _state.consent.analyticsStorage != false;
+      (_state.collectionEnabled ?? options.collectionEnabledByDefault) &&
+      _state.consent.analyticsStorage != ConsentStatus.denied;
 
   /// Runs [action] after every earlier action, with the stored state loaded.
   Future<T> _locked<T>(
@@ -675,25 +627,16 @@ class FirebaseAnalytics {
   Future<void> _load() async {
     final DateTime now = _clock();
     AnalyticsState? state;
+    Type? readError;
     try {
-      state = AnalyticsState.decode(
-        await store.read(_stateKey),
-        (String message) => _warn('Analytics: $message'),
-        now,
-      );
+      state = AnalyticsState.decode(await store.read(_stateKey), _warn, now);
     } on Object catch (error) {
-      _warn(
-        'Analytics: the stored state could not be read (${error.runtimeType}).',
-      );
+      readError = error.runtimeType;
     }
     if (state == null) {
       _stateUnreadable = true;
       _state = AnalyticsState();
-      _warn(
-        'Analytics: the stored state could not be read, so it may hold an opt-out. Nothing is collected '
-        'and the store is left as it is until setAnalyticsCollectionEnabled, setConsent or '
-        'resetAnalyticsData is called.',
-      );
+      _warn(StoreReadFailed(item: StoredItem.state, errorType: readError));
     } else {
       _state = state;
     }
@@ -702,8 +645,7 @@ class FirebaseAnalytics {
       queueText = await store.read(_queueKey);
     } on Object catch (error) {
       _warn(
-        'Analytics: the stored queue could not be read (${error.runtimeType}); its events are not sent in '
-        'this run.',
+        StoreReadFailed(item: StoredItem.queue, errorType: error.runtimeType),
       );
     }
     if (queueText != null) {
@@ -726,11 +668,9 @@ class FirebaseAnalytics {
         dropped++;
       }
       if (dropped > 0) {
-        _warn(
-          'Analytics: $dropped stored events could not be read and were dropped.',
-        );
+        _warn(StoredEventsDropped(dropped));
       }
-      while (_queue.length > maxQueuedEvents) {
+      while (_queue.length > options.maxQueuedEvents) {
         _queue.removeAt(0);
       }
       if (!_collecting && _queue.isNotEmpty) {
@@ -773,18 +713,16 @@ class FirebaseAnalytics {
         _activeSince = now;
       }
     }
-    return min(max(micros ~/ 1000, 1), sessionTimeout.inMilliseconds);
+    return min(max(micros ~/ 1000, 1), options.sessionTimeout.inMilliseconds);
   }
 
   void _enqueue(QueuedEvent event) {
     _queue.add(event);
-    if (_queue.length > maxQueuedEvents) {
+    if (_queue.length > options.maxQueuedEvents) {
       _queue.removeAt(0);
       if (!_warnedQueueFull) {
         _warnedQueueFull = true;
-        _warn(
-          'Analytics: more than $maxQueuedEvents events are waiting to be sent; the oldest are dropped.',
-        );
+        _warn(QueueOverflow(options.maxQueuedEvents));
       }
     }
     _markQueueDirty();
@@ -828,7 +766,9 @@ class FirebaseAnalytics {
       );
     } on Object catch (error) {
       _queueDirty = true;
-      _warn('Analytics: the queue could not be saved (${error.runtimeType}).');
+      _warn(
+        StoreWriteFailed(item: StoredItem.queue, errorType: error.runtimeType),
+      );
     }
   }
 
@@ -839,7 +779,9 @@ class FirebaseAnalytics {
     try {
       await store.write(_stateKey, _state.encode());
     } on Object catch (error) {
-      _warn('Analytics: the state could not be saved (${error.runtimeType}).');
+      _warn(
+        StoreWriteFailed(item: StoredItem.state, errorType: error.runtimeType),
+      );
     }
   }
 
@@ -847,13 +789,13 @@ class FirebaseAnalytics {
     if (_closed || _retryTimer != null) {
       return;
     }
-    if (_queue.length >= AnalyticsLimits.maxEventsPerRequest) {
+    if (_queue.length >= ProtocolLimits.maxEventsPerRequest) {
       _batchTimer?.cancel();
       _batchTimer = null;
       unawaited(_send());
       return;
     }
-    _batchTimer ??= Timer(batchDelay, () {
+    _batchTimer ??= Timer(options.batchDelay, () {
       _batchTimer = null;
       unawaited(_send());
     });
@@ -870,9 +812,7 @@ class FirebaseAnalytics {
     final Future<void> run = _sendLoop()
         .catchError((Object error) {
           // Sends run from timers; nothing may escape as an unhandled error.
-          _warn(
-            'Analytics: sending stopped (${error.runtimeType}); the events stay queued.',
-          );
+          _warn(SendingStopped(error.runtimeType));
         })
         .whenComplete(() => _sending = null);
     _sending = run;
@@ -950,10 +890,7 @@ class FirebaseAnalytics {
     final int before = _queue.length;
     _queue.removeWhere((QueuedEvent e) => e.timestampMicros < oldest);
     if (_queue.length != before) {
-      _warn(
-        'Analytics: ${before - _queue.length} events older than 72 hours were dropped; the Measurement '
-        'Protocol would date them 72 hours ago.',
-      );
+      _warn(EventsExpired(before - _queue.length));
       _markQueueDirty();
     }
     if (_queue.isEmpty) {
@@ -963,10 +900,10 @@ class FirebaseAnalytics {
     // An event read from the store was never size-checked; one that cannot fit a request alone is dropped.
     while (_queue.isNotEmpty &&
         encodedSize(_requestBody(clientId, <QueuedEvent>[_queue.first])) >=
-            AnalyticsLimits.maxBodyBytes) {
+            ProtocolLimits.maxBodyBytes) {
       _queue.removeAt(0);
       _markQueueDirty();
-      _warn('Analytics: a stored event too large for one request was dropped.');
+      _warn(const StoredEventTooLarge());
     }
     if (_queue.isEmpty) {
       return null;
@@ -978,14 +915,14 @@ class FirebaseAnalytics {
     );
     int size = baseSize;
     for (final QueuedEvent event in _queue) {
-      if (events.length == AnalyticsLimits.maxEventsPerRequest ||
+      if (events.length == ProtocolLimits.maxEventsPerRequest ||
           event.context != context) {
         break;
       }
       final int eventSize =
           encodedSize(event.toRequest()) + (events.isEmpty ? 0 : 1);
       if (events.isNotEmpty &&
-          size + eventSize >= AnalyticsLimits.maxBodyBytes) {
+          size + eventSize >= ProtocolLimits.maxBodyBytes) {
         break;
       }
       events.add(event);

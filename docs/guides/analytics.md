@@ -111,8 +111,8 @@ Future<void> logging(FirebaseAnalytics analytics) async {
 ```
 
 Parameter values are `String` (at most 100 characters), `int`, `double` or `bool`; `items` is a list of maps, as
-in GA4's e-commerce events. An event has at most 23 parameters of its own, because the client adds `session_id`
-and `engagement_time_msec`. `logScreenView` sends `page_view` (`screen_view` is for app streams only), with
+in GA4's e-commerce events. An event carries at most 23 parameters (`AnalyticsLimits.maxParametersPerEvent`), default parameters
+included: the client adds `session_id` and `engagement_time_msec`, which brings the request to the protocol's 25. `logScreenView` sends `page_view` (`screen_view` is for app streams only), with
 `page_title` set to the screen name, `page_location` set to `app://<app id>/<screen name>` and the class in
 `screen_class`.
 
@@ -134,7 +134,13 @@ map clears them. All of this is kept in the store.
 ```dart
 Future<void> privacy(FirebaseAnalytics analytics) async {
   await analytics.setAnalyticsCollectionEnabled(false); // drops the queue and stops sending
-  await analytics.setConsent(analyticsStorage: false, adUserData: false, adPersonalization: false);
+  await analytics.setConsent(
+    analyticsStorage: ConsentStatus.denied,
+    adUserData: ConsentStatus.denied,
+    adPersonalization: ConsentStatus.denied,
+  );
+  final ConsentState consent = await analytics.getConsent(); // what was set; null for a consent never set
+  print(consent.analyticsStorage);
   await analytics.resetAnalyticsData(); // a new client id, no user id, no properties, no queue
 }
 ```
@@ -142,11 +148,11 @@ Future<void> privacy(FirebaseAnalytics analytics) async {
 While collection is off or `analyticsStorage` is denied, valid events are dropped and nothing is sent, and
 `appInstanceId` and `sessionId` are null. `adUserData` and `adPersonalization` go out as the `consent` of later
 requests; `adStorage` is kept and changes nothing, since the client collects no advertising identifier.
-`collectionEnabledByDefault:` sets what holds until the switch is first called.
+`AnalyticsOptions(collectionEnabledByDefault:)` sets what holds until the switch is first called.
 
 ### Sessions and engagement
 
-A session starts at the first event and after `sessionTimeout` (30 minutes) without one. It is carried by the
+A session starts at the first event and after `AnalyticsOptions.sessionTimeout` (30 minutes) without one. It is carried by the
 `session_id` and `engagement_time_msec` parameters of every event. `await analytics.sessionId` and
 `await analytics.appInstanceId` read the current ones. Engagement time counts while the app is active. A
 command-line tool or a server is always active; a desktop app should say when it is not, which also sends the
@@ -175,7 +181,8 @@ Always `close()` a short-lived program, or its last events wait for the next run
 Rules of the protocol are checked before anything is queued, and a break throws a `FirebaseAnalyticsException`
 (a `FirebaseException` of the plugin `firebase_analytics`). The native SDKs drop an invalid event and log a line;
 here the Measurement Protocol accepts invalid data with a 2xx answer and never reports it, so a mistake would
-stay hidden until someone looks at a report. Branch on `code`:
+stay hidden until someone looks at a report. Branch on `kind`, an `AnalyticsErrorCode` (new values may be added in
+any minor release, so a `switch` needs a default branch); `code` is the same value as a string:
 
 | Code | Cause |
 |---|---|
@@ -192,19 +199,19 @@ Future<void> safeLog(FirebaseAnalytics analytics, String name) async {
   try {
     await analytics.logEvent(name: name);
   } on FirebaseAnalyticsException catch (e) {
-    print('Not logged: ${e.code}');
+    print('Not logged: ${e.kind.name}');
   }
 }
 ```
 
-Delivery problems never throw; they are handled as below. A bad `measurementId`, `sessionTimeout`,
-`maxQueuedEvents` or `batchDelay` throws an `ArgumentError` from the constructor.
+Delivery problems never throw; they are handled as below. A missing or bad `measurementId`, or an `AnalyticsOptions` with a `sessionTimeout`,
+`maxQueuedEvents` or `batchDelay` out of range, throws an `ArgumentError` from the constructor.
 
 ## Delivery
 
-Events are queued in the store and sent in batches of at most 25 events and 130,000 bytes: `batchDelay` (5 s)
+Events are queued in the store and sent in batches of at most 25 events and 130,000 bytes: `AnalyticsOptions.batchDelay` (5 s)
 after the first event of a batch, when a batch is full, on `flush` and on `close`. The queue keeps at most
-`maxQueuedEvents` (1,000); past that the oldest go first, and events older than about 72 hours are dropped,
+`AnalyticsOptions.maxQueuedEvents` (1,000); past that the oldest go first, and events older than about 72 hours are dropped,
 which is as long as the protocol takes a timestamp. By status:
 
 | Answer | What happens |
@@ -215,7 +222,9 @@ which is as long as the protocol takes a timestamp. By status:
 
 Delivery is **at least once**. A request that times out may still have arrived, and its events are sent again; the
 Measurement Protocol cannot recognise a repeated request. `onWarning` receives what the client cannot throw (a
-store that fails, a refused request); by default it goes to `dart:developer`'s `log`.
+store that fails, a refused request) as an `AnalyticsWarning`, a sealed type to switch on
+(`RequestRejected`, `StoreWriteFailed`, `QueueOverflow` and others); by default it goes to `dart:developer`'s
+`log`.
 
 ## Flutter
 
@@ -250,9 +259,10 @@ not apps: Remote Config's A/B testing hand-off calls it. These names break two r
 
 ## Limits
 
-At most 25 events per request, 130,000 bytes per body, 25 user properties, event and parameter names of 40
+At most 23 parameters per event, 25 user properties, event and parameter names of 40
 characters, parameter values of 100, user property values of 36 and user ids of 256, counted as the protocol
-counts them; the constants are in `AnalyticsLimits`. The reserved names and the sources of every number are in
+counts them; the constants are in `AnalyticsLimits`. The client also keeps the limits of a request (25 events,
+130,000 bytes) itself. The reserved names and the sources of every number are in
 [analytics_protocol.md](../analytics_protocol.md), section 4. By default no `device` block is sent, because strict
 validation refused one without `model` and `browser`, and no location is guessed: pass `device:` and
 `userLocation:` to the constructor to send them.

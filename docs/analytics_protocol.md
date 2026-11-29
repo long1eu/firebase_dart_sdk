@@ -121,7 +121,7 @@ From [SEND] "Limitations" and [REF], unless marked otherwise.
 |---|---|---|
 | Events per request | 25 | `maxEventsPerRequest` |
 | Body size | under 130 kB | `maxBodyBytes = 130000` |
-| Parameters per event | 25 | `maxParametersPerEvent` |
+| Parameters per event | 25 | `ProtocolLimits.maxParametersPerRequestEvent`; `AnalyticsLimits.maxParametersPerEvent` is 23, the two the client adds taken off |
 | User properties per request | 25 ([SEND] says "per event", [REF] "per request"; the body carries them per request) | `maxUserProperties` |
 | Event name | 40 characters; letters, digits and underscores; starts with a letter | `maxEventNameLength` |
 | Parameter name, item parameters included | 40 characters; same character rule | `maxParameterNameLength` |

@@ -1,25 +1,24 @@
+import 'package:meta/meta.dart';
+
 // The limits and reserved names of the GA4 Measurement Protocol, with their sources in
 // docs/analytics_protocol.md (section numbers in the `// Source` lines below). Change a value here only with a source.
 
-/// The Measurement Protocol limits the client enforces before an event is queued.
+/// The Measurement Protocol limits an app checks its own values against before logging them.
 ///
-/// Each value comes from Google's documentation of the protocol. Where two pages disagree, the stricter
-/// value is used.
+/// Each value comes from Google's documentation of the protocol, which can change them. Where two pages
+/// disagree, the stricter value is used. The client enforces all of them and throws a
+/// `FirebaseAnalyticsException` for a value outside.
 // The repository's docs/analytics_protocol.md names the page and date of each value.
 abstract final class AnalyticsLimits {
-  /// Events in one request.
-  // Source: protocol §4.
-  static const int maxEventsPerRequest = 25;
+  /// Parameters one event can carry from you: those of `logEvent` plus the default parameters.
+  ///
+  /// The request allows 25 parameters per event; the client adds `session_id` and `engagement_time_msec` to
+  /// each, which leaves this many.
+  // Source: protocol §4, less the two client parameters.
+  static const int maxParametersPerEvent =
+      ProtocolLimits.maxParametersPerRequestEvent - 2;
 
-  /// Bytes of UTF-8 JSON in one request body: the smaller reading of "less than 130kB".
-  // Source: protocol §3.
-  static const int maxBodyBytes = 130000;
-
-  /// Parameters of one event, the two session parameters the client adds included.
-  // Source: protocol §4.
-  static const int maxParametersPerEvent = 25;
-
-  /// User properties of one request.
+  /// User properties of one user.
   // Source: protocol §4.
   static const int maxUserProperties = 25;
 
@@ -43,13 +42,29 @@ abstract final class AnalyticsLimits {
   // Source: protocol §4.
   static const int maxUserPropertyValueLength = 36;
 
-  /// Custom parameters of one item, beyond the documented item parameters.
-  // Source: protocol §4.
-  static const int maxCustomItemParameters = 10;
-
   /// Characters of a user id.
   // Source: protocol §4.
   static const int maxUserIdLength = 256;
+}
+
+/// The limits of the request itself, which the client keeps and an app does not meet.
+@internal
+abstract final class ProtocolLimits {
+  /// Events in one request.
+  // Source: protocol §4.
+  static const int maxEventsPerRequest = 25;
+
+  /// Bytes of UTF-8 JSON in one request body: the smaller reading of "less than 130kB".
+  // Source: protocol §3.
+  static const int maxBodyBytes = 130000;
+
+  /// Parameters of one event on the wire, the two session parameters the client adds included.
+  // Source: protocol §4.
+  static const int maxParametersPerRequestEvent = 25;
+
+  /// Custom parameters of one item, beyond the documented item parameters.
+  // Source: protocol §4.
+  static const int maxCustomItemParameters = 10;
 
   /// How far back an event can be dated.
   // Source: protocol §3.
@@ -147,7 +162,7 @@ const List<String> reservedUserPropertyPrefixes = <String>[
 ];
 
 /// The item parameters of GA4's recommended events. Any other item key is a custom parameter, of which an
-/// item may carry [AnalyticsLimits.maxCustomItemParameters].
+/// item may carry [ProtocolLimits.maxCustomItemParameters].
 const Set<String> documentedItemParameters = <String>{
   'item_id',
   'item_name',

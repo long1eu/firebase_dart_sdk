@@ -60,7 +60,7 @@ class FakeRelay {
 final FakeRelay relay = FakeRelay();
 
 /// The warnings of the clients.
-final List<String> warnings = <String>[];
+final List<AnalyticsWarning> warnings = <AnalyticsWarning>[];
 
 /// Forgets every client and configures the package again against [relay],
 /// with a new memory store and the Dart core.
@@ -76,7 +76,7 @@ Future<void> configureForTests({
     measurementId: measurementIdOverride,
     store: AnalyticsStore.memory(),
     httpClient: relay.client,
-    sessionTimeout: sessionTimeout,
+    options: AnalyticsOptions(sessionTimeout: sessionTimeout),
     onWarning: warnings.add,
     useDartCore: true,
   );

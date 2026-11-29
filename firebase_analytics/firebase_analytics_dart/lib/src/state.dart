@@ -3,97 +3,9 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 
 import 'client_identity.dart';
+import 'consent.dart';
 import 'validation.dart';
-
-/// The consent the user gave, as set through `FirebaseAnalytics.setConsent`. Null means never set.
-@internal
-@immutable
-class ConsentState {
-  const ConsentState({
-    this.adUserData,
-    this.adPersonalization,
-    this.analyticsStorage,
-    this.adStorage,
-  });
-
-  final bool? adUserData;
-  final bool? adPersonalization;
-  final bool? analyticsStorage;
-  final bool? adStorage;
-
-  ConsentState merge({
-    bool? adUserData,
-    bool? adPersonalization,
-    bool? analyticsStorage,
-    bool? adStorage,
-  }) => ConsentState(
-    adUserData: adUserData ?? this.adUserData,
-    adPersonalization: adPersonalization ?? this.adPersonalization,
-    analyticsStorage: analyticsStorage ?? this.analyticsStorage,
-    adStorage: adStorage ?? this.adStorage,
-  );
-
-  /// The `consent` field of a request, or null when neither advertising consent was set: without the field,
-  /// Google Analytics keeps the consent it already has for the client.
-  // Source: protocol §6.
-  Map<String, String>? toRequest() {
-    if (adUserData == null && adPersonalization == null) {
-      return null;
-    }
-    return <String, String>{
-      if (adUserData != null)
-        'ad_user_data': adUserData! ? 'GRANTED' : 'DENIED',
-      if (adPersonalization != null)
-        'ad_personalization': adPersonalization! ? 'GRANTED' : 'DENIED',
-    };
-  }
-
-  Map<String, Object> toJson() => <String, Object>{
-    'adUserData': ?adUserData,
-    'adPersonalization': ?adPersonalization,
-    'analyticsStorage': ?analyticsStorage,
-    'adStorage': ?adStorage,
-  };
-
-  /// Whether [json] is a consent map as [toJson] writes it.
-  static bool isWellFormed(Object? json) =>
-      json is Map &&
-      json.entries.every(
-        (MapEntry<Object?, Object?> e) =>
-            const <String>{
-              'adUserData',
-              'adPersonalization',
-              'analyticsStorage',
-              'adStorage',
-            }.contains(e.key) &&
-            e.value is bool,
-      );
-
-  static ConsentState fromJson(Object? json) {
-    if (json is! Map) {
-      return const ConsentState();
-    }
-    bool? flag(String key) => json[key] is bool ? json[key] as bool : null;
-    return ConsentState(
-      adUserData: flag('adUserData'),
-      adPersonalization: flag('adPersonalization'),
-      analyticsStorage: flag('analyticsStorage'),
-      adStorage: flag('adStorage'),
-    );
-  }
-
-  @override
-  bool operator ==(Object other) =>
-      other is ConsentState &&
-      other.adUserData == adUserData &&
-      other.adPersonalization == adPersonalization &&
-      other.analyticsStorage == analyticsStorage &&
-      other.adStorage == adStorage;
-
-  @override
-  int get hashCode =>
-      Object.hash(adUserData, adPersonalization, analyticsStorage, adStorage);
-}
+import 'warning.dart';
 
 /// The state that survives a restart, except the queue.
 @internal
@@ -143,7 +55,7 @@ class AnalyticsState {
   /// pass the checks of the public methods is dropped, and [warn] is told. [now] bounds the stored times.
   static AnalyticsState? decode(
     String? text,
-    void Function(String) warn,
+    void Function(AnalyticsWarning) warn,
     DateTime now,
   ) {
     if (text == null) {
@@ -161,7 +73,7 @@ class AnalyticsState {
     final Object? enabled = json['collectionEnabled'];
     final Object? consent = json['consent'];
     if ((enabled != null && enabled is! bool) ||
-        (consent != null && !ConsentState.isWellFormed(consent))) {
+        (consent != null && !isWellFormedConsent(consent))) {
       return null;
     }
     final AnalyticsState state = AnalyticsState();
@@ -169,7 +81,7 @@ class AnalyticsState {
     if (clientId is String && ClientIdentity.isValid(clientId)) {
       state.clientId = clientId;
     } else if (clientId != null) {
-      warn('The stored client id is not valid; a new one is made.');
+      warn(const StoredStateRepaired(StoredStateField.clientId));
     }
     final Object? userId = json['userId'];
     if (userId is String) {
@@ -177,7 +89,7 @@ class AnalyticsState {
         checkUserId(userId);
         state.userId = userId;
       } on Object {
-        warn('The stored user id is not valid; it was dropped.');
+        warn(const StoredStateRepaired(StoredStateField.userId));
       }
     }
     final Object? properties = json['userProperties'];
@@ -192,7 +104,7 @@ class AnalyticsState {
             // Reported below.
           }
         }
-        warn('A stored user property is not valid; it was dropped.');
+        warn(const StoredStateRepaired(StoredStateField.userProperty));
       });
     }
     final Object? defaults = json['defaultParameters'];
@@ -202,10 +114,10 @@ class AnalyticsState {
           defaults.cast<String, Object?>(),
         );
       } on Object {
-        warn('The stored default parameters are not valid; they were dropped.');
+        warn(const StoredStateRepaired(StoredStateField.defaultParameters));
       }
     }
-    state.consent = ConsentState.fromJson(consent);
+    state.consent = consentFromJson(consent);
     if (enabled is bool) {
       state.collectionEnabled = enabled;
     }
@@ -217,7 +129,7 @@ class AnalyticsState {
       state.sessionId = sessionId! as int;
       state.lastEventMicros = last! as int;
     } else if (sessionId != null || last != null) {
-      warn('The stored session is not valid; a new one starts.');
+      warn(const StoredStateRepaired(StoredStateField.session));
     }
     return state;
   }
