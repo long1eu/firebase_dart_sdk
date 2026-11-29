@@ -10,7 +10,7 @@ extension _ServerOperations on ViewProcessor {
     Path changePath,
     WriteTreeRef writesCache,
     CompleteChildSource source,
-    ChildChangeAccumulator? accumulator,
+    ChildChangeAccumulator accumulator,
   ) {
     final CacheNode oldEventSnap = viewCache.eventCache;
     if (writesCache.shadowingWrite(changePath) != null) {
@@ -160,7 +160,7 @@ extension _ServerOperations on ViewProcessor {
     WriteTreeRef writesCache,
     Node? completeCache,
     bool filterServerNode,
-    ChildChangeAccumulator? accumulator,
+    ChildChangeAccumulator accumulator,
   ) {
     final CacheNode oldServerSnap = oldViewCache.serverCache;
     final Node newServerCache;
@@ -263,7 +263,7 @@ extension _ServerOperations on ViewProcessor {
     WriteTreeRef writesCache,
     Node? serverCache,
     bool filterServerNode,
-    ChildChangeAccumulator? accumulator, {
+    ChildChangeAccumulator accumulator, {
     bool fromServer = false,
   }) {
     // Without a cache yet, this merge was meant for an earlier listen at this location: ignore
@@ -359,7 +359,7 @@ extension _ServerOperations on ViewProcessor {
     ImmutableTree<bool> affectedTree,
     WriteTreeRef writesCache,
     Node? completeCache,
-    ChildChangeAccumulator? accumulator,
+    ChildChangeAccumulator accumulator,
   ) {
     if (writesCache.shadowingWrite(ackPath) != null) {
       return viewCache;
@@ -464,7 +464,7 @@ extension _ServerOperations on ViewProcessor {
     ViewCache viewCache,
     Path path,
     WriteTreeRef writesCache,
-    ChildChangeAccumulator? accumulator,
+    ChildChangeAccumulator accumulator,
   ) {
     final CacheNode oldServerNode = viewCache.serverCache;
     final ViewCache newViewCache = viewCache.updateServerSnap(

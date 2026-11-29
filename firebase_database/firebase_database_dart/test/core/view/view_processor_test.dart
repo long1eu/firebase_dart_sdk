@@ -424,6 +424,42 @@ void main() {
         'everything removed: value null',
       ]);
     });
+
+    test('a cache that becomes complete with the data it had raises the value', () {
+      // A partial event cache (a local write, or a server child) becomes complete without a
+      // child change: the value is raised for the first complete data, both ways.
+      final List<(String, List<List<String>> Function(Harness h))> cases =
+          <(String, List<List<String>> Function(Harness h))>[
+            (
+              'a server overwrite under a local write',
+              (Harness h) => <List<String>>[
+                h.userOverwrite('a', 1, 1),
+                h.serverOverwrite('', <String, Object?>{'a': 1}),
+              ],
+            ),
+            (
+              'listen complete after a server child',
+              (Harness h) => <List<String>>[
+                h.serverOverwrite('a', 1),
+                h.apply(ListenComplete(OperationSource.server, Path.empty)),
+              ],
+            ),
+          ];
+      for (final (String name, List<List<String>> Function(Harness h) run)
+          in cases) {
+        final Harness tracked = Harness(unfiltered);
+        final Harness untracked = Harness(unfiltered, trackChildChanges: false);
+        expect(run(tracked), <List<String>>[
+          <String>['childAdded a 1'],
+          <String>['value {a: 1}'],
+        ], reason: name);
+        expect(run(untracked), <List<String>>[
+          <String>[],
+          <String>['value {a: 1}'],
+        ], reason: name);
+        expect(untracked.cache.eventCache.fullyInitialized, isTrue);
+      }
+    });
   });
 
   group('View.applyOperation', () {
