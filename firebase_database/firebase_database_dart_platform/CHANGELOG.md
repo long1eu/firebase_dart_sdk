@@ -2,10 +2,10 @@
 
 - The adapter creates its client with `FirebaseDatabase.emulator` after `useDatabaseEmulator`, and maps `keepSynced`
   to `Query.startKeepingSynced` and `stopKeepingSynced`, in place of the members `firebase_database_dart` deprecates.
-  No change in behaviour. The dependency on `firebase_database_dart` is raised to `^0.1.2`, the release that adds those
-  members.
-- An emulator host that is not `host:port` (`localhost`, `localhost:abc`) still throws an `ArgumentError` when the
-  client is created; it now names `emulatorHost` and says `Must be host:port.`
+  The dependency on `firebase_database_dart` is raised to `^0.1.2`, the release that adds those members.
+- Emulator errors when the client is created: an emulator host that is not `host:port` (`localhost`, `localhost:abc`)
+  throws `ArgumentError.value` named `emulatorHost` with `Must be host:port.`; a port out of range throws an
+  `ArgumentError` named `port`. Before, the first threw a `RangeError` or `FormatException`.
 
 ## 0.1.0
 
