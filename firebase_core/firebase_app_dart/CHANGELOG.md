@@ -1,3 +1,17 @@
+## 0.2.4 (unreleased)
+
+- `FirebaseAppHost` (`bool get isCurrent`) and, on `FirebaseApp`, `host` and `outlivedHost`: a marker for host
+  bindings, the packages that create a `FirebaseApp` for an app of another framework (for example a FlutterFire app)
+  and delete it with that app. The binding sets `host` on the app it creates; `outlivedHost` is true when that host
+  is no longer current (its `isCurrent` is false, or throws), which tells any binding that finds the app that it was
+  made for a host app that is gone. Nothing in this package acts on the marker, and `delete()` keeps it.
+- `FirebaseApp.installAuthProvider(provider, {host})` and `installAppCheckProvider(provider, {host})` set a provider
+  together with the host it was made for; `authProviderHost`, `appCheckProviderHost`, `authProviderOutlivedHost` and
+  `appCheckProviderOutlivedHost` read that back. The `authProvider` and `appCheckProvider` setters work as before
+  and leave the slot with no host.
+- No change for an app that nobody gives a host. A class that `implements FirebaseApp` (a test double) without
+  `noSuchMethod` has to add the new members.
+
 ## 0.2.3
 
 - `DuplicateAppException`, `NoAppException` and `AppDeletedException`: `FirebaseException` subtypes (codes
