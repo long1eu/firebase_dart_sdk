@@ -9,6 +9,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "109.0.0"
+  _firebase_transport_dart:
+    dependency: "direct main"
+    description:
+      path: "../../firebase_core/_firebase_transport_dart"
+      relative: true
+    source: path
+    version: "0.1.0"
   analyzer:
     dependency: transitive
     description:

@@ -232,14 +232,21 @@ void main() {
       expect(h.server.requests.last, 'n /a');
     });
 
-    scenario('a .info path throws at the call', (Harness h) {
+    scenario('a .info path throws at the call, naming the member', (Harness h) {
+      Matcher names(String method) => throwsA(
+        isA<ArgumentError>().having(
+          (ArgumentError e) => e.message,
+          'message',
+          "$method() can't be called on .info paths.",
+        ),
+      );
       expect(
         () => h.ref('.info/connected').startKeepingSynced(),
-        throwsArgumentError,
+        names('startKeepingSynced'),
       );
       expect(
         () => h.ref('.info/connected').stopKeepingSynced(),
-        throwsArgumentError,
+        names('stopKeepingSynced'),
       );
     });
   });

@@ -6,12 +6,19 @@
   and `tokenProviderFor` and `appCheckProviderFor` are asked again. An app that another package set up is not deleted,
   and neither is that of the default app outside the web. A token provider that another package installed on the shared app is
   kept as it is, not wrapped in a `TokenOnChangeProvider`: the connection fetches the token after each change event.
+- While `FirebaseApp.delete()` runs, `dartAppFor` and every use of the app's `FirebaseDatabase` objects throw
+  `firebase_core`'s `no-app` exception and create nothing, as in the Firestore, Storage, Remote Config and Analytics
+  platform packages. Before, such a use made a client that the delete did not close; on the native and web cores the
+  object kept using it after the app was created again. After a delete of a named app that failed, the uses throw
+  `no-app` until a delete succeeds. Left open: this package's first use of an app that comes while its delete runs.
 - The adapter creates its client with `FirebaseDatabase.emulator` after `useDatabaseEmulator`, and maps `keepSynced`
   to `Query.startKeepingSynced` and `stopKeepingSynced`, in place of the members `firebase_database_dart` deprecates.
   The dependency on `firebase_database_dart` is raised to `^0.1.2`, the release that adds those members.
 - Emulator errors when the client is created: an emulator host that is not `host:port` (`localhost`, `localhost:abc`)
   throws `ArgumentError.value` named `emulatorHost` with `Must be host:port.`; a port out of range throws an
   `ArgumentError` named `port`. Before, the first threw a `RangeError` or `FormatException`.
+- The port of an emulator host must be 1 to 5 ASCII digits: a sign, whitespace or a hex prefix (`localhost:+9000`,
+  `localhost: 9000`, `localhost:0x10`) throws the `emulatorHost` error. Before, they were accepted.
 
 ## 0.1.0
 

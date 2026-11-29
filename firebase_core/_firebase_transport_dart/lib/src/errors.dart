@@ -37,10 +37,20 @@ enum TransportFailure {
 /// its query, its query values and its header values redacted.
 final class TransportException extends TransportError {
   /// A failure of kind [failure].
-  const TransportException(this.failure, {this.causeType, this.detail});
+  const TransportException(
+    this.failure, {
+    this.causeType,
+    this.detail,
+    this.statusCode,
+  });
 
   /// What failed.
   final TransportFailure failure;
+
+  /// For [TransportFailure.redirected], the HTTP status of the refused response: a 3xx, or the
+  /// status a client gave from another origin after following a redirect itself. Null for the other
+  /// failures.
+  final int? statusCode;
 
   /// The runtime type name of the client's exception. Under dart2js it may be a minified name.
   final String? causeType;
