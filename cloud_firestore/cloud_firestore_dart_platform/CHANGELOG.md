@@ -1,10 +1,3 @@
-## 0.1.4 (unreleased)
-
-- A `firebase_app_dart` app that another package set up without a token provider gets the one of `tokenProviderFor`,
-  as with the Storage, Realtime Database, Remote Config and Analytics adapters. Before, Firestore requests on that app
-  went without a user. The Storage, Remote Config and Analytics adapters now also delete the app they created with
-  its FlutterFire app, so the shared app behaves the same whichever of them sets it up first.
-
 ## 0.1.3
 
 - Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
@@ -43,6 +36,10 @@
   inside the host (`useFirestoreEmulator('localhost:8080', 8080)`), a port outside 1 to 65535, and whitespace, `/`,
   `@`, `?`, `#`, `\` or a leading `+` in the host, when the host is set rather than at the first operation. The
   message does not repeat the host.
+- A `firebase_app_dart` app that another package set up without a token provider gets the one of `tokenProviderFor`,
+  as with the Storage, Realtime Database, Remote Config and Analytics adapters. Before, Firestore requests on that app
+  went without a user. The Storage, Remote Config and Analytics adapters now also delete the app they created with
+  its FlutterFire app, so the shared app behaves the same whichever of them sets it up first.
 
 ## 0.1.2
 

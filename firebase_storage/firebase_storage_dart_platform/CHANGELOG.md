@@ -1,15 +1,3 @@
-## 0.2.2 (unreleased)
-
-- Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
-  this package created for it, on every platform, as the Firestore platform package does; before, only the Dart core
-  of Linux did. A FlutterFire app created again under the same name then gets a new `firebase_app_dart` app, and
-  `tokenProviderFor` and `appCheckProviderFor` are asked again, instead of the earlier app keeping the providers of
-  the deleted app. An app that another package set up is not deleted, and neither is that of the default app outside
-  the web, whose `delete()` always fails.
-- A `firebase_app_dart` app that another package set up without a token provider (for example the Firestore platform
-  package without `tokenProviderFor`) gets the one of `tokenProviderFor`. Before, Storage requests on that app went
-  without a user, so the result depended on which package set up the app first.
-
 ## 0.2.1
 
 - A deleted `firebase_app_dart` app is no longer created again for a deleted FlutterFire app. When another package
@@ -24,6 +12,15 @@
   its placeholder token in the `X-Firebase-AppCheck` header (`FlutterFireAppCheckProvider` of
   `cloud_firestore_dart_flutterfire` 0.1.3 does so); it goes without the header only when the provider throws or
   gives an empty token. No change in this package's code.
+- Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
+  this package created for it, on every platform, as the Firestore platform package does; before, only the Dart core
+  of Linux did. A FlutterFire app created again under the same name then gets a new `firebase_app_dart` app, and
+  `tokenProviderFor` and `appCheckProviderFor` are asked again, instead of the earlier app keeping the providers of
+  the deleted app. An app that another package set up is not deleted, and neither is that of the default app outside
+  the web, whose `delete()` always fails.
+- A `firebase_app_dart` app that another package set up without a token provider (for example the Firestore platform
+  package without `tokenProviderFor`) gets the one of `tokenProviderFor`. Before, Storage requests on that app went
+  without a user, so the result depended on which package set up the app first.
 
 ## 0.2.0
 
