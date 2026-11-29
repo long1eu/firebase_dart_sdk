@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.2
 
 - Needs `secure_flow` 0.4.1.
 - **Security: browser flows on a machine shared with other accounts.** With `secure_flow` 0.4.1 the browser is

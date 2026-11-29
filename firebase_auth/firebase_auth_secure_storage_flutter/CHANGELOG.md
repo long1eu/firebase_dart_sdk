@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.2
 
 - The package description is shorter (180 characters at most), as pub.dev scores it.
 
