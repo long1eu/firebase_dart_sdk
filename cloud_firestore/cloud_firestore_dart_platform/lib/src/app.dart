@@ -81,10 +81,16 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// what is registered from then on without disposing it, so an app created
 /// in that time would stay, with the providers of the deleted app, for a
 /// FlutterFire app created again under the name. That holds from the first
-/// call of this copy for the FlutterFire app: a package whose first call
+/// call of this copy for the FlutterFire app. A package whose first call
 /// comes while the delete runs, after another package's app was deleted,
-/// cannot tell and creates an app. It also holds after a delete of another
-/// app than the default one failed, until a delete succeeds.
+/// cannot tell and creates an app; its next call for the name, after that
+/// delete, deletes that app and creates another one. A package that reaches
+/// the app created again before then uses the app of the deleted one, and
+/// that delete closes its clients. The refusal also holds after a delete of
+/// another app than the default one failed, until a delete succeeds.
+///
+/// The name is compared without leading and trailing white space, as
+/// `firebase_app_dart` keeps it.
 ///
 /// The Firestore, Storage, Remote Config and Analytics platform packages of
 /// this repository each have a copy of this function with the same code.
@@ -111,11 +117,22 @@ dart_app.FirebaseApp dartAppFor(
   if (service != null && service.disposed) {
     throw noAppExists(app.name);
   }
+  // A service of this package that firebase_core no longer has and did not
+  // dispose was registered while a delete of an app of this name ran, and
+  // forgotten at its end: the app created with it belongs to the deleted app.
+  final _DartAppOfFlutterFireApp? earlier = _registered[app.name];
+  if (earlier != null && !identical(earlier, service) && !earlier.disposed) {
+    _registered.remove(app.name);
+    // Deleted at once: firebase_app_dart frees the name before it returns.
+    earlier.created?.delete();
+  }
   final dart_app.FirebaseOptions options = dartOptionsOf(app.options);
+  // firebase_app_dart keeps a name without leading and trailing white space.
+  final String name = app.name.trim();
   // Firebase.app(name) of firebase_app_dart throws when there is no app, and
   // Firebase.initializeApp is asynchronous: look the app up in the list.
   final dart_app.FirebaseApp? existing = dart_app.Firebase.apps
-      .where((dart_app.FirebaseApp candidate) => candidate.name == app.name)
+      .where((dart_app.FirebaseApp candidate) => candidate.name == name)
       .firstOrNull;
   if (existing != null) {
     if (existing.options != options) {
@@ -162,8 +179,10 @@ void _register(core.FirebaseApp app, dart_app.FirebaseApp? created) {
   if (app.name == defaultFirebaseAppName && !kIsWeb) {
     return;
   }
+  final _DartAppOfFlutterFireApp service = _DartAppOfFlutterFireApp(created);
+  _registered[app.name] = service;
   app.registerService<_DartAppOfFlutterFireApp>(
-    _DartAppOfFlutterFireApp(created),
+    service,
     dispose: (_DartAppOfFlutterFireApp service) async {
       // First, and without a gap: dartAppFor reads it while the delete runs.
       service.disposed = true;
@@ -173,6 +192,11 @@ void _register(core.FirebaseApp app, dart_app.FirebaseApp? created) {
     },
   );
 }
+
+/// The service that this package registered last with the FlutterFire app of
+/// each name, also one that `firebase_core` forgot since.
+final Map<String, _DartAppOfFlutterFireApp> _registered =
+    <String, _DartAppOfFlutterFireApp>{};
 
 /// Registered with a FlutterFire app for which [dartAppFor] was called, to be
 /// told when the delete of that app starts.

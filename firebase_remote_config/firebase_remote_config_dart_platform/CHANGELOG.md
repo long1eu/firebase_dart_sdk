@@ -24,6 +24,15 @@
   adapter's behaviour is unchanged: it never calls a closed client, since it creates new clients after the app is
   deleted, and a call in flight at the deletion still reports `remote-config-closed` on the web and `internal` on the
   VM. `lastFetchStatus` maps a fetch status added in a later `firebase_remote_config_dart` to `failure`.
+- `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
+  which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
+- The `firebase_app_dart` app that a package's first call creates while `FirebaseApp.delete()` runs, after the app of
+  another package was deleted, is deleted by that package's next call for the name, which creates a new one; before, it
+  stayed, with the providers of the deleted app. A package that reaches the FlutterFire app created again before that
+  call uses the stale app until then, and that delete closes its clients.
+- While `FirebaseApp.delete()` runs, a call that needs the clients throws the documented `internal` also when this
+  instance's clients for the app could not be created before (for example an app created again without a project id);
+  before, it threw `firebase_core`'s `no-app` then.
 
 ## 0.1.0
 
