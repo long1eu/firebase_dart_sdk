@@ -12,10 +12,12 @@ library;
 
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/analysis_context.dart';
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
+import 'package:analyzer/diagnostic/diagnostic.dart';
 import 'package:path/path.dart' as p;
 
 /// One finding. [key] is the stable identity recorded in the allow-list.
@@ -52,8 +54,29 @@ bool isTestSeam(String? name) => name == 'test' || name == 'forTesting';
 
 final RegExp _internalName = RegExp('Internal');
 
+/// Thrown by [scanPackage] when the package cannot be scanned reliably: a library under `lib/` does not
+/// resolve, or the analyzer reports an error in it. The scan fails closed, so a broken package is never
+/// read as one without findings.
+final class ScanException implements Exception {
+  const ScanException(this.package, this.problems);
+
+  /// The pub package name.
+  final String package;
+
+  /// One line per problem: the file (relative to the package) and what is wrong.
+  final List<String> problems;
+
+  @override
+  String toString() =>
+      '$package cannot be scanned:\n  ${problems.join('\n  ')}';
+}
+
 /// Scans the package at [packageDir]: every library directly under `lib/` (not `lib/src/`) that is
 /// not a part. `dart pub get` must have run there. Returns the sorted, de-duplicated findings.
+///
+/// Throws a [ScanException] when an entry library does not resolve or the analyzer reports an error in
+/// any Dart file under `lib/` that the package's analysis options do not exclude: an unresolved type
+/// would otherwise hide what it names.
 Future<List<Violation>> scanPackage(
   String packageDir,
   String packageName,
@@ -72,14 +95,51 @@ Future<List<Violation>> scanPackage(
   );
   final Set<Violation> found = <Violation>{};
   final Set<Element> seen = <Element>{};
+  final List<String> problems = <String>[];
+  for (final File file
+      in lib
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((File f) => f.path.endsWith('.dart'))
+          .toList()
+        ..sort((File a, File b) => a.path.compareTo(b.path))) {
+    // A file the package's analysis_options excludes (generated code) has no context; the entry
+    // libraries below still fail on what of it they cannot resolve.
+    final AnalysisContext? context = collection.contexts
+        .where((AnalysisContext c) => c.contextRoot.isAnalyzed(file.path))
+        .firstOrNull;
+    if (context == null) {
+      continue;
+    }
+    final SomeErrorsResult errors = await context.currentSession.getErrors(
+      file.path,
+    );
+    final String rel = p.relative(file.path, from: root);
+    if (errors is! ErrorsResult) {
+      problems.add('$rel: not analyzed (${errors.runtimeType})');
+      continue;
+    }
+    for (final Diagnostic d in errors.diagnostics) {
+      if (d.severity == Severity.error) {
+        final int line = errors.lineInfo.getLocation(d.offset).lineNumber;
+        problems.add('$rel:$line: ${d.message}');
+      }
+    }
+  }
   for (final File entry in entries) {
     final context = collection.contextFor(entry.path);
     final result = await context.currentSession.getLibraryByUri(
       Uri.file(entry.path).toString(),
     );
-    if (result is! LibraryElementResult) {
+    if (result is NotLibraryButPartResult) {
       continue;
-    } // a part file
+    }
+    if (result is! LibraryElementResult) {
+      problems.add(
+        '${p.relative(entry.path, from: root)}: does not resolve (${result.runtimeType})',
+      );
+      continue;
+    }
     for (final Element element
         in result.element.exportNamespace.definedNames2.values) {
       if (!seen.add(element)) {
@@ -87,6 +147,9 @@ Future<List<Violation>> scanPackage(
       }
       _scanElement(packageName, element, found);
     }
+  }
+  if (problems.isNotEmpty) {
+    throw ScanException(packageName, problems);
   }
   return found.toList()..sort();
 }

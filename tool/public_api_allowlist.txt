@@ -1,6 +1,6 @@
 # Findings of tool/public_api/bin/check_public_api.dart that exist today: package|declaration|rule.
-# CI fails on a finding that is not listed. Do not add lines to hide a new one: fix it. Remove a
-# line when its finding is fixed. Regenerate with `dart tool/public_api/bin/check_public_api.dart --update`.
+# CI fails on a finding that is not listed, and on a line that no longer matches. Do not add lines
+# to hide a new one: fix it. Remove a line when its finding is fixed. Regenerate with `dart tool/public_api/bin/check_public_api.dart --update`.
 _firebase_transport_dart|TokenSource(elapsed)|visible-for-testing
 _firebase_transport_grpc_dart|GrpcCaller(channel)|visible-for-testing
 cloud_firestore_dart|AggregateFunction.toProto|internal-annotation

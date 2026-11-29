@@ -107,15 +107,59 @@ void main() {
       expect('${r.stderr}', contains('Bad.internal'));
     });
 
-    test('a stale line is reported but passes', () {
+    test('a stale line fails and asks for --update', () {
       final File list = File(p.join(tmp.path, 'allow.txt'));
       run(<String>['--update', '--allowlist', list.path, fixture]);
       list.writeAsStringSync(
         '${list.readAsStringSync()}api_fixture|Gone|internal-ctor\n',
       );
       final ProcessResult r = run(<String>['--allowlist', list.path, fixture]);
-      expect(r.exitCode, 0);
-      expect('${r.stdout}', contains('api_fixture|Gone|internal-ctor'));
+      expect(r.exitCode, 1);
+      expect('${r.stderr}', contains('api_fixture|Gone|internal-ctor'));
+      expect('${r.stderr}', contains('--update'));
+    });
+
+    test('an analyzer error under lib/ fails closed', () async {
+      final File broken = File(p.join(fixture, 'lib', 'src', 'broken.dart'))
+        ..writeAsStringSync('NoSuchType f() => throw 0;\n');
+      addTearDown(broken.deleteSync);
+      await expectLater(
+        scanPackage(fixture, 'api_fixture'),
+        throwsA(
+          isA<ScanException>().having(
+            (ScanException e) => e.problems.single,
+            'problem',
+            contains('lib/src/broken.dart:1'),
+          ),
+        ),
+      );
+      final File list = File(p.join(tmp.path, 'allow.txt'))
+        ..writeAsStringSync('');
+      final ProcessResult r = run(<String>['--allowlist', list.path, fixture]);
+      expect(r.exitCode, 3);
+      expect('${r.stderr}', contains('broken.dart'));
+      // --update writes nothing either.
+      run(<String>['--update', '--allowlist', list.path, fixture]);
+      expect(list.readAsStringSync(), isEmpty);
+    });
+
+    test('a failing dart pub get fails closed', () {
+      final Directory pkg = Directory(p.join(tmp.path, 'unresolvable'))
+        ..createSync();
+      File(p.join(pkg.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: unresolvable\n'
+        'environment:\n  sdk: ^3.11.0\n'
+        'dependencies:\n  missing:\n    path: ../does_not_exist\n',
+      );
+      Directory(p.join(pkg.path, 'lib')).createSync();
+      final ProcessResult r = Process.runSync('dart', <String>[
+        script,
+        '--allowlist',
+        p.join(tmp.path, 'allow.txt'),
+        pkg.path,
+      ]);
+      expect(r.exitCode, 3);
+      expect('${r.stderr}', contains('dart pub get failed'));
     });
   });
 }

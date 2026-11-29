@@ -8,8 +8,11 @@
 //       [<package dir>...]
 //
 // Without package directories it scans every package of [defaultPackages]. `--update` rewrites the
-// allow-list to the current findings. A stale allow-list line (the finding is gone) is reported but
-// does not fail; remove it with `--update`. Exits 1 on a new finding, 2 on a usage error.
+// allow-list to the current findings. The scan fails closed: a package whose `dart pub get` fails, a
+// library that does not resolve, or an analyzer error under `lib/` fails the run (and `--update` then
+// writes nothing). Exits 1 on a new finding or a stale allow-list line (the finding is gone, or the
+// declaration was removed or renamed: rerun with `--update`), 2 on a usage error, 3 when a package
+// cannot be scanned.
 import 'dart:io';
 
 import 'package:check_public_api/scan.dart';
@@ -76,6 +79,7 @@ Future<void> main(List<String> args) async {
 
   final List<Violation> found = <Violation>[];
   final List<String> scanned = <String>[];
+  final List<String> failed = <String>[];
   for (final String dir in dirs) {
     final File pubspec = File(p.join(dir, 'pubspec.yaml'));
     if (!pubspec.existsSync()) {
@@ -95,14 +99,27 @@ Future<void> main(List<String> args) async {
         '--no-example',
       ], workingDirectory: dir);
       if (r.exitCode != 0) {
-        stderr.writeln('$pkg: dart pub get failed, skipped\n${r.stderr}');
+        stderr.writeln('$pkg: dart pub get failed\n${r.stderr}');
+        failed.add(pkg);
         continue;
       }
     }
-    found.addAll(await scanPackage(dir, pkg));
-    scanned.add(pkg);
+    try {
+      found.addAll(await scanPackage(dir, pkg));
+      scanned.add(pkg);
+    } on ScanException catch (e) {
+      stderr.writeln(e);
+      failed.add(pkg);
+    }
   }
   stdout.writeln('Scanned ${scanned.length} packages: ${scanned.join(', ')}');
+  if (failed.isNotEmpty) {
+    stderr.writeln(
+      'Could not scan ${failed.length} package(s): ${failed.join(', ')}. The check fails closed; '
+      'fix the package (or its `dart pub get`) and run again.',
+    );
+    exit(3);
+  }
 
   final File file = File(allowlist);
   if (update) {
@@ -132,11 +149,13 @@ Future<void> main(List<String> args) async {
       if (scanned.contains(l.split('|').first) && !current.contains(l)) l,
   ]..sort();
   if (stale.isNotEmpty) {
-    stdout.writeln(
-      '${stale.length} allow-list lines no longer match (remove with --update):',
+    stderr.writeln(
+      '${stale.length} allow-list line(s) no longer match anything: the finding was fixed, or the '
+      'declaration was removed or renamed (a removal from the public API is breaking; make sure it is '
+      'meant). Run `dart tool/public_api/bin/check_public_api.dart --update` and commit the allow-list:',
     );
     for (final String l in stale) {
-      stdout.writeln('  $l');
+      stderr.writeln('  $l');
     }
   }
   if (fresh.isNotEmpty) {
@@ -149,6 +168,8 @@ Future<void> main(List<String> args) async {
       'a member annotated @internal or @visibleForTesting. Fix it (hide it from the exports, or '
       'move the seam to a `.test` constructor), or record it with --update if it is deliberate.',
     );
+  }
+  if (fresh.isNotEmpty || stale.isNotEmpty) {
     exit(1);
   }
   stdout.writeln('OK: ${current.length} recorded finding(s), no new ones.');
@@ -156,8 +177,8 @@ Future<void> main(List<String> args) async {
 
 const String _header = '''
 # Findings of tool/public_api/bin/check_public_api.dart that exist today: package|declaration|rule.
-# CI fails on a finding that is not listed. Do not add lines to hide a new one: fix it. Remove a
-# line when its finding is fixed. Regenerate with `dart tool/public_api/bin/check_public_api.dart --update`.
+# CI fails on a finding that is not listed, and on a line that no longer matches. Do not add lines
+# to hide a new one: fix it. Remove a line when its finding is fixed. Regenerate with `dart tool/public_api/bin/check_public_api.dart --update`.
 ''';
 
 Iterable<String> _readAllowlist(File f) => f
