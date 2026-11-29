@@ -112,13 +112,26 @@ encoding is not derived from one capture.
 - A parameter of 150 characters was sent whole. Any truncation to 100 (protocol §4) happens on the server.
 - `ăîșț € 日本` was sent as percent-encoded UTF-8.
 - The page set `debug_mode: true` as an event parameter, and gtag.js sent `ep.debug_mode=true`, not `_dbg`.
-  Whether DebugView shows that event is still to be checked.
+  DebugView showed `capture_debug` (below), so the event parameter is enough to mark an event for it.
+
+### What Google Analytics showed
+
+Checked about ten minutes after the capture. The property also has other streams, so the totals cover more than
+this page; the names are what matters.
+
+- **Realtime** listed every event the page logged: `page_view`, `capture_event`, `capture_batch`,
+  `capture_after_user`, `capture_after_deny`, `capture_after_grant`, `purchase`, `capture_debug` and
+  `capture_long`. It also listed `user_engagement` and, though gtag.js never sent them by name,
+  `first_visit` and `session_start`. Google Analytics derives those two from `_fv` and `_ss`, which the
+  Measurement Protocol cannot do (protocol §6). `purchase` counted as a key event.
+- **DebugView** showed `capture_debug` and no other event of the page.
+- **User properties:** neither Realtime nor DebugView showed `capture_plan` or `capture_level`; DebugView listed
+  only `non_personalized_ads`. Whether `up.*` reach the reports once they are registered as custom
+  dimensions is open.
 
 ### Still open
 
-- Whether DebugView shows `capture_debug`, and whether Realtime shows the events and the user properties.
-- Whether `first_visit`, `session_start` and `user_engagement` appear in the reports as derived from `_fv`,
-  `_ss` and `_et`. The reports page of a test property shows this after a day.
+- Whether user properties sent as `up.*`/`upn.*` reach the reports.
 - The body limit and the number of lines per request: no scenario reached them.
 - The answers to malformed requests.
 
