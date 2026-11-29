@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show decodeGuardedText, maxSafeInteger, parseBoundedInt;
 import 'package:collection/collection.dart';
 import 'package:firebase_remote_config_dart/src/bounded.dart';
 import 'package:firebase_remote_config_dart/src/json_guard.dart';

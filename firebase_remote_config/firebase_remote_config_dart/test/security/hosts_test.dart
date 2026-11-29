@@ -23,6 +23,10 @@ const Map<String, String> _accepted = <String, String>{
   'http://localhost:9000': 'http://localhost:9000',
   'http://LOCALHOST': 'http://localhost',
   'http://[::1]:9000': 'http://[::1]:9000',
+  // Wider than the earlier copy (only the literal `::1`): every spelling of ::1, canonical.
+  'http://[0:0:0:0:0:0:0:1]:9000': 'http://[::1]:9000',
+  'http://[::0001]': 'http://[::1]',
+  'http://[0::1]:1': 'http://[::1]:1',
 };
 
 /// Origins it refuses.
@@ -35,6 +39,11 @@ const List<String> _refused = <String>[
   'http://localhost.evil.test',
   'http://127.0.0',
   'http://[::2]',
+  // Stricter than the earlier copy: an octet with a leading zero (read as octal by some resolvers).
+  'http://127.0.0.01',
+  'http://127.00.0.1',
+  'http://a.localhost',
+  'http://[::ffff:127.0.0.1]',
   'https://rc.example.com/v1',
   'https://rc.example.com/path/',
   'https://rc.example.com?key=x',

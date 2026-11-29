@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Depends on the internal `_firebase_transport_dart` for bounded numbers, guarded JSON, server text and the
+  one-time log, in place of copies of them. The one-time log now remembers at most 256 message ids.
+- A server origin over `http` must be a loopback host by the shared rule: an IPv4 part with a leading zero
+  (`127.0.0.01`) is refused, and every spelling of `::1` is accepted and kept as `[::1]`.
 - `RemoteConfigErrorCode` and `FirebaseRemoteConfigException.errorCode`: the codes as an enum, with `unknown`
   for a code the package does not know.
 - `FirebaseRemoteConfig.test(...)` takes the origin, clock, random and delay seams for tests.

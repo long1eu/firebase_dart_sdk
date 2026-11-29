@@ -12,12 +12,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show parseBoundedInt;
 import 'package:crypto/crypto.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 import 'package:firebase_installations_dart/io.dart';
-import 'package:firebase_installations_dart/src/bounded.dart';
 import 'package:firebase_installations_dart/src/record.dart';
 import 'package:test/test.dart';
 

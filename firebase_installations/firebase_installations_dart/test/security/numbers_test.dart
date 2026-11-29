@@ -4,9 +4,10 @@ library;
 
 import 'dart:convert';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show parseBoundedInt;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
-import 'package:firebase_installations_dart/src/bounded.dart';
 import 'package:firebase_installations_dart/src/record.dart';
 import 'package:test/test.dart';
 
@@ -23,7 +24,6 @@ final class _Case {
     this.label,
     this.value,
     this.expected, {
-    this.min = 0,
     this.max = 1000,
     this.spec,
   });
@@ -31,7 +31,7 @@ final class _Case {
   final String label;
   final Object? value;
   final int? expected;
-  final int min;
+  int get min => 0;
   final int max;
 
   /// A note when the code is known to differ from the spec for this case.
@@ -39,66 +39,25 @@ final class _Case {
 }
 
 void main() {
+  // The transport package's bounded_test covers the common rows; these are the inputs it does not
+  // name, run through the transport's parseBoundedInt that Installations reads numbers with.
   group('5.11 rule 9 parseBoundedInt', () {
     final List<_Case> cases = <_Case>[
-      const _Case('integer inside', 5, 5),
-      const _Case('integer at min', 0, 0),
-      const _Case('integer at max', 1000, 1000),
-      const _Case('integer above max', 1001, null),
-      const _Case('integer below min', -1, null),
-      const _Case(
-        'negative integer inside a negative range',
-        -5,
-        -5,
-        min: -10,
-        max: 10,
-      ),
-      const _Case('integral double', 5.0, 5),
-      const _Case('fraction', 5.5, null),
-      const _Case('small fraction', 0.000001, null),
-      const _Case('NaN', double.nan, null),
-      const _Case('infinity', double.infinity, null),
-      const _Case('negative infinity', double.negativeInfinity, null),
-      const _Case('digit string inside', '5', 5),
-      const _Case('digit string at min', '0', 0),
       const _Case('digit string at max', '1000', 1000),
-      const _Case('digit string above max', '1001', null),
-      const _Case('leading zeros', '0007', 7),
-      const _Case('string fraction', '5.0', null),
-      const _Case('string exponent', '1e3', null, max: 100000),
-      const _Case('string upper exponent', '1E3', null, max: 100000),
-      const _Case('string minus', '-5', null, min: -10, max: 10),
-      const _Case('string plus', '+5', null),
-      const _Case('string hex', '0x10', null),
-      const _Case('string binary', '0b1', null),
-      const _Case('leading space', ' 5', null),
-      const _Case('trailing space', '5 ', null),
       const _Case('trailing newline', '5\n', null),
-      const _Case('tab', '\t5', null),
-      const _Case('empty string', '', null),
       const _Case('space only', ' ', null),
+      const _Case('string upper exponent', '1E3', null, max: 100000),
+      const _Case('string binary', '0b1', null),
       const _Case('underscore separator', '1_000', null, max: 100000),
       const _Case('comma separator', '1,000', null, max: 100000),
-      const _Case('Arabic-Indic digits', '١٢', null),
-      const _Case('full-width digit', '５', null),
       const _Case('string NaN', 'NaN', null),
       const _Case('string Infinity', 'Infinity', null),
-      const _Case('null', null, null),
-      const _Case('true', true, null),
       const _Case('false', false, null),
-      const _Case('list', <int>[5], null),
-      const _Case('map', <String, int>{'v': 5}, null),
+      const _Case('small fraction', 0.000001, null),
       const _Case(
         '15-digit string',
         '999999999999999',
         999999999999999,
-        max: _maxSafe,
-      ),
-      const _Case('2^53 - 1 as a number', _maxSafe, _maxSafe, max: _maxSafe),
-      const _Case(
-        '2^53 as a number above max',
-        9007199254740992.0,
-        null,
         max: _maxSafe,
       ),
       const _Case('1e300 as a number', 1e300, null, max: _maxSafe),
@@ -135,31 +94,6 @@ void main() {
         },
       );
     }
-
-    test('5.11 rule 9: JSON 1e400 decodes to infinity and gives null', () {
-      expect(
-        parseBoundedInt(jsonDecode('1e400'), min: 0, max: _maxSafe),
-        isNull,
-      );
-      expect(
-        parseBoundedInt(jsonDecode('-1e400'), min: -_maxSafe, max: _maxSafe),
-        isNull,
-      );
-    });
-
-    test(
-      '5.11 rule 9: JSON 2147483647 is read exactly; 2147483648 is out of a 32-bit range',
-      () {
-        expect(
-          parseBoundedInt(jsonDecode('2147483647'), min: 0, max: 2147483647),
-          2147483647,
-        );
-        expect(
-          parseBoundedInt(jsonDecode('2147483648'), min: 0, max: 2147483647),
-          isNull,
-        );
-      },
-    );
   });
 
   group('5.3 / 5.11 rule 9 expiresIn of generate', () {

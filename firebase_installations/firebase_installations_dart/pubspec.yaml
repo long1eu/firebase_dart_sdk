@@ -22,6 +22,9 @@ environment:
   sdk: ^3.8.0
 
 dependencies:
+  # Internal request helpers (capped send, bounded numbers, log-once). Resolved from
+  # ../../firebase_core/_firebase_transport_dart through pubspec_overrides.yaml (not published yet).
+  _firebase_transport_dart: ^0.1.0
   # SHA-256 of the store keys (file names of FileKeyValueStore).
   crypto: ^3.0.3
   # Local development resolves this from ../../firebase_core/firebase_app_dart
