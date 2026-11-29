@@ -167,32 +167,37 @@ final class TraceContext {
     }
   }
 
-  /// The trace of an `X-Cloud-Trace-Context` header (`TRACE_ID/SPAN_ID;o=1`, the span id in decimal), or null
-  /// when [header] is not one.
+  /// The trace of an `X-Cloud-Trace-Context` header (`TRACE_ID/SPAN_ID;o=OPTIONS`, the span id in decimal), or
+  /// null when [header] holds no valid trace id. A span id that is not a decimal number from 1 to 2^64-1, or
+  /// options other than `0` and `1`, are left out; the trace is kept.
   static TraceContext? tryParseCloudTraceContext(String? header) {
     final RegExpMatch? match = RegExp(
-      r'^([0-9a-fA-F]{32})(?:/([0-9]{1,20}))?(?:;o=([01]))?$',
+      r'^([0-9a-fA-F]{32})(?:/([^;\s]*))?(?:;o=(\S*))?$',
     ).firstMatch(header?.trim() ?? '');
     if (match == null) {
       return null;
     }
     String? span;
-    final String? decimal = match.group(2);
-    if (decimal != null) {
-      final BigInt? value = BigInt.tryParse(decimal);
-      if (value == null || value.bitLength > 64) {
-        return null;
+    final String decimal = match.group(2) ?? '';
+    if (RegExp(r'^[0-9]{1,20}$').hasMatch(decimal)) {
+      final BigInt value = BigInt.parse(decimal);
+      if (value > BigInt.zero && value.bitLength <= 64) {
+        span = value.toRadixString(16).padLeft(16, '0');
       }
-      span = value.toRadixString(16).padLeft(16, '0');
     }
     final String? option = match.group(3);
     try {
       return TraceContext(
         traceId: match.group(1)!,
         spanId: span,
-        sampled: option == null ? null : option == '1',
+        sampled: switch (option) {
+          '1' => true,
+          '0' => false,
+          _ => null,
+        },
       );
     } on ArgumentError {
+      // An all-zero trace id.
       return null;
     }
   }

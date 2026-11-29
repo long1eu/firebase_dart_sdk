@@ -39,9 +39,10 @@ this.
 
 ### Case X1: a structured log line
 
-`dart tool/error_reporting_probe.dart --structured-line` prints case X1 and sends nothing. X1 is A6's error as
-`ErrorReportingTransport.structuredLog` writes it, byte for byte. It also prints two ways to get the line to Error
-Reporting, both run by you in your project:
+`dart run tool/probe_structured_line.dart`, run in `firebase_error_reporting/firebase_error_reporting_dart`, prints
+case X1 and sends nothing. X1 is A6's error, recorded by an `ErrorReporter` on
+`ErrorReportingTransport.structuredLog`, so the line is the one the transport writes. The script also prints two
+ways to get the line to Error Reporting, both run by you in your project:
 
 1. **A Cloud Run job that prints the line, then deleted.** The platform's logging agent parses the special fields,
    as it does for a real server.
@@ -76,7 +77,7 @@ two `dart:` frames on top (as a core error has), and a `package:flutter` frame w
 | S16, S64, S256 | format A of about 16, 64 and 256 KiB | the size limit (6) |
 | T1 | `eventTime` 25 hours ahead | the documented refusal, status and body (8) |
 | K1 | A1 with `ER_OTHER_API_KEY` | how a key for another API is refused (8) |
-| X1 | A6's error as `ErrorReportingTransport.structuredLog` writes it, printed by `--structured-line` | does a structured log line land in A6's group? Sent by a logging agent, not by the probe |
+| X1 | A6's error as `ErrorReportingTransport.structuredLog` writes it, printed by `firebase_error_reporting_dart/tool/probe_structured_line.dart` | does a structured log line land in A6's group? Sent by a logging agent, not by the probe |
 
 The probe sends the cases one at a time, a second apart, prints each status, and stops if the first request is
 refused with 401 or 403 (a wrong credential, a missing role, or the API not enabled). At the end it prints the

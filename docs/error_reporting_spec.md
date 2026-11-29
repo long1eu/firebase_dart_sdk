@@ -237,8 +237,12 @@ Decisions behind the proposal:
   JSON line on standard output, in Cloud Logging's structured-logging format with the `@type` of a
   `ReportedErrorEvent`, which the platform's logging agent passes to Error Reporting. It holds no credential and
   sends no request. Its `severity` is `ERROR`, or `CRITICAL` for a fatal error. The trace fields come from a
-  `TraceContext`, and the labels from the transport. A failed write is retried like a network error. Events skip
-  the send delay. It is not available on the web. Elsewhere the lines reach nothing.
+  `TraceContext`, named in `traceProjectId` or the app's `projectId`, and the labels come from the transport.
+  - A failed write or flush is retried like a network error.
+  - `stdout` and `stderr` are never flushed: their writes are synchronous, and a pending flush would make the
+    program's own writes throw.
+  - Events skip the send delay, and `recordError` completes once the line is written.
+  - It is not available on the web. Elsewhere the lines reach nothing.
 
 The relay and direct transports:
 

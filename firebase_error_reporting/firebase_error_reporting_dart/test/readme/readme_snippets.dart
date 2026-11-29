@@ -67,15 +67,15 @@ Future<void> readmeLine98() async {
   }
 }
 
-// README.md:146
-Future<void> readmeLine146() async {
+// README.md:152
+Future<void> readmeLine152() async {
   await reporter.runGuarded(() async {
     // The program: errors that escape it, and errors of work it starts and nobody awaits, are reported.
   });
 }
 
-// README.md:152
-Future<void> readmeLine152() async {
+// README.md:158
+Future<void> readmeLine158() async {
   try {
     await File('notes.json').readAsString();
   } on FileSystemException catch (error, stack) {
@@ -83,8 +83,8 @@ Future<void> readmeLine152() async {
   }
 }
 
-// README.md:179
-Future<void> readmeLine179() async {
+// README.md:185
+Future<void> readmeLine185() async {
   await reporter.setUser('user-7f3a');
   await reporter.recordError(
     StateError('order not found'),
@@ -94,8 +94,8 @@ Future<void> readmeLine179() async {
   await reporter.setCollectionEnabled(false);
 }
 
-// README.md:197
-Future<void> readmeLine197() async {
+// README.md:203
+Future<void> readmeLine203() async {
   final ErrorReporter scrubbing = ErrorReporter(
     app,
     service: 'notes-desktop',
@@ -106,8 +106,8 @@ Future<void> readmeLine197() async {
   );
 }
 
-// README.md:220
-Future<void> readmeLine220() async {
+// README.md:226
+Future<void> readmeLine226() async {
     final ErrorReporter reporter = ErrorReporter(
       app,
       service: 'notes-desktop',

@@ -12,6 +12,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -186,6 +187,110 @@ void main() {
       },
     );
 
+    test(
+      'stdout and stderr are never flushed, so the program\'s own writes keep working',
+      () async {
+        // While a flush of stdout is pending, the program's own stdout.writeln throws "StreamSink is bound to a
+        // stream"; their writes are synchronous, so there is nothing to wait for.
+        final _FakeStdout out = _FakeStdout();
+        final SendResult result =
+            await ErrorReportingTransport.structuredLog(sink: out).send(
+              http.Client(),
+              newApp(),
+              _event().toReportJson(service: 'notes-api'),
+              event: _event(),
+            );
+        expect(result, isA<Delivered>());
+        expect(out.lines, hasLength(1));
+        expect(out.flushes, 0);
+      },
+    );
+
+    test(
+      'traceProjectId names the trace when the program runs in another project',
+      () async {
+        final StringBuffer out = StringBuffer();
+        final ErrorEvent event = _event(trace: _trace);
+        await ErrorReportingTransport.structuredLog(
+          sink: out,
+          traceProjectId: 'run-project',
+        ).send(
+          http.Client(),
+          newApp(projectId: null),
+          event.toReportJson(service: 'notes-api'),
+          event: event,
+        );
+        expect(
+          (jsonDecode(out.toString())
+              as Map<String, Object?>)['logging.googleapis.com/trace'],
+          'projects/run-project/traces/4bf92f3577b34da6a3ce929d0e0e4736',
+        );
+        expect(
+          () => ErrorReportingTransport.structuredLog(
+            traceProjectId: 'Not a project',
+          ),
+          throwsArgumentError,
+        );
+      },
+    );
+
+    test(
+      'an IOSink is flushed after the line, and a failed flush is retried, not delivered',
+      () async {
+        final _Consumer consumer = _Consumer();
+        final IOSink sink = IOSink(consumer);
+        final SendResult ok =
+            await ErrorReportingTransport.structuredLog(sink: sink).send(
+              http.Client(),
+              newApp(),
+              _event().toReportJson(service: 'notes-api'),
+              event: _event(),
+            );
+        expect(ok, isA<Delivered>());
+        expect(utf8.decode(consumer.bytes), endsWith('}\n'));
+        expect(consumer.streams, 1);
+
+        final IOSink broken = IOSink(_Consumer(fail: true));
+        final SendResult failed =
+            await ErrorReportingTransport.structuredLog(sink: broken).send(
+              http.Client(),
+              newApp(),
+              _event().toReportJson(service: 'notes-api'),
+              event: _event(),
+            );
+        expect(failed, isA<RetryLater>());
+        unawaited(broken.done.catchError((Object _) {}));
+      },
+    );
+
+    test(
+      'a report on stderr does not break the program\'s own writes to it',
+      () async {
+        // While a flush of stdout or stderr is pending, a write to it throws "StreamSink is bound to a stream".
+        final ErrorReporter reporter = ErrorReporter(
+          newApp(),
+          service: 'notes-api',
+          transport: ErrorReportingTransport.structuredLog(sink: stderr),
+        );
+        final Future<void> recorded = reporter.recordError(
+          StateError('raced'),
+          StackTrace.current,
+        );
+        // Write at every turn of the microtask queue until the report is out, so a write lands while a flush
+        // would be pending.
+        bool done = false;
+        unawaited(recorded.whenComplete(() => done = true));
+        for (int i = 0; !done && i < 10000; i++) {
+          stderr.write(
+            i % 100 == 0 ? 'the program writes its own line $i\n' : '',
+          );
+          await Future<void>.microtask(() {});
+        }
+        await recorded;
+        await reporter.close();
+      },
+    );
+
     test('labels are copied, not kept by reference', () async {
       final Map<String, String> labels = <String, String>{'env': 'prod'};
       final StructuredLogTransport transport =
@@ -237,6 +342,37 @@ void main() {
       },
     );
 
+    test('a bad span id or options keep the trace and drop only that part', () {
+      for (final String header in <String>[
+        '105445aa7843bc8bf206b12000100000/0;o=1',
+        '105445aa7843bc8bf206b12000100000/18446744073709551616;o=1',
+        '105445aa7843bc8bf206b12000100000/123456789012345678901;o=1',
+        '105445aa7843bc8bf206b12000100000/abc;o=1',
+      ]) {
+        final TraceContext trace = TraceContext.tryParseCloudTraceContext(
+          header,
+        )!;
+        expect(
+          trace.traceId,
+          '105445aa7843bc8bf206b12000100000',
+          reason: header,
+        );
+        expect(trace.spanId, isNull, reason: header);
+        expect(trace.sampled, isTrue, reason: header);
+      }
+      final TraceContext other = TraceContext.tryParseCloudTraceContext(
+        '105445aa7843bc8bf206b12000100000/7;o=3',
+      )!;
+      expect(other.spanId, '0000000000000007');
+      expect(other.sampled, isNull);
+      expect(
+        TraceContext.tryParseCloudTraceContext(
+          '105445aa7843bc8bf206b12000100000/7;o=0',
+        )!.sampled,
+        isFalse,
+      );
+    });
+
     test('traceparent', () {
       final TraceContext trace = TraceContext.tryParseTraceparent(
         '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
@@ -257,8 +393,6 @@ void main() {
         'not a trace',
         '105445aa7843bc8bf206b1200010000/1;o=1', // 31 digits
         '00000000000000000000000000000000/1', // all zero
-        '105445aa7843bc8bf206b12000100000/18446744073709551616', // over 64 bits
-        '105445aa7843bc8bf206b12000100000/0', // span 0
         '105445aa7843bc8bf206b12000100000/1;o=1\n{"severity":"DEBUG"}',
       ]) {
         expect(
@@ -355,6 +489,30 @@ void main() {
         async.flushMicrotasks();
       });
     });
+
+    test(
+      'recordError completes only once the line is written, fatal or not',
+      () async {
+        final StringBuffer out = StringBuffer();
+        final ErrorReporter reporter = ErrorReporter(
+          newApp(),
+          service: 'notes-api',
+          transport: ErrorReportingTransport.structuredLog(sink: out),
+        );
+        await reporter.recordError(
+          StateError('fatal'),
+          StackTrace.current,
+          fatal: true,
+        );
+        // A program may call exit(1) now: the line is out.
+        expect(const LineSplitter().convert(out.toString()), hasLength(1));
+        expect(out.toString(), contains('"severity":"CRITICAL"'));
+        await reporter.recordError(StateError('not fatal'), StackTrace.current);
+        expect(const LineSplitter().convert(out.toString()), hasLength(2));
+        expect(reporter.pendingCount, 0);
+        await reporter.close();
+      },
+    );
 
     test(
       'a queue saved by a run that crashed is written on start, in order',
@@ -516,4 +674,44 @@ final class _FlakySink implements StringSink {
     }
     lines.add('$object');
   }
+}
+
+/// A consumer for an [IOSink]: keeps the bytes, counts the streams it was given, or fails them.
+final class _Consumer implements StreamConsumer<List<int>> {
+  _Consumer({this.fail = false});
+
+  final bool fail;
+  final List<int> bytes = <int>[];
+  int streams = 0;
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {
+    streams++;
+    await for (final List<int> chunk in stream) {
+      if (fail) {
+        throw const FileSystemException('Broken pipe');
+      }
+      bytes.addAll(chunk);
+    }
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+/// A [Stdout] that keeps its lines and counts flushes.
+final class _FakeStdout implements Stdout {
+  final List<String> lines = <String>[];
+  int flushes = 0;
+
+  @override
+  void writeln([Object? object = '']) => lines.add('$object');
+
+  @override
+  Future<void> flush() async {
+    flushes++;
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

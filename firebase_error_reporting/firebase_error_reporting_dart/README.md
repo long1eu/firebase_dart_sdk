@@ -136,8 +136,14 @@ The formats are Google's
 [structured logging](https://docs.cloud.google.com/logging/docs/structured-logging) and
 [Error Reporting log entries](https://docs.cloud.google.com/error-reporting/docs/formatting-error-messages).
 
-Events are written without the send delay, and through the same queue as the other transports: with a file store,
-a queue left by a process that crashed is written, in order and with the original times, when the next one starts.
+Events go through the same queue as the other transports, without the send delay, and `recordError` completes
+once the line is written: `await reporter.recordError(error, stack, fatal: true)` and then `exit(1)` loses nothing.
+Only with a file store in a directory that outlives the process (a VM, a mounted volume) is a queue left by a crash
+written, in order and with its original times, when the next process starts. On Cloud Run and Cloud Run functions
+an instance's files go with it, so there the queue lives as long as the process. `stdout` and `stderr` are written
+synchronously and never flushed, so the program's own writes to them keep working. A line longer than about 4 KB
+can interleave with another process's output on a shared pipe.
+
 **Elsewhere the lines reach nothing**: on a machine without such an agent they are only lines on standard output,
 so use `direct` there. Not available on the web (`UnsupportedError`).
 

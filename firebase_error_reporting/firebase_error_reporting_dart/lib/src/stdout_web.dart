@@ -8,4 +8,4 @@ StringSink standardOutput() => throw UnsupportedError(
 );
 
 /// Nothing to flush on the web.
-Future<void> flushSink(StringSink sink, Duration timeout) async {}
+Future<Object?> flushSink(StringSink sink, Duration timeout) async => null;

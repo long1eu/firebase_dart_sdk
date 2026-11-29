@@ -79,18 +79,25 @@ sealed class ErrorReportingTransport {
   ///
   /// The line holds `severity` (`ERROR`, or `CRITICAL` for a fatal error), `message` (the formatted error and
   /// stack), `@type`, `eventTime`, `serviceContext` and `context` (user, request, location), `time` (so an event
-  /// written after a restart keeps its time), `logging.googleapis.com/trace`, `spanId` and `trace_sampled` when the
-  /// event has a [TraceContext] and the app's options have a `projectId`, and `logging.googleapis.com/labels`
-  /// when [labels] is not empty.
+  /// written late keeps its time), `logging.googleapis.com/trace`, `spanId` and `trace_sampled` when the event has
+  /// a [TraceContext], and `logging.googleapis.com/labels` when [labels] is not empty. The trace is named in
+  /// [traceProjectId], by default the `projectId` of the app's options; without either, the trace fields are left
+  /// out. Set it when the program runs in another project than the Firebase app's.
   ///
-  /// Events go through the reporter's queue like those of the other transports, without the send delay: a queue
-  /// saved by a program that crashed is written, in order, when the next reporter on the same store starts.
+  /// Events go through the reporter's queue like those of the other transports, but without the send delay, and
+  /// `recordError` completes only once the line is written, so `await reporter.recordError(..., fatal: true)`
+  /// followed by `exit(1)` loses nothing. With a file store in a directory that outlives the process (a VM, a
+  /// volume), a queue left by a process that crashed is written, in order, when the next reporter on that store
+  /// starts. On Cloud Run and Cloud Run functions the files of an instance do not outlive it, so the queue lives
+  /// as long as the process.
   ///
-  /// [sink] takes any [StringSink]; `stdout`, `stderr` and other `IOSink`s are flushed after each line. Throws an
-  /// [UnsupportedError] on the web.
+  /// [sink] takes any [StringSink]. `stdout` and `stderr` are written synchronously and never flushed, so the
+  /// program's own writes to them keep working; another `IOSink` is flushed after each line, and a write or flush
+  /// that fails is retried with the backoff like a network error. Throws an [UnsupportedError] on the web.
   factory ErrorReportingTransport.structuredLog({
     StringSink? sink,
     Map<String, String> labels = const <String, String>{},
+    String? traceProjectId,
   }) {
     if (!output.structuredLogSupported) {
       throw UnsupportedError(
@@ -101,6 +108,7 @@ sealed class ErrorReportingTransport {
     return StructuredLogTransport(
       sink ?? output.standardOutput(),
       labels: labels,
+      traceProjectId: traceProjectId,
     );
   }
 
@@ -403,8 +411,22 @@ final class StructuredLogTransport extends ErrorReportingTransport {
   StructuredLogTransport(
     this.sink, {
     Map<String, String> labels = const <String, String>{},
+    this.traceProjectId,
   }) : labels = Map<String, String>.unmodifiable(labels),
-       super._();
+       super._() {
+    final String? project = traceProjectId;
+    if (project != null &&
+        !RegExp(r'^[a-z][a-z0-9.:\-]{3,62}$').hasMatch(project)) {
+      throw ArgumentError.value(
+        project,
+        'traceProjectId',
+        'is not a Google Cloud project id',
+      );
+    }
+  }
+
+  /// The project the trace fields name, or null for the app's `projectId`.
+  final String? traceProjectId;
 
   /// Where the lines go.
   final StringSink sink;
@@ -458,7 +480,9 @@ final class StructuredLogTransport extends ErrorReportingTransport {
     final String text;
     try {
       // jsonEncode escapes line breaks, so the event is one line whatever its message holds.
-      text = jsonEncode(line(body, event, app.options.projectId));
+      text = jsonEncode(
+        line(body, event, traceProjectId ?? app.options.projectId),
+      );
     } on Object catch (error) {
       return Dropped(
         0,
@@ -473,7 +497,10 @@ final class StructuredLogTransport extends ErrorReportingTransport {
     } on Object catch (error) {
       return RetryLater('writing the log line failed (${error.runtimeType})');
     }
-    await output.flushSink(sink, flushTimeout);
+    final Object? failure = await output.flushSink(sink, flushTimeout);
+    if (failure != null) {
+      return RetryLater('writing the log line failed (${failure.runtimeType})');
+    }
     return const Delivered();
   }
 }

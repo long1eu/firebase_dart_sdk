@@ -1,11 +1,14 @@
 ## Unreleased
 
-- `ErrorReportingTransport.structuredLog({sink, labels})` writes each event as one JSON line on standard output, in
-  Cloud Logging's structured-logging format, with the `@type` of a `ReportedErrorEvent`. On Cloud Run, Cloud Run
-  functions, GKE and App Engine the logging agent passes it to Error Reporting, with no credential in the program.
-  `severity` is `ERROR`, or `CRITICAL` for a fatal error. Events are written without the send delay and through
-  the queue, so a queue left by a crashed process is written on the next start, in order. The transport throws
-  `UnsupportedError` on the web.
+- `ErrorReportingTransport.structuredLog({sink, labels, traceProjectId})` writes each event as one JSON line on
+  standard output, in Cloud Logging's structured-logging format, with the `@type` of a `ReportedErrorEvent`.
+  - On Cloud Run, Cloud Run functions, GKE and App Engine the logging agent passes the line to Error Reporting, so
+    the program holds no credential.
+  - `severity` is `ERROR`, or `CRITICAL` for a fatal error.
+  - Events go through the queue without the send delay, and `recordError` completes once the line is written.
+  - A queue left by a crash is written by the next process only where the store's directory outlives the process.
+  - `stdout` and `stderr` are never flushed, so the program's own writes to them keep working.
+  - The transport throws `UnsupportedError` on the web.
 - `TraceContext` (`tryParseCloudTraceContext`, `tryParseTraceparent`) and `recordError(trace:)`: the
   structured-log transport links the entry to the request's trace. The trace is kept in the store, and the other
   transports do not send it.

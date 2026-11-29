@@ -510,13 +510,13 @@ class ErrorReporter {
       _queue.add(event);
       _trimQueue();
       await _save();
-      // A line on standard output costs nothing to write, and a program that crashes right after the error
-      // should still have written it.
-      _schedule(
-        fatal || transport is StructuredLogTransport
-            ? Duration.zero
-            : sendDelay,
-      );
+      if (transport is StructuredLogTransport) {
+        // A line on standard output costs nothing to write: write it before completing, so a program that exits
+        // right after `await recordError(...)` has written it. A fatal event does not wait for a backoff.
+        await _pump(ignoreBackoff: fatal);
+      } else {
+        _schedule(fatal ? Duration.zero : sendDelay);
+      }
     } on Object catch (error) {
       // Never report an error of the reporter: it could loop.
       _log('The error could not be recorded (${error.runtimeType}).');
