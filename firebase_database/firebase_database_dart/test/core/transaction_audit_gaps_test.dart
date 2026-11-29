@@ -34,7 +34,7 @@ void main() {
       final RepoHarness h = await _withCounter(1);
       h.transaction(
         'c',
-        (_) => const TransactionSuccess(<String, Object?>{
+        (_) => const CommitOutcome(<String, Object?>{
           '.value': 2,
           '.priority': 'p5',
         }),
@@ -58,7 +58,7 @@ void main() {
         '.value': 1,
         '.priority': 'p7',
       });
-      h.transaction('c', (Object? v) => TransactionSuccess((v! as int) + 1));
+      h.transaction('c', (Object? v) => CommitOutcome((v! as int) + 1));
       await settle();
       h.server
         ..deliverDataUpdate('c', <String, Object?>{
@@ -86,7 +86,7 @@ void main() {
 
   test('D4: a transaction the server refuses fails and reverts', () async {
     final RepoHarness h = await _withCounter(0);
-    h.transaction('c', (_) => const TransactionSuccess(1));
+    h.transaction('c', (_) => const CommitOutcome(1));
     await settle();
     h.server.failLastWrite('permission_denied', reason: 'no');
     await settle();

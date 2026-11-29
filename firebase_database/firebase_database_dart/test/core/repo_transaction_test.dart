@@ -19,7 +19,7 @@ Future<RepoHarness> withCounter([Object? value = 0]) async {
 }
 
 TransactionOutcome increment(Object? value) =>
-    TransactionSuccess((value! as int) + 1);
+    CommitOutcome((value! as int) + 1);
 
 void main() {
   test('D24 purgeOutstandingWrites cancels writes and transactions', () async {
@@ -32,7 +32,7 @@ void main() {
     h.log.clear();
 
     h.set('a', 2, name: 'F');
-    h.transaction('c', (_) => const TransactionSuccess(7));
+    h.transaction('c', (_) => const CommitOutcome(7));
     await settle();
     h.repo.purgeOutstandingWrites();
     await settle();
@@ -82,8 +82,7 @@ void main() {
     final RepoHarness h = await withCounter();
     h.transaction(
       'c',
-      (Object? v) =>
-          v == 5 ? TransactionOutcome.abort : const TransactionSuccess(1),
+      (Object? v) => v == 5 ? TransactionOutcome.abort : const CommitOutcome(1),
     );
     await settle();
     h.server
@@ -120,11 +119,7 @@ void main() {
     'D39 applyLocally false raises no local event before the answer',
     () async {
       final RepoHarness h = await withCounter();
-      h.transaction(
-        'c',
-        (_) => const TransactionSuccess(1),
-        applyLocally: false,
-      );
+      h.transaction('c', (_) => const CommitOutcome(1), applyLocally: false);
       await settle();
       h.server.ackLastWrite();
       await settle();
@@ -134,7 +129,7 @@ void main() {
 
   test('D40 a sent transaction fails when the connection drops', () async {
     final RepoHarness h = await withCounter();
-    h.transaction('c', (_) => const TransactionSuccess(1));
+    h.transaction('c', (_) => const CommitOutcome(1));
     await settle();
     h.server.disconnect();
     await settle();
@@ -145,7 +140,7 @@ void main() {
     final RepoHarness h = await withCounter(<String, Object?>{'n': 1});
     h.transaction('c', (Object? v) {
       (v! as Map<String, Object?>)['n'] = 2;
-      return TransactionSuccess(v);
+      return CommitOutcome(v);
     });
     await settle();
     h.server.ackLastWrite();
@@ -195,10 +190,7 @@ void main() {
     // The first transaction is sent; the second waits behind it (same queue).
     h.transaction('c/x', increment);
     await settle();
-    h.transaction(
-      'c',
-      (_) => const TransactionSuccess(<String, Object?>{'x': 5}),
-    );
+    h.transaction('c', (_) => const CommitOutcome(<String, Object?>{'x': 5}));
     await settle();
     h.log.clear();
 
@@ -219,7 +211,7 @@ void main() {
       await settle();
       h.transaction(
         'c',
-        (Object? v) => TransactionSuccess(<String, Object?>{
+        (Object? v) => CommitOutcome(<String, Object?>{
           'x': ((v! as Map<String, Object?>)['x']! as int) * 10,
         }),
       );
@@ -246,7 +238,7 @@ void main() {
 
   test('the transaction result is normalised (C12)', () async {
     final RepoHarness h = await withCounter();
-    h.transaction('c', (_) => const TransactionSuccess(-0.0));
+    h.transaction('c', (_) => const CommitOutcome(-0.0));
     await settle();
     final Object? data = h.server.callsOf('put').single.data;
     expect(data, isA<int>());
@@ -263,10 +255,7 @@ void main() {
 
   test('transactions are watched: the server data arrives first', () async {
     final RepoHarness h = RepoHarness();
-    h.transaction(
-      'w',
-      (Object? v) => TransactionSuccess(((v as int?) ?? 0) + 1),
-    );
+    h.transaction('w', (Object? v) => CommitOutcome(((v as int?) ?? 0) + 1));
     await settle();
     expect(h.server.callsOf('listen').single.spec!.path, '/w');
     // Run on the empty local value, then rerun on the server's value.

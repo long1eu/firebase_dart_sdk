@@ -32,7 +32,8 @@ FirebaseDatabase open() {
     ),
     name: 'b${appN++}',
   );
-  return FirebaseDatabase(app, emulatorHost: endpoint);
+  final Uri address = Uri.parse('http://$endpoint');
+  return FirebaseDatabase.emulator(app, host: address.host, port: address.port);
 }
 
 /// deleteApp of the JS driver: closes the connection and frees the app.

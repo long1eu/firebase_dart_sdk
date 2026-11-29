@@ -296,10 +296,9 @@ an API changes; unpublished ones in a follow-up. Do not copy these shapes into n
 | Lifecycle | `firebase_storage_dart`: `FirebaseStorage` | `void close()`, no public `isClosed` | batch C |
 | Lifecycle | `firebase_analytics_dart`: `FirebaseAnalytics.flush`, `setAppActive` | do nothing after `close()` (documented), no `StateError`: the app-lifecycle hooks of the Flutter adapter call them | follow-up |
 | Emulators | `firebase_storage_dart`: `FirebaseStorage` | `emulatorHost: 'host:port'` and `emulatorHostFromEnvironment` | batch C |
-| Emulators | `firebase_database_dart`: `FirebaseDatabase` | the same | batch C |
 | Emulators | `firebase_auth_providers_dart`: `FirebaseUserAuth` | the same | batch C |
 | Emulators | `cloud_firestore_dart`: `Settings` | `Settings().withEmulator(host, port)` | batch C |
-| Enum line not verbatim | `firebase_database_dart`: `DatabaseErrorCode`; `firebase_storage_dart`: `StorageErrorCode` | the line without the backticks | batch C |
+| Enum line not verbatim | `firebase_storage_dart`: `StorageErrorCode` | the line without the backticks | batch C |
 | Growing enum without the line | `secure_flow`: `SecurePresenterKind`, `OidcDiscoveryFailureReason` | no growth line | batch C |
 | Growing enum without the line | `firebase_storage_dart`: `UploadState`, `DownloadState` | no growth line | batch C |
 | Sealed line | `firebase_auth_providers_dart`: `AppVerification` | sealed, without "Adding a subtype is a breaking change ..." | batch C |

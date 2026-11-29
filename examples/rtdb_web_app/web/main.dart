@@ -150,11 +150,19 @@ Future<void> _connect(AppConfig config) async {
       ),
       name: 'rtdb-web-app-$generation',
     );
-    final FirebaseDatabase db = FirebaseDatabase(
-      app,
-      emulatorHost: config.emulatorHost,
-      databaseUrl: config.databaseUrl,
-    );
+    final String? emulator = config.emulatorHost;
+    // `host:port`, an IPv6 host in brackets; Uri gives the host without them.
+    final Uri? address = emulator == null
+        ? null
+        : Uri.parse('http://$emulator');
+    final FirebaseDatabase db = address == null
+        ? FirebaseDatabase(app, databaseUrl: config.databaseUrl)
+        : FirebaseDatabase.emulator(
+            app,
+            host: address.host,
+            port: address.port,
+            databaseUrl: config.databaseUrl,
+          );
     _db = db;
     _listen(db, generation);
     toggle

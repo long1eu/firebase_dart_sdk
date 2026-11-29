@@ -39,7 +39,7 @@ dependencies:
   firebase_app_dart: ^0.2.0
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
-  firebase_database_dart: ^0.1.0
+  firebase_database_dart: ^0.1.2
   # The version firebase_database 13.1.0 resolves to at FlutterFire 6a80b1b5.
   firebase_database_platform_interface: ^0.4.3+10
   flutter:

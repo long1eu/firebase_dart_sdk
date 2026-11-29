@@ -30,7 +30,7 @@ dependencies:
   # The PersistenceStorageEngine interface (not committed yet; see
   # lib/src/engine_contract_placeholder.dart). Local development resolves it
   # from ../firebase_database_dart through pubspec_overrides.yaml.
-  firebase_database_dart: ^0.1.0
+  firebase_database_dart: ^0.1.2
   meta: ^1.11.0
   # The constraint of cloud_firestore_dart_sqlite: 3.x loads SQLite through a
   # build hook (Dart 3.10 or later); pub picks 2.x on older SDKs, which loads

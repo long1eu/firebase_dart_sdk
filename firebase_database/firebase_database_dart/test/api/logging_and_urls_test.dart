@@ -178,7 +178,7 @@ void main() {
 
   // Mutation E: in realtime/database_url.dart `parseDatabaseUrl`, put back the old text of the
   // http error ('... only reachable through useEmulator (emulatorDatabase)').
-  group('an http database URL names emulatorHost', () {
+  group('an http database URL names FirebaseDatabase.emulator', () {
     for (final String url in <String>[
       'http://x.firebaseio.com',
       'ws://x.firebaseio.com',
@@ -192,7 +192,7 @@ void main() {
               (ArgumentError e) => '${e.message}',
               'message',
               allOf(
-                contains('emulatorHost'),
+                contains('FirebaseDatabase.emulator'),
                 contains('useDatabaseEmulator'),
                 isNot(contains('useEmulator')),
                 isNot(contains(url)),

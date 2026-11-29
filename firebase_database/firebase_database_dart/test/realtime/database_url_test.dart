@@ -132,7 +132,7 @@ void main() {
           isA<FormatException>().having(
             (FormatException e) => e.message,
             'message',
-            contains('emulatorHost'),
+            contains('FirebaseDatabase.emulator'),
           ),
         ),
       );

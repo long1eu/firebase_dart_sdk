@@ -45,6 +45,7 @@ export 'src/api/mock_user_token.dart' show mockUserTokenFor;
 export 'src/api/on_disconnect.dart' show OnDisconnect;
 export 'src/api/query.dart' show Query;
 export 'src/api/server_value.dart' show ServerValue;
-export 'src/api/transaction.dart' show Transaction;
+export 'src/api/transaction.dart'
+    show Transaction, TransactionAbort, TransactionSuccess;
 export 'src/api/transaction_handler.dart' show TransactionHandler;
 export 'src/api/transaction_result.dart' show TransactionResult;

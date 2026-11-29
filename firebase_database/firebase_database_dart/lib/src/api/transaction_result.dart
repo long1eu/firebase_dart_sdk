@@ -8,6 +8,9 @@ import 'package:meta/meta.dart';
 /// What `DatabaseReference.runTransaction` completes with when the transaction did not fail.
 @immutable
 final class TransactionResult {
+  /// Creates a result, for a fake or a test; `DatabaseReference.runTransaction` makes the client's own.
+  const TransactionResult({required this.committed, required this.snapshot});
+
   /// Creates a result. The client creates them.
   @internal
   const TransactionResult.internal({

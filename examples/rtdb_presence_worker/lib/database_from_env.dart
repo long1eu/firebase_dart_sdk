@@ -42,16 +42,37 @@ FirebaseDatabase databaseFromConfiguration({
       'or give a database URL (--database-url or FIREBASE_DATABASE_URL).',
     );
   }
-  final FirebaseApp app = FirebaseApp.withOptions(
-    FirebaseOptions(
-      apiKey: env['FIREBASE_API_KEY'] ?? '',
-      // Any non-empty id works outside of Android and iOS.
-      appId: '1:1234567890:dart:example',
-      projectId: 'demo-example',
-    ),
+  if (host == null) {
+    return FirebaseDatabase(_app(env), databaseUrl: url);
+  }
+  // `host:port`, an IPv6 host in brackets; Uri gives the host without them.
+  final Uri? emulator = Uri.tryParse('http://$host');
+  if (emulator == null ||
+      !emulator.hasPort ||
+      emulator.userInfo.isNotEmpty ||
+      emulator.path.isNotEmpty ||
+      emulator.hasQuery ||
+      emulator.hasFragment) {
+    throw ConfigurationError(
+      'The emulator host must be host:port, not "$host".',
+    );
+  }
+  return FirebaseDatabase.emulator(
+    _app(env),
+    host: emulator.host,
+    port: emulator.port,
+    databaseUrl: url,
   );
-  return FirebaseDatabase(app, databaseUrl: url, emulatorHost: host);
 }
 
 String? _nonEmpty(String? value) =>
     value == null || value.isEmpty ? null : value;
+
+FirebaseApp _app(Map<String, String> env) => FirebaseApp.withOptions(
+  FirebaseOptions(
+    apiKey: env['FIREBASE_API_KEY'] ?? '',
+    // Any non-empty id works outside of Android and iOS.
+    appId: '1:1234567890:dart:example',
+    projectId: 'demo-example',
+  ),
+);
