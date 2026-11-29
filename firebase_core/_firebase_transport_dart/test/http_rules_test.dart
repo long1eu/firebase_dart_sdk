@@ -39,6 +39,7 @@ Outcome<CappedResponse> _sendCapped(
   int successCap = 16,
   int errorCap = 8,
   Future<void>? cancel,
+  bool acceptNotModified = false,
 }) {
   return Outcome<CappedResponse>(
     sendCapped(
@@ -48,6 +49,7 @@ Outcome<CappedResponse> _sendCapped(
       errorCap: errorCap,
       deadline: _deadline,
       cancel: cancel,
+      acceptNotModified: acceptNotModified,
     ),
   );
 }
@@ -81,6 +83,12 @@ Outcome<CappedResponse> _readCapped(
   return Outcome<CappedResponse>(
     readCapped(response, cap: cap, deadline: _deadline),
   );
+}
+
+TypeMatcher<TransportException> _redirectedWith(int statusCode) {
+  return _transportFailure(
+    TransportFailure.redirected,
+  ).having((TransportException e) => e.statusCode, 'statusCode', statusCode);
 }
 
 TypeMatcher<TransportException> _transportFailure(TransportFailure failure) {
@@ -474,6 +482,196 @@ void main() {
         async.flushMicrotasks();
 
         expect(outcome.error, _transportFailure(TransportFailure.cancelled));
+      });
+    });
+  });
+
+  group('the status of a refused redirect, and acceptNotModified', () {
+    for (final int status in <int>[300, 301, 302, 304, 307, 308]) {
+      test('a $status answer is refused with its status kept', () {
+        fakeAsync((FakeAsync async) {
+          final FakeClient client = FakeClient(statusCode: status);
+          final Outcome<CappedResponse> outcome = _sendCapped(client);
+          client.body.add(_bytes(5));
+          async.flushMicrotasks();
+
+          expect(outcome.error, _redirectedWith(status));
+          expect(client.body.bytesRead, 0);
+          expect(client.aborted, isTrue);
+        });
+      });
+    }
+
+    test('a response from another origin is refused with its status', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(
+          responseUrl: Uri.parse('https://elsewhere.example.test/v1/run'),
+        );
+        final Outcome<CappedResponse> outcome = _sendCapped(
+          client,
+          acceptNotModified: true,
+        );
+        client.body.close();
+        async.flushMicrotasks();
+
+        expect(outcome.error, _redirectedWith(200));
+      });
+    });
+
+    test('the other failures carry no status', () {
+      fakeAsync((FakeAsync async) {
+        final Completer<void> cancel = Completer<void>();
+        final FakeClient client = FakeClient();
+        final Outcome<CappedResponse> outcome = _sendCapped(
+          client,
+          cancel: cancel.future,
+        );
+        cancel.complete();
+        async.flushMicrotasks();
+
+        expect(
+          outcome.error,
+          _transportFailure(TransportFailure.cancelled).having(
+            (TransportException e) => e.statusCode,
+            'statusCode',
+            isNull,
+          ),
+        );
+      });
+    });
+
+    test('a 304 with acceptNotModified is a response with an empty body', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(
+          statusCode: 304,
+          headers: const <String, String>{
+            'etag': 'etag-1',
+            'location': 'https://elsewhere.example.test/',
+          },
+        );
+        final Outcome<CappedResponse> outcome = _sendCapped(
+          client,
+          acceptNotModified: true,
+        );
+        client.body.add(_bytes(5));
+        async.flushMicrotasks();
+
+        final CappedResponse response = outcome.value!;
+        expect(response.statusCode, 304);
+        expect(response.body, isEmpty);
+        expect(response.truncated, isFalse);
+        expect(response.isSuccess, isFalse);
+        expect(response.headers['etag'], 'etag-1');
+        expect(client.requests, hasLength(1));
+        expect(client.requests.single.followRedirects, isFalse);
+        expect(client.body.bytesRead, 0);
+        expect(client.body.cancelled, isTrue);
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    test('a 304 without acceptNotModified is refused as before', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(statusCode: 304);
+        final Outcome<CappedResponse> outcome = _sendCapped(client);
+        client.body.close();
+        async.flushMicrotasks();
+
+        expect(outcome.error, _redirectedWith(304));
+        expect(client.aborted, isTrue);
+      });
+    });
+
+    for (final int status in <int>[300, 301, 302, 303, 305, 307, 308]) {
+      test('a $status with acceptNotModified is still refused', () {
+        fakeAsync((FakeAsync async) {
+          final FakeClient client = FakeClient(
+            statusCode: status,
+            headers: const <String, String>{
+              'location': 'https://elsewhere.example.test/',
+            },
+          );
+          final Outcome<CappedResponse> outcome = _sendCapped(
+            client,
+            acceptNotModified: true,
+          );
+          client.body.add(_bytes(5));
+          async.flushMicrotasks();
+
+          expect(outcome.error, _redirectedWith(status));
+          expect(client.requests, hasLength(1));
+          expect(client.body.bytesRead, 0);
+          expect(client.aborted, isTrue);
+        });
+      });
+    }
+
+    test(
+      'a 304 from another origin is refused even with acceptNotModified',
+      () {
+        fakeAsync((FakeAsync async) {
+          final FakeClient client = FakeClient(
+            statusCode: 304,
+            responseUrl: Uri.parse('https://elsewhere.example.test/v1/run'),
+          );
+          final Outcome<CappedResponse> outcome = _sendCapped(
+            client,
+            acceptNotModified: true,
+          );
+          client.body.close();
+          async.flushMicrotasks();
+
+          expect(outcome.error, _redirectedWith(304));
+        });
+      },
+    );
+
+    test('sendStreaming refuses a 302 with its status kept', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(statusCode: 302);
+        final Outcome<http.StreamedResponse> outcome = _sendStreaming(client);
+        async.flushMicrotasks();
+
+        expect(outcome.error, _redirectedWith(302));
+      });
+    });
+  });
+
+  group('no deadline for a caller with its own watchdog', () {
+    test('sendStreaming without headersDeadline waits with no timer', () {
+      fakeAsync((FakeAsync async) {
+        final Completer<void> cancel = Completer<void>();
+        final FakeClient client = FakeClient(holdHeaders: true);
+        final Outcome<http.StreamedResponse> outcome =
+            Outcome<http.StreamedResponse>(
+              sendStreaming(client, _get(_url), cancel: cancel.future),
+            );
+        async.elapse(const Duration(hours: 1));
+        expect(outcome.done, isFalse);
+        expect(async.pendingTimers, isEmpty);
+
+        cancel.complete();
+        async.flushMicrotasks();
+        expect(outcome.error, _transportFailure(TransportFailure.cancelled));
+        expect(client.aborted, isTrue);
+      });
+    });
+
+    test('readCapped without deadline reads with no timer', () {
+      fakeAsync((FakeAsync async) {
+        final FakeBody body = FakeBody();
+        final Outcome<CappedResponse> outcome = Outcome<CappedResponse>(
+          readCapped(http.StreamedResponse(body.stream, 503), cap: 8),
+        );
+        async.elapse(const Duration(hours: 1));
+        expect(outcome.done, isFalse);
+        expect(async.pendingTimers, isEmpty);
+
+        body
+          ..add(_bytes(3))
+          ..close();
+        async.flushMicrotasks();
+        expect(outcome.value!.body, hasLength(3));
       });
     });
   });
