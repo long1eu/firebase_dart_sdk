@@ -46,14 +46,15 @@ final class AiRequestContext {
   bool get isClosed => _closed;
 
   /// Starts one call: its deadline of [timeout] counts from now, also while the call waits for
-  /// something else (a chat send in its queue, a stream that is not listened to yet).
+  /// something else (a chat send in its queue). A stream starts its call when it is listened to.
   ///
   /// When [abortTrigger] completes, with a value or an error, the call fails with `cancelled`;
-  /// its error is not rethrown. A call started after [close] has already ended with `ai-closed`.
+  /// its error is not rethrown. Only calls returning a future pass one; a stream passes null and
+  /// is cancelled by its subscription. A call started after [close] has already ended with
+  /// `ai-closed`.
   ///
-  /// A call that is never sent (a stream that is never listened to) keeps its deadline timer,
-  /// which keeps a VM program alive, until the deadline passes; [AiCall.dispose] and [close]
-  /// release it earlier. A [timeout] longer than [maxTimerDuration] counts as that long.
+  /// A call that is started but never sent keeps its deadline timer, which keeps a VM program
+  /// alive, until the deadline passes; [AiCall.dispose] and [close] release it earlier. A [timeout] longer than [maxTimerDuration] counts as that long.
   ///
   /// Throws an [ArgumentError] when [timeout] is negative.
   AiCall startCall({required Duration timeout, Future<void>? abortTrigger}) {

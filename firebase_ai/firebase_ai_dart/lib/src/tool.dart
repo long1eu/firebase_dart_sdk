@@ -1,3 +1,4 @@
+import 'package:firebase_ai_dart/src/json_value.dart';
 import 'package:firebase_ai_dart/src/schema.dart';
 import 'package:meta/meta.dart';
 
@@ -24,6 +25,8 @@ enum FunctionCallingMode {
 ///
 /// Build one with the constructors, which are `const` where the tool has no options. Switch over
 /// the final subclasses to tell them apart.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 @immutable
 sealed class Tool {
   const Tool._(this._key);
@@ -53,6 +56,17 @@ sealed class Tool {
   Map<String, Object?> toJson() => <String, Object?>{
     _key: const <String, Object?>{},
   };
+
+  /// Equal when [other] is of the same class and sends the same JSON.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Tool &&
+          other.runtimeType == runtimeType &&
+          jsonEquals(other.toJson(), toJson());
+
+  @override
+  int get hashCode => jsonHash(toJson());
 }
 
 /// A [Tool] that declares functions the model may ask the app to call.
@@ -114,6 +128,18 @@ final class FunctionDeclaration {
     'description': description,
     'parameters': ?parameters?.toJson(),
   };
+
+  /// Equal when [other] has the same [name], [description] and [parameters].
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FunctionDeclaration &&
+          other.name == name &&
+          other.description == description &&
+          other.parameters == parameters;
+
+  @override
+  int get hashCode => Object.hash(name, description, parameters);
 }
 
 /// Options for the tools of a request.

@@ -499,7 +499,7 @@ void main() {
     });
   });
 
-  group('abort against deadline, first wins', () {
+  group('abort or cancel against deadline, first wins', () {
     test('unary: the abort first', () {
       _fake((FakeAsync async, AiTestEnv env) {
         env.server.enqueue(ScriptedAnswer.live(holdHeaders: true));
@@ -556,10 +556,9 @@ void main() {
       });
     });
 
-    test('stream: the abort first, then the idle bound passes', () {
+    test('stream: a cancel, then the idle bound passes: no error', () {
       _fake((FakeAsync async, AiTestEnv env) {
         env.server.enqueue(ScriptedAnswer.live(headers: sseHeaders));
-        final Completer<void> trigger = Completer<void>();
         final StreamRecorder<GenerateContentResponse> recorder = StreamRecorder(
           env
               .googleAI()
@@ -567,38 +566,16 @@ void main() {
                 model: 'ok',
                 streamIdleTimeout: const Duration(seconds: 5),
               )
-              .generateContentStream(_prompt, abortTrigger: trigger.future),
+              .generateContentStream(_prompt),
         );
         async.flushMicrotasks();
 
         async.elapse(const Duration(seconds: 4));
-        trigger.complete();
+        unawaited(recorder.subscription.cancel());
         async.elapse(const Duration(seconds: 10));
 
-        expect(_streamError(recorder).code, 'cancelled');
-      });
-    });
-
-    test('stream: the idle bound first, then the abort', () {
-      _fake((FakeAsync async, AiTestEnv env) {
-        env.server.enqueue(ScriptedAnswer.live(headers: sseHeaders));
-        final Completer<void> trigger = Completer<void>();
-        final StreamRecorder<GenerateContentResponse> recorder = StreamRecorder(
-          env
-              .googleAI()
-              .generativeModel(
-                model: 'ok',
-                streamIdleTimeout: const Duration(seconds: 5),
-              )
-              .generateContentStream(_prompt, abortTrigger: trigger.future),
-        );
-        async.flushMicrotasks();
-
-        async.elapse(const Duration(seconds: 5));
-        trigger.complete();
-        async.elapse(const Duration(seconds: 1));
-
-        _expectDeadline(_streamError(recorder));
+        expect(recorder.errors, isEmpty);
+        expect(env.server.exchanges.single.request.aborted, isTrue);
       });
     });
   });

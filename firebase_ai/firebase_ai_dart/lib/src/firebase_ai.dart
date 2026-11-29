@@ -165,8 +165,9 @@ final class FirebaseAI {
   /// a warning, as Android and iOS do; an `endpoints/` form gives none. The other arguments are the
   /// model's defaults: a call's own [safetySettings], [generationConfig], [tools] and [toolConfig]
   /// replace them rather than merging. [requestTimeout] bounds each call from the call until its
-  /// body is read (for a stream, until its headers arrive); [streamIdleTimeout] ends a stream that
-  /// receives no bytes, or no event, for that long, and null disables both of those bounds.
+  /// body is read (for a stream, from the listen until its headers arrive); [streamIdleTimeout]
+  /// ends a stream that receives no bytes, or no event, for that long, and null disables both of
+  /// those bounds.
   ///
   /// Throws [ArgumentError] for a model name outside that rule, a negative duration, or a value
   /// that cannot be encoded as JSON in [systemInstruction] (naming the field). The other defaults

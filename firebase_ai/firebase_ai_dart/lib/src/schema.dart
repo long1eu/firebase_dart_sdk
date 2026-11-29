@@ -1,3 +1,4 @@
+import 'package:firebase_ai_dart/src/json_value.dart';
 import 'package:meta/meta.dart';
 
 /// The type of a [Schema] value.
@@ -34,6 +35,8 @@ enum SchemaType {
 /// final subclasses to read the fields only some shapes have (`items` of an [ArraySchema], the
 /// `properties` of an [ObjectSchema]). Properties of an object are required unless listed in
 /// `optionalProperties`.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 @immutable
 sealed class Schema {
   const Schema._({this.description, this.title, this.nullable});
@@ -127,6 +130,17 @@ sealed class Schema {
     'title': ?title,
     'nullable': ?nullable,
   };
+
+  /// Equal when [other] is of the same class and sends the same JSON.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Schema &&
+          other.runtimeType == runtimeType &&
+          jsonEquals(other.toJson(), toJson());
+
+  @override
+  int get hashCode => jsonHash(toJson());
 }
 
 /// A text [Schema].

@@ -251,21 +251,18 @@ final List<_TokenPath> _tokenPaths = <_TokenPath>[
 Future<FirebaseAIException> _failAfterChunk(
   AiTestEnv env,
   GenerativeModel model,
-  Future<void> Function(Completer<void> abort) end,
+  Future<void> Function() end,
 ) async {
   env.server.enqueue(ScriptedAnswer.live(headers: sseHeaders));
-  final Completer<void> abort = Completer<void>();
   final Future<Object> failure = _thrown(
-    () => model
-        .generateContentStream(_markedPrompt, abortTrigger: abort.future)
-        .toList(),
+    () => model.generateContentStream(_markedPrompt).toList(),
   );
   await pumpEventQueue();
   env.server.exchanges.last.body.addText(
     sseEvent(generateResponseJson(text: 'chunk $_marker')),
   );
   await pumpEventQueue();
-  await end(abort);
+  await end();
   final Object error = await failure;
   expect(error, isA<FirebaseAIException>());
   return error as FirebaseAIException;
@@ -850,22 +847,9 @@ void main() {
       final FirebaseAIException error = await _failAfterChunk(
         env,
         model,
-        (Completer<void> _) async {},
+        () async {},
       );
       expect(error.code, 'deadline-exceeded');
-      expect(error.response?.text, 'chunk $_marker');
-      _expectNoLeak(error, env);
-    });
-
-    test('the abortTrigger after a marked chunk', () async {
-      final AiTestEnv env = markedEnv();
-      final GenerativeModel model = env.googleAI().generativeModel(model: 'ok');
-      final FirebaseAIException error = await _failAfterChunk(
-        env,
-        model,
-        (Completer<void> abort) async => abort.complete(),
-      );
-      expect(error.code, 'cancelled');
       expect(error.response?.text, 'chunk $_marker');
       _expectNoLeak(error, env);
     });
@@ -876,7 +860,7 @@ void main() {
       final FirebaseAIException error = await _failAfterChunk(
         env,
         ai.generativeModel(model: 'ok'),
-        (Completer<void> _) => ai.close(),
+        () => ai.close(),
       );
       expect(error.code, 'ai-closed');
       expect(error.response?.text, 'chunk $_marker');

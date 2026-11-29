@@ -12,8 +12,8 @@ A browser app in plain Dart on the pure-Dart AI Logic client:
 - a form for the API key, the app id and the project id of a web app of your project, a model name, the backend
   (Gemini Developer API or Agent Platform) and, for Agent Platform, the location;
 - a prompt box and **Send**, which streams the answer into the page (`generateContentStream`);
-- **Stop**, which aborts the request in the browser (`abortTrigger`). The service may still finish the request and
-  bill it.
+- **Stop**, which cancels the stream's subscription and so aborts the request in the browser. The service may still
+  finish the request and bill it.
 
 ## What you need
 

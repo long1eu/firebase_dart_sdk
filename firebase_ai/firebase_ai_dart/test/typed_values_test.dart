@@ -1,8 +1,9 @@
 // The typed values of the request and response model: roles, code languages and outcomes, tools,
-// schemas, the list a content copies, and the lazy chat stream.
+// schemas, the list a content copies, value equality, and the lazy chat stream.
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
@@ -261,6 +262,83 @@ void main() {
         () => object.properties['c'] = Schema.string(),
         throwsUnsupportedError,
       );
+    });
+  });
+
+  group('value equality', () {
+    void expectEqual(Object a, Object b) {
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+    }
+
+    test('Tool: same tool and same declarations are equal', () {
+      // Not const: two instances.
+      expectEqual(Tool.googleSearch(), Tool.googleSearch());
+      expect(Tool.googleSearch(), isNot(Tool.codeExecution()));
+      FunctionDeclaration declaration(String description) =>
+          FunctionDeclaration(
+            'lookup',
+            description,
+            parameters: Schema.object(
+              properties: const <String, Schema>{'city': Schema.string()},
+            ),
+          );
+      expectEqual(
+        Tool.functionDeclarations(<FunctionDeclaration>[declaration('a')]),
+        Tool.functionDeclarations(<FunctionDeclaration>[declaration('a')]),
+      );
+      expect(
+        Tool.functionDeclarations(<FunctionDeclaration>[declaration('a')]),
+        isNot(
+          Tool.functionDeclarations(<FunctionDeclaration>[declaration('b')]),
+        ),
+      );
+      expectEqual(declaration('a'), declaration('a'));
+      expect(<Tool>{Tool.urlContext(), Tool.urlContext()}, hasLength(1));
+    });
+
+    test('Schema: nested values compare by content', () {
+      Schema schema({int max = 3, String order = 'a'}) => Schema.object(
+        properties: <String, Schema>{
+          'a': Schema.array(items: Schema.integer(maximum: max)),
+          'b': Schema.enumString(enumValues: const <String>['x', 'y']),
+        },
+        optionalProperties: const <String>['b'],
+        propertyOrdering: <String>[order, 'b'],
+      );
+      expectEqual(schema(), schema());
+      expect(schema(), isNot(schema(max: 4)));
+      expect(schema(), isNot(schema(order: 'c')));
+      expect(Schema.string(), isNot(Schema.boolean()));
+      expect(
+        Schema.string(format: 'enum'),
+        isNot(Schema.enumString(enumValues: const <String>[])),
+      );
+    });
+
+    test('Content and Part: role and parts compare by content', () {
+      Content content({ContentRole role = ContentRole.user, int byte = 1}) =>
+          Content(role, <Part>[
+            TextPart('hi'),
+            InlineDataPart('image/png', Uint8List.fromList(<int>[0, byte])),
+            FunctionCall('f', const <String, Object?>{
+              'n': <Object?>[1, 2],
+            }),
+          ]);
+      expectEqual(content(), content());
+      expect(content(), isNot(content(role: ContentRole.model)));
+      expect(content(), isNot(content(byte: 2)));
+      expect(TextPart('hi'), isNot(TextPart('hi', isThought: true)));
+      expect(
+        Content.text('a'),
+        isNot(
+          Content(ContentRole.user, const <Part>[TextPart('a'), TextPart('b')]),
+        ),
+      );
+      // A part this version does not know is not equal to a known part with the same JSON.
+      final Part unknown = _decoded('somethingNew', <String, Object?>{});
+      expect(unknown, isNot(TextPart('hi')));
+      expectEqual(unknown, _decoded('somethingNew', <String, Object?>{}));
     });
   });
 

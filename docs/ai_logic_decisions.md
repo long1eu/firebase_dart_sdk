@@ -260,10 +260,11 @@ gives no App Check header, and the call proceeds. The instance warns once.
 
 **Pinned by.** `tokens_test.dart`, test "provider without limited-use support sends no header".
 
-### Row 18. No-candidate accessors throw only with a block reason
+### Row 18. With no candidate, `text` throws only with a block reason
 
-**Decision.** With no candidate, `text`, `thoughtSummary`, `inlineDataParts` and `functionCalls` throw only when
-`promptFeedback.blockReason` is set.
+**Decision.** With no candidate, `text` throws only when `promptFeedback.blockReason` is set. `thoughtSummary`,
+`inlineDataParts` and `functionCalls` never throw: for a blocked response they give `null` or an empty list, and the
+reason is read from `promptFeedback` and `candidates`.
 
 **Why.** JS throws on any `promptFeedback` (`JS/requests/response-helpers.ts:139-149`), but JS's stream drops such
 chunks (`JS/requests/stream-reader.ts:164-172`). This client emits every event, so JS's rule would make `chunk.text`
@@ -502,8 +503,9 @@ throw fails the whole answer; the request is what bills the video, and it is sen
 JS is the reference for these, so they are rows of [ai_logic_parity.md](ai_logic_parity.md) and not departures:
 
 - **Finish reasons do not throw on receipt.** `generateContent`, every stream chunk and every chat send return the
-  response. Only the four accessors throw `response-error`, for a response with no candidate and a block reason, or for
-  the 16 blocking finish reasons of JS. `MAX_TOKENS`, `OTHER`, `STOP` and unknown values never throw. Android and iOS
+  response. Only `text` throws `response-error`, for a response with no candidate and a block reason, or for the 16
+  blocking finish reasons of JS; `thoughtSummary`, `inlineDataParts` and `functionCalls` give `null` or an empty list
+  then. `MAX_TOKENS`, `OTHER`, `STOP` and unknown values never throw. Android and iOS
   throw on receipt, which loses billed partial answers (`MAX_TOKENS`), fails streams after their chunks were shown, and
   breaks deployed apps when the server adds a finish reason.
 - **The token rule.** The shared rule of the App Check seam (rows 17a and 17b) and one 401 rule: after a 401 the client
@@ -570,12 +572,12 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 | Stream liveness | two bounds from `streamIdleTimeout`: no bytes (shared helper), no event (this client) | (a) Bytes only: a keep-alive comment keeps a stuck stream open. (b) A separate total deadline: one more setting, and a long answer can legitimately run past any fixed total |
 | Chat stream queue slot | taken on listen | Taken at call time: a stream that is never listened to blocks every later send |
 | Stream laziness | the call (deadline, place among the instance's calls) starts at the listen; `generateContentStream` is a `Stream.multi`, a chat stream single-subscription | The call starts when the method is called: a stream that is never listened to keeps a timer that can hold a VM program open |
-| Per-call cancel | `abortTrigger` and `timeout` on every call | `close()` only: stopping one request kills every request of the instance |
+| Per-call cancel | `timeout` on every call; `abortTrigger` on every call that returns a future; a stream is cancelled by its subscription | `close()` only: stopping one request kills every request of the instance |
 | 401 | `invalidate(TokenKind.auth)` when an Auth token was sent; no resend | One resend: could bill twice if the proxy answers 401 after generation (unknown; the production verification kit, check K10, asks); no SDK resends |
 | Retries | none; `retryAfter` exposed | Automatic retry: a retried generation is billed again |
 | Token failures | the shared rule of the App Check seam | (a) Fail locally when a limited-use token cannot be had (JS on a failed mint, iOS on a missing capability): AI Logic would differ from Functions and App Check on one seam, and the client would decide what the project's enforcement setting decides. (b) Android's single 10 s budget for both tokens: a slow App Check provider would also remove the user's identity |
-| Finish reasons | JS: accessors throw | Android and iOS: throw on receipt, `MAX_TOKENS` included. That loses billed partial answers, fails streams after their chunks were shown, and throws on any finish reason it does not know |
-| No-candidate accessors | throw only with a `blockReason` | JS's "any `promptFeedback`": with every event emitted, a harmless chunk would throw in a plain loop (row 18) |
+| Finish reasons | `text` throws, as in JS; the other accessors do not | Android and iOS: throw on receipt, `MAX_TOKENS` included. That loses billed partial answers, fails streams after their chunks were shown, and throws on any finish reason it does not know |
+| No-candidate accessors | `text` throws only with a `blockReason`; the other accessors never throw | JS's "any `promptFeedback`": with every event emitted, a harmless chunk would throw in a plain loop (row 18) |
 | Data-collection header | follow `app.isAutomaticDataCollectionEnabled` per request | A per-instance flag: an app that turned data collection off would still send the app id |
 | Shared helpers | `_firebase_transport_dart` as a prerequisite | Local copies: a third copy of security-critical helpers |
 | Identity headers for restricted keys | none | A `headers` option with the three names (as Installations has): a value typed by a non-mobile build is a false claim to the key restriction; the App Check client made the same choice |

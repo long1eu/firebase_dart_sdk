@@ -16,9 +16,11 @@ import 'package:firebase_ai_dart/src/validation.dart';
 /// **Sends are serialized.** A send starts only after the previous one finished, whether it
 /// completed, failed, was cancelled or timed out. [sendMessage] takes its place in the queue when
 /// it is called; [sendMessageStream] when its stream is listened to, so a stream that is never
-/// listened to blocks nothing. A call's `timeout` and `abortTrigger` count from the call, including
-/// the time it waits in the queue. A paused stream keeps its place and its idle timers stop:
-/// cancel, rather than pause, a stream the app no longer reads.
+/// listened to blocks nothing. The deadline of [sendMessage] and its `abortTrigger` count from the
+/// call, the deadline of [sendMessageStream] from the listen; both include the time the send waits
+/// in the queue. A stream has no `abortTrigger`: cancel its subscription to abort it. A paused
+/// stream keeps its place and its idle timers stop: cancel, rather than pause, a stream the app no
+/// longer reads.
 ///
 /// **History.** The message and the reply are appended together, and only when the reply's first
 /// candidate has at least one part and no blocking finish reason (replies ending in `MAX_TOKENS` or
@@ -79,13 +81,11 @@ final class ChatSession {
   Stream<GenerateContentResponse> sendMessageStream(
     Content message, {
     Duration? timeout,
-    Future<void>? abortTrigger,
   }) {
-    abortTrigger?.ignore();
     final Content user = _checkedMessage(message);
     _core.checkProjectId();
     checkTimeout(timeout, 'timeout');
-    return _ChatStream(this, user, timeout, abortTrigger).stream;
+    return _ChatStream(this, user, timeout).stream;
   }
 
   Content _checkedMessage(Content message) {
@@ -168,7 +168,7 @@ final class _Slot {
 /// It takes its place in the queue when listened to, forwards the model's chunks, pause and
 /// cancel, and appends the turn from the aggregate when the model's stream ends without error.
 final class _ChatStream {
-  _ChatStream(this._chat, this._message, this._timeout, this._abortTrigger) {
+  _ChatStream(this._chat, this._message, this._timeout) {
     _controller = StreamController<GenerateContentResponse>(
       onListen: _onListen,
       onPause: () => _inner?.pause(),
@@ -181,7 +181,6 @@ final class _ChatStream {
   final ChatSession _chat;
   final Content _message;
   final Duration? _timeout;
-  final Future<void>? _abortTrigger;
   late final AiCall _call;
   late final StreamController<GenerateContentResponse> _controller;
   final List<GenerateContentResponse> _chunks = <GenerateContentResponse>[];
@@ -192,7 +191,7 @@ final class _ChatStream {
   Stream<GenerateContentResponse> get stream => _controller.stream;
 
   Future<void> _onListen() async {
-    _call = _chat._core.startCall(_timeout, _abortTrigger);
+    _call = _chat._core.startCall(_timeout);
     final _Slot slot = _chat._takeSlot();
     _slot = slot;
     try {

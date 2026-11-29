@@ -2,11 +2,12 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:firebase_ai_dart/src/json_value.dart';
 import 'package:meta/meta.dart';
 
 /// Who wrote a [Content].
 ///
-/// New values may be added in any minor release; a `switch` needs a default branch.
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 enum ContentRole {
   /// The application or its user (`user`). The role of a prompt and of a function response.
   user('user'),
@@ -99,6 +100,27 @@ final class Content {
     'parts': <Object?>[for (final Part part in parts) part.toJson()],
   };
 
+  /// Equal when [other] has the same [role] and equal [parts] in the same order.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Content &&
+          other.role == role &&
+          other.parts.length == parts.length &&
+          _partsEqual(other.parts);
+
+  bool _partsEqual(List<Part> others) {
+    for (int i = 0; i < parts.length; i++) {
+      if (parts[i] != others[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(role, Object.hashAll(parts));
+
   /// Reads a content from a server response.
   ///
   /// Decoding is lenient: a missing, non-text or unknown `role` becomes [ContentRole.model], a
@@ -123,6 +145,9 @@ final class Content {
 ///
 /// [isThought] and [thoughtSignature] apply to every part type. Send a model reply back with its
 /// signatures, or the model may end with `MISSING_THOUGHT_SIGNATURE`.
+///
+/// Adding a subtype is a breaking change and ships only in a major release. A part type the
+/// server adds before then is read as an [UnknownPart].
 @immutable
 sealed class Part {
   /// Sets the thought fields shared by every part type.
@@ -136,6 +161,21 @@ sealed class Part {
 
   /// The JSON object sent to the server.
   Map<String, Object?> toJson();
+
+  /// What [==] compares: [toJson], except that [InlineDataPart] keeps its bytes unencoded.
+  Map<String, Object?> _valueJson() => toJson();
+
+  /// Equal when [other] is of the same class and sends the same JSON. An [InlineDataPart] compares
+  /// its bytes as they are when compared: changing them changes the part's hash code.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Part &&
+          other.runtimeType == runtimeType &&
+          jsonEquals(other._valueJson(), _valueJson());
+
+  @override
+  int get hashCode => jsonHash(_valueJson());
 
   Map<String, Object?> _withThought(String key, Object? value) =>
       <String, Object?>{
@@ -245,6 +285,16 @@ final class InlineDataPart extends Part {
     if (videoMetadata case final VideoMetadata metadata)
       'videoMetadata': metadata.toJson(),
   };
+
+  @override
+  Map<String, Object?> _valueJson() => <String, Object?>{
+    ..._withThought('inlineData', <String, Object?>{
+      'mimeType': mimeType,
+      'data': bytes,
+    }),
+    if (videoMetadata case final VideoMetadata metadata)
+      'videoMetadata': metadata.toJson(),
+  };
 }
 
 /// A reference to a file the backend reads, for example a `gs://` URI.
@@ -338,8 +388,9 @@ final class FunctionResponse extends Part {
 
 /// The language of an [ExecutableCodePart].
 ///
-/// New values may be added in any minor release. A part whose language this version does not know
-/// is decoded as an [UnknownPart], so it is still sent back unchanged.
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
+/// A part whose language this version does not know is decoded as an [UnknownPart], so it is still
+/// sent back unchanged.
 enum CodeLanguage {
   /// No language given (`LANGUAGE_UNSPECIFIED`).
   unspecified('LANGUAGE_UNSPECIFIED'),
@@ -366,8 +417,9 @@ enum CodeLanguage {
 
 /// How the run of an [ExecutableCodePart] ended.
 ///
-/// New values may be added in any minor release. A part whose outcome this version does not know
-/// is decoded as an [UnknownPart], so it is still sent back unchanged.
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
+/// A part whose outcome this version does not know is decoded as an [UnknownPart], so it is still
+/// sent back unchanged.
 enum CodeOutcome {
   /// No outcome given (`OUTCOME_UNSPECIFIED`).
   unspecified('OUTCOME_UNSPECIFIED'),

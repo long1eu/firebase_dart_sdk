@@ -794,7 +794,6 @@ void main() {
         final AiTestEnv env = AiTestEnv(autoTearDown: false);
         env.server
           ..enqueue(ScriptedAnswer.live(headers: jsonHeaders))
-          ..enqueue(ScriptedAnswer.live(headers: sseHeaders))
           ..enqueue(ScriptedAnswer.live(headers: sseHeaders));
         final ChatSession chat = _model(env).startChat();
 
@@ -808,37 +807,17 @@ void main() {
         expect((unary.error as FirebaseAIException).code, 'cancelled');
         expect(chat.history, isEmpty);
 
-        final Completer<void> streamTrigger = Completer<void>();
-        final StreamRecorder<GenerateContentResponse> aborted = StreamRecorder(
-          chat.sendMessageStream(
-            Content.text('b'),
-            abortTrigger: streamTrigger.future,
-          ),
-        );
-        async.flushMicrotasks();
-        env.server.exchanges[1].body.addText(
-          sseEvent(generateResponseJson(text: 'x')),
-        );
-        async.flushMicrotasks();
-        streamTrigger.complete();
-        async.flushMicrotasks();
-        expect(
-          (aborted.errors.single as FirebaseAIException).code,
-          'cancelled',
-        );
-        expect(chat.history, isEmpty);
-
         final StreamRecorder<GenerateContentResponse> cancelled =
             StreamRecorder(chat.sendMessageStream(Content.text('c')));
         async.flushMicrotasks();
-        env.server.exchanges[2].body.addText(
+        env.server.exchanges[1].body.addText(
           sseEvent(generateResponseJson(text: 'y')),
         );
         async.flushMicrotasks();
         expect(cancelled.events, hasLength(1));
         unawaited(cancelled.subscription.cancel());
         async.flushMicrotasks();
-        expect(env.server.exchanges[2].request.aborted, isTrue);
+        expect(env.server.exchanges[1].request.aborted, isTrue);
         expect(
           chat.history,
           isEmpty,

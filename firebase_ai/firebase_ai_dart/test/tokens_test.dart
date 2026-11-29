@@ -991,22 +991,12 @@ void main() {
                 <String, Future<Object?> Function()>{
                   'generateContent': () =>
                       model.generateContent(_prompt, abortTrigger: trigger()),
-                  'generateContentStream': () => model
-                      .generateContentStream(_prompt, abortTrigger: trigger())
-                      .toList(),
                   'countTokens': () =>
                       model.countTokens(_prompt, abortTrigger: trigger()),
                   'sendMessage': () => model.startChat().sendMessage(
                     Content.text('hi'),
                     abortTrigger: trigger(),
                   ),
-                  'sendMessageStream': () => model
-                      .startChat()
-                      .sendMessageStream(
-                        Content.text('hi'),
-                        abortTrigger: trigger(),
-                      )
-                      .toList(),
                 };
             for (final MapEntry<String, Future<Object?> Function()> kind
                 in kinds.entries) {

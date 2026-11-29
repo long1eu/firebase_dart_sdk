@@ -19,9 +19,10 @@ import 'package:firebase_ai_dart/src/validation.dart';
 /// of a closed `FirebaseAI` fail with `ai-closed`.
 ///
 /// Each call takes a `timeout`, which replaces the model's `requestTimeout` (and for a stream also
-/// its `streamIdleTimeout`) and must not be negative, and an `abortTrigger`: when that future
-/// completes, also with an error, the request is aborted and the call fails with `cancelled`. An
-/// abort stops the client's work only; the backend may still finish the request and bill it.
+/// its `streamIdleTimeout`) and must not be negative. A call that returns a future also takes an
+/// `abortTrigger`: when that future completes, also with an error, the request is aborted and the
+/// call fails with `cancelled`. A stream has none: cancelling its subscription aborts its request.
+/// An abort stops the client's work only; the backend may still finish the request and bill it.
 final class GenerativeModel {
   GenerativeModel._(this._core);
 
@@ -68,9 +69,8 @@ final class GenerativeModel {
   ///
   /// Every listener starts its own request, with its own deadline: listen once to pay for one
   /// generation, and listen again only to ask again (for example when a `StreamBuilder` resubscribes
-  /// after a rebuild). The stream can be listened to by several listeners at once. [abortTrigger]
-  /// aborts every request that is running when it completes, and one that starts after it
-  /// completed fails with `cancelled`.
+  /// after a rebuild). The stream can be listened to by several listeners at once; cancelling one
+  /// subscription aborts that listener's request only.
   ///
   /// Every SSE event that decodes is emitted, also one that carries only `usageMetadata` or
   /// `promptFeedback`. Cancelling a subscription aborts its request and is not an error. When the
@@ -89,9 +89,7 @@ final class GenerativeModel {
     List<Tool>? tools,
     ToolConfig? toolConfig,
     Duration? timeout,
-    Future<void>? abortTrigger,
   }) {
-    abortTrigger?.ignore();
     final List<Content> contents = checkPrompt(prompt);
     final RequestSettings settings = _core.settingsFor(
       safetySettings: safetySettings,
@@ -104,7 +102,7 @@ final class GenerativeModel {
     return Stream<GenerateContentResponse>.multi((
       MultiStreamController<GenerateContentResponse> controller,
     ) {
-      final AiCall call = _core.startCall(timeout, abortTrigger);
+      final AiCall call = _core.startCall(timeout);
       bool ended = false;
       final StreamSubscription<GenerateContentResponse> subscription = _core
           .generateStream(request, call, timeout)
@@ -288,11 +286,11 @@ final class ModelCore {
     return settings;
   }
 
-  /// One call, started now: its deadline is [timeout] (else [requestTimeout]) and [abortTrigger]
-  /// aborts it.
+  /// One call, started now: its deadline is [timeout] (else [requestTimeout]) and [abortTrigger],
+  /// given only by a call returning a future, aborts it.
   ///
   /// Throws [ArgumentError] for a negative [timeout].
-  AiCall startCall(Duration? timeout, Future<void>? abortTrigger) {
+  AiCall startCall(Duration? timeout, [Future<void>? abortTrigger]) {
     checkTimeout(timeout, 'timeout');
     return context.startCall(
       timeout: timeout ?? requestTimeout,

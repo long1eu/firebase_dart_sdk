@@ -206,7 +206,8 @@ Cancelling the subscription aborts the request and is not an error.
 
 A stream ends with `deadline-exceeded` when no bytes arrive for `streamIdleTimeout` (180 seconds by default), and
 also when no event arrives for that long: keep-alive comment lines do not count as events. `streamIdleTimeout:
-null` turns both bounds off; then only the call's `timeout` before the headers and the `abortTrigger` remain.
+null` turns both bounds off; then only the call's `timeout` before the headers and cancelling the subscription
+remain.
 
 ## Chat
 
@@ -353,7 +354,8 @@ final GenerativeModel careful = ai.generativeModel(
 
 ## Timeouts and cancel
 
-Every call takes a `timeout` and an `abortTrigger`:
+Every call takes a `timeout`. A call that returns a future also takes an `abortTrigger`; a stream has none, and is
+stopped by cancelling its subscription:
 
 ```dart
 import 'dart:async';
@@ -374,13 +376,12 @@ try {
 ```
 
 - The default deadline is `requestTimeout` (180 seconds, set on `generativeModel`); `timeout` replaces it for one
-  call, and for a stream also replaces `streamIdleTimeout`. The deadline starts at the call and covers the wait
-  for tokens. For a unary call it lasts until the whole body is read; for a stream, until the response headers
-  arrive, and then the idle bounds apply.
-- `abortTrigger` completing aborts the request: the call fails with `cancelled`. **An abort stops this client's
-  work only.** The service may still finish the request and bill it.
-- Every deadline counts from the call, including the time a chat send waits in its queue. For a stream, the call
-  starts at the listen.
+  call, and for a stream also replaces `streamIdleTimeout`. The deadline starts at the call (for a stream, at the
+  listen) and covers the wait for tokens and the time a chat send waits in its queue. For a unary call it lasts
+  until the whole body is read; for a stream, until the response headers arrive, and then the idle bounds apply.
+- `abortTrigger` completing aborts the request: the call fails with `cancelled`. Cancelling a stream's subscription
+  aborts its request and is not an error. **An abort stops this client's work only.** The service may still finish
+  the request and bill it.
 
 ## Your own HTTP client
 
@@ -452,7 +453,8 @@ The names follow the `firebase_ai` plugin of FlutterFire, so most call sites are
 - the test origin is `FirebaseAI.test(serverOrigin: ...)`, not a parameter of `googleAI`;
 - no default model name;
 - blocked replies are not added to the chat history;
-- a `timeout` and an `abortTrigger` on every call;
+- a `timeout` on every call, and an `abortTrigger` on every call that returns a future (a stream is cancelled by
+  its subscription);
 - no public aggregate of a stream: keep the chunks yourself;
 - automatic function calling arrives in 0.2.0.
 

@@ -288,34 +288,31 @@ void main() {
     });
   });
 
-  group('abortTrigger → cancelled', () {
-    void abortAfterOneChunk(void Function(Completer<void> trigger) fire) {
+  // A stream has no abortTrigger (it is cancelled by its subscription); a call returning a
+  // future has one.
+  group('abortTrigger → cancelled (calls returning a future)', () {
+    void abortInFlight(void Function(Completer<void> trigger) fire) {
       fakeAsync((FakeAsync async) {
         final AiTestEnv env = AiTestEnv(autoTearDown: false);
-        env.server.enqueue(ScriptedAnswer.live(headers: sseHeaders));
+        env.server.enqueue(ScriptedAnswer.live(holdHeaders: true));
         final Completer<void> trigger = Completer<void>();
-        final StreamRecorder<GenerateContentResponse> recorder = StreamRecorder(
+        final Probe<GenerateContentResponse> call = Probe(
           env
               .googleAI()
               .generativeModel(model: 'ok')
-              .generateContentStream(_prompt, abortTrigger: trigger.future),
+              .generateContent(_prompt, abortTrigger: trigger.future),
         );
         async.flushMicrotasks();
         final FakeExchange exchange = env.server.exchanges.single;
-        exchange.body.addText(sseEvent(generateResponseJson(text: 'a')));
-        async.flushMicrotasks();
 
         fire(trigger);
         async.flushMicrotasks();
 
-        expect(recorder.events, hasLength(1));
-        final FirebaseAIException error = _single(recorder);
+        final FirebaseAIException error = call.error as FirebaseAIException;
         expect(error.code, 'cancelled');
         expect(error.httpStatus, isNull);
         expect(error.message, isNot(contains('FAKE-TRIGGER-ERROR')));
         expect(error.toString(), isNot(contains('FAKE-TRIGGER-ERROR')));
-        expect(error.response?.text, 'a');
-        expect(recorder.done, isTrue);
         expect(exchange.request.aborted, isTrue);
         env.dispose();
         async.flushMicrotasks();
@@ -323,59 +320,48 @@ void main() {
     }
 
     test('the trigger completes with a value', () {
-      abortAfterOneChunk((Completer<void> trigger) => trigger.complete());
+      abortInFlight((Completer<void> trigger) => trigger.complete());
     });
 
     test('the trigger completes with an error', () {
-      abortAfterOneChunk(
+      abortInFlight(
         (Completer<void> trigger) =>
             trigger.completeError(StateError('FAKE-TRIGGER-ERROR')),
       );
     });
 
-    test('the trigger completes before the headers', () {
+    test('a trigger completed before the call sends nothing', () {
       fakeAsync((FakeAsync async) {
         final AiTestEnv env = AiTestEnv(autoTearDown: false);
-        env.server.enqueue(
-          ScriptedAnswer.live(headers: sseHeaders, holdHeaders: true),
+        final GenerativeModel model = env.googleAI().generativeModel(
+          model: 'ok',
         );
-        final Completer<void> trigger = Completer<void>();
-        final StreamRecorder<GenerateContentResponse> recorder = StreamRecorder(
-          env
-              .googleAI()
-              .generativeModel(model: 'ok')
-              .generateContentStream(_prompt, abortTrigger: trigger.future),
-        );
-        async.flushMicrotasks();
-        final FakeExchange exchange = env.server.exchanges.single;
-
-        trigger.completeError(StateError('FAKE-TRIGGER-ERROR'));
+        final Future<void> trigger = Future<void>.value();
         async.flushMicrotasks();
 
-        final FirebaseAIException error = _single(recorder);
-        expect(error.code, 'cancelled');
-        expect(error.httpStatus, isNull);
-        expect(error.response, isNull);
-        expect(exchange.request.aborted, isTrue);
-        env.dispose();
-        async.flushMicrotasks();
-      });
-    });
-
-    test('a trigger completed before the listen sends nothing', () {
-      fakeAsync((FakeAsync async) {
-        final AiTestEnv env = AiTestEnv(autoTearDown: false);
-        final Stream<GenerateContentResponse> stream = env
-            .googleAI()
-            .generativeModel(model: 'ok')
-            .generateContentStream(_prompt, abortTrigger: Future<void>.value());
-        async.flushMicrotasks();
-        final StreamRecorder<GenerateContentResponse> recorder = StreamRecorder(
-          stream,
-        );
+        final Map<String, Probe<Object?>> calls = <String, Probe<Object?>>{
+          'generateContent': Probe(
+            model.generateContent(_prompt, abortTrigger: trigger),
+          ),
+          'countTokens': Probe(
+            model.countTokens(_prompt, abortTrigger: trigger),
+          ),
+          'sendMessage': Probe(
+            model.startChat().sendMessage(
+              Content.text('hi'),
+              abortTrigger: trigger,
+            ),
+          ),
+        };
         async.flushMicrotasks();
 
-        expect(_single(recorder).code, 'cancelled');
+        for (final MapEntry<String, Probe<Object?>> call in calls.entries) {
+          expect(
+            (call.value.error as FirebaseAIException).code,
+            'cancelled',
+            reason: call.key,
+          );
+        }
         expect(env.server.requests, isEmpty);
         env.dispose();
         async.flushMicrotasks();
@@ -531,6 +517,55 @@ void main() {
         expect(first.events.single.text, 'one');
         expect(second.events.single.text, 'two');
         expect(first.done && second.done, isTrue);
+        env.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('cancelling one of two listeners aborts only its request', () {
+      fakeAsync((FakeAsync async) {
+        final AiTestEnv env = AiTestEnv(autoTearDown: false);
+        env.server
+          ..enqueue(ScriptedAnswer.live(headers: sseHeaders))
+          ..enqueue(ScriptedAnswer.live(headers: sseHeaders));
+        final Stream<GenerateContentResponse> stream = env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContentStream(_prompt);
+        final StreamRecorder<GenerateContentResponse> first = StreamRecorder(
+          stream,
+        );
+        final StreamRecorder<GenerateContentResponse> second = StreamRecorder(
+          stream,
+        );
+        async.flushMicrotasks();
+        final FakeExchange firstExchange = env.server.exchanges[0];
+        final FakeExchange secondExchange = env.server.exchanges[1];
+        firstExchange.body.addText(sseEvent(generateResponseJson(text: 'a1')));
+        secondExchange.body.addText(sseEvent(generateResponseJson(text: 'b1')));
+        async.flushMicrotasks();
+
+        unawaited(first.subscription.cancel());
+        async.flushMicrotasks();
+        expect(firstExchange.request.aborted, isTrue);
+        expect(secondExchange.request.aborted, isFalse);
+
+        secondExchange.body
+          ..addText(sseEvent(generateResponseJson(text: 'b2')))
+          ..close();
+        async.flushMicrotasks();
+
+        expect(
+          first.events.map((GenerateContentResponse r) => r.text),
+          <String?>['a1'],
+        );
+        expect(first.errors, isEmpty);
+        expect(
+          second.events.map((GenerateContentResponse r) => r.text),
+          <String?>['b1', 'b2'],
+        );
+        expect(second.errors, isEmpty);
+        expect(second.done, isTrue);
         env.dispose();
         async.flushMicrotasks();
       });

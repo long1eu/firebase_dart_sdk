@@ -255,7 +255,7 @@ await for (final GenerateContentResponse chunk in chunks) {
 - **Idle bounds.** `streamIdleTimeout` (180 seconds by default) gives two bounds, both reporting
   `deadline-exceeded`: no bytes for that long, and no event for that long. A keep-alive comment line is bytes but not
   an event, so it cannot keep a stalled stream open. `streamIdleTimeout: null` turns both off; then only the call's
-  `timeout` before the headers and the `abortTrigger` remain.
+  `timeout` before the headers and cancelling the subscription remain.
 
 ## Chat
 
@@ -455,6 +455,9 @@ final GenerativeModel careful = ai.generativeModel(
 
 ## Timeouts and cancel
 
+Every call takes a `timeout`. A call that returns a future also takes an `abortTrigger`; a stream has none, and is
+stopped by cancelling its subscription.
+
 ```dart
 import 'dart:async';
 
@@ -474,12 +477,12 @@ try {
 
 - **The call's deadline** is `requestTimeout` (180 seconds, set on `generativeModel`) or the call's `timeout`, which
   replaces it for one call and, for a stream, `streamIdleTimeout` as well. It starts at the call (for a stream, at
-  the listen) and covers the wait
-  for tokens and, in a chat, the time spent waiting in the queue. A unary call's deadline lasts until the whole body
-  is read; a stream's lasts until the response headers arrive, then the idle bounds apply. A negative `timeout` is an
-  `ArgumentError`.
-- **`abortTrigger`** is a future; when it completes, the request is aborted and the call fails with `cancelled`
-  (a stream emits `cancelled` and closes). A trigger that completes with an error counts as an abort.
+  the listen) and covers the wait for tokens and, in a chat, the time spent waiting in the queue. A unary call's
+  deadline lasts until the whole body is read; a stream's lasts until the response headers arrive, then the idle
+  bounds apply. A negative `timeout` is an `ArgumentError`.
+- **`abortTrigger`** is a future, taken by `generateContent`, `countTokens` and `sendMessage`; when it completes,
+  the request is aborted and the call fails with `cancelled`. A trigger that completes with an error counts as an
+  abort. A stream has no `abortTrigger`: cancelling its subscription aborts its request and is not an error.
 - **An abort stops this client's work only.** The service may still finish the request and bill it.
 - `httpStatus == null` tells a local `deadline-exceeded` or `cancelled` from the same code answered by the server.
 
@@ -586,7 +589,8 @@ sites compile after a change of import. What an app meets:
 - the test origin is `FirebaseAI.test(serverOrigin: ...)`, not a parameter of `googleAI`;
 - no default model name;
 - blocked replies are not added to the chat history;
-- a `timeout` and an `abortTrigger` on every call;
+- a `timeout` on every call, and an `abortTrigger` on every call that returns a future (a stream is cancelled by
+  its subscription);
 - no aggregate API for a stream, so an app keeps the chunks itself;
 - automatic function calling arrives in 0.2.0.
 
@@ -601,7 +605,7 @@ produced. The browser sends the headers the JavaScript SDK sends: `x-goog-api-ke
 `connect-src` of your Content-Security-Policy. The runtime part of `x-goog-api-client` is `web` in a browser.
 
 The web example [examples/ai_web](../../examples/ai_web/README.md) streams an answer into a page and has a Stop button
-that uses `abortTrigger`. It is in the web gallery.
+that cancels the stream's subscription. It is in the web gallery.
 
 ## Examples and tests
 

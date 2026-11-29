@@ -9,6 +9,8 @@
 - `SpeechMetadata` (`speaker`, `style`) on `TextPart`, sent and read.
 - `SpeechConfig.multiSpeaker` with `MultiSpeakerVoiceConfig` and `SpeakerVoiceConfig`; a call refuses any count other
   than two speakers, or a repeated speaker name.
+- `Content`, every `Part`, `Tool`, `FunctionDeclaration` and `Schema` compare by value: `==` and `hashCode` follow the
+  JSON they send (an `InlineDataPart` compares its bytes).
 
 ### Breaking (unreleased API)
 
@@ -41,6 +43,10 @@ The package has never been published to pub.dev, so these change the API without
   start at the listen, not at the call. It is built with `Stream.multi`, so every listener starts its own request.
   `ChatSession.sendMessageStream` is lazy in the same way and stays single-subscription (a second listen throws
   `StateError`). Migration: a `timeout` now counts from the listen; listen once to pay for one generation.
+- `generateContentStream` and `sendMessageStream` no longer take an `abortTrigger`: a stream is stopped by cancelling
+  its subscription, which aborts its request and is not an error. `generateContent`, `countTokens` and `sendMessage`
+  keep theirs. Migration: keep the `StreamSubscription` and call `cancel()` (or leave the `await for` loop) instead of
+  completing the trigger.
 - The `serverOrigin` parameter of `FirebaseAI.googleAI` and `FirebaseAI.agentPlatform` is gone. Migration: tests use
   `FirebaseAI.test(app: ..., serverOrigin: ..., location: ...)` (`@visibleForTesting`; a null `location` is the Gemini
   Developer API).

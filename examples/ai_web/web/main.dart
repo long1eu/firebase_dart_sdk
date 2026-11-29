@@ -1,6 +1,6 @@
 // The page: connect to a project with an API key, an app id, a project id and a model,
-// send a prompt and show the answer as it streams in. Stop aborts the request in the
-// browser.
+// send a prompt and show the answer as it streams in. Stop cancels the stream's
+// subscription, which aborts the request in the browser.
 import 'dart:async';
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
@@ -12,7 +12,7 @@ T _el<T extends Element>(String id) => document.getElementById(id) as T;
 FirebaseApp? _app;
 FirebaseAI? _ai;
 GenerativeModel? _model;
-Completer<void>? _abort;
+void Function()? _stopSend;
 int _generation = 0;
 
 void main() {
@@ -79,8 +79,6 @@ Future<void> _send() async {
   final GenerativeModel? model = _model;
   if (model == null) return;
   final int generation = _generation;
-  final Completer<void> abort = Completer<void>();
-  _abort = abort;
   final HTMLElement answer = _el('answer');
   answer.textContent = '';
   _showError('');
@@ -90,29 +88,45 @@ Future<void> _send() async {
   try {
     final Stream<GenerateContentResponse> chunks = model.generateContentStream(
       <Content>[Content.text(_el<HTMLTextAreaElement>('f-prompt').value)],
-      abortTrigger: abort.future,
     );
-    await for (final GenerateContentResponse chunk in chunks) {
-      if (generation != _generation) return;
-      answer.textContent = '${answer.textContent}${chunk.text ?? ''}';
-      _setStatus('Streaming');
-    }
-    _setStatus('Done');
+    // Completes with true when the stream ended, false when Stop cancelled it.
+    final Completer<bool> finished = Completer<bool>();
+    final StreamSubscription<GenerateContentResponse> subscription = chunks
+        .listen(
+          (GenerateContentResponse chunk) {
+            if (generation != _generation) return;
+            answer.textContent = '${answer.textContent}${chunk.text ?? ''}';
+            _setStatus('Streaming');
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!finished.isCompleted) {
+              finished.completeError(error, stackTrace);
+            }
+          },
+          onDone: () {
+            if (!finished.isCompleted) finished.complete(true);
+          },
+          cancelOnError: true,
+        );
+    _stopSend = () {
+      // A cancel aborts the request and is not an error.
+      unawaited(subscription.cancel());
+      if (!finished.isCompleted) finished.complete(false);
+    };
+    final bool ended = await finished.future;
+    if (generation != _generation) return;
+    _setStatus(ended ? 'Done' : 'Stopped');
   } on FirebaseAIException catch (error) {
     if (generation != _generation) return;
-    if (error.code == 'cancelled') {
-      _setStatus('Stopped');
-    } else {
-      _showError('${error.code}: ${error.message}');
-      _setStatus('The request failed');
-    }
+    _showError('${error.code}: ${error.message}');
+    _setStatus('The request failed');
   } on Object catch (error) {
     if (generation != _generation) return;
     _showError('The request could not start: $error');
     _setStatus('The request failed');
   } finally {
     if (generation == _generation) {
-      _abort = null;
+      _stopSend = null;
       _el<HTMLButtonElement>('send').disabled = false;
       _el<HTMLButtonElement>('stop').disabled = true;
     }
@@ -120,10 +134,9 @@ Future<void> _send() async {
 }
 
 void _stop() {
-  final Completer<void>? abort = _abort;
-  if (abort != null && !abort.isCompleted) {
-    abort.complete();
-  }
+  final void Function()? stop = _stopSend;
+  _stopSend = null;
+  stop?.call();
 }
 
 void _setStatus(String text) => _el<HTMLElement>('status').textContent = text;

@@ -206,17 +206,6 @@ void main() {
           await pumpEventQueue();
         });
 
-        test('generateContentStream', () async {
-          expect(
-            () => rig.model().generateContentStream(
-              <Content>[],
-              abortTrigger: trigger(),
-            ),
-            throwsArgumentError,
-          );
-          await pumpEventQueue();
-        });
-
         test('countTokens', () async {
           await expectLater(
             rig.model().countTokens(<Content>[], abortTrigger: trigger()),
@@ -228,17 +217,6 @@ void main() {
         test('sendMessage', () async {
           await expectLater(
             rig.model().startChat().sendMessage(empty, abortTrigger: trigger()),
-            throwsArgumentError,
-          );
-          await pumpEventQueue();
-        });
-
-        test('sendMessageStream', () async {
-          expect(
-            () => rig.model().startChat().sendMessageStream(
-              empty,
-              abortTrigger: trigger(),
-            ),
             throwsArgumentError,
           );
           await pumpEventQueue();
