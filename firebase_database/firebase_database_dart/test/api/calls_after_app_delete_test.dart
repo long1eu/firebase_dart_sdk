@@ -5,7 +5,9 @@
 
 import 'dart:async';
 
+import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_database_dart/firebase_database_dart.dart';
+import 'package:firebase_database_dart/testing.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_time.dart';
@@ -73,4 +75,55 @@ void main() {
       expect(h.log, <String>['set:E(database-closed)']);
     },
   );
+
+  test('an app outside the registry is never taken for deleted', () {
+    fakeTime((FakeTime time) {
+      final FakeDatabaseServer server = FakeDatabaseServer();
+      final FirebaseDatabase db = databaseWithFakeServer(
+        _UnregisteredApp(newTestApp()),
+        server,
+      );
+      final List<String> log = <String>[];
+      db
+          .ref('a')
+          .set(1)
+          .then(
+            (_) => log.add('set:ok'),
+            onError: (Object e) => log.add('set:${errorText(e)}'),
+          );
+      time.elapse(Duration.zero);
+
+      expect(db.isClosed, isFalse);
+      expect(log, isNot(contains('set:E(database-closed)')));
+      expect(server.requests, contains(startsWith('p /a')));
+      unawaited(db.close());
+      time.elapse(Duration.zero);
+    });
+  });
+}
+
+/// An app that is not in the `Firebase` registry, as a test double that implements FirebaseApp
+/// is; it forwards what the database reads to a registered app.
+final class _UnregisteredApp implements FirebaseApp {
+  _UnregisteredApp(this._real);
+
+  final FirebaseApp _real;
+
+  @override
+  String get name => 'not-registered';
+
+  @override
+  FirebaseOptions get options => _real.options;
+
+  @override
+  Stream<String> get onDeleteApp => _real.onDeleteApp;
+
+  @override
+  AuthTokenProvider get authProvider => _real.authProvider;
+
+  @override
+  AppCheckTokenProvider? get appCheckProvider => _real.appCheckProvider;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

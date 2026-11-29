@@ -9,6 +9,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
+import 'package:firebase_database_dart_platform/src/app.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
@@ -128,6 +129,37 @@ void main() {
     ]);
     expect(server.receivedAuthTokens, everyElement(noUserOrJwt));
     expect(server.receivedAuthTokens, isNot(contains(marker)));
+    expect(server.connectionAttempts, 1, reason: 'no change drops it');
+  });
+
+  test('a marker provider that another package installed on the shared app '
+      'stays unwrapped, and the connection still sends the real token or '
+      'none', () async {
+    final FirebaseApp app = await newApp();
+    final MarkerUser user = MarkerUser();
+    // As the Firestore adapter installs FlutterFireAuthTokenProvider: as it
+    // is, without a TokenOnChangeProvider around it.
+    dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(app.options),
+      name: app.name,
+    ).authProvider = user;
+    await FirebaseDatabase.instanceFor(app: app).goOnline();
+    await settle();
+    expect(FirebaseDatabaseDart.clientFor(app).app.authProvider, same(user));
+
+    user.change(idTokenOf('a'));
+    await settle();
+    user.change(idTokenOf('b'));
+    await settle();
+    user.change(null);
+    await settle();
+
+    expect(server.receivedAuthTokens, <String?>[
+      null,
+      idTokenOf('a'),
+      idTokenOf('b'),
+      null,
+    ]);
     expect(server.connectionAttempts, 1, reason: 'no change drops it');
   });
 
