@@ -281,6 +281,8 @@ class FirebaseApp with _PlatformDependenciesMixin {
   ///
   /// Throws a [StateError] after [delete]. The setting changes before the call returns; the future
   /// completes right away.
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   Future<void> setAutomaticResourceManagementEnabled(bool enabled) {
     _checkNotDeleted();
 
@@ -316,6 +318,8 @@ class FirebaseApp with _PlatformDependenciesMixin {
   /// and emitted by [onDataCollectionChange]; setting the current value does nothing.
   ///
   /// Throws a [StateError] after [delete]. The future completes when the value is stored.
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   Future<void> setAutomaticDataCollectionEnabled(bool enabled) {
     _checkNotDeleted();
     if (_dataCollectionDefaultEnabled != enabled) {

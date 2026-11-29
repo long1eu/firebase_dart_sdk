@@ -57,7 +57,7 @@ class UserDataSource {
   ];
 }
 
-/// A [context] object that wraps a [UserDataParseAccumulator] and refers to a specific location in a user-supplied
+/// A `context` object that wraps a [UserDataParseAccumulator] and refers to a specific location in a user-supplied
 /// document. Instances are created and passed around while traversing user data during parsing in order to conveniently
 /// accumulate data in the [UserDataParseAccumulator].
 class UserDataParseContext {

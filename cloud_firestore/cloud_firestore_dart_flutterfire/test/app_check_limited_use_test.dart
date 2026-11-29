@@ -111,6 +111,8 @@ void main() {
 
   group('5.5 FlutterFireLimitedUseAppCheckProvider as the base class', () {
     FlutterFireLimitedUseAppCheckProvider build(
+      // The type of the published getToken parameter.
+      // ignore: avoid_positional_boolean_parameters
       Future<String?> Function(bool forceRefresh) session, {
       Stream<String?> changes = const Stream<String?>.empty(),
       void Function()? onLimitedCall,

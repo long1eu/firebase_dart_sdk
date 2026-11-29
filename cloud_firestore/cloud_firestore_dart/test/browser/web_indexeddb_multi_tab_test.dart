@@ -62,7 +62,9 @@ void main() {
   /// The primary states [persistence] reports, starting with the current one.
   List<bool> primaryStates(WebIndexedDbPersistence persistence) {
     final List<bool> states = <bool>[];
-    persistence.setPrimaryStateListener(states.add);
+    persistence.setPrimaryStateListener(
+      ({required bool isPrimary}) => states.add(isPrimary),
+    );
     return states;
   }
 
@@ -209,20 +211,20 @@ void main() {
       final WebIndexedDbPersistence b = await open('client-b');
 
       // Hidden, but online: it keeps the lease.
-      await a.setInForeground(false);
+      await a.setInForeground(inForeground: false);
       expect(a.isPrimary, isTrue);
 
       // Offline as well: B (visible and online) is better placed.
       await b.refreshClientMetadata();
-      await a.setNetworkEnabled(false);
+      await a.setNetworkEnabled(enabled: false);
       expect(a.isPrimary, isFalse);
       expect(await readOwner(a.databaseName), isNull);
       await b.refreshClientMetadata();
       expect(b.isPrimary, isTrue);
 
       // Back online and visible, A stays secondary while B holds the lease.
-      await a.setNetworkEnabled(true);
-      await a.setInForeground(true);
+      await a.setNetworkEnabled(enabled: true);
+      await a.setInForeground(inForeground: true);
       expect(a.isPrimary, isFalse);
     },
   );

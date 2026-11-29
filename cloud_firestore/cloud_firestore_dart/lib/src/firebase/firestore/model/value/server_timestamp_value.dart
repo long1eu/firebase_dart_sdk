@@ -10,7 +10,7 @@ part of 'field_value.dart';
 ///   - ServerTimestampValue instances are created as the result of applying a transform. They can
 ///   only exist in the local view of a document. Therefore they do not need to be parsed or
 ///   serialized.
-///   - When evaluated locally (e.g. via [DocumentSnapshot.ata]), they evaluate to null.
+///   - When evaluated locally (e.g. via [DocumentSnapshot.data]), they evaluate to null.
 ///   - They sort after all [TimestampValue]s. With respect to other [ServerTimestampValue]s, they
 ///   sort by their [localWriteTime].
 class ServerTimestampValue extends FieldValue {

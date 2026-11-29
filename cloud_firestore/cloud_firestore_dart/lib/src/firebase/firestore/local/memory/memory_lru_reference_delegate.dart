@@ -152,7 +152,7 @@ class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
     return false;
   }
 
-  /// Returns [true] if there is anything that would keep the given document alive or if the document's sequence number
+  /// Returns `true` if there is anything that would keep the given document alive or if the document's sequence number
   /// is greater than the provided upper bound.
   Future<bool> _isPinned(DocumentKey key, int upperBound) async {
     if (_mutationQueuesContainsKey(key)) {

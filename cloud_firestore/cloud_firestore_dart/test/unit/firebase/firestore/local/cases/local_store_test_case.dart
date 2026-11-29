@@ -1,6 +1,9 @@
 // File created by
 // Lung Razvan <long1eu>
 // on 29/09/2018
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/persistance/document_overlay_cache.dart';
+library;
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -245,7 +248,7 @@ class LocalStoreTestCase {
 
     await _writeMutation(setMutation('foo/bar', map(<String>['foo', 'bar'])));
     await _notifyLocalViewChanges(
-      viewChanges(2, /* fromCache= */ false, <String>['foo/bar'], <String>[]),
+      viewChanges(2, fromCache: false, <String>['foo/bar'], <String>[]),
     );
 
     _expectChanged(<Document>[
@@ -1220,7 +1223,7 @@ class LocalStoreTestCase {
     );
 
     await _notifyLocalViewChanges(
-      viewChanges(2, /* fromCache= */ false, <String>[
+      viewChanges(2, fromCache: false, <String>[
         'foo/bar',
         'foo/baz',
       ], <String>[]),
@@ -1244,7 +1247,7 @@ class LocalStoreTestCase {
     await _expectContains(doc('foo/baz', 2, map(<String>['foo', 'baz'])));
 
     await _notifyLocalViewChanges(
-      viewChanges(2, /* fromCache= */ false, <String>[], <String>[
+      viewChanges(2, fromCache: false, <String>[], <String>[
         'foo/bar',
         'foo/baz',
       ]),
@@ -1285,7 +1288,7 @@ class LocalStoreTestCase {
     final ImmutableSortedMap<DocumentKey, Document> docs =
         (await _localStore.executeQuery(
           query,
-          /* usePreviousResults= */ true,
+          usePreviousResults: true,
         )).documents;
     expect(values(docs), <Document>[
       doc(
@@ -1311,7 +1314,7 @@ class LocalStoreTestCase {
     final ImmutableSortedMap<DocumentKey, Document> docs =
         (await _localStore.executeQuery(
           query,
-          /* usePreviousResults= */ true,
+          usePreviousResults: true,
         )).documents;
 
     expect(values(docs), <Document>[
@@ -1351,7 +1354,7 @@ class LocalStoreTestCase {
     final ImmutableSortedMap<DocumentKey, Document> docs =
         (await _localStore.executeQuery(
           query,
-          /* usePreviousResults= */ true,
+          usePreviousResults: true,
         )).documents;
 
     expect(values(docs), <Document>[
@@ -1376,7 +1379,7 @@ class LocalStoreTestCase {
 
     _resetPersistenceStats();
 
-    await _localStore.executeQuery(query, /* usePreviousResults= */ true);
+    await _localStore.executeQuery(query, usePreviousResults: true);
 
     _expectRemoteDocumentsRead(2);
     // With overlays, the mutation queue is not read for queries (upstream assertOverlaysRead).
@@ -2081,7 +2084,7 @@ class LocalStoreTestCase {
     final ImmutableSortedMap<DocumentKey, Document> docs =
         (await _localStore.executeQuery(
           q,
-          /* usePreviousResults= */ true,
+          usePreviousResults: true,
         )).documents;
     expect(docs.length, 3);
   }
@@ -2101,7 +2104,7 @@ class LocalStoreTestCase {
 
     _resetPersistenceStats();
 
-    await _localStore.executeQuery(query, /* usePreviousResults= */ true);
+    await _localStore.executeQuery(query, usePreviousResults: true);
 
     _expectRemoteDocumentsReadByEngine(byKey: 0, byQuery: 2);
     _expectMutationsReadByEngine(byKey: 0, byQuery: 0);
@@ -2697,13 +2700,13 @@ class LocalStoreTestCase {
     _resetPersistenceStats();
     _lastQueryResult = await _localStore.executeQuery(
       query,
-      /* usePreviousResults= */ true,
+      usePreviousResults: true,
     );
   }
 
   Future<void> _updateViews(int targetId, {required bool fromCache}) {
     return _notifyLocalViewChanges(
-      viewChanges(targetId, fromCache, <String>[], <String>[]),
+      viewChanges(targetId, fromCache: fromCache, <String>[], <String>[]),
     );
   }
 

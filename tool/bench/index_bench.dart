@@ -168,7 +168,9 @@ Future<void> main(List<String> args) async {
     final List<double> times = <double>[];
     for (int i = 0; i < (count ?? reps); i++) {
       final Stopwatch sw = Stopwatch()..start();
-      lastSize = (await store.executeQuery(query, false)).documents.length;
+      lastSize = (await store.executeQuery(query, usePreviousResults: false))
+          .documents
+          .length;
       times.add(sw.elapsedMicroseconds / 1000);
     }
     times.sort();

@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 23/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/core/sync_engine.dart';
+library;
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -65,7 +68,7 @@ import 'lru_garbage_collector.dart';
 /// document cache to present a latency compensated view of stored data.
 ///
 /// The [LocalStore] is responsible for accepting mutations from the [SyncEngine]. Writes from the client are put into a
-/// queue as provisional [Mutations] until they are processed by the [RemoteStore] and confirmed as having been written
+/// queue as provisional `Mutations` until they are processed by the [RemoteStore] and confirmed as having been written
 /// to the server.
 ///
 /// The local store provides the local version of documents that have been modified locally.
@@ -368,7 +371,7 @@ class LocalStore implements BundleCallback {
     );
   }
 
-  /// Accepts locally generated [Mutations] and commits them to storage.
+  /// Accepts locally generated `Mutations` and commits them to storage.
   ///
   /// With [mergeUnsentWrites] and [mayMerge] (false when the sync engine shares the state of its batches with other
   /// clients), a write that [_findUnsentWriteMerge] can merge replaces the pending write of its document: the batch of
@@ -872,7 +875,7 @@ class LocalStore implements BundleCallback {
   /// Sets the stream token for the current user without acknowledging any mutation batch. This is usually only useful
   /// after a stream handshake or in response to an error that requires clearing the stream token.
   ///
-  /// Use [WriteStream.emptyStreamToken] to clear the current value.
+  /// Use `WriteStream.emptyStreamToken` to clear the current value.
   Future<void> setLastStreamToken(Uint8List streamToken) async {
     await _persistence.runTransaction(
       'Set stream token',
@@ -918,7 +921,7 @@ class LocalStore implements BundleCallback {
   /// Updates the 'ground-state' (remote) documents. We assume that the remote event reflects any write batches that
   /// have been acknowledged or rejected (i.e. we do not re-apply local mutations to updates from this event).
   ///
-  /// [LocalDocuments] are re-calculated if there are remaining mutations in the queue.
+  /// `LocalDocuments` are re-calculated if there are remaining mutations in the queue.
   Future<ImmutableSortedMap<DocumentKey, MaybeDocument>> applyRemoteEvent(
     RemoteEvent remoteEvent,
   ) async {
@@ -1245,7 +1248,7 @@ class LocalStore implements BundleCallback {
     }
   }
 
-  /// Returns the mutation batch after the passed in [batchId] in the mutation queue or null if empty.
+  /// Returns the mutation batch after the passed in `batchId` in the mutation queue or null if empty.
   ///
   /// [afterBatchId] The batch to search after, or -1 for the first mutation in the queue.
   ///
@@ -1552,7 +1555,10 @@ class LocalStore implements BundleCallback {
   /// client returns only documents read after them. The documents of the port carry no read time and the query
   /// engine returns plain documents, so this is not done: the first [getNewDocumentChanges] of a collection group
   /// returns all of its cached documents. The views filter them, so the results are the same; only the work differs.
-  Future<QueryResult> executeQuery(Query query, bool usePreviousResults) async {
+  Future<QueryResult> executeQuery(
+    Query query, {
+    required bool usePreviousResults,
+  }) async {
     final QueryData? queryData = await getQueryData(query.toTarget());
     SnapshotVersion lastLimboFreeSnapshotVersion = SnapshotVersion.none;
     ImmutableSortedSet<DocumentKey> remoteKeys = DocumentKey.emptyKeySet;

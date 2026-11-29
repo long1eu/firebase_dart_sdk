@@ -30,7 +30,10 @@ DocumentReference documentReference(String path) {
 }
 
 DocumentSnapshot documentSnapshot(
-    String path, Map<String, Object>? data, bool isFromCache) {
+    String path,
+    Map<String, Object>? data, {
+    required bool isFromCache,
+  }) {
   if (data == null) {
     return DocumentSnapshotInternal.fromNoDocument(
       firestore,
@@ -66,9 +69,10 @@ Query query(String path) {
 QuerySnapshot querySnapshot(
     String path,
     Map<String, ObjectValue> oldDocs,
-    Map<String, ObjectValue> docsToAdd,
-    bool hasPendingWrites,
-    bool isFromCache) {
+    Map<String, ObjectValue> docsToAdd, {
+    required bool hasPendingWrites,
+    required bool isFromCache,
+  }) {
   DocumentSet oldDocuments = util.docSet(Document.keyComparator);
   ImmutableSortedSet<DocumentKey> mutatedKeys = DocumentKey.emptyKeySet;
   for (final MapEntry<String, ObjectValue> pair in oldDocs.entries) {

@@ -411,7 +411,7 @@ class MutationQueueTestCase {
     );
   }
 
-  /// Creates a list of batches containing [number] dummy [MutationBatches]. Each has a different batchId.
+  /// Creates a list of batches containing [number] dummy `MutationBatches`. Each has a different batchId.
   Future<List<MutationBatch>> _createBatches(int number) async {
     final List<MutationBatch> batches = <MutationBatch>[];
     for (int i = 0; i < number; i++) {

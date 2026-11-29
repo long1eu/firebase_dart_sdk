@@ -170,18 +170,18 @@ void main() {
   test('lowerBoundCompare and upperBoundCompare', () {
     final FieldValue one = wrap(1);
     final FieldValue two = wrap(2);
-    expect(ValueBounds.lowerBoundCompare(one, true, two, true), -1);
-    expect(ValueBounds.lowerBoundCompare(two, false, one, true), 1);
+    expect(ValueBounds.lowerBoundCompare(one, leftInclusive: true, two, rightInclusive: true), -1);
+    expect(ValueBounds.lowerBoundCompare(two, leftInclusive: false, one, rightInclusive: true), 1);
     // For the same value an inclusive lower bound starts earlier...
-    expect(ValueBounds.lowerBoundCompare(one, true, one, false), -1);
-    expect(ValueBounds.lowerBoundCompare(one, false, one, true), 1);
-    expect(ValueBounds.lowerBoundCompare(one, true, one, true), 0);
-    expect(ValueBounds.lowerBoundCompare(one, false, one, false), 0);
+    expect(ValueBounds.lowerBoundCompare(one, leftInclusive: true, one, rightInclusive: false), -1);
+    expect(ValueBounds.lowerBoundCompare(one, leftInclusive: false, one, rightInclusive: true), 1);
+    expect(ValueBounds.lowerBoundCompare(one, leftInclusive: true, one, rightInclusive: true), 0);
+    expect(ValueBounds.lowerBoundCompare(one, leftInclusive: false, one, rightInclusive: false), 0);
     // ...and an inclusive upper bound ends later.
-    expect(ValueBounds.upperBoundCompare(one, true, two, true), -1);
-    expect(ValueBounds.upperBoundCompare(one, true, one, false), 1);
-    expect(ValueBounds.upperBoundCompare(one, false, one, true), -1);
-    expect(ValueBounds.upperBoundCompare(one, false, one, false), 0);
+    expect(ValueBounds.upperBoundCompare(one, leftInclusive: true, two, rightInclusive: true), -1);
+    expect(ValueBounds.upperBoundCompare(one, leftInclusive: true, one, rightInclusive: false), 1);
+    expect(ValueBounds.upperBoundCompare(one, leftInclusive: false, one, rightInclusive: true), -1);
+    expect(ValueBounds.upperBoundCompare(one, leftInclusive: false, one, rightInclusive: false), 0);
   });
 
   group('Target', () {

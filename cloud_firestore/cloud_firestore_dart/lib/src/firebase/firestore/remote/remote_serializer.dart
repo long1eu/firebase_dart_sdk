@@ -212,7 +212,7 @@ class RemoteSerializer {
 
   // Values
 
-  /// Converts the [FieldValue] model passed into the [Value] proto equivalent.
+  /// Converts the [FieldValue] model passed into the `Value` proto equivalent.
   proto_v1.Value encodeValue(FieldValue value) {
     final proto_v1.Value builder = proto_v1.Value.create();
 
@@ -314,7 +314,7 @@ class RemoteSerializer {
     return builder..freeze();
   }
 
-  /// Converts from the proto [Value] format to the model [FieldValue] format
+  /// Converts from the proto `Value` format to the model [FieldValue] format
   FieldValue decodeValue(proto_v1.Value proto) {
     switch (proto.whichValueType()) {
       case proto_v1.Value_ValueType.booleanValue:

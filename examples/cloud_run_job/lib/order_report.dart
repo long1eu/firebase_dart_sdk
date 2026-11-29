@@ -1,3 +1,6 @@
+/// @docImport 'retry.dart';
+library;
+
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 
 /// What the aggregation queries found.

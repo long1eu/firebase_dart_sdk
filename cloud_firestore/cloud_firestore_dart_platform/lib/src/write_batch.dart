@@ -8,7 +8,7 @@ import 'value_codec.dart';
 
 /// A [WriteBatchPlatform] backed by `cloud_firestore_dart`.
 class DartWriteBatch extends WriteBatchPlatform {
-  /// A new batch of [firestore].
+  /// A new batch of `firestore`.
   DartWriteBatch(this._firestore) : _batch = _firestore.delegate.batch();
 
   final DartFirebaseFirestore _firestore;

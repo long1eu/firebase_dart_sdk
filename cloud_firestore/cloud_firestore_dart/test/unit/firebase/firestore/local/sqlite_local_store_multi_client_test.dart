@@ -120,7 +120,7 @@ void main() {
         ], <int>[]),
       );
 
-      await d.localStore.executeQuery(query('foo'), false);
+      await d.localStore.executeQuery(query('foo'), usePreviousResults: false);
 
       final ImmutableSortedMap<DocumentKey, MaybeDocument> changes = await d
           .localStore

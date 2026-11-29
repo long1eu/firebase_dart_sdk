@@ -10,6 +10,7 @@ import 'reference.dart';
 /// What `FirebaseStorageDart.use` configures; read when an instance creates
 /// its client.
 class DartStorageConfig {
+  /// A configuration; every field left out keeps the default.
   const DartStorageConfig({
     this.tokenProviderFor,
     this.appCheckProviderFor,
@@ -18,8 +19,16 @@ class DartStorageConfig {
     this.maxUploadChunkSize,
   });
 
+  /// The token provider of the requests of an app; null sends them without a
+  /// user.
   final TokenProviderFactory? tokenProviderFor;
+
+  /// The App Check token provider of the requests of an app; null sends them
+  /// without an App Check token.
   final AppCheckProviderFactory? appCheckProviderFor;
+
+  /// The HTTP client of every request; null uses one client shared by all
+  /// instances.
   final http.Client? httpClient;
 
   /// `FirebaseStorage.maxConcurrentUploads` of each client.

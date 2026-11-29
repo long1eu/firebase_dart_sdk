@@ -48,10 +48,10 @@ DocumentReference<Map<String, Object?>> documentReference(String path) =>
 /// The JS SDK's `documentSnapshot()` of test/util/api_helpers.ts.
 DocumentSnapshot<Map<String, Object?>> documentSnapshot(
   String path,
-  Map<String, Object?>? data,
-  bool fromCache, [
+  Map<String, Object?>? data, {
+  required bool fromCache,
   bool hasPendingWrites = false,
-]) {
+}) {
   if (data != null) {
     return DocumentSnapshotInternal.fromDocument<Map<String, Object?>>(
       firestore,
@@ -73,11 +73,11 @@ QuerySnapshot<Map<String, Object?>> querySnapshot(
   String path,
   Map<String, Map<String, Object?>> oldDocs,
   Map<String, Map<String, Object?>> docsToAdd,
-  ImmutableSortedSet<DocumentKey> mutatedKeys,
-  bool fromCache,
-  bool syncStateChanged, [
+  ImmutableSortedSet<DocumentKey> mutatedKeys, {
+  required bool fromCache,
+  required bool syncStateChanged,
   bool hasCachedResults = false,
-]) {
+}) {
   final core.Query query = util.query(path);
   DocumentSet oldDocuments = DocumentSet.emptySet(Document.keyComparator);
   oldDocs.forEach((String key, Map<String, Object?> data) {
@@ -405,39 +405,39 @@ void main() {
   group('DocumentSnapshot', () {
     test('support equality checking with isEqual()', () {
       expect(
-        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, true) ==
-            documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, true),
+        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, fromCache: true) ==
+            documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, fromCache: true),
         isTrue,
       );
       expect(
-        documentSnapshot('rooms/foo', null, true) ==
-            documentSnapshot('rooms/foo', null, true),
+        documentSnapshot('rooms/foo', null, fromCache: true) ==
+            documentSnapshot('rooms/foo', null, fromCache: true),
         isTrue,
       );
       // Both directions, like snapshotEqual().
       expect(
-        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, true) ==
-            documentSnapshot('rooms/foo', null, true),
+        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, fromCache: true) ==
+            documentSnapshot('rooms/foo', null, fromCache: true),
         isFalse,
       );
       expect(
-        documentSnapshot('rooms/foo', null, true) ==
-            documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, true),
+        documentSnapshot('rooms/foo', null, fromCache: true) ==
+            documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, fromCache: true),
         isFalse,
       );
       expect(
-        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, true) ==
-            documentSnapshot('rooms/bar', <String, Object?>{'a': 1}, true),
+        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, fromCache: true) ==
+            documentSnapshot('rooms/bar', <String, Object?>{'a': 1}, fromCache: true),
         isFalse,
       );
       expect(
-        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, true) ==
-            documentSnapshot('rooms/bar', <String, Object?>{'b': 1}, true),
+        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, fromCache: true) ==
+            documentSnapshot('rooms/bar', <String, Object?>{'b': 1}, fromCache: true),
         isFalse,
       );
       expect(
-        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, true) ==
-            documentSnapshot('rooms/bar', <String, Object?>{'a': 1}, false),
+        documentSnapshot('rooms/foo', <String, Object?>{'a': 1}, fromCache: true) ==
+            documentSnapshot('rooms/bar', <String, Object?>{'a': 1}, fromCache: false),
         isFalse,
       );
     });
@@ -445,7 +445,7 @@ void main() {
     test('JSON.stringify() does not throw', () {
       expect(
         () => jsonEncode(
-          documentSnapshot('foo/bar', <String, Object?>{'a': 1}, true),
+          documentSnapshot('foo/bar', <String, Object?>{'a': 1}, fromCache: true),
         ),
         returnsNormally,
       );
@@ -455,7 +455,7 @@ void main() {
       final Map<String, Object?> json = documentSnapshot(
         'foo/bar',
         <String, Object?>{'a': 1},
-        /*fromCache=*/ true,
+        fromCache: true,
       ).toJson();
       expect(json['bundle'], isA<String>());
       expect((json['bundle']! as String).length, greaterThan(0));
@@ -465,7 +465,7 @@ void main() {
       final Map<String, Object?> json = documentSnapshot(
         'foo/bar',
         /*data=*/ null,
-        /*fromCache=*/ true,
+        fromCache: true,
       ).toJson();
       expect(json['bundle'], isA<String>());
       expect((json['bundle']! as String).length, 0);
@@ -476,8 +476,8 @@ void main() {
         () => documentSnapshot(
           'foo/bar',
           <String, Object?>{},
-          /*fromCache=*/ true,
-          /*hasPendingWrites=*/ true,
+          fromCache: true,
+          hasPendingWrites: true,
         ).toJson(),
         throwsA(
           isA<FirestoreException>().having(
@@ -497,7 +497,7 @@ void main() {
       final Map<String, Object?> json = documentSnapshot(
         'foo/bar',
         <String, Object?>{'a': 1},
-        /*fromCache=*/ true,
+        fromCache: true,
       ).toJson()..['bundle'] = 'NOT SUPPORTED';
       expect(
         () => DocumentSnapshot<Map<String, Object?>>.fromJson(firestore, json),
@@ -509,7 +509,7 @@ void main() {
       final DocumentSnapshot<Map<String, Object?>> docSnap = documentSnapshot(
         'foo/bar',
         <String, Object?>{'a': 1},
-        /*fromCache=*/ true,
+        fromCache: true,
       );
       expect(
         () => DocumentSnapshot<Map<String, Object?>>.fromJson(
@@ -524,7 +524,7 @@ void main() {
       final DocumentSnapshot<Map<String, Object?>> docSnap = documentSnapshot(
         'foo/bar',
         <String, Object?>{'a': 1},
-        /*fromCache=*/ true,
+        fromCache: true,
       );
       final DocumentSnapshot<Map<String, Object?>> docSnapFromJSON =
           DocumentSnapshot<Map<String, Object?>>.fromJson(
@@ -548,7 +548,7 @@ void main() {
               'k$value': <Object?>[value],
             },
           },
-          /*fromCache=*/ true,
+          fromCache: true,
         );
         final DocumentSnapshot<Map<String, Object?>> docSnapFromJSON =
             DocumentSnapshot<Map<String, Object?>>.fromJson(
@@ -590,17 +590,17 @@ void main() {
 
     test('support equality checking with isEqual()', () {
       expect(
-        querySnapshot('foo', noDocs, docA, keys(), false, false) ==
-            querySnapshot('foo', noDocs, docA, keys(), false, false),
+        querySnapshot('foo', noDocs, docA, keys(), fromCache: false, syncStateChanged: false) ==
+            querySnapshot('foo', noDocs, docA, keys(), fromCache: false, syncStateChanged: false),
         isTrue,
       );
       expect(
-        querySnapshot('foo', noDocs, docA, keys(), false, false) ==
-            querySnapshot('bar', noDocs, docA, keys(), false, false),
+        querySnapshot('foo', noDocs, docA, keys(), fromCache: false, syncStateChanged: false) ==
+            querySnapshot('bar', noDocs, docA, keys(), fromCache: false, syncStateChanged: false),
         isFalse,
       );
       expect(
-        querySnapshot('foo', noDocs, docA, keys(), false, false) ==
+        querySnapshot('foo', noDocs, docA, keys(), fromCache: false, syncStateChanged: false) ==
             querySnapshot(
               'foo',
               <String, Map<String, Object?>>{
@@ -608,13 +608,13 @@ void main() {
               },
               docA,
               keys(),
-              false,
-              false,
+              fromCache: false,
+              syncStateChanged: false,
             ),
         isFalse,
       );
       expect(
-        querySnapshot('foo', noDocs, docA, keys(), false, false) ==
+        querySnapshot('foo', noDocs, docA, keys(), fromCache: false, syncStateChanged: false) ==
             querySnapshot(
               'foo',
               noDocs,
@@ -622,8 +622,8 @@ void main() {
                 'a': <String, Object?>{'b': 1},
               },
               keys(),
-              false,
-              false,
+              fromCache: false,
+              syncStateChanged: false,
             ),
         isFalse,
       );
@@ -633,10 +633,10 @@ void main() {
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              false,
+              fromCache: false,
+              syncStateChanged: false,
             ) ==
-            querySnapshot('foo', noDocs, docA, keys(), false, false),
+            querySnapshot('foo', noDocs, docA, keys(), fromCache: false, syncStateChanged: false),
         isFalse,
       );
       expect(
@@ -645,16 +645,16 @@ void main() {
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              false,
+              fromCache: false,
+              syncStateChanged: false,
             ) ==
             querySnapshot(
               'foo',
               noDocs,
               docA,
               keys(<String>['foo/b']),
-              false,
-              false,
+              fromCache: false,
+              syncStateChanged: false,
             ),
         isFalse,
       );
@@ -664,16 +664,16 @@ void main() {
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              false,
+              fromCache: false,
+              syncStateChanged: false,
             ) ==
             querySnapshot(
               'foo',
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              true,
-              false,
+              fromCache: true,
+              syncStateChanged: false,
             ),
         isFalse,
       );
@@ -683,16 +683,16 @@ void main() {
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              false,
+              fromCache: false,
+              syncStateChanged: false,
             ) ==
             querySnapshot(
               'foo',
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              true,
+              fromCache: false,
+              syncStateChanged: true,
             ),
         isFalse,
       );
@@ -703,18 +703,18 @@ void main() {
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              false,
-              true,
+              fromCache: false,
+              syncStateChanged: false,
+              hasCachedResults: true,
             ) ==
             querySnapshot(
               'foo',
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              false,
-              true,
+              fromCache: false,
+              syncStateChanged: false,
+              hasCachedResults: true,
             ),
         isTrue,
       );
@@ -724,18 +724,18 @@ void main() {
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              false,
-              true,
+              fromCache: false,
+              syncStateChanged: false,
+              hasCachedResults: true,
             ) ==
             querySnapshot(
               'foo',
               noDocs,
               docA,
               keys(<String>['foo/a']),
-              false,
-              false,
-              false,
+              fromCache: false,
+              syncStateChanged: false,
+              hasCachedResults: false,
             ),
         isFalse,
       );
@@ -744,7 +744,7 @@ void main() {
     test('JSON.stringify() does not throw', () {
       expect(
         () => jsonEncode(
-          querySnapshot('foo', noDocs, docA, keys(), false, false),
+          querySnapshot('foo', noDocs, docA, keys(), fromCache: false, syncStateChanged: false),
         ),
         returnsNormally,
       );
@@ -758,8 +758,8 @@ void main() {
         // An empty set of mutated document keys signifies that there are no
         // pending writes.
         keys(),
-        false,
-        false,
+        fromCache: false,
+        syncStateChanged: false,
       ).toJson();
       expect(json['bundle'], isA<String>());
       expect((json['bundle']! as String).length, greaterThan(0));
@@ -771,8 +771,8 @@ void main() {
         noDocs,
         noDocs,
         keys(),
-        false,
-        false,
+        fromCache: false,
+        syncStateChanged: false,
       ).toJson();
       expect(json['bundle'], isA<String>());
       expect((json['bundle']! as String).length, greaterThan(0));
@@ -786,8 +786,8 @@ void main() {
           docA,
           // A non empty set of mutated keys signifies pending writes.
           keys(<String>['foo/a']),
-          false,
-          false,
+          fromCache: false,
+          syncStateChanged: false,
         ).toJson(),
         throwsA(
           isA<FirestoreException>().having(
@@ -956,8 +956,8 @@ void main() {
         noDocs,
         docsAB,
         keys(),
-        false,
-        false,
+        fromCache: false,
+        syncStateChanged: false,
       );
       expect(
         () => QuerySnapshot<Map<String, Object?>>.fromJson(
@@ -974,8 +974,8 @@ void main() {
         noDocs,
         docsAB,
         keys(),
-        false,
-        false,
+        fromCache: false,
+        syncStateChanged: false,
       );
       final QuerySnapshot<Map<String, Object?>> querySnap =
           QuerySnapshot<Map<String, Object?>>.fromJson(
@@ -1024,8 +1024,8 @@ void main() {
           // An empty set of mutated document keys signifies that there are no
           // pending writes.
           keys(),
-          false,
-          false,
+          fromCache: false,
+          syncStateChanged: false,
         );
         final QuerySnapshot<Map<String, Object?>> querySnap =
             QuerySnapshot<Map<String, Object?>>.fromJson(
@@ -1059,8 +1059,8 @@ void main() {
         noDocs,
         docA,
         keys(),
-        false,
-        false,
+        fromCache: false,
+        syncStateChanged: false,
       ).toJson()..['bundle'] = 'NOT SUPPORTED';
       expect(
         () => QuerySnapshot<Map<String, Object?>>.fromJson(firestore, json),
@@ -1072,13 +1072,13 @@ void main() {
   group('SnapshotMetadata', () {
     test('from DocumentSnapshot support equality checking with isEqual()', () {
       expect(
-        documentSnapshot('rooms/foo', <String, Object?>{}, true).metadata,
-        documentSnapshot('rooms/foo', <String, Object?>{}, true).metadata,
+        documentSnapshot('rooms/foo', <String, Object?>{}, fromCache: true).metadata,
+        documentSnapshot('rooms/foo', <String, Object?>{}, fromCache: true).metadata,
       );
       expect(
-        documentSnapshot('rooms/foo', <String, Object?>{}, true).metadata,
+        documentSnapshot('rooms/foo', <String, Object?>{}, fromCache: true).metadata,
         isNot(
-          documentSnapshot('rooms/foo', <String, Object?>{}, false).metadata,
+          documentSnapshot('rooms/foo', <String, Object?>{}, fromCache: false).metadata,
         ),
       );
     });
@@ -1092,16 +1092,16 @@ void main() {
           noDocs,
           noDocs,
           keys(<String>['foo/a']),
-          true,
-          false,
+          fromCache: true,
+          syncStateChanged: false,
         ).metadata,
         querySnapshot(
           'foo',
           noDocs,
           noDocs,
           keys(<String>['foo/a']),
-          true,
-          false,
+          fromCache: true,
+          syncStateChanged: false,
         ).metadata,
       );
       expect(
@@ -1110,11 +1110,13 @@ void main() {
           noDocs,
           noDocs,
           keys(<String>['foo/a']),
-          true,
-          false,
+          fromCache: true,
+          syncStateChanged: false,
         ).metadata,
         isNot(
-          querySnapshot('foo', noDocs, noDocs, keys(), true, false).metadata,
+          querySnapshot('foo', noDocs, noDocs, keys(),
+                  fromCache: true, syncStateChanged: false)
+              .metadata,
         ),
       );
       expect(
@@ -1123,8 +1125,8 @@ void main() {
           noDocs,
           noDocs,
           keys(<String>['foo/a']),
-          true,
-          false,
+          fromCache: true,
+          syncStateChanged: false,
         ).metadata,
         isNot(
           querySnapshot(
@@ -1132,8 +1134,8 @@ void main() {
             noDocs,
             noDocs,
             keys(<String>['foo/a']),
-            false,
-            false,
+            fromCache: false,
+            syncStateChanged: false,
           ).metadata,
         ),
       );
@@ -1143,11 +1145,13 @@ void main() {
           noDocs,
           noDocs,
           keys(<String>['foo/a']),
-          true,
-          false,
+          fromCache: true,
+          syncStateChanged: false,
         ).metadata,
         isNot(
-          querySnapshot('foo', noDocs, noDocs, keys(), false, false).metadata,
+          querySnapshot('foo', noDocs, noDocs, keys(),
+                  fromCache: false, syncStateChanged: false)
+              .metadata,
         ),
       );
     });

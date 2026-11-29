@@ -10,7 +10,7 @@ import '../../../../util/test_util.dart';
 /// The comparison cases of target.test.ts of the JS SDK, which run each filter against an ascending and a descending
 /// index; Android's TargetTest (target_index_bounds_test.dart) has one direction per filter.
 void main() {
-  void verifyBound(Bound bound, bool inclusive, Object? value) {
+  void verifyBound(Bound bound, Object? value, {required bool inclusive}) {
     expect(bound.inclusive, inclusive, reason: 'inclusive');
     final List<FieldValue> position = bound.position;
     expect(position, hasLength(1));
@@ -47,8 +47,8 @@ void main() {
         fieldsAndKinds: <Object>['foo', kind],
       );
 
-      verifyBound(target.getLowerBound(index), lowerIn, lower);
-      verifyBound(target.getUpperBound(index), upperIn, upper);
+      verifyBound(target.getLowerBound(index), inclusive: lowerIn, lower);
+      verifyBound(target.getUpperBound(index), inclusive: upperIn, upper);
     });
   }
 }

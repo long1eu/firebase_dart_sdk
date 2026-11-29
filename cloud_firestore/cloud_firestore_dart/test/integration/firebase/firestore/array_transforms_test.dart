@@ -14,7 +14,7 @@ import '../../../util/event_accumulator.dart';
 import '../../../util/integration_test_util.dart';
 import '../../../util/test_util.dart';
 
-/// Note: Transforms are tested pretty thoroughly via [ServerTimestampTest] (via
+/// Note: Transforms are tested pretty thoroughly via `ServerTimestampTest` (via
 /// set, update, transactions, nested in documents, multiple transforms
 /// together, etc.) and so these tests mostly focus on the array transform
 /// semantics.

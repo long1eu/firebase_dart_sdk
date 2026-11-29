@@ -308,7 +308,7 @@ final class FakeInstallations implements FirebaseInstallations {
 /// A `bool` stream that replays its current value on listen, as the app's `BehaviorSubject`s do.
 final class ReplayingBool {
   /// Starts at [value].
-  ReplayingBool(this.value);
+  ReplayingBool({required this.value});
 
   /// The current value.
   bool value;
@@ -327,6 +327,8 @@ final class ReplayingBool {
       });
 
   /// Changes the value and emits it.
+  // Like Sink.add.
+  // ignore: avoid_positional_boolean_parameters
   void add(bool next) {
     value = next;
     _changes.add(next);
@@ -344,7 +346,7 @@ final class FakeVisibility implements Visibility {
   Stream<bool> get changes => _changes.stream;
 
   /// Sets [isHidden] and emits it.
-  void setHidden(bool hidden) {
+  void setHidden({required bool hidden}) {
     isHidden = hidden;
     _changes.add(hidden);
   }

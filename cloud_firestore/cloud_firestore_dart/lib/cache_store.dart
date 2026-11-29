@@ -20,6 +20,9 @@
 ///
 /// `package:cloud_firestore_dart/cache_store_testing.dart` has the checks of the contract a store must keep, to run
 /// in the tests of a store.
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/key_value_cache_settings.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/keyvalue/cache_store.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local_cache_settings.dart';
 library;
 
 export 'package:cloud_firestore_dart/src/firebase/firestore/key_value_cache_settings.dart'

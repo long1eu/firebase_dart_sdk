@@ -12,6 +12,7 @@
 ///   settings: Settings(cacheSettings: indexedDbCacheSettings()),
 /// );
 /// ```
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local_cache_settings.dart';
 library;
 
 export 'package:cloud_firestore_dart/src/firebase/firestore/indexeddb_cache_settings.dart'

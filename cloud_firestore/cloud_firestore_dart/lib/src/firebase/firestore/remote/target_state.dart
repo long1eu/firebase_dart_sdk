@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 24/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/remote/remote_event.dart';
+library;
+
 import 'dart:typed_data';
 
 import 'package:cloud_firestore_dart/src/database_collection/database_collection.dart';
@@ -10,7 +13,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.d
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/target_change.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';
 
-/// Tracks the internal state of a [Watch] target.
+/// Tracks the internal state of a `Watch` target.
 class TargetState {
   /// The number of outstanding responses (adds or removes) that we are waiting on. We only consider
   /// targets active that have no outstanding responses.
@@ -34,7 +37,7 @@ class TargetState {
 
   /// Whether this target has been marked [_current].
   ///
-  /// [_current] has special meaning in the RPC protocol: It implies that the [Watch] backend has
+  /// [_current] has special meaning in the RPC protocol: It implies that the `Watch` backend has
   /// sent us all changes up to the point at which the target was added and that the target is
   /// consistent with the rest of the watch stream.
   bool get isCurrent => _current;
@@ -48,7 +51,7 @@ class TargetState {
   bool get hasChanges => _hasChanges;
 
   /// Applies the resume token to the [TargetChange], but only when it has a new value. Empty
-  /// [resumeTokens] are discarded.
+  /// `resumeTokens` are discarded.
   void updateResumeToken(Uint8List resumeToken) {
     if (resumeToken.isNotEmpty) {
       _hasChanges = true;
@@ -89,7 +92,7 @@ class TargetState {
     );
   }
 
-  /// Resets the document changes and sets [hasPendingChanges] to false.
+  /// Resets the document changes and sets `hasPendingChanges` to false.
   void clearChanges() {
     _hasChanges = false;
     _documentChanges.clear();

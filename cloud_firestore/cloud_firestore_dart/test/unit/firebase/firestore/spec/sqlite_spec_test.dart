@@ -12,7 +12,7 @@ void main() {
   registerSpecTests(
     variant: 'sqlite',
     // The bundle specs carry documents of project 'test-project', which the persistence must be able to decode.
-    getPersistence: (_, String name) => createSQLitePersistenceForProject(
+    getPersistence: (String name, {required bool useEagerGc}) => createSQLitePersistenceForProject(
       'test-project',
       'firebase/firestore/spec/sqlite_spec_test_${Uri.encodeQueryComponent(name)}',
     ),

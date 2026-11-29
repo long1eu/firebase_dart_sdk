@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 17/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/model/unknown_document.dart';
+library;
+
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/document.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/field_path.dart';
@@ -42,9 +45,9 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 /// |PatchMutation          |null               |null|
 /// |DeleteMutation         |Document(v3)       |NoDocument(v0)|
 ///
-/// For acknowledged mutations, we use the [updateTime] of the [WriteResponse] as the resulting
+/// For acknowledged mutations, we use the `updateTime` of the `WriteResponse` as the resulting
 /// version for Set and Patch mutations. As deletes have no explicit update time, we use
-/// the [commitTime] of the [WriteResponse] for acknowledged deletes.
+/// the `commitTime` of the `WriteResponse` for acknowledged deletes.
 ///
 /// If a mutation is acknowledged by the backend but fails the precondition check locally, we return
 /// an [UnknownDocument] and rely on Watch to send us the updated version.

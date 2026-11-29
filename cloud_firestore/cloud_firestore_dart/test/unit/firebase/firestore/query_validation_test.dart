@@ -218,7 +218,7 @@ void main() {
 
     test('a non-existent document cannot be used as a cursor', () {
       final DocumentSnapshot missing =
-          unit.documentSnapshot('collection/x', null, false);
+          unit.documentSnapshot('collection/x', null, isFromCache: false);
       expect(() => collection().startAtDocument(missing),
           throwsInvalidQuery('document that doesn\'t exist'));
       expect(() => collection().endAtDocument(missing),
@@ -227,14 +227,14 @@ void main() {
 
     test('a document missing an orderBy field cannot be used as a cursor', () {
       final DocumentSnapshot snap = unit.documentSnapshot(
-          'collection/x', util.map<Object>(<Object>['a', 1]), false);
+          'collection/x', util.map<Object>(<Object>['a', 1]), isFromCache: false);
       expect(() => collection().orderBy('missing').startAtDocument(snap),
           throwsInvalidQuery('does not exist'));
     });
 
     test('a document cursor adds all the order-by components', () {
       final DocumentSnapshot snap = unit.documentSnapshot(
-          'collection/x', util.map<Object>(<Object>['a', 1]), false);
+          'collection/x', util.map<Object>(<Object>['a', 1]), isFromCache: false);
       final Query q = collection().orderBy('a').startAtDocument(snap);
       expect(q.query.getStartAt(), isNotNull);
       // `a` plus the implicit document key.

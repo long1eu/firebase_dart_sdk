@@ -49,6 +49,7 @@ Map<String, dart_auth.OAuthLoopbackProvider> providersById(
 /// What `FirebaseAuthDart.use` configures; read when the instance of an app is
 /// created.
 class DartAuthConfig {
+  /// A configuration; every field left out keeps the default.
   const DartAuthConfig({
     this.storageFor,
     this.httpClient,
@@ -59,7 +60,12 @@ class DartAuthConfig {
     this.recaptchaEnterprise,
   });
 
+  /// Makes the storage of the signed-in user of an app; null keeps the default
+  /// storage.
   final AuthStorageFactory? storageFor;
+
+  /// The HTTP client of the requests to the Auth backend; null uses a client of
+  /// its own.
   final http.Client? httpClient;
 
   /// The providers of `signInWithProvider` and its link and reauthenticate

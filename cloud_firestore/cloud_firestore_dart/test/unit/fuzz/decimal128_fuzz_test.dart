@@ -47,7 +47,7 @@ class Special extends Expected {
 /// A finite number: [coefficient] × 10^[exponent], normalized (no trailing
 /// zeros in the coefficient; zero is 0 × 10^0).
 class Finite extends Expected {
-  Finite(this.negative, this.coefficient, int exponent)
+  Finite(this.coefficient, int exponent, {required this.negative})
     : exponent = coefficient == BigInt.zero ? 0 : exponent;
 
   final bool negative;
@@ -109,7 +109,7 @@ Expected oracle(String text) {
   BigInt coefficient = BigInt.parse('0$integer$fraction');
   BigInt exponent = exponentValue - BigInt.from(fraction.length);
   if (coefficient == BigInt.zero) {
-    return Finite(match[1] == '-', BigInt.zero, 0);
+    return Finite(negative: match[1] == '-', BigInt.zero, 0);
   }
   while (coefficient % BigInt.from(10) == BigInt.zero) {
     coefficient = coefficient ~/ BigInt.from(10);
@@ -121,7 +121,7 @@ Expected oracle(String text) {
       : exponent < BigInt.from(-(1 << 40))
       ? -(1 << 40)
       : exponent.toInt();
-  return Finite(match[1] == '-', coefficient, clamped);
+  return Finite(negative: match[1] == '-', coefficient, clamped);
 }
 
 extension on Gen {

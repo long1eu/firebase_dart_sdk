@@ -1,3 +1,6 @@
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/firestore_error.dart';
+library;
+
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/firestore_client.dart';
 
 /// Controls the creation and the lifecycle of the persistent cache indexes of

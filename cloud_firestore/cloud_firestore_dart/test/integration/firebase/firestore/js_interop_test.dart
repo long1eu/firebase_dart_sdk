@@ -104,6 +104,8 @@ Map<String, Object?> _spec(String type,
     <String, Object?>{'t': type, ...fields};
 
 Map<String, Object?> nullSpec() => _spec('null');
+// The bool is the value of the spec, as in intSpec and stringSpec.
+// ignore: avoid_positional_boolean_parameters
 Map<String, Object?> boolSpec(bool v) =>
     _spec('bool', <String, Object?>{'v': v});
 Map<String, Object?> intSpec(int v) =>

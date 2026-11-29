@@ -19,7 +19,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:meta/meta.dart';
 
 /// One step of a pipeline, in the form it is sent to the server: a snake case
-/// [name], positional [args] and named [options].
+/// [name], positional `args` and named `options`.
 ///
 /// Not part of the public API; use the methods of `Pipeline`.
 @internal

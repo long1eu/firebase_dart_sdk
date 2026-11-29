@@ -134,7 +134,10 @@ Future<void> main(List<String> args) async {
   for (int round = 0; round < 16; round++) {
     final Stopwatch sw = Stopwatch()..start();
     final int count =
-        (await store.executeQuery(Query(ResourcePath.fromString('c0')), true))
+        (await store.executeQuery(
+          Query(ResourcePath.fromString('c0')),
+          usePreviousResults: true,
+        ))
             .documents
             .length;
     if (count != docs) {

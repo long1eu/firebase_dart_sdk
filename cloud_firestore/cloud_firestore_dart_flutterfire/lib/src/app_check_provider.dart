@@ -29,11 +29,15 @@ class FlutterFireAppCheckProvider extends AppCheckTokenProvider {
   /// Creates the provider. [getToken] is called with `forceRefresh`; [onTokenChange] emits the new token (null
   /// when there is none; such an event is dropped).
   FlutterFireAppCheckProvider({
+    // Published API (FlutterFire's getToken([bool? forceRefresh]) as a tear-off); batch B/C.
+    // ignore: avoid_positional_boolean_parameters
     required Future<String?> Function(bool forceRefresh) getToken,
     required Stream<String?> onTokenChange,
   }) : _getToken = getToken,
        _onTokenChange = onTokenChange;
 
+  // The type of the getToken parameter.
+  // ignore: avoid_positional_boolean_parameters
   final Future<String?> Function(bool forceRefresh) _getToken;
   final Stream<String?> _onTokenChange;
 

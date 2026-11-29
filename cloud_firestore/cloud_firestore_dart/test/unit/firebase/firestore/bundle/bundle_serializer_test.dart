@@ -831,7 +831,7 @@ void main() {
       final BundledDocumentMetadata expectedMetadata = BundledDocumentMetadata(
         key('coll/doc'),
         const SnapshotVersion(Timestamp(1577836801, 1)),
-        true,
+        exists: true,
         const <String>['query-1', 'query-2'],
       );
       expect(serializer.decodeBundledDocumentMetadata(json), expectedMetadata);

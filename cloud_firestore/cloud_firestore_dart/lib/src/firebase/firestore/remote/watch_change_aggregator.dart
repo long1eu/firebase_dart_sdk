@@ -2,6 +2,10 @@
 // Lung Razvan <long1eu>
 // on 24/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/local_store.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/remote/remote_store.dart';
+library;
+
 import 'dart:typed_data';
 
 import 'package:cloud_firestore_dart/src/database_collection/database_collection.dart';
@@ -140,8 +144,8 @@ class WatchChangeAggregator {
     }
   }
 
-  /// Returns all [targetIds] that the watch change applies to: either the [targetIds] explicitly
-  /// listed in the change or the [targetIds] of all currently active targets.
+  /// Returns all `targetIds` that the watch change applies to: either the `targetIds` explicitly
+  /// listed in the change or the `targetIds` of all currently active targets.
   Iterable<int> _getTargetIds(WatchChangeWatchTargetChange targetChange) {
     final List<int> targetIds = targetChange.targetIds;
     if (targetIds.isNotEmpty) {
@@ -152,7 +156,7 @@ class WatchChangeAggregator {
   }
 
   /// Handles existence filters and synthesizes deletes for filter mismatches. Targets that are
-  /// invalidated by filter mismatches are added to [pendingTargetResets].
+  /// invalidated by filter mismatches are added to `pendingTargetResets`.
   void handleExistenceFilter(
     WatchChangeExistenceFilterWatchChange watchChange,
   ) {
@@ -459,7 +463,7 @@ class WatchChangeAggregator {
     return _pendingDocumentTargetMapping[key] ??= <int>{};
   }
 
-  /// Verifies that the user is still interested in this target (by calling [getQueryDataForTarget])
+  /// Verifies that the user is still interested in this target (by calling `getQueryDataForTarget`)
   /// and that we are not waiting for pending ADDs from watch.
   bool _isActiveTarget(int targetId) {
     return _queryDataForActiveTarget(targetId) != null;
@@ -475,7 +479,7 @@ class WatchChangeAggregator {
         : _targetMetadataProvider.getQueryDataForTarget(targetId);
   }
 
-  /// Resets the state of a [Watch] target to its initial state (e.g. sets [current] to false,
+  /// Resets the state of a `Watch` target to its initial state (e.g. sets `current` to false,
   /// clears the resume token and removes its target mapping from all documents).
   void _resetTarget(int targetId) {
     final TargetState? currentState = _targetStates[targetId];

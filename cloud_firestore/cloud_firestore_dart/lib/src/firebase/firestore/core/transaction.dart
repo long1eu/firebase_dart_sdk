@@ -263,7 +263,7 @@ class Transaction {
   }
 
   /// Returns the precondition for a document if the operation is an update,
-  /// based on the provided [UpdateOptions].
+  /// based on the provided `UpdateOptions`.
   Precondition _preconditionForUpdate(DocumentKey key) {
     final SnapshotVersion? version = readVersions[key];
     // The first time a document is written, we want to take into account the

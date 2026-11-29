@@ -15,7 +15,7 @@ void applyLogLevel(LogLevel level) {
 /// Sets the level of the internal logger the way `setLoggingEnabled` did
 /// before [LogLevel] existed: debug when enabled, warnings and errors
 /// otherwise (the default).
-void applyLoggingEnabled(bool enabled) {
+void applyLoggingEnabled({required bool enabled}) {
   internal.Log.level = enabled
       ? internal.InternalLogLevel.d
       : internal.InternalLogLevel.w;

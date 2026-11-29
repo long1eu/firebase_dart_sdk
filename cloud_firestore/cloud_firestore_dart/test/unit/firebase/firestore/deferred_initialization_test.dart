@@ -102,7 +102,7 @@ class _OpenFailed implements Exception {
   String toString() => 'the database could not be opened';
 }
 
-/// The error of the opener: [FirebaseFirestore.initialized] fails with it as is; the operations report it as is or wrapped
+/// The error of the opener: `FirebaseFirestore.initialized` fails with it as is; the operations report it as is or wrapped
 /// in a [FirestoreException] that names it, as they do for any unexpected error.
 final Matcher throwsOpenFailed = throwsA(
   predicate<Object>(

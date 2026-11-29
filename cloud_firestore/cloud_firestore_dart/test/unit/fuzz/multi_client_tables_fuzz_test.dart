@@ -356,7 +356,7 @@ Future<void> runCase(int seed) async {
               case 4:
                 await guarded(
                   'network',
-                  () => c.setNetworkEnabled(gen.chance(50)),
+                  () => c.setNetworkEnabled(enabled: gen.chance(50)),
                 );
                 break;
               case 5:

@@ -684,8 +684,8 @@ const double precisionErrorTolerance = 1e-10;
 ///    required and not named.
 ///  * [inInclusiveRange], which matches if the argument is in a specified
 ///    range.
-///  * [rectMoreOrLessEquals] and [offsetMoreOrLessEquals], which do something
-///    similar but for [Rect]s and [Offset]s respectively.
+///  * `rectMoreOrLessEquals` and `offsetMoreOrLessEquals`, which do something
+///    similar but for `Rect`s and `Offset`s respectively.
 Matcher moreOrLessEquals(
   double value, {
   double epsilon = precisionErrorTolerance,

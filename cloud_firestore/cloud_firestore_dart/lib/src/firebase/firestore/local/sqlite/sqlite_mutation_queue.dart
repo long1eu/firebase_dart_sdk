@@ -26,7 +26,7 @@ class SQLiteMutationQueue implements MutationQueue {
 
   /// A stream token that was previously sent by the server.
   ///
-  /// See [StreamingWriteRequest] in datastore.proto for more details about usage.
+  /// See `StreamingWriteRequest` in datastore.proto for more details about usage.
   ///
   /// After sending this token, earlier tokens may not be used anymore so only a single stream token is retained.
   Uint8List _lastStreamToken;

@@ -106,11 +106,11 @@ final class RelayConfig {
   final Duration clockSkew;
 }
 
-/// Apple's keys, fetched with [client] and kept as long as their `Cache-Control` says (one hour
+/// Apple's keys, fetched with `client` and kept as long as their `Cache-Control` says (one hour
 /// without one, at most a day). An unknown `kid` fetches them again, at most once a minute. After a
 /// failed fetch, requests fail at once (502) for [retryAfterFailure] instead of fetching again.
 final class AppleKeys {
-  /// Keys fetched from [url] with [client].
+  /// Keys fetched from [url] with `client`.
   AppleKeys(
     this._client, {
     Uri? url,

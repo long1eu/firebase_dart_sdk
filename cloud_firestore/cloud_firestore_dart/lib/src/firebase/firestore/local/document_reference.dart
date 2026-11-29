@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 20/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/reference_set.dart';
+library;
+
 import 'package:cloud_firestore_dart/src/firebase/firestore/document_reference.dart'
     as public;
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.dart';
@@ -10,7 +13,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.d
 /// and a document key that the target or batch references.
 ///
 /// A reference can be from either listen targets (identified by their target id) or mutation
-/// batches (identified by their batch id). See [GarbageCollector] for more details.
+/// batches (identified by their batch id). See `GarbageCollector` for more details.
 ///
 /// Not to be confused with [public.DocumentReference] in the public API.
 class DocumentReference {
@@ -21,7 +24,7 @@ class DocumentReference {
   final DocumentKey key;
   final int _targetOrBatchId;
 
-  /// Returns the [targetId] of a referring target or the [batchId] of a referring mutation batch.
+  /// Returns the `targetId` of a referring target or the `batchId` of a referring mutation batch.
   /// (Which this is depends upon which [ReferenceSet] this reference is a part of.)
   int get id => _targetOrBatchId;
 

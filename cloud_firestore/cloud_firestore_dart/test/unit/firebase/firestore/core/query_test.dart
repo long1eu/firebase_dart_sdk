@@ -1269,27 +1269,27 @@ void main() {
   // Ported from the JS SDK (test/unit/core/query.test.ts).
   group('JS SDK', () {
     test('implements isEqual', () {
-      Bound makeBound(List<Object> values, bool inclusive) =>
+      Bound makeBound(List<Object> values, {required bool inclusive}) =>
           bound(inclusive, values);
 
-      Bound b = makeBound(<Object>[1, 2], true);
-      expect(b == makeBound(<Object>[1, 2], true), isTrue);
+      Bound b = makeBound(<Object>[1, 2], inclusive: true);
+      expect(b == makeBound(<Object>[1, 2], inclusive: true), isTrue);
 
       // Mismatch values
-      expect(b == makeBound(<Object>[2, 2], true), isFalse);
-      expect(b == makeBound(<Object>[1, 3], true), isFalse);
+      expect(b == makeBound(<Object>[2, 2], inclusive: true), isFalse);
+      expect(b == makeBound(<Object>[1, 3], inclusive: true), isFalse);
 
       // Mismatch before
-      expect(b == makeBound(<Object>[1, 2], false), isFalse);
+      expect(b == makeBound(<Object>[1, 2], inclusive: false), isFalse);
 
       // Unequal lengths
-      expect(b == makeBound(<Object>[], true), isFalse);
-      expect(b == makeBound(<Object>[1], true), isFalse);
-      expect(b == makeBound(<Object>[1, 2, 3], true), isFalse);
+      expect(b == makeBound(<Object>[], inclusive: true), isFalse);
+      expect(b == makeBound(<Object>[1], inclusive: true), isFalse);
+      expect(b == makeBound(<Object>[1, 2, 3], inclusive: true), isFalse);
 
       // Zero length
-      b = makeBound(<Object>[], false);
-      expect(b == makeBound(<Object>[], false), isTrue);
+      b = makeBound(<Object>[], inclusive: false);
+      expect(b == makeBound(<Object>[], inclusive: false), isTrue);
     });
 
     test("doesn't crash querying unset fields", () {

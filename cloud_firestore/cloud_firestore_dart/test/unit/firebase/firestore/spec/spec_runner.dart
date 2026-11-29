@@ -26,7 +26,7 @@ import 'spec_runner_core.dart';
 /// Run a single spec with e.g. `dart test test/unit/firebase/firestore/spec -n "Listens: Can listen/unlisten"`.
 void registerSpecTests({
   required String variant,
-  required Future<Persistence> Function(bool useEagerGc, String name)
+  required Future<Persistence> Function(String name, {required bool useEagerGc})
   getPersistence,
   required Map<String, String> excludedTags,
   Future<Persistence> Function(

@@ -38,7 +38,7 @@ class PipelineData {
 
 /// A generated pipeline and what the comparison needs to know about it.
 class GeneratedPipeline {
-  GeneratedPipeline(this.pipeline, this.description, this.ordered);
+  GeneratedPipeline(this.pipeline, this.description, {required this.ordered});
 
   final Pipeline pipeline;
 
@@ -121,7 +121,7 @@ extension PipelineStageGen on Gen {
       pipeline = next;
       described.add(text);
     }
-    return GeneratedPipeline(pipeline, described.join(' | '), state.ordered);
+    return GeneratedPipeline(pipeline, described.join(' | '), ordered: state.ordered);
   }
 
   (Pipeline, String) _stage(

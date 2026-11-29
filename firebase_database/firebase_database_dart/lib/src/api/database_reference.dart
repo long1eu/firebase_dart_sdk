@@ -275,25 +275,26 @@ final class DatabaseReference extends Query {
         path,
         update,
         applyLocally: applyLocally,
-        onComplete: (DatabaseError? error, bool committed, Node? node) {
-          final Object? handlerError = thrown;
-          if (handlerError != null) {
-            fail(handlerError, thrownStackTrace);
-          } else if (error != null) {
-            fail(toApiError(error));
-          } else {
-            complete(
-              TransactionResult.internal(
-                committed: committed,
-                snapshot: DataSnapshot.internal(
-                  this,
-                  node ?? ChildrenNode.empty,
-                  priorityIndex,
-                ),
-              ),
-            );
-          }
-        },
+        onComplete:
+            (DatabaseError? error, Node? node, {required bool committed}) {
+              final Object? handlerError = thrown;
+              if (handlerError != null) {
+                fail(handlerError, thrownStackTrace);
+              } else if (error != null) {
+                fail(toApiError(error));
+              } else {
+                complete(
+                  TransactionResult.internal(
+                    committed: committed,
+                    snapshot: DataSnapshot.internal(
+                      this,
+                      node ?? ChildrenNode.empty,
+                      priorityIndex,
+                    ),
+                  ),
+                );
+              }
+            },
       );
     });
   }

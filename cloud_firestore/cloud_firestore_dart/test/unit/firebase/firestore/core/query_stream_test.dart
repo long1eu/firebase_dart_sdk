@@ -157,7 +157,7 @@ void main() {
     final ViewSnapshot snap2 = view
         .applyChanges(
           view.computeDocChanges(docUpdates(<MaybeDocument>[])),
-          _ackTarget,
+          targetChange: _ackTarget,
         )
         .snapshot!;
 
@@ -193,7 +193,7 @@ void main() {
         docUpdates(<Document>[doc1]),
       );
       final ViewSnapshot snap1 = view
-          .applyChanges(changes, ackTarget())
+          .applyChanges(changes, targetChange: ackTarget())
           .snapshot!;
 
       eventListenable.onViewSnapshot(snap1);
@@ -226,7 +226,7 @@ void main() {
       docUpdates(<Document>[doc1]),
     );
     final ViewSnapshot snap1 = view
-        .applyChanges(changes, ackTarget())
+        .applyChanges(changes, targetChange: ackTarget())
         .snapshot!;
 
     eventListenable.onViewSnapshot(snap1);
@@ -260,7 +260,7 @@ void main() {
     final ViewSnapshot snap2 = view
         .applyChanges(
           view.computeDocChanges(docUpdates(<MaybeDocument>[])),
-          _ackTarget,
+          targetChange: _ackTarget,
         )
         .snapshot!;
     final ViewSnapshot snap3 = applyChanges(view, <Document>[doc2]);
@@ -549,7 +549,7 @@ void main() {
     );
 
     final ViewSnapshot snap3 = view
-        .applyChanges(changes, ackTarget(<Document>[doc1, doc2]))
+        .applyChanges(changes, targetChange: ackTarget(<Document>[doc1, doc2]))
         .snapshot!;
 
     listener
@@ -700,8 +700,8 @@ void main() {
     final ViewSnapshot snap = view
         .applyChanges(
           view.computeDocChanges(docUpdates(<MaybeDocument>[])),
-          TargetChange.createSynthesizedTargetChangeForCurrentChange(
-            false,
+          targetChange: TargetChange.createSynthesizedTargetChangeForCurrentChange(
+            isCurrent: false,
             Uint8List.fromList(<int>[1, 2, 3]),
           ),
         )
@@ -732,8 +732,8 @@ void main() {
       final ViewSnapshot snap = view
           .applyChanges(
             view.computeDocChanges(docUpdates(<MaybeDocument>[])),
-            TargetChange.createSynthesizedTargetChangeForCurrentChange(
-              false,
+            targetChange: TargetChange.createSynthesizedTargetChangeForCurrentChange(
+              isCurrent: false,
               Uint8List(0),
             ),
           )

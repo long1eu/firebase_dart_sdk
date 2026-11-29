@@ -476,7 +476,7 @@ PatchMutation transformMutation(String path, Map<String, Object> data) {
           return ft1.fieldPath.compareTo(ft2.fieldPath);
         });
 
-  return PatchMutation(key(path), ObjectValue.empty, const FieldMask(<FieldPath>{}),
+  return PatchMutation(key(path), ObjectValue.empty, FieldMask.empty,
       Precondition(exists: true), fieldTransforms);
 }
 
@@ -484,8 +484,9 @@ MutationResult mutationResult(int theVersion) {
   return MutationResult(version(theVersion));
 }
 
-LocalViewChanges viewChanges(int targetId, bool fromCache,
-    List<String> addedKeys, List<String> removedKeys) {
+LocalViewChanges viewChanges(
+    int targetId, List<String> addedKeys, List<String> removedKeys,
+    {required bool fromCache}) {
   ImmutableSortedSet<DocumentKey> added = DocumentKey.emptyKeySet;
   for (final String keyPath in addedKeys) {
     added = added.insert(key(keyPath));
@@ -494,7 +495,7 @@ LocalViewChanges viewChanges(int targetId, bool fromCache,
   for (final String keyPath in removedKeys) {
     removed = removed.insert(key(keyPath));
   }
-  return LocalViewChanges(targetId, fromCache, added, removed);
+  return LocalViewChanges(targetId, fromCache: fromCache, added, removed);
 }
 
 /// Creates a resume token to match the given snapshot version.

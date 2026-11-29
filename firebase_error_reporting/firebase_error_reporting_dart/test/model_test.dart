@@ -164,6 +164,8 @@ void main() {
       a.toString(),
       'ErrorReportingState(collectionEnabled: true, 1 queued)',
     );
+    // The test compares the constant with the default constructor.
+    // ignore: use_named_constants
     expect(ErrorReportingState.empty, const ErrorReportingState());
   });
 }

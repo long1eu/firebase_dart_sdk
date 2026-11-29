@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 23/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/write_batch.dart';
+library;
+
 import 'dart:typed_data';
 
 import 'package:cloud_firestore_dart/src/database_collection/database_collection.dart';

@@ -468,7 +468,7 @@ class Query<T extends dynamic> {
   /// may return cached data or fail if you are offline and the server cannot be reached. This behavior can be altered
   /// via the [Source] parameter.
   ///
-  /// [source] a value to configure the get behavior:
+  /// `source` a value to configure the get behavior:
   ///
   /// * [Source.serverAndCache] (the default): waits for the backend; when the client is offline it answers from the
   ///   cache, with `metadata.isFromCache` true.

@@ -30,6 +30,7 @@
 ///
 /// Only one client uses a store at a time: it is always the primary client.
 // ignore_for_file: library_private_types_in_public_api
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/persistance/persistence.dart';
 library;
 
 import 'dart:async';

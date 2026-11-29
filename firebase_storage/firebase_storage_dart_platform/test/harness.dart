@@ -116,6 +116,8 @@ class FakeAppCheck {
   final StreamController<String?> _changes =
       StreamController<String?>.broadcast();
 
+  // Fakes FlutterFire's getToken([bool? forceRefresh]), passed as a tear-off.
+  // ignore: avoid_positional_boolean_parameters
   Future<String?> getToken([bool? forceRefresh]) async {
     calls.add(forceRefresh ?? false);
     final Exception? failure = error;

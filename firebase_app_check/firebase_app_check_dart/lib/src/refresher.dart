@@ -87,7 +87,7 @@ final class TokenRefresher {
 
   /// Switches the refresher: off cancels the timer; on schedules from the cached token, if there
   /// is one.
-  void setEnabled(bool enabled) {
+  void setEnabled({required bool enabled}) {
     if (_closed || enabled == _enabled) {
       return;
     }

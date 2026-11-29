@@ -354,7 +354,7 @@ class UserDataConverter {
     return ArrayValue.fromList(result);
   }
 
-  /// 'Parses' the provided FieldValue, adding any necessary transforms to [context._fieldTransforms].
+  /// 'Parses' the provided FieldValue, adding any necessary transforms to `context._fieldTransforms`.
   void _parseSentinelFieldValue(
     firestore.FieldValue value,
     UserDataParseContext context,

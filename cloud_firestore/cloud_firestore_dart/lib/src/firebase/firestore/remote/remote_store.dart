@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 18/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/core/sync_engine.dart';
+library;
+
 import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
@@ -45,7 +48,7 @@ import 'package:rxdart/rxdart.dart';
 
 /// [RemoteStore] handles all interaction with the backend through a simple,
 /// clean interface. This class is not thread safe and should be only called
-/// from the worker [AsyncQueue].
+/// from the worker `AsyncQueue`.
 class RemoteStore implements TargetMetadataProvider {
   RemoteStore(
     this._remoteStoreCallback,
@@ -72,7 +75,10 @@ class RemoteStore implements TargetMetadataProvider {
         // built-in detector, which is switched off for good by its first event.
         .doOnData((_) => _disposeConnectivityDetector())
         .debounceTime(networkDebounce)
-        .listen(onNetworkConnectivityChanged);
+        .listen(
+          (bool isConnected) =>
+              onNetworkConnectivityChanged(isConnected: isConnected),
+        );
     _connectivityDetector?.onChange = _onConnectivityMayHaveChanged;
   }
 
@@ -213,7 +219,7 @@ class RemoteStore implements TargetMetadataProvider {
   /// A list of up to [_maxPendingWrites] writes that we have fetched from the [LocalStore] via [fillWritePipeline] and
   /// have or will send to the write stream.
   ///
-  /// Whenever [_writePipeline.length] > 0 the [RemoteStore] will attempt to start or restart the write stream. When the
+  /// Whenever `_writePipeline.length` > 0 the [RemoteStore] will attempt to start or restart the write stream. When the
   /// stream is established the writes in the pipeline will be sent in order.
   ///
   /// Writes remain in [_writePipeline] until they are acknowledged by the backend and thus will automatically be
@@ -262,7 +268,7 @@ class RemoteStore implements TargetMetadataProvider {
   /// primary from the state the clients share. Clients do not share state yet, so a secondary reports
   /// [OnlineState.offline] as with a disabled network: its listeners and gets are served from the cache instead of
   /// waiting for a connection that it does not open.
-  Future<void> applyPrimaryState(bool isPrimary) async {
+  Future<void> applyPrimaryState({required bool isPrimary}) async {
     if (_isPrimary == isPrimary) {
       return;
     }
@@ -465,7 +471,7 @@ class RemoteStore implements TargetMetadataProvider {
   /// Called when the network reachability changes. Restarts the streams when the network is reachable again, unless
   /// the user disabled the network.
   @visibleForTesting
-  Future<void> onNetworkConnectivityChanged(bool isConnected) {
+  Future<void> onNetworkConnectivityChanged({required bool isConnected}) {
     if (!isConnected) {
       return Future<void>.value();
     }
@@ -1053,7 +1059,7 @@ class RemoteStore implements TargetMetadataProvider {
     await _localStore.setLastStreamToken(_writeStream.lastStreamToken);
   }
 
-  /// Handles a successful [StreamingWriteResponse] from the server that contains a mutation result.
+  /// Handles a successful `StreamingWriteResponse` from the server that contains a mutation result.
   Future<void> _handleWriteStreamMutationResults(
     SnapshotVersion commitVersion,
     List<MutationResult> results,

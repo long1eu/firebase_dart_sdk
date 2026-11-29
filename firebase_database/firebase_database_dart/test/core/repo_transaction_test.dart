@@ -255,7 +255,7 @@ void main() {
 
   test('a hijacked hash is sent as badhash', () async {
     final RepoHarness h = await withCounter();
-    h.repo.setHijackHash(true);
+    h.repo.setHijackHash(hijackHash: true);
     h.transaction('c', increment);
     await settle();
     expect(h.server.callsOf('put').single.hash, 'badhash');

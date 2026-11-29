@@ -1,3 +1,6 @@
+/// @docImport 'package:firebase_core/firebase_core.dart';
+library;
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -20,6 +23,7 @@ import 'task.dart';
 /// takes the client's reference for it, so that it follows the settings of
 /// the instance at the time it starts.
 class DartReference extends ReferencePlatform {
+  /// The reference of [path] in [storage].
   DartReference(DartFirebaseStorage super.storage, super.path);
 
   DartFirebaseStorage get _storage => storage as DartFirebaseStorage;

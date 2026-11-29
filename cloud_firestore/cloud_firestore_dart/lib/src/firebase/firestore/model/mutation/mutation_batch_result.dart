@@ -23,7 +23,7 @@ class MutationBatchResult {
     this.docVersions,
   );
 
-  /// Creates a new [MutationBatchResult] for the given [batch] and [results].
+  /// Creates a new [MutationBatchResult] for the given [batch] and `results`.
   /// There must be one result for each mutation in the batch. This factory caches a
   /// document=>version mapping (as [docVersions]).
   factory MutationBatchResult.create(

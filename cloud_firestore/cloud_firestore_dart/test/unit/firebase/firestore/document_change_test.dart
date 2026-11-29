@@ -52,14 +52,14 @@ void main() {
         view.computeDocChanges(initialDocs);
     final TargetChange initialTargetChange = ackTarget(initialDocsList);
     final ViewSnapshot? initialSnapshot =
-        view.applyChanges(initialChanges, initialTargetChange).snapshot;
+        view.applyChanges(initialChanges, targetChange: initialTargetChange).snapshot;
 
     final ViewDocumentChanges updateChanges = view.computeDocChanges(updates);
     final TargetChange updateTargetChange = targetChange(
         Uint8List.fromList(<int>[]), addedList, modifiedList, removedList,
         current: true);
     final ViewSnapshot? updatedSnapshot =
-        view.applyChanges(updateChanges, updateTargetChange).snapshot;
+        view.applyChanges(updateChanges, targetChange: updateTargetChange).snapshot;
 
     if (updatedSnapshot == null) {
       // Nothing changed, no positions to verify

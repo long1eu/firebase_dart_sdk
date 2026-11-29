@@ -21,6 +21,8 @@
 ///   await FirebaseAuth.instance.signInAnonymously();
 /// }
 /// ```
+///
+/// @docImport 'src/storage.dart';
 library;
 
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';

@@ -291,7 +291,7 @@ void main() {
       await storage().read(_key);
       expect(
         store.optionsOf(store.calls.single),
-        const AndroidOptions().toMap(),
+        AndroidOptions.defaultOptions.toMap(),
       );
     });
 

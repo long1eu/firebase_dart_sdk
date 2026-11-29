@@ -512,12 +512,12 @@ class View {
   /// [targetCurrentInStream] is whether watch marked the target of the view CURRENT on the current watch stream (see
   /// `RemoteEvent.currentTargets`).
   ViewChange applyChanges(
-    ViewDocumentChanges docChanges, [
+    ViewDocumentChanges docChanges, {
     TargetChange? targetChange,
     bool targetIsPendingReset = false,
     SnapshotVersion? snapshotVersion,
     bool targetCurrentInStream = false,
-  ]) {
+  }) {
     hardAssert(
       !docChanges.needsRefill,
       'Cannot apply changes that need a refill',

@@ -80,23 +80,25 @@ void main() {
   for (final (
         String cache,
         int count,
-        LocalCacheSettings Function(bool) cacheSettings,
+        LocalCacheSettings Function({required bool merge}) cacheSettings,
       )
-      in <(String, int, LocalCacheSettings Function(bool))>[
+      in <(String, int, LocalCacheSettings Function({required bool merge}))>[
         (
           'SQLite',
           150,
-          (bool merge) => PersistentCacheSettings(mergeUnsentWrites: merge),
+          ({required bool merge}) =>
+              PersistentCacheSettings(mergeUnsentWrites: merge),
         ),
         (
           'memory',
           150,
-          (bool merge) => MemoryCacheSettings(mergeUnsentWrites: merge),
+          ({required bool merge}) =>
+              MemoryCacheSettings(mergeUnsentWrites: merge),
         ),
         (
           'key-value',
           100,
-          (bool merge) => keyValueCacheSettings(
+          ({required bool merge}) => keyValueCacheSettings(
             store: MemoryLogStore(),
             mergeUnsentWrites: merge,
           ),
@@ -105,15 +107,15 @@ void main() {
     test(
       'random offline sequences end the same with and without the setting, $cache cache',
       () async {
-        Future<FirebaseFirestore> client(bool merge) =>
+        Future<FirebaseFirestore> client({required bool merge}) =>
             IntegrationTestUtil.testFirestore(
               IntegrationTestUtil.newTestSettings().copyWith(
-                cacheSettings: cacheSettings(merge),
+                cacheSettings: cacheSettings(merge: merge),
               ),
               'integration/merge_sequences_${cache}_$merge',
             );
-        final FirebaseFirestore off = await client(false);
-        final FirebaseFirestore on = await client(true);
+        final FirebaseFirestore off = await client(merge: false);
+        final FirebaseFirestore on = await client(merge: true);
         int writes = 0;
         int merged = 0;
         int changedOutcomes = 0;

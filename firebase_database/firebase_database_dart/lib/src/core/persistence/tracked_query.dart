@@ -49,7 +49,7 @@ final class TrackedQuery {
   );
 
   /// With [active].
-  TrackedQuery withActiveState(bool active) => TrackedQuery(
+  TrackedQuery withActiveState({required bool active}) => TrackedQuery(
     id: id,
     querySpec: querySpec,
     lastUse: lastUse,

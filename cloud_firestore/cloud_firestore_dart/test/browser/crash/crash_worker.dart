@@ -39,7 +39,7 @@ void _post(String message) => _self.postMessage(message.toJS);
 /// Where the acknowledgements go (see the top of the file).
 web.MessagePort? _ackPort;
 
-/// The tables of schema version [version]: `log` and `totals` from the
+/// The tables of schema version `version`: `log` and `totals` from the
 /// start, and one table `v<n>` per later version, created by its migration.
 Future<void> migrate(Database db, int from, int to) async {
   // Gives the test a chance to kill the worker between two statements.

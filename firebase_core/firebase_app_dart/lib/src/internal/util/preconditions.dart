@@ -8,6 +8,8 @@ class Preconditions {
   Preconditions();
 
   /// Throws a [StateError] with [message] unless [condition] holds.
+  // Published API (internal.dart); batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   static void checkState(bool condition, Object? message) {
     if (!condition) {
       throw StateError('$message');
@@ -34,6 +36,8 @@ class Preconditions {
 
   /// Ensures the truth of an expression involving one or more parameters to the
   /// calling method.
+  // Published API (internal.dart); batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   static void checkArgument(bool condition, String errorMessage) {
     if (!condition) {
       throw ArgumentError(errorMessage);

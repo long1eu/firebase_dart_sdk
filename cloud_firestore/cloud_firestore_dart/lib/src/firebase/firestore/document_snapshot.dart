@@ -155,7 +155,7 @@ class DocumentSnapshot<T extends dynamic> {
     _firestore,
     _key,
     document,
-    metadata.hasPendingWrites,
+    hasPendingWrites: metadata.hasPendingWrites,
   );
 
   /// The id of the document: the last segment of its path.

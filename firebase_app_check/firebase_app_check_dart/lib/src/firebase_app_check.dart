@@ -312,8 +312,10 @@ final class FirebaseAppCheck {
 
   /// Switches the proactive refresh on or off, at any time. Off, every token is fetched inside
   /// some request. Does nothing after [close].
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   void setTokenAutoRefreshEnabled(bool enabled) {
-    _refresher.setEnabled(enabled);
+    _refresher.setEnabled(enabled: enabled);
   }
 
   /// Closes this instance: every waiting call is answered (with `app-check-closed`; a service's

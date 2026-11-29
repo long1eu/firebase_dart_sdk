@@ -12,6 +12,8 @@ import 'reference.dart';
 
 /// A snapshot of a [DartTask].
 class DartTaskSnapshot extends TaskSnapshotPlatform {
+  /// A snapshot in `state` of the task on `ref`, after [bytesTransferred] of
+  /// [totalBytes].
   DartTaskSnapshot(
     this._ref,
     TaskState state, {
@@ -39,6 +41,7 @@ class DartTaskSnapshot extends TaskSnapshotPlatform {
 /// completes [onComplete] with a [FirebaseException] (`canceled` for a
 /// canceled one), whose snapshot has the state `error` or `canceled`.
 abstract class DartTask extends TaskPlatform {
+  /// A running task on [ref] that has moved nothing of [totalBytes] yet.
   DartTask(this.ref, {int totalBytes = 0})
     : _snapshot = DartTaskSnapshot(
         ref,

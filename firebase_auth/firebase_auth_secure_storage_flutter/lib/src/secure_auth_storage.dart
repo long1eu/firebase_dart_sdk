@@ -49,9 +49,9 @@ typedef MigrationIssueHandler =
 ///   [migrateFrom] is left as it was, and a
 ///   [SecureAuthStorageMigrationException] is thrown.
 /// * [migrateFrom] cannot be read: the read returns null (the user signs in
-///   again), and [onMigrationIssue] gets [MigrationStep.readOld].
+///   again), and `onMigrationIssue` gets [MigrationStep.readOld].
 /// * [migrateFrom] cannot delete the key: the read returns the value (or the
-///   sign-out completes), and [onMigrationIssue] gets
+///   sign-out completes), and `onMigrationIssue` gets
 ///   [MigrationStep.deleteOld]: a copy remains there.
 ///
 /// The operations of one instance run one at a time, in order, so that a

@@ -38,7 +38,7 @@ class _NoHeaders implements Response {
   Future<void> cancel() async {}
 }
 
-/// Every call fails with [error] once the test calls [fail].
+/// Every call fails with `error` once the test calls [fail].
 class _FailingTransport implements FirestoreTransport {
   final List<StreamController<Object>> calls = <StreamController<Object>>[];
 

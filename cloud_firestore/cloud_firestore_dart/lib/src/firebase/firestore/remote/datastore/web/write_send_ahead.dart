@@ -83,7 +83,7 @@ class WriteSendAheadGate {
 }
 
 class _WriteInfo {
-  _WriteInfo(this.documents, this.preconditioned, this.hasIncrement);
+  _WriteInfo(this.documents, this.preconditioned, {required this.hasIncrement});
 
   factory _WriteInfo.of(proto.WriteRequest request) {
     final Set<String> documents = <String>{};
@@ -118,7 +118,7 @@ class _WriteInfo {
         }
       }
     }
-    return _WriteInfo(documents, preconditioned, hasIncrement);
+    return _WriteInfo(documents, preconditioned, hasIncrement: hasIncrement);
   }
 
   /// The names of the documents the request writes.

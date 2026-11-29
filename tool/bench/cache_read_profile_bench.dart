@@ -424,7 +424,8 @@ Future<Sample> measureQuery(String name, LocalStore store, Query query,
     TimedDatabase.reset();
     final int cpuStart = cpuUs();
     final Stopwatch sw = Stopwatch()..start();
-    final QueryResult queryResult = await store.executeQuery(query, true);
+    final QueryResult queryResult =
+        await store.executeQuery(query, usePreviousResults: true);
     final int storeUs = sw.elapsedMicroseconds;
     final int selectUs = TimedDatabase.selectUs;
     final int mapUs = TimedDatabase.mapUs;
@@ -453,7 +454,7 @@ Future<Sample> measureQuery(String name, LocalStore store, Query query,
   // One more run that records the statements and the size of the blobs (its time is not used).
   TimedDatabase.collect = true;
   TimedDatabase.reset();
-  await store.executeQuery(query, true);
+  await store.executeQuery(query, usePreviousResults: true);
   sample.bytes = TimedDatabase.bytes;
   sample.statements = TimedDatabase.statements.entries.toList()
     ..sort((MapEntry<String, List<int>> a, MapEntry<String, List<int>> b) =>
@@ -878,7 +879,8 @@ Future<void> cold(String shape, String file, String which) async {
   } else {
     final Query q = queryOf(which.replaceAll('i', ''));
     sw.reset();
-    final QueryResult r = await store.executeQuery(q, true);
+    final QueryResult r =
+        await store.executeQuery(q, usePreviousResults: true);
     final double storeMs = sw.elapsedMicroseconds / 1000;
     final int selectUs = TimedDatabase.selectUs;
     sw.reset();
@@ -986,7 +988,8 @@ Future<void> profile(String shape, String file, String which, int reps) async {
       }
     } else {
       final Query q = queryOf(which);
-      final QueryResult r = await store.executeQuery(q, true);
+      final QueryResult r =
+          await store.executeQuery(q, usePreviousResults: true);
       final View view = View(q, r.remoteKeys);
       view.applyChanges(view.computeDocChanges(r.documents));
     }

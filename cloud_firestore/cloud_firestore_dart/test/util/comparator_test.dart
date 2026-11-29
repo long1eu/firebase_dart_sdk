@@ -53,7 +53,7 @@ class ComparatorTester<T> {
   }
 
   /// Adds a set of objects to the test which should all compare as equal. All
-  /// of the elements in [objects] must be greater than any element of [objects]
+  /// of the elements in `objects` must be greater than any element of `objects`
   /// in a previous call to [addEqualityGroup].
   ComparatorTester<T> addItem(T object) {
     Preconditions.checkNotNull(object);

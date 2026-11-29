@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 17/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/remote/watch_change_aggregator.dart';
+library;
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -104,7 +107,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   /// The remote store for sending writes, watches, etc. to the backend.
   final RemoteStore _remoteStore;
 
-  /// [QueryViews] for all active queries, indexed by query.
+  /// `QueryViews` for all active queries, indexed by query.
   final Map<Query, QueryView> _queryViewsByQuery;
 
   /// Queries mapped to active targets, indexed by target id. Several queries may map to the same target (e.g. a limit
@@ -235,7 +238,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   }) async {
     final QueryResult queryResult = await _localStore.executeQuery(
       query,
-      /* usePreviousResults= */ true,
+      usePreviousResults: true,
     );
 
     final View view = View(
@@ -265,14 +268,14 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     }
     final TargetChange synthesizedCurrentChange =
         TargetChange.createSynthesizedTargetChangeForCurrentChange(
-          targetIsCurrent,
+          isCurrent: targetIsCurrent,
           queryData.resumeToken,
         );
     final ViewChange viewChange = view.applyChanges(
       viewDocChanges,
-      synthesizedCurrentChange,
-      false,
-      mirrorReadTime,
+      targetChange: synthesizedCurrentChange,
+      targetIsPendingReset: false,
+      snapshotVersion: mirrorReadTime,
     );
 
     final QueryView queryView = QueryView(
@@ -607,7 +610,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   /// views of the targets of the other clients and listens to all of them. A client that stops being primary drops the
   /// views of the targets that only other clients listen to, stops all its listens, reconciles its own views and
   /// forgets its limbo resolutions.
-  Future<void> applyPrimaryState(bool isPrimary) async {
+  Future<void> applyPrimaryState({required bool isPrimary}) async {
     if (isPrimary && _primaryState != true) {
       Log.d(_tag, 'Became primary');
       final List<QueryData> activeQueries =
@@ -616,7 +619,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
             transitionToPrimary: true,
           );
       _primaryState = true;
-      await _remoteStore.applyPrimaryState(true);
+      await _remoteStore.applyPrimaryState(isPrimary: true);
       activeQueries.forEach(_listenToRemote);
     } else if (!isPrimary && _primaryState != false) {
       Log.d(_tag, 'Is no longer primary');
@@ -640,7 +643,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
       );
       await _resetLimboDocuments();
       _primaryState = false;
-      await _remoteStore.applyPrimaryState(false);
+      await _remoteStore.applyPrimaryState(isPrimary: false);
     }
   }
 
@@ -715,7 +718,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   ) async {
     final QueryResult queryResult = await _localStore.executeQuery(
       queryView.query,
-      /* usePreviousResults= */ true,
+      usePreviousResults: true,
     );
     final ViewChange viewChange = queryView.view.synchronizeWithPersistedState(
       queryResult,
@@ -1241,7 +1244,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
         final ImmutableSortedMap<DocumentKey, Document> docs =
             (await _localStore.executeQuery(
               queryView.query,
-              /* usePreviousResults= */ false,
+              usePreviousResults: false,
             )).documents;
         viewDocChanges = view.computeDocChanges(docs, viewDocChanges);
         if (!identical(_queryViewsByQuery[queryView.query], queryView)) {
@@ -1251,10 +1254,11 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
       queryView.view.limboResolutionEnabled = _isPrimary;
       final ViewChange viewChange = queryView.view.applyChanges(
         viewDocChanges,
-        targetChange,
-        targetIsPendingReset,
-        remoteEvent?.snapshotVersion,
-        remoteEvent?.currentTargets.contains(queryView.targetId) ?? false,
+        targetChange: targetChange,
+        targetIsPendingReset: targetIsPendingReset,
+        snapshotVersion: remoteEvent?.snapshotVersion,
+        targetCurrentInStream:
+            remoteEvent?.currentTargets.contains(queryView.targetId) ?? false,
       );
       // If there are changes, or this is a global snapshot, tell the other clients the state of the target: it is
       // current if the view is synced, or (without changes) if the target change says so.
@@ -1534,7 +1538,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
           targetChanges: <int, TargetChange>{
             targetId:
                 TargetChange.createSynthesizedTargetChangeForCurrentChange(
-                  state == QueryTargetState.current,
+                  isCurrent: state == QueryTargetState.current,
                   Uint8List(0),
                 ),
           },

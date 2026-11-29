@@ -210,7 +210,7 @@ void main() {
       final Mutation patch = PatchMutation(
           key('collection/key'),
           ObjectValue.empty,
-          const FieldMask(<FieldPath>{}),
+          FieldMask.empty,
           Precondition(exists: true),
           serverTs);
       expect(patch.applyToLocalView(null, null, Timestamp.now()), isNull);

@@ -1,6 +1,9 @@
 // File created by
 // Lung Razvan <long1eu>
 // on 20/09/2018
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/persistance/persistence.dart';
+library;
+
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math';
@@ -875,7 +878,7 @@ class _PendingWrites {
       batchIds[next] == batchId;
 
   /// Summarises the batches of [batches] that write [key], or returns null when the summary could differ from
-  /// applying them one by one ([MutationBatch.applyToLocalViewWithMask], as [_recalculateAndSaveOverlays] does).
+  /// applying them one by one ([MutationBatch.applyToLocalViewWithMask], as `_recalculateAndSaveOverlays` does).
   ///
   /// It is made only when, in every batch, the document has one mutation (and any base mutations), each of them a
   /// [PatchMutation] that holds for any [Document] (no precondition, or `exists: true`) and deletes no field, and no
