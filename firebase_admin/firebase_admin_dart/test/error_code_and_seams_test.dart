@@ -56,5 +56,23 @@ void main() {
       expect(app.now(), fixed);
       expect(app.isEmulator, isTrue);
     });
+
+    test('refuses neither a credential nor an emulator host', () {
+      expect(
+        () => FirebaseAdminApp.test(projectId: 'demo-test'),
+        throwsArgumentError,
+      );
+    });
+
+    test('refuses both a credential and an emulator host', () {
+      expect(
+        () => FirebaseAdminApp.test(
+          projectId: 'demo-test',
+          credential: AdminCredential.serviceAccount(<String, Object?>{}),
+          authEmulatorHost: '127.0.0.1:9099',
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }

@@ -44,8 +44,12 @@ class FirebaseAdminApp {
     @Deprecated('Use FirebaseAdminApp.test') DateTime Function()? clock,
   }) : this._(projectId, credential, null, httpClient, clock);
 
-  /// Like [FirebaseAdminApp], or like [FirebaseAdminApp.emulator] when [authEmulatorHost] is given (then
-  /// [credential] must be null), with a [clock] that replaces `DateTime.now` for token times. For tests.
+  /// Like [FirebaseAdminApp] when [credential] is given, or like [FirebaseAdminApp.emulator] when
+  /// [authEmulatorHost] is given, with a [clock] that replaces `DateTime.now` for token times. For tests.
+  ///
+  /// Exactly one of [credential] and [authEmulatorHost] must be given; otherwise an [ArgumentError] is
+  /// thrown. Neither would send `Bearer owner` to production and accept unsigned ID tokens, and both would
+  /// send real credential tokens to the emulator.
   @visibleForTesting
   FirebaseAdminApp.test({
     required String projectId,
@@ -53,7 +57,25 @@ class FirebaseAdminApp {
     String? authEmulatorHost,
     http.Client? httpClient,
     DateTime Function()? clock,
-  }) : this._(projectId, credential, authEmulatorHost, httpClient, clock);
+  }) : this._(
+         projectId,
+         _exactlyOneTarget(credential, authEmulatorHost),
+         authEmulatorHost,
+         httpClient,
+         clock,
+       );
+
+  static AdminCredential? _exactlyOneTarget(
+    AdminCredential? credential,
+    String? authEmulatorHost,
+  ) {
+    if ((credential == null) == (authEmulatorHost == null)) {
+      throw ArgumentError(
+        'Pass exactly one of credential (production) and authEmulatorHost (the Auth emulator).',
+      );
+    }
+    return credential;
+  }
 
   /// Admin calls against the Firebase emulators, for the project [projectId] (any id; use a `demo-` id, which
   /// never reaches a real project). [authEmulatorHost] (`host:port`, or `http://host:port`) is the Auth
