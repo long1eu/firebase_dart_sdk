@@ -116,11 +116,13 @@ alone, so that `setupFirebaseCoreMocks` keeps working; call `configure()` to cho
 | `setSessionTimeoutDuration` | below |
 | `logTransaction`, `initiateOnDeviceConversionMeasurementWith…` | throw `UnimplementedError` |
 
-**Consent.** `adUserDataConsentGranted` and `adPersonalizationSignalsConsentGranted` are sent as the `consent` of
-later requests (`GRANTED` or `DENIED`); until one of them is set, no `consent` is sent. While
-`analyticsStorageConsentGranted` is false nothing is queued or sent, and `appInstanceId` and `getSessionId()` are
-null. `adStorageConsentGranted` is kept and changes nothing: the client collects no advertising identifier. The
-three web storage flags (`functionality…`, `personalization…`, `security…`) are accepted and ignored.
+**Consent.** Over the relay and direct transports, `adUserDataConsentGranted` and
+`adPersonalizationSignalsConsentGranted` are sent as the `consent` of later requests (`GRANTED` or `DENIED`);
+until one of them is set, no `consent` is sent. `adStorageConsentGranted` is kept and changes nothing there, since
+the Measurement Protocol has no field for it. Over the experimental gtag transport, the consents go in `gcs`,
+`gcd`, `npa` and `dma_cps`, as gtag.js sends them. While `analyticsStorageConsentGranted` is false nothing is
+queued or sent, and `appInstanceId` and `getSessionId()` are null. The client collects no advertising identifier.
+The three web storage flags (`functionality…`, `personalization…`, `security…`) are accepted and ignored.
 
 **App lifecycle.** The package listens to Flutter's `AppLifecycleListener` and tells the client when the app is in
 use (`resumed`) or not (any other state): engagement time counts only while it is, and leaving it sends the queue.

@@ -85,6 +85,12 @@ What it costs:
   you to judge.
 - **No validation server.** The client checks events against the Measurement Protocol's limits; nothing on
   Google's side checks this encoding.
+- **The device talks to Google.** Each request goes from the device to Google, so Google sees its IP address
+  and its `User-Agent`, as for a web page; a relay hides both. On the VM the `User-Agent` is the default of
+  `dart:io` (`Dart/<version> (dart:io)`), which Google Analytics may filter out as a bot: whether it does is
+  not known.
+- **No event time.** A request carries no time: an event that waits in the queue or is retried is recorded
+  when it arrives.
 
 The format comes from one capture of gtag.js traffic. What the transport sends, where it departs from gtag.js and
 what is still unknown are in [docs/analytics_gtag.md](../../docs/analytics_gtag.md).

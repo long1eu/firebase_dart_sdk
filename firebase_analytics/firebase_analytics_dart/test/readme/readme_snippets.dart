@@ -45,8 +45,8 @@ Future<void> analyticsReadmeLine71() async {
   await gtag.logEvent(name: 'level_up', parameters: <String, Object>{'level': 3});
 }
 
-// ../../docs/guides/analytics.md:66
-Future<void> analyticsGuideLine66() async {
+// ../../docs/guides/analytics.md:67
+Future<void> analyticsGuideLine67() async {
   Future<FirebaseAnalytics> create() async {
     final FirebaseApp app = await Firebase.initializeApp(
       options: const FirebaseOptions(
@@ -63,8 +63,8 @@ Future<void> analyticsGuideLine66() async {
   }
 }
 
-// ../../docs/guides/analytics.md:92
-Future<void> analyticsGuideLine92() async {
+// ../../docs/guides/analytics.md:93
+Future<void> analyticsGuideLine93() async {
   FirebaseAnalytics withFiles(FirebaseApp app) {
     final String home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
     return FirebaseAnalytics(
@@ -75,16 +75,16 @@ Future<void> analyticsGuideLine92() async {
   }
 }
 
-// ../../docs/guides/analytics.md:114
-Future<void> analyticsGuideLine114() async {
+// ../../docs/guides/analytics.md:115
+Future<void> analyticsGuideLine115() async {
   Future<void> logging(FirebaseAnalytics analytics) async {
     await analytics.logEvent(name: 'level_up', parameters: <String, Object?>{'level': 3, 'character': 'mage'});
     await analytics.logScreenView(screenName: 'home', screenClass: 'HomeScreen');
   }
 }
 
-// ../../docs/guides/analytics.md:129
-Future<void> analyticsGuideLine129() async {
+// ../../docs/guides/analytics.md:130
+Future<void> analyticsGuideLine130() async {
   Future<void> userState(FirebaseAnalytics analytics) async {
     await analytics.setUserId('user-1234'); // not an email address or other personal data
     await analytics.setUserProperty(name: 'plan', value: 'free'); // a null value removes it
@@ -92,8 +92,8 @@ Future<void> analyticsGuideLine129() async {
   }
 }
 
-// ../../docs/guides/analytics.md:142
-Future<void> analyticsGuideLine142() async {
+// ../../docs/guides/analytics.md:143
+Future<void> analyticsGuideLine143() async {
   Future<void> privacy(FirebaseAnalytics analytics) async {
     await analytics.setAnalyticsCollectionEnabled(false); // drops the queue and stops sending
     await analytics.setConsent(
@@ -107,23 +107,23 @@ Future<void> analyticsGuideLine142() async {
   }
 }
 
-// ../../docs/guides/analytics.md:169
-Future<void> analyticsGuideLine169() async {
+// ../../docs/guides/analytics.md:173
+Future<void> analyticsGuideLine173() async {
   void lifecycle(FirebaseAnalytics analytics, bool inForeground) {
     analytics.setAppActive(inForeground);
   }
 }
 
-// ../../docs/guides/analytics.md:177
-Future<void> analyticsGuideLine177() async {
+// ../../docs/guides/analytics.md:181
+Future<void> analyticsGuideLine181() async {
   Future<void> finish(FirebaseAnalytics analytics) async {
     await analytics.flush(); // send what is queued now; never throws
     await analytics.close(); // flush, save, release the HTTP client
   }
 }
 
-// ../../docs/guides/analytics.md:206
-Future<void> analyticsGuideLine206() async {
+// ../../docs/guides/analytics.md:210
+Future<void> analyticsGuideLine210() async {
   Future<void> safeLog(FirebaseAnalytics analytics, String name) async {
     try {
       await analytics.logEvent(name: name);
