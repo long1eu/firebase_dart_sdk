@@ -30,18 +30,17 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   GoogleSignInDart._({
     required DataStorage storage,
     required String clientId,
-    required UrlPresenter presenter,
+    required this.presenter,
     String? exchangeEndpoint,
     int? port,
   })  : _storage = storage,
         _clientId = clientId,
-        presenter = presenter,
         _port = port,
         _exchangeEndpoint = exchangeEndpoint;
 
   /// Registers this implementation as default implementation for GoogleSignIn
   ///
-  /// Your application should provide a [storage] implementation that can store
+  /// Your application should provide a [store] implementation that can store
   /// the tokens is a secure, long-lived location that is accessible between
   /// different invocations of your application.
   static Future<void> register({
@@ -55,9 +54,9 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
 
     if (store == null) {
       WidgetsFlutterBinding.ensureInitialized();
-      final SharedPreferences _preferences =
+      final SharedPreferences preferences =
           await SharedPreferences.getInstance();
-      store = _SharedPreferencesStore(_preferences);
+      store = _SharedPreferencesStore(preferences);
     }
 
     final DataStorage storage = DataStorage._(store: store, clientId: clientId);
@@ -298,7 +297,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       },
     );
 
-    print("result: ${jsonEncode(result)}");
+    print('result: ${jsonEncode(result)}');
     _storage.saveResult(result);
     _initFromStore();
     await _fetchUserProfile();
@@ -323,6 +322,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       _initFromStore();
       await _fetchUserProfile();
     } else {
+      // ignore: only_throw_errors
       throw response.body;
     }
   }

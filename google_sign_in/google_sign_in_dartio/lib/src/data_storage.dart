@@ -103,6 +103,7 @@ class DataStorage {
         .add(Duration(seconds: int.parse('${result['expires_in']}')));
   }
 
+  /// Saves the fields of the userinfo endpoint's [result].
   void saveUserProfile(Map<String, dynamic> result) {
     _setValue(_kIdKey, result['sub']);
     _setValue(_kNameKey, result['name']);
@@ -156,7 +157,7 @@ class DataStorage {
     }
   }
 
-  String _getKey(String field) => 'DataStorage___$_clientId\__$field';
+  String _getKey(String field) => 'DataStorage___${_clientId}__$field';
 }
 
 /// Interface for persisting key/value pairs

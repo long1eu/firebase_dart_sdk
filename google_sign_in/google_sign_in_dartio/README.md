@@ -11,8 +11,8 @@ mainly used on Desktop.
 1. Depend on it
     ```yaml
     dependencies:
-      google_sign_in: ^4.1.4
-      google_sign_in_dartio: ^0.0.6
+      google_sign_in: ^6.2.0
+      google_sign_in_dartio: ^0.3.0
     ```
 1. Run `flutter pub get`
 1. Import
@@ -81,4 +81,4 @@ provide a code exchange endpoint witch exposes the code and code
 verifier in a trusted environment and encourages not to do the code
 exchange on the client.
 
-See instruction on how to [deploy a code exchange endpoint](https://github.com/fluttercommunity/firebase_dart_sdk/tree/develop/google_sign_in_dart/example/gcp).    
+See instruction on how to [deploy a code exchange endpoint](https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dartio/example/gcp).    
