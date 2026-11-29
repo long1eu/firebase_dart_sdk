@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.1
 
 * Security: the sign-in no longer prints the token endpoint's response (access and refresh tokens) to the console.
 
