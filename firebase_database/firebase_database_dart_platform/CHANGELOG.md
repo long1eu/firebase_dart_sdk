@@ -16,12 +16,17 @@
   delete runs still creates one when there is none of the name, which the FlutterFire app created again takes over:
   that package's next call for the name uses it and deletes it with that app, and it keeps its first providers.
 - A `FirebaseDatabase` object whose first use comes while its app's delete runs makes a client then, which
-  `firebase_core` forgets to close. Its next use after the delete closes that client and deletes the
-  `firebase_app_dart` app this package created for it, then goes on as after any delete: a new client, with providers
-  the factories return for the app created again (same options); `no-app` with no app of the name; the other-options
-  `StateError`. Before, it kept the client and its providers, and the delete of the app created again closed neither.
-  Left open: a `firebase_app_dart` app that another package created while the delete ran is not deleted, and the new
-  client uses it, with its providers.
+  `firebase_core` forgets to close. The first use of any of the app's objects after the delete, or an `instanceFor`
+  that throws the other-options `StateError`, closes every client made then and deletes the `firebase_app_dart` app
+  this package created for them, then goes on as after any delete: a new client on a new `firebase_app_dart` app, with
+  providers the factories return for the app created again (same options), whichever database is used first; `no-app`
+  with no app of the name; the other-options `StateError`. Deleting the app this package created also closes, once,
+  clients another package made on it. Before, the object kept the client and its providers, a second database used
+  first after the create again took that `firebase_app_dart` app over with the providers minted during the delete,
+  and the delete of the app created again closed neither. Left open until the shared `dartAppFor` fix of
+  `firebase_app_dart` 0.2.4: a `firebase_app_dart` app of the name that this package did not create, found while the
+  delete runs, gets the providers minted then when it has none and is not deleted, and neither is the one this package
+  created for a use whose client or persistence factory threw then; the new client uses that app with those providers.
 - A `DatabaseReference` or `Query` made before a delete no longer keeps the client it first used: each call goes
   through its `FirebaseDatabase` object, so after the delete `get`, `set`, `onValue` and transactions throw `no-app`,
   and after the app is created again they use the new client.

@@ -440,7 +440,9 @@ Future<String> windowClientOnForeignDartApp(String name) async {
 /// never reused, but this package cannot tell D1 from an app another package
 /// set up before the delete (S18), so it does not delete it, and the
 /// unchanged `dartAppFor` hands D1 back: the new client sits on D1 and sends
-/// D1's window token. Pinned so the shared fix shows up here.
+/// D1's window token. Pinned so the shared fix shows up here. A window
+/// client of a second database ([otherUrl]) is closed at that same first
+/// use, before its own object is used.
 Future<String> windowClientOnOtherPackagesWindowApp(String name) async {
   final FirebaseApp app = await Firebase.initializeApp(
     name: name,
@@ -454,7 +456,9 @@ Future<String> windowClientOnOtherPackagesWindowApp(String name) async {
     }
     d1 = dart_app.FirebaseApp.withOptions(dartOptionsOf(options), name: name)
       ..authProvider = TokenOnChangeProvider(FixedToken('d1-window'));
-    window.add(FirebaseDatabaseDart.clientFor(app));
+    window
+      ..add(FirebaseDatabaseDart.clientFor(app))
+      ..add(FirebaseDatabaseDart.clientFor(app, databaseURL: otherUrl));
   };
   try {
     await app.delete();
@@ -474,9 +478,10 @@ Future<String> windowClientOnOtherPackagesWindowApp(String name) async {
     final fs.FirebaseDatabase client = FirebaseDatabaseDart.clientFor(again);
     await settle();
     final String result =
-        'window client on D1 ${identical(window.single.app, d1)}; again '
-        'goOnline $used; window client closed ${await allClosed(window)}, '
-        'reused ${identical(window.single, client)}; D1 live '
+        'window clients on D1 '
+        '${window.every((fs.FirebaseDatabase w) => identical(w.app, d1))}; '
+        'again goOnline $used; window clients closed '
+        '${await allClosed(window)}, reused ${window.contains(client)}; D1 live '
         '${dart_app.Firebase.apps.any((dart_app.FirebaseApp a) => identical(a, d1))}, '
         'new client on D1 ${identical(client.app, d1)}; tokens sent after the '
         'create again ${server.receivedAuthTokens.sublist(sentBefore)}';
@@ -508,64 +513,263 @@ class _TaggedAppCheck extends dart_app.AppCheckTokenProvider {
       const Stream<dart_app.AppCheckTokenResult>.empty();
 }
 
+/// The providers that the tagged factories of [_withTaggedFactories] made,
+/// in call order, and the FlutterFire app of each token factory call.
+class _Minted {
+  final List<_TaggedToken> tokens = <_TaggedToken>[];
+  final List<_TaggedAppCheck> appChecks = <_TaggedAppCheck>[];
+  final List<FirebaseApp> askedFor = <FirebaseApp>[];
+
+  /// The index in [tokens] of the token provider of [client]'s app, -1 for
+  /// another one.
+  int tokenOf(fs.FirebaseDatabase client) {
+    final dart_app.AuthTokenProvider auth = client.app.authProvider;
+    final Object token = auth is TokenOnChangeProvider ? auth.provider : auth;
+    return tokens.indexWhere((_TaggedToken p) => identical(p, token));
+  }
+
+  /// The index in [appChecks] of the App Check provider of [client]'s app,
+  /// -1 for another one or none.
+  int appCheckOf(fs.FirebaseDatabase client) => appChecks.indexWhere(
+    (_TaggedAppCheck p) => identical(p, client.app.appCheckProvider),
+  );
+}
+
+/// Runs [body] with factories that mint a tagged token (`token-<n>`) and
+/// App Check provider per call.
+Future<String> _withTaggedFactories(
+  Future<String> Function(_Minted minted) body,
+) async {
+  final _Minted minted = _Minted();
+  final DartDatabaseConfig saved = DartFirebaseDatabase.config;
+  DartFirebaseDatabase.config = DartDatabaseConfig(
+    tokenProviderFor: (FirebaseApp app) {
+      minted.askedFor.add(app);
+      final _TaggedToken made = _TaggedToken('token-${minted.tokens.length}');
+      minted.tokens.add(made);
+      return made;
+    },
+    appCheckProviderFor: (FirebaseApp app) {
+      final _TaggedAppCheck made = _TaggedAppCheck(
+        '${minted.appChecks.length}',
+      );
+      minted.appChecks.add(made);
+      return made;
+    },
+  );
+  try {
+    return await body(minted);
+  } finally {
+    DartFirebaseDatabase.config = saved;
+  }
+}
+
 /// S17: S11b with factories that mint a tagged token and App Check provider
 /// per call: after the create again, the client's providers are the ones
 /// minted for the app created again, never the window ones, and the server
 /// gets the new token only. The factories are asked with the live
 /// FlutterFire app, not the object the kept instance was made with.
-Future<String> windowProvidersNotKept(String name) async {
-  final List<_TaggedToken> tokensMade = <_TaggedToken>[];
-  final List<_TaggedAppCheck> appChecksMade = <_TaggedAppCheck>[];
-  final List<FirebaseApp> askedFor = <FirebaseApp>[];
-  final DartDatabaseConfig saved = DartFirebaseDatabase.config;
-  DartFirebaseDatabase.config = DartDatabaseConfig(
-    tokenProviderFor: (FirebaseApp app) {
-      askedFor.add(app);
-      final _TaggedToken made = _TaggedToken('token-${tokensMade.length}');
-      tokensMade.add(made);
-      return made;
-    },
-    appCheckProviderFor: (FirebaseApp app) {
-      final _TaggedAppCheck made = _TaggedAppCheck('${appChecksMade.length}');
-      appChecksMade.add(made);
-      return made;
-    },
+Future<String> windowProvidersNotKept(String name) => _withTaggedFactories((
+  _Minted minted,
+) async {
+  final FirebaseApp app = await Firebase.initializeApp(
+    name: name,
+    options: options,
   );
-  try {
-    final FirebaseApp app = await Firebase.initializeApp(
-      name: name,
-      options: options,
-    );
-    final window = await deleteWithWindowUse(app);
-    await settle();
-    final int sentBefore = server.receivedAuthTokens.length;
-    final FirebaseApp again = await Firebase.initializeApp(
-      name: name,
-      options: options,
-    );
-    await outcome(FirebaseDatabase.instanceFor(app: again).goOnline);
-    final fs.FirebaseDatabase client = FirebaseDatabaseDart.clientFor(again);
-    await settle();
-    final dart_app.AuthTokenProvider auth = client.app.authProvider;
-    final Object token = auth is TokenOnChangeProvider ? auth.provider : auth;
-    final Object? appCheck = client.app.appCheckProvider;
-    final List<String?> sentAfter = server.receivedAuthTokens.sublist(
-      sentBefore,
-    );
-    final String result =
-        'during delete ${window.during}; minted ${tokensMade.length} token '
-        'and ${appChecksMade.length} App Check providers; client token '
-        'provider ${tokensMade.indexWhere((p) => identical(p, token))}, App '
-        'Check provider ${appChecksMade.indexWhere((p) => identical(p, appCheck))}; '
-        'tokens sent after the create again $sentAfter; last factory call '
-        'with the first app object ${identical(askedFor.last, app)}, with the '
-        'live app ${askedFor.last == Firebase.app(name)}';
-    await again.delete();
-    return result;
-  } finally {
-    DartFirebaseDatabase.config = saved;
-  }
+  final window = await deleteWithWindowUse(app);
+  await settle();
+  final int sentBefore = server.receivedAuthTokens.length;
+  final FirebaseApp again = await Firebase.initializeApp(
+    name: name,
+    options: options,
+  );
+  await outcome(FirebaseDatabase.instanceFor(app: again).goOnline);
+  final fs.FirebaseDatabase client = FirebaseDatabaseDart.clientFor(again);
+  await settle();
+  final List<String?> sentAfter = server.receivedAuthTokens.sublist(sentBefore);
+  final String result =
+      'during delete ${window.during}; minted ${minted.tokens.length} '
+      'token and ${minted.appChecks.length} App Check providers; client '
+      'token provider ${minted.tokenOf(client)}, App Check provider '
+      '${minted.appCheckOf(client)}; tokens sent after the create again '
+      '$sentAfter; last factory call with the first app object '
+      '${identical(minted.askedFor.last, app)}, with the live app '
+      '${minted.askedFor.last == Firebase.app(name)}';
+  await again.delete();
+  return result;
+});
+
+/// S14b: a window client of the app's database only; the app created again;
+/// a second database used first (it would adopt the firebase_app_dart app
+/// made in the window, with the window providers, if that app were kept),
+/// then the first database. Neither client carries a window provider, and
+/// the server gets the new token only.
+Future<String> windowClientThenOtherDatabaseFirst(String name) =>
+    _withTaggedFactories((_Minted minted) async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: name,
+        options: options,
+      );
+      final window = await deleteWithWindowUse(app);
+      await settle();
+      final int sentBefore = server.receivedAuthTokens.length;
+      final FirebaseApp again = await Firebase.initializeApp(
+        name: name,
+        options: options,
+      );
+      final String second = await outcome(
+        FirebaseDatabase.instanceFor(
+          app: again,
+          databaseURL: otherUrl,
+        ).goOnline,
+      );
+      final String first = await outcome(
+        FirebaseDatabase.instanceFor(app: again).goOnline,
+      );
+      final fs.FirebaseDatabase a = FirebaseDatabaseDart.clientFor(again);
+      final fs.FirebaseDatabase b = FirebaseDatabaseDart.clientFor(
+        again,
+        databaseURL: otherUrl,
+      );
+      await settle();
+      final String result =
+          'during delete ${window.during}; second $second, first $first; '
+          'window client closed ${await allClosed(window.clients)}, reused '
+          '${window.clients.contains(a)}, its dart app live '
+          '${_onLiveDartApp(window.clients)}; one dart app '
+          '${identical(a.app, b.app)}; token providers ${minted.tokenOf(a)} '
+          '${minted.tokenOf(b)}, App Check providers ${minted.appCheckOf(a)} '
+          '${minted.appCheckOf(b)}; tokens sent after the create again '
+          '${server.receivedAuthTokens.sublist(sentBefore)}';
+      await again.delete();
+      return '$result; after again.delete: dart apps ${_dartAppsNamed(name)}, '
+          'clients closed ${await allClosed(<fs.FirebaseDatabase>[a, b])}';
+    });
+
+/// S20 (open, needs the shared fix of `dartAppFor` with `FirebaseApp.host`
+/// of firebase_app_dart 0.2.4): this package's first use of the app while
+/// the delete runs, whose client factory throws after `dartAppFor` created
+/// the firebase_app_dart app D1; the app created again and used. No client
+/// of this package sits on D1, so nothing here deletes it: the unchanged
+/// `dartAppFor` hands it back, and the new client sends the window token.
+/// Pinned so the shared fix (a factory that throws deletes the app) shows
+/// up here.
+Future<String> windowFactoryThrows(String name) =>
+    _withTaggedFactories((_Minted minted) async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: name,
+        options: options,
+      );
+      final DatabaseClientFactory saved = DartFirebaseDatabase.clientFactory;
+      String during = 'not reached';
+      int dartAppsAfterThrow = -1;
+      duringDelete = (String deleting) {
+        if (deleting != name) {
+          return;
+        }
+        DartFirebaseDatabase.clientFactory =
+            (dart_app.FirebaseApp dartApp, DatabaseClientSettings settings) =>
+                throw StateError('factory failed');
+        during = 'ok';
+        try {
+          FirebaseDatabaseDart.clientFor(app);
+        } on Object catch (e) {
+          during = describe(e);
+        } finally {
+          DartFirebaseDatabase.clientFactory = saved;
+        }
+        dartAppsAfterThrow = _dartAppsNamed(name);
+      };
+      try {
+        await app.delete();
+      } finally {
+        duringDelete = null;
+        DartFirebaseDatabase.clientFactory = saved;
+      }
+      final FirebaseApp again = await Firebase.initializeApp(
+        name: name,
+        options: options,
+      );
+      final int sentBefore = server.receivedAuthTokens.length;
+      final String used = await outcome(
+        FirebaseDatabase.instanceFor(app: again).goOnline,
+      );
+      final fs.FirebaseDatabase client = FirebaseDatabaseDart.clientFor(again);
+      await settle();
+      final String result =
+          'during delete $during; dart apps after the throw '
+          '$dartAppsAfterThrow; again goOnline $used; minted '
+          '${minted.tokens.length} token providers; client token provider '
+          '${minted.tokenOf(client)}, App Check provider '
+          '${minted.appCheckOf(client)}; tokens sent after the create again '
+          '${server.receivedAuthTokens.sublist(sentBefore)}';
+      await again.delete();
+      return '$result; after again.delete: dart apps ${_dartAppsNamed(name)}';
+    });
+
+/// S13b: S13 through `instanceFor` of the app created with other options
+/// (`forApp` throws, no getter runs): the window client is closed and its
+/// firebase_app_dart app deleted before the throw.
+Future<String> windowClientThenOtherOptionsViaForApp(String name) async {
+  final FirebaseApp app = await Firebase.initializeApp(
+    name: name,
+    options: options,
+  );
+  final window = await deleteWithWindowUse(app);
+  final FirebaseApp again = await Firebase.initializeApp(
+    name: name,
+    options: otherKey,
+  );
+  final String used = await outcome(
+    FirebaseDatabase.instanceFor(app: again).goOnline,
+  );
+  return 'during delete ${window.during}; new object goOnline '
+      '${used == otherOptionsErrorOf(name) ? 'E' : used}; window client closed '
+      '${await allClosed(window.clients)}; dart apps ${_dartAppsNamed(name)}; '
+      '${hosts()}';
 }
+
+/// S18b (open, needs the shared fix of `dartAppFor`): S18 with tagged
+/// factories. The other package's app had no token or App Check provider,
+/// so `dartAppFor` gave it the ones minted in the window; it keeps them, and
+/// the new client after the create again sends the window token.
+Future<String> foreignDartAppGetsWindowProviders(String name) =>
+    _withTaggedFactories((_Minted minted) async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: name,
+        options: options,
+      );
+      final dart_app.FirebaseApp foreign = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(options),
+        name: name,
+      );
+      try {
+        final window = await deleteWithWindowUse(app);
+        await settle();
+        final int sentBefore = server.receivedAuthTokens.length;
+        final FirebaseApp again = await Firebase.initializeApp(
+          name: name,
+          options: options,
+        );
+        await outcome(FirebaseDatabase.instanceFor(app: again).goOnline);
+        final fs.FirebaseDatabase client = FirebaseDatabaseDart.clientFor(
+          again,
+        );
+        await settle();
+        final String result =
+            'during delete ${window.during}; window client closed '
+            '${await allClosed(window.clients)}; new client on the other '
+            "package's app ${identical(client.app, foreign)}; minted "
+            '${minted.tokens.length} token providers; client token provider '
+            '${minted.tokenOf(client)}, App Check provider '
+            '${minted.appCheckOf(client)}; tokens sent after the create again '
+            '${server.receivedAuthTokens.sublist(sentBefore)}';
+        await again.delete();
+        return result;
+      } finally {
+        await foreign.delete();
+      }
+    });
 
 /// S12: the cached object used, the app deleted (no use while the delete
 /// runs) and created again, the cached object used again, the app created
@@ -666,6 +870,8 @@ void defineDeleteWindowTests({bool windowReached = true}) {
 
   group('the first use while the delete runs', () {
     final String during = windowReached ? 'ok' : 'not reached';
+    // The index of the providers minted for the app created again.
+    final int fresh = windowReached ? 1 : 0;
     test('S11 no token provider: the client made then is closed at the '
         'no-app use after the delete and never reused', () async {
       expect(
@@ -761,12 +967,72 @@ void defineDeleteWindowTests({bool windowReached = true}) {
           'the new client still sits on that app', () async {
         expect(
           await windowClientOnOtherPackagesWindowApp('w9'),
-          'window client on D1 true; again goOnline ok; window client closed '
-          'true, reused false; D1 live true, new client on D1 true; tokens '
-          'sent after the create again [d1-window]',
+          'window clients on D1 true; again goOnline ok; window clients '
+          'closed true, reused false; D1 live true, new client on D1 true; '
+          'tokens sent after the create again [d1-window]',
+        );
+      });
+
+      test('S18b open (needs the shared fix): the other package\'s app keeps '
+          'the providers minted in the window', () async {
+        expect(
+          await foreignDartAppGetsWindowProviders('w12'),
+          'during delete ok; window client closed true; new client on the '
+          "other package's app true; minted 1 token providers; client token "
+          'provider 0, App Check provider 0; tokens sent after the create '
+          'again [token-0]',
         );
       });
     }
+
+    test('S14b a second database used first after the create again: no '
+        'client carries a window provider', () async {
+      expect(
+        await windowClientThenOtherDatabaseFirst('w10'),
+        'during delete $during; second ok, first ok; window client closed '
+        'true, reused false, its dart app live false; one dart app true; '
+        'token providers $fresh $fresh, App Check providers $fresh $fresh; '
+        'tokens sent after the create again [token-$fresh]; after '
+        'again.delete: dart apps 0, clients closed true',
+      );
+    });
+
+    test(
+      'S20 open (needs the shared fix): the client factory throws in the '
+      'window; the firebase_app_dart app made then keeps its providers',
+      () async {
+        expect(
+          await windowFactoryThrows('w11'),
+          windowReached
+              ? 'during delete StateError: factory failed; dart apps after the '
+                    'throw 1; again goOnline ok; minted 1 token providers; '
+                    'client token provider 0, App Check provider 0; tokens sent '
+                    'after the create again [token-0]; after again.delete: dart '
+                    'apps 0'
+              : 'during delete not reached; dart apps after the throw -1; again '
+                    'goOnline ok; minted 1 token providers; client token '
+                    'provider 0, App Check provider 0; tokens sent after the '
+                    'create again [token-0]; after again.delete: dart apps 0',
+        );
+      },
+    );
+
+    test(
+      'S13b through instanceFor with other options: StateError, and the '
+      'client made then is closed and its firebase_app_dart app deleted',
+      () async {
+        expect(
+          await windowClientThenOtherOptionsViaForApp('w13'),
+          windowReached
+              ? 'during delete ok; new object goOnline E; window client closed '
+                    'true; dart apps 0; [$mem]'
+              // No window client on the Dart core, so no kept instance of the
+              // name: the new object is made and works.
+              : 'during delete not reached; new object goOnline ok; window '
+                    'client closed true; dart apps 1; [$mem]',
+        );
+      },
+    );
 
     test('S12 without a use then, the app created again gets a new client, '
         'closed with it', () async {
