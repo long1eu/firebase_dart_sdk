@@ -300,7 +300,7 @@ jobs:
             packages: >-
               secure_flow firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
               cloud_firestore_dart_sqlite
-              firebase_admin_dart firebase_storage_dart firebase_auth_secure_storage_dart
+              firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
@@ -477,7 +477,7 @@ jobs:
             packages: >-
               secure_flow firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
               cloud_firestore_dart_sqlite
-              firebase_admin_dart firebase_storage_dart firebase_auth_secure_storage_dart
+              firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
