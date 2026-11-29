@@ -1,14 +1,16 @@
 name: CI
 
-# The checks of every pull request and of every push to main. The slow and opt-in suites (the
-# browser tests on both compilers, the Auth emulator tests, the soak and the long property runs,
-# the unit suite in a Linux amd64 container) run every night in nightly.yml, and on demand from
-# its "Run workflow" button. The browser tests also run here, on dart2wasm only, when a change
+# The checks of every push to main. Pull requests run no CI: while the SDK has no users, changes
+# are checked locally before a merge and here once on main. To run everything on a branch before
+# merging, start this workflow by hand on it (`gh workflow run ci.yml --ref <branch>`).
+#
+# The slow and opt-in suites (the browser tests on both compilers, the Auth emulator tests, the
+# soak and the long property runs, the unit suite in a Linux amd64 container) run every night in
+# nightly.yml, and on demand from its "Run workflow" button. The browser tests also run here, on dart2wasm only, when a change
 # touches what they cover. tool/README.md ("CI") describes the jobs.
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:

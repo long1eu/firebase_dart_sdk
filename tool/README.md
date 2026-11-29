@@ -442,55 +442,44 @@
   hand sets every filter. "Required" means the job has no `continue-on-error`, so its failure fails the run; `main` has
   no branch protection, so no check is enforced by GitHub itself. A skipped job counts as passed.
 
-  | Job | What it runs | Filter | Required | |---|---|---|---| | `changes` | The two path filters; their outputs gate
-  the jobs below. | none (always) | yes | | `unit-legs` | `test_all.sh` on Dart 3.8.0 in two legs
-  (`cloud_firestore_dart`; every other package and `examples`), the formatting checks, `dart analyze --fatal-infos` of
-  some `example`/`tool`/`bin` folders, and `firebase_auth_providers_dart` on its lowest dependencies. | none (always) |
-  yes, through `unit` | | `unit-stable-legs` | `test_all.sh` on Dart stable in the same two legs, plus the connectivity
-  test that adds a network interface as root (that step is allowed to fail). | none (always) | yes, through
-  `unit-stable` | | `unit` | Fails unless every leg of `unit-legs` passed (the check name of the 3.8.0 unit job). | none
-  (always) | yes | | `unit-stable` | Fails unless every leg of `unit-stable-legs` passed. | none (always) | yes | |
-  `public-api` | The scanner's own analyze, format and tests, then `dart tool/public_api/bin/check_public_api.dart`. |
-  `code` and `publicapi` | yes | | `integration` | `test_integration.sh standard` against the Firestore emulator on
-  8080, with the JS interop harness. | `code` | yes | | `integration-webchannel` | The same suite with
-  `--transport=webchannel`, on a private emulator (8090). | `code` | yes | | `integration-webchannel-longpolling` | The
-  same suite with `--transport=webchannel-longpolling`, on a private emulator. | `code` | yes | | `enterprise` |
-  `test/integration_enterprise` against the Enterprise edition emulator. | `code` | yes | |
-  `standard-suite-on-enterprise` | `test_integration.sh enterprise test/integration`: the standard suite on the
-  Enterprise emulator. | `code` | no, allowed to fail | | `browser` | `test_browser.sh dart2wasm`: Firestore's
-  `test/browser` in Chrome. | `code` and `browser` | yes | | `error-reporting-browser` | `firebase_error_reporting_dart`
-  tests in Chrome, dart2js and dart2wasm. | `code` and `errorreporting` | yes | | `analytics-browser` | The web import
-  check and the `firebase_analytics_dart` tests in Chrome, both compilers. | `code` and `analytics` | yes | |
-  `functions-browser` | The web import check and `test_browser_functions.sh` on dart2js and dart2wasm, with the
-  Functions emulator. | `code` and `functions` | yes | | `app-check-browser` | The web import check and the
-  `firebase_app_check_dart` tests in Chrome, both compilers. | `code` and `appcheck` | yes | | `transport-browser` | The
-  web import check, the `_firebase_transport_dart` tests and the seam test of `firebase_app_dart` in Chrome. | `code`
-  and `transport` | yes | | `secure-flow-browser` | `secure_flow`'s `test/browser` in Chrome, both compilers. | `code`
-  and `secureflow` | yes | | `secure-flow-flutter-apple` | On `macos-26`: analyze the example, build it for macOS and
-  the iOS simulator (also with CocoaPods), and run the plugin's XCTests. | `code` and `secureflow` | yes | |
-  `secure-flow-flutter-android` | The example APK, `check_facebook_manifest.sh` on its merged manifest, and the JVM
-  tests of `secure_flow_flutter_facebook`. | `code` and `secureflow` | yes | | `indexeddb-interop` |
-  `tool/bench/web_idb/js_import/interop_check.sh`: the IndexedDB cache against the JS SDK in Chrome, on a private
-  emulator. | `code` and `indexeddb` | yes | | `storage` | `firebase_storage_dart`'s `test/integration` and
-  `test/production` against the Storage and Auth emulators. | `code` | yes | | `functions` | `cloud_functions_dart`'s
-  emulator tests and its verification kit against the Functions emulator. | `code` and `functions` | yes | | `database`
-  | `firebase_database_dart`'s emulator tests (`-t emulator`) against the Database emulator. | `code` | yes | |
-  `database-browser` | `firebase_database_dart`'s whole test tree in Chrome; one job per compiler. | `code` and
-  `database` | yes | | `remote-config-browser` | The web import checks and `test_browser_remote_config.sh`
-  (Installations and Remote Config); one job per compiler. | `code` and `remoteconfig` | yes | | `ai-browser` | The web
-  import check and `test_browser_ai.sh`; one job per compiler. | `code` and `ai` | yes | | `data-connect` |
-  `firebase_data_connect_dart`'s `test/integration` against the Data Connect emulator. | `code` and `dataconnect` | yes
-  | | `data-connect-browser` | The web import check (no gRPC on the web) and `test_browser_data_connect.sh`; one job per
-  compiler. | `code` and `dataconnect` | yes | | `database-flutterfire-gate` | `test_flutterfire_database_gate.sh`:
-  FlutterFire's `firebase_database` tests on the shim. | `code` and `database` | no, allowed to fail | | `gallery` |
-  `build_gallery.sh`, `check_gallery.sh`, the tests of two examples, and the smoke test of the Realtime Database
-  examples. | `code` and (`database` or `gallery`) | yes | | `secure-storage-linux` |
-  `firebase_auth_secure_storage_dart` against libsecret (Secret Service). | `code` and `securestorage` | yes | |
-  `secure-storage-windows` | The same against DPAPI, on `windows-2025`. | `code` and `securestorage` | yes | |
-  `secure-storage-macos` | The same against the login keychain, on `macos-26`. | `code` and `securestorage` | no,
-  allowed to fail | | `flutter` | `test_all.sh` over the Flutter packages and examples, with the Firestore, Auth and
-  Database emulators. | `code` | yes | | `size` | `check_size.sh`: the lite and full web builds against their budgets. |
-  `code` | no, allowed to fail |
+  | Job | What it runs | Filter | Required |
+  |---|---|---|---|
+  | `changes` | The two path filters; their outputs gate the jobs below. | none (always) | yes |
+  | `unit-legs` | `test_all.sh` on Dart 3.8.0 in two legs (`cloud_firestore_dart`; every other package and `examples`), the formatting checks, `dart analyze --fatal-infos` of some `example`/`tool`/`bin` folders, and `firebase_auth_providers_dart` on its lowest dependencies. | none (always) | yes, through `unit` |
+  | `unit-stable-legs` | `test_all.sh` on Dart stable in the same two legs, plus the connectivity test that adds a network interface as root (that step is allowed to fail). | none (always) | yes, through `unit-stable` |
+  | `unit` | Fails unless every leg of `unit-legs` passed (the check name of the 3.8.0 unit job). | none (always) | yes |
+  | `unit-stable` | Fails unless every leg of `unit-stable-legs` passed. | none (always) | yes |
+  | `public-api` | The scanner's own analyze, format and tests, then `dart tool/public_api/bin/check_public_api.dart`. | `code` and `publicapi` | yes |
+  | `integration` | `test_integration.sh standard` against the Firestore emulator on 8080, with the JS interop harness. | `code` | yes |
+  | `integration-webchannel` | The same suite with `--transport=webchannel`, on a private emulator (8090). | `code` | yes |
+  | `integration-webchannel-longpolling` | The same suite with `--transport=webchannel-longpolling`, on a private emulator. | `code` | yes |
+  | `enterprise` | `test/integration_enterprise` against the Enterprise edition emulator. | `code` | yes |
+  | `standard-suite-on-enterprise` | `test_integration.sh enterprise test/integration`: the standard suite on the Enterprise emulator. | `code` | no, allowed to fail |
+  | `browser` | `test_browser.sh dart2wasm`: Firestore's `test/browser` in Chrome. | `code` and `browser` | yes |
+  | `error-reporting-browser` | `firebase_error_reporting_dart` tests in Chrome, dart2js and dart2wasm. | `code` and `errorreporting` | yes |
+  | `analytics-browser` | The web import check and the `firebase_analytics_dart` tests in Chrome, both compilers. | `code` and `analytics` | yes |
+  | `functions-browser` | The web import check and `test_browser_functions.sh` on dart2js and dart2wasm, with the Functions emulator. | `code` and `functions` | yes |
+  | `app-check-browser` | The web import check and the `firebase_app_check_dart` tests in Chrome, both compilers. | `code` and `appcheck` | yes |
+  | `transport-browser` | The web import check, the `_firebase_transport_dart` tests and the seam test of `firebase_app_dart` in Chrome. | `code` and `transport` | yes |
+  | `secure-flow-browser` | `secure_flow`'s `test/browser` in Chrome, both compilers. | `code` and `secureflow` | yes |
+  | `secure-flow-flutter-apple` | On `macos-26`: analyze the example, build it for macOS and the iOS simulator (also with CocoaPods), and run the plugin's XCTests. | `code` and `secureflow` | yes |
+  | `secure-flow-flutter-android` | The example APK, `check_facebook_manifest.sh` on its merged manifest, and the JVM tests of `secure_flow_flutter_facebook`. | `code` and `secureflow` | yes |
+  | `indexeddb-interop` | `tool/bench/web_idb/js_import/interop_check.sh`: the IndexedDB cache against the JS SDK in Chrome, on a private emulator. | `code` and `indexeddb` | yes |
+  | `storage` | `firebase_storage_dart`'s `test/integration` and `test/production` against the Storage and Auth emulators. | `code` | yes |
+  | `functions` | `cloud_functions_dart`'s emulator tests and its verification kit against the Functions emulator. | `code` and `functions` | yes |
+  | `database` | `firebase_database_dart`'s emulator tests (`-t emulator`) against the Database emulator. | `code` | yes |
+  | `database-browser` | `firebase_database_dart`'s whole test tree in Chrome; one job per compiler. | `code` and `database` | yes |
+  | `remote-config-browser` | The web import checks and `test_browser_remote_config.sh` (Installations and Remote Config); one job per compiler. | `code` and `remoteconfig` | yes |
+  | `ai-browser` | The web import check and `test_browser_ai.sh`; one job per compiler. | `code` and `ai` | yes |
+  | `data-connect` | `firebase_data_connect_dart`'s `test/integration` against the Data Connect emulator. | `code` and `dataconnect` | yes |
+  | `data-connect-browser` | The web import check (no gRPC on the web) and `test_browser_data_connect.sh`; one job per compiler. | `code` and `dataconnect` | yes |
+  | `database-flutterfire-gate` | `test_flutterfire_database_gate.sh`: FlutterFire's `firebase_database` tests on the shim. | `code` and `database` | no, allowed to fail |
+  | `gallery` | `build_gallery.sh`, `check_gallery.sh`, the tests of two examples, and the smoke test of the Realtime Database examples. | `code` and (`database` or `gallery`) | yes |
+  | `secure-storage-linux` | `firebase_auth_secure_storage_dart` against libsecret (Secret Service). | `code` and `securestorage` | yes |
+  | `secure-storage-windows` | The same against DPAPI, on `windows-2025`. | `code` and `securestorage` | yes |
+  | `secure-storage-macos` | The same against the login keychain, on `macos-26`. | `code` and `securestorage` | no, allowed to fail |
+  | `flutter` | `test_all.sh` over the Flutter packages and examples, with the Firestore, Auth and Database emulators. | `code` | yes |
+  | `size` | `check_size.sh`: the lite and full web builds against their budgets. | `code` | no, allowed to fail |
 
   **Which jobs will my change start?** Every change starts `changes`, the unit jobs and their
   `unit`/`unit-stable` aggregates. A change to documentation only (Markdown, `docs/`, `LICENSE`,
@@ -501,9 +490,10 @@
   change to `firebase_core/firebase_app_dart/lib` or its pubspec matches most product filters, and
   one to `ci.yml` or `.github/actions/` starts every job (`gallery` through the `database` filter).
 
-  - `workflows/ci.yml`, on every pull request, every push to main and by hand. A newer push cancels the run it
-    supersedes, on a pull request and on main alike: when several pull requests merge close together, only the run of
-    the newest commit of main finishes. The unit jobs start at once: `test_all.sh` on the lowest supported Dart (3.8.0,
+  - `workflows/ci.yml`, on every push to main and by hand (`gh workflow run ci.yml --ref <branch>` runs it on a branch
+    before a merge). Pull requests run no CI. A newer push cancels the run it supersedes, on a branch run by hand and on
+    main alike: when several pull requests merge close together, only the run of the newest commit of main finishes.
+    The unit jobs start at once: `test_all.sh` on the lowest supported Dart (3.8.0,
     with the formatting check of `lib` and `example` and a run of `firebase_auth_providers_dart` on its lowest
     dependencies; a skipped test of `secure_flow` fails the leg on both SDKs) and on stable (plus the connectivity test
     that adds a network interface, as root, allowed to fail). Each SDK runs in two parallel legs (`unit-legs`,
