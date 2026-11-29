@@ -153,6 +153,7 @@ final class PersistentConnection implements ServerActions {
   final Set<int> _pendingCredentials = <int>{};
   bool _warnedSilentCredentials = false;
   bool _warnedInsecure = false;
+  bool _warnedTokenFailure = false;
 
   // ---------------------------------------------------------------------------------------------
   // Lifecycle
@@ -715,10 +716,12 @@ final class PersistentConnection implements ServerActions {
       }
       _fetchingTokens = false;
       // The provider's message may hold a credential: only its type is logged (threat model T8).
+      // Logged once per run of consecutive failures; later ones go to debug.
       _log(
-        DatabaseLogLevel.warning,
+        _warnedTokenFailure ? DatabaseLogLevel.debug : DatabaseLogLevel.warning,
         'Failed to get a token: ${error.runtimeType}',
       );
+      _warnedTokenFailure = true;
       _scheduleReconnect();
       return;
     }
@@ -726,6 +729,7 @@ final class PersistentConnection implements ServerActions {
       return; // Interrupted, shut down or restarted while the tokens were fetched (8.1 step 3).
     }
     _fetchingTokens = false;
+    _warnedTokenFailure = false;
     if (!_shouldConnect) {
       return;
     }
