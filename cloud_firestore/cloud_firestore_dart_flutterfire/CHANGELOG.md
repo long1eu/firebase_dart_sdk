@@ -12,10 +12,16 @@
     keeps answering "no user" (`FirebaseNoSignedInUserException`), so requests that need no user still work.
   - On the web the end of `idTokenChanges()` does not close the provider: `firebase_auth_web` also ends that
     stream when other listeners of `idTokenChanges()` and `userChanges()` cancel, with the app alive. There the
-    provider listens again, and is closed when no FlutterFire app of its name exists any more (it looks when
-    the stream ends and at each `getAccessToken`). Known gap: on the web, a provider kept across an app that is
-    deleted and created again under the same name is not closed. It follows the new app; the check below keeps
-    its tokens with the right user.
+    provider listens again (Firestore can hear one extra token-refresh event then), and is closed when its
+    `FirebaseAuth` is no longer the one of its app: no FlutterFire app of that name exists, or
+    `FirebaseAuth.instanceFor` returns another object for it, as it does after a delete and a new
+    `initializeApp` with the same name. The provider looks before each use of the `FirebaseAuth` (`uid`,
+    `isClosed`, `getAccessToken`, `waitForCurrentUser`, the end of the stream) and never asks one that was
+    replaced: on the web, that would cut the listeners of the new app off `authStateChanges()`,
+    `idTokenChanges()` and `userChanges()`. Known gaps on the web: the close comes with the next of those calls,
+    not at the moment of the delete (`firebase_auth_web` sends nothing then); and with `firebase_auth` before
+    6.7, which keeps the `FirebaseAuth` object across a delete, the provider is not closed by a delete and a
+    new app of the same name.
   - A token is only returned for the user it names. The provider compares the `sub` claim of the ID token with
     its `uid` instead of trusting `FirebaseAuth.currentUser`; a token of another user is dropped, and a token
     of `firebase_auth` that names no user throws a `StateError`. With `fromSource`, a token that is not a JWT

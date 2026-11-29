@@ -63,13 +63,39 @@ class FakeFirebaseAuth extends Fake implements flutterfire.FirebaseAuth {
   /// How often idTokenChanges() was asked for.
   int streams = 0;
 
+  /// The FirebaseAuth of the app that was created under the same name after this one was deleted.
+  FakeFirebaseAuth? successor;
+
+  /// How often this object was asked after it was replaced.
+  int staleAccesses = 0;
+
+  flutterfire.User? _currentUser;
+
   @override
-  flutterfire.User? currentUser;
+  flutterfire.User? get currentUser {
+    _touch();
+    return _currentUser;
+  }
+
+  set currentUser(flutterfire.User? user) => _currentUser = user;
 
   @override
   Stream<flutterfire.User?> idTokenChanges() {
+    _touch();
     streams++;
     return changes.stream;
+  }
+
+  /// firebase_auth_web: asking a FirebaseAuth that was replaced builds a new platform object for the app name,
+  /// which replaces the stream controllers of the new app. Its listeners hear nothing from then on.
+  void _touch() {
+    final FakeFirebaseAuth? successor = this.successor;
+    if (successor != null) {
+      staleAccesses++;
+      successor.changes = StreamController<flutterfire.User?>.broadcast(
+        sync: true,
+      );
+    }
   }
 
   FakePluginUser userOf(String uid) => FakePluginUser(uid, native);
@@ -77,21 +103,25 @@ class FakeFirebaseAuth extends Fake implements flutterfire.FirebaseAuth {
   /// A sign-in (or a sign-out, with null): native first, then currentUser, then the event.
   void signIn(String? uid, {bool emit = true}) {
     native.uid = uid;
-    currentUser = uid == null ? null : userOf(uid);
+    _currentUser = uid == null ? null : userOf(uid);
     if (emit) {
-      changes.add(currentUser);
+      changes.add(_currentUser);
     }
   }
 
   /// firebase_auth_web: the last userChanges() listener cancels after an idTokenChanges() listener did, and the
   /// plugin closes the controller under the listeners that are left. Nobody was deleted; the next
-  /// idTokenChanges() gets a new controller, which starts with the current user.
+  /// idTokenChanges() gets a new controller, which reports the current user twice: once by the plugin, once
+  /// by the JS SDK when the plugin listens to it again.
   Future<void> closeStreamLikeTheWeb() async {
     final StreamController<flutterfire.User?> old = changes;
     late final StreamController<flutterfire.User?> next;
     next = StreamController<flutterfire.User?>.broadcast(
       sync: true,
-      onListen: () => scheduleMicrotask(() => next.add(currentUser)),
+      onListen: () => scheduleMicrotask(() {
+        next.add(_currentUser);
+        next.add(_currentUser);
+      }),
     );
     changes = next;
     await old.close();
@@ -413,16 +443,16 @@ void main() {
   });
 
   group('on the web the end of the stream is not the end of the app', () {
-    late bool appExists;
+    late bool isLive;
 
     FlutterFireAuthTokenProvider webProvider() => providerOfPlugin(
       auth,
       userChangeTimeout: const Duration(seconds: 10),
       web: true,
-      appExists: () => appExists,
+      isLive: () => isLive,
     );
 
-    setUp(() => appExists = true);
+    setUp(() => isLive = true);
 
     test('the plugin closes the stream with the app alive: the provider '
         'listens again and keeps serving', () async {
@@ -438,8 +468,8 @@ void main() {
       expect(auth.streams, 2);
       expect(provider.isClosed, isFalse);
       expect(provider.uid, 'alice');
-      // The replay of the new stream is not a change for Firestore.
-      expect(tokens, isEmpty);
+      // Firestore hears the second report of the same user as a token refresh, and no change of user.
+      expect(tokens, <String>[FlutterFireAuthTokenProvider.changedTokenMarker]);
       expect(
         (await atOnce(
           provider.getAccessToken(forceRefresh: false),
@@ -450,7 +480,8 @@ void main() {
       // It follows the new stream: a switch, and a second close.
       auth.signIn('bob');
       expect(provider.uid, 'bob');
-      expect(tokens, hasLength(1));
+      expect(tokens, hasLength(2));
+      expect(tokens, isNot(contains('')));
       await auth.closeStreamLikeTheWeb();
       expect(auth.streams, 3);
       expect(
@@ -483,7 +514,7 @@ void main() {
     test('the stream ends and the app is gone: closed', () async {
       auth.signIn('alice');
       final FlutterFireAuthTokenProvider provider = webProvider();
-      appExists = false;
+      isLive = false;
       await auth.closeStreamLikeTheWeb();
       expect(auth.streams, 1);
       expect(provider.isClosed, isTrue);
@@ -503,10 +534,12 @@ void main() {
       );
       final Future<void> expectation = expectLater(atOnce(token), throwsClosed);
       await Future<void>.delayed(Duration.zero);
-      appExists = false;
+      auth.successor = FakeFirebaseAuth();
+      isLive = false;
       auth.native.gate!.complete();
       await expectation;
       expect(provider.isClosed, isTrue);
+      expect(auth.staleAccesses, 0);
       expect(provider.uid, isNull);
       await expectLater(
         atOnce(provider.getAccessToken(forceRefresh: false)),
@@ -517,12 +550,153 @@ void main() {
     test('the app is gone before the call: closed without a fetch', () async {
       auth.signIn('alice');
       final FlutterFireAuthTokenProvider provider = webProvider();
-      appExists = false;
+      isLive = false;
       await expectLater(
         atOnce(provider.getAccessToken(forceRefresh: false)),
         throwsClosed,
       );
       expect(auth.native.fetches, 0);
+    });
+
+    test('deleted and created again with another user: closed, and the '
+        'replaced FirebaseAuth is never asked', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      final List<String> tokens = <String>[];
+      provider.onTokenChanged.listen(
+        (AuthTokenChange change) => tokens.add(change.token),
+      );
+
+      // The new app of that name, with its own FirebaseAuth, its own listener and bob signed in.
+      final FakeFirebaseAuth next = FakeFirebaseAuth();
+      final List<String?> heardByTheNewApp = <String?>[];
+      next.idTokenChanges().listen(
+        (flutterfire.User? user) => heardByTheNewApp.add(user?.uid),
+      );
+      auth.successor = next;
+      auth.native.uid = 'bob';
+      isLive = false;
+
+      expect(provider.uid, isNull);
+      expect(provider.isClosed, isTrue);
+      await expectLater(
+        atOnce(provider.getAccessToken(forceRefresh: false)),
+        throwsClosed,
+      );
+      await expectLater(atOnce(provider.waitForCurrentUser()), throwsClosed);
+      expect(tokens, <String>['']);
+      expect(auth.native.fetches, 0);
+      await provider.dispose();
+      expect(auth.staleAccesses, 0);
+
+      // The listeners of the new app were not cut off.
+      next.signIn('bob');
+      expect(heardByTheNewApp, <String?>['bob']);
+    });
+
+    for (final String call in <String>[
+      'uid',
+      'isClosed',
+      'getAccessToken',
+      'waitForCurrentUser',
+    ]) {
+      test('$call alone sees that the FirebaseAuth was replaced', () async {
+        auth.signIn('alice');
+        final FlutterFireAuthTokenProvider provider = webProvider();
+        auth.successor = FakeFirebaseAuth();
+        isLive = false;
+        switch (call) {
+          case 'uid':
+            expect(provider.uid, isNull);
+          case 'isClosed':
+            expect(provider.isClosed, isTrue);
+          case 'getAccessToken':
+            await expectLater(
+              atOnce(provider.getAccessToken(forceRefresh: false)),
+              throwsClosed,
+            );
+          case 'waitForCurrentUser':
+            await expectLater(
+              atOnce(provider.waitForCurrentUser()),
+              throwsClosed,
+            );
+        }
+        expect(auth.staleAccesses, 0);
+        expect(provider.isClosed, isTrue);
+      });
+    }
+
+    test('replaced while a call waits for the event of a user: the call '
+        'fails and the object is not asked again', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      auth.signIn('bob', emit: false);
+      final Future<void> waiting = expectLater(
+        atOnce(provider.waitForCurrentUser()),
+        throwsClosed,
+      );
+      auth.successor = FakeFirebaseAuth();
+      isLive = false;
+      expect(provider.uid, isNull);
+      await waiting;
+      expect(auth.staleAccesses, 0);
+    });
+
+    test('made for a FirebaseAuth that is already replaced: closed from the '
+        'start', () async {
+      auth.signIn('alice');
+      auth.successor = FakeFirebaseAuth();
+      isLive = false;
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      expect(provider.isClosed, isTrue);
+      expect(provider.uid, isNull);
+      await atOnce(provider.ready);
+      await expectLater(
+        atOnce(provider.getAccessToken(forceRefresh: false)),
+        throwsClosed,
+      );
+      await provider.dispose();
+      expect(auth.staleAccesses, 0);
+      expect(auth.streams, 0);
+    });
+
+    test('the close seen inside a listener of onTokenChanged does not '
+        'emit from inside the event', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = webProvider();
+      final List<String> tokens = <String>[];
+      final List<String?> uids = <String?>[];
+      provider.onTokenChanged.listen((AuthTokenChange change) {
+        tokens.add(change.token);
+        uids.add(provider.uid);
+      });
+      auth.changes.add(auth.currentUser); // the replay
+      isLive = false;
+      auth.changes.add(auth.currentUser); // a refresh: Firestore reads uid
+      await Future<void>.delayed(Duration.zero);
+      expect(tokens, <String>[
+        FlutterFireAuthTokenProvider.changedTokenMarker,
+        '',
+      ]);
+      expect(uids, <String?>[null, null]);
+    });
+
+    test('an error of the plugin in its cancel handler stays out of the '
+        'zone', () async {
+      final List<Object> uncaught = <Object>[];
+      await runZonedGuarded(() async {
+        auth.changes = StreamController<flutterfire.User?>.broadcast(
+          sync: true,
+          onCancel: () => throw StateError('Null check operator'),
+        );
+        auth.signIn('alice');
+        final FlutterFireAuthTokenProvider provider = webProvider();
+        isLive = false;
+        expect(provider.isClosed, isTrue);
+        await Future<void>.delayed(Duration.zero);
+        await provider.dispose();
+      }, (Object error, StackTrace stackTrace) => uncaught.add(error));
+      expect(uncaught, isEmpty);
     });
 
     test('a stream that ends each time it is listened to closes the '
@@ -547,7 +721,7 @@ void main() {
         auth,
         userChangeTimeout: const Duration(seconds: 10),
         web: false,
-        appExists: () => true,
+        isLive: () => true,
       );
       await auth.closeStreamLikeTheWeb();
       expect(provider.isClosed, isTrue);
