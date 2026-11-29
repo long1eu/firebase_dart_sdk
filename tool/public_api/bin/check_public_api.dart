@@ -90,8 +90,7 @@ Future<void> main(List<String> args) async {
       multiLine: true,
     ).firstMatch(pubspec.readAsStringSync());
     final String pkg = name!.group(1)!;
-    if (pubGet &&
-        !File(p.join(dir, '.dart_tool', 'package_config.json')).existsSync()) {
+    if (pubGet && !_hasPackageConfig(dir)) {
       final ProcessResult r = await Process.run('dart', <String>[
         'pub',
         'get',
@@ -184,3 +183,21 @@ Iterable<String> _readAllowlist(File f) => f
     .readAsLinesSync()
     .map((String l) => l.trim())
     .where((String l) => l.isNotEmpty && !l.startsWith('#'));
+
+/// Whether [dir] has a package config: its own, or the one at the root of the
+/// pub workspace it is in (the closest parent that has one).
+bool _hasPackageConfig(String dir) {
+  String current = p.absolute(dir);
+  while (true) {
+    if (File(
+      p.join(current, '.dart_tool', 'package_config.json'),
+    ).existsSync()) {
+      return true;
+    }
+    final String parent = p.dirname(current);
+    if (parent == current) {
+      return false;
+    }
+    current = parent;
+  }
+}

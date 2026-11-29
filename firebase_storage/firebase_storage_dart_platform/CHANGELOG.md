@@ -15,6 +15,8 @@
   whose first call for the app comes while the delete runs, after the app of another package was deleted, still
   creates one; and after a delete of another app than the default one failed, the calls throw `no-app` until a delete
   succeeds.
+- The constraints on `firebase_app_dart` and `firebase_storage_dart` are `^0.2.3` and `^0.2.1` instead of `^0.2.0`,
+  the versions this package is developed and tested with.
 
 ## 0.2.1
 

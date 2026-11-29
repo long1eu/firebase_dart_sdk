@@ -37,9 +37,26 @@ Future<String?> fetchText(String file) async {
   }
 }
 
+/// Hybrid code (run on the VM by `spawnHybridCode`, in the package folder): sends the text of
+/// pubspec.lock, which is in this package or at the root of the pub workspace it is in, or null.
+/// The test server serves this package only, so the browser cannot fetch a workspace lock.
+const String _readLock = r'''
+import 'dart:io';
+
+void hybridMain(dynamic channel) {
+  Directory dir = Directory.current.absolute;
+  while (!File('${dir.path}/pubspec.lock').existsSync() &&
+      dir.parent.path != dir.path) {
+    dir = dir.parent;
+  }
+  final File lock = File('${dir.path}/pubspec.lock');
+  channel.sink.add(lock.existsSync() ? lock.readAsStringSync() : null);
+}
+''';
+
 /// The sqlite3 version in pubspec.lock, e.g. `[3, 5, 2]`.
 Future<List<int>?> lockedSqlite3() async {
-  final String? lock = await fetchText('../../pubspec.lock');
+  final String? lock = await spawnHybridCode(_readLock).stream.first as String?;
   if (lock == null) {
     return null;
   }

@@ -10,6 +10,11 @@ analyzer:
     - '**.pbjson.dart'
     - '**.pbserver.dart'
     - '**.pbenum.dart'
+  errors:
+    # An import of a package that pubspec.yaml does not declare works while a shared package
+    # config (pubspec_overrides.yaml, or a pub workspace) provides it, and breaks once the package
+    # is published. tool/test_all.sh fails on warnings, not on infos.
+    depend_on_referenced_packages: warning
 
 linter:
   rules:

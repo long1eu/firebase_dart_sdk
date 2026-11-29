@@ -233,6 +233,36 @@ void main() {
       },
     );
 
+    test(
+      'a pubspec change of `resolution:` alone needs no release, another change does',
+      () async {
+        final FakeGit git = releasedRepo();
+        git.commit(<String, String?>{
+          '$dir/pubspec.yaml': pubspec(
+            'core_dart',
+            '0.3.0',
+            extra: 'resolution: workspace\n',
+          ),
+        });
+        PackagePlan p = await planOf(git, <String, String>{
+          'core_dart': '0.3.0',
+        });
+        expect(p.changed, isEmpty);
+        expect(p.bookkeeping, <String>['$dir/pubspec.yaml']);
+        expect(p.status, 'unchanged');
+
+        git.commit(<String, String?>{
+          '$dir/pubspec.yaml': pubspec(
+            'core_dart',
+            '0.3.0',
+            extra: 'resolution: workspace\ndependencies:\n  meta: ^1.11.0\n',
+          ),
+        });
+        p = await planOf(git, <String, String>{'core_dart': '0.3.0'});
+        expect(p.changed, <String>['$dir/pubspec.yaml']);
+      },
+    );
+
     test('a deleted published file is a change', () async {
       final FakeGit git = releasedRepo();
       git.commit(<String, String?>{'$dir/README.md': null});
