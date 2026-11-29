@@ -139,8 +139,8 @@ void main() {
     test('iOS, configured: Limited Login for facebook.com only', () async {
       final FacebookSignInPresenter presenter =
           await FacebookSignInPresenter.create();
-      expect(presenter.login, FacebookLoginKind.limited);
-      expect(presenter.isConfigured, isTrue);
+      expect(presenter.tokenKind, FacebookTokenKind.idToken);
+      expect(presenter.availability, ProviderAppAvailability.available);
       expect(presenter.canSignIn('facebook.com'), isTrue);
       expect(presenter.canSignIn('apple.com'), isFalse);
       expect(presenter.canSignIn('google.com'), isFalse);
@@ -151,7 +151,7 @@ void main() {
       fake.configured = false;
       final FacebookSignInPresenter presenter =
           await FacebookSignInPresenter.create();
-      expect(presenter.isConfigured, isFalse);
+      expect(presenter.availability, ProviderAppAvailability.notConfigured);
       expect(presenter.canSignIn('facebook.com'), isFalse);
     });
 
@@ -161,7 +161,7 @@ void main() {
         onPlatform(TargetPlatform.android);
         final FacebookSignInPresenter strict =
             await FacebookSignInPresenter.create();
-        expect(strict.login, FacebookLoginKind.classic);
+        expect(strict.tokenKind, FacebookTokenKind.accessToken);
         expect(strict.canSignIn('facebook.com'), isFalse);
 
         final FacebookSignInPresenter optedIn =
@@ -189,7 +189,11 @@ void main() {
         debugDefaultTargetPlatformOverride = platform;
         final FacebookSignInPresenter presenter =
             await FacebookSignInPresenter.create(acceptAccessTokenOnly: true);
-        expect(presenter.login, isNull);
+        expect(presenter.tokenKind, isNull);
+        expect(
+          presenter.availability,
+          ProviderAppAvailability.unsupportedPlatform,
+        );
         expect(presenter.canSignIn('facebook.com'), isFalse);
         expect(fake.calls, isEmpty);
       });
@@ -199,7 +203,7 @@ void main() {
       fake.platform = 'android';
       final FacebookSignInPresenter presenter =
           await FacebookSignInPresenter.create(acceptAccessTokenOnly: true);
-      expect(presenter.login, isNull);
+      expect(presenter.availability, ProviderAppAvailability.pluginMissing);
       expect(presenter.canSignIn('facebook.com'), isFalse);
     });
 
@@ -226,7 +230,7 @@ void main() {
           .setMockMethodCallHandler(_channel, null);
       final FacebookSignInPresenter presenter =
           await FacebookSignInPresenter.create();
-      expect(presenter.login, isNull);
+      expect(presenter.availability, ProviderAppAvailability.pluginMissing);
       expect(presenter.canSignIn('facebook.com'), isFalse);
     });
 
@@ -235,7 +239,7 @@ void main() {
           await FacebookSignInPresenter.create();
       expect(
         presenter.toString(),
-        'FacebookSignInPresenter(login: limited, configured: true, '
+        'FacebookSignInPresenter(availability: available, tokenKind: idToken, '
         'acceptAccessTokenOnly: false)',
       );
     });
@@ -769,55 +773,114 @@ void main() {
       );
     }
 
-    test(
-      'two presenters share one sign-in slot and one generation counter',
-      () async {
-        final Completer<Object?> pending = Completer<Object?>();
-        fake.onSignIn = (Map<Object?, Object?> _) => pending.future;
-        final FacebookSignInPresenter first =
-            await FacebookSignInPresenter.create();
-        final FacebookSignInPresenter second =
-            await FacebookSignInPresenter.create();
-        final Future<OAuthResult> running = _flow().run(presenter: first);
-        await pumpEventQueue();
-        await expectLater(
-          _flow().run(presenter: second),
-          throwsA(
-            isA<ProviderAppSignInException>().having(
-              (ProviderAppSignInException e) => e.reason,
-              'reason',
-              ProviderAppFailureReason.busy,
-            ),
+    test('two presenters have their own guard and generations; the native side '
+        'keeps the one slot', () async {
+      // A native side like the real one: one request per engine, busy while it lives.
+      Completer<Object?>? active;
+      fake.onSignIn = (Map<Object?, Object?> _) {
+        if (active != null) {
+          throw PlatformException(code: 'busy');
+        }
+        return (active = Completer<Object?>()).future;
+      };
+      final FacebookSignInPresenter first =
+          await FacebookSignInPresenter.create();
+      final FacebookSignInPresenter second =
+          await FacebookSignInPresenter.create();
+      final Future<OAuthResult> running = _flow().run(presenter: first);
+      await pumpEventQueue();
+      // Not the guard of `second` (it is idle): the native side says busy.
+      await expectLater(
+        _flow().run(presenter: second),
+        throwsA(
+          isA<ProviderAppSignInException>().having(
+            (ProviderAppSignInException e) => e.reason,
+            'reason',
+            ProviderAppFailureReason.busy,
           ),
-        );
-        pending.complete(<String, Object?>{
-          'idToken': _jwt(<String, Object?>{'nonce': _hashedNonce}),
-        });
-        await running;
-        fake.onSignIn = null;
-        await _flow().run(presenter: second);
-        final List<int> generations = <int>[
-          for (final MethodCall call in fake.signIns)
-            (call.arguments as Map<Object?, Object?>)['generation']! as int,
-        ];
-        expect(generations, hasLength(2));
-        expect(generations[1], greaterThan(generations[0]));
+        ),
+      );
+      active!.complete(<String, Object?>{
+        'idToken': _jwt(<String, Object?>{'nonce': _hashedNonce}),
+      });
+      await running;
+      active = null;
+      fake.onSignIn = null;
+      await _flow().run(presenter: second);
+      final List<int> generations = <int>[
+        for (final MethodCall call in fake.signIns)
+          (call.arguments as Map<Object?, Object?>)['generation']! as int,
+      ];
+      expect(generations, hasLength(3));
+      expect(generations.toSet(), hasLength(3));
 
-        // A cancel from either presenter names that shared generation.
-        final Completer<Object?> third = Completer<Object?>();
-        fake.onSignIn = (Map<Object?, Object?> _) => third.future;
-        final Future<OAuthResult> cancelled = _flow().run(presenter: second);
-        await pumpEventQueue();
-        await first.cancelPending();
-        third.completeError(PlatformException(code: 'canceled'));
-        await expectLater(cancelled, throwsA(isA<SecureFlowCancelled>()));
-        expect(
-          (fake.cancels.single.arguments
-              as Map<Object?, Object?>)['generation'],
-          (fake.signIns.last.arguments as Map<Object?, Object?>)['generation'],
-        );
-      },
-    );
+      // A cancel of one presenter names that presenter's generation only.
+      final Completer<Object?> third = Completer<Object?>();
+      fake.onSignIn = (Map<Object?, Object?> _) => third.future;
+      final Future<OAuthResult> cancelled = _flow().run(presenter: second);
+      await pumpEventQueue();
+      await first.cancelPending();
+      expect(fake.cancels, isEmpty);
+      await second.cancelPending();
+      third.completeError(PlatformException(code: 'canceled'));
+      await expectLater(cancelled, throwsA(isA<SecureFlowCancelled>()));
+      expect(
+        (fake.cancels.single.arguments as Map<Object?, Object?>)['generation'],
+        (fake.signIns.last.arguments as Map<Object?, Object?>)['generation'],
+      );
+    });
+
+    test('after a hot restart, the answer of a request left alive natively never '
+        'completes or cancels a new one', () async {
+      // One request per engine, kept across a hot restart; a cancel only for its generation.
+      final Map<int, Completer<Object?>> open = <int, Completer<Object?>>{};
+      int? active;
+      fake.onSignIn = (Map<Object?, Object?> args) {
+        if (active != null) {
+          throw PlatformException(code: 'busy');
+        }
+        final int generation = args['generation']! as int;
+        active = generation;
+        return (open[generation] = Completer<Object?>()).future;
+      };
+      final FacebookSignInPresenter before =
+          await FacebookSignInPresenter.create();
+      unawaited(
+        _flow()
+            .run(presenter: before)
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
+      await pumpEventQueue();
+      final int old = open.keys.single;
+
+      // Hot restart: a new presenter with a new channel object and its own counter.
+      final FacebookSignInPresenter after =
+          await FacebookSignInPresenter.create();
+      await expectLater(
+        _flow().run(presenter: after),
+        throwsA(isA<ProviderAppSignInException>()),
+      );
+      expect(
+        (fake.signIns.last.arguments as Map<Object?, Object?>)['generation'],
+        isNot(old),
+      );
+      await after.cancelPending();
+      expect(fake.cancels, isEmpty); // the old request is not touched
+
+      // The old request answers: its answer goes to the old call only.
+      open[old]!.complete(<String, Object?>{
+        'idToken': _jwt(<String, Object?>{'nonce': _hashedNonce}),
+      });
+      active = null;
+      fake.onSignIn = null;
+      final OAuthTokens tokens =
+          await _flow().run(presenter: after) as OAuthTokens;
+      expect(tokens.idToken, isNotNull);
+      expect(
+        (fake.signIns.last.arguments as Map<Object?, Object?>)['generation'],
+        isNot(old),
+      );
+    });
 
     test(
       "a person's cancel and the app's cancel give the same neutral message",

@@ -72,10 +72,10 @@ class _SignInPageState extends State<SignInPage> {
             : 'Sign in with Apple is not available here (iOS 13+ or macOS 10.15+ only).',
         if (facebook != null)
           facebook.canSignIn(FacebookSignInPresenter.providerId)
-              ? 'Facebook Login: ready (${facebook.login!.name} login).'
-              : facebook.login == null
-              ? 'Facebook Login is not available here (iOS and Android only).'
-              : 'Facebook Login is not configured (see the README).',
+              ? 'Facebook Login: ready (${facebook.tokenKind!.name}).'
+              : facebook.availability == ProviderAppAvailability.notConfigured
+              ? 'Facebook Login is not configured (see the README).'
+              : 'Facebook Login is not available here (${facebook.availability.name}).',
       ].join('\n');
     });
   }
@@ -143,7 +143,7 @@ Future<String> _run(AppleSignInPresenter apple) async {
   // The raw nonce stays here and goes to Firebase; Apple gets its SHA-256 hash only.
   final String rawNonce = _random();
   final String hashedNonce = sha256.convert(utf8.encode(rawNonce)).toString();
-  final OAuthTokens tokens;
+  final AppleOAuthTokens tokens;
   try {
     final OAuthResult result = await OAuthFlow.authorization(
       providerId: AppleSignInPresenter.providerId,
@@ -155,7 +155,10 @@ Future<String> _run(AppleSignInPresenter apple) async {
       rawNonce: rawNonce,
       hashedNonce: hashedNonce,
     ).run(presenter: apple, timeout: const Duration(minutes: 3));
-    tokens = result as OAuthTokens;
+    if (result is! AppleOAuthTokens) {
+      return 'Sign in with Apple returned an unexpected result.';
+    }
+    tokens = result;
   } on SecureFlowCancelled {
     return 'Cancelled.';
   } on SecureFlowException catch (e) {
@@ -164,8 +167,7 @@ Future<String> _run(AppleSignInPresenter apple) async {
     return e.message;
   }
 
-  final AppleSignInDetails? details = apple.detailsOf(tokens);
-  final AppleFullName? name = details?.fullName;
+  final AppleFullName? name = tokens.details.fullName;
   if (_apiKey.isEmpty) {
     return 'Apple sign-in worked (an ID token came back; name: '
         '${name == null ? 'not sent, not a first sign-in' : 'sent'}). '
@@ -179,7 +181,7 @@ Future<String> _run(AppleSignInPresenter apple) async {
   try {
     final UserCredential user = await auth.signInWithCredential(
       AppleAuthProvider.credentialWithIdToken(
-        tokens.idToken!,
+        tokens.idToken,
         rawNonce,
         name == null
             ? null

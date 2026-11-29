@@ -141,6 +141,38 @@ void main() {
       expect(await canSignIn(TargetPlatform.iOS, os('ios', 18, 1)), isTrue);
     });
 
+    test('availability says why it cannot sign in', () async {
+      Future<ProviderAppAvailability> availability(
+        TargetPlatform platform,
+        Map<String, Object?>? answer,
+      ) async {
+        debugDefaultTargetPlatformOverride = platform;
+        fake.availability = answer;
+        return (await AppleSignInPresenter.create()).availability;
+      }
+
+      expect(
+        await availability(TargetPlatform.iOS, os('ios', 17, 0)),
+        ProviderAppAvailability.available,
+      );
+      expect(
+        await availability(TargetPlatform.iOS, os('ios', 12, 0)),
+        ProviderAppAvailability.unsupportedVersion,
+      );
+      expect(
+        await availability(TargetPlatform.android, os('ios', 17, 0)),
+        ProviderAppAvailability.unsupportedPlatform,
+      );
+      expect(
+        await availability(TargetPlatform.iOS, os('macos', 14, 0)),
+        ProviderAppAvailability.pluginMissing,
+      );
+      expect(
+        await availability(TargetPlatform.iOS, null),
+        ProviderAppAvailability.pluginMissing,
+      );
+    });
+
     test('not iOS 12', () async {
       expect(await canSignIn(TargetPlatform.iOS, os('ios', 12, 5)), isFalse);
     });
@@ -212,7 +244,7 @@ void main() {
           .setMockMethodCallHandler(_channel, null);
       final AppleSignInPresenter presenter =
           await AppleSignInPresenter.create();
-      expect(presenter.isAvailable, isFalse);
+      expect(presenter.availability, ProviderAppAvailability.pluginMissing);
       expect(presenter.canSignIn('apple.com'), isFalse);
     });
 
@@ -532,12 +564,12 @@ void main() {
       };
       final AppleSignInPresenter presenter =
           await AppleSignInPresenter.create();
-      final OAuthTokens tokens =
-          await _flow().run(presenter: presenter) as OAuthTokens;
+      final AppleOAuthTokens tokens =
+          await _flow().run(presenter: presenter) as AppleOAuthTokens;
       final String printed =
-          '$tokens ${presenter.detailsOf(tokens)} ${presenter.detailsOf(tokens)!.fullName} '
+          '$tokens ${tokens.details} ${tokens.details.fullName} '
           '$presenter';
-      expect(printed, isNot(contains(tokens.idToken!)));
+      expect(printed, isNot(contains(tokens.idToken)));
       expect(printed, isNot(contains('auth-code-secret')));
       expect(printed, isNot(contains('person@example.com')));
       expect(printed, isNot(contains('Given')));
@@ -684,8 +716,8 @@ void main() {
         final Future<OAuthResult> second = _flow().run(presenter: presenter);
         await pumpEventQueue();
         open[generations().last]!.complete(credential('user-2'));
-        final OAuthTokens tokens = await second as OAuthTokens;
-        expect(presenter.detailsOf(tokens)!.user, 'user-2');
+        final AppleOAuthTokens tokens = await second as AppleOAuthTokens;
+        expect(tokens.details.user, 'user-2');
       },
     );
 
@@ -782,7 +814,6 @@ void main() {
         }
       };
 
-      ProviderAppChannel.restartGenerations(); // the app starts
       final AppleSignInPresenter before = await AppleSignInPresenter.create();
       unawaited(
         _flow()
@@ -792,9 +823,9 @@ void main() {
       await pumpEventQueue();
       final int old = generations().single;
 
-      // Hot restart: new isolate state (a new presenter, the counter started again), the native
-      // request of `old` still alive, its reply going to a call that no longer listens.
-      ProviderAppChannel.restartGenerations();
+      // Hot restart: new isolate state (a new presenter with a new channel object, whose counter
+      // starts again at its own random value), the native request of `old` still alive, its reply
+      // going to a call that no longer listens.
       final AppleSignInPresenter after = await AppleSignInPresenter.create();
       await expectLater(
         _flow().run(presenter: after),
@@ -818,8 +849,8 @@ void main() {
       final int newest = generations().last;
       expect(newest, isNot(old));
       open[newest]!.complete(credential('user-after-restart'));
-      final OAuthTokens tokens = await third as OAuthTokens;
-      expect(after.detailsOf(tokens)!.user, 'user-after-restart');
+      final AppleOAuthTokens tokens = await third as AppleOAuthTokens;
+      expect(tokens.details.user, 'user-after-restart');
     });
 
     test(
@@ -832,9 +863,9 @@ void main() {
         await pumpEventQueue();
         open[generations().single]!.complete(credential('user-1'));
         final Future<void> cancelling = presenter.cancelPending();
-        final OAuthTokens tokens = await run as OAuthTokens;
+        final AppleOAuthTokens tokens = await run as AppleOAuthTokens;
         await cancelling;
-        expect(presenter.detailsOf(tokens)!.user, 'user-1');
+        expect(tokens.details.user, 'user-1');
       },
     );
 
@@ -1074,8 +1105,8 @@ void main() {
       final Future<OAuthResult> third = _flow().run(presenter: presenter);
       await pumpEventQueue();
       open[generations().last]!.complete(credential('user-new'));
-      final OAuthTokens tokens = await third as OAuthTokens;
-      expect(presenter.detailsOf(tokens)!.user, 'user-new');
+      final AppleOAuthTokens tokens = await third as AppleOAuthTokens;
+      expect(tokens.details.user, 'user-new');
       expect(generations().toSet(), hasLength(generations().length));
     });
   });
@@ -1106,7 +1137,7 @@ void main() {
           );
       final AppleSignInPresenter presenter =
           await AppleSignInPresenter.create();
-      expect(presenter.isAvailable, isFalse);
+      expect(presenter.availability, ProviderAppAvailability.pluginMissing);
     });
 
     test('the exception is a ProviderAppException of secure_flow, with a '
@@ -1154,9 +1185,9 @@ void main() {
         'email': 'person@example.com',
         'fullName': <String, Object?>{'givenName': 'Given'},
       };
-      final OAuthTokens tokens =
-          await _flow().run(presenter: presenter) as OAuthTokens;
-      final AppleSignInDetails details = presenter.detailsOf(tokens)!;
+      final AppleOAuthTokens tokens =
+          await _flow().run(presenter: presenter) as AppleOAuthTokens;
+      final AppleSignInDetails details = tokens.details;
       expect(details.authorizationCode, code); // there for revocation
       final List<String> printed = <String>[
         '$tokens',
@@ -1200,7 +1231,7 @@ void main() {
       }
       for (final String text in printed) {
         expect(text, isNot(contains(code)));
-        expect(text, isNot(contains(tokens.idToken!)));
+        expect(text, isNot(contains(tokens.idToken)));
         expect(text, isNot(contains('user-1')));
         expect(text, isNot(contains('person@example.com')));
       }
@@ -1224,10 +1255,10 @@ void main() {
         };
         final AppleSignInPresenter presenter =
             await AppleSignInPresenter.create();
-        final OAuthTokens tokens =
-            await _flow().run(presenter: presenter) as OAuthTokens;
+        final AppleOAuthTokens tokens =
+            await _flow().run(presenter: presenter) as AppleOAuthTokens;
         expect(tokens.accessToken, isNull);
-        final AppleSignInDetails details = presenter.detailsOf(tokens)!;
+        final AppleSignInDetails details = tokens.details;
         expect(details.user, 'user-1');
         expect(details.authorizationCode, 'auth-code-1');
         expect(details.email, 'person@privaterelay.appleid.com');
@@ -1247,9 +1278,9 @@ void main() {
       };
       final AppleSignInPresenter presenter =
           await AppleSignInPresenter.create();
-      final OAuthTokens tokens =
-          await _flow().run(presenter: presenter) as OAuthTokens;
-      final AppleSignInDetails details = presenter.detailsOf(tokens)!;
+      final AppleOAuthTokens tokens =
+          await _flow().run(presenter: presenter) as AppleOAuthTokens;
+      final AppleSignInDetails details = tokens.details;
       expect(details.fullName, isNull);
       expect(details.email, isNull);
       expect(details.authorizationCode, 'auth-code-2');
@@ -1258,11 +1289,33 @@ void main() {
     test('the details belong to their result only', () async {
       final AppleSignInPresenter presenter =
           await AppleSignInPresenter.create();
-      final AppleSignInPresenter other = await AppleSignInPresenter.create();
-      final OAuthTokens tokens =
-          await _flow().run(presenter: presenter) as OAuthTokens;
-      expect(presenter.detailsOf(OAuthTokens(idToken: tokens.idToken)), isNull);
-      expect(other.detailsOf(tokens), isNull);
+      final AppleOAuthTokens first =
+          await _flow().run(presenter: presenter) as AppleOAuthTokens;
+      fake.onSignIn = (Map<Object?, Object?> args) async => <String, Object?>{
+        'identityToken': _jwt(<String, Object?>{'nonce': args['nonce']}),
+        'user': 'user-2',
+      };
+      final AppleOAuthTokens second =
+          await _flow().run(presenter: presenter) as AppleOAuthTokens;
+      expect(second.details.user, 'user-2');
+      expect(first.details.user, isNot('user-2'));
+      // A copy made from the token alone has no details: it is not an AppleOAuthTokens.
+      final OAuthResult copy = OAuthTokens(idToken: first.idToken);
+      expect(copy, isNot(isA<AppleOAuthTokens>()));
+    });
+
+    test('AppleOAuthTokens is an OAuthTokens with the ID token only', () async {
+      final AppleSignInPresenter presenter =
+          await AppleSignInPresenter.create();
+      final OAuthResult result = await _flow().run(presenter: presenter);
+      expect(result, isA<OAuthTokens>());
+      final OAuthTokens tokens = result as OAuthTokens;
+      expect(tokens.accessToken, isNull);
+      expect(tokens.idToken, isNotEmpty);
+      expect(switch (result) {
+        AppleOAuthTokens(:final details) => details.user,
+        _ => 'not apple',
+      }, isNotEmpty);
     });
   });
 

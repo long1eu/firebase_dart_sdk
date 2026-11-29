@@ -1,5 +1,14 @@
 ## Unreleased
 
+- **Breaking (unreleased API):** the package was never published, so these changes carry no migration for pub.dev users.
+  - `FacebookLoginKind` (`limited`, `classic`) is `FacebookTokenKind` (`idToken`, `accessToken`), named by what comes
+    back, and `FacebookSignInPresenter.login` is `tokenKind`.
+  - `isConfigured` is replaced by `availability`, a `ProviderAppAvailability` (`available`, `unsupportedPlatform`,
+    `pluginMissing`, `notConfigured`; also exported here). Migration: `isConfigured` is
+    `availability == ProviderAppAvailability.available`; `login == null` is `tokenKind == null`.
+  - Each presenter has its own `ProviderAppChannel`, as `AppleSignInPresenter` does, instead of one shared by every
+    presenter of the isolate. The native side still has one sign-in slot per engine and answers `busy` to a second
+    sign-in, whichever presenter asked. A cancel by the app has the same text as a cancel by the person.
 - Doc-only references use `@docImport` instead of an import.
 
 ## 0.1.0-dev.1

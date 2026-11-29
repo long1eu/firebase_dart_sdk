@@ -2,6 +2,9 @@
 
 Not published yet.
 
+- `OAuthTokens` is a `base class` instead of a `final class`, so that a presenter can return a subclass with the
+  provider's extra data (`AppleOAuthTokens` of `secure_flow_flutter`). Nothing changes for code that uses it.
+
 - **Breaking:** `SecureFlowPurpose.deviceCode`, the purpose of a device sign-in. A `switch` over
   `SecureFlowPurpose` without a `default` (or a wildcard) no longer compiles until it handles the new case.
 - `FacebookDeviceFlow`: Facebook Login for Devices, for desktop apps and command line tools.
