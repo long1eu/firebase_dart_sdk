@@ -32,12 +32,16 @@ final class ProviderAppChannel {
     this.appCancelledMessage = 'The app cancelled the sign-in.',
   });
 
-  /// How long a new sign-in waits for the native answer to the cancel of the previous one.
+  /// How long a cancel waits for the native answer, and so how long a new sign-in of the same
+  /// presenter waits for the cancel of its previous one. The wait is per presenter (each has its
+  /// own channel object). When it runs out (the native side never reported the sheet gone),
+  /// [cancelPending] completes all the same and the sign-in counts as released here; the native
+  /// side may still answer `busy` until its sheet is gone, as on iOS 15.
   static const Duration cancelWait = Duration(seconds: 2);
 
   /// The last generation given out, shared by every channel of the isolate (the native side keeps
   /// one request per engine). It starts at a random value from a secure source, in a range of 2^31,
-  /// so that a hot restart, which resets it while the native side keeps its requests, does not
+  /// so that a hot restart, which resets it while the native side keeps its requests, is unlikely to
   /// reuse the number of a native request that is still alive.
   static int _generation = _randomStart();
 
@@ -148,9 +152,13 @@ final class ProviderAppChannel {
 
   Future<void> _cancelNative(int generation) async {
     try {
-      await channel.invokeMethod<void>('cancel', <String, Object>{
-        'generation': generation,
-      });
+      await channel
+          .invokeMethod<void>('cancel', <String, Object>{
+            'generation': generation,
+          })
+          .timeout(cancelWait);
+    } on TimeoutException {
+      // The native side did not report the sheet gone in time: released here all the same.
     } on PlatformException {
       // Nothing to do: the sign-in is no longer this presenter's.
     } on MissingPluginException {

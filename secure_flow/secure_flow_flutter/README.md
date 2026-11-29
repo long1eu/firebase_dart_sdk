@@ -11,8 +11,9 @@ can, and returns an ID token that Firebase accepts with the raw nonce.
 
 > **Status: 0.1.0-dev.1, not published.** Unit-tested with `flutter test` against a fake of the plugin's method
 > channel, and with XCTest on macOS and the iOS simulator against the native mappings. The example app builds for
-> macOS and the iOS simulator. A real Sign in with Apple has not been run yet: it needs a signed build and an Apple
-> Account (see [Running a real sign-in](#running-a-real-sign-in)).
+> macOS and the iOS simulator. The owner ran a real Sign in with Apple with the example: on macOS on 2026-11-28 (an
+> ID token, the name on the first authorization, and the Firebase sign-in with the raw nonce), and on an iPhone on
+> 2026-11-29 (the Apple sign-in works). Needs Flutter 3.38 or later.
 
 ## What it supports
 
@@ -118,8 +119,10 @@ When `run`'s timeout or `cancel` future ends the run, the presenter cancels the 
 the same on demand.
 
 - **iOS 16 and macOS 13 and later:** the cancel closes the sheet (`ASAuthorizationController.cancel()`). The native
-  side answers the cancel once the controller reports the sheet gone, and a new sign-in waits for that answer (up
-  to two seconds) instead of meeting a `busy` while the sheet is still closing.
+  side answers the cancel once the controller reports the sheet gone, and a new sign-in of the same presenter
+  waits for that answer instead of meeting a `busy` while the sheet is still closing. The wait is bounded (two
+  seconds): if Apple never reports the sheet gone, `cancelPending()` completes all the same, the sign-in counts as
+  released, and the native side answers `busy` until the sheet is gone, as on iOS 15.
 - **iOS 15 and macOS 12:** Apple has no API for it. The sheet may stay visible until the person closes it (or, if
   Apple never calls back, until the app restarts), and until then a new sign-in fails with `busy` instead of
   opening a second sheet beside it.
@@ -143,9 +146,14 @@ The email may be a private relay address (`...@privaterelay.appleid.com`).
 ### Account deletion
 
 Apple requires apps that offer Sign in with Apple and account creation to revoke the tokens when the person deletes
-their account. Pass a fresh authorization code (`detailsOf(tokens).authorizationCode`, valid for five minutes and
-once) to `FirebaseUserAuth.revokeToken` of `firebase_auth_providers_dart` before deleting the user. The code is a
-secret: do not log it.
+their account. That is the only use of the authorization code (`detailsOf(tokens).authorizationCode`): a credential,
+single-use, that expires in about five minutes, so never store it. At account deletion, reauthenticate with Apple (the
+two-step path: run the `OAuthFlow` with `AppleSignInPresenter` again, then `reauthenticateWithCredential` with the
+new ID token and raw nonce) to get a fresh code, call `FirebaseUserAuth.revokeToken(code)` of
+`firebase_auth_providers_dart` at once, then delete the user. For a code from iOS or macOS, the app's bundle ID must
+be among the bundle IDs of the Apple provider in Firebase (Authentication, Sign-in method, Apple). Do not log or send
+the code elsewhere. `AppleSignInDetails.toString()`, `OAuthTokens.toString()`
+and every error of this package leave out the code and the identity token.
 
 ## Setup
 
@@ -248,14 +256,17 @@ Without `FIREBASE_API_KEY` the app stops after the Apple step and says whether a
   reason, the coarse kind); no token, code or native text in any error; the busy guard; the native cancel of a
   timed-out or cancelled run, and `cancelPending`; one generation per sign-in, unique across presenters, and a
   cancel naming the right one; a cancel after the result; an abandon signal after the answer; a late native answer
-  that must not free a newer sign-in's slot; a new sign-in waiting for the previous cancel; the iOS 15 `busy`; the
-  details of a first and a later sign-in.
+  that must not free a newer sign-in's slot; a new sign-in waiting for the previous cancel, and opening no sheet
+  when it is cancelled during that wait; a native cancel never answered, released after two seconds; a hot
+  restart; the iOS 15 `busy`; the details of a first and a later sign-in.
 - XCTest (`example/ios/RunnerTests` and `example/macos/RunnerTests`, the same file): the scope and error mappings;
   the nonce check; the answer for a credential; the refusals of the channel before any sheet opens (each case
   otherwise valid, so the nonce and scope checks are reached); `busy` and `noWindow`; with a controller attached
   but never presented: on the iOS 15 path a cancel keeps the plugin busy (no second controller) until the delegate
   fires and releases it, on the iOS 16 path the cancel is answered once the delegate reports the close; a cancel
-  of another generation; one answer per request; a late delegate callback dropped.
+  of another generation; one answer per request; a late delegate callback dropped; `systemClose` where Apple has
+  `cancel()`; the anchor preferring a usable Flutter window and falling back otherwise. CI requires at least 21
+  passed tests of the class on each platform.
 - CI builds the example for macOS and the iOS simulator and runs the XCTests on both (`secure-flow-flutter-apple`).
 
 The native side logs nothing: no `print`, `NSLog` or `os_log`.
