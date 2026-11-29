@@ -6,9 +6,10 @@ readers: someone deciding whether to use the client, and a maintainer of the off
 fairness. Every number is copied from a result file of the harness; nothing was measured while writing it. A number
 marked "computed" is a ratio or difference of two table cells. Every table names its source file in the line under it.
 
-All comparisons between clients come from one session, `2026-11-23-ab`. Earlier runs are not cited. They were
-withdrawn after a review of the harness found unfair spots (section 2.3); the harness was corrected and this session
-was taken afterwards.
+The main comparison between clients comes from one session, `2026-11-23-ab`, on an Apple M5. A second session on a
+Linux machine (2026-11-29, section 8) is reported on its own; its numbers are not compared with the first. Earlier
+runs are not cited. They were withdrawn after a review of the harness found unfair spots (section 2.3); the harness
+was corrected and this session was taken afterwards.
 
 ## 1. Summary
 
@@ -715,13 +716,112 @@ cache. macOS `fsync` does not force the drive's cache, so 0.1 ms per commit is n
 was not measured there. There is no disk-cache cell in the harness session of section 3: its persistence scenarios are
 not part of it.
 
-## 8. How to reproduce
+## 8. Second session: Linux, 2026-11-29
+
+A second session was run on another machine with the same harness. It is reported on its own. Its numbers cannot be
+compared with the M5 session of section 3: the M5 is a different machine and about 4 times faster, so only
+comparisons inside one session count. For that reason the table below has no column with M5 numbers.
+
+| Key | Value |
+|---|---|
+| machine | a Proxmox LXC container ("lxc") on a 2018 MacBook Pro running Linux, 6 GB |
+| cpu | Intel i7-8850H, 6 cores |
+| os | Debian 13 (trixie), kernel 7.0.6-2-pve-t2 |
+| power, thermal | n/a on Linux |
+| dart | 3.14.1; the Dart drivers are AOT builds (`dart compile exe`) |
+| node | v22.23.5 |
+| js_sdk | firebase 13.4.0, @firebase/database 1.1.6 |
+| appsup_firebase_dart | firebase_dart 2.0.0-dev.14 |
+| java | openjdk version "21.0.13.1" 2026-11-17 |
+| firebase_tools | 15.37.0 |
+| database_emulator_jar | firebase-database-emulator-v4.11.2.jar |
+| harness git_commit | 19b4faf6, dirty (see below) |
+| ours | the released 0.1.1 client |
+| ours_b | commit 425ee19d (the client of the 2026-11-23 session, trunk at that time) |
+
+Source: `tool/bench_rtdb/results/2026-11-29-0.1.1-linux/numbers.json`, `header`.
+
+- The run has 5 repeats; the driver order rotates between repeats as in section 2.1. Every cell is correct, there were
+  no compile failures and no emulator data resets. The host's load average was 1.13 to 1.35 when checked at the start
+  and end of the run.
+- The header date is 2026-11-28 because the container's clock is UTC; the run is of 2026-11-29.
+- The harness that ran is 19b4faf6 with uncommitted changes. They are committed as 65c5d279: it adds the Linux header,
+  builds the header before the suite and writes `partial_per_repeat.json`. Measurement is unchanged, and the committed
+  file differs from the one that ran only in line wrapping and one shorter comment. The first attempt at this run was
+  lost because the old header called the macOS-only `sysctl` after the last cell; that is the reason for 65c5d279.
+- `ours_b` here is not the `ours_b` of section 4 (2b7a3b96). It is the client of the M5 session, so the pair
+  `ours` and `ours_b` of this session compares 0.1.1 with that client on this machine.
+
+Cells are medians of the five per-repeat medians with the range in brackets, as in section 2.2. The two verdict
+columns apply the overlap rule of section 2.2 (computed from the printed numbers): "ours against JS" and "ours 0.1.1
+against the 2026-11-23 client" name a side only when the p50 ranges do not overlap.
+
+| scenario | metric | rtt ms | JS SDK | firebase_dart | ours 0.1.1 | ours, 2026-11-23 client | ours 0.1.1 against JS | 0.1.1 against the 2026-11-23 client |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cold_connect | connect_to_first_value_ms | 0 | 11.94 (11.37-13.33) | 14.99 (14.87-15.11) | 7.19 (6.55-9.12) | 6.55 (6.52-8.00) | ours ahead | no difference |
+| cold_connect | connect_to_first_value_ms | 50 | 115 (114-115) | 116 (116-118) | 110 (109-111) | 110 (109-110) | ours ahead | no difference |
+| cold_connect | connected_ms | 0 | 8.67 (8.48-9.63) | 4.96 (4.84-5.08) | 4.22 (4.05-5.24) | 4.11 (3.95-5.25) | ours ahead | no difference |
+| cold_connect_warm | connect_to_first_value_ms | 0 | 8.21 (6.98-9.51) | 13.83 (13.78-13.86) | 4.05 (3.51-4.65) | 4.21 (3.48-4.69) | ours ahead | no difference |
+| snapshot_1k | fresh_connection_get_ms | 0 | 18.79 (18.49-20.76) | 18.16 (17.98-18.69) | 13.62 (13.19-14.40) | 13.59 (13.15-14.91) | ours ahead | no difference |
+| snapshot_1k | first_val_ms | 0 | 1.22 (1.21-1.25) | 3.83 (3.82-3.85) | 2.02 (2.00-2.04) | 1.92 (1.90-1.95) | JS ahead | worse |
+| snapshot_1k | get_ms_warm_connection | 0 | 12.07 (11.76-12.23) | - | 11.33 (11.14-11.47) | 11.15 (11.15-11.61) | ours ahead | no difference |
+| snapshot_1k_warm | fresh_connection_get_ms | 0 | 17.74 (17.35-17.83) | 17.93 (17.67-18.50) | 12.79 (12.37-12.80) | 12.52 (12.40-13.05) | ours ahead | no difference |
+| snapshot_10k | fresh_connection_read_ms | 0 | 127 (124-130) | 68.21 (67.17-74.99) | 138 (135-138) | 138 (135-141) | JS ahead | no difference |
+| snapshot_10k | fresh_connection_get_ms | 0 | 135 (130-137) | 73.10 (71.88-79.62) | 140 (137-142) | 140 (137-143) | JS ahead | no difference |
+| snapshot_10k | fresh_connection_get_plus_val_ms | 0 | 145 (141-147) | 128 (127-134) | 164 (162-168) | 161 (156-162) | JS ahead | no difference |
+| snapshot_10k | first_val_ms | 0 | 11.62 (11.52-11.79) | 52.20 (52.01-52.67) | 28.20 (23.68-30.08) | 17.94 (17.24-22.45) | JS ahead | worse |
+| snapshot_100k | fresh_connection_read_ms | 0 | 1380 (1366-1423) | 740 (730-743) | 1486 (1468-1529) | 1505 (1493-1531) | JS ahead | no difference |
+| snapshot_100k | fresh_connection_get_ms | 0 | 1387 (1373-1429) | 744 (736-748) | 1489 (1472-1532) | 1507 (1495-1536) | JS ahead | no difference |
+| snapshot_100k | fresh_connection_get_plus_val_ms | 0 | 1517 (1500-1555) | 1226 (1214-1244) | 1832 (1806-1840) | 1823 (1821-1861) | JS ahead | no difference |
+| snapshot_100k | first_val_ms | 0 | 127 (126-129) | 483 (477-502) | 316 (312-325) | 321 (317-326) | JS ahead | no difference |
+| snapshot_100k | get_ms_warm_connection | 0 | 1351 (1337-1394) | - | 1488 (1463-1494) | 1429 (1417-1435) | JS ahead | worse |
+| write_set | seq_ack_ms | 0 | 1.29 (1.15-2.02) | 1.13 (1.00-1.68) | 1.14 (1.03-1.69) | 1.14 (1.01-1.69) | no winner | no difference |
+| write_set | pipelined_ops_per_s | 0 | 2853 (2383-3082) | 3795 (2443-5004) | 4078 (2888-4254) | 3897 (2719-4385) | no winner | no difference |
+| set_ack_sequential | seq_ack_ms | 0 | 1.11 (1.08-1.12) | 1.22 (0.98-2.06) | 0.97 (0.95-1.00) | 1.00 (0.95-1.20) | ours ahead | no difference |
+| set_ack_sequential | seq_ack_ms | 50 | 55.13 (54.74-55.44) | 55.01 (54.73-55.03) | 55.00 (54.88-55.01) | 55.00 (53.98-55.01) | no winner | no difference |
+| write_update | pipelined_ops_per_s | 0 | 186 (185-190) | 61.54 (61.14-61.83) | 3323 (3231-3376) | 2662 (2545-2710) | ours ahead | better |
+| write_update_spread | pipelined_ops_per_s | 0 | 2053 (2028-2115) | 3504 (3436-3704) | 4023 (3841-4028) | 4060 (3967-4113) | ours ahead | no difference |
+| write_update_same | pipelined_ops_per_s | 0 | 159 (158-160) | 4030 (3885-4241) | 6144 (5770-6389) | 135 (134-135) | ours ahead | better |
+| write_push | pipelined_ops_per_s | 0 | 3084 (3037-3164) | 5196 (4914-5668) | 4210 (4160-4336) | 4267 (4159-4279) | ours ahead | no difference |
+| child_events | events_per_s | 0 | 2450 (2394-2519) | 259 (258-259) | 3561 (3349-3771) | 3663 (3534-3860) | ours ahead | no difference |
+| child_events | event_latency_ms | 0 | 347 (340-358) | 2821 (2817-2870) | 314 (161-344) | 314 (161-360) | no winner | no difference |
+| query_last_50 | query_ms | 0 | 135 (133-139) | 140 (138-141) | 134 (129-136) | 133 (131-138) | no winner | no difference |
+| transaction_2clients | total_ms | 0 | 378 (356-531) | 4471 (4469-4477) | 252 (243-338) | 266 (233-507) | ours ahead | no difference |
+| transaction_2clients | total_ms | 50 | 15460 (15224-15672) | 14808 (14745-15055) | 14091 (13258-14669) | 13473 (12611-15487) | ours ahead | no difference |
+
+Source: `tool/bench_rtdb/results/2026-11-29-0.1.1-linux/numbers.json` and `RESULTS.md`. The columns "ours 0.1.1" and
+"ours, 2026-11-23 client" are the drivers `ours` and `ours_b`.
+
+Findings:
+
+- Against the JS SDK, this client (0.1.1) is ahead on cold connect (7.19 against 11.94 ms at 0 ms), the 1,000-child
+  read (`fresh_connection_get_ms` 13.62 against 18.79 ms), writes (`write_update_same` 6,144 against 159 a second,
+  `write_update` 3,323 against 186, `write_push` 4,210 against 3,084), child events (3,561 against 2,450 a second) and
+  transactions with two clients (252 against 378 ms at 0 ms).
+- The JS SDK is ahead on the 10,000 and 100,000-child reads: `fresh_connection_read_ms` 127 against 138 ms and 1,380
+  against 1,486 ms, about 8 % in each (computed). It is also ahead on the first value of the 1,000, 10,000 and
+  100,000-child snapshots (1.22 against 2.02 ms, 11.62 against 28.20 ms, 127 against 316 ms).
+- `firebase_dart` is the fastest on the 10,000 and 100,000-child reads (`fresh_connection_read_ms` 68.21 and 740 ms).
+- 0.1.1 against the 2026-11-23 client on this machine:
+  - better, ranges do not overlap: `write_update_same` 135 to 6,144 a second; `write_update` 2,662 to 3,323 a second;
+  - worse, ranges do not overlap: `snapshot_10k` `first_val_ms` 17.94 to 28.20 ms; `snapshot_1k` `first_val_ms` 1.92 to
+    2.02 ms; `snapshot_100k` `get_ms_warm_connection` 1,429 to 1,488 ms;
+  - every other cell: no difference.
+- The slowdown of the 10,000-child first value is open. It is not explained, and the cause was not looked for.
+
+Peak memory of this session is not reported. In `RESULTS.md` the `baseline` cell (runtime and client library, no
+client) reads 304.7 MB for the JS SDK and 304.6 MB for `firebase_dart`, `ours` and `ours_b`, which are different
+runtimes, and 304 MB is far above the 16 to 57 MB baselines of section 6.3. The values look like a property of the
+Linux measurement rather than of the clients, and this report does not explain them. Section 6.3 is the only memory
+comparison.
+
+## 9. How to reproduce
 
 The harness is in this repository under `tool/bench_rtdb/`; its README (`tool/bench_rtdb/README.md`) describes the
 drivers, the checks and the statistics, and `tool/bench_rtdb/scenarios.json` lists every scenario. Each session writes
 `numbers.json` (every raw result and the summary) and `RESULTS.md` (generated from it) to a folder of its own under
-`tool/bench_rtdb/results/`. The sessions this report cites are there: `2026-11-23-ab/`, `2026-11-23-update-same/` and
-`RESULTS_NEW_PLACEHOLDER/`.
+`tool/bench_rtdb/results/`. The sessions this report cites are there: `2026-11-23-ab/`, `2026-11-23-update-same/`
+and `2026-11-29-0.1.1-linux/` (section 8).
 
 From the root of a checkout:
 
@@ -745,10 +845,11 @@ Drivers: `js/driver.mjs` (the npm `firebase` package, versions fixed by `js/pack
 `npm ci --ignore-scripts`), `appsup/bin/driver.dart` (`firebase_dart`, pinned to 2.0.0-dev.14),
 `ours/bin/driver.dart` (this client, by path) and `bin/driver_rest.dart` (plain REST, a floor that is not ranked).
 None of these is a dependency of the published packages. The stage harness of section 5 is
-`tool/bench_rtdb/ours/bin/stages_100k.dart`, run on its own. The harness is not part of CI: a full session takes
-about half an hour to an hour and wants the machine to itself.
+`tool/bench_rtdb/ours/bin/stages_100k.dart`, run on its own. The harness runs on macOS and, since 65c5d279, on
+Linux (section 8). It is not part of CI: a full session takes about half an hour to an hour and wants the machine to
+itself.
 
-## 9. Not measured
+## 10. Not measured
 
 - A production database: the emulator acknowledges a write after a loopback round trip (about 0.05 ms), with no
   replication; production acknowledgements take longer. The delay proxy shows how many round trips an operation needs,
@@ -757,7 +858,7 @@ about half an hour to an hour and wants the machine to itself.
   packet loss; reconnect timing, backoff and dead-link detection.
 - Server query and rules cost: rules are open and the emulator holds the index in memory.
 - Scale and quotas: one tenant, no throttling, no connection cap, no 16 MB write limit.
-- Other machines: one Apple M5. Linux and Windows are not measured.
+- Other machines: an Apple M5 and, in section 8, one Linux container. Windows is not measured.
 - The browser builds of this client, and the JS SDK in a browser.
 - Phones.
 - More than two clients: the third client is `firebase_dart` only; no other Dart or native client is measured.
