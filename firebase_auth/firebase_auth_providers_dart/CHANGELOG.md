@@ -1,3 +1,8 @@
+## 0.4.3 (unreleased)
+
+- The emulator warning of `useEmulator` uses the loopback rule of the other packages: `a.localhost`, `127.0x0.0.1`,
+  `127.+1.0.1` and parts with a leading zero are not loopback (the warning is printed); `::1` in any spelling is.
+
 ## 0.4.2
 
 - Needs `secure_flow` 0.4.1.
