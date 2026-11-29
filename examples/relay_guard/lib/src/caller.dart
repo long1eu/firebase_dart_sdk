@@ -84,15 +84,17 @@ final class AdminCallerVerifier implements CallerVerifier {
   @override
   Future<String> appIdOf(String token) async {
     try {
-      return (await app.appCheck().verifyToken(
+      return (await app.appCheck.verifyToken(
         token,
         projectNumber: projectNumber,
       )).appId;
     } on FirebaseAppCheckAdminException catch (e) {
-      if (e.code == 'internal-error') {
-        rethrow;
+      switch (e) {
+        case AppCheckKeysUnavailableException():
+          rethrow;
+        case InvalidAppCheckTokenException() || ExpiredAppCheckTokenException():
+          throw CallerRejected('App Check: ${e.code}');
       }
-      throw CallerRejected('App Check: ${e.code}');
     }
   }
 

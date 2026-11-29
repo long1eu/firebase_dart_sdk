@@ -25,7 +25,24 @@ Matcher throwsAppCheck(String code, [Object? message]) => throwsA(
         (FirebaseAppCheckAdminException e) => e.message,
         'message',
         message ?? anything,
+      )
+      .having(
+        (FirebaseAppCheckAdminException e) => switch (e) {
+          InvalidAppCheckTokenException() => 'invalid-argument',
+          ExpiredAppCheckTokenException() => 'app-check-token-expired',
+          AppCheckKeysUnavailableException() => 'internal-error',
+        },
+        'kind',
+        code,
       ),
+);
+
+Matcher throwsInvalid(InvalidAppCheckTokenReason reason) => throwsA(
+  isA<InvalidAppCheckTokenException>().having(
+    (InvalidAppCheckTokenException e) => e.reason,
+    'reason',
+    reason,
+  ),
 );
 
 Map<String, Object?> jwk(
@@ -101,7 +118,7 @@ void main() {
   }) => jwt(header, claims(extra: extra), signer ?? key);
 
   Future<VerifiedAppCheckToken> verify(String token, {String? projectNumber}) =>
-      app.appCheck().verifyToken(token, projectNumber: projectNumber);
+      app.appCheck.verifyToken(token, projectNumber: projectNumber);
 
   test('a valid token gives the app id and the claims', () async {
     final VerifiedAppCheckToken verified = await verify(token());
@@ -130,8 +147,46 @@ void main() {
     expect(a, isNot(await verify(token(extra: <String, Object?>{'x': 1}))));
   });
 
-  test('app.appCheck() is the same object for the same app', () {
-    expect(identical(app.appCheck(), FirebaseAppCheckAdmin(app)), isTrue);
+  test('app.appCheck is the same object for the same app', () {
+    expect(identical(app.appCheck, app.appCheck), isTrue);
+  });
+
+  group('invalid-token reasons', () {
+    test('each failed check has its reason', () async {
+      Future<void> reason(String value, InvalidAppCheckTokenReason expected) =>
+          expectLater(verify(value), throwsInvalid(expected));
+      await reason('', InvalidAppCheckTokenReason.malformed);
+      await reason(
+        jwt(<String, Object?>{'alg': 'none', 'typ': 'JWT'}, claims(), null),
+        InvalidAppCheckTokenReason.unsigned,
+      );
+      await reason(
+        token(
+          header: <String, Object?>{
+            'alg': 'RS256',
+            'kid': 'nope',
+            'typ': 'JWT',
+          },
+        ),
+        InvalidAppCheckTokenReason.unknownKey,
+      );
+      await reason(
+        token(signer: other),
+        InvalidAppCheckTokenReason.badSignature,
+      );
+      await reason(
+        token(
+          extra: <String, Object?>{
+            'aud': <String>['projects/other'],
+          },
+        ),
+        InvalidAppCheckTokenReason.wrongAudience,
+      );
+      await reason(
+        token(extra: <String, Object?>{'sub': ''}),
+        InvalidAppCheckTokenReason.missingSubject,
+      );
+    });
   });
 
   group('header and signature', () {
@@ -450,14 +505,14 @@ void main() {
 
   test('clockSkew and projectNumber are checked', () {
     expect(
-      () => app.appCheck().verifyToken(
+      () => app.appCheck.verifyToken(
         token(),
         clockSkew: const Duration(minutes: 6),
       ),
       throwsArgumentError,
     );
     expect(
-      () => app.appCheck().verifyToken(token(), projectNumber: 'demo-test'),
+      () => app.appCheck.verifyToken(token(), projectNumber: 'demo-test'),
       throwsArgumentError,
     );
   });
@@ -558,7 +613,7 @@ void main() {
           throwsAppCheck('app-check-token-expired'),
         );
         expect(
-          await app.appCheck().verifyToken(
+          await app.appCheck.verifyToken(
             expired,
             clockSkew: const Duration(minutes: 2),
           ),
@@ -684,7 +739,7 @@ void main() {
         clock: clock.call,
       );
       await expectLater(
-        streaming.appCheck().verifyToken(token()),
+        streaming.appCheck.verifyToken(token()),
         throwsAppCheck('internal-error', contains('too large')),
       );
     });

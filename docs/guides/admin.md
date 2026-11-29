@@ -135,7 +135,7 @@ that binary: never pass the key to `flutter build` of an app you ship, and never
 ## Checking App Check tokens
 
 A backend of your own (an API, or the relay of an error reporter or of Analytics) can refuse requests that do
-not come from your app: `app.appCheck().verifyToken(token)` from `package:firebase_admin_dart/app_check.dart`
+not come from your app: `app.appCheck.verifyToken(token)` from `package:firebase_admin_dart/app_check.dart`
 checks the `X-Firebase-AppCheck` header as the Node and Python Admin SDKs do, and returns the app id of the
 caller. It needs no credential: the keys are public, fetched from the App Check JWKS and kept for six hours.
 It throws `app-check-token-expired` for an expired token and `invalid-argument` for anything else wrong with it.

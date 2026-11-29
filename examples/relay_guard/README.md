@@ -30,7 +30,7 @@ hold the connection forever (`dart:io` reads the body before it writes any answe
 `--timeout=30` and choose `--concurrency` and `--max-instances`.
 
 Tokens are checked by a `CallerVerifier`. `AdminCallerVerifier(FirebaseAdminApp app)` uses
-`firebase_admin_dart`: `app.appCheck().verifyToken` and `app.auth().verifyIdToken`. Checking needs no
+`firebase_admin_dart`: `app.appCheck.verifyToken` and `app.auth().verifyIdToken`. Checking needs no
 credential, only the project id; pass `projectNumber` to make the App Check check exact. Only verdicts about
 the token or the user become `CallerRejected` (401); anything else (keys that cannot be fetched, the permission
 of the credential with `checkRevoked`) reaches the guard as an error (503). An app made with

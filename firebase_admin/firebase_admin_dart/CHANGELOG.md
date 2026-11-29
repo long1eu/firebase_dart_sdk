@@ -10,8 +10,16 @@
   `FirebaseAdminApp.emulator` is deprecated in its favour.
 - App Check: the constants of `FirebaseAppCheckAdmin` are private (they were never released);
   `VerifiedAppCheckToken` has final fields set once, unmodifiable `claims` and `audience`, and `==`/`hashCode`.
+- Breaking (unreleased API), App Check admin:
+  - `app.appCheck()` is a getter, `app.appCheck`; the factory `FirebaseAppCheckAdmin(app)` is gone (the class is
+    `final`). Migration: write `app.appCheck`.
+  - `FirebaseAppCheckAdminException` is `sealed` with `InvalidAppCheckTokenException` (`invalid-argument`, plus
+    `reason`, the enum `InvalidAppCheckTokenReason`), `ExpiredAppCheckTokenException` and
+    `AppCheckKeysUnavailableException`; its public constructor is gone. Migration: `catch` the root as before, or
+    `switch` over the three kinds; read `reason` instead of parsing `message`. A `switch` over the reason needs a
+    `default` branch.
 - Docs: the credential kinds `ServiceAccountCredential` and `IamCredential` are documented as not exported.
-- `package:firebase_admin_dart/app_check.dart`: `FirebaseAppCheckAdmin` (`app.appCheck()`) with
+- `package:firebase_admin_dart/app_check.dart`: `FirebaseAppCheckAdmin` (`app.appCheck`) with
   `verifyToken(token, {projectNumber, clockSkew})`, which checks a Firebase App Check token as the Node and
   Python Admin SDKs do (the JWKS of `firebaseappcheck.googleapis.com`, kept for six hours, fetched again at most
   every five minutes for an unknown `kid` and not retried for 30 seconds after a failure; RSA keys of 2048 to
