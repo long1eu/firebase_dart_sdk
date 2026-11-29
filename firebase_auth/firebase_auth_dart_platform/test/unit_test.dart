@@ -26,6 +26,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
         AppVerification,
         AuthStorage,
+        FirebaseUserAuth,
         FirebaseUserAuthDisposedError,
         OAuthCredential,
         OAuthLoopbackProvider,
@@ -1125,6 +1126,41 @@ void main() {
       final FirebaseAuth second = FirebaseAuth.instanceFor(app: app);
       final User? restored = await second.authStateChanges().first;
       expect(restored?.uid, 'anon-user');
+    });
+
+    test('the client of a deleted app gives no token, and idTokenChanges() '
+        'ends', () async {
+      final FirebaseAuth first = await newAuth();
+      await first.signInAnonymously();
+      final String name = first.app.name;
+      // What a token provider made before the delete holds on to.
+      final dart_auth.FirebaseUserAuth client = FirebaseAuthDart.userAuthFor(
+        first.app,
+      );
+      expect(
+        (await client.getAccessToken(forceRefresh: false)).token,
+        isNotEmpty,
+      );
+      final Completer<void> ended = Completer<void>();
+      first.idTokenChanges().listen(null, onDone: ended.complete);
+
+      await first.app.delete();
+      // The next app of that name restores the session; the old client must not follow it.
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: name,
+        options: _options,
+      );
+      final FirebaseAuth second = FirebaseAuth.instanceFor(app: app);
+      expect((await second.authStateChanges().first)?.uid, 'anon-user');
+
+      await ended.future.timeout(const Duration(seconds: 1));
+      expect(client.uid, isNull);
+      expect(client.currentUser, isNull);
+      await expectLater(
+        client.getAccessToken(forceRefresh: false),
+        throwsA(isA<dart_auth.FirebaseUserAuthDisposedError>()),
+      );
+      expect(FirebaseAuthDart.userAuthFor(app), isNot(same(client)));
     });
   });
 

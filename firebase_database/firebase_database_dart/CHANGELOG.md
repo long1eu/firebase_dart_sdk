@@ -1,5 +1,7 @@
 ## Unreleased
 
+- A token fetch that fails on every reconnect attempt is logged at warning once per run of failures; later failures
+  in the run are logged at debug. A successful fetch starts a new run.
 - Raised the floor of `firebase_app_dart` from `^0.2.0` to `^0.2.3` (the tests use `AppDeletedException`, added in 0.2.3).
 
 - The `ArgumentError` for a `.info` path names the member called: `keepSynced` keeps its 0.1.1 message

@@ -544,17 +544,19 @@ class FirebaseUserAuth implements AuthTokenProvider {
   int _signInAttempt = 0;
 
   /// The signed-in user, or null. After [restore] it is the user of the stored session, as it was when it was
-  /// stored; [reload] reads it from the backend again.
-  AuthUser? get currentUser => _session?.user;
+  /// stored; [reload] reads it from the backend again. Null after [dispose].
+  AuthUser? get currentUser => _disposed ? null : _session?.user;
 
-  /// The id of the signed-in user, or null.
+  /// The id of the signed-in user, or null. Null after [dispose].
   @override
-  String? get uid => _session?.user.uid;
+  String? get uid => _disposed ? null : _session?.user.uid;
 
   /// The refresh token of the signed-in user's session, or null when signed out. It changes when the server
   /// rotates it, and outlives the ID tokens it mints: treat it as a credential and never log it. Unlike the JS SDK,
   /// it is not a field of [AuthUser], so a user that is printed or serialized never carries it.
-  String? get refreshToken => _session?.refreshToken;
+  ///
+  /// Null after [dispose].
+  String? get refreshToken => _disposed ? null : _session?.refreshToken;
 
   /// Emits the user after every sign-in and sign-out (null when signed out), and after a change of the data of the
   /// signed-in user ([updateProfile], [updateEmail], [reload], ...). It does not emit the current user when it is
@@ -2508,8 +2510,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// session is no longer valid (the account was deleted or disabled, the refresh token revoked), the user is
   /// signed out. Throws whatever the `write` of the storage throws when a new refresh token cannot be stored; the
   /// new token is in use all the same, and the write is tried again at the next refresh.
+  ///
+  /// Throws a [FirebaseUserAuthDisposedError] after [dispose], also when the instance is disposed while the token
+  /// is refreshed: a disposed instance gives no token, so a service that still holds it as its token provider
+  /// fails its requests instead of sending them for a session nobody follows any more.
   @override
   Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+    _checkNotDisposed();
     final _Session? session = _session;
     if (session == null) {
       throw FirebaseNoSignedInUserException('No user is signed in.');
@@ -2519,6 +2526,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return GetTokenResult(idToken);
     }
     final String? refreshed = await _refresh();
+    _checkNotDisposed();
     if (refreshed == null) {
       // The user changed while the token was refreshed: answer for the current session.
       return getAccessToken(forceRefresh: false);
@@ -2529,10 +2537,17 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Stops the timers and closes the streams. The session stays in the storage, so a new instance can [restore]
   /// it. The HTTP client is closed unless it was passed to the constructor.
   ///
-  /// Afterwards the sign-in and account operations throw a [StateError]. The instance stays the token provider of
-  /// its app, and the Firestore instances that use it keep calling [getAccessToken]: terminate them (or delete the
-  /// app) first.
+  /// Afterwards the instance has no user and gives no token: [currentUser], [uid] and [refreshToken] are null,
+  /// and [getAccessToken], the sign-in and the account operations throw a [FirebaseUserAuthDisposedError] (a
+  /// [StateError]). [onTokenChanged] emits a sign-out (an empty token) when a user was signed in, then ends. The
+  /// instance stays the token provider of its app, and the Firestore instances that use it keep calling
+  /// [getAccessToken], which fails their requests: terminate them (or delete the app) first.
   Future<void> dispose() async {
+    if (!_disposed && _session != null && !_tokenChanges.isClosed) {
+      _disposed = true;
+      // The listeners read uid in the event: it is null already.
+      _tokenChanges.add(const AuthTokenChange(''));
+    }
     _disposed = true;
     final StreamSubscription<void>? storageChanges = _storageChanges;
     _storageChanges = null;
@@ -3292,7 +3307,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// An [update] of the signed-in user's session in an [ObservableAuthStorage] reads the storage
   /// first, and is not written when another tab replaced the stored session (see
   /// [_replacedElsewhere]). That read lets other code run before the write: a [signOut], a sign-in
-  /// of another user or [dispose] may come in between. When [session] is no longer the current one
+  /// of another user or [dispose] may come in between. After [dispose] nothing is set or written at all, with
+  /// any storage. When [session] is no longer the current one
   /// or the instance is disposed by then, the newer operation owns the storage and [session] is not
   /// written; otherwise the old session would land after the sign-out's deletion (or over the new
   /// user) and the next [restore] would bring it back. A read that fails or finds a value this class
@@ -3302,6 +3318,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
     required bool persist,
     bool update = false,
   }) async {
+    if (_disposed) {
+      // A call that was under way at dispose (a refresh that rotated the refresh token, for example). The
+      // stored session may belong to a new instance by now, with another user: nothing is written.
+      return;
+    }
     _session = session;
     _sessionOfUser[session.user] = (apiKey, session);
     try {
@@ -3555,6 +3576,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Tells the token listeners (Firestore) and [idTokenChanges] about a new ID token of the current session, or an
   /// empty one after a sign-out.
   void _emitToken(String idToken) {
+    if (_disposed) {
+      // dispose has sent the sign-out; nothing follows it, also while it still closes the streams.
+      return;
+    }
     if (!_tokenChanges.isClosed) {
       _tokenChanges.add(AuthTokenChange(idToken));
     }
