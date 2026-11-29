@@ -18,7 +18,7 @@ name: Publish to pub.dev
 #   firebase_auth_dart_platform, so release it first),
 #   firebase_auth_dart_platform (needs firebase_auth_providers_dart 0.4.0 and
 #   firebase_auth_secure_storage_flutter 0.1.1, so release those first),
-#   firebase_admin_dart, firebase_storage_dart, firebase_storage_dart_platform,
+#   firebase_storage_dart, firebase_storage_dart_platform,
 #   firebase_database_dart, firebase_database_dart_sqlite, firebase_database_dart_platform (needs
 #   cloud_firestore_dart_flutterfire and firebase_auth_dart_platform, so release those first)
 #
@@ -103,6 +103,7 @@ jobs:
           version="${TAG##*-v}"
           dir=""
           # Only the maintained packages can be published from here.
+          # (firebase_admin_dart is discontinued, use Google's firebase_admin_sdk; existing tags still point to it.)
           for candidate in \
             secure_flow/secure_flow \
             firebase_core/firebase_app_dart \
@@ -114,7 +115,6 @@ jobs:
             firebase_auth/firebase_auth_secure_storage_dart \
             firebase_auth/firebase_auth_secure_storage_flutter \
             firebase_auth/firebase_auth_dart_platform \
-            firebase_admin/firebase_admin_dart \
             firebase_storage/firebase_storage_dart \
             firebase_storage/firebase_storage_dart_platform \
             firebase_database/firebase_database_dart \

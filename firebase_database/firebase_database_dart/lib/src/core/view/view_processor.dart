@@ -48,13 +48,21 @@ final class ViewProcessor {
   ///
   /// The changes end with a value change when the new event cache is complete and anything
   /// changed (JS `viewProcessorMaybeAddValueEvent`); a partial event cache never gets one.
+  ///
+  /// Without [trackChildChanges] the filters build no child changes and the result holds at most
+  /// the value change, raised when the new event cache differs from the old one. For a view whose
+  /// registrations hear no child event and whose changes nobody else reads (no JS or Android
+  /// counterpart: they always build them).
   ProcessorResult applyOperation(
     ViewCache oldViewCache,
     Operation operation,
     WriteTreeRef writesCache,
-    Node? optCompleteCache,
-  ) {
-    final ChildChangeAccumulator accumulator = ChildChangeAccumulator();
+    Node? optCompleteCache, {
+    bool trackChildChanges = true,
+  }) {
+    final ChildChangeAccumulator? accumulator = trackChildChanges
+        ? ChildChangeAccumulator()
+        : null;
     final ViewCache newViewCache;
     switch (operation) {
       case Overwrite():
@@ -133,17 +141,27 @@ final class ViewProcessor {
           accumulator,
         );
     }
-    final List<Change> changes = accumulator.changes;
-    _maybeAddValueEvent(oldViewCache, newViewCache, changes);
+    final List<Change> changes = accumulator?.changes ?? <Change>[];
+    _maybeAddValueEvent(
+      oldViewCache,
+      newViewCache,
+      changes,
+      childChangesTracked: accumulator != null,
+    );
     return ProcessorResult(newViewCache, changes);
   }
 
-  /// JS `viewProcessorMaybeAddValueEvent`.
+  /// JS `viewProcessorMaybeAddValueEvent`. Without [childChangesTracked], a child change is
+  /// read from the event caches: a filter reports a child whose node is not `==` the old one, so
+  /// the caches differ when it would have reported one. They are equal in one case where it
+  /// would report: changes to one child that end on its old node within one operation (removed
+  /// and added again); then no value event is raised for the unchanged data.
   static void _maybeAddValueEvent(
     ViewCache oldViewCache,
     ViewCache newViewCache,
-    List<Change> changes,
-  ) {
+    List<Change> changes, {
+    required bool childChangesTracked,
+  }) {
     final CacheNode eventSnap = newViewCache.eventCache;
     if (!eventSnap.fullyInitialized) {
       return;
@@ -151,10 +169,10 @@ final class ViewProcessor {
     final Node node = eventSnap.node;
     final bool isLeafOrEmpty = node.isLeafNode || node.isEmpty;
     final Node? oldCompleteSnap = oldViewCache.completeEventSnap;
-    if (changes.isNotEmpty ||
-        oldCompleteSnap == null ||
+    if (oldCompleteSnap == null ||
         (isLeafOrEmpty && node != oldCompleteSnap) ||
-        node.priority != oldCompleteSnap.priority) {
+        node.priority != oldCompleteSnap.priority ||
+        (childChangesTracked ? changes.isNotEmpty : node != oldCompleteSnap)) {
       changes.add(Change.value(node));
     }
   }
@@ -166,7 +184,7 @@ final class ViewProcessor {
     Node changedSnap,
     WriteTreeRef writesCache,
     Node? completeCache,
-    ChildChangeAccumulator accumulator,
+    ChildChangeAccumulator? accumulator,
   ) {
     final CacheNode oldEventSnap = oldViewCache.eventCache;
     final WriteTreeCompleteChildSource source = WriteTreeCompleteChildSource(
@@ -251,7 +269,7 @@ final class ViewProcessor {
     CompoundWrite changedChildren,
     WriteTreeRef writesCache,
     Node? serverCache,
-    ChildChangeAccumulator accumulator,
+    ChildChangeAccumulator? accumulator,
   ) {
     assert(
       changedChildren.rootWrite() == null,
@@ -295,7 +313,7 @@ final class ViewProcessor {
     Path path,
     WriteTreeRef writesCache,
     Node? optCompleteServerCache,
-    ChildChangeAccumulator accumulator,
+    ChildChangeAccumulator? accumulator,
   ) {
     // JS: `if (writeTreeRefShadowingWrite(writesCache, path) != null) return viewCache;`.
     // That holds for a write made after the reverted one, but then WriteTree.removeWrite

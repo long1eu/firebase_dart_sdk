@@ -90,6 +90,20 @@ Matcher get _valueFreeInternal => isRemoteConfigCode('internal')
       isNot(contains(_secret)),
     );
 
+/// A `network-error` FirebaseException whose message and text do not contain
+/// [_secret].
+Matcher get _valueFreeNetwork => isRemoteConfigCode('network-error')
+    .having(
+      (FirebaseException e) => e.message ?? '',
+      'message',
+      isNot(contains(_secret)),
+    )
+    .having(
+      (FirebaseException e) => e.toString(),
+      'toString',
+      isNot(contains(_secret)),
+    );
+
 /// Expects every member of [platform] that needs the client to fail with
 /// [error] (`internal` when null), and the reads to answer from the defaults
 /// without throwing.
@@ -186,7 +200,9 @@ void main() {
       await app.delete();
     });
 
-    test('A18 a StateError from the HTTP client becomes internal with a '
+    // The transport turns every failure of the client, an Error included, into its own network
+    // failure; Installations reports it as network-error, without the client's text.
+    test('A18 a StateError from the HTTP client becomes network-error with a '
         'value-free message', () async {
       final http.Client throwing = MockClient(
         (http.Request request) async => throw StateError(_secret),
@@ -200,10 +216,10 @@ void main() {
       );
       final FirebaseApp app = await newApp();
       final DartFirebaseRemoteConfig platform = platformOf(app);
-      await expectLater(platform.fetch(), throwsA(_valueFreeInternal));
+      await expectLater(platform.fetch(), throwsA(_valueFreeNetwork));
       await expectLater(
         platform.fetchAndActivate(),
-        throwsA(_valueFreeInternal),
+        throwsA(_valueFreeNetwork),
       );
       await app.delete();
     });
