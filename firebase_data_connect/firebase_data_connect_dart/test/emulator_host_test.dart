@@ -4,6 +4,8 @@
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
+import 'package:firebase_data_connect_dart/src/api/data_connect.dart'
+    show debugDefaultLogger;
 import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:test/test.dart';
 
@@ -122,6 +124,28 @@ void main() {
   });
 
   group('non-loopback warns once (through SHARED)', () {
+    test('without a logger the warning goes to the default log', () async {
+      final void Function(String message) previous = debugDefaultLogger;
+      final List<String> logs = <String>[];
+      debugDefaultLogger = logs.add;
+      addTearDown(() => debugDefaultLogger = previous);
+      final FirebaseApp app = newTestApp();
+      installAuth(app, FakeAuthProvider());
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = DataConnect.test(
+        app,
+        connector: _connector,
+        emulatorHost: '10.1.2.3:9399',
+        transportFactory: transport.create,
+      );
+      addTearDown(dc.close);
+
+      await dc.executeQuery('ListItems');
+      expect(logs.single, contains('clear text'));
+      expect(logs.single, isNot(contains(fakeAuthToken)));
+      expect(logs.single, isNot(contains('10.1.2.3')));
+    });
+
     for (final String host in <String>['10.1.2.3:9399', '[fd00::1]:9399']) {
       test('$host in clear text: one warning over two calls', () async {
         final FakeTransport transport = FakeTransport();
