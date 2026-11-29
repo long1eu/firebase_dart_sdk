@@ -31,6 +31,10 @@
   answer has no `max-age`.
 - `verifyToken` of App Check: a failed refetch for an unknown `kid` keeps the current key set instead of
   discarding it.
+- `verifyToken` of App Check: a fetch of the keys that times out (10 seconds) is aborted and its answer's stream
+  is cancelled, so a stalled key endpoint no longer leaves one open connection per attempt. The request is an
+  `http.AbortableRequest`, so the package needs `http` 1.5.0 or later (was 1.2.0). Tests pin the 10 seconds and
+  `followRedirects = false`.
 
 ## 0.1.2
 

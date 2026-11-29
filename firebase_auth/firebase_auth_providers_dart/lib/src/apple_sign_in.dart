@@ -62,8 +62,15 @@ final class AppleSignInResult {
   /// Apple sent one.
   final OAuthCredential credential;
 
-  /// Apple's ID token. Its issuer, audience, expiry and nonce were checked; its signature is checked
-  /// by whoever accepts it (Firebase). Secret.
+  /// Apple's ID token. Secret. What was checked depends on the path, and never includes the
+  /// signature:
+  ///
+  /// * through the relay: its issuer, audience, expiry and nonce;
+  /// * through a provider app (the native sheet): only its `nonce` claim, against the nonce of this
+  ///   sign-in. Its issuer, audience and expiry were not checked here.
+  ///
+  /// Whoever accepts the token (Firebase, or a backend of the app) must verify the signature, and
+  /// with it the issuer, the audience and the expiry.
   final String idToken;
 
   /// The nonce whose SHA-256 is in [idToken]: Firebase, or a backend, needs it with the token.

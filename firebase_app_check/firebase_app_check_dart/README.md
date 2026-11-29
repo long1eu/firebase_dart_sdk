@@ -147,7 +147,8 @@ final FirebaseAppCheck appCheck = FirebaseAppCheck(
 - The callback gets an `AppCheckTokenRequest` for every exchange. `request.limitedUse` is true for
   `getLimitedUseToken()`: mint a token for one use. `request.forceRefresh` is true when a service says the backend
   refused the previous token: return a different one. A callback that returns the token it was asked to replace gets a
-  `provider-error`. New request fields can be added later without breaking a callback.
+  `provider-error`, and so does one that answers a limited-use request with the session token. New request fields can
+  be added later without breaking a callback.
 - It is not called while a gate window is open (after a failure, calls fail with `throttled` until the window ends).
 - It has 7 seconds. After that the call fails with `provider-timeout`, but a **late answer to a session request is
   kept**: a valid token becomes the session token and is announced. A late answer to a limited-use request is dropped.
@@ -237,7 +238,8 @@ The Firebase CLI has no App Check emulator. A program that talks only to the emu
 `FirebaseAppCheck`, or use a `CustomAppCheckProvider` that returns a fixed string: a debug provider calls the real
 exchange endpoint. A fixed-string callback answers a forced refresh with the same token, which is a `provider-error`:
 a direct `getToken(forceRefresh: true)` throws it, while a service that reads the token through the app's provider keeps
-using the cached token as long as it is usable.
+using the cached token as long as it is usable. `getLimitedUseToken()` is a `provider-error` too once that string is
+the session token.
 
 ## Restricted API keys
 

@@ -13,10 +13,20 @@
     three message parameters; `providerAppFailure`, `checkedHashedNonce` and `checkedIdToken` are now methods of the
     channel (`failureOf`, `checkedHashedNonce(request)`, `checkedIdToken(token, hashedNonce)`) and no longer take the
     provider id; the three top-level functions are no longer exported.
-  - The generation counter is per `ProviderAppChannel` (random start in 2^31) instead of static, and
+  - The generation counter is per `ProviderAppChannel` (random start in 2^30) instead of static, and
     `ProviderAppChannel.restartGenerations()` is removed. A hot restart still makes new channels with new starting
     numbers, and a test shows that a request left alive natively cannot complete or be cancelled by a new sign-in.
   - `ProviderAppAvailability` and `ProviderAppMessages` are new.
+- `AppleSignInDetails.user` and `AppleSignInDetails.email` are kept only when the ID token of the same result
+  carries the same value (its `sub` and `email` claims); a value the token does not carry is null. Both cross the
+  channel unsigned, and the docs now say that the token's own claims count only once its signature is verified.
+- A new sign-in waits for every cancel that the native side has not answered yet, not only the last one: a third
+  sign-in no longer meets a transient `busy` when the second was cancelled while it waited for the first sheet to
+  close.
+- Docs: the generation starts in a range of 2^30 (`provider_app.dart` said 2^31). Documented, not changed, on the
+  native side: no cancel on a hot restart or when the engine goes away, a `cancel` that Apple never confirms on
+  iOS 16 and macOS 13 is never answered natively (the Dart side stops waiting after two seconds), and the lifetime
+  of a request inside `onFinished` holds by convention.
 - `ProviderAppAvailability` ends its doc with the closed-set line, verbatim: new values may be added in any minor
   release, so a `switch` over it needs a `default` (or wildcard) branch. No change in behaviour.
 - `AppleSignInDetails` and `AppleFullName` have `==` and `hashCode` (their `toString` still leaves out every

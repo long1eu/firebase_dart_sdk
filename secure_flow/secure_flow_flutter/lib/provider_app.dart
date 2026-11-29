@@ -10,7 +10,7 @@
 /// * [ProviderAppMessages]: the texts of the errors a channel makes.
 ///
 /// The generation contract. Every `signIn` call carries an integer `generation`, unique per
-/// channel object: each channel starts its counter at a secure random value in a range of 2^31,
+/// channel object: each channel starts its counter at a secure random value in a range of 2^30,
 /// so that a hot restart (a new channel, while the native side keeps its request) is unlikely to
 /// reuse the number of a live native request. The native side must keep it with the request it
 /// starts, answer a `cancel` only for the request of that generation, and start no second request

@@ -274,6 +274,9 @@ final class AppleSignInRequest: NSObject, ASAuthorizationControllerDelegate,
     self.onFinished = nil
     let waiting = whenFinished
     whenFinished = []
+    // Lifetime, by convention: `onFinished` drops the plugin's reference, the only strong one, so
+    // `self` may be released by this call. Everything after it must use locals only (`waiting`),
+    // never `self`. Keep it that way when changing this function.
     onFinished?()
     waiting.forEach { $0() }
   }

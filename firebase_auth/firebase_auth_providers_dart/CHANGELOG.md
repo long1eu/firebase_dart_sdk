@@ -1,3 +1,12 @@
+## Unreleased
+
+- Docs: `AppleSignInResult.idToken` says what was checked on each path. Through the relay: the issuer, the audience,
+  the expiry and the nonce. Through a provider app (the native sheet): only the `nonce` claim. The signature, and
+  with it the issuer, the audience and the expiry, is for whoever accepts the token to verify. No change in
+  behaviour.
+- Tests: `authorizeWithApple` through a provider app refuses an ID token with the nonce of another sign-in, or with a
+  nonce that is not a string (`missing-or-invalid-nonce`). The check was there; only a missing nonce was tested.
+
 ## 0.4.1
 
 - Needs `secure_flow` 0.4.0.
