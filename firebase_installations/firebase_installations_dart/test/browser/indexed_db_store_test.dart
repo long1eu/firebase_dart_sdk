@@ -49,7 +49,7 @@ void main() {
       expect(await a.read('k'), 'v1');
       expect(await a.update('k', (String? current) => '$current+'), 'v1+');
       expect(await a.read('k'), 'v1+');
-      await a.write('k', null);
+      await a.remove('k');
       expect(await a.read('k'), isNull);
       expect(await a.update('k', (String? current) => null), isNull);
       expect(await a.read('k'), isNull);

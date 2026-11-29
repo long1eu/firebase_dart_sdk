@@ -181,9 +181,9 @@ final class AutoFetcher {
       return;
     }
     _onError(
-      FirebaseRemoteConfigException(
-        code: 'update-not-fetched',
-        message: cause == null
+      remoteConfigError(
+        RemoteConfigErrorCode.updateNotFetched,
+        cause == null
             ? 'The fetches after a realtime update did not get the new template.'
             : 'The fetch after a realtime update failed (${cause.code}).',
         cause: cause,

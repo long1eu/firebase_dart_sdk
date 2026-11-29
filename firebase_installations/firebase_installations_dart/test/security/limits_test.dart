@@ -198,7 +198,7 @@ void main() {
             store: MemoryKeyValueStore(),
             client: client,
           );
-          final FirebaseInstallationsException error = await fisSecFailure(
+          final InstallationsServerException error = await fisSecFailure(
             installations.getToken,
           );
           expect(error, isFisCode(entry.value));
@@ -259,7 +259,7 @@ void main() {
           store: MemoryKeyValueStore(),
           client: client,
         );
-        final FirebaseInstallationsException error = await fisSecFailure(
+        final InstallationsServerException error = await fisSecFailure(
           installations.getToken,
         );
         expect(error, isFisCode('bad-config'));
@@ -286,7 +286,7 @@ void main() {
           store: MemoryKeyValueStore(),
           client: client,
         );
-        final FirebaseInstallationsException error = await fisSecFailure(
+        final InstallationsServerException error = await fisSecFailure(
           installations.getToken,
         );
         expect(error, isFisCode('bad-config'));
@@ -314,11 +314,11 @@ void main() {
           store: MemoryKeyValueStore(),
           client: client,
         );
-        final FirebaseInstallationsException error = await fisSecFailure(
+        final InstallationsServerException error = await fisSecFailure(
           installations.getToken,
         );
         expect(error, isFisCode('bad-config'));
-        final FirebaseInstallationsException exception = error;
+        final InstallationsServerException exception = error;
         final String serverMessage = exception.serverMessage!;
         expect(utf8.encode(serverMessage).length, lessThanOrEqualTo(1024));
         expect(serverMessage, startsWith('badkey[31m'));
@@ -350,7 +350,7 @@ void main() {
           store: MemoryKeyValueStore(),
           client: client,
         );
-        final FirebaseInstallationsException error = await fisSecFailure(
+        final InstallationsServerException error = await fisSecFailure(
           installations.getToken,
         );
         expect(error, isFisCode('bad-config'));
@@ -372,7 +372,7 @@ void main() {
           store: MemoryKeyValueStore(),
           client: client,
         );
-        final FirebaseInstallationsException error = await fisSecFailure(
+        final InstallationsServerException error = await fisSecFailure(
           installations.getToken,
         );
         final String serverMessage = error.serverMessage!;
@@ -446,7 +446,7 @@ void main() {
         final FirebaseInstallations installations = await installationsFor(
           server,
         );
-        final FirebaseInstallationsException error = await fisSecFailure(
+        final InstallationsServerException error = await fisSecFailure(
           installations.getToken,
         );
         expect(error, isFisCode('bad-config'));

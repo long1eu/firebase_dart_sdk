@@ -80,7 +80,7 @@ void main() {
       final Future<String?> readA = store.read('k');
       final Future<void> second = store.write('k', 'b');
       final Future<String?> readB = store.read('k');
-      final Future<void> removed = store.write('k', null);
+      final Future<void> removed = store.remove('k');
       final Future<String?> readNone = store.read('k');
       await Future.wait(<Future<void>>[first, second, removed]);
       expect(await readA, 'a');
@@ -129,7 +129,7 @@ void main() {
             .toList();
         expect(names, isEmpty);
 
-        await store.write('installations/app', null);
+        await store.remove('installations/app');
         expect(file.existsSync(), isFalse);
       },
     );

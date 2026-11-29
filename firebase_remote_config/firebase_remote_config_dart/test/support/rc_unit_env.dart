@@ -108,7 +108,9 @@ final class RcUnitEnv {
       app,
       store: store,
       httpClient: client,
-      headers: installationsHeaders,
+      androidPackage: installationsHeaders['X-Android-Package'],
+      androidCert: installationsHeaders['X-Android-Cert'],
+      iosBundleId: installationsHeaders['X-Ios-Bundle-Identifier'],
     );
   }
 

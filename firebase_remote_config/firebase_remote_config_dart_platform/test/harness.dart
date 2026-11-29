@@ -4,7 +4,9 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart'
-    show FirebaseInstallationsException;
+    show FirebaseInstallationsException, InstallationsErrorCode;
+import 'package:firebase_installations_dart/src/exception.dart'
+    show installationsError;
 import 'package:firebase_remote_config_dart_platform/firebase_remote_config_dart_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -97,11 +99,10 @@ class FailingStore implements KeyValueStore {
 
   /// The failure the file store reports when another process holds its
   /// directory.
-  static const FirebaseInstallationsException inUse =
-      FirebaseInstallationsException(
-        code: 'storage-error',
-        message: 'the store directory is in use by another process',
-      );
+  static final FirebaseInstallationsException inUse = installationsError(
+    InstallationsErrorCode.storageError,
+    'the store directory is in use by another process',
+  );
 
   void _check() {
     final Exception? error = failure;
@@ -117,9 +118,15 @@ class FailingStore implements KeyValueStore {
   }
 
   @override
-  Future<void> write(String key, String? value) async {
+  Future<void> write(String key, String value) async {
     _check();
     return inner.write(key, value);
+  }
+
+  @override
+  Future<void> remove(String key) async {
+    _check();
+    return inner.remove(key);
   }
 
   @override

@@ -414,8 +414,8 @@ Matcher isFisException(String code, {int? httpStatus}) {
   if (httpStatus != null) {
     matcher = allOf(
       matcher,
-      isA<FirebaseInstallationsException>().having(
-        (FirebaseInstallationsException e) => e.httpStatus,
+      isA<InstallationsServerException>().having(
+        (InstallationsServerException e) => e.httpStatus,
         'httpStatus',
         httpStatus,
       ),

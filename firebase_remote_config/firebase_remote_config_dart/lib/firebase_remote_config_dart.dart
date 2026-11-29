@@ -19,7 +19,7 @@
 ///   );
 ///   final KeyValueStore store = MemoryKeyValueStore();
 ///   final FirebaseInstallations installations = FirebaseInstallations(app, store: store);
-///   final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig(
+///   final FirebaseRemoteConfig remoteConfig = await FirebaseRemoteConfig.create(
 ///     app,
 ///     installations: installations,
 ///     defaults: <String, Object>{'welcome': 'Hello'},
@@ -45,8 +45,10 @@ export 'package:firebase_installations_dart/firebase_installations_dart.dart'
 export 'package:firebase_remote_config_dart/src/exception.dart'
     show
         FirebaseRemoteConfigException,
+        RemoteConfigClientException,
         RemoteConfigErrorCode,
-        firebaseRemoteConfigExceptionCodes;
+        RemoteConfigServerException,
+        RemoteConfigThrottledException;
 export 'package:firebase_remote_config_dart/src/experiments.dart'
     show RemoteConfigAnalytics;
 export 'package:firebase_remote_config_dart/src/firebase_remote_config.dart'

@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../support/rc_sec_harness.dart';
+import '../support/error_fields.dart';
 
 /// One row of the `parseBoundedInt` table.
 final class _Row {

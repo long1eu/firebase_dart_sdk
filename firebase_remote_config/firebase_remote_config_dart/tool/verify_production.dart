@@ -19,6 +19,7 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 import 'package:firebase_installations_dart/io.dart';
 import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart';
 
@@ -249,16 +250,20 @@ Future<CheckResult> _runOne(
     return await kit.guard(check(kit).timeout(const Duration(minutes: 10)));
   } on _Interrupted {
     rethrow;
-  } on FirebaseInstallationsException catch (error) {
+  } on InstallationsServerException catch (error) {
     return CheckResult(
       Status.fail,
       'installations error ${error.code} (status ${error.httpStatus})',
     );
-  } on FirebaseRemoteConfigException catch (error) {
+  } on FirebaseInstallationsException catch (error) {
+    return CheckResult(Status.fail, 'installations error ${error.code}');
+  } on RemoteConfigServerException catch (error) {
     return CheckResult(
       Status.fail,
       'remote config error ${error.code} (status ${error.httpStatus}, ${error.serverStatus})',
     );
+  } on FirebaseRemoteConfigException catch (error) {
+    return CheckResult(Status.fail, 'remote config error ${error.code}');
   } on TimeoutException {
     return const CheckResult(Status.fail, 'timed out');
   }
@@ -402,7 +407,7 @@ Future<CheckResult> _activateAndRead(_Kit kit) async {
       'activate() returned false after a successful fetch',
     );
   }
-  if (value.source != ValueSource.valueRemote) {
+  if (value.source != ValueSource.remote) {
     return CheckResult(
       Status.inconclusive,
       'activated, but the template has no parameter $probeKey: publish it (any value) and run the kit again',

@@ -14,8 +14,11 @@ abstract interface class KeyValueStore {
   /// The value stored under [key], or null when there is none.
   Future<String?> read(String key);
 
-  /// Stores [value] under [key], all or nothing; a null [value] removes the key.
-  Future<void> write(String key, String? value);
+  /// Stores [value] under [key], all or nothing.
+  Future<void> write(String key, String value);
+
+  /// Removes [key]; nothing happens when it is absent.
+  Future<void> remove(String key);
 
   /// Reads [key], calls [transform] synchronously, writes its result (null removes), returns it.
   ///
@@ -55,7 +58,10 @@ final class MemoryKeyValueStore implements KeyValueStore {
   Future<String?> read(String key) => _run(() => _values[key]);
 
   @override
-  Future<void> write(String key, String? value) => _run(() => _put(key, value));
+  Future<void> write(String key, String value) => _run(() => _put(key, value));
+
+  @override
+  Future<void> remove(String key) => _run(() => _put(key, null));
 
   @override
   Future<String?> update(

@@ -76,11 +76,19 @@ final class R3Store implements KeyValueStore {
   }
 
   @override
-  Future<void> write(String key, String? value) {
+  Future<void> write(String key, String value) {
     if (_takeUpdateFailure()) {
       return Future<void>.error(const R3StoreFailure('update'));
     }
     return inner.write(key, value);
+  }
+
+  @override
+  Future<void> remove(String key) {
+    if (_takeUpdateFailure()) {
+      return Future<void>.error(const R3StoreFailure('update'));
+    }
+    return inner.remove(key);
   }
 
   @override
@@ -160,7 +168,11 @@ final class R3Rig {
 
   /// Writes [text] as the record (null removes it), as another instance would.
   void put(String? text) {
-    memory.write(key, text);
+    if (text == null) {
+      memory.remove(key);
+    } else {
+      memory.write(key, text);
+    }
     async.flushMicrotasks();
   }
 

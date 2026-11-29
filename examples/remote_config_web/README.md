@@ -11,7 +11,7 @@ A browser app in plain Dart on the pure-Dart Remote Config client:
 
 - a form for the API key, the app id and the project id of a web app of your project;
 - **Fetch and activate** (`fetchAndActivate()`), with the error code shown when the fetch fails;
-- a table of every value (`getAll()`) with its source: `valueRemote`, `valueDefault` or `valueStatic`;
+- a table of every value (`getAll()`) with its source: `remote`, `defaults` or `none`;
 - the last fetch status and time and the fetched and active template versions (`info`);
 - a log of realtime updates (`onConfigUpdated`): the keys that changed, after which the page activates them.
 

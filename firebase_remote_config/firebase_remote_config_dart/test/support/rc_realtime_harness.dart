@@ -67,7 +67,8 @@ final class RcHarness {
 
   /// Listens to `onConfigUpdated` and runs the timers due now.
   UpdateLog listen() {
-    final UpdateLog log = UpdateLog()..listen(remoteConfig.onConfigUpdated);
+    final UpdateLog log = UpdateLog()
+      ..listen(remoteConfig.onConfigUpdated, remoteConfig.onRealtimeWarning);
     async.elapse(Duration.zero);
     return log;
   }
@@ -168,7 +169,7 @@ final class DirectRealtime {
 
   /// Listens to the client's stream and runs the timers due now.
   UpdateLog listen() {
-    final UpdateLog log = UpdateLog()..listen(client.stream);
+    final UpdateLog log = UpdateLog()..listen(client.stream, client.warnings);
     async.elapse(Duration.zero);
     return log;
   }

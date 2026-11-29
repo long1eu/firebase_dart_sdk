@@ -41,8 +41,11 @@ final class _ThrowingStore implements KeyValueStore {
   Future<String?> read(String key) async => throw StateError(_secret);
 
   @override
-  Future<void> write(String key, String? value) async =>
+  Future<void> write(String key, String value) async =>
       throw StateError(_secret);
+
+  @override
+  Future<void> remove(String key) async => throw StateError(_secret);
 
   @override
   Future<String?> update(

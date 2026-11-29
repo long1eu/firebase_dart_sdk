@@ -230,9 +230,9 @@ final class InstallationsRestClient {
           await _delay(_retryDelay);
           continue;
         }
-        throw FirebaseInstallationsException(
-          code: 'network-error',
-          message: error is TimeoutException
+        throw installationsError(
+          InstallationsErrorCode.networkError,
+          error is TimeoutException
               ? 'The Firebase Installations request took longer than 10 s.'
               : 'Could not reach the Firebase Installations server.',
           cause: error,
@@ -312,9 +312,9 @@ final class InstallationsRestClient {
     int? status, [
     String message =
         'The response of the Firebase Installations server could not be read.',
-  ]) => FirebaseInstallationsException(
-    code: 'invalid-response',
-    message: message,
+  ]) => installationsError(
+    InstallationsErrorCode.invalidResponse,
+    message,
     httpStatus: status,
   );
 
@@ -331,37 +331,37 @@ final class InstallationsRestClient {
       );
     }
     final _ServerError error = _ServerError.parse(response.body);
-    final (String code, String message) = switch (status) {
+    final (InstallationsErrorCode code, String message) = switch (status) {
       400 || 403 => (
-        'bad-config',
+        InstallationsErrorCode.badConfig,
         'The Firebase Installations server refused the app configuration '
             '(check the API key, its restrictions and the app id).',
       ),
       401 || 404 when create => (
-        'bad-config',
+        InstallationsErrorCode.badConfig,
         'The Firebase Installations server refused to register the installation '
             '(check the project id, the API key and the app id).',
       ),
       401 || 404 => (
-        'installation-not-found',
+        InstallationsErrorCode.installationNotFound,
         'The Firebase Installations server does not know this installation.',
       ),
       429 => (
-        'too-many-requests',
+        InstallationsErrorCode.tooManyRequests,
         'The Firebase Installations server received too many requests.',
       ),
       >= 500 => (
-        'unavailable',
+        InstallationsErrorCode.unavailable,
         'The Firebase Installations server is unavailable.',
       ),
       _ => (
-        'invalid-response',
+        InstallationsErrorCode.invalidResponse,
         'The Firebase Installations server answered with an unexpected status.',
       ),
     };
-    return FirebaseInstallationsException(
-      code: code,
-      message: message,
+    return installationsError(
+      code,
+      message,
       httpStatus: status,
       serverStatus: error.status,
       serverMessage: error.message,

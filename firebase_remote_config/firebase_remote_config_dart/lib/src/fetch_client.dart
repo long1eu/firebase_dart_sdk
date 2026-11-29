@@ -131,24 +131,24 @@ final class FetchClient {
         deadline: request.deadline,
       );
     } on TimeoutException {
-      return const FetchFailed(
-        FirebaseRemoteConfigException(
-          code: 'fetch-timeout',
-          message: 'The fetch did not complete before its timeout.',
+      return FetchFailed(
+        remoteConfigError(
+          RemoteConfigErrorCode.fetchTimeout,
+          'The fetch did not complete before its timeout.',
         ),
       );
     } on CapExceededException {
-      return const FetchFailed(
-        FirebaseRemoteConfigException(
-          code: 'fetch-client-parse',
-          message: 'The fetch response is larger than 8 MiB.',
+      return FetchFailed(
+        remoteConfigError(
+          RemoteConfigErrorCode.fetchClientParse,
+          'The fetch response is larger than 8 MiB.',
         ),
       );
     } catch (error) {
       return FetchFailed(
-        FirebaseRemoteConfigException(
-          code: 'fetch-client-network',
-          message: 'The fetch request failed before a response arrived.',
+        remoteConfigError(
+          RemoteConfigErrorCode.fetchClientNetwork,
+          'The fetch request failed before a response arrived.',
           cause: error,
         ),
       );
@@ -205,11 +205,10 @@ final class FetchClient {
     try {
       return _parseSuccess(response);
     } on FormatException {
-      return const FetchFailed(
-        FirebaseRemoteConfigException(
-          code: 'fetch-client-parse',
-          message: 'The fetch response is not the JSON the client expects.',
-          httpStatus: 200,
+      return FetchFailed(
+        remoteConfigError(
+          RemoteConfigErrorCode.fetchClientParse,
+          'The fetch response is not the JSON the client expects.',
         ),
       );
     }
@@ -291,9 +290,11 @@ final class FetchClient {
     final int status = response.statusCode;
     final ServerError server = parseServerError(response);
     final bool redirect = status >= 300 && status < 400;
-    return FirebaseRemoteConfigException(
-      code: status == 429 ? 'fetch-throttle' : 'fetch-status',
-      message: redirect
+    return remoteConfigError(
+      status == 429
+          ? RemoteConfigErrorCode.fetchThrottle
+          : RemoteConfigErrorCode.fetchStatus,
+      redirect
           ? 'The fetch was answered with a redirect, which the client does not follow.'
           : 'The fetch failed with HTTP $status.',
       httpStatus: status,

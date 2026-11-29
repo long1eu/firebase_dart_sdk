@@ -44,11 +44,19 @@ final class _LeakyFailingStore implements KeyValueStore {
   }
 
   @override
-  Future<void> write(String key, String? value) {
+  Future<void> write(String key, String value) {
     if (failWrites) {
       throw _StoreFailure('write of $key failed: $value');
     }
     return _inner.write(key, value);
+  }
+
+  @override
+  Future<void> remove(String key) {
+    if (failWrites) {
+      throw _StoreFailure('remove of $key failed');
+    }
+    return _inner.remove(key);
   }
 
   @override
@@ -488,8 +496,8 @@ void main() {
         (FisSecRequest r) => fisSecError(400, message: 'server-said-this'),
       );
       final Object? error = await probe.run(probe.installations.getToken);
-      final FirebaseInstallationsException exception =
-          error! as FirebaseInstallationsException;
+      final InstallationsServerException exception =
+          error! as InstallationsServerException;
       expect(exception.serverMessage, 'server-said-this');
       expect(exception.message, isNot(contains('server-said-this')));
       expect(exception.toString(), isNot(contains('server-said-this')));
