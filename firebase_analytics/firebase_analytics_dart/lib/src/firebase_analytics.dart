@@ -62,8 +62,9 @@ class FirebaseAnalytics {
   /// - [userLocation]: sent with every request when set; the client never guesses a location.
   /// - [onWarning]: receives what the client cannot throw (a store that fails, a refused request); by
   ///   default it goes to `dart:developer`'s `log`.
-  /// - [httpClient], [clock] and [random]: for tests, see [FirebaseAnalytics.test]. A client passed in is
-  ///   not closed by [close].
+  /// - [httpClient]: the HTTP client to send with, for a proxy or custom TLS. A client passed in is not
+  ///   closed by [close].
+  /// - [clock] and [random]: for tests, see [FirebaseAnalytics.test].
   FirebaseAnalytics(
     FirebaseApp app, {
     String? measurementId,
@@ -77,7 +78,7 @@ class FirebaseAnalytics {
     AnalyticsDevice? device,
     AnalyticsUserLocation? userLocation,
     void Function(String message)? onWarning,
-    @Deprecated('Use FirebaseAnalytics.test') http.Client? httpClient,
+    http.Client? httpClient,
     @Deprecated('Use FirebaseAnalytics.test') DateTime Function()? clock,
     @Deprecated('Use FirebaseAnalytics.test') Random? random,
   }) : this._(
