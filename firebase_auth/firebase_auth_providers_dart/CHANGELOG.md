@@ -1,3 +1,8 @@
+## 0.4.3 (unreleased)
+
+- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+  tested with.
+
 ## 0.4.2
 
 - Needs `secure_flow` 0.4.1.

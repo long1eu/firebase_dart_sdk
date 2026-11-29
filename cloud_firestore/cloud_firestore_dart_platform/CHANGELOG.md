@@ -16,6 +16,8 @@
   every adapter threw a `StateError` until the restart. Two limits: a package whose first call for the app comes
   while the delete runs, after the app of another package was deleted, still creates one; and after a delete of
   another app than the default one failed, the calls throw `no-app` until a delete succeeds.
+- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+  tested with.
 
 ## 0.1.3
 

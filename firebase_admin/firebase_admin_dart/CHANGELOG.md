@@ -38,6 +38,8 @@
   is cancelled, so a stalled key endpoint no longer leaves one open connection per attempt. The request is an
   `http.AbortableRequest`, so the package needs `http` 1.5.0 or later (was 1.2.0). Tests pin the 10 seconds and
   `followRedirects = false`.
+- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+  tested with.
 
 ## 0.1.2
 

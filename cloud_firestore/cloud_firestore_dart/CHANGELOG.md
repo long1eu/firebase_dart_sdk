@@ -1,3 +1,8 @@
+## 0.3.4 (unreleased)
+
+- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+  tested with.
+
 ## 0.3.3
 
 - `Settings` also refuses a host with NUL or another control character (U+0000 to U+001F, U+007F to U+009F), with the
