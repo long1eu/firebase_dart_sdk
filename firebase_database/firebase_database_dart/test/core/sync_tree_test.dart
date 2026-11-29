@@ -1005,6 +1005,68 @@ void main() {
       );
     });
 
+    test('a childRemoved-only listener gets the removals', () {
+      tree.addEventRegistration(
+        typed(defaultA, <EventType>{EventType.childRemoved}),
+      );
+      expect(
+        describe(
+          tree.applyServerOverwrite(
+            p('a'),
+            n(<String, Object?>{'a': 1, 'b': 2, 'c': 3}),
+          ),
+        ),
+        isEmpty,
+      );
+      expect(
+        describe(
+          tree.applyServerMerge(p('a'), <Path, Node>{
+            p('b'): n(null),
+            p('c'): n(30),
+            p('d'): n(4),
+          }),
+        ),
+        <String>['childRemoved /a/b prev=null 2'],
+      );
+      expect(
+        describe(
+          tree.applyServerOverwrite(p('a'), n(<String, Object?>{'d': 4})),
+        ),
+        <String>[
+          'childRemoved /a/a prev=null 1',
+          'childRemoved /a/c prev=null 30',
+        ],
+      );
+    });
+
+    test('a childMoved-only listener gets the moves', () {
+      tree.addEventRegistration(
+        typed(defaultA, <EventType>{EventType.childMoved}),
+      );
+      expect(
+        describe(
+          tree.applyServerOverwrite(
+            p('a'),
+            n(<String, Object?>{'a': 1, 'b': 2, 'c': 3}),
+          ),
+        ),
+        isEmpty,
+      );
+      // A changed value that keeps its place moves nothing; a priority moves a to the end.
+      expect(
+        describe(tree.applyServerMerge(p('a'), <Path, Node>{p('c'): n(30)})),
+        isEmpty,
+      );
+      expect(
+        describe(
+          tree.applyServerMerge(p('a'), <Path, Node>{
+            p('a'): n(<String, Object?>{'.value': 1, '.priority': 1}),
+          }),
+        ),
+        <String>['childMoved /a/a prev=c 1'],
+      );
+    });
+
     test('a child and a value listener on the view get every event', () {
       tree.addEventRegistration(typed(defaultA, <EventType>{EventType.value}));
       tree.addEventRegistration(typed(defaultA, childTypes));
