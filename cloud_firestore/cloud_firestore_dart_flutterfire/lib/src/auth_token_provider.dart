@@ -88,8 +88,9 @@ class FlutterFireAuthProviderClosedError extends StateError {
 /// before each use of the `FirebaseAuth`: in [uid], [isClosed], [getAccessToken], [waitForCurrentUser] and
 /// when the stream ends. So the close comes with the next of those calls, not at the moment of the delete, and
 /// a `FirebaseAuth` that was replaced is never asked: on the web, asking it would cut the listeners of the new
-/// app off their streams. For the same reason the provider does not cancel its subscription to a `FirebaseAuth`
-/// that is gone, also in [dispose]; it drops it. A check that runs while `FirebaseApp.delete()` is still under
+/// app off their streams. On the web the provider also never cancels its subscription, not in [dispose] either: it
+/// drops it and ignores its events. The cancel handler of `firebase_auth_web` closes streams by app name, those
+/// of a new app included, and can throw an error that nothing catches. A check that runs while `FirebaseApp.delete()` is still under
 /// way finds the app without a `FirebaseAuth` and makes `firebase_auth` create one for it; the provider is
 /// closed all the same.
 ///
@@ -345,8 +346,8 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
       return;
     }
     _disposed = true;
-    // On the web the subscription of a FirebaseAuth that is gone is dropped, not cancelled: see _checkSource.
-    final bool cancel = _sourceExists == null || _sourceIsThere();
+    // On the web the subscription is dropped, never cancelled: see _checkSource.
+    final bool cancel = _sourceExists == null;
     _close('The FlutterFireAuthTokenProvider was disposed.');
     final StreamSubscription<IdTokenUser?>? subscription = _subscription;
     _subscription = null;
@@ -400,7 +401,10 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
     _close(_sourceGone, deferEvent: true);
     // The subscription is dropped, not cancelled. firebase_auth_web finds the stream controllers to close in
     // its cancel handler by app name, so the cancel of this stream, which is of the old app, would close the
-    // streams of the new app of that name under its listeners. A late event is ignored: the provider is closed.
+    // streams of the new app of that name under its listeners. With the app alive the same handler can throw
+    // (a null check on a controller it removed earlier), into the zone where the plugin made the stream, which
+    // no zone of the provider catches. So on the web the provider never cancels. A late event is ignored: the
+    // provider is closed.
     _subscription = null;
   }
 

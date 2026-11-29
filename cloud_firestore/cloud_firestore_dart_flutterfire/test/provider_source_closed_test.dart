@@ -715,10 +715,25 @@ void main() {
       expect(auth.staleAccesses, 0);
     });
 
-    test('dispose with the FirebaseAuth alive cancels the '
-        'subscription', () async {
+    test('dispose with the FirebaseAuth alive does not cancel either, and '
+        'a late event changes nothing', () async {
       auth.signIn('alice');
       final FlutterFireAuthTokenProvider provider = webProvider();
+      await provider.dispose();
+      expect(auth.cancels, 0);
+      auth.signIn('bob');
+      expect(provider.uid, isNull);
+      expect(provider.isClosed, isTrue);
+    });
+
+    test('off the web dispose cancels the subscription', () async {
+      auth.signIn('alice');
+      final FlutterFireAuthTokenProvider provider = providerOfPlugin(
+        auth,
+        userChangeTimeout: const Duration(seconds: 10),
+        web: false,
+        isLive: () => true,
+      );
       await provider.dispose();
       expect(auth.cancels, 1);
     });
