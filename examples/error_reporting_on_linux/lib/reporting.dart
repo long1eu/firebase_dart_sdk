@@ -3,6 +3,9 @@ import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+/// The name the window and the page show. The app runs on Linux and Windows.
+const String appTitle = 'Error Reporting on the desktop';
+
 /// The `serviceContext.service` of the reports: the relay must list it in `SERVICES`.
 const String reportingService = 'error-reporting-on-linux';
 

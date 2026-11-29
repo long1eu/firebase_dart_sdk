@@ -110,7 +110,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Error Reporting on Linux')),
+      appBar: AppBar(title: const Text(appTitle)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
