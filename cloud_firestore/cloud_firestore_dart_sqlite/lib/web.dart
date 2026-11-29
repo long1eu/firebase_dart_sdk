@@ -4,7 +4,7 @@
 /// which compiles on every platform.
 library;
 
-export 'src/sqlite_opfs_exception.dart' show SqliteOpfsException;
+export 'src/sqlite_cache_exception.dart' show SqliteOpfsException;
 export 'src/web/sqlite_database_web.dart'
     show
         SqliteOpfsDatabase,

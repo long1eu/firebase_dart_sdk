@@ -1,3 +1,5 @@
+part of 'sqlite_cache_exception.dart';
+
 /// The browser storage of `sqliteOpener` can not be used as the app is set
 /// up: the resolved `sqlite3` version, or the `sqlite3.wasm` file next to the
 /// page. [message] says what is wrong and how to fix it.
@@ -9,7 +11,7 @@
 ///
 /// Only thrown in a browser, by the first operation of an instance whose
 /// `openDatabase` is a `sqliteOpener`.
-class SqliteWebSetupException implements Exception {
+class SqliteWebSetupException extends SqliteCacheException {
   /// An error about [problem], described by [message]; [cause] is the error
   /// it explains, if any.
   SqliteWebSetupException(this.problem, this.message, [this.cause]);
@@ -18,6 +20,7 @@ class SqliteWebSetupException implements Exception {
   final SqliteWebSetupProblem problem;
 
   /// What is wrong and the ways out, in a sentence or three.
+  @override
   final String message;
 
   /// The error this explains (for example the `LinkError` of a `sqlite3.wasm`

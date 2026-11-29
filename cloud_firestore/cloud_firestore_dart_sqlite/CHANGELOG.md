@@ -6,6 +6,21 @@
   code.
 - `sqliteOpener()` on the Dart VM without a `directory` throws an `ArgumentError` that says what to pass.
 - Docs: who owns the opened database and the order of terminate and clear.
+- `SqliteWebOptions` groups the browser settings: `sqliteOpener(web: SqliteWebOptions(opfsWorker: ...))`. The flat
+  `sqlite3Wasm`, `opfsWorker`, `storagePrefix`, `lockTimeout` and `acceptIndexedDbWriteLoss` arguments keep working;
+  passing `web` together with one of them is an `ArgumentError`. Migration: move the flat arguments into
+  `SqliteWebOptions(...)` and pass it as `web`.
+- `sqliteOpener(pageCacheBytes: ...)` sets the page cache in bytes (rounded up to whole KiB). `pageCacheMb` keeps
+  working; passing both is an `ArgumentError`. Migration: `pageCacheMb: 32` is `pageCacheBytes: 32 * 1024 * 1024`.
+- `SqliteCacheException` is the sealed root of the package's exceptions: `SqliteWebSetupException`,
+  `SqliteOpfsException` and the new `SqliteCacheLockedException`. No migration: the two existing classes keep their
+  constructors and fields.
+- A cache that another tab has still fails with a `FirestoreException` with the code `failed-precondition`, whose
+  `cause` is now a `SqliteCacheLockedException` (the cache name and the lock timeout). Migration: match on
+  `e.cause is SqliteCacheLockedException` instead of the code.
+- `openWithMemoryFallback` falls back on a `SqliteCacheLockedException` cause. A `failed-precondition` whose cause is
+  another `SqliteCacheException` is now rethrown; one without such a cause (another opener's lock) still falls back
+  until the next breaking release.
 
 ## 0.1.3
 

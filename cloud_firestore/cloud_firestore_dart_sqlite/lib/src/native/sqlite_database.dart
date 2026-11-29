@@ -9,7 +9,7 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 /// Returns an [OpenDatabase] that keeps the database files in [directory].
 ///
-/// [pageCacheMb] sets SQLite's page cache of the connection
+/// [pageCacheKib] sets SQLite's page cache of the connection, in KiB
 /// (`PRAGMA cache_size`); SQLite's default is 2 MB. The cache is filled as
 /// pages are read, up to that size, once per open cache. It mostly matters
 /// when the operating system can't keep the database file in its own file
@@ -17,7 +17,7 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 ///
 /// Which SQLite library is loaded is up to package:sqlite3: with 3.x the one
 /// its build hook bundles, with 2.x its default lookup (see the README).
-OpenDatabase nativeSqliteOpener(String directory, {int? pageCacheMb}) {
+OpenDatabase nativeSqliteOpener(String directory, {int? pageCacheKib}) {
   return (
     String name, {
     int? version,
@@ -38,9 +38,9 @@ OpenDatabase nativeSqliteOpener(String directory, {int? pageCacheMb}) {
       file.path,
     );
     try {
-      if (pageCacheMb != null) {
+      if (pageCacheKib != null) {
         // A negative value is a size in KiB, a positive one a number of pages.
-        db._database.execute('PRAGMA cache_size = -${pageCacheMb * 1024}');
+        db._database.execute('PRAGMA cache_size = -$pageCacheKib');
       }
       // The callbacks run Firestore's schema setup and migrations. They must
       // be called in this order and awaited before the database is returned.

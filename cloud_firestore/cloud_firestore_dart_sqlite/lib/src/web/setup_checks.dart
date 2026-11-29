@@ -11,7 +11,7 @@ import 'dart:typed_data';
 import 'package:sqlite3/wasm.dart' as sqlite;
 import 'package:web/web.dart' as web;
 
-import '../sqlite_web_setup_exception.dart';
+import '../sqlite_cache_exception.dart';
 
 /// Waits until every write that [fileSystem] was given before this call is
 /// stored in IndexedDB. What a write future acknowledges rests on it.
