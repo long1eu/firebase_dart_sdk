@@ -105,7 +105,9 @@ class FirebaseApiNotAvailableException extends FirebaseException {
 /// Thrown when an app with this name exists already and cannot be created again.
 ///
 /// Its [code] is `duplicate-app`. It is also a [StateError], so code that catches the
-/// [StateError] of `FirebaseApp.withOptions` keeps working.
+/// [StateError] of `FirebaseApp.withOptions` keeps working. That is transitional: `implements StateError` goes in
+/// the next breaking release (0.3). Catch this class or [FirebaseException] instead. Its
+/// [StateError.stackTrace] is null; the stack trace of `catch (e, st)` is unaffected.
 ///
 /// ```dart
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -123,8 +125,10 @@ class DuplicateAppException extends FirebaseException implements StateError {
 
 /// Thrown when there is no app with the requested name: it was not created, or it was deleted.
 ///
-/// Its [code] is `no-app`. It is also a [StateError], so code that catches the [StateError] of
-/// `FirebaseApp.instance` keeps working.
+/// Its [code] is `no-app`. It is also a [StateError], so code that catches the
+/// [StateError] of `FirebaseApp.instance` keeps working. That is transitional: `implements StateError` goes in
+/// the next breaking release (0.3). Catch this class or [FirebaseException] instead. Its
+/// [StateError.stackTrace] is null; the stack trace of `catch (e, st)` is unaffected.
 ///
 /// ```dart
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -143,7 +147,9 @@ class NoAppException extends FirebaseException implements StateError {
 /// Thrown when a deleted `FirebaseApp` is used.
 ///
 /// Its [code] is `app-deleted`. It is also a [StateError], so code that catches the
-/// [StateError] of a deleted app keeps working.
+/// [StateError] of a deleted app keeps working. That is transitional: `implements StateError` goes in
+/// the next breaking release (0.3). Catch this class or [FirebaseException] instead. Its
+/// [StateError.stackTrace] is null; the stack trace of `catch (e, st)` is unaffected.
 ///
 /// ```dart
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
