@@ -23,6 +23,7 @@ abstract class OverlayMigrationManager {
 
 /// An [OverlayMigrationManager] for persistences that never need a data migration (memory).
 class NoOpOverlayMigrationManager implements OverlayMigrationManager {
+  /// Creates the manager.
   const NoOpOverlayMigrationManager();
 
   @override

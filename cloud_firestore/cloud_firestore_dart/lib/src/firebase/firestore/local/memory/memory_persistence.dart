@@ -55,6 +55,8 @@ part 'memory_mutation_queue.dart';
 part 'memory_query_cache.dart';
 part 'memory_remote_document_cache.dart';
 
+/// A persistence that keeps all its data in memory and loses it when the process ends. It is used when the cache is
+/// disabled, and by tests.
 class MemoryPersistence extends Persistence {
   /// Use factory constructors to instantiate
   MemoryPersistence._(StatsCollector statsCollector)
@@ -66,6 +68,7 @@ class MemoryPersistence extends Persistence {
     remoteDocumentCache = MemoryRemoteDocumentCache(this, _statsCollector);
   }
 
+  /// Creates a persistence that removes a document as soon as no target or mutation references it.
   factory MemoryPersistence.createEagerGcMemoryPersistence([
     StatsCollector statsCollector = StatsCollector.noOp,
   ]) {
@@ -74,6 +77,8 @@ class MemoryPersistence extends Persistence {
     return persistence;
   }
 
+  /// Creates a persistence whose documents are removed by an LRU collector tuned by [params]; [serializer] measures their
+  /// size.
   factory MemoryPersistence.createLruGcMemoryPersistence(
     LruGarbageCollectorParams params,
     LocalSerializer serializer, [
@@ -99,6 +104,7 @@ class MemoryPersistence extends Persistence {
   // persistence layers. Tests can create a new LocalStore wrapping this
   // Persistence instance and this will make the in-memory persistence layer
   // behave as if it were actually persisting values.
+  /// The mutation queue of each user, kept for the life of the persistence.
   Map<User, MemoryMutationQueue> mutationQueues;
 
   @override
@@ -153,6 +159,7 @@ class MemoryPersistence extends Persistence {
     return queue;
   }
 
+  /// Returns the mutation queues of all users that have used this persistence.
   Iterable<MemoryMutationQueue> getMutationQueues() => mutationQueues.values;
 
   final Map<User, MemoryDocumentOverlayCache> _overlays =

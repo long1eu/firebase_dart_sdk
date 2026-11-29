@@ -6,6 +6,7 @@ class QueryContext {
   /// The number of documents passed through during local query execution.
   int get documentReadCount => _documentReadCount;
 
+  /// Adds [count] to the number of documents read.
   void incrementDocumentReadCount(int count) {
     _documentReadCount += count;
   }

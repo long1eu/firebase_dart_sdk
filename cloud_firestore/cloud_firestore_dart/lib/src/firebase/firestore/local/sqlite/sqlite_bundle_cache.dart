@@ -28,6 +28,7 @@ import 'package:cloud_firestore_dart/src/proto/index.dart' as proto;
 
 /// A SQLite-backed implementation of the bundle cache (tables `bundles` and `named_queries`, schema migration 9).
 class SQLiteBundleCache implements BundleCache {
+  /// Creates the cache over the database [_db]; [_serializer] converts the stored protobufs.
   const SQLiteBundleCache(this._db, this._serializer);
 
   final SQLitePersistence _db;

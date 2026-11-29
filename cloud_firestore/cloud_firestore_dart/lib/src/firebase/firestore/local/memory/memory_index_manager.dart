@@ -6,6 +6,7 @@ part of 'memory_persistence.dart';
 
 /// An in-memory implementation of IndexManager.
 class MemoryIndexManager extends IndexManager {
+  /// Creates a manager with an empty collection-parent index.
   MemoryIndexManager()
     : _collectionParentsIndex = MemoryCollectionParentIndex();
   final MemoryCollectionParentIndex _collectionParentsIndex;

@@ -78,6 +78,8 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
   @visibleForTesting
   static int batchIdIndexMaxRows = 1000;
 
+  /// The statement that reads the next overlays of a collection group after a given batch, path and document, ordered by
+  /// batch id; exposed so tests can check its query plan.
   @visibleForTesting
   static const String nextOverlaysOfGroupSql = '''
           SELECT overlay_mutation, largest_batch_id, collection_path, document_id
@@ -87,6 +89,8 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
           LIMIT ?
         ''';
 
+  /// The statement that reads the rest of one batch's overlays in a collection group, after a given path and document, so
+  /// that a batch is never split across reads; exposed so tests can check its query plan.
   @visibleForTesting
   static const String restOfBatchOfGroupSql = '''
           SELECT overlay_mutation, largest_batch_id
@@ -96,6 +100,7 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
             AND largest_batch_id = ?
         ''';
 
+  /// Creates the overlay cache of [user] over the database [_db]; an unauthenticated user is stored with an empty uid.
   SQLiteDocumentOverlayCache(this._db, this._serializer, User user)
     : _uid = user.isAuthenticated ? user.uid! : '';
 

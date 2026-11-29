@@ -84,6 +84,7 @@ abstract class DocumentOverlayCache {
 /// overlays (no precondition, no field transforms) as the documents they write, kept when they match the query and
 /// reduced to their id when they do not, and every other overlay (patch, delete) as it is.
 class CollectionOverlays {
+  /// Creates the result from its three parts, as described on the fields.
   CollectionOverlays(this.overlays, this.documents, this.hiddenIds);
 
   /// Applies and matches the plain set overlays among the overlays [all] of the collection of [query].
@@ -132,6 +133,7 @@ class CollectionOverlays {
   /// The number of overlays read.
   int get length => overlays.length + documents.length + hiddenIds.length;
 
+  /// Whether no overlay was read.
   bool get isEmpty => length == 0;
 
   /// Whether the document [key] of the collection has a plain set overlay, matching the query or not.

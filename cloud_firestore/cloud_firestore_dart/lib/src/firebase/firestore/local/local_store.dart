@@ -196,6 +196,7 @@ class LocalStore implements BundleCallback {
   /// The current state of all referenced documents, reflecting local changes.
   LocalDocumentsView _localDocuments;
 
+  /// The local documents view of the current user, exposed for tests.
   @visibleForTesting
   LocalDocumentsView get localDocumentsForTesting => _localDocuments;
 
@@ -236,12 +237,15 @@ class LocalStore implements BundleCallback {
   final Map<String, SnapshotVersion> _collectionGroupReadTime =
       <String, SnapshotVersion>{};
 
+  /// Starts the local store: runs the overlay migration, then starts the index manager and the mutation queue of the
+  /// current user.
   Future<void> start() async {
     await _persistence.overlayMigrationManager.run();
     await startIndexManager();
     await startMutationQueue();
   }
 
+  /// Starts the index manager of the current user in its own transaction.
   Future<void> startIndexManager() {
     return _persistence.runTransaction(
       'Start IndexManager',
@@ -287,6 +291,7 @@ class LocalStore implements BundleCallback {
     _queryEngine.indexAutoCreationEnabled = isEnabled;
   }
 
+  /// Starts the mutation queue of the current user in its own transaction.
   Future<void> startMutationQueue() {
     return _persistence.runTransaction(
       'Start MutationQueue',
@@ -295,6 +300,8 @@ class LocalStore implements BundleCallback {
   }
 
   // PORTING NOTE: no shutdown for [LocalStore] or persistence components on Android.
+  /// Switches the local store to [user] and returns the documents whose local view may differ now: those written by the
+  /// pending batches of the previous or the new user.
   Future<ImmutableSortedMap<DocumentKey, MaybeDocument>> handleUserChange(
     User user,
   ) async {
@@ -1644,6 +1651,8 @@ class LocalStore implements BundleCallback {
         (doc is NoDocument && doc.hasCommittedMutations);
   }
 
+  /// Runs one collection of [garbageCollector] in a primary transaction, keeping the targets that are currently listened
+  /// to.
   Future<LruGarbageCollectorResults> collectGarbage(
     LruGarbageCollector garbageCollector,
   ) {
@@ -1937,6 +1946,7 @@ class LocalStore implements BundleCallback {
 
 /// The result of [LocalStore.importMutationBatches].
 class ImportedMutationBatches {
+  /// Creates the result of an import of mutation batches.
   const ImportedMutationBatches(
     this.currentUserBatchIds,
     this.currentUserChanges,
@@ -1955,6 +1965,7 @@ class ImportedMutationBatches {
 
 /// The result of [LocalStore.handleUserChangeWithBatchIds].
 class UserChangeResult {
+  /// Creates the result of a user change.
   const UserChangeResult(
     this.affectedDocuments,
     this.removedBatchIds,
@@ -1974,10 +1985,13 @@ class UserChangeResult {
 /// NOT IN THE OFFICIAL SDKS: a merge that [LocalStore.mergeQueuedWrites] made: the write of the batch [mergedBatchId]
 /// was merged into the batch [batchId], and [mergedBatchId] is gone.
 class MergedBatch {
+  /// Creates a record of the merge of the batch [mergedBatchId] into [batchId].
   const MergedBatch({required this.mergedBatchId, required this.batchId});
 
+  /// The id of the batch that was merged into another one and no longer exists.
   final int mergedBatchId;
 
+  /// The id of the batch that absorbed the merged one.
   final int batchId;
 
   @override

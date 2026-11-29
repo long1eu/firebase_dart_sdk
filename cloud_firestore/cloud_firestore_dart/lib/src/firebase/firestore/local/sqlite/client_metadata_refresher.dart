@@ -21,8 +21,10 @@ class ClientMetadataRefresher {
   bool _stopped = false;
   TimerTask? _task;
 
+  /// Schedules the first refresh; each refresh schedules the next one until [stop].
   void start() => _schedule();
 
+  /// Cancels the pending refresh and prevents any later one, including one that is running now.
   void stop() {
     _stopped = true;
     _task?.cancel();

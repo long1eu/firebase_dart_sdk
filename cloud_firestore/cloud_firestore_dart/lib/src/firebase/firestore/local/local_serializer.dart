@@ -36,8 +36,11 @@ import 'package:fixnum/fixnum.dart';
 
 /// Serializer for values stored in the LocalStore.
 class LocalSerializer {
+  /// Creates a serializer that reuses [rpcSerializer] for the parts that are stored the same way as they go over the
+  /// wire.
   const LocalSerializer(this.rpcSerializer);
 
+  /// The serializer of the wire format, used for documents, values, targets and versions.
   final RemoteSerializer rpcSerializer;
 
   /// Encodes a MaybeDocument model to the equivalent protocol buffer for local storage.
@@ -367,6 +370,7 @@ class LocalSerializer {
     );
   }
 
+  /// Encodes [queryData] as a stored target. Only queries with purpose [QueryPurpose.listen] can be stored.
   proto.Target encodeQueryData(QueryData queryData) {
     hardAssertLazy(
       queryData.purpose == QueryPurpose.listen,
@@ -394,6 +398,7 @@ class LocalSerializer {
     return result..freeze();
   }
 
+  /// Decodes a stored [target] back into query data, with purpose [QueryPurpose.listen].
   QueryData decodeQueryData(proto.Target target) {
     final int targetId = target.targetId;
 
@@ -490,6 +495,8 @@ class LocalSerializer {
     return index;
   }
 
+  /// Decodes the fields of the stored field [index] into segments: array-contains, ascending or descending, in the stored
+  /// order.
   List<IndexSegment> decodeFieldIndexSegments(admin.Index index) {
     final List<IndexSegment> result = <IndexSegment>[];
     for (final admin.Index_IndexField field in index.fields) {

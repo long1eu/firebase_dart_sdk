@@ -27,7 +27,9 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/snapshot_versi
 /// the port have no read time, so the scans that are ordered by read time return it next to the document.
 typedef ReadDocument = ({MaybeDocument document, SnapshotVersion readTime});
 
+/// The cache of documents (and no-document markers) that the backend last sent, keyed by document key.
 abstract class RemoteDocumentCache {
+  /// The tag under which cache reads and writes are reported to the stats collector.
   static const String statsTag = 'remote_documents';
 
   /// Sets the index manager of the current user. It is used to keep the collection parent index up to date and to

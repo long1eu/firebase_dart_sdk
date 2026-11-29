@@ -6,6 +6,8 @@ part of 'sqlite_persistence.dart';
 
 /// A persisted implementation of IndexManager. Port of `SQLiteIndexManager` of the Android SDK.
 class SqliteIndexManager extends IndexManager {
+  /// Creates the manager for [user] (unauthenticated when null) over the database [db]. [serializer] defaults to the one
+  /// of [db].
   SqliteIndexManager(this.db, [LocalSerializer? serializer, User? user])
     : _serializer = serializer ?? db.serializer,
       _uid = user?.uid ?? '',
@@ -13,6 +15,7 @@ class SqliteIndexManager extends IndexManager {
 
   static const String _tag = 'SQLiteIndexManager';
 
+  /// The persistence whose database holds the indexes.
   final SQLitePersistence db;
   final LocalSerializer _serializer;
   final String _uid;

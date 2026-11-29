@@ -69,15 +69,28 @@ String indexedDbZombieKey(String storagePrefix, String clientId) =>
 /// The object stores of schema version 18 (`V18_STORES` of `indexeddb_sentinels.ts`), with their key paths and
 /// indexes (`createOrUpgrade` of `indexeddb_schema_converter.ts`).
 abstract final class DbStores {
+  /// Name of the single-row store that holds the primary-client lease of the JS SDK (`DbPrimaryClient`).
   static const String owner = 'owner';
+
+  /// The only key of the [owner] store.
   static const String ownerKey = 'owner';
 
+  /// Name of the store with one row per user, holding that user's mutation queue metadata (`DbMutationQueue`).
   static const String mutationQueues = 'mutationQueues';
+
+  /// Key path of [mutationQueues]: the uid of the user.
   static const String mutationQueuesKeyPath = 'userId';
 
+  /// Name of the store with the pending write batches of all users (`DbMutationBatch`).
   static const String mutations = 'mutations';
+
+  /// Key path of [mutations]: the batch id.
   static const String mutationsKeyPath = 'batchId';
+
+  /// Name of the index of [mutations] that orders batches by user, then by batch id.
   static const String mutationsUserIndex = 'userMutationsIndex';
+
+  /// Key path of [mutationsUserIndex]: `[userId, batchId]`.
   static const List<String> mutationsUserIndexPath = <String>[
     'userId',
     'batchId',
@@ -86,21 +99,33 @@ abstract final class DbStores {
   /// Out-of-line keys `[userId, encodedPath, batchId]`, values `{}`.
   static const String documentMutations = 'documentMutations';
 
+  /// Name of the store with the cached server documents and no-document markers (`DbRemoteDocument`), keyed by
+  /// [remoteDocumentsKeyPath].
   static const String remoteDocuments = 'remoteDocumentsV14';
+
+  /// Compound key path of [remoteDocuments]: parent path, collection group, read time, document id.
   static const List<String> remoteDocumentsKeyPath = <String>[
     'prefixPath',
     'collectionGroup',
     'readTime',
     'documentId',
   ];
+
+  /// Name of the index of [remoteDocuments] that finds one document by its key, whatever its read time.
   static const String remoteDocumentsDocumentKeyIndex = 'documentKeyIndex';
+
+  /// Key path of [remoteDocumentsDocumentKeyIndex]: `[prefixPath, collectionGroup, documentId]`.
   static const List<String> remoteDocumentsDocumentKeyIndexPath = <String>[
     'prefixPath',
     'collectionGroup',
     'documentId',
   ];
+
+  /// Name of the index of [remoteDocuments] that lists the documents of a collection group in read-time order.
   static const String remoteDocumentsCollectionGroupIndex =
       'collectionGroupIndex';
+
+  /// Key path of [remoteDocumentsCollectionGroupIndex]: `[collectionGroup, readTime, prefixPath, documentId]`.
   static const List<String> remoteDocumentsCollectionGroupIndexPath = <String>[
     'collectionGroup',
     'readTime',
@@ -110,22 +135,38 @@ abstract final class DbStores {
 
   /// Out-of-line key [remoteDocumentGlobalKey], value `{byteSize}`.
   static const String remoteDocumentGlobal = 'remoteDocumentGlobal';
+
+  /// The only key of the [remoteDocumentGlobal] store.
   static const String remoteDocumentGlobalKey = 'remoteDocumentGlobalKey';
 
+  /// Name of the store with the cached query targets (`DbTarget`).
   static const String targets = 'targets';
+
+  /// Key path of [targets]: the target id.
   static const String targetsKeyPath = 'targetId';
+
+  /// Name of the index of [targets] that finds the targets of a query by its canonical id.
   static const String targetsQueryIndex = 'queryTargetsIndex';
+
+  /// Key path of [targetsQueryIndex]: `[canonicalId, targetId]`.
   static const List<String> targetsQueryIndexPath = <String>[
     'canonicalId',
     'targetId',
   ];
 
+  /// Name of the store that records which documents each target matched (`DbTargetDocument`).
   static const String targetDocuments = 'targetDocuments';
+
+  /// Key path of [targetDocuments]: `[targetId, path]`.
   static const List<String> targetDocumentsKeyPath = <String>[
     'targetId',
     'path',
   ];
+
+  /// Name of the index of [targetDocuments] that finds the targets a document belongs to.
   static const String targetDocumentsDocumentIndex = 'documentTargetsIndex';
+
+  /// Key path of [targetDocumentsDocumentIndex]: `[path, targetId]`.
   static const List<String> targetDocumentsDocumentIndexPath = <String>[
     'path',
     'targetId',
@@ -133,60 +174,102 @@ abstract final class DbStores {
 
   /// Out-of-line key [targetGlobalKey].
   static const String targetGlobal = 'targetGlobal';
+
+  /// The only key of the [targetGlobal] store.
   static const String targetGlobalKey = 'targetGlobalKey';
 
+  /// Name of the store that maps a collection id to the parent paths it was seen under (`DbCollectionParent`).
   static const String collectionParents = 'collectionParents';
+
+  /// Key path of [collectionParents]: `[collectionId, parent]`.
   static const List<String> collectionParentsKeyPath = <String>[
     'collectionId',
     'parent',
   ];
 
+  /// Name of the store where every client refreshes a liveness row (`DbClientMetadata`).
   static const String clientMetadata = 'clientMetadata';
+
+  /// Key path of [clientMetadata]: the client id.
   static const String clientMetadataKeyPath = 'clientId';
 
+  /// Name of the store with the metadata of loaded bundles (`DbBundle`).
   static const String bundles = 'bundles';
+
+  /// Key path of [bundles]: the bundle id.
   static const String bundlesKeyPath = 'bundleId';
 
+  /// Name of the store with the named queries that bundles carried (`DbNamedQuery`).
   static const String namedQueries = 'namedQueries';
+
+  /// Key path of [namedQueries]: the query name.
   static const String namedQueriesKeyPath = 'name';
 
+  /// Name of the store with the per-user mutation overlays of documents (`DbDocumentOverlay`).
   static const String documentOverlays = 'documentOverlays';
+
+  /// Key path of [documentOverlays]: `[userId, collectionPath, documentId]`.
   static const List<String> documentOverlaysKeyPath = <String>[
     'userId',
     'collectionPath',
     'documentId',
   ];
+
+  /// Name of the index of [documentOverlays] that lists a user's overlays of one collection by largest batch id.
   static const String documentOverlaysCollectionPathIndex =
       'collectionPathOverlayIndex';
+
+  /// Key path of [documentOverlaysCollectionPathIndex]: `[userId, collectionPath, largestBatchId]`.
   static const List<String> documentOverlaysCollectionPathIndexPath = <String>[
     'userId',
     'collectionPath',
     'largestBatchId',
   ];
+
+  /// Name of the index of [documentOverlays] that lists a user's overlays of one collection group by largest batch id.
   static const String documentOverlaysCollectionGroupIndex =
       'collectionGroupOverlayIndex';
+
+  /// Key path of [documentOverlaysCollectionGroupIndex]: `[userId, collectionGroup, largestBatchId]`.
   static const List<String> documentOverlaysCollectionGroupIndexPath = <String>[
     'userId',
     'collectionGroup',
     'largestBatchId',
   ];
 
+  /// Name of the store with the field-index definitions (`DbIndexConfiguration`).
   static const String indexConfiguration = 'indexConfiguration';
+
+  /// Key path of [indexConfiguration]: the index id.
   static const String indexConfigurationKeyPath = 'indexId';
+
+  /// Name of the index of [indexConfiguration] that finds the field indexes of a collection group.
   static const String indexConfigurationCollectionGroupIndex =
       'collectionGroupIndex';
+
+  /// Key path of [indexConfigurationCollectionGroupIndex]: the collection group.
   static const String indexConfigurationCollectionGroupIndexPath =
       'collectionGroup';
 
+  /// Name of the store with the backfill progress of each field index per user (`DbIndexState`).
   static const String indexState = 'indexState';
+
+  /// Key path of [indexState]: `[indexId, uid]`.
   static const List<String> indexStateKeyPath = <String>['indexId', 'uid'];
+
+  /// Name of the index of [indexState] that orders a user's indexes by the sequence number of their last update.
   static const String indexStateSequenceNumberIndex = 'sequenceNumberIndex';
+
+  /// Key path of [indexStateSequenceNumberIndex]: `[uid, sequenceNumber]`.
   static const List<String> indexStateSequenceNumberIndexPath = <String>[
     'uid',
     'sequenceNumber',
   ];
 
+  /// Name of the store with the entries of the field indexes (`DbIndexEntry`).
   static const String indexEntries = 'indexEntries';
+
+  /// Key path of [indexEntries]: index id, user, array value, directional value, ordered document key, document key.
   static const List<String> indexEntriesKeyPath = <String>[
     'indexId',
     'uid',
@@ -195,14 +278,21 @@ abstract final class DbStores {
     'orderedDocumentKey',
     'documentKey',
   ];
+
+  /// Name of the index of [indexEntries] that finds the entries of one document.
   static const String indexEntriesDocumentKeyIndex = 'documentKeyIndex';
+
+  /// Key path of [indexEntriesDocumentKeyIndex]: `[indexId, uid, orderedDocumentKey]`.
   static const List<String> indexEntriesDocumentKeyIndexPath = <String>[
     'indexId',
     'uid',
     'orderedDocumentKey',
   ];
 
+  /// Name of the store with named global values (`DbGlobals`).
   static const String globals = 'globals';
+
+  /// Key path of [globals]: the value name.
   static const String globalsKeyPath = 'name';
 
   /// Every store of version 18, in the order of `V18_STORES`. Each transaction of the engine spans all of them (as the

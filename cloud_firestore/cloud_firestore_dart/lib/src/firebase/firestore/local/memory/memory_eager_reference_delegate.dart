@@ -6,12 +6,17 @@ part of 'memory_persistence.dart';
 
 /// Provides eager garbage collection for [MemoryPersistence].
 class MemoryEagerReferenceDelegate implements ReferenceDelegate {
+  /// Creates the delegate of [persistence].
   MemoryEagerReferenceDelegate(this.persistence);
 
+  /// The in-memory persistence whose caches this delegate removes documents from.
   final MemoryPersistence persistence;
 
+  /// The documents that lost their last reference during the running transaction and are removed when it commits; null
+  /// outside a transaction.
   Set<DocumentKey>? orphanedDocuments;
 
+  /// The documents that are in memory (referenced by active views) and so are never removed; set by the local store.
   @override
   ReferenceSet? inMemoryPins;
 

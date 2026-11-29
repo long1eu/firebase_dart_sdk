@@ -4,6 +4,8 @@
 
 part of 'sqlite_persistence.dart';
 
+/// The remote document cache of the SQLite persistence: the documents the backend last sent, one row each, with their
+/// read time.
 class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
   /// The number of rows a collection scan reads per statement.
   static const int _scanPageSize = 1000;
@@ -16,9 +18,13 @@ class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
   /// Whether the `read_time` index exists (it comes with the field index tables of schema 13).
   bool? _hasReadTimeIndex;
 
+  /// Creates the cache over the database of [db]; [serializer] converts documents to and from the stored protobufs.
   SQLiteRemoteDocumentCache(this.db, this.serializer, this._statsCollector);
 
+  /// The persistence whose database holds the documents.
   final SQLitePersistence db;
+
+  /// Converts documents to and from their stored protobuf form.
   final LocalSerializer serializer;
   final StatsCollector _statsCollector;
 
@@ -585,6 +591,8 @@ class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
     return EncodedPath.encode(key.path);
   }
 
+  /// Decodes a stored document from [bytes]; [key] is the key of the document when the caller knows it, which saves
+  /// decoding it from the proto.
   MaybeDocument decodeMaybeDocument(Uint8List bytes, [DocumentKey? key]) {
     return serializer.decodeMaybeDocument(
       parseStoredProto(

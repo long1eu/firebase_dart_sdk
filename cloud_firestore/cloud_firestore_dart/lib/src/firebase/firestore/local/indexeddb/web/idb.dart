@@ -54,8 +54,10 @@ String idbDescribe(web.DOMException? error) =>
 
 /// A request of IndexedDB failed (the `error` event of the request or of a cursor).
 class IdbRequestError implements Exception {
+  /// Creates the error from the `DOMException` [name] and [message].
   IdbRequestError(this.name, this.message);
 
+  /// Creates the error from the failure recorded on [request], with `UnknownError` when it recorded none.
   factory IdbRequestError.of(web.IDBRequest request) {
     final web.DOMException? error = request.error;
     return IdbRequestError(
@@ -66,6 +68,8 @@ class IdbRequestError implements Exception {
 
   /// The name of the `DOMException`, e.g. `ConstraintError` or `QuotaExceededError`.
   final String name;
+
+  /// The message of the `DOMException`.
   final String message;
 
   @override

@@ -11,7 +11,10 @@ class SQLiteMutationQueue implements MutationQueue {
     : uid = user.uid ?? '',
       _lastStreamToken = Uint8List(0);
 
+  /// The persistence whose database holds the queue.
   final SQLitePersistence db;
+
+  /// Converts mutation batches to and from their stored protobuf form.
   final LocalSerializer serializer;
   final StatsCollector _statsCollector;
 
@@ -636,6 +639,7 @@ class SQLiteMutationQueue implements MutationQueue {
     }
   }
 
+  /// Decodes a mutation batch from its stored protobuf [bytes].
   MutationBatch decodeMutationBatch(List<int> bytes) {
     return serializer.decodeMutationBatch(
       parseStoredProto(

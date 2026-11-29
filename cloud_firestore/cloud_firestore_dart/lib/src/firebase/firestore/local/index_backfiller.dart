@@ -28,6 +28,8 @@ class IndexBackfiller {
         () => localStore.localDocumentsForCurrentUser,
       );
 
+  /// Creates a backfiller that gets the index manager and the local documents view from the given functions, so that
+  /// tests can supply their own.
   IndexBackfiller.forTesting(
     this._persistence,
     this._indexManagerOfCurrentUser,
@@ -246,6 +248,8 @@ class IndexBackfillerScheduler {
     _scheduleBackfill(initialDelay);
   }
 
+  /// Cancels the scheduled backfill and keeps a run that is already in flight from scheduling another one. [start] can
+  /// resume it.
   void stop() {
     // A run that is already in flight must not reschedule itself afterwards.
     _stopped = true;

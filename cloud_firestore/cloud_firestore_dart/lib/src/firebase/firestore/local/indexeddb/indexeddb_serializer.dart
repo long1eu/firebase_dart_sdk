@@ -56,8 +56,10 @@ import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
 /// of `package:protobuf`; only the timestamps are rewritten to nine fraction digits. The keys of an object can come out
 /// in another order than the JS SDK's, which neither side looks at.
 class IndexedDbSerializer {
+  /// Creates a serializer that builds the protos of the rows with [localSerializer].
   const IndexedDbSerializer(this.localSerializer);
 
+  /// Builds the protos that are stored inside the rows; the same serializer the SQLite cache uses.
   final LocalSerializer localSerializer;
 
   RemoteSerializer get _rpc => localSerializer.rpcSerializer;

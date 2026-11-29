@@ -13,6 +13,7 @@ part of 'sqlite_persistence.dart';
 /// changes can be made to the schema by adding a new migration method, bumping the [version], and adding a call to the
 /// migration method from [runMigrations].
 class SQLiteSchema {
+  /// Creates the schema migrator for the database [db].
   const SQLiteSchema(this.db);
 
   /// The version of the schema. Increase this by one for each migration added to [runMigrations] below.
@@ -22,6 +23,7 @@ class SQLiteSchema {
   /// with the number of round trips.
   static const int migrationBatchSize = 100;
 
+  /// The database that is migrated.
   final Database db;
 
   /// Runs the migration methods defined in this class, starting at the given version.
@@ -924,6 +926,7 @@ class SQLiteSchema {
     return columns.contains(column);
   }
 
+  /// Returns the names of the columns of [table] in the order SQLite reports them; used by tests to check migrations.
   @visibleForTesting
   Future<List<String>> getTableColumns(String table) async {
     final List<Map<String, dynamic>> data = await db.query(

@@ -4,7 +4,10 @@
 
 part of 'sqlite_persistence.dart';
 
+/// The reference delegate of the SQLite persistence: it stamps documents with listen sequence numbers and lets the LRU
+/// collector read and delete targets and orphaned documents in the database (Android SDK's `SQLiteLruReferenceDelegate`).
 class SQLiteLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
+  /// Creates the delegate of [persistence], with a collector tuned by [params]. Call [start] before use.
   SQLiteLruReferenceDelegate(this.persistence, LruGarbageCollectorParams params)
     : _currentSequenceNumber = ListenSequence.invalid {
     garbageCollector = LruGarbageCollector(this, params);
@@ -25,16 +28,21 @@ class SQLiteLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
   @visibleForTesting
   static const int orphanedSequenceNumbersPageSize = 1000;
 
+  /// The persistence whose database this delegate reads and writes.
   final SQLitePersistence persistence;
+
+  /// Hands out the listen sequence numbers of this client; set by [start].
   late ListenSequence listenSequence;
   int _currentSequenceNumber;
 
+  /// The documents that are in memory (referenced by active views) and so must not be collected; set by the local store.
   @override
   late ReferenceSet inMemoryPins;
 
   @override
   late LruGarbageCollector garbageCollector;
 
+  /// Initialises [listenSequence] to continue after [highestSequenceNumber], the highest one found in the cache.
   void start(int highestSequenceNumber) {
     listenSequence = ListenSequence(highestSequenceNumber);
   }

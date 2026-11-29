@@ -6,6 +6,8 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/snapshot_versi
 /// mutation batch id that was applied to them. Port of `LocalDocumentsResult`
 /// of the Android SDK.
 class LocalDocumentsResult {
+  /// Creates a result of the local views [documents] of documents, with their [readTimes] and the largest overlay
+  /// [batchId].
   const LocalDocumentsResult(this.batchId, this.documents, this.readTimes);
 
   /// The largest batch id of the overlays that were read, or

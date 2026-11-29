@@ -15,6 +15,7 @@
 /// A change of an entry of a [SharedClientStateStorage] made by another participant (the shape of a WebStorage
 /// `StorageEvent`). [newValue] is null when the entry was removed.
 class SharedClientStateStorageEvent {
+  /// Creates an event reporting that the entry [key] of [storageArea] changed from [oldValue] to [newValue].
   const SharedClientStateStorageEvent(
     this.key,
     this.oldValue,
@@ -22,8 +23,13 @@ class SharedClientStateStorageEvent {
     this.storageArea,
   );
 
+  /// The key of the entry that changed.
   final String key;
+
+  /// The value before the change, or null if the entry did not exist.
   final String? oldValue;
+
+  /// The value after the change, or null if the entry was removed.
   final String? newValue;
 
   /// The storage the change is reported to.
@@ -39,10 +45,13 @@ class SharedClientStateStorageEvent {
 /// Like WebStorage, a participant is not notified of its own writes, and notifications are delivered synchronously
 /// (the listener is expected to queue the work).
 abstract class SharedClientStateStorage {
+  /// Returns the value stored under [key], or null if there is none.
   String? getItem(String key);
 
+  /// Stores [value] under [key], replacing any earlier value, and notifies the other participants.
   void setItem(String key, String value);
 
+  /// Removes the entry [key] if it exists and notifies the other participants.
   void removeItem(String key);
 
   /// Starts delivering the changes made by the other participants to [listener].

@@ -138,6 +138,7 @@ abstract class IndexManager {
 /// The parents of a collection id are kept sorted (a `SortedSet` upstream in
 /// JS), so [getEntries] returns them in path order.
 class MemoryCollectionParentIndex {
+  /// Creates an empty index.
   MemoryCollectionParentIndex()
     : _index = <String, SplayTreeSet<ResourcePath>>{};
 
@@ -152,6 +153,7 @@ class MemoryCollectionParentIndex {
   }
 
   // Returns false if the entry already existed.
+  /// Adds [collectionPath] to the index and returns true, or returns false if it was already there.
   bool add(ResourcePath collectionPath) {
     hardAssert(collectionPath.length % 2 == 1, 'Expected a collection path.');
     final String collectionId = collectionPath.getLastSegment();
@@ -162,6 +164,8 @@ class MemoryCollectionParentIndex {
     );
   }
 
+  /// Returns the parent paths under which a collection with id [collectionId] was added, in path order; empty if there
+  /// are none.
   List<ResourcePath> getEntries(String collectionId) {
     return _index[collectionId]?.toList() ?? <ResourcePath>[];
   }

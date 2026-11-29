@@ -18,6 +18,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.d
 /// [ReferenceSet] also keeps a secondary set that contains references sorted by ids. This one is
 /// used to efficiently implement removal of all references by some target id.
 class ReferenceSet {
+  /// Creates an empty set.
   ReferenceSet()
     : referencesByKey = ImmutableSortedSet<DocumentReference>(
         <DocumentReference>[],
@@ -37,6 +38,7 @@ class ReferenceSet {
   /// Returns true if the reference set contains no references.
   bool get isEmpty => referencesByKey.isEmpty;
 
+  /// Whether the set contains at least one reference.
   bool get isNotEmpty => !isEmpty;
 
   /// Adds a reference to the given document key for the given id.
@@ -121,6 +123,7 @@ class ReferenceSet {
     return keys;
   }
 
+  /// Returns whether any reference to the document [key] is in the set, whatever its target or batch id.
   bool containsKey(DocumentKey key) {
     final DocumentReference ref = DocumentReference(key, 0);
 

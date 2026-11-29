@@ -29,6 +29,8 @@ typedef IndexedDbPersistenceFactory =
       bool multiTab,
     });
 
+/// The persistence of a cache stored in the IndexedDB database of the JS SDK (same schema, so the two SDKs can share it).
+/// It is implemented in `web/`, where the IndexedDB calls are.
 abstract class IndexedDbPersistence extends Persistence {
   /// The name of the IndexedDB database.
   String get databaseName;

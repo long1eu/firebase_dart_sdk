@@ -29,8 +29,13 @@ typedef ClientId = String;
 
 /// The state of a mutation batch, as the clients of a shared persistence see it.
 enum MutationBatchState {
+  /// The write is waiting for the backend's answer.
   pending('pending'),
+
+  /// The backend committed the write.
   acknowledged('acknowledged'),
+
+  /// The backend refused the write; the state then carries an error.
   rejected('rejected');
 
   const MutationBatchState(this.jsonName);
@@ -38,6 +43,7 @@ enum MutationBatchState {
   /// The name in the stored entries (as the JS SDK).
   final String jsonName;
 
+  /// Returns the state stored under [name], or null if [name] matches none (data written by an unknown client).
   static MutationBatchState? fromJsonName(Object? name) {
     for (final MutationBatchState state in values) {
       if (state.jsonName == name) {
@@ -50,8 +56,13 @@ enum MutationBatchState {
 
 /// The state of a query target, as the clients of a shared persistence see it.
 enum QueryTargetState {
+  /// The target has no up-to-date result yet.
   notCurrent('not-current'),
+
+  /// The target's result is in sync with the backend.
   current('current'),
+
+  /// The backend refused the target; the state then carries an error.
   rejected('rejected');
 
   const QueryTargetState(this.jsonName);
@@ -59,6 +70,7 @@ enum QueryTargetState {
   /// The name in the stored entries (as the JS SDK).
   final String jsonName;
 
+  /// Returns the state stored under [name], or null if [name] matches none (data written by an unknown client).
   static QueryTargetState? fromJsonName(Object? name) {
     for (final QueryTargetState state in values) {
       if (state.jsonName == name) {
@@ -103,10 +115,14 @@ abstract class SharedClientStateSyncer {
 abstract class SharedClientState {
   static const String _tag = 'SharedClientState';
 
+  /// Receives the changes that other clients announce. Must be set before [start].
   SharedClientStateSyncer? syncEngine;
 
+  /// Called with the online state that the primary client shared, when it changes. Must be set before [start].
   void Function(OnlineState onlineState)? onlineStateHandler;
 
+  /// Called with a listen sequence number that another client wrote with [writeSequenceNumber], so that the local
+  /// sequence never falls behind.
   void Function(int sequenceNumber)? sequenceNumberHandler;
 
   /// Whether the state is shared with other clients (and a secondary client gets the online state of the primary
@@ -173,6 +189,7 @@ abstract class SharedClientState {
   /// Changes the shared online state of all clients.
   void setOnlineState(OnlineState onlineState);
 
+  /// Shares the highest listen sequence number this client has used, so that the other clients continue after it.
   void writeSequenceNumber(int sequenceNumber);
 
   /// Notifies the other clients that remote documents of [collectionGroups] changed because a bundle was loaded.
@@ -234,15 +251,23 @@ Object? _tryDecode(String value) {
 /// The state of a mutation batch: its user, batch id and whether it is pending, acknowledged or rejected.
 @visibleForTesting
 class MutationMetadata {
+  /// Creates the metadata; [error] must be given if and only if [state] is [MutationBatchState.rejected].
   MutationMetadata(this.user, this.batchId, this.state, [this.error])
     : assert(
         (error != null) == (state == MutationBatchState.rejected),
         'MutationMetadata must contain an error iff state is rejected',
       );
 
+  /// The user whose queue holds the batch.
   final User user;
+
+  /// The id of the batch in the mutation queue of [user].
   final int batchId;
+
+  /// Where the batch is in its life cycle.
   final MutationBatchState state;
+
+  /// Why the backend rejected the batch; null unless [state] is [MutationBatchState.rejected].
   final FirestoreException? error;
 
   /// Parses the stored form. Logs and returns null if the data is not valid.
@@ -276,6 +301,8 @@ class MutationMetadata {
     return MutationMetadata(user, batchId, state!, error);
   }
 
+  /// Returns the stored form: the state name, the rejection error if any, and an `updateTimeMs` that is refreshed on
+  /// every write so that storage events fire.
   String toStorageJson() {
     return jsonEncode(<String, Object>{
       'state': state.jsonName,
@@ -289,14 +316,20 @@ class MutationMetadata {
 /// The state of a query target: whether it is not current, current or rejected.
 @visibleForTesting
 class QueryTargetMetadata {
+  /// Creates the metadata; [error] must be given if and only if [state] is [QueryTargetState.rejected].
   QueryTargetMetadata(this.targetId, this.state, [this.error])
     : assert(
         (error != null) == (state == QueryTargetState.rejected),
         'QueryTargetMetadata must contain an error iff state is rejected',
       );
 
+  /// The id of the target.
   final int targetId;
+
+  /// Whether the target is current, not current or rejected.
   final QueryTargetState state;
+
+  /// Why the backend rejected the target; null unless [state] is [QueryTargetState.rejected].
   final FirestoreException? error;
 
   /// Parses the stored form. Logs and returns null if the data is not valid.
@@ -325,6 +358,8 @@ class QueryTargetMetadata {
     return QueryTargetMetadata(targetId, state!, error);
   }
 
+  /// Returns the stored form: the state name, the rejection error if any, and an `updateTimeMs` that is refreshed on
+  /// every write so that storage events fire.
   String toStorageJson() {
     return jsonEncode(<String, Object>{
       'state': state.jsonName,
@@ -337,6 +372,7 @@ class QueryTargetMetadata {
 
 /// The query targets a client actively listens to.
 abstract class ClientState {
+  /// The ids of the targets the client listens to, in ascending order.
   Set<int> get activeTargetIds;
 }
 
@@ -370,9 +406,13 @@ class _RemoteClientState implements ClientState {
 /// clients to update their views.
 @visibleForTesting
 class SharedOnlineState {
+  /// Creates the state published by the client [clientId].
   const SharedOnlineState(this.clientId, this.onlineState);
 
+  /// The id of the primary client that published the state.
   final ClientId clientId;
+
+  /// The online state of the primary client's connection to the backend.
   final OnlineState onlineState;
 
   /// The names in the stored entries (as the JS SDK).
@@ -396,6 +436,7 @@ class SharedOnlineState {
     return null;
   }
 
+  /// Returns the stored form: the client id and the name of the online state.
   String toStorageJson() => jsonEncode(<String, String>{
     'clientId': clientId,
     'onlineState': _names[onlineState]!,
@@ -408,8 +449,10 @@ class LocalClientState implements ClientState {
   @override
   final SplayTreeSet<int> activeTargetIds = SplayTreeSet<int>();
 
+  /// Marks [targetId] as listened to by this client.
   void addQueryTarget(int targetId) => activeTargetIds.add(targetId);
 
+  /// Marks [targetId] as no longer listened to by this client.
   void removeQueryTarget(int targetId) => activeTargetIds.remove(targetId);
 
   /// The stored form. The client id is part of the key.
@@ -434,6 +477,9 @@ class StorageSharedClientState extends SharedClientState {
   /// NOT IN THE JS SDK, where a secondary waits for its next lease refresh to take over from a primary that closed.
   Future<void> Function()? clientRemovedHandler;
 
+  /// Creates the state of the client [_localClientId] on top of [_storage]. [_enqueue] runs the handling of other
+  /// clients' changes on the client's queue; [_persistenceKey] scopes every key; [initialUser] is the user whose
+  /// mutations are tracked at first. Registers the storage listener at once, and the client id must not contain `_`.
   StorageSharedClientState(
     this._storage,
     this._enqueue,
@@ -466,11 +512,22 @@ class StorageSharedClientState extends SharedClientState {
     _storage.addListener(_handleStorageEvent);
   }
 
+  /// Prefix of the keys that hold the active targets of each client.
   static const String clientStateKeyPrefix = 'firestore_clients';
+
+  /// Prefix of the keys that hold the state of each mutation batch.
   static const String mutationBatchKeyPrefix = 'firestore_mutations';
+
+  /// Prefix of the keys that hold the state of each query target.
   static const String queryTargetKeyPrefix = 'firestore_targets';
+
+  /// Prefix of the key that holds the shared online state.
   static const String onlineStateKeyPrefix = 'firestore_online_state';
+
+  /// Prefix of the key that announces a loaded bundle (version 2 of the JS SDK's format).
   static const String bundleLoadedKeyPrefix = 'firestore_bundle_loaded_v2';
+
+  /// Prefix of the key that holds the highest listen sequence number.
   static const String sequenceNumberKeyPrefix = 'firestore_sequence_number';
 
   /// The key of the state of [clientId].

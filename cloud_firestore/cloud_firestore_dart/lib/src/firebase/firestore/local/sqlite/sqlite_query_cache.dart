@@ -6,6 +6,7 @@ part of 'sqlite_persistence.dart';
 
 /// Cached Queries backed by SQLite.
 class SQLiteQueryCache implements QueryCache {
+  /// Creates the cache over the database [_db]; [_localSerializer] converts the stored targets.
   SQLiteQueryCache(this._db, this._localSerializer);
 
   final SQLitePersistence _db;
@@ -22,6 +23,8 @@ class SQLiteQueryCache implements QueryCache {
   @override
   late int targetCount;
 
+  /// Loads the global target metadata (highest target id, highest sequence number, last snapshot version, target count)
+  /// from the single row of `target_globals`.
   Future<void> start() async {
     // Store exactly one row in the table. If the row exists at all, it's the global metadata.
     final List<Map<String, dynamic>> result = await _db.query(

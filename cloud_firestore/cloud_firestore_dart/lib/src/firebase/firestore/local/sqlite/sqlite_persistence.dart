@@ -148,13 +148,19 @@ class SQLitePersistence extends Persistence {
     }
   }
 
+  /// The tag of the log lines of this persistence.
   static const String tag = 'SQLitePersistence';
 
   /// Whether this is compiled for a browser.
   static const bool _isWeb = bool.fromEnvironment('dart.library.js_interop');
 
+  /// Opens the SQLite database; supplied by the platform so that the same code runs on the VM and in the browser.
   final OpenDatabase openDatabase;
+
+  /// The name of the database file, derived from the persistence key and the database id (see [sDatabaseName]).
   final String databaseName;
+
+  /// Converts model objects to and from the stored rows and protobufs.
   final LocalSerializer serializer;
   final StatsCollector _statsCollector;
   final Semaphore _semaphore;
@@ -230,6 +236,8 @@ class SQLitePersistence extends Persistence {
   @override
   late SQLiteLruReferenceDelegate referenceDelegate;
 
+  /// The approximate size of the database in bytes: page count times page size. This is what the LRU collector compares
+  /// with its threshold.
   Future<int> get byteSize async {
     final int pageSize = await getPageSize();
     final int pageCount = await getPageCount();
@@ -252,6 +260,8 @@ class SQLitePersistence extends Persistence {
     return (await _db.query('PRAGMA page_count'))[0].values.first;
   }
 
+  /// Opens the database for [persistenceKey] and [databaseId] and returns a persistence with its caches, using the
+  /// default primary-lease settings (see [createWithLease]). [params] tune the LRU collector.
   static Future<SQLitePersistence> create(
     String persistenceKey,
     DatabaseId databaseId,
@@ -520,6 +530,7 @@ class SQLitePersistence extends Persistence {
     }
   }
 
+  /// The underlying database, exposed for tests.
   @visibleForTesting
   Database get database => _db;
 
@@ -832,6 +843,7 @@ class SQLitePersistence extends Persistence {
     return _db.execute(statement, args);
   }
 
+  /// Runs a SELECT statement with [args] bound to its placeholders and returns the rows as column-name maps.
   Future<List<Map<String, dynamic>>> query(
     String statement, [
     List<Object?>? args,
@@ -839,6 +851,7 @@ class SQLitePersistence extends Persistence {
     return _db.query(statement, args);
   }
 
+  /// Runs a DELETE statement with [args] bound to its placeholders and returns the number of rows removed.
   Future<int> delete(String statement, [List<Object?>? args]) {
     return _db.delete(statement, args);
   }
@@ -1102,6 +1115,7 @@ class LongQuery {
   // exceed the SQLite limit.
   static const int _limit = 900;
 
+  /// The index in the argument list of the next argument that no subquery has used yet.
   int j = 0;
 
   /// Whether [performNextSubquery] can be called.
