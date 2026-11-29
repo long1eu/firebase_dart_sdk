@@ -61,6 +61,11 @@ class GtagEncoder {
   final String? _language;
   final String? _screen;
 
+  /// Called with each event before [encode] encodes it; a hook for tests, which make it throw to stand
+  /// for an event the encoder cannot encode. Null outside tests.
+  @visibleForTesting
+  static void Function(QueuedEvent event)? debugBeforeEvent;
+
   /// Requests built by [url] so far; the next one is `_s=${_sent + 1}`.
   int _sent = 0;
 
@@ -76,13 +81,19 @@ class GtagEncoder {
   /// [ProtocolLimits.maxEventsPerRequest] of them and a body shorter than [ProtocolLimits.maxBodyBytes]:
   /// the Measurement Protocol's limits, kept since those of `/g/collect` are not known.
   ///
+  /// The size limit is on the body as sent, after percent-encoding, which can make a line of non-ASCII
+  /// text nine times its length in characters: a run of events is split into as many requests as that
+  /// takes. An event whose line alone (with the user properties of the first line) reaches the limit can go
+  /// in no request; it is left out of every request and passed to [onTooLarge], whose caller drops it.
+  ///
   /// [consent] is the consent in force now. It stands for what an event did not record: its
-  /// `analytics_storage` (never denied while events are sent), and its `ad_storage` when the event was
-  /// queued by an earlier version that did not keep it.
+  /// `analytics_storage` (never denied while events are sent), and its `ad_storage` when the event did not
+  /// record it (see [EventContext.knowsAdStorage]).
   List<OutgoingRequest> encode(
     String clientId,
     List<QueuedEvent> events, {
     ConsentState consent = const ConsentState(),
+    void Function(QueuedEvent event)? onTooLarge,
   }) {
     final List<OutgoingRequest> requests = <OutgoingRequest>[];
     Map<String, String>? shared;
@@ -101,6 +112,7 @@ class GtagEncoder {
     }
 
     for (final QueuedEvent event in events) {
+      debugBeforeEvent?.call(event);
       final Map<String, String> query = requestParameters(
         clientId,
         event,
@@ -122,6 +134,10 @@ class GtagEncoder {
         // The first line of a request carries the user properties.
         line = eventParameters(event, withUserProperties: true);
         lineBytes = _encode(line).length;
+      }
+      if (group.isEmpty && lineBytes >= ProtocolLimits.maxBodyBytes) {
+        onTooLarge?.call(event);
+        continue;
       }
       shared = query;
       bodyBytes += (group.isEmpty ? 0 : lineSeparator.length) + lineBytes;
@@ -274,7 +290,7 @@ class GtagEncoder {
   }
 
   /// `gcs`: `G1`, then `1` or `0` for `ad_storage` and for `analytics_storage`. A consent never set counts
-  /// as granted, as gtag.js does without a default. `analytics_storage` is always `1`: while it is denied,
+  /// as granted: what gtag.js sends without a default is not captured (see [gcd]). `analytics_storage` is always `1`: while it is denied,
   /// the client queues and sends nothing.
   @visibleForTesting
   static String gcs(
@@ -284,10 +300,16 @@ class GtagEncoder {
       'G1${_adStorage(context, consent) == ConsentStatus.denied ? '0' : '1'}1';
 
   /// `gcd`: `13<ad_storage>3<analytics_storage>3<ad_user_data>2<ad_personalization>5l1`, one letter per
-  /// consent type, from two captures. gtag.js writes `t` for a type granted by default, `p` denied by
+  /// consent type, from two captures. gtag.js wrote `t` for a type granted by default, `p` denied by
   /// default, `v` updated to granted and `u` updated to denied. The client has no default distinct from an
-  /// update (`setConsent` is the only way to set one), so a type never set is `t` (gtag.js without a
-  /// default), granted is `v` and denied is `u`.
+  /// update (`setConsent` is the only way to set one), so granted is `v` and denied is `u`.
+  ///
+  /// A type never set is `t`, and that is an inference, not something a capture shows: both captures set a
+  /// default for every type, so `t` was only seen as "granted by default", and no capture shows what gtag.js
+  /// writes for a type without a default, or for an update without one. The `l` of the fixed tail `5l1` may
+  /// be gtag.js's letter for a type not set. Until a capture of a page without a default
+  /// (`tool/gtag_capture.html?consent=none`) settles it, `t` stays: an unset type counts as granted
+  /// everywhere else in the client.
   ///
   /// `ad_user_data` and `ad_personalization` are those of the event; `ad_storage` too, unless the event did
   /// not record it; `analytics_storage` is [consent], the one in force now.

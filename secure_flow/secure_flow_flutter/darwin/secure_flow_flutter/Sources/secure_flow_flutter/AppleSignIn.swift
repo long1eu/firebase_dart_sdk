@@ -97,7 +97,7 @@ enum AppleSignInMapping {
   }
 
   /// The platform and version the Dart side checks. `available` is always true: the plugin only
-  /// builds for iOS 13 and macOS 10.15 or later (Package.swift and the podspec), where
+  /// builds for iOS 15 and macOS 10.15 or later (Package.swift and the podspec), where
   /// ASAuthorizationAppleIDProvider exists.
   static func availability() -> [String: Any] {
     let version = ProcessInfo.processInfo.operatingSystemVersion

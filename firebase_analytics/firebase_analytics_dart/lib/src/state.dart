@@ -191,8 +191,10 @@ class EventContext {
   /// and `gcd`.
   final ConsentStatus? adStorage;
 
-  /// Whether [adStorage] was recorded: false for an event queued before the client kept it, or whose stored
-  /// value could not be read. The gtag encoding then uses the consent in force when the batch is built.
+  /// Whether [adStorage] was recorded: false for an event queued before the client kept it, for one queued
+  /// by the first version of the gtag transport while `ad_storage` was never set (that version left `a` out
+  /// then), or for one whose stored value could not be read. The gtag encoding then uses the consent in
+  /// force when the batch is built.
   final bool knowsAdStorage;
 
   /// The stored form. `a` is `true`, `false`, or `null` for an `ad_storage` never set; it is left out only

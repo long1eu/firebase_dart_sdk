@@ -1,5 +1,8 @@
 ## Unreleased
 
+- iOS 15.0 is the minimum, up from 13.0 (podspec, Package.swift and the availability check): Xcode 27 builds
+  for iOS 15.0 and later only, and `secure_flow_flutter_facebook` already needed 15.0. iOS 13 and 14 report
+  `unsupportedVersion`.
 - **Breaking (unreleased API):** the package was never published, so these changes carry no migration for pub.dev users.
   - `AppleSignInPresenter.signIn` returns an `AppleOAuthTokens` (an `OAuthTokens` subclass with `details`, an
     `AppleSignInDetails`) and `detailsOf(tokens)` and its `Expando` are removed. Migration: `tokens.details`, or
