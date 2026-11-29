@@ -4,9 +4,11 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/browser_command.dart';
+import 'package:secure_flow/src/browser_open_io.dart';
 import 'package:test/test.dart';
 
 import 'browser.dart';
@@ -26,13 +28,17 @@ void main() {
       while (sink.isEmpty) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-      final Uri url = Uri.parse(sink.toString().trim());
+      final Uri shown = Uri.parse(sink.toString().trim());
+      final Uri url = await launch(shown);
       await postForm(url, <String, String>{
         'state': url.queryParameters['state']!,
         'token': 'secret-token',
       });
       expect(await result, 'secret-token');
-      expect(sink.toString(), '$url\n');
+      // Only the launch address: the URL of the flow, with its state, is not printed.
+      expect(sink.toString(), '$shown\n');
+      expect(shown.query, isEmpty);
+      expect(sink.toString(), isNot(contains(url.queryParameters['state']!)));
       expect(sink.toString(), isNot(contains(_siteKey)));
       expect(sink.toString(), isNot(contains('secret-token')));
     });
@@ -69,10 +75,8 @@ void main() {
           ),
         );
         expect(error.toString(), contains('ssh -L <port>'));
-        expect(
-          error.toString(),
-          isNot(contains(url.queryParameters['state']!)),
-        );
+        expect(error.toString(), isNot(contains('secret-state')));
+        expect(sink.toString(), isNot(contains('secret-state')));
       },
     );
 
@@ -100,6 +104,7 @@ void main() {
       final List<Uri> opened = <Uri>[];
       final String code = await SystemBrowserPresenter(
         open: (Uri url) async {
+          url = await launch(url);
           opened.add(url);
           await postForm(url, <String, String>{
             'state': url.queryParameters['state']!,
@@ -124,6 +129,7 @@ void main() {
       final OAuthRedirect redirect =
           await SystemBrowserPresenter(
             open: (Uri url) async {
+              url = await launch(url);
               final Uri redirectUri = Uri.parse(url.queryParameters['to']!);
               await send(
                 'GET',
@@ -151,16 +157,84 @@ void main() {
   group('browserCommand', () {
     final Uri url = Uri.parse('https://idp.example/a?b=c&d=e');
 
-    test('one argument per system, no shell', () {
-      expect(browserCommand('macos', url)!.executable, 'open');
-      expect(browserCommand('macos', url)!.arguments, <String>['$url']);
-      expect(browserCommand('linux', url)!.executable, 'xdg-open');
-      expect(browserCommand('linux', url)!.arguments, <String>['$url']);
-      expect(browserCommand('windows', url)!.executable, 'rundll32');
-      expect(browserCommand('windows', url)!.arguments, <String>[
+    test('macOS: /usr/bin/open, the URL as one argument', () {
+      final ({String executable, List<String> arguments}) command =
+          browserCommand('macos', url)!;
+      expect(command.executable, '/usr/bin/open');
+      expect(command.arguments, <String>['$url']);
+    });
+
+    test('Windows: rundll32.exe of System32 under SystemRoot', () {
+      const List<String> arguments = <String>[
         'url.dll,FileProtocolHandler',
-        '$url',
-      ]);
+        'https://idp.example/a?b=c&d=e',
+      ];
+      final ({String executable, List<String> arguments}) command =
+          browserCommand(
+            'windows',
+            url,
+            environment: <String, String>{'SystemRoot': r'D:\WinNT'},
+          )!;
+      expect(command.executable, r'D:\WinNT\System32\rundll32.exe');
+      expect(command.arguments, arguments);
+      // The name of the variable in another case, and a trailing separator.
+      expect(
+        browserCommand(
+          'windows',
+          url,
+          environment: <String, String>{'SYSTEMROOT': r'C:\Windows\'},
+        )!.executable,
+        r'C:\Windows\System32\rundll32.exe',
+      );
+      // Without the variable, or with one that is not an absolute path on a drive: C:\Windows,
+      // never a bare name or a relative path.
+      for (final Map<String, String> environment in <Map<String, String>>[
+        <String, String>{},
+        <String, String>{'SystemRoot': ''},
+        <String, String>{'SystemRoot': 'Windows'},
+        <String, String>{'SystemRoot': r'.\here'},
+        <String, String>{'SystemRoot': r'\\server\share'},
+        <String, String>{'SystemRoot': r'C:\a\..\b'},
+      ]) {
+        expect(
+          browserCommand('windows', url, environment: environment)!.executable,
+          r'C:\Windows\System32\rundll32.exe',
+          reason: '$environment',
+        );
+      }
+    });
+
+    test('Linux: xdg-open by its absolute path where it is found', () {
+      String? found(Set<String> files, {String? path}) => browserCommand(
+        'linux',
+        url,
+        environment: <String, String>{'PATH': ?path},
+        exists: files.contains,
+      )!.executable;
+
+      expect(found(<String>{'/usr/bin/xdg-open'}), '/usr/bin/xdg-open');
+      expect(found(<String>{'/bin/xdg-open'}), '/bin/xdg-open');
+      // The system folders come before PATH.
+      expect(
+        found(<String>{
+          '/usr/bin/xdg-open',
+          '/home/me/bin/xdg-open',
+        }, path: '/home/me/bin:/usr/bin'),
+        '/usr/bin/xdg-open',
+      );
+      // An absolute folder of PATH; never a relative one (the current folder).
+      expect(
+        found(<String>{
+          '/run/current-system/sw/bin/xdg-open',
+          './xdg-open',
+          'bin/xdg-open',
+          '/xdg-open',
+        }, path: '.::bin:/run/current-system/sw/bin'),
+        '/run/current-system/sw/bin/xdg-open',
+      );
+      // Found nowhere: the bare name, which the system looks up in PATH.
+      expect(found(<String>{}, path: '/opt/bin'), 'xdg-open');
+      expect(browserCommand('linux', url)!.arguments, <String>['$url']);
     });
 
     test('none on systems without a desktop browser command', () {
@@ -168,5 +242,99 @@ void main() {
         expect(browserCommand(os, url), isNull, reason: os);
       }
     });
+  });
+
+  group('openInSystemBrowser', () {
+    final Uri secret = Uri.parse(
+      'https://idp.example/authorize?state=SECRET-STATE&nonce=SECRET-NONCE',
+    );
+
+    Future<Object> errorOf(
+      Uri url, {
+      String operatingSystem = 'linux',
+      Future<ProcessResult> Function(String, List<String>)? run,
+    }) => openWithBrowserCommand(
+      url,
+      operatingSystem: operatingSystem,
+      environment: const <String, String>{},
+      exists: (String _) => false,
+      run: run ?? (String _, List<String> _) => fail('nothing should run'),
+    ).then<Object>((_) => fail('no error'), onError: (Object e) => e);
+
+    void expectNoUrl(Object error) {
+      for (final String part in <String>[
+        'SECRET',
+        'idp.example',
+        'authorize',
+      ]) {
+        expect('$error', isNot(contains(part)));
+      }
+    }
+
+    test('a command that cannot start: a StateError without the URL', () async {
+      final Object error = await errorOf(
+        secret,
+        run: (String executable, List<String> arguments) =>
+            throw ProcessException(executable, arguments, 'No such file', 2),
+      );
+      expect(error, isStateError);
+      expect('$error', contains('xdg-open'));
+      expect('$error', contains('No such file'));
+      expectNoUrl(error);
+    });
+
+    test('a command that fails: a StateError without the URL', () async {
+      final Object error = await errorOf(
+        secret,
+        run: (String _, List<String> arguments) async =>
+            ProcessResult(1, 3, '', 'cannot open ${arguments.last}'),
+      );
+      expect(error, isStateError);
+      expect('$error', contains('exited with 3'));
+      expectNoUrl(error);
+    });
+
+    test('another system: an UnsupportedError without the URL', () async {
+      final Object error = await errorOf(secret, operatingSystem: 'android');
+      expect(error, isUnsupportedError);
+      expectNoUrl(error);
+    });
+
+    test('only http and https, before anything runs', () async {
+      for (final String url in <String>[
+        'file:///etc/SECRET',
+        'ms-settings:SECRET',
+        'javascript:SECRET',
+        'SECRET.example/path',
+        'http:///SECRET',
+      ]) {
+        final Object error = await errorOf(Uri.parse(url));
+        expect(error, isArgumentError, reason: url);
+        expect('$error', isNot(contains('SECRET')), reason: url);
+      }
+      // The public function checks before it looks at the system.
+      await expectLater(
+        openInSystemBrowser(Uri.parse('file:///etc/SECRET')),
+        throwsArgumentError,
+      );
+    });
+
+    test(
+      'runs the command of the system with the URL as its argument',
+      () async {
+        final List<String> ran = <String>[];
+        await openWithBrowserCommand(
+          secret,
+          operatingSystem: 'macos',
+          environment: const <String, String>{},
+          exists: (String _) => false,
+          run: (String executable, List<String> arguments) async {
+            ran.add('$executable ${arguments.join(' ')}');
+            return ProcessResult(1, 0, '', '');
+          },
+        );
+        expect(ran, <String>['/usr/bin/open $secret']);
+      },
+    );
   });
 }

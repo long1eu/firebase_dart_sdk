@@ -1,5 +1,23 @@
 ## Unreleased
 
+- Needs `secure_flow` 0.4.1.
+- **Security: browser flows on a machine shared with other accounts.** With `secure_flow` 0.4.1 the browser is
+  opened with a one-time launch address on the loopback server, not with the authorization URL, so the state, the
+  PKCE challenge and the nonce are no longer readable from the process list; and on Linux and macOS the loopback
+  server accepts connections of the app's own user id only. Before, another account of the machine could read the
+  URL and finish a `linkWithOAuthLoopback` or `linkWithApple` with its own identity, which linked that identity to
+  the signed-in user. This covers sign-in, link and reauthentication on every desktop system, not only sign-in on
+  Linux as the docs said. A presenter of your own now gets the launch address; open it as it is.
+- `linkWithOAuthLoopback` and `linkWithApple` (through a relay) run only where the connection can be checked (Linux
+  with a readable `/proc/net`, macOS with `/usr/sbin/lsof`) and on Windows, Android and iOS. Anywhere else, or where the lookup fails
+  (a macOS app with the App Sandbox), they throw `operation-not-supported-in-this-environment` before the browser opens: sign in with the
+  provider first, then link from a session where the check works. Sign-in and reauthentication still run there; the
+  answer is held until 15 seconds after the launch. `linkWithApple` with the native sheet is not affected.
+- A browser flow that something else took part in (a second fetch of the launch address, a request from another
+  account, a request to another path of the loopback server) ends with `argument-error`, whose `cause` is the
+  `SecureFlowRefused`. A request to another path used to get a 404 while the flow went on.
+- `authorizeWithOAuthLoopback`: the message of the `invalid-credential` for an `exchangeCode` that throws names the
+  type of the error only (its text can hold a URL or an answer of your server); the error itself is the `cause`.
 - Docs: `AppleSignInResult.idToken` says what was checked on each path. Through the relay: the issuer, the audience,
   the expiry and the nonce. Through a provider app (the native sheet): only the `nonce` claim. The signature, and
   with it the issuer, the audience and the expiry, is for whoever accepts the token to verify. No change in

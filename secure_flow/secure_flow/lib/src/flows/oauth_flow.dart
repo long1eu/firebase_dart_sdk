@@ -38,6 +38,10 @@ typedef DiscoveryAuthorizationUrlBuilder =
 ///   path: `http://127.0.0.1:<port>`, the form Google's Desktop clients and GitHub OAuth Apps
 ///   (callback `http://127.0.0.1`) accept.
 ///
+/// A flow runs once: its state, and its PKCE pair, are good for one request, so a second [run]
+/// of the same object throws a [StateError] before anything is fetched, bound or shown. Make a
+/// new flow for each sign-in.
+///
 /// With `pkce: true` the flow makes a [Pkce] pair for the run (RFC 7636, `S256`): it adds
 /// `code_challenge` and `code_challenge_method` to the authorization URL the caller builds and
 /// returns the secret verifier on [OAuthRedirect.codeVerifier], for the code exchange. The verifier
@@ -191,12 +195,27 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   final int _port;
   final SecurePage? _donePage;
 
-  /// Fetches the discovery document of an [OAuthFlow.discovery] (see [OidcDiscovery.fetch]) and
-  /// returns the flow that runs with it; returns this flow otherwise.
+  /// Whether this flow has run: its state and its PKCE pair are good for one request.
+  bool _ran = false;
+
+  /// Marks the flow as run; a second run throws a [StateError].
+  void _runOnce() {
+    if (_ran) {
+      throw StateError(
+        'This OAuthFlow has run already: make a new one for each sign-in.',
+      );
+    }
+    _ran = true;
+  }
+
+  /// Marks the flow as run (a second run throws a [StateError] before anything is fetched or
+  /// bound), fetches the discovery document of an [OAuthFlow.discovery] (see
+  /// [OidcDiscovery.fetch]) and returns the flow that runs with it; returns this flow otherwise.
   @override
   Future<SecureFlow<OAuthResult>> prepare({
     required Future<void> cancel,
   }) async {
+    _runOnce();
     final OidcDiscovery? discovery = _discovery;
     if (discovery == null) {
       return this;
@@ -263,6 +282,7 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
     ProviderAppPresenter presenter,
     Future<void>? abandoned,
   ) async {
+    _runOnce();
     final OAuthResult result = await presenter.signIn(
       OAuthAppRequest(
         providerId: providerId,

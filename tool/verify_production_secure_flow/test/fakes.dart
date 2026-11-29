@@ -140,10 +140,25 @@ final class FakeBrowser {
 
   late final CallbackPresenter presenter = CallbackPresenter(_show);
 
-  void _show(Uri url) {
+  void _show(Uri launch) => unawaited(_open(launch));
+
+  /// Fetches the launch address the presenter is shown, once, as a browser does; the loopback
+  /// server answers with a redirect to the authorization URL.
+  Future<void> _open(Uri launch) async {
+    final Uri url;
+    final HttpClient client = HttpClient();
+    try {
+      final HttpClientRequest request = await client.getUrl(launch);
+      request.followRedirects = false;
+      final HttpClientResponse response = await request.close();
+      await response.drain<void>();
+      url = Uri.parse(response.headers.value(HttpHeaders.locationHeader)!);
+    } finally {
+      client.close(force: true);
+    }
     shown.add(url);
     if (answers) {
-      unawaited(_follow(url));
+      await _follow(url);
     }
   }
 

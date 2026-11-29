@@ -48,13 +48,21 @@ abstract interface class SecurePresenter {
   SecurePresenterKind get kind;
 }
 
-/// A presenter that shows the URL of a flow; the answer comes back over the one-shot server on
+/// A presenter that shows a flow in a browser; the answer comes back over the one-shot server on
 /// the loopback interface, which the flow runs and closes.
 abstract class LoopbackPresenter implements SecurePresenter {
   /// For subclasses.
   const LoopbackPresenter();
 
-  /// Shows [url]. Its errors end the flow and are rethrown by [SecureFlow.run].
+  /// Shows [url], and must open it as it is. Its errors end the flow and are rethrown by
+  /// [SecureFlow.run].
+  ///
+  /// [url] is the launch address of the run, `http://<host>:<port>/<random>` on the loopback
+  /// server, not the URL of the flow: the server answers the first GET of it with a redirect to
+  /// that URL (the provider's authorization page, the flow's own page), so that the state, a PKCE
+  /// challenge or a nonce is never in the arguments of a process or in a terminal. It is good
+  /// once: a second request to it ends the run with a `SecureFlowRefused`. So do not fetch it
+  /// yourself to look at it, and do not open it twice.
   FutureOr<void> show(Uri url);
 
   /// What may help when no answer came back in time (for example an `ssh -L` forward), or null

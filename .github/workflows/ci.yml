@@ -1790,6 +1790,39 @@ jobs:
             exit 1
           fi
 
+  # secure_flow on Windows: the loopback listener must hold its port alone. Dart sets
+  # SO_EXCLUSIVEADDRUSE on a listening socket on Windows (runtime/bin/socket_win.cc); without it a
+  # second process could bind the same port and take the answer of a sign-in. The test binds the
+  # listener's port a second time and expects that to fail, which only means something on Windows.
+  # Same setup as secure-storage-windows.
+  secure-flow-windows:
+    name: secure_flow loopback bind (Windows)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - name: Run the bind test
+        working-directory: secure_flow/secure_flow
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/launch_test.dart --name 'holds its port alone' 2>&1 \
+            | tee "$RUNNER_TEMP/secure_flow_windows.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_flow_windows.log"; then
+            echo "::error::The bind test of secure_flow did not run or did not pass."
+            exit 1
+          fi
+
   # macOS: the login keychain of the runner's user, through Security.framework. The README asks for a
   # desktop session because the keychain is locked over SSH and macOS cannot prompt; a hosted runner
   # logs its user in, but whether its login keychain is the unlocked default keychain is not known

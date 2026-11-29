@@ -1469,6 +1469,17 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The parameters are those of [signInWithOAuthLoopback]. It throws `null-user` before the browser opens when
   /// nobody is signed in, then what both steps throw: `timeout`, `user-cancelled`, `provider-already-linked`,
   /// `credential-already-in-use`, ...
+  ///
+  /// A link runs only where the loopback server can check that a connection comes from this program's own
+  /// account: on macOS (with `/usr/sbin/lsof`) and Linux (with a readable `/proc/net`) it accepts the browser's
+  /// connections of that account only, and on Windows another account cannot read the address the browser is
+  /// opened with. On Android and iOS it runs without a check: the browser is opened through the system, and apps
+  /// are sandboxed from each other. Anywhere else, and where that check does not work (a sandbox without `lsof`
+  /// or `/proc/net`), it
+  /// throws `operation-not-supported-in-this-environment` before the browser opens: another account of the
+  /// computer could complete the flow and link its identity to the signed-in user. Sign in with the provider
+  /// instead ([signInWithOAuthLoopback] goes on there, holding the answer for a time), or link from a session
+  /// where the check works.
   Future<UserCredential> linkWithOAuthLoopback(
     OAuthLoopbackProvider provider, {
     SecurePresenter? presenter,
@@ -1478,12 +1489,14 @@ class FirebaseUserAuth implements AuthTokenProvider {
   }) async {
     _checkNotDisposed();
     _requireSession();
-    final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
-      provider,
-      presenter: presenter,
-      environment: environment,
-      timeout: timeout,
-      httpClient: httpClient ?? _http,
+    final OAuthLoopbackResult result = await withCheckedLoopbackConnections(
+      () => authorizeWithOAuthLoopback(
+        provider,
+        presenter: presenter,
+        environment: environment,
+        timeout: timeout,
+        httpClient: httpClient ?? _http,
+      ),
     );
     return linkWithCredential(result.credential);
   }
@@ -1495,6 +1508,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The parameters are those of [signInWithOAuthLoopback]. It throws `null-user` before the browser opens when
   /// nobody is signed in, then what both steps throw: `timeout`, `user-cancelled`, `user-mismatch` (the user signed
   /// in to the provider with another account), ...
+  ///
+  /// Unlike a link, it also runs where the loopback server cannot check the account of a connection (the answer
+  /// is then held for a time): a credential of another user ends in `user-mismatch`, so another account of the
+  /// computer that completes the flow gains nothing.
   Future<UserCredential> reauthenticateWithOAuthLoopback(
     OAuthLoopbackProvider provider, {
     SecurePresenter? presenter,
@@ -1609,6 +1626,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// Links Apple to the signed-in user: [authorizeWithApple], then [linkWithCredential]. Throws `null-user` before
   /// anything is shown when nobody is signed in; otherwise as [signInWithApple].
+  ///
+  /// Through a [relay] (the browser and the loopback server), a link runs only where the server can check that a
+  /// connection comes from this program's own account (macOS with `/usr/sbin/lsof`, Linux with a readable
+  /// `/proc/net`) and on Windows, Android and iOS, as for [linkWithOAuthLoopback]; elsewhere it throws
+  /// `operation-not-supported-in-this-environment` before the browser opens, while [signInWithApple] goes on.
+  /// The native sheet is not affected.
   Future<UserCredential> linkWithApple({
     AppleRelay? relay,
     List<String> scopes = const <String>['name', 'email'],
@@ -1619,13 +1642,15 @@ class FirebaseUserAuth implements AuthTokenProvider {
   }) async {
     _checkNotDisposed();
     _requireSession();
-    final AppleSignInResult result = await authorizeWithApple(
-      relay: relay,
-      scopes: scopes,
-      presenter: presenter,
-      environment: environment,
-      timeout: timeout,
-      cancel: cancel,
+    final AppleSignInResult result = await withCheckedLoopbackConnections(
+      () => authorizeWithApple(
+        relay: relay,
+        scopes: scopes,
+        presenter: presenter,
+        environment: environment,
+        timeout: timeout,
+        cancel: cancel,
+      ),
     );
     return linkWithCredential(result.credential);
   }

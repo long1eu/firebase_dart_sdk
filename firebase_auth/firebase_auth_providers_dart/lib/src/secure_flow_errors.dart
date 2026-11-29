@@ -1,6 +1,9 @@
 // How the errors of secure_flow become the errors of this package. Not exported.
 
 import 'package:secure_flow/secure_flow.dart';
+// The settings of the loopback server are not part of the public API of secure_flow.
+// ignore: implementation_imports
+import 'package:secure_flow/src/loopback_settings.dart';
 
 import 'auth_exception.dart';
 
@@ -122,3 +125,42 @@ Never _rethrowAs(
   FirebaseAuthException(code: code, message: message, cause: cause),
   stackTrace,
 );
+
+/// The message of the `operation-not-supported-in-this-environment` a link through the loopback
+/// server ends with where the account of a connection cannot be checked.
+const String linkNeedsConnectionCheckMessage =
+    'Linking through the browser is refused on this system: it cannot be verified that the '
+    'connection to the local sign-in server comes from your own account, so another account of '
+    'this computer could link its identity to yours. Sign in with the provider first, then link '
+    'from a session where the check works (macOS with /usr/sbin/lsof, Linux with a readable '
+    '/proc/net) or is not needed (Windows, Android, iOS).';
+
+/// Runs [body], a link of a provider to the signed-in user, so that a flow on the loopback
+/// server inside it starts only where the system tells which account a connection belongs to,
+/// and accepts connections of this program's own account only.
+///
+/// A sign-in that another account of the computer completes signs the app in to that account's
+/// identity, which the person sees. A link it completes adds its identity to the person's
+/// account, for good and without a sign. So where the check cannot be made (the loopback server
+/// would only hold the answer for a time), the link throws
+/// `operation-not-supported-in-this-environment` with [linkNeedsConnectionCheckMessage] before
+/// anything is shown. A flow that does not use the loopback server (a provider app) is not
+/// affected.
+Future<T> withCheckedLoopbackConnections<T>(Future<T> Function() body) async {
+  try {
+    return await const LoopbackSettings(requirePeerCheck: true).run(body);
+  } on FirebaseAuthException catch (e, stackTrace) {
+    final Object? cause = e.cause;
+    if (cause is SecureFlowRefused &&
+        cause.message == peerCheckUnavailableMessage) {
+      Error.throwWithStackTrace(
+        const FirebaseAuthException(
+          code: 'operation-not-supported-in-this-environment',
+          message: linkNeedsConnectionCheckMessage,
+        ),
+        stackTrace,
+      );
+    }
+    rethrow;
+  }
+}

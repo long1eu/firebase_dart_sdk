@@ -14,6 +14,8 @@ import 'package:firebase_auth_providers_dart/src/app_verification.dart'
     show appVerificationFields;
 import 'package:test/test.dart';
 
+import 'launch.dart';
+
 const String _siteKey = '6LcTestSiteKey-for_the_loopback_page_0001';
 
 /// One request as a browser would send it, with the Host header of [url].
@@ -93,7 +95,8 @@ void main() {
       late String page;
       final Map<String, Object?> fields = await _fields(
         AppVerification.recaptchaV2Loopback(
-          presenter: CallbackPresenter((Uri url) async {
+          presenter: CallbackPresenter((Uri shown) async {
+            final Uri url = await followLaunch(shown);
             expect(url.host, 'localhost');
             final (int status, String body) = await _send('GET', url);
             expect(status, HttpStatus.ok);
@@ -116,7 +119,9 @@ void main() {
       late Uri presented;
       final Object error = await _fields(
         AppVerification.recaptchaV2Loopback(
-          presenter: CallbackPresenter((Uri url) => presented = url),
+          presenter: CallbackPresenter(
+            (Uri shown) async => presented = await followLaunch(shown),
+          ),
           timeout: const Duration(milliseconds: 300),
         ),
       ).then<Object>((_) => fail('no timeout'), onError: (Object e) => e);

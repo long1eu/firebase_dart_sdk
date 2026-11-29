@@ -100,7 +100,7 @@ Future<T> _run<T>(
   Future<void>? browsing;
   try {
     return await CallbackPresenter((Uri url) {
-      browsing = browser(url);
+      browsing = launch(url).then(browser);
     }).run(flow, timeout: timeout);
   } finally {
     await browsing;
@@ -423,7 +423,7 @@ void main() {
 
   group('what the listener refuses without ending the wait', () {
     test(
-      'another origin, an opaque origin, http, a wrong state, path or host',
+      'another origin, an opaque origin, http, a wrong state or host',
       () async {
         final List<int> statuses = <int>[];
         final List<String?> refusals = <String?>[];
@@ -453,12 +453,6 @@ void main() {
           note(
             await postForm(target, <String, String>{
               'state': 'x' * 43,
-              'id_token': answer['id_token']!,
-            }, origin: relayOrigin),
-          );
-          note(
-            await postForm(target.replace(path: '/other'), <String, String>{
-              'state': match[3]!,
               'id_token': answer['id_token']!,
             }, origin: relayOrigin),
           );
@@ -496,7 +490,6 @@ void main() {
           400,
           400,
           400,
-          404,
           400,
           404,
           400,
@@ -510,7 +503,6 @@ void main() {
           'origin',
           'origin',
           'state',
-          null,
           'host',
           null,
           'content-type',

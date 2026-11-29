@@ -224,9 +224,13 @@ final class AppleWebResult {
 /// without it the token cannot sign in to Firebase, so the relay, which sees the token, cannot
 /// either.
 ///
-/// What it does not protect against is in the README of this package: whoever can read the
-/// authorization URL (on Linux, another local user, through `/proc`) holds everything that binds
-/// the answer to this run, and can deliver an ID token of their own Apple account.
+/// What it does not protect against is in the README of this package. Whoever has the
+/// authorization URL holds everything that binds the answer to this run, and can deliver an ID
+/// token of their own Apple account: a sign-in then signs in to that account, and a link adds it
+/// to the person's. The URL is not in the arguments of any process (the presenter is shown a
+/// one-time launch address that redirects to it), and on Linux and macOS the listener accepts
+/// connections of this program's own account only; elsewhere the README says what is left. The
+/// relay is trusted for integrity: one that is compromised can swap the answer in the same way.
 final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   /// A sign-in through [relay] for a token bound to [hashedNonce] (64 lowercase hex digits: the
   /// SHA-256 of a raw nonce the caller keeps).

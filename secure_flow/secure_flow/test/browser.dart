@@ -30,6 +30,8 @@ Future<Answer> send(
   try {
     final Uri target = address == null ? url : url.replace(host: address);
     final HttpClientRequest request = await client.openUrl(method, target);
+    // A redirect is returned, not followed: the launch address answers with one.
+    request.followRedirects = false;
     request.headers.set(
       HttpHeaders.hostHeader,
       hostHeader ?? '${url.host}:${url.port}',
@@ -47,6 +49,16 @@ Future<Answer> send(
   } finally {
     client.close(force: true);
   }
+}
+
+/// What the person's browser does first with the launch address [shown] to a presenter: one GET.
+/// Returns the URL of the flow, which the answer redirects to.
+Future<Uri> launch(Uri shown) async {
+  final Answer answer = await send('GET', shown);
+  if (answer.status != HttpStatus.found) {
+    throw StateError('The launch address answered ${answer.status}.');
+  }
+  return Uri.parse(answer.headers.value(HttpHeaders.locationHeader)!);
 }
 
 /// Posts a form to the path of [url] (without its query), as the form of a page would.

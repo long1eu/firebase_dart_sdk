@@ -52,6 +52,7 @@ import 'package:secure_flow/secure_flow.dart'
         RecaptchaTheme,
         SecurePresenterKind;
 
+import '../../firebase_auth_providers_dart/test/launch.dart';
 import '../../firebase_auth_providers_dart/test/phone_platform.dart';
 import '../../firebase_auth_providers_dart/test/totp_platform.dart';
 import 'fake_backend.dart';
@@ -105,7 +106,9 @@ final List<dart_auth.OAuthLoopbackProvider> oauthProviders =
 
 /// Plays the browser of a provider flow: the provider redirects to the
 /// loopback server of the flow at once, with a code and the state it was sent.
-Future<void> followRedirect(Uri url) async {
+Future<void> followRedirect(Uri shown) async {
+  // The presenter is shown the launch address; its one GET redirects to the provider.
+  final Uri url = await followLaunch(shown);
   presented.add(url);
   final Map<String, String> query = url.queryParameters;
   final Uri redirect = Uri.parse(query['redirect_uri']!).replace(
@@ -1479,7 +1482,8 @@ void main() {
           DartAuthConfig(
             httpClient: backend.client,
             storageFor: (FirebaseApp app) => InMemoryAuthStorage(),
-            presenter: CallbackPresenter((Uri url) async {
+            presenter: CallbackPresenter((Uri launch) async {
+              final Uri url = await followLaunch(launch);
               shown.add(url);
               await postPageForm(url, <String, String>{'token': 'page-token'});
             }),

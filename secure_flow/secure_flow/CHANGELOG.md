@@ -1,5 +1,40 @@
 ## 0.4.1 (unreleased)
 
+- **Security: the URL of a flow is no longer in the arguments of the opener or the browser.** A presenter of the
+  loopback server (`SystemBrowserPresenter`, `ConsolePresenter`, `CallbackPresenter`, your own `LoopbackPresenter`)
+  is shown a one-time launch address, `http://<host>:<port>/<22 random characters>`, and the server answers its
+  first GET with a redirect to the URL of the flow. Before, the authorization URL (state, PKCE challenge, nonce)
+  could be read by other accounts of the machine from the process list (`ps` on macOS, `/proc` on Linux), and
+  whoever read it could finish the flow with an account of their own. The launch address is good once: a second
+  request to it, or a request to a path that is not part of the flow (a browser's requests for its icons and
+  `/.well-known/` excepted), ends the run with a `SecureFlowRefused`, and no answer is accepted after that. An
+  answer that comes before the launch address was fetched is refused. **What changes for callers:** a presenter that
+  reads the URL it is shown (its query, its host) now sees the launch address; open it as it is. A request to
+  another path used to get a 404 and the run went on; now it ends the run.
+- **Security: on Linux and macOS the loopback server accepts connections of its own account only.** For the fetch of
+  the launch address, the flow's page and the answer, it looks up the owner of the client's end of the connection:
+  `/proc/net/tcp` and `/proc/net/tcp6` on Linux, `/usr/sbin/lsof` on macOS, compared with the effective user id. A
+  connection of another account (or one the system does not list for this account, or the overflow id 65534) is
+  refused and ends the run with a `SecureFlowRefused`. Windows has no check: other accounts cannot read the launch
+  address there without administrator rights. Android and iOS have no check and hold nothing: the browser is opened
+  through the system and apps are sandboxed from each other. On any other system, and where the lookup fails (no readable
+  `/proc/net`, `lsof` cannot run, as in a macOS app with the App Sandbox), the answer is held, unparsed, until 15 seconds have passed since the launch
+  address was fetched; a second fetch of it ends the run. So on those systems a result can arrive up to 15 seconds
+  later than before. The README has the table of what each system guarantees.
+- The opener is started by its absolute path: `/usr/bin/open`, `%SystemRoot%\System32\rundll32.exe` (`C:\Windows`
+  when the variable is missing or not an absolute path), and `xdg-open` from `/usr/bin`, `/bin`, `/usr/local/bin` or
+  an absolute folder of `PATH` (its bare name only when it is in none of them).
+- `openInSystemBrowser` opens `http` and `https` URLs with a host only; anything else is an `ArgumentError` before a
+  process starts.
+- An `OAuthFlow` runs once: a second `run` of the same object throws a `StateError` before anything is fetched or
+  shown (its PKCE verifier and state would be used twice). Make a new flow for each sign-in.
+- A form answer with more than one `Origin` header is refused (`origin`); before, it failed with an unhandled error.
+- The page that answers a redirect replaces its entry in the browser's history with the address without the query,
+  so `code` and `state` do not stay there.
+- Docs: the relay of `AppleWebFlow` is trusted for integrity. A compromised relay can make the app sign in to, or
+  link, an Apple account of an attacker; the README said it exposed personal data only. A function relay must not
+  use the `cloudfunctions.net` address it shares with the project's other functions. The reference relay's dartdoc
+  names the `Referrer-Policy` it really sends (`origin` on the form page).
 - `OAuthTokens` is a `base class` instead of a `final class`, so that a presenter can return a subclass with the
   provider's extra data (`AppleOAuthTokens` of `secure_flow_flutter`). Not breaking: it only opens the class, and
   nothing changes for code that uses it.

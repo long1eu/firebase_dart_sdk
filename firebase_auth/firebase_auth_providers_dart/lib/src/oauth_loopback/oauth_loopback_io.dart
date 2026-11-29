@@ -28,9 +28,10 @@ import 'oauth_loopback.dart';
 ///    hash that was sent; an access token without an ID token is accepted only with
 ///    [OAuthLoopbackProvider.acceptAccessTokenOnly]. The credential carries the raw nonce when
 ///    [OAuthLoopbackProvider.sendNonceToFirebase] is set. The other presenters
-///    show the authorization URL; the redirect comes back to a one-shot HTTP server bound to
-///    127.0.0.1 (never to another interface), on [OAuthLoopbackProvider.port] (any free port by
-///    default).
+///    are shown a one-time launch address on a one-shot HTTP server bound to 127.0.0.1 (never to
+///    another interface), on [OAuthLoopbackProvider.port] (any free port by default); the server
+///    redirects the browser from it to the authorization URL, and the provider's redirect comes
+///    back to the same server.
 /// 2. The first GET on the redirect path whose `Host` header is `127.0.0.1:<port>` and whose
 ///    `state` is the one sent (compared in constant time) ends the wait. A request with another
 ///    host, a missing or wrong state, or a query that does not parse gets a 400 and does not end
@@ -65,9 +66,16 @@ import 'oauth_loopback.dart';
 /// The ID token is not verified here: its signature, issuer and audience are checked by Firebase
 /// when the credential signs in. Do not trust its claims before that.
 ///
-/// On a machine shared with other users, another local user can read the authorization URL from the
-/// list of processes while the browser opens. This is inherent to loopback flows (RFC 8252); PKCE
-/// keeps the code useless to them.
+/// On a machine shared with other accounts (sign-in, link and reauthentication alike): the browser
+/// is opened with the launch address, so the state, the PKCE challenge and the nonce are in no
+/// process's arguments. On Linux (with a readable `/proc/net`) and macOS (with `/usr/sbin/lsof`)
+/// the server accepts connections of this program's own user id only, and one of another account
+/// ends the flow. Windows relies on per-user process protection; an administrator can see
+/// everything. Android and iOS have no check: the browser is opened through the system and apps
+/// are sandboxed from each other. Anywhere else, or when that lookup fails, the answer is held until 15 seconds after
+/// the launch and a second fetch of the launch address ends the flow. A flow that is ended this way
+/// throws `argument-error` (the `cause` is the `SecureFlowRefused`). A program that runs as the same
+/// account is not kept out; see "What it does not protect against" in the `secure_flow` README.
 ///
 /// ```dart
 /// final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
@@ -373,9 +381,13 @@ Future<Map<String, Object?>> _exchange(
         message: 'The code exchange did not answer in time.',
       );
     } on Object catch (e) {
+      // The text of the error is the app's own (it can name a URL, a secret or an answer of its
+      // server), so only its type is in the message; the error itself is the cause.
       throw FirebaseAuthException(
         code: 'invalid-credential',
-        message: 'The code exchange failed: $e',
+        message:
+            'The code exchange failed: exchangeCode threw a ${e.runtimeType}.',
+        cause: e,
       );
     }
   }
