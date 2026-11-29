@@ -41,8 +41,9 @@ abstract final class FlutterFireBridge {
   /// Later calls return the same instance for the same [databaseId], as `FirebaseFirestore.instanceFor` does; [settings]
   /// and [openDatabase] follow the rules of `FirebaseFirestore.instanceFor`.
   ///
-  /// Throws a [StateError] when a `firebase_app_dart` app of that name exists with other options, or with a
-  /// token provider that is not a [FlutterFireAuthTokenProvider].
+  /// Throws a [StateError] when a `firebase_app_dart` app of that name exists with other options, with a
+  /// token provider that is not a [FlutterFireAuthTokenProvider], or with one that is closed (the FlutterFire
+  /// app it was made for was deleted): delete that `firebase_app_dart` app first.
   static Future<FirebaseFirestore> firestore({
     flutterfire.FirebaseApp? app,
     flutterfire.FirebaseAuth? auth,
@@ -82,6 +83,12 @@ abstract final class FlutterFireBridge {
         throw StateError(
           'The firebase_app_dart app "${dartApp.name}" already has the token provider '
           '${current.runtimeType}.',
+        );
+      } else if (current.isClosed) {
+        throw StateError(
+          'The token provider of the firebase_app_dart app "${dartApp.name}" is closed: the FlutterFire app it '
+          'was made for was deleted, or its FirebaseAuth disposed. Delete the firebase_app_dart app '
+          '(FlutterFireBridge.app(app: ...).delete()) and call FlutterFireBridge.firestore again.',
         );
       }
     }

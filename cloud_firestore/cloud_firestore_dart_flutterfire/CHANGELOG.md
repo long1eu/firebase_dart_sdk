@@ -1,3 +1,22 @@
+## 0.1.4 (unreleased)
+
+- **Security: a `FlutterFireAuthTokenProvider` that outlives its `FirebaseApp` no longer gives tokens.** After
+  `FirebaseApp.delete()`, `firebase_auth` (6.7 and later) attaches the disposed `FirebaseAuth` object to the next
+  app of the same name, and fetches the ID token of whoever is signed in there. A provider that was still in use
+  (a `firebase_app_dart` app kept after the delete, or the default app after a delete that failed) could so send
+  the Firestore requests of its last user with the token of another user, or wait 10 seconds and time out. Now:
+  - The provider is closed for good when `idTokenChanges()` ends, which is what the plugin does when the app is
+    deleted, and when `dispose()` is called. A closed provider has no `uid`, `onTokenChanged` emits a sign-out
+    and ends, and `getAccessToken` and `waitForCurrentUser` throw the new `FlutterFireAuthProviderClosedError`
+    (a `StateError`) at once. The new `isClosed` tells.
+  - A token is only returned for the user it names. The provider compares the `sub` claim of the ID token with
+    its `uid` instead of trusting `FirebaseAuth.currentUser`; a token of another user is dropped, and a token
+    of `firebase_auth` that names no user throws a `StateError`. With `fromSource`, a token that is not a JWT
+    passes as before.
+- Changed: after `dispose()`, `getAccessToken` throws instead of answering for the last user.
+- `FlutterFireBridge.firestore` throws a `StateError` for a `firebase_app_dart` app whose provider is closed:
+  delete that app and call it again.
+
 ## 0.1.3
 
 - `FlutterFireLimitedUseAppCheckProvider`: the bridge with `getLimitedUseToken`. It extends

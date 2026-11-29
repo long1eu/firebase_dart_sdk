@@ -28,6 +28,17 @@ abstract interface class IdTokenUser {
   Future<String?> getIdToken({required bool forceRefresh});
 }
 
+/// Thrown by a [FlutterFireAuthTokenProvider] whose source is gone: `idTokenChanges()` of the plugin ended (the
+/// plugin closes it when the `FirebaseApp` is deleted and its `FirebaseAuth` disposed), or the provider was
+/// disposed.
+///
+/// A [StateError]: the provider is not usable again. Make a new one for the new `FirebaseAuth`, on a new
+/// `firebase_app_dart` app.
+class FlutterFireAuthProviderClosedError extends StateError {
+  /// Creates the error; [message] says how the provider was closed.
+  FlutterFireAuthProviderClosedError(super.message);
+}
+
 /// A token provider for `cloud_firestore_dart` that takes the user and the ID token from the official
 /// `firebase_auth` plugin.
 ///
@@ -56,18 +67,31 @@ abstract interface class IdTokenUser {
 /// out the token of the new user in that gap: it waits for the event, which switches Firestore first. A write
 /// that you issue right after `await signIn...()` is still recorded for the previous user; call
 /// [waitForCurrentUser] first.
+///
+/// **When the source ends.** The provider lives as long as its source. When `idTokenChanges()` ends, it is
+/// closed for good ([isClosed]): [uid] is null, [onTokenChanged] emits a sign-out and ends, and
+/// [getAccessToken] and [waitForCurrentUser] throw a [FlutterFireAuthProviderClosedError] at once, so Firestore
+/// fails its requests instead of sending them for a user the provider no longer follows. The plugin ends the
+/// stream when the `FirebaseApp` is deleted, also when the delete then fails (the default app outside the web).
+/// A `FirebaseAuth` object of a deleted app must not be asked again: `firebase_auth` attaches it to the next app
+/// of the same name, whose signed-in user can be somebody else. [dispose] closes the provider the same way.
+///
+/// **Whose token it is.** A token is only returned for [uid]. The ID token of `firebase_auth` names its user
+/// (the `sub` claim), and a token that names another user, or none, is never returned: the plugin fetches the
+/// token of whoever is signed in natively, which `FirebaseAuth.currentUser` does not always show.
 class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   /// Creates the provider for [auth], for example `FirebaseAuth.instance`.
   ///
-  /// It starts listening to `auth.idTokenChanges()` at once and stops in [dispose].
+  /// It starts listening to `auth.idTokenChanges()` at once and stops in [dispose], or when the stream ends.
   factory FlutterFireAuthTokenProvider(
     flutterfire.FirebaseAuth auth, {
     Duration userChangeTimeout = const Duration(seconds: 10),
   }) {
-    return FlutterFireAuthTokenProvider.fromSource(
+    return FlutterFireAuthTokenProvider._(
       currentUser: () => _FlutterFireUser.wrap(auth.currentUser),
       idTokenChanges: auth.idTokenChanges().map(_FlutterFireUser.wrap),
       userChangeTimeout: userChangeTimeout,
+      requireUidInToken: true,
     );
   }
 
@@ -79,15 +103,33 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   ///
   /// [userChangeTimeout] bounds the waits for an event that [currentUser] announces (see [getAccessToken] and
   /// [waitForCurrentUser]).
+  ///
+  /// The provider is closed when [idTokenChanges] ends (see the class documentation). A token that is a JWT
+  /// with a `sub` (or `user_id`) claim is only returned when the claim is the uid of its user; a token of
+  /// another form is returned as it is.
   FlutterFireAuthTokenProvider.fromSource({
     required IdTokenUser? Function() currentUser,
     required Stream<IdTokenUser?> idTokenChanges,
-    this.userChangeTimeout = const Duration(seconds: 10),
+    Duration userChangeTimeout = const Duration(seconds: 10),
+  }) : this._(
+         currentUser: currentUser,
+         idTokenChanges: idTokenChanges,
+         userChangeTimeout: userChangeTimeout,
+         requireUidInToken: false,
+       );
+
+  FlutterFireAuthTokenProvider._({
+    required IdTokenUser? Function() currentUser,
+    required Stream<IdTokenUser?> idTokenChanges,
+    required this.userChangeTimeout,
+    required bool requireUidInToken,
   }) : _currentUser = currentUser,
+       _requireUidInToken = requireUidInToken,
        _user = currentUser() {
     _subscription = idTokenChanges.listen(
       _onIdTokenChanged,
       onError: _onSourceError,
+      onDone: _onSourceDone,
     );
   }
 
@@ -104,6 +146,9 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
 
   final IdTokenUser? Function() _currentUser;
 
+  /// Whether a token that does not name its user is refused (the tokens of `firebase_auth` always do).
+  final bool _requireUidInToken;
+
   /// Synchronous, like the stream of `FirebaseUserAuth`: Firestore hears about a new user in the call that
   /// changed [_user].
   final StreamController<AuthTokenChange> _tokenChanges =
@@ -117,10 +162,13 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   bool _sawFirstEvent = false;
   bool _disposed = false;
 
+  /// Why the provider is closed, or null while its source lives. Never reset.
+  String? _closed;
+
   /// Counts the changes of the uid, so that a token fetched for a user that was replaced meanwhile is dropped.
   int _generation = 0;
 
-  /// The id of the user Firestore works for, or null when nobody is signed in.
+  /// The id of the user Firestore works for, or null when nobody is signed in or the provider [isClosed].
   ///
   /// It changes when the plugin reports a new user through `idTokenChanges()`, which can be a moment after
   /// `FirebaseAuth.currentUser` changed.
@@ -133,11 +181,17 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   Stream<AuthTokenChange> get onTokenChanged => _tokenChanges.stream;
 
   /// Completes when the plugin has reported its user once (the first event of `idTokenChanges()`). On the web the
-  /// plugin restores a stored session only then.
+  /// plugin restores a stored session only then. It also completes when the provider is closed.
   Future<void> get ready => _firstEvent.future;
+
+  /// Whether the source of the provider is gone: `idTokenChanges()` ended, or [dispose] was called. A closed
+  /// provider has no user and gives no token, and stays closed.
+  bool get isClosed => _closed != null;
 
   /// Returns the ID token of the user Firestore works for ([uid]), refreshed when [forceRefresh] is set.
   ///
+  /// * Throws a [FlutterFireAuthProviderClosedError] at once when the provider [isClosed], also when it is closed
+  ///   while the token is fetched: Firestore fails the request with `unauthenticated`.
   /// * Throws a [FirebaseNoSignedInUserException] when nobody is signed in: Firestore then sends the request without a
   ///   token.
   /// * When the plugin has another user than [uid] (its event is on its way), it waits for that event, up to
@@ -145,11 +199,15 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   ///   does not come.
   /// * When the user changes while the token is fetched, the token is dropped and the token of the new user is
   ///   returned.
+  /// * When the token names another user than [uid] (its `sub` claim), it is dropped the same way: the call
+  ///   waits for the event of that user, and throws a [TimeoutException] when it does not come. A token of
+  ///   `firebase_auth` that names no user throws a [StateError].
   /// * Errors of the plugin (a `FirebaseAuthException`, for example `network-request-failed` or
   ///   `user-token-expired`) are passed on: Firestore fails the request with `unauthenticated`. The plugin signs
   ///   the user out by itself when the session ended, and the provider follows its event.
   @override
   Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+    _checkOpen();
     final IdTokenUser? user = _user;
     if (user == null) {
       throw FirebaseNoSignedInUserException('No user is signed in.');
@@ -160,6 +218,8 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
     }
     final int generation = _generation;
     final String? token = await user.getIdToken(forceRefresh: forceRefresh);
+    // The source ended during the fetch: the token may be of the next app of that name.
+    _checkOpen();
     if (generation != _generation) {
       // The user changed while the token was fetched: answer for the current user.
       return getAccessToken(forceRefresh: false);
@@ -172,7 +232,22 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
     if (token == null || token.isEmpty) {
       throw StateError('firebase_auth returned no ID token for the user.');
     }
-    return GetTokenResult(token);
+    final GetTokenResult result = GetTokenResult(token);
+    // The uid the token was fetched for. currentUser cannot stand in for it: the plugin fetches the token of
+    // whoever is signed in natively, and its currentUser can show a user that is no longer that one.
+    final String? tokenUid = _uidOf(result);
+    if (tokenUid == null) {
+      if (_requireUidInToken) {
+        throw StateError(
+          'firebase_auth returned an ID token that does not name its user.',
+        );
+      }
+    } else if (tokenUid != user.uid) {
+      // The token of another user: never under this uid. Its event switches Firestore first.
+      await _nextUserChange();
+      return getAccessToken(forceRefresh: false);
+    }
+    return result;
   }
 
   /// Completes when the provider works for the user that `FirebaseAuth.currentUser` returns now, and Firestore had
@@ -185,30 +260,86 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   /// await firestore.doc('users/${provider.uid}').set(<String, Object?>{'seen': true});
   /// ```
   ///
-  /// Throws a [TimeoutException] when the plugin does not report the user within [userChangeTimeout].
+  /// Throws a [TimeoutException] when the plugin does not report the user within [userChangeTimeout], and a
+  /// [FlutterFireAuthProviderClosedError] when the provider [isClosed].
   Future<void> waitForCurrentUser() async {
+    _checkOpen();
     while (_currentUser()?.uid != uid) {
       await _nextUserChange();
     }
     await Future<void>.delayed(Duration.zero);
+    _checkOpen();
   }
 
-  /// Stops listening to the plugin and closes [onTokenChanged]. Terminate the Firestore instances that use the
-  /// provider first: they keep calling [getAccessToken], which keeps answering for the last user.
+  /// Stops listening to the plugin, closes the provider ([isClosed]) and ends [onTokenChanged], after a sign-out
+  /// event when a user was signed in. Terminate the Firestore instances that use the provider first: they keep
+  /// calling [getAccessToken], which throws a [FlutterFireAuthProviderClosedError] from now on.
   Future<void> dispose() async {
     if (_disposed) {
       return;
     }
     _disposed = true;
+    _close('The FlutterFireAuthTokenProvider was disposed.');
     await _subscription.cancel();
-    for (final Completer<void> waiter in _userWaiters) {
-      waiter.completeError(StateError('The provider was disposed.'));
-    }
-    _userWaiters.clear();
     await _tokenChanges.close();
   }
 
+  /// The end of the source: no event follows, so [_user] would stay what it is while the plugin moves on.
+  void _onSourceDone() {
+    _close(
+      'The idTokenChanges() stream of this FlutterFireAuthTokenProvider ended: the FirebaseApp was deleted, or '
+      'its FirebaseAuth disposed. The provider gives no token any more.',
+    );
+    if (!_disposed) {
+      unawaited(_tokenChanges.close());
+    }
+  }
+
+  /// Closes the provider for good: no user, no token, and the calls that wait fail now.
+  void _close(String reason) {
+    if (_closed != null) {
+      return;
+    }
+    _closed = reason;
+    final bool hadUser = _user != null;
+    _user = null;
+    _generation++;
+    if (!_firstEvent.isCompleted) {
+      _firstEvent.complete();
+    }
+    if (hadUser) {
+      _emit('');
+    }
+    final List<Completer<void>> waiters = List<Completer<void>>.of(
+      _userWaiters,
+    );
+    _userWaiters.clear();
+    for (final Completer<void> waiter in waiters) {
+      waiter.completeError(FlutterFireAuthProviderClosedError(reason));
+    }
+  }
+
+  void _checkOpen() {
+    final String? closed = _closed;
+    if (closed != null) {
+      throw FlutterFireAuthProviderClosedError(closed);
+    }
+  }
+
+  /// The uid a JWT names (`sub`, the `user_id` of an ID token otherwise), or null for another kind of token.
+  static String? _uidOf(GetTokenResult result) {
+    final Object? sub = result.claims['sub'];
+    if (sub is String && sub.isNotEmpty) {
+      return sub;
+    }
+    final Object? userId = result.claims['user_id'];
+    return userId is String && userId.isNotEmpty ? userId : null;
+  }
+
   void _onIdTokenChanged(IdTokenUser? user) {
+    if (_closed != null) {
+      return;
+    }
     final String? previous = _user?.uid;
     final bool first = !_sawFirstEvent;
     _sawFirstEvent = true;
@@ -250,9 +381,7 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   }
 
   Future<void> _nextUserChange() {
-    if (_disposed) {
-      throw StateError('The provider was disposed.');
-    }
+    _checkOpen();
     final Completer<void> waiter = Completer<void>();
     _userWaiters.add(waiter);
     return waiter.future.timeout(

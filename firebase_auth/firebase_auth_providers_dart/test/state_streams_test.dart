@@ -136,6 +136,91 @@ void main() {
     });
   });
 
+  group('after dispose the instance has no user and gives no token', () {
+    test('getAccessToken throws at once, without a request', () async {
+      await auth.signInAnonymously();
+      expect(
+        (await auth.getAccessToken(forceRefresh: false)).token,
+        isNotEmpty,
+      );
+      await auth.dispose();
+      backend.requests.clear();
+
+      for (final bool forceRefresh in <bool>[false, true]) {
+        await expectLater(
+          auth.getAccessToken(forceRefresh: forceRefresh),
+          throwsA(isA<FirebaseUserAuthDisposedError>()),
+        );
+      }
+      expect(backend.requests, isEmpty);
+      expect(auth.currentUser, isNull);
+      expect(auth.uid, isNull);
+      expect(auth.refreshToken, isNull);
+      // The session is still in the storage, for the next instance.
+      final FirebaseUserAuth next = backend.create();
+      await next.restore();
+      expect(next.uid, 'anon-user');
+      await next.dispose();
+    });
+
+    test('the token stream ends with a sign-out, uid null first', () async {
+      await auth.signInAnonymously();
+      final List<(String, String?)> events = <(String, String?)>[];
+      final Completer<void> done = Completer<void>();
+      auth.onTokenChanged.listen(
+        (AuthTokenChange change) => events.add((change.token, auth.uid)),
+        onDone: done.complete,
+      );
+      await auth.dispose();
+      await done.future;
+      expect(events, <(String, String?)>[('', null)]);
+    });
+
+    test('no sign-out event when nobody was signed in', () async {
+      final List<AuthTokenChange> events = <AuthTokenChange>[];
+      final Completer<void> done = Completer<void>();
+      auth.onTokenChanged.listen(events.add, onDone: done.complete);
+      await auth.dispose();
+      await done.future;
+      expect(events, isEmpty);
+    });
+
+    test(
+      'a token refreshed while the instance is disposed is dropped',
+      () async {
+        await auth.signInAnonymously();
+        final Completer<http.Response> answer = Completer<http.Response>();
+        backend.on('token', (Map<String, Object?> body) => answer.future);
+        final Future<GetTokenResult> token = auth.getAccessToken(
+          forceRefresh: true,
+        );
+        Object? error;
+        unawaited(
+          token.then<void>(
+            (GetTokenResult _) {},
+            onError: (Object e) => error = e,
+          ),
+        );
+        await pump();
+        await auth.dispose();
+        answer.complete(
+          jsonResponse(<String, Object?>{
+            'id_token': idToken(
+              'anon-user',
+              expires: backend.clock.now.add(const Duration(hours: 1)),
+              tag: 'late',
+            ),
+            'refresh_token': 'refresh:anon-user',
+            'expires_in': '3600',
+          }),
+        );
+        await pump();
+        await pump();
+        expect(error, isA<FirebaseUserAuthDisposedError>());
+      },
+    );
+  });
+
   group('authStateReady', () {
     test('completes at once without a restore', () async {
       await auth.authStateReady();

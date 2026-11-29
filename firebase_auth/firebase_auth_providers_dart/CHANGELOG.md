@@ -1,3 +1,13 @@
+## 0.4.3 (unreleased)
+
+- **Security: a disposed `FirebaseUserAuth` gives no token.** After `dispose()`, `getAccessToken` throws a
+  `FirebaseUserAuthDisposedError` at once (it kept answering, and refreshing, for the last session), also when
+  the instance is disposed while the token is refreshed; `currentUser`, `uid` and `refreshToken` are null, and
+  `onTokenChanged` emits a sign-out before it ends when a user was signed in. A service that still holds the
+  instance as its token provider (for example after the FlutterFire app of `firebase_auth_dart_platform` was
+  deleted) now fails its requests instead of sending them for a session nobody follows. The session stays in
+  the storage, as before.
+
 ## 0.4.2
 
 - Needs `secure_flow` 0.4.1.
