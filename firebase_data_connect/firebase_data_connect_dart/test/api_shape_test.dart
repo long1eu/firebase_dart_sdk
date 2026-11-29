@@ -46,7 +46,7 @@ void main() {
         final DataConnectExceptionCode code = exceptionCodeOfStatus(status);
         expect(
           code.code,
-          status == RpcStatus.ok ? 'unknown' : status.kebab,
+          status == RpcStatus.ok ? 'unknown' : status.firebaseCode,
           reason: status.name,
         );
       }
