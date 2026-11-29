@@ -1,8 +1,11 @@
 ## Unreleased
 
-- `FirebaseAuthException.errorCode`: the `code` as the new enum `AuthErrorKind` (`AuthErrorKind.fromCode`), for an
-  exhaustive `switch`; a code the enum does not list is `AuthErrorKind.unknown`. `code` and the `AuthErrorCode`
-  constants stay.
+- `FirebaseAuthException.errorCode`: the `code` as the new enum `AuthErrorKind` (`AuthErrorKind.fromCode`), for a
+  `switch`; a code the enum does not list is `AuthErrorKind.unknown`. `code` and the `AuthErrorCode`
+  constants stay. `AuthErrorKind` also lists `invalid-refresh-token`, and `AuthErrorCode` has the new constant
+  `invalidRefreshToken`. New values of `AuthErrorKind` may be added in any minor release: a `switch` over it needs a
+  `default` (or wildcard) branch.
+- `errorCode` is a new member of `FirebaseAuthException`; a class that implements it must add it.
 - Lower camel case names. `ProviderId` and `SignInMethod` are the constants to use: the `PROVIDER_ID` and
   `*_SIGN_IN_METHOD` constants of the provider classes are deprecated, and so is
   `AppleAuthProvider.credentialWithIDToken` in favour of `credentialWithIdToken`. Both keep working.

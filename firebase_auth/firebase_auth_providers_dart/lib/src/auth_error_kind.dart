@@ -2,10 +2,15 @@
 import 'auth_exception.dart';
 import 'auth_constants.dart';
 
-/// The codes of [FirebaseAuthException.code] as an enum, for an exhaustive `switch` (see [FirebaseAuthException.errorCode]).
+/// The codes of [FirebaseAuthException.code] as an enum, for a `switch` (see [FirebaseAuthException.errorCode]).
 ///
 /// Each value has the same string as the constant of [AuthErrorCode] of that name. A code this enum does not list
 /// (the backend can return any) is [unknown]; read [FirebaseAuthException.code] for it.
+///
+/// It is named `AuthErrorKind`, not `AuthErrorCode`, because [AuthErrorCode] is the existing class of string
+/// constants for the same codes.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 ///
 /// ```dart
 /// try {
@@ -344,6 +349,9 @@ enum AuthErrorKind {
 
   /// `invalid-oauth-response`.
   invalidOauthResponse('invalid-oauth-response'),
+
+  /// `invalid-refresh-token`.
+  invalidRefreshToken('invalid-refresh-token'),
 
   /// `login-blocked`.
   loginBlocked('login-blocked'),

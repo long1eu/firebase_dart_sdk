@@ -93,7 +93,8 @@ class FirebaseAuthException extends FirebaseException {
     this.cause,
   }) : super(plugin: 'firebase_auth', code: code, message: message);
 
-  /// [code] as an enum, for an exhaustive `switch`: [AuthErrorKind.unknown] for a code the enum does not list.
+  /// [code] as an enum, for a `switch`: [AuthErrorKind.unknown] for a code the enum does not list. New values may
+  /// be added in any minor release, so keep a `default` (or wildcard) branch.
   AuthErrorKind get errorCode => AuthErrorKind.fromCode(code);
 
   /// Maps the error message of the Identity Toolkit or Secure Token API ([serverMessage], for example
