@@ -1,5 +1,17 @@
 ## Unreleased
 
+- `FirebaseAuthException.errorCode`: the `code` as the new enum `AuthErrorKind` (`AuthErrorKind.fromCode`), for a
+  `switch`; a code the enum does not list is `AuthErrorKind.unknown`. `code` and the `AuthErrorCode`
+  constants stay. `AuthErrorKind` also lists `invalid-refresh-token`, and `AuthErrorCode` has the new constant
+  `invalidRefreshToken`. New values of `AuthErrorKind` may be added in any minor release: a `switch` over it needs a
+  `default` (or wildcard) branch.
+- `errorCode` is a new member of `FirebaseAuthException`; a class that implements it must add it.
+- Lower camel case names. `ProviderId` and `SignInMethod` are the constants to use: the `PROVIDER_ID` and
+  `*_SIGN_IN_METHOD` constants of the provider classes are deprecated, and so is
+  `AppleAuthProvider.credentialWithIDToken` in favour of `credentialWithIdToken`. Both keep working.
+- `OAuthProvider` has a `const` constructor, and `OAuthProvider.credential` builds the credential once.
+- The docs of `userChanges`, `authStateChanges`, `idTokenChanges`, `onTokenChanged` and `ObservableAuthStorage.changes`
+  say whether the stream is broadcast and whether it replays.
 - Sign in with Apple everywhere: `FirebaseUserAuth.signInWithApple`, `linkWithApple` and `reauthenticateWithApple`,
   and `authorizeWithApple` (Apple's tokens with a ready credential, without signing in; `AppleSignInResult`). They use
   a provider app for `apple.com` when one is given or registered (the native sheet of `secure_flow_flutter` on iOS

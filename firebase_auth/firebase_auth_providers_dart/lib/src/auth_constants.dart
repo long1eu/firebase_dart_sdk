@@ -2,6 +2,7 @@
 // (`packages/auth/src/model/enum_maps.ts`, `packages/auth/src/core/errors.ts`).
 
 import 'auth_credential.dart';
+import 'auth_error_kind.dart';
 import 'auth_exception.dart';
 import 'auth_user.dart';
 import 'firebase_user_auth.dart';
@@ -89,6 +90,9 @@ abstract final class FactorId {
 /// The first group is every code of the JS SDK, from `AUTH_ERROR_CODES_MAP_DO_NOT_USE_INTERNALLY` of
 /// `packages/auth/src/core/errors.ts`; this client emits only part of them (the browser, phone and reCAPTCHA ones
 /// never). The second group is the codes only this client has.
+///
+/// [AuthErrorKind] is the same codes as an enum ([FirebaseAuthException.errorCode]); it is not named
+/// `AuthErrorCode` because this class of string constants already has that name.
 ///
 /// ```dart
 /// try {
@@ -432,6 +436,10 @@ abstract final class AuthErrorCode {
 
   /// `invalid-oauth-response`: The OAuth provider answered the loopback flow with something unusable.
   static const String invalidOauthResponse = 'invalid-oauth-response';
+
+  /// `invalid-refresh-token`: The Secure Token API rejected the refresh token (revoked or malformed); with
+  /// HTTP 400 the session ended and the user is signed out ([FirebaseAuthException.invalidatesSession]).
+  static const String invalidRefreshToken = 'invalid-refresh-token';
 
   /// `login-blocked`: A `beforeAuthStateChanged` callback refused the new user.
   static const String loginBlocked = 'login-blocked';
