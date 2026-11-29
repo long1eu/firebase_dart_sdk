@@ -105,17 +105,23 @@ abstract final class Firebase {
 /// app of another framework and delete it with that app. An app you create yourself needs none.
 ///
 /// The host app can be deleted and created again under the same name while the [FirebaseApp]
-/// made for the first one is still listed. The binding that made it implements this, sets it as
-/// [FirebaseApp.host] (and passes it to [FirebaseApp.installAuthProvider] and
-/// [FirebaseApp.installAppCheckProvider]), and every binding asks [FirebaseApp.outlivedHost]
-/// before it uses an app it found.
+/// made for the first one is still listed. The binding that makes the app implements this and
+/// passes it to [FirebaseApp.withOptions] as `host` (and to [FirebaseApp.installAuthProvider] and
+/// [FirebaseApp.installAppCheckProvider] for a provider it puts on an app it found), and every
+/// binding asks [FirebaseApp.outlivedHost] before it uses an app it found.
 abstract interface class FirebaseAppHost {
   /// Whether the host app is still the one this object was made for: false once it was deleted,
   /// also when another one was created under its name.
   ///
+  /// Once this is false it must stay false: a host never becomes current again, a host app
+  /// created again under the name has a host object of its own. The answer can still change
+  /// between two reads (from true to false), so a reader asks [FirebaseApp.outlivedHost] once for
+  /// each decision and acts on that one answer.
+  ///
   /// Read synchronously, possibly often, and it should not throw. If it throws, the readers of
   /// this package ([FirebaseApp.outlivedHost], [FirebaseApp.authProviderOutlivedHost],
-  /// [FirebaseApp.appCheckProviderOutlivedHost]) take that as "not current".
+  /// [FirebaseApp.appCheckProviderOutlivedHost]) take that as "not current". It may look other
+  /// apps up, but must not ask those three readers about the app it is the host of.
   bool get isCurrent;
 }
 
@@ -181,6 +187,7 @@ class FirebaseApp with _PlatformDependenciesMixin {
     this._options,
     this._dependencies,
     this._dataCollectionDefaultEnabled,
+    this.host,
   );
 
   /// Creates the app called [name] with [options] and registers it, so that `Firebase.app` (and,
@@ -194,6 +201,9 @@ class FirebaseApp with _PlatformDependenciesMixin {
   ///   app as in the foreground, and has no token providers. They are read once, here.
   /// * The value of [isAutomaticDataCollectionEnabled] is read from the storage of [dependencies]
   ///   (default `true`).
+  /// * [host] is for host bindings (see [FirebaseAppHost]): the incarnation of the host app this
+  ///   app is made for. It can only be given here, so the app is never listed without it. It is
+  ///   not asked anything during this call.
   ///
   /// Throws an [ArgumentError] if `options.appId` is empty, and a [StateError] if an app
   /// with this name exists (and was not deleted).
@@ -201,6 +211,7 @@ class FirebaseApp with _PlatformDependenciesMixin {
     FirebaseOptions options, {
     PlatformDependencies? dependencies,
     String name = defaultFirebaseAppName,
+    FirebaseAppHost? host,
   }) {
     final String normalizedName = _normalize(name);
 
@@ -227,6 +238,7 @@ class FirebaseApp with _PlatformDependenciesMixin {
       options,
       dependencies,
       dataCollectionDefaultEnabled == 'true',
+      host,
     ).._initPlatformDependencies();
     _instances[normalizedName] = firebaseApp;
     return firebaseApp;
@@ -267,11 +279,13 @@ class FirebaseApp with _PlatformDependenciesMixin {
   /// The incarnation of the host app (for example a FlutterFire app) this app was made for; null
   /// (the default) when it was made for none.
   ///
-  /// For host bindings: the code that creates this app for a host app sets it right after
-  /// [FirebaseApp.withOptions], before anything else can find the app, and leaves it alone
-  /// afterwards. Nothing in this package acts on it: the app stays listed and usable, and
-  /// [delete] does not clear it. Reading and setting it works after [delete].
-  FirebaseAppHost? host;
+  /// For host bindings: the `host` given to [FirebaseApp.withOptions] by the code that created
+  /// this app for a host app. It never changes. Nothing in this package acts on it: the app stays
+  /// listed and usable, and [delete] does not clear it. Reading it works after [delete].
+  ///
+  /// Compare hosts with `identical`. Two [FirebaseApp]s are `==` when they have the same name, so
+  /// `==` on the apps says nothing about which host an app was made for.
+  final FirebaseAppHost? host;
 
   /// Whether this app was made for a [host] that is no longer current: the app outlived its host
   /// app, and what is on it (providers, clients, cached data) belongs to that earlier app. A
@@ -279,6 +293,10 @@ class FirebaseApp with _PlatformDependenciesMixin {
   ///
   /// False for an app with no [host]. Asks [FirebaseAppHost.isCurrent] at each read and does not
   /// remember the answer; when that throws, this is true. Never throws, also after [delete].
+  ///
+  /// False does not mean that the app can be used: an app with no host, or whose host is still
+  /// current, can have been deleted. A reader that holds an app (instead of having just looked it
+  /// up) also checks that it is still the listed one, `identical(Firebase.app(name), app)`.
   bool get outlivedHost => _outlived(host);
 
   /// Emits the new value every time [setAutomaticDataCollectionEnabled] changes it. A broadcast
@@ -544,8 +562,11 @@ mixin _PlatformDependenciesMixin
   /// setter asks [provider] for a token right away (`forceRefresh: true`) to warm it up; an error
   /// of that request is ignored here, and surfaces when a service asks for a token.
   ///
-  /// A provider set here has no host: [authProviderHost] is null afterwards, whatever it was. A
-  /// host binding uses [installAuthProvider] instead.
+  /// A provider set here has no host: [authProviderHost] is null afterwards, whatever it was and
+  /// whatever [provider] is. A host binding uses [installAuthProvider] instead. So does code that
+  /// wraps the provider it read, or sets it again: the wrapped provider is still the one of that
+  /// host, and this setter would hide that. Carry the host over:
+  /// `app.installAuthProvider(wrapper, host: app.authProviderHost)`.
   set authProvider(AuthTokenProvider provider) => installAuthProvider(provider);
 
   /// Sets [provider] as the [authProvider] together with the [host] it was made for, in one step:
@@ -557,6 +578,11 @@ mixin _PlatformDependenciesMixin
   /// [authProviderOutlivedHost], that the provider belongs to a host app that is gone. Without
   /// [host] this is the [authProvider] setter. When [provider] is this app itself (the way to
   /// take a provider back: the app has none then), [host] is not kept.
+  ///
+  /// A [provider] whose `getAccessToken` throws synchronously makes this throw, after both were
+  /// written: the provider and its host are installed then. A caller that must not fail wraps the
+  /// call. What [provider] does to this slot during that first request (another install, the
+  /// setter) stays: this method writes nothing after it.
   void installAuthProvider(
     AuthTokenProvider provider, {
     FirebaseAppHost? host,
@@ -594,8 +620,10 @@ mixin _PlatformDependenciesMixin
   /// Realtime Database read it once, when they are created: set it before. The other services read
   /// it at each request.
   ///
-  /// A provider set here has no host: [appCheckProviderHost] is null afterwards, whatever it was.
-  /// A host binding uses [installAppCheckProvider] instead.
+  /// A provider set here has no host: [appCheckProviderHost] is null afterwards, whatever it was
+  /// and whatever [provider] is. A host binding uses [installAppCheckProvider] instead. So does
+  /// code that wraps the provider it read, or sets it again: carry the host over with
+  /// `app.installAppCheckProvider(wrapper, host: app.appCheckProviderHost)`.
   set appCheckProvider(AppCheckTokenProvider? provider) =>
       installAppCheckProvider(provider);
 
