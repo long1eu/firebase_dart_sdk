@@ -13,7 +13,7 @@ typedef TemplateRecords = ({TemplateRecord? active, TemplateRecord? fetched});
 int knownVersion(TemplateRecords records) =>
     records.fetched?.templateVersion ?? records.active?.templateVersion ?? 0;
 
-/// The auto-fetch of 5.9.2 as built (A12, A19): one chain at a time per instance, up to three attempts
+/// The auto-fetch of 5.9.2 as built: one chain at a time per instance, up to three attempts
 /// after an invalidation.
 ///
 /// An attempt is up to date only when [knownVersion] reaches the chain's target; an `unchanged` answer

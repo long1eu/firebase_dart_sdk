@@ -18,10 +18,10 @@
 /// call has its own reply; what the generation protects is the cancel: without it, a cancel of an
 /// abandoned sign-in could close a newer one. A native side (or another caller of the channel)
 /// that ignores the generation gets no such protection.
+///
+/// @docImport 'package:secure_flow_flutter/src/provider_app_channel.dart';
+/// @docImport 'package:secure_flow_flutter/src/provider_app_exception.dart';
 library;
-
-import 'package:secure_flow_flutter/src/provider_app_channel.dart';
-import 'package:secure_flow_flutter/src/provider_app_exception.dart';
 
 export 'package:secure_flow_flutter/src/provider_app_channel.dart'
     show

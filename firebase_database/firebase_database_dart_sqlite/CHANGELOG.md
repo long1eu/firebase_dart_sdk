@@ -1,3 +1,10 @@
+## Unreleased
+
+- `SqlitePersistence.test(directory, options:)` carries the test hooks. The `options` parameter of the main constructor
+  is deprecated: use `SqlitePersistence.test`.
+- Better `ArgumentError` messages for an empty directory and for a URL that is not a database URL.
+- Docs: who owns the store and the order of close and clear.
+
 ## 0.1.1
 
 - An example, `example/main.dart`. No code change.

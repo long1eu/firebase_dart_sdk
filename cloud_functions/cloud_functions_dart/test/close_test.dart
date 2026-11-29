@@ -40,12 +40,16 @@ FirebaseFunctions _functions(
   FakeAsync async,
   FirebaseApp app,
   http.Client client,
-) => FirebaseFunctions(app, httpClient: client, elapsed: () => async.elapsed);
+) => FirebaseFunctions.test(
+  app,
+  httpClient: client,
+  elapsed: () => async.elapsed,
+);
 
 /// An instance that creates its own client, which is [owned].
 FirebaseFunctions _owning(FakeAsync async, FirebaseApp app, FakeServer owned) =>
     http.runWithClient(
-      () => FirebaseFunctions(app, elapsed: () => async.elapsed),
+      () => FirebaseFunctions.test(app, elapsed: () => async.elapsed),
       () => owned,
     );
 

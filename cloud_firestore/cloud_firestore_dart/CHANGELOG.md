@@ -1,5 +1,15 @@
 ## (unreleased)
 
+- Dart-style names, all additive: `FirebaseFirestore.pendingWriteCount()` (beside `getPendingWriteCount()`),
+  `setIndexConfigurationFromJson` (`setIndexConfigurationFromJSON` stays as a deprecated alias),
+  `SetOptions.merge()` and `SetOptions.mergeFields(...)`, and `FirestoreErrorCode.fromCode(String)` (`unknown` for a
+  string that is no code). `QuerySnapshot.size` is deprecated; use `length`.
+- `Filter.or`, `Filter.and`, `FieldValue.arrayUnion` and `FieldValue.arrayRemove` take any `Iterable` and copy it.
+- `FirebaseFirestore` gains `pendingWriteCount()` and `setIndexConfigurationFromJson`: a class that implements
+  `FirebaseFirestore` (a hand-written fake) must add them.
+- Docs: `FirestoreException.errorCode` is the way to branch on a failure, a transaction past its timeout and a bundle
+  that cannot be loaded are reached through it, `Filter` is the preferred typed form of `where`, and every public
+  stream says whether it is broadcast or single-subscription and whether it replays.
 - A client that cannot reach the backend at all logs the warning "Could not reach Cloud Firestore backend" once,
   as the JS and Android SDKs do. Before, the message was only written at debug level, so it was not shown by
   default.

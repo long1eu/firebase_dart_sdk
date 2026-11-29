@@ -31,9 +31,9 @@ import 'package:meta/meta.dart';
 
 /// A [ClientTransportConnector] that detects dead connections.
 ///
-/// The Android SDK relies on gRPC's keepalive to tear down a connection that
-/// the OS never reported as closed ("half-dead"), so that the Listen and Write
-/// streams fail with UNAVAILABLE and get re-established. `package:grpc` has
+/// A keepalive tears down a connection that the OS never reported as closed
+/// ("half-dead"), so that long-lived streams fail with UNAVAILABLE and get
+/// re-established. `package:grpc` has
 /// [ClientKeepAliveOptions], but when a ping times out it only calls
 /// `ClientTransportConnection.finish()`, which waits for the calls that are in
 /// flight, and those are exactly the long-lived streams that are hung. This
@@ -438,9 +438,8 @@ Future<T> completeWithin<T>(
 /// How long [KeepAliveTransportConnection.terminate] waits for the HTTP/2
 /// connection to close before it destroys the socket.
 ///
-/// The Android SDK gives the channel one second to shut down gracefully and
-/// then shuts it down forcefully (`GrpcCallProvider.shutdown`:
-/// `awaitTermination(1, SECONDS)`, then `shutdownNow()`).
+/// After that the socket is destroyed, so a peer that never answers cannot hold
+/// a shutdown open.
 const Duration gracefulTerminateTimeout = Duration(seconds: 1);
 
 /// How long a finished [KeepAliveTransportConnection] may take to close once

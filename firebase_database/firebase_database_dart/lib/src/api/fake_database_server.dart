@@ -1,5 +1,5 @@
-/// An in-memory server for tests, scripted by the test. JS: none; Android: none (the JS and Android tests
-/// use a live backend). Built over `lib/src/testing/fake_server_actions.dart`.
+// An in-memory server for tests, scripted by the test. JS: none; Android: none (the JS and Android tests
+// use a live backend). Built over `lib/src/testing/fake_server_actions.dart`.
 library;
 
 import 'dart:async';

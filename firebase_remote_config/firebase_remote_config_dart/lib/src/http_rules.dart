@@ -173,7 +173,7 @@ String sanitizeServerText(String text) {
   return buffer.toString();
 }
 
-/// Checks an origin given to a constructor (5.11 rule 1) and returns it reduced to scheme, host and port.
+/// Checks an origin given to a constructor and returns it reduced to scheme, host and port.
 ///
 /// Throws an [ArgumentError] unless [origin] has only a scheme, a host and an optional port (an empty
 /// path or `/`), and the scheme is `https`, or `http` with a loopback host (`127.0.0.0/8`, `::1`,

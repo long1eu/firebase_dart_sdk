@@ -10,8 +10,9 @@ final RegExp _namePattern = RegExp(r'^[A-Za-z][A-Za-z0-9_]*$');
 const int _maxSafeInteger = 9007199254740991;
 
 /// The length a limit counts for [value]: the length of its percent-encoded form, the stricter reading of
-/// "the encoded URL character length is used when counting character limits" (protocol §4). An ASCII
+/// "the encoded URL character length is used when counting character limits". An ASCII
 /// letter or digit counts one; `é` counts six.
+// Source: protocol §4.
 int measuredLength(String value) => Uri.encodeComponent(value).length;
 
 FirebaseAnalyticsException _error(String code, String message) =>

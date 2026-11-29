@@ -432,8 +432,8 @@ class DocumentReference<T extends dynamic> {
   ///
   /// The listener is registered when you listen to the stream and removed when you cancel the subscription. Each
   /// call returns a new single-subscription stream. An error (for example
-  /// [FirestoreErrorCode.permissionDenied]) is delivered on the stream, which then closes. This is the JS SDK
-  /// `onSnapshot`.
+  /// [FirestoreErrorCode.permissionDenied]) is delivered on the stream, which then closes. A listener that
+  /// subscribes later does not see earlier snapshots: the stream starts with the current state of the document.
   ///
   /// ```dart
   /// final StreamSubscription<DocumentSnapshot<Map<String, Object?>>> subscription =

@@ -1,5 +1,5 @@
-/// The outcome of a transaction. JS: `api/Reference_impl.ts` (`TransactionResult`); Android:
-/// `Transaction.Handler.onComplete(error, committed, currentData)`.
+// The outcome of a transaction. JS: `api/Reference_impl.ts` (`TransactionResult`); Android:
+// `Transaction.Handler.onComplete(error, committed, currentData)`.
 library;
 
 import 'package:firebase_database_dart/src/api/data_snapshot.dart';

@@ -170,7 +170,7 @@ final class RcUnitEnv {
     Duration minimumFetchInterval = const Duration(hours: 12),
     Future<void> Function(Duration duration)? delay,
   }) {
-    final FirebaseRemoteConfig created = FirebaseRemoteConfig(
+    final FirebaseRemoteConfig created = FirebaseRemoteConfig.test(
       app,
       installations: installations,
       defaults: defaults,

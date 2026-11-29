@@ -11,6 +11,27 @@ class DataSnapshot
   hasChild(String path): bool
   new DataSnapshot.internal(DatabaseReference ref, Node _node, Index _index) @internal
   toJson(): Object
+enum DatabaseErrorCode
+  final code: String
+  final wireStatus: String @internal
+  new DatabaseErrorCode(int #index, String #name, String code, String wireStatus)
+  static final dataStale: DatabaseErrorCode
+  static final databaseClosed: DatabaseErrorCode
+  static final disconnected: DatabaseErrorCode
+  static final indexNotDefined: DatabaseErrorCode
+  static final maxRetries: DatabaseErrorCode
+  static final networkError: DatabaseErrorCode
+  static final operationFailed: DatabaseErrorCode
+  static final overriddenBySet: DatabaseErrorCode
+  static final permissionDenied: DatabaseErrorCode
+  static final tooBig: DatabaseErrorCode
+  static final unavailable: DatabaseErrorCode
+  static final unknown: DatabaseErrorCode
+  static final userCodeException: DatabaseErrorCode
+  static final values: List<DatabaseErrorCode>
+  static final writeCanceled: DatabaseErrorCode
+  static fromCode(String code): DatabaseErrorCode
+  static fromWireStatus(String status): DatabaseErrorCode @internal
 class DatabaseEvent
   final previousChildKey: String
   final snapshot: DataSnapshot
@@ -58,6 +79,7 @@ class FirebaseDatabase
   goOffline(): void
   goOnline(): void
   new FirebaseDatabase(FirebaseApp app, {String databaseUrl, String emulatorHost, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger, () -> dart.core.DateTime clock, () -> dart.core.double random})
+  new FirebaseDatabase.test(FirebaseApp app, {String databaseUrl, String emulatorHost, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger, () -> dart.core.DateTime clock, () -> dart.core.double random})
   purgeOutstandingWrites(): Future<void>
   ref([String path]): DatabaseReference
   refFromUrl(String url): DatabaseReference
@@ -65,6 +87,7 @@ class FirebaseDatabase
 class FirebaseDatabaseException extends FirebaseException
   final cause: Object
   final serverStatus: String
+  get errorCode: DatabaseErrorCode
   new FirebaseDatabaseException({String code, String message, String serverStatus, Object cause, StackTrace stackTrace})
   toString(): String
 class OnDisconnect

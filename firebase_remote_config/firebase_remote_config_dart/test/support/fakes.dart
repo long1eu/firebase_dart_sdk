@@ -612,7 +612,7 @@ final class RcEnv {
       options,
       name: 'rc-test-${_apps++}',
     );
-    final FirebaseInstallations installations = FirebaseInstallations(
+    final FirebaseInstallations installations = FirebaseInstallations.test(
       app,
       store: keyValueStore,
       httpClient: server.client,
@@ -673,7 +673,7 @@ final class RcEnv {
     Future<void> Function(Duration duration)? delay,
     RemoteConfigLogger? logger,
   }) {
-    final FirebaseRemoteConfig instance = FirebaseRemoteConfig(
+    final FirebaseRemoteConfig instance = FirebaseRemoteConfig.test(
       app,
       installations: installations,
       defaults: defaults,

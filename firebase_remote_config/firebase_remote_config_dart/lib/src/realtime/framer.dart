@@ -1,7 +1,7 @@
 import 'package:firebase_remote_config_dart/src/bounded.dart';
 import 'package:firebase_remote_config_dart/src/json_guard.dart';
 
-/// The longest text after a `{` without its `}`, in characters (5.11 rule 7).
+/// The longest text after a `{` without its `}`, in characters.
 const int maxRealtimeMessage = 16 * 1024;
 
 /// The cap on `retryIntervalSeconds` (5.9 step 3; iOS clamps to 24 h).
@@ -54,7 +54,7 @@ final class FramedOverflow extends FramerEvent {
   const FramedOverflow();
 }
 
-/// Splits the decoded text of the realtime body into messages (5.9 Framing).
+/// Splits the decoded text of the realtime body into messages.
 ///
 /// Text before a `{` is dropped as it arrives; a message is the text from `{` to the next `}` (messages
 /// are flat); every complete message of a chunk is returned; a partial one waits for more text.
@@ -144,7 +144,7 @@ FramerEvent parseRealtimeMessage(String slice) {
   );
 }
 
-/// `retryIntervalSeconds` (5.9 step 3): a positive integer, at most [maxRetryIntervalSeconds]; a larger
+/// `retryIntervalSeconds`: a positive integer, at most [maxRetryIntervalSeconds]; a larger
 /// one, even past 2^53 − 1, becomes [maxRetryIntervalSeconds]. Anything else is null. Leading zeros of
 /// a digit string are dropped first, so `"00000000000000000600"` is 600.
 int? _retryInterval(Object? raw) {

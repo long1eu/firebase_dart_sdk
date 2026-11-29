@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:secure_flow/secure_flow.dart';
 
+import 'auth_constants.dart';
 import 'auth_credential.dart';
 import 'auth_exception.dart';
 import 'secure_flow_errors.dart';
@@ -38,8 +39,7 @@ bool canSignInWithApple({
 }
 
 bool _isNative(SecurePresenter presenter) =>
-    presenter is ProviderAppPresenter &&
-    presenter.canSignIn(AppleAuthProvider.PROVIDER_ID);
+    presenter is ProviderAppPresenter && presenter.canSignIn(ProviderId.apple);
 
 /// What [authorizeWithApple] returns: Apple's tokens and the [credential] for
 /// `FirebaseUserAuth.signInWithCredential`, `linkWithCredential` or `reauthenticateWithCredential`.
@@ -195,7 +195,7 @@ Future<AppleSignInResult> _withProviderApp(
 }) async {
   final OAuthResult result = await runSecureFlow<OAuthResult>(
     OAuthFlow.authorization(
-      providerId: AppleAuthProvider.PROVIDER_ID,
+      providerId: ProviderId.apple,
       authorizationUrl: (String _) =>
           throw StateError('Sign in with Apple runs in the provider app here.'),
       state: randomUnreservedString(),

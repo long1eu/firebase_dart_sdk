@@ -22,7 +22,7 @@ final class _Rig {
   DateTime now() => _base.add(async.elapsed);
 
   FirebaseInstallations instance(FakeFisServer server, {int seed = 1}) {
-    final FirebaseInstallations installations = FirebaseInstallations(
+    final FirebaseInstallations installations = FirebaseInstallations.test(
       app,
       store: store,
       httpClient: server.client,

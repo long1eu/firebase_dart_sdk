@@ -54,11 +54,8 @@ abstract final class Firebase {
       if (options == null || options == existing.options) {
         return existing;
       }
-      throw FirebaseException(
-        plugin: 'core',
-        code: 'duplicate-app',
-        message:
-            'A Firebase App named "$appName" already exists with other options.',
+      throw DuplicateAppException(
+        'A Firebase App named "$appName" already exists with other options.',
       );
     }
     if (options == null) {
@@ -91,10 +88,8 @@ abstract final class Firebase {
     final String availableAppNamesMessage = availableAppNames.isNotEmpty
         ? ' Available app names: ${availableAppNames.join(', ')}.'
         : '';
-    throw FirebaseException(
-      plugin: 'core',
-      code: 'no-app',
-      message: 'No Firebase App named "$name" exists.$availableAppNamesMessage',
+    throw NoAppException(
+      'No Firebase App named "$name" exists.$availableAppNamesMessage',
     );
   }
 
@@ -182,10 +177,11 @@ class FirebaseApp with _PlatformDependenciesMixin {
         'appId must be set.',
       );
     }
-    Preconditions.checkState(
-      !_instances.containsKey(normalizedName),
-      'FirebaseApp name $normalizedName already exists!',
-    );
+    if (_instances.containsKey(normalizedName)) {
+      throw DuplicateAppException(
+        'FirebaseApp name $normalizedName already exists!',
+      );
+    }
 
     final LocalStorage? storage = dependencies?.storage;
     final String dataCollectionDefaultEnabled =
@@ -206,7 +202,7 @@ class FirebaseApp with _PlatformDependenciesMixin {
   static FirebaseApp get instance {
     final FirebaseApp? defaultApp = _instances[defaultFirebaseAppName];
     if (defaultApp == null) {
-      throw StateError(
+      throw NoAppException(
         'Default FirebaseApp is not initialized. Make sure to call Firebase.initializeApp() or FirebaseApp.withOptions() first.',
       );
     }
@@ -233,10 +229,12 @@ class FirebaseApp with _PlatformDependenciesMixin {
   bool _dataCollectionDefaultEnabled;
 
   /// Emits the new value every time [setAutomaticDataCollectionEnabled] changes it. A broadcast
-  /// stream; it does not emit the current value when you listen.
+  /// stream that does not replay: it does not emit the current value when you listen. It closes
+  /// when the app is deleted.
   Stream<bool> get onDataCollectionChange => _dataCollectionChangeSink.stream;
 
-  /// Emits the [name] of this app when [delete] is called (once). A broadcast stream.
+  /// Emits the [name] of this app when [delete] is called, once, and then closes. A broadcast
+  /// stream; it does not replay: listen before [delete].
   ///
   /// `cloud_firestore_dart` listens to it and shuts down the Firestore instances of the app.
   Stream<String> get onDeleteApp => _deleteSink.stream;
@@ -270,6 +268,8 @@ class FirebaseApp with _PlatformDependenciesMixin {
       _deleted = true;
       _instances.remove(_name);
       _deleteSink.add(_name);
+      _deleteSink.close();
+      _dataCollectionChangeSink.close();
     }
     return Future<void>.value();
   }
@@ -331,7 +331,9 @@ class FirebaseApp with _PlatformDependenciesMixin {
   }
 
   void _checkNotDeleted() {
-    Preconditions.checkState(!_deleted, 'FirebaseApp was deleted');
+    if (_deleted) {
+      throw AppDeletedException('FirebaseApp was deleted');
+    }
   }
 
   /// Whether this is the default app (its name is [defaultFirebaseAppName]).

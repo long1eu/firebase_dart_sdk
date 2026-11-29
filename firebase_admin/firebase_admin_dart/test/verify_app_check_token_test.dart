@@ -120,6 +120,16 @@ void main() {
     expect(() => verified.claims['sub'] = 'x', throwsUnsupportedError);
   });
 
+  test('two checks of the same token are equal', () async {
+    final String value = token();
+    final VerifiedAppCheckToken a = await verify(value);
+    final VerifiedAppCheckToken b = await verify(value);
+    expect(identical(a, b), isFalse);
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(a, isNot(await verify(token(extra: <String, Object?>{'x': 1}))));
+  });
+
   test('app.appCheck() is the same object for the same app', () {
     expect(identical(app.appCheck(), FirebaseAppCheckAdmin(app)), isTrue);
   });

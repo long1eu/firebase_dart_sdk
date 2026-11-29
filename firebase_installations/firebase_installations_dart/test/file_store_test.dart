@@ -46,7 +46,7 @@ void main() {
     Future<ProcessResult> Function(String executable, List<String> arguments)?
     runCommand,
   }) {
-    final FileKeyValueStore store = FileKeyValueStore(
+    final FileKeyValueStore store = FileKeyValueStore.test(
       path ?? dir.path,
       runCommand: runCommand,
     );

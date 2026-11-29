@@ -46,6 +46,9 @@ import 'package:meta/meta.dart';
 ///     .get();
 /// ```
 ///
+/// Prefer [Filter] to the loose arguments of `Query.where` when you build conditions in code: the combinators
+/// take any [Iterable] of filters and the type of a filter is checked by the compiler.
+///
 /// **Subclassing Note**: Firestore classes are not meant to be subclassed.
 class Filter {
   const Filter._();
@@ -113,14 +116,14 @@ class Filter {
   ///
   /// An empty list adds no filter to the query. The backend limits the number of disjunctions
   /// in a query and may need an index for it.
-  static Filter or(List<Filter> filters) =>
-      CompositeFilter._(filters, core.CompositeFilterOperator.or);
+  static Filter or(Iterable<Filter> filters) =>
+      CompositeFilter._(filters.toList(), core.CompositeFilterOperator.or);
 
   /// Creates a new filter that is a conjunction of the given filters. A
   /// conjunction filter includes a document if it satisfies *all* of the given
   /// filters. An empty list adds no filter to the query.
-  static Filter and(List<Filter> filters) =>
-      CompositeFilter._(filters, core.CompositeFilterOperator.and);
+  static Filter and(Iterable<Filter> filters) =>
+      CompositeFilter._(filters.toList(), core.CompositeFilterOperator.and);
 }
 
 /// The filters of the named arguments of `Query.where` and [Filter.new], in the order of the

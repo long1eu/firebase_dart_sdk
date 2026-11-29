@@ -145,8 +145,8 @@ final class Reference {
   ///
   /// [maxResults] (1 to 1000) caps the size of the page; without it the backend returns up to 1000. Pass the
   /// [ListResult.nextPageToken] of a page as [pageToken] for the next one. Throws `invalid-argument` for a
-  /// [maxResults] out of range. A missing bucket fails with `unknown` and the HTTP status 404, like the JS
-  /// SDK: listing does not map 404 to `object-not-found`.
+  /// [maxResults] out of range. A missing bucket fails with `unknown` and the HTTP status 404: listing does
+  /// not map 404 to `object-not-found`.
   Future<ListResult> list({int? maxResults, String? pageToken}) async {
     if (maxResults != null && maxResults < 1) {
       throw invalidArgument(
@@ -193,6 +193,8 @@ final class Reference {
   /// The pages of [list], one after another: the next page is requested when the previous one was delivered
   /// and the stream is listened to. [pageSize] is the `maxResults` of each page. A page whose next token is the
   /// one it was requested with ends the stream with `unknown`, instead of requesting it forever.
+  ///
+  /// The stream is single-subscription and does not replay: each call starts again from the first page.
   Stream<ListResult> listPages({int? pageSize}) async* {
     String? pageToken;
     do {
@@ -213,8 +215,8 @@ final class Reference {
   /// Downloads the object into memory.
   ///
   /// With [maxSize], only that many bytes are requested (with a `Range` header) and an object larger than
-  /// [maxSize] throws `download-size-exceeded`, like the Android, iOS and C++ SDKs; reading stops as soon as
-  /// more than [maxSize] bytes arrived. The JS SDK returns the first [maxSize] bytes instead. A negative [maxSize] throws `invalid-argument`.
+  /// [maxSize] throws `download-size-exceeded`; reading stops as soon as more than [maxSize] bytes arrived, and
+  /// the first [maxSize] bytes are not returned. A negative [maxSize] throws `invalid-argument`.
   Future<Uint8List> getBytes({int? maxSize}) async {
     throwIfRoot('getBytes');
     if (maxSize != null && maxSize < 0) {
@@ -251,7 +253,8 @@ final class Reference {
   /// Downloads the object as a stream of byte chunks, like `File.openRead`: from byte [start] (default 0) up to
   /// byte [end] (exclusive; default the end of the object). The bytes are not kept in memory.
   ///
-  /// Nothing is requested until the stream is listened to; it is single-subscription. Pausing the subscription
+  /// Nothing is requested until the stream is listened to; it is single-subscription and does not replay.
+  /// Pausing the subscription
   /// pauses the download, and canceling it aborts the request. A range that starts past the end of the object
   /// gives an empty stream.
   ///
@@ -333,7 +336,7 @@ final class Reference {
   /// many bytes, otherwise the task fails with `invalid-argument`. An error of the stream fails the task with
   /// that error. The stream is canceled when the task ends.
   ///
-  /// Without a [length] (like `putStream` on Android), the upload always opens a resumable session, even for a
+  /// Without a [length], the upload always opens a resumable session, even for a
   /// few bytes, and [UploadTask.totalBytes] is -1 until the stream ended; the last chunk is sent once the
   /// stream reports its end, so the task reads one stream event past each chunk to know whether it is the
   /// last. Memory stays at one chunk plus that event. An empty stream makes an empty object. So the last
@@ -496,7 +499,7 @@ final class Reference {
   @override
   int get hashCode => location.hashCode;
 
-  /// `gs://bucket/path`, the path unescaped (like the JS SDK).
+  /// `gs://bucket/path`, the path unescaped.
   @override
   String toString() => location.toString();
 }

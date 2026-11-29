@@ -1,8 +1,8 @@
-/// The checks and conversions every user value goes through at the API edge before it reaches Repo.
-/// JS: `core/util/validation.ts` (`validateFirebaseDataArg`, `validatePriority`); Android:
-/// `utilities/Validation.java`, `core/ServerValues.java` (the server value forms).
-///
-/// Package-internal: no public library exports this file.
+// The checks and conversions every user value goes through at the API edge before it reaches Repo.
+// JS: `core/util/validation.ts` (`validateFirebaseDataArg`, `validatePriority`); Android:
+// `utilities/Validation.java`, `core/ServerValues.java` (the server value forms).
+//
+// Package-internal: no public library exports this file.
 library;
 
 import 'package:firebase_database_dart/src/api/firebase_database_exception.dart';

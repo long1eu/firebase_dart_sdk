@@ -1,4 +1,4 @@
-/// The mock user token of the Database emulator. JS: `util/src/emulator.ts` (`createMockUserToken`).
+// The mock user token of the Database emulator. JS: `util/src/emulator.ts` (`createMockUserToken`).
 library;
 
 import 'package:firebase_database_dart/src/realtime/emulator_token.dart';

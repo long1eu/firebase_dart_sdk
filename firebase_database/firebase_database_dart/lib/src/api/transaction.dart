@@ -1,5 +1,5 @@
-/// What a transaction handler returns. JS: `api/Reference_impl.ts` (`runTransaction`, `undefined` to abort);
-/// Android: `Transaction.java` (`Result`, `success`, `abort`); FlutterFire: `transaction.dart`.
+// What a transaction handler returns. JS: `api/Reference_impl.ts` (`runTransaction`, `undefined` to abort);
+// Android: `Transaction.java` (`Result`, `success`, `abort`); FlutterFire: `transaction.dart`.
 library;
 
 import 'package:meta/meta.dart';

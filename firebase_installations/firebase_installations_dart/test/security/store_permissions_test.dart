@@ -42,7 +42,7 @@ final class _FakeRunner {
 
 void main() {
   FileKeyValueStore storeIn(String path, {_FakeRunner? runner}) {
-    final FileKeyValueStore store = FileKeyValueStore(
+    final FileKeyValueStore store = FileKeyValueStore.test(
       path,
       runCommand: runner?.call,
     );
@@ -82,7 +82,7 @@ void main() {
         final Link link = Link('${fisSecTempDir().path}/link')
           ..createSync(target.path);
         final List<List<String>> calls = <List<String>>[];
-        final FileKeyValueStore store = FileKeyValueStore(
+        final FileKeyValueStore store = FileKeyValueStore.test(
           link.path,
           runCommand: (String executable, List<String> arguments) {
             calls.add(<String>[executable, ...arguments]);

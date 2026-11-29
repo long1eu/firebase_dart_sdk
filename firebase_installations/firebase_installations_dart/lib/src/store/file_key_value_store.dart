@@ -53,13 +53,31 @@ final class FileKeyValueStore implements KeyValueStore {
   FileKeyValueStore(
     this.directory, {
     InstallationsLogger? logger,
-    @visibleForTesting
+    @Deprecated('Use FileKeyValueStore.test')
     Future<ProcessResult> Function(String executable, List<String> arguments)?
     runCommand,
-    @visibleForTesting DateTime Function()? clock,
+    @Deprecated('Use FileKeyValueStore.test') DateTime Function()? clock,
   }) : _logger = logger,
        _runCommand = runCommand ?? Process.run,
        _clock = clock ?? DateTime.now;
+
+  /// Like the main constructor, with [runCommand] (replaces `Process.run`, used for `chmod` and the
+  /// permission check) and [clock] (the time the stale-file rule compares with) for tests.
+  @visibleForTesting
+  FileKeyValueStore.test(
+    String directory, {
+    InstallationsLogger? logger,
+    Future<ProcessResult> Function(String executable, List<String> arguments)?
+    runCommand,
+    DateTime Function()? clock,
+  }) : this(
+         directory,
+         logger: logger,
+         // ignore: deprecated_member_use_from_same_package
+         runCommand: runCommand,
+         // ignore: deprecated_member_use_from_same_package
+         clock: clock,
+       );
 
   /// The directory of the store, as given to the constructor.
   final String directory;

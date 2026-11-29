@@ -121,7 +121,7 @@ FirebaseStorage storageWith(
   int maxConcurrentUploads = 8,
 }) {
   final FakeTime clock = time ?? FakeTime();
-  return FirebaseStorage(
+  return FirebaseStorage.test(
     app,
     bucket: bucket,
     emulatorHost: emulatorHost,

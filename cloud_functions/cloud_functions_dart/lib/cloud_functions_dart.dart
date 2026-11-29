@@ -25,15 +25,17 @@
 ///   await functions.close();
 /// }
 /// ```
-library cloud_functions_dart;
-
-// Imported for the references in the documentation above.
-import 'package:cloud_functions_dart/src/exception.dart';
-import 'package:cloud_functions_dart/src/firebase_functions.dart';
-import 'package:cloud_functions_dart/src/https_callable.dart';
+///
+/// @docImport 'package:cloud_functions_dart/src/exception.dart';
+/// @docImport 'package:cloud_functions_dart/src/firebase_functions.dart';
+/// @docImport 'package:cloud_functions_dart/src/https_callable.dart';
+library;
 
 export 'package:cloud_functions_dart/src/exception.dart'
-    show FirebaseFunctionsException, firebaseFunctionsExceptionCodes;
+    show
+        FirebaseFunctionsException,
+        FunctionsErrorCode,
+        firebaseFunctionsExceptionCodes;
 export 'package:cloud_functions_dart/src/firebase_functions.dart'
     show FirebaseFunctions;
 export 'package:cloud_functions_dart/src/https_callable.dart'

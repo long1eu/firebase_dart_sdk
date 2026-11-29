@@ -94,6 +94,7 @@ final class FirebaseAI {
     required AILogger? logger,
     required Uri? serverOrigin,
   }) : _backend = backend,
+       _logger = logger,
        _projectId = _checkedProjectId(app.options),
        _origin = checkOrigin(serverOrigin ?? productionOrigin),
        _ownsClient = httpClient == null,
@@ -120,6 +121,7 @@ final class FirebaseAI {
   final bool useLimitedUseAppCheckTokens;
 
   final AIBackend _backend;
+  final AILogger? _logger;
   final bool _ownsClient;
   final http.Client _client;
   final String? _projectId;
@@ -134,7 +136,11 @@ final class FirebaseAI {
   /// A model of this instance. Sends nothing.
   ///
   /// [model] is a plain name matching `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`, or that name prefixed
-  /// with `models/`; [GenerativeModel.model] holds the plain name. The other arguments are the
+  /// with `models/`; [GenerativeModel.model] holds the plain name. On Agent Platform, a tuned or
+  /// custom model is also taken as `publishers/<publisher>/models/<model>` or
+  /// `endpoints/<endpoint>`, each segment matching the same pattern, and [GenerativeModel.model]
+  /// holds it as given. A model id that starts with neither `gemini-` nor `gemma-` gives the logger
+  /// a warning, as Android and iOS do; an `endpoints/` form gives none. The other arguments are the
   /// model's defaults: a call's own [safetySettings], [generationConfig], [tools] and [toolConfig]
   /// replace them rather than merging. [requestTimeout] bounds each call from the call until its
   /// body is read (for a stream, until its headers arrive); [streamIdleTimeout] ends a stream that
@@ -156,7 +162,20 @@ final class FirebaseAI {
     Duration requestTimeout = const Duration(seconds: 180),
     Duration? streamIdleTimeout = const Duration(seconds: 180),
   }) {
-    final String name = checkModelName(model);
+    final String name = checkModelName(
+      model,
+      agentPlatform: _backend.isAgentPlatform,
+    );
+    final String? id = modelIdForWarning(name);
+    if (id != null && !hasSupportedModelPrefix(id)) {
+      safeLog(
+        _logger,
+        AILogLevel.warning,
+        'Unsupported Gemini model "$name"; see '
+        'https://firebase.google.com/docs/ai-logic/models for a list of '
+        'supported Gemini model names.',
+      );
+    }
     checkSystemInstruction(systemInstruction);
     checkTimeout(requestTimeout, 'requestTimeout');
     checkTimeout(streamIdleTimeout, 'streamIdleTimeout');

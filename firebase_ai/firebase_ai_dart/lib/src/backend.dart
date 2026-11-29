@@ -51,8 +51,10 @@ enum ModelTask {
 /// `checkOrigin`).
 ///
 /// [projectId] and [model] are already checked: the project id against the pattern of the
-/// constructor, the model as a plain name. The path is built from segments, so nothing in them can
-/// add a segment, a query or a fragment.
+/// constructor, the model by `checkModelName`. A plain model goes under `models/` (on Agent
+/// Platform, under `publishers/google/models/`); a tuned or custom Agent Platform form
+/// (`publishers/<p>/models/<m>` or `endpoints/<e>`) goes right after the location, as JS sends it.
+/// The path is built from segments, so nothing in them can add a segment, a query or a fragment.
 Uri modelTaskUrl(
   Uri origin,
   AIBackend backend, {
@@ -61,18 +63,20 @@ Uri modelTaskUrl(
   required ModelTask task,
 }) {
   final String? location = backend.location;
+  final List<String> modelSegments = model.contains('/')
+      ? model.split('/')
+      : <String>[
+          if (location != null) ...<String>['publishers', 'google'],
+          'models',
+          model,
+        ];
   final List<String> segments = <String>[
     apiVersion,
     'projects',
     projectId,
-    if (location != null) ...<String>[
-      'locations',
-      location,
-      'publishers',
-      'google',
-    ],
-    'models',
-    '$model:${task.wireName}',
+    if (location != null) ...<String>['locations', location],
+    ...modelSegments.take(modelSegments.length - 1),
+    '${modelSegments.last}:${task.wireName}',
   ];
   return Uri(
     scheme: origin.scheme,

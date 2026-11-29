@@ -128,7 +128,7 @@ final class AbtKit {
     Duration fetchTimeout = const Duration(seconds: 60),
   }) {
     final RcEnv environment = env;
-    final FirebaseRemoteConfig rc = FirebaseRemoteConfig(
+    final FirebaseRemoteConfig rc = FirebaseRemoteConfig.test(
       environment.app,
       installations: environment.installations,
       minimumFetchInterval: Duration.zero,

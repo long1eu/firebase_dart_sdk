@@ -106,7 +106,7 @@ final class HttpsCallable {
     return CallableStream(_request(data), abortTrigger).stream;
   }
 
-  /// The closed check comes before the encoding (§5.2).
+  /// The closed check comes before the encoding.
   CallRequest _request(Object? data) {
     if (_functions.isClosed) {
       throw StateError(closedMessage);
@@ -129,6 +129,10 @@ final class HttpsCallableResult {
 
   /// The decoded value: null, bool, int, double, String, `List<Object?>` or
   /// `Map<String, Object?>`. Numbers keep the type the JSON gave them; read them as `num`.
+  ///
+  /// The protocol's 64-bit wrappers (`Int64Value` and `UInt64Value`) have no Dart type: they
+  /// arrive here as plain `int`s. One outside the range of a Dart `int` (or, on the web, outside
+  /// ±(2^53 - 1)) fails the call with an `internal` [FirebaseFunctionsException].
   final Object? data;
 }
 
@@ -191,7 +195,7 @@ final class CallRequest {
   String get callDeadlineMessage =>
       'The call did not finish within ${describeDuration(timeout)}.';
 
-  /// The tokens of the one request of [call], fetched within its time left (§5.9 token phase).
+  /// The tokens of the one request of [call], fetched within its time left.
   ///
   /// Throws what [FirebaseFunctions.tokensFor] throws: a cancelled [TransportException] when
   /// [call] was aborted (nothing may be sent then), a [TimeoutException], a
@@ -216,14 +220,14 @@ final class CallRequest {
   }
 
   /// After a bare transport 401 the next call forces an Auth refresh when this request carried an
-  /// Auth token (§5.4 rule 6). Never for a callable envelope or an error frame.
+  /// Auth token. Never for a callable envelope or an error frame.
   void afterResponse(int statusCode, DecodedBody body, RequestTokens tokens) {
     if (isBareUnauthorized(statusCode, body)) {
       functions.bareUnauthorized(tokens);
     }
   }
 
-  /// The [HttpsCallable.call] flow: tokens, one capped send, the unary response rules (§5.7).
+  /// The [HttpsCallable.call] flow: tokens, one capped send, the unary response rules.
   /// Settles [call] whatever the outcome.
   Future<HttpsCallableResult> send(InFlightCall call) async {
     try {

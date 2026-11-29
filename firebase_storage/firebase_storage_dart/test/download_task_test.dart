@@ -198,7 +198,7 @@ void main() {
     current?.close();
     server = objects;
     client = StreamingClient(objects.handle);
-    return current = FirebaseStorage(
+    return current = FirebaseStorage.test(
       app,
       httpClient: client,
       retry: retry,

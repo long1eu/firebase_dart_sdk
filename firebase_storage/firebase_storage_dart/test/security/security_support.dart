@@ -129,7 +129,7 @@ FirebaseStorage securityStorage(
   Duration requestTimeout = const Duration(minutes: 1),
 }) {
   final FakeTime time = FakeTime();
-  return FirebaseStorage(
+  return FirebaseStorage.test(
     app,
     emulatorHost: emulatorHost,
     mockUserToken: mockUserToken,

@@ -80,7 +80,9 @@ final GenerativeModel model = ai.generativeModel(model: '<a model name>');
 - The constructors send nothing. Two calls give two independent instances: there is no instance cache.
 - `model` is required and has no default, because model names change between releases. A name starts with a letter or
   digit, then letters, digits, `.`, `_` and `-`, up to 128 characters in all; a leading `models/` is accepted and
-  removed.
+  removed. On Agent Platform a tuned or custom model is also accepted as `publishers/<publisher>/models/<model>` or
+  `endpoints/<endpoint>`, each segment following the same rule. A model id that starts with neither `gemini-` nor
+  `gemma-` gives the `logger` a warning.
 - For Agent Platform use `FirebaseAI.agentPlatform(app: app, location: 'us-central1')`. The location defaults to
   `global`.
 - A missing or empty API key or project id is a `StateError` at the first call that needs it, not at
@@ -345,7 +347,8 @@ final GenerativeModel careful = ai.generativeModel(
 - **Tools.** `Tool.googleSearch()`, `Tool.codeExecution()`, `Tool.urlContext()` and `Tool.googleMaps()` are passed
   through. Grounding data is in `candidate.groundingMetadata`.
 - **Other output.** Image and audio output fields (`responseModalities`, `speechConfig`, `imageConfig`) are passed
-  through. An image answer can be several MB; the response caps are in "Limits".
+  through. `SpeechConfig.multiSpeaker` takes exactly two speakers; give each turn as a `TextPart` with
+  `SpeechMetadata(speaker: ...)`. An image answer can be several MB; the response caps are in "Limits".
 
 ## Timeouts and cancel
 

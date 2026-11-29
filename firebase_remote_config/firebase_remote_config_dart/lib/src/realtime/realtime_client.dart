@@ -17,7 +17,7 @@ import 'package:firebase_remote_config_dart/src/version.dart';
 import 'package:http/http.dart' as http;
 
 /// The realtime client of 5.9: opens the invalidation stream while someone listens, backs off on
-/// failures (5.9.1), runs the auto-fetch (5.9.2), and honours `featureDisabled` (5.9.3).
+/// failures, runs the auto-fetch, and honours `featureDisabled`.
 ///
 /// It takes every collaborator through its constructor so it can run on its own.
 final class RealtimeClient {
@@ -25,7 +25,7 @@ final class RealtimeClient {
   /// listen (as the app's `BehaviorSubject`s do). The first event of [backgroundChanged] is skipped:
   /// the client reads the current state through [isInBackground] and acts on each later event. The
   /// first event of [networkConnected] is kept as the starting value: only a later `false` to `true`
-  /// change acts (A11, A20); a stream that replays nothing makes its first real event the seed.
+  /// change acts; a stream that replays nothing makes its first real event the seed.
   /// [delay] replaces the auto-fetch wait (see [AutoFetcher]).
   ///
   /// When [ready] is given, a connect waits for it (its error too), so the backoff that
@@ -175,7 +175,7 @@ final class RealtimeClient {
   Stream<RemoteConfigUpdate> get stream =>
       Stream<RemoteConfigUpdate>.multi(_onListen, isBroadcast: true);
 
-  /// Reconnects a connection whose body names another FID than [fid] (5.9.5). A connection still
+  /// Reconnects a connection whose body names another FID than [fid]. A connection still
   /// waiting for Installations is left alone: it gets the current id when that call returns.
   void onInstallationIdChanged(String fid) {
     final String? used = _connection?.installationId;
@@ -189,7 +189,7 @@ final class RealtimeClient {
   /// Takes the failure counts and waits of [record], as stored by an earlier run. Call it before
   /// the `ready` future of the constructor completes; it replaces the current counts and waits.
   ///
-  /// A network regain seen before the restore is applied to the restored waits (A20). A reconnect timer
+  /// A network regain seen before the restore is applied to the restored waits. A reconnect timer
   /// set before the restore is replaced by one that honours the restored waits, and a connect already
   /// waiting for `ready` checks them again before it sends.
   void restoreBackoff(RealtimeBackoffRecord record) {

@@ -46,24 +46,25 @@ class FirebaseAppCheckAdmin {
   final FirebaseAdminApp app;
 
   /// Where the public keys that sign App Check tokens are published, as a JSON Web Key Set.
-  static final Uri jwksUri = Uri.parse(
+  static final Uri _jwksUri = Uri.parse(
     'https://firebaseappcheck.googleapis.com/v1/jwks',
   );
 
   /// The issuer of App Check tokens, followed by the project number.
-  static const String issuerPrefix = 'https://firebaseappcheck.googleapis.com/';
+  static const String _issuerPrefix =
+      'https://firebaseappcheck.googleapis.com/';
 
   /// How long the public keys are kept: six hours, as in the Node and Python Admin SDKs.
-  static const Duration keysLifetime = Duration(hours: 6);
+  static const Duration _keysLifetime = Duration(hours: 6);
 
   /// The default clock skew [verifyToken] allows: 10 seconds, as `verifyIdToken`.
-  static const Duration defaultClockSkew = Duration(seconds: 10);
+  static const Duration _defaultClockSkew = Duration(seconds: 10);
 
   /// The largest clock skew [verifyToken] accepts: 5 minutes.
-  static const Duration maxClockSkew = Duration(minutes: 5);
+  static const Duration _maxClockSkew = Duration(minutes: 5);
 
   /// The longest token read. App Check tokens are well under 2 KiB.
-  static const int maxTokenLength = 16 * 1024;
+  static const int _maxTokenLength = 16 * 1024;
 
   /// The largest key set read.
   static const int _maxKeysBytes = 1024 * 1024;
@@ -92,10 +93,10 @@ class FirebaseAppCheckAdmin {
   /// claims.
   ///
   /// Checks, as the Admin SDKs do: the header (`typ` JWT, `alg` RS256, a `kid` among the current keys of
-  /// [jwksUri]), the RS256 signature, `iss` (`https://firebaseappcheck.googleapis.com/<project number>`), `aud`
+  /// `https://firebaseappcheck.googleapis.com/v1/jwks`), the RS256 signature, `iss` (`https://firebaseappcheck.googleapis.com/<project number>`), `aud`
   /// (a list holding `projects/<project id>`, or `projects/<projectNumber>` when [projectNumber] is given),
   /// `sub` (the app id, non-empty), `exp` in the future and `iat` in the past. Times may be off by [clockSkew]
-  /// (default [defaultClockSkew], at most [maxClockSkew]).
+  /// (default 10 seconds, at most 5 minutes).
   ///
   /// Without [projectNumber] the issuer must be the prefix followed by a number; with it, exactly that number.
   /// An unsigned token (`alg: none`) is always refused: App Check has no emulator that issues them.
@@ -105,14 +106,14 @@ class FirebaseAppCheckAdmin {
   Future<VerifiedAppCheckToken> verifyToken(
     String token, {
     String? projectNumber,
-    Duration clockSkew = defaultClockSkew,
+    Duration clockSkew = _defaultClockSkew,
   }) async {
     app.checkOpen();
-    if (clockSkew.isNegative || clockSkew > maxClockSkew) {
+    if (clockSkew.isNegative || clockSkew > _maxClockSkew) {
       throw ArgumentError.value(
         clockSkew,
         'clockSkew',
-        'Must be between zero and $maxClockSkew',
+        'Must be between zero and $_maxClockSkew',
       );
     }
     if (projectNumber != null &&
@@ -128,7 +129,7 @@ class FirebaseAppCheckAdmin {
       message: 'The App Check token is not valid: $why.',
     );
 
-    if (token.isEmpty || token.length > maxTokenLength) {
+    if (token.isEmpty || token.length > _maxTokenLength) {
       invalid('it is empty or too long');
     }
     final List<String> parts = token.split('.');
@@ -182,11 +183,11 @@ class FirebaseAppCheckAdmin {
     }
 
     final Object? iss = payload['iss'];
-    final String? number = iss is String && iss.startsWith(issuerPrefix)
-        ? iss.substring(issuerPrefix.length)
+    final String? number = iss is String && iss.startsWith(_issuerPrefix)
+        ? iss.substring(_issuerPrefix.length)
         : null;
     if (number == null || !RegExp(r'^\d{1,30}$').hasMatch(number)) {
-      invalid('its issuer ("iss") is not $issuerPrefix<project number>');
+      invalid('its issuer ("iss") is not $_issuerPrefix<project number>');
     }
     if (projectNumber != null && number != projectNumber) {
       invalid('its issuer ("iss") is not the project number $projectNumber');
@@ -238,7 +239,7 @@ class FirebaseAppCheckAdmin {
         invalid('it is not valid yet ("nbf")');
       }
     }
-    return VerifiedAppCheckToken._(Map<String, Object?>.unmodifiable(payload));
+    return VerifiedAppCheckToken._(payload);
   }
 
   Future<_Keys> _publicKeys() {
@@ -321,15 +322,15 @@ class FirebaseAppCheckAdmin {
         httpStatus: status,
       );
     }
-    final _Keys set = _Keys(byId, app.now().add(keysLifetime));
+    final _Keys set = _Keys(byId, app.now().add(_keysLifetime));
     _keys = set;
     return set;
   }
 
-  /// Gets [jwksUri], reading at most [_maxKeysBytes] of the answer.
+  /// Gets the key set, reading at most [_maxKeysBytes] of the answer.
   Future<(int, Uint8List)> _get() async {
     final http.StreamedResponse response = await app.httpClient.send(
-      http.Request('GET', jwksUri)..followRedirects = false,
+      http.Request('GET', _jwksUri)..followRedirects = false,
     );
     final int? declared = response.contentLength;
     if (declared != null && declared > _maxKeysBytes) {
@@ -409,31 +410,39 @@ class FirebaseAppCheckAdmin {
 }
 
 /// An App Check token that `FirebaseAppCheckAdmin.verifyToken` checked.
+///
+/// Two values are equal when their [claims] are equal.
 final class VerifiedAppCheckToken {
-  VerifiedAppCheckToken._(this.claims);
+  VerifiedAppCheckToken._(Map<String, Object?> claims)
+    : claims = Map<String, Object?>.unmodifiable(claims),
+      appId = claims['sub']! as String,
+      projectNumber = (claims['iss']! as String).substring(
+        FirebaseAppCheckAdmin._issuerPrefix.length,
+      ),
+      audience = List<String>.unmodifiable(<String>[
+        for (final Object? value in claims['aud']! as List)
+          if (value is String) value,
+      ]),
+      expiresAt = _time(claims['exp']! as num),
+      issuedAt = _time(claims['iat']! as num);
 
-  /// Every claim of the token.
+  /// Every claim of the token. The map is unmodifiable.
   final Map<String, Object?> claims;
 
   /// The Firebase app id of the app that obtained the token (`sub`).
-  String get appId => claims['sub']! as String;
+  final String appId;
 
   /// The project number from the issuer.
-  String get projectNumber => (claims['iss']! as String).substring(
-    FirebaseAppCheckAdmin.issuerPrefix.length,
-  );
+  final String projectNumber;
 
   /// The audiences (`aud`) that are strings.
-  List<String> get audience => <String>[
-    for (final Object? value in claims['aud']! as List)
-      if (value is String) value,
-  ];
+  final List<String> audience;
 
-  /// When the token expires (`exp`).
-  DateTime get expiresAt => _time(claims['exp']! as num);
+  /// When the token expires (`exp`), in UTC.
+  final DateTime expiresAt;
 
-  /// When the token was issued (`iat`).
-  DateTime get issuedAt => _time(claims['iat']! as num);
+  /// When the token was issued (`iat`), in UTC.
+  final DateTime issuedAt;
 
   static DateTime _time(num seconds) => DateTime.fromMillisecondsSinceEpoch(
     (seconds * 1000).round(),
@@ -441,7 +450,31 @@ final class VerifiedAppCheckToken {
   );
 
   @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VerifiedAppCheckToken && _claimsEqual(claims, other.claims);
+
+  @override
+  int get hashCode => Object.hash(appId, expiresAt, issuedAt, projectNumber);
+
+  @override
   String toString() => 'VerifiedAppCheckToken(appId: $appId)';
+}
+
+bool _claimsEqual(Object? a, Object? b) {
+  if (a is Map && b is Map) {
+    return a.length == b.length &&
+        a.keys.every(
+          (Object? k) => b.containsKey(k) && _claimsEqual(a[k], b[k]),
+        );
+  }
+  if (a is List && b is List) {
+    return a.length == b.length &&
+        Iterable<int>.generate(
+          a.length,
+        ).every((int i) => _claimsEqual(a[i], b[i]));
+  }
+  return a == b;
 }
 
 final class _Keys {

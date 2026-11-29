@@ -1,5 +1,4 @@
-/// The exception of the public API. JS: `core/util/util.ts` (`errorForServerCode`); Android:
-/// `DatabaseError.java`, `DatabaseException.java`.
+/// The exception of the public API.
 library;
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -9,7 +8,7 @@ import 'package:meta/meta.dart';
 /// Thrown, or passed to a stream's `onError`, when a Realtime Database operation fails.
 ///
 /// It extends [FirebaseException] with the [plugin] `firebase_database`, so `on FirebaseException catch (e)`
-/// catches it too. Branch on [code]; [message] is for people, [serverStatus] is for logs. Every error that
+/// catches it too. Branch on [errorCode] (or on the string [code]); [message] is for people, [serverStatus] is for logs. Every error that
 /// comes from the server carries a code. Programmer errors (an invalid path, value or query) are not
 /// exceptions of this class: they are [ArgumentError]s or [StateError]s thrown at the call.
 ///
@@ -35,7 +34,7 @@ import 'package:meta/meta.dart';
 /// try {
 ///   await db.ref('admin/config').set(<String, Object?>{'open': true});
 /// } on FirebaseDatabaseException catch (e) {
-///   if (e.code == 'permission-denied') {
+///   if (e.errorCode == DatabaseErrorCode.permissionDenied) {
 ///     print('Not allowed.');
 ///   } else {
 ///     rethrow;
@@ -52,6 +51,10 @@ final class FirebaseDatabaseException extends FirebaseException {
     this.cause,
     super.stackTrace,
   }) : super(plugin: 'firebase_database', code: code, message: message);
+
+  /// The failure as an enum, derived from [code]: [DatabaseErrorCode.unknown] for a code this version does
+  /// not know. Use it to `switch` exhaustively; [code] stays for compatibility with `FirebaseException`.
+  DatabaseErrorCode get errorCode => DatabaseErrorCode.fromCode(code);
 
   /// The raw status and reason the server sent, for example `permission_denied: Permission denied`, or null
   /// when the error did not come from the server. It never holds a token.
@@ -74,6 +77,7 @@ final class FirebaseDatabaseException extends FirebaseException {
 /// `user-code-exception` is internal: a throwing transaction handler fails with its own error object. A
 /// transaction answered `datastale` is run again; `data-stale` reaches a caller only for another request.
 @internal
+@Deprecated('Use DatabaseErrorCode')
 const List<String> firebaseDatabaseExceptionCodes = <String>[
   'permission-denied',
   'disconnected',

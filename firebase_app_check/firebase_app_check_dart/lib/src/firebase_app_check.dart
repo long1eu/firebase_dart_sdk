@@ -59,8 +59,7 @@ final class FirebaseAppCheck {
   /// - [logger]: receives the log lines. Without it nothing is logged or printed. What it throws
   ///   is dropped.
   ///
-  /// [serverOrigin], [clock] (the wall clock), [elapsed] (the time since an arbitrary start, which
-  /// never goes back) and [random] (a number in [0, 1), for jitter) are for tests.
+  /// [serverOrigin], [clock], [elapsed] and [random] are for tests: use [FirebaseAppCheck.test].
   ///
   /// Throws an [ArgumentError] when [serverOrigin] is not an `https` origin (or `http` to a
   /// loopback host); its text names the scheme and the host that were refused. With a
@@ -79,10 +78,66 @@ final class FirebaseAppCheck {
     bool install = true,
     http.Client? httpClient,
     AppCheckLogger? logger,
-    @visibleForTesting Uri? serverOrigin,
-    @visibleForTesting DateTime Function()? clock,
-    @visibleForTesting Duration Function()? elapsed,
-    @visibleForTesting double Function()? random,
+    @Deprecated('Use FirebaseAppCheck.test') Uri? serverOrigin,
+    @Deprecated('Use FirebaseAppCheck.test') DateTime Function()? clock,
+    @Deprecated('Use FirebaseAppCheck.test') Duration Function()? elapsed,
+    @Deprecated('Use FirebaseAppCheck.test') double Function()? random,
+  }) => FirebaseAppCheck._create(
+    app,
+    provider: provider,
+    store: store,
+    autoRefresh: autoRefresh,
+    install: install,
+    httpClient: httpClient,
+    logger: logger,
+    serverOrigin: serverOrigin,
+    clock: clock,
+    elapsed: elapsed,
+    random: random,
+  );
+
+  /// Like the main constructor, with the hooks that tests need: [serverOrigin] (the token
+  /// endpoint), [clock] (the wall clock), [elapsed] (the time since an arbitrary start, which
+  /// never goes back) and [random] (a number in [0, 1), for jitter). Not for application code.
+  @visibleForTesting
+  factory FirebaseAppCheck.test(
+    FirebaseApp app, {
+    required AppCheckProvider provider,
+    KeyValueStore? store,
+    bool autoRefresh = true,
+    bool install = true,
+    http.Client? httpClient,
+    AppCheckLogger? logger,
+    Uri? serverOrigin,
+    DateTime Function()? clock,
+    Duration Function()? elapsed,
+    double Function()? random,
+  }) => FirebaseAppCheck._create(
+    app,
+    provider: provider,
+    store: store,
+    autoRefresh: autoRefresh,
+    install: install,
+    httpClient: httpClient,
+    logger: logger,
+    serverOrigin: serverOrigin,
+    clock: clock,
+    elapsed: elapsed,
+    random: random,
+  );
+
+  factory FirebaseAppCheck._create(
+    FirebaseApp app, {
+    required AppCheckProvider provider,
+    required KeyValueStore? store,
+    required bool autoRefresh,
+    required bool install,
+    required http.Client? httpClient,
+    required AppCheckLogger? logger,
+    required Uri? serverOrigin,
+    required DateTime Function()? clock,
+    required Duration Function()? elapsed,
+    required double Function()? random,
   }) {
     final Uri origin = checkOrigin(serverOrigin ?? _defaultOrigin);
     final FirebaseOptions options = app.options;

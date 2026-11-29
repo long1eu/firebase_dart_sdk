@@ -74,7 +74,7 @@ void main() {
     final auth = _SlowAuth();
     app.authProvider = auth;
     final reqs = <http.Request>[];
-    final a = FirebaseAnalytics(
+    final a = FirebaseAnalytics.test(
       app,
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.relay(Uri.parse('https://r.example/c')),
@@ -96,7 +96,7 @@ void main() {
 
   test('2 a stalled answer body hangs flush forever', () {
     fakeAsync((fa) {
-      final a = FirebaseAnalytics(
+      final a = FirebaseAnalytics.test(
         _app(),
         measurementId: 'G-TEST1234',
         transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -115,7 +115,7 @@ void main() {
 
   test('3 flush racing close throws StateError', () async {
     final store = _MapStore()..writeDelay = const Duration(milliseconds: 50);
-    final a = FirebaseAnalytics(
+    final a = FirebaseAnalytics.test(
       _app(),
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -144,7 +144,7 @@ void main() {
     final reqs = <http.Request>[];
     final gate = Completer<void>();
     late FirebaseAnalytics a;
-    a = FirebaseAnalytics(
+    a = FirebaseAnalytics.test(
       _app(),
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -176,7 +176,7 @@ void main() {
     '5 reset then crash: old user events go out under the new client id',
     () async {
       final store = _MapStore();
-      final a = FirebaseAnalytics(
+      final a = FirebaseAnalytics.test(
         _app(),
         measurementId: 'G-TEST1234',
         transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -194,7 +194,7 @@ void main() {
       // "Crash" now: copy the store as it is on disk at this moment.
       final crashed = _MapStore()..values.addAll(store.values);
       final reqs = <http.Request>[];
-      final b = FirebaseAnalytics(
+      final b = FirebaseAnalytics.test(
         FirebaseApp.withOptions(
           const FirebaseOptions(
             apiKey: 'k',
@@ -220,7 +220,7 @@ void main() {
   test('6 one failed read turns a stored opt-out into collection', () async {
     final store = _MapStore();
     final app = _app();
-    FirebaseAnalytics make(List<http.Request> reqs) => FirebaseAnalytics(
+    FirebaseAnalytics make(List<http.Request> reqs) => FirebaseAnalytics.test(
       app,
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -254,7 +254,7 @@ void main() {
     fakeAsync((fa) {
       int? status;
       final reqs = <http.Request>[];
-      final a = FirebaseAnalytics(
+      final a = FirebaseAnalytics.test(
         _app(),
         measurementId: 'G-TEST1234',
         transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -289,7 +289,7 @@ void main() {
         '[{"n":"level_up","p":{"session_id":9007199254740993000,"engagement_time_msec":1},'
         '"t":${4102444800000000 * 100},"x":{}}]';
     final reqs = <http.Request>[];
-    final a = FirebaseAnalytics(
+    final a = FirebaseAnalytics.test(
       app,
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -307,7 +307,7 @@ void main() {
   test('9 a throwing onWarning', () async {
     final errors = <Object>[];
     await runZonedGuarded(() async {
-      final a = FirebaseAnalytics(
+      final a = FirebaseAnalytics.test(
         _app(),
         measurementId: 'G-TEST1234',
         transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -325,7 +325,7 @@ void main() {
     final reqs = <http.Request>[];
     bool closed = false;
     final afterClose = <http.Request>[];
-    final a = FirebaseAnalytics(
+    final a = FirebaseAnalytics.test(
       FirebaseApp.withOptions(
         const FirebaseOptions(apiKey: 'k', appId: '1:1:web:a', projectId: 'p'),
         name: 'rev-${_n++}',
@@ -367,7 +367,7 @@ void main() {
         '[{"n":"level_up","p":{"session_id":1,"engagement_time_msec":1},"t":1e999,"x":{}}]';
     final reqs = <http.Request>[];
     final warnings = <String>[];
-    final a = FirebaseAnalytics(
+    final a = FirebaseAnalytics.test(
       app,
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 's'),
@@ -392,7 +392,7 @@ void main() {
     store.values['${app.name}/G-TEST1234/state'] =
         '{"v":1,"sessionId":1e999,"lastEventMicros":${DateTime.now().microsecondsSinceEpoch}}';
     final warnings = <String>[];
-    final a = FirebaseAnalytics(
+    final a = FirebaseAnalytics.test(
       app,
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 's'),

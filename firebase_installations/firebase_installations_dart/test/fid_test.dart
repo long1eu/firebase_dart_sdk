@@ -59,7 +59,7 @@ void main() {
       final FirebaseApp app = newFisApp();
       Uint8List fixed(int length) =>
           Uint8List.fromList(List<int>.generate(length, (int i) => i * 13));
-      final FirebaseInstallations installations = FirebaseInstallations(
+      final FirebaseInstallations installations = FirebaseInstallations.test(
         app,
         store: MemoryKeyValueStore(),
         httpClient: fis.client,

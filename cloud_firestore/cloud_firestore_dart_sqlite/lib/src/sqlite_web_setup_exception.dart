@@ -25,7 +25,15 @@ class SqliteWebSetupException implements Exception {
   final Object? cause;
 
   @override
-  String toString() => 'SqliteWebSetupException: $message';
+  String toString() {
+    final StringBuffer buffer = StringBuffer(
+      'SqliteWebSetupException (${problem.name}): $message',
+    );
+    if (cause != null) {
+      buffer.write(' (cause: $cause)');
+    }
+    return buffer.toString();
+  }
 }
 
 /// What a [SqliteWebSetupException] is about.

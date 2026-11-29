@@ -33,7 +33,7 @@ FirebaseFunctions _functions(
   Uri? customDomain,
   Duration Function()? elapsed,
 }) {
-  return FirebaseFunctions(
+  return FirebaseFunctions.test(
     app,
     httpClient: server,
     emulatorHost: emulatorHost,

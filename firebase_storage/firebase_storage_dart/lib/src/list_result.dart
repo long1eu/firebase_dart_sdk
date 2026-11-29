@@ -23,6 +23,32 @@ final class ListResult {
   final String? nextPageToken;
 
   @override
+  bool operator ==(Object other) =>
+      other is ListResult &&
+      other.nextPageToken == nextPageToken &&
+      _sameReferences(other.items, items) &&
+      _sameReferences(other.prefixes, prefixes);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(items),
+    Object.hashAll(prefixes),
+    nextPageToken,
+  );
+
+  @override
   String toString() =>
       'ListResult(items: $items, prefixes: $prefixes, nextPageToken: $nextPageToken)';
+}
+
+bool _sameReferences(List<Reference> a, List<Reference> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
 }

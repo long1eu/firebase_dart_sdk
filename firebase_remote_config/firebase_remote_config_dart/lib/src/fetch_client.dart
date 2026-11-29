@@ -9,10 +9,10 @@ import 'package:firebase_remote_config_dart/src/template.dart';
 import 'package:firebase_remote_config_dart/src/version.dart';
 import 'package:http/http.dart' as http;
 
-/// The largest success body of a fetch, in bytes (5.11 rule 7).
+/// The largest success body of a fetch, in bytes.
 const int fetchSuccessCap = 8 * 1024 * 1024;
 
-/// The largest error body read, in bytes (5.11 rule 7).
+/// The largest error body read, in bytes.
 const int errorBodyCap = 16 * 1024;
 
 /// What one fetch request produced.

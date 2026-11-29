@@ -24,11 +24,10 @@
 ///
 /// The examples in the `example/` folder of the package cover named apps,
 /// options from JSON, platform dependencies and app deletion.
+///
+/// @docImport 'src/firebase_app.dart';
+/// @docImport 'src/firebase_options.dart';
 library;
-
-// Imported for the references in the documentation above.
-import 'src/firebase_app.dart';
-import 'src/firebase_options.dart';
 
 export 'src/firebase_app.dart';
 export 'src/firebase_error.dart';

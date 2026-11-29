@@ -1,3 +1,24 @@
+## Unreleased
+
+- `DuplicateAppException`, `NoAppException` and `AppDeletedException`: `FirebaseException` subtypes (codes
+  `duplicate-app`, `no-app`, `app-deleted`, plugin `core`) that `Firebase.app`, `Firebase.initializeApp`,
+  `FirebaseApp.withOptions`, `FirebaseApp.instance` and the members of a deleted app now throw. They also implement
+  `StateError`, so code that catches the `StateError` of those calls keeps working. That is transitional:
+  `implements StateError` goes in the next breaking release (0.3), so catch the typed class or `FirebaseException`
+  instead. `StateError.stackTrace` is null on these (the stack trace of `catch (e, st)` is unaffected).
+- Their `message` is unchanged, but `toString` changed at the former `StateError` sites (`FirebaseApp.withOptions`
+  for a duplicate, `FirebaseApp.instance`, the members of a deleted app): `Bad state: FirebaseApp was deleted` is
+  now `[core/app-deleted] FirebaseApp was deleted`.
+- These errors are now `Exception`s: an `on Exception` or `on FirebaseException` handler catches them, where the
+  `StateError` passed through it before.
+- `FirebaseApp.delete()` closes `onDeleteApp` and `onDataCollectionChange` after the last event, so `await for` loops
+  over them end.
+- Internal cleanup: reading the claims of a token whose payload has a length that base64 padding does not fix no
+  longer throws and catches a bare `Exception` inside the package; as before, the token gives no claims.
+- `AppCheckTokenResult` has `==` and `hashCode` (token and error).
+- Documentation: stream semantics of `onDeleteApp` and `onDataCollectionChange` (broadcast, no replay, closed on
+  delete). The library comments use `@docImport` instead of imports that only the documentation needs.
+
 ## 0.2.3
 
 - Doc comments of `isAutomaticDataCollectionEnabled` name its reader.

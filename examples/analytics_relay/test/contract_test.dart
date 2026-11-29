@@ -123,7 +123,7 @@ void main() {
       if (appCheck != null) {
         app.appCheckProvider = _AppCheck(appCheck);
       }
-      final FirebaseAnalytics analytics = FirebaseAnalytics(
+      final FirebaseAnalytics analytics = FirebaseAnalytics.test(
         app,
         transport: AnalyticsTransport.relay(
           Uri.parse('https://relay.test/collect'),

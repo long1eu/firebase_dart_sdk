@@ -57,6 +57,16 @@ class AppCheckTokenResult {
   /// Why the token could not be obtained, if it could not.
   final Object? error;
 
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppCheckTokenResult &&
+          other.token == token &&
+          other.error == error;
+
+  @override
+  int get hashCode => Object.hash(token, error);
+
   /// A description without the token and without the text of the [error],
   /// which is written by code outside this package and may quote a token:
   /// `AppCheckTokenResult(token: <redacted>)`, or

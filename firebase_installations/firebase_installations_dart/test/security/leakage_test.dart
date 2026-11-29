@@ -318,7 +318,7 @@ void main() {
           (FisSecRequest r) => Completer<http.StreamedResponse>().future,
         );
         final FisSecLog log = FisSecLog();
-        final FirebaseInstallations installations = FirebaseInstallations(
+        final FirebaseInstallations installations = FirebaseInstallations.test(
           fisSecApp(),
           store: MemoryKeyValueStore(),
           httpClient: client,

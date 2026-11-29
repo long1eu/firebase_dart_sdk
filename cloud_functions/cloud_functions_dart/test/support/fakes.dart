@@ -1051,7 +1051,7 @@ final class FakeTimeStream {
     if (auth != null) {
       installAuth(app, auth);
     }
-    functions = FirebaseFunctions(
+    functions = FirebaseFunctions.test(
       app,
       httpClient: server,
       timeout: timeout,
@@ -1121,7 +1121,7 @@ final class TokenArrival {
             : ScriptedAnswer.live(holdHeaders: true),
       ) {
     installAuth(app, auth);
-    functions = FirebaseFunctions(
+    functions = FirebaseFunctions.test(
       app,
       httpClient: server,
       elapsed: () => async.elapsed,

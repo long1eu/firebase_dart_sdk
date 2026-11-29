@@ -82,11 +82,13 @@ class FirebaseInstallations {
     Map<String, String> headers = const <String, String>{},
     http.Client? httpClient,
     InstallationsLogger? logger,
-    @visibleForTesting Uri? serverOrigin,
-    @visibleForTesting DateTime Function()? clock,
-    @visibleForTesting double Function()? random,
-    @visibleForTesting Uint8List Function(int length)? randomBytes,
-    @visibleForTesting Future<void> Function(Duration duration)? delay,
+    @Deprecated('Use FirebaseInstallations.test') Uri? serverOrigin,
+    @Deprecated('Use FirebaseInstallations.test') DateTime Function()? clock,
+    @Deprecated('Use FirebaseInstallations.test') double Function()? random,
+    @Deprecated('Use FirebaseInstallations.test')
+    Uint8List Function(int length)? randomBytes,
+    @Deprecated('Use FirebaseInstallations.test')
+    Future<void> Function(Duration duration)? delay,
   }) : headers = Map<String, String>.unmodifiable(_checkHeaders(headers)),
        _ownsClient = httpClient == null,
        _http = httpClient ?? http.Client(),
@@ -104,6 +106,39 @@ class FirebaseInstallations {
       rethrow;
     }
   }
+
+  /// Like the main constructor, with the seams of the tests: [serverOrigin] replaces the Firebase
+  /// Installations server, [clock] the time, [random] the jitter of the backoff in `[0, 1)`,
+  /// [randomBytes] the bytes of a new FID and [delay] the waits.
+  @visibleForTesting
+  FirebaseInstallations.test(
+    FirebaseApp app, {
+    required KeyValueStore store,
+    Map<String, String> headers = const <String, String>{},
+    http.Client? httpClient,
+    InstallationsLogger? logger,
+    Uri? serverOrigin,
+    DateTime Function()? clock,
+    double Function()? random,
+    Uint8List Function(int length)? randomBytes,
+    Future<void> Function(Duration duration)? delay,
+  }) : this(
+         app,
+         store: store,
+         headers: headers,
+         httpClient: httpClient,
+         logger: logger,
+         // ignore: deprecated_member_use_from_same_package
+         serverOrigin: serverOrigin,
+         // ignore: deprecated_member_use_from_same_package
+         clock: clock,
+         // ignore: deprecated_member_use_from_same_package
+         random: random,
+         // ignore: deprecated_member_use_from_same_package
+         randomBytes: randomBytes,
+         // ignore: deprecated_member_use_from_same_package
+         delay: delay,
+       );
 
   void _initialize(InstallationsLogger? logger, Uri? serverOrigin) {
     final FirebaseOptions options = app.options;

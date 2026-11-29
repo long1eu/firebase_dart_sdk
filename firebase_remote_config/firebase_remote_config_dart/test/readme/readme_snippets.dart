@@ -352,8 +352,8 @@ Future<void> remoteConfigGuideLine397() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:510
-Future<void> remoteConfigGuideLine510() async {
+// ../../docs/guides/remote_config.md:511
+Future<void> remoteConfigGuideLine511() async {
   Future<void> safeFetch(FirebaseRemoteConfig remoteConfig) async {
     try {
       await remoteConfig.fetchAndActivate();
@@ -370,8 +370,8 @@ Future<void> remoteConfigGuideLine510() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:547
-Future<void> remoteConfigGuideLine547() async {
+// ../../docs/guides/remote_config.md:548
+Future<void> remoteConfigGuideLine548() async {
   FirebaseInstallations restricted(FirebaseApp app, KeyValueStore store) {
     return FirebaseInstallations(
       app,

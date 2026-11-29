@@ -1,5 +1,11 @@
 ## Unreleased
 
+- `ErrorReporter.test(...)` carries the test seams (`clock`, `random`). The same parameters of the main
+  constructor are deprecated and still work. `httpClient` stays a supported parameter of the main constructor
+  (a proxy, custom TLS).
+- `HttpRequestContext.toString` prints the URL without its query and fragment.
+- `HttpRequestContext` has a `toString`; `ErrorReportingState` has `==`, `hashCode` and `toString`.
+- The docs of `ErrorReportingTransport.send` no longer link to types the library does not export.
 - In the V8 format, the `dart:` and `package:flutter` frames above the first frame of the program's own code are
   left out, and the header says how many: Error Reporting titles and groups by the top frames as sent. The
   `libraryFramePrefixes` option of `ErrorReporter` adds other libraries, or keeps every frame when empty

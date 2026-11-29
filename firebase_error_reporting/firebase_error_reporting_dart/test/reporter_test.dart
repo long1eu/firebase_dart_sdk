@@ -64,7 +64,7 @@ class _Harness {
     ErrorReportingTransport? transport,
     Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
   }) : server = Server(statuses) {
-    reporter = ErrorReporter(
+    reporter = ErrorReporter.test(
       app ?? newApp(),
       service: 'notes',
       version: '1.0.0',
@@ -94,6 +94,7 @@ class _Harness {
 }
 
 void main() {
+  _seamTests();
   test(
     'libraryFramePrefixes reaches the formatter, and is kept unmodifiable',
     () {
@@ -587,4 +588,41 @@ void main() {
 class _BadToString {
   @override
   String toString() => throw StateError('no');
+}
+
+void _seamTests() {
+  test(
+    'ErrorReporter.test takes the clock, the random source and the client',
+    () {
+      fakeAsync((FakeAsync async) {
+        final _Harness h = _Harness(async);
+        h.record(StateError('x'));
+        async.elapse(const Duration(seconds: 3));
+        expect(h.server.requests, isNotEmpty);
+      });
+    },
+  );
+
+  test(
+    'the main constructor takes a client, and its deprecated seams still work',
+    () {
+      fakeAsync((FakeAsync async) {
+        final Server server = Server(<int>[200]);
+        // ignore: deprecated_member_use_from_same_package
+        final ErrorReporter reporter = ErrorReporter(
+          newApp(),
+          service: 'notes',
+          transport: ErrorReportingTransport.direct(apiKey: 'AIzaSecretKey'),
+          httpClient: server.client,
+          // ignore: deprecated_member_use
+          clock: () => _start.add(async.elapsed),
+          // ignore: deprecated_member_use
+          random: _NoJitter(),
+        );
+        reporter.recordError(StateError('x'), appStack);
+        async.elapse(const Duration(seconds: 3));
+        expect(server.requests, isNotEmpty);
+      });
+    },
+  );
 }

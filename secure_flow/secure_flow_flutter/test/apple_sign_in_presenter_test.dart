@@ -1265,4 +1265,29 @@ void main() {
       expect(other.detailsOf(tokens), isNull);
     });
   });
+
+  test('AppleSignInDetails and AppleFullName compare by value', () {
+    const AppleFullName name = AppleFullName(givenName: 'A', familyName: 'B');
+    const AppleSignInDetails a = AppleSignInDetails(
+      user: 'u',
+      authorizationCode: 'c',
+      email: 'e@example.com',
+      fullName: name,
+    );
+    const AppleSignInDetails b = AppleSignInDetails(
+      user: 'u',
+      authorizationCode: 'c',
+      email: 'e@example.com',
+      fullName: AppleFullName(givenName: 'A', familyName: 'B'),
+    );
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(
+      name.hashCode,
+      const AppleFullName(givenName: 'A', familyName: 'B').hashCode,
+    );
+    expect(a, isNot(const AppleSignInDetails(user: 'u')));
+    expect(name, isNot(const AppleFullName(givenName: 'A')));
+    expect(a.toString(), isNot(contains('e@example.com')));
+  });
 }

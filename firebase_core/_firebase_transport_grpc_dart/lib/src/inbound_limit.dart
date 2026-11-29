@@ -17,6 +17,16 @@ final class InboundLimitExceeded implements Exception {
   /// The length the message's 5-byte prefix announced.
   final int announced;
 
+  /// Two refusals are equal when limit and announced length are equal.
+  @override
+  bool operator ==(Object other) =>
+      other is InboundLimitExceeded &&
+      other.limit == limit &&
+      other.announced == announced;
+
+  @override
+  int get hashCode => Object.hash(limit, announced);
+
   /// `InboundLimitExceeded: a message of <announced> bytes exceeds the limit of <limit> bytes`.
   @override
   String toString() =>

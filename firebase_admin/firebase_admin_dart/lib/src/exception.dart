@@ -1,5 +1,7 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
+import 'error_code.dart';
+
 /// The base of the exceptions of `firebase_admin_dart`: every admin library throws a subclass of it
 /// (`FirebaseAuthAdminException` of `auth.dart`).
 ///
@@ -35,6 +37,9 @@ class FirebaseAdminException extends FirebaseException {
   /// `auth/user-not-found`.
   @override
   String get code => super.code;
+
+  /// [code] as an enum: [FirebaseAdminErrorCode.unknown] for a code the package does not list.
+  FirebaseAdminErrorCode get errorCode => FirebaseAdminErrorCode.fromCode(code);
 
   /// A description of the error. It never contains a token, a password or a key.
   @override

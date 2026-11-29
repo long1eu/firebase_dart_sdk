@@ -11,6 +11,7 @@ import 'package:secure_flow/secure_flow.dart'
         OidcHttpGet,
         OidcHttpResponse;
 
+import '../auth_constants.dart';
 import '../auth_credential.dart';
 import '../auth_exception.dart';
 
@@ -86,13 +87,13 @@ class OAuthLoopbackProvider {
   ///   `http://127.0.0.1:<port>`, without a path). [port] is the port of the loopback server, 0 (any free port) by
   ///   default: set it only for a provider that cannot accept any port on 127.0.0.1.
   ///
-  /// A provider for `facebook.com` (exactly [FacebookAuthProvider.PROVIDER_ID], compared case-sensitively) needs
+  /// A provider for `facebook.com` (exactly [ProviderId.facebook], compared case-sensitively) needs
   /// [exchangeCode], whatever [clientSecret] is: Facebook's code exchange needs the app secret, which must not ship
   /// with an app, so without a server of yours the constructor throws an [ArgumentError]. Use
   /// [OAuthLoopbackProvider.facebook] with Facebook's SDK as a provider app, or `signInWithFacebookDevice` on desktop
   /// and in command line tools.
   ///
-  /// A provider for `apple.com` (exactly [AppleAuthProvider.PROVIDER_ID]) throws an [ArgumentError], here and in
+  /// A provider for `apple.com` (exactly [ProviderId.apple]) throws an [ArgumentError], here and in
   /// [OAuthLoopbackProvider.oidc] and [OAuthLoopbackProvider.discover]: Apple never redirects to 127.0.0.1, and its
   /// code exchange needs the Apple private key. Use `FirebaseUserAuth.signInWithApple` or `authorizeWithApple`.
   OAuthLoopbackProvider({
@@ -142,7 +143,7 @@ class OAuthLoopbackProvider {
     required this.port,
     required bool providerAppOnly,
   }) : _providerAppOnly = providerAppOnly {
-    if (providerId == FacebookAuthProvider.PROVIDER_ID &&
+    if (providerId == ProviderId.facebook &&
         exchangeCode == null &&
         !providerAppOnly) {
       throw ArgumentError.value(
@@ -195,7 +196,7 @@ class OAuthLoopbackProvider {
     String? hostedDomain,
     Map<String, String> customParameters = const <String, String>{},
   }) => OAuthLoopbackProvider(
-    providerId: GoogleAuthProvider.PROVIDER_ID,
+    providerId: ProviderId.google,
     authorizationEndpoint: googleAuthorizationEndpoint,
     tokenEndpoint: googleTokenEndpoint,
     clientId: clientId,
@@ -228,7 +229,7 @@ class OAuthLoopbackProvider {
       );
     }
     return OAuthLoopbackProvider(
-      providerId: GithubAuthProvider.PROVIDER_ID,
+      providerId: ProviderId.github,
       authorizationEndpoint: Uri.parse(
         'https://github.com/login/oauth/authorize',
       ),
@@ -265,7 +266,7 @@ class OAuthLoopbackProvider {
     bool acceptAccessTokenOnly = false,
     Map<String, String> customParameters = const <String, String>{},
   }) => OAuthLoopbackProvider._(
-    providerId: FacebookAuthProvider.PROVIDER_ID,
+    providerId: ProviderId.facebook,
     authorizationEndpoint: Uri.parse('https://www.facebook.com/dialog/oauth'),
     tokenEndpoint: Uri.parse('https://graph.facebook.com/oauth/access_token'),
     clientId: clientId,
@@ -395,7 +396,7 @@ class OAuthLoopbackProvider {
 
   /// Throws the [ArgumentError] of a provider for `apple.com`.
   static void _refuseApple(String providerId) {
-    if (providerId == AppleAuthProvider.PROVIDER_ID) {
+    if (providerId == ProviderId.apple) {
       throw ArgumentError.value(
         providerId,
         'providerId',
@@ -524,7 +525,7 @@ class OAuthLoopbackProvider {
     String? idToken,
     String? accessToken,
     String? rawNonce,
-  }) => providerId == GoogleAuthProvider.PROVIDER_ID
+  }) => providerId == ProviderId.google
       ? GoogleAuthProvider.credential(
           idToken: idToken,
           accessToken: accessToken,

@@ -122,7 +122,7 @@ void main() {
       test('5.11 rule 1: serverOrigin $origin throws ArgumentError', () async {
         final RcSecFixture fixture = await open();
         expect(
-          () => FirebaseRemoteConfig(
+          () => FirebaseRemoteConfig.test(
             fixture.app,
             installations: fixture.installations,
             httpClient: RcSecBackend().client,
@@ -137,7 +137,7 @@ void main() {
         () async {
           final RcSecFixture fixture = await open();
           expect(
-            () => FirebaseRemoteConfig(
+            () => FirebaseRemoteConfig.test(
               fixture.app,
               installations: fixture.installations,
               httpClient: RcSecBackend().client,
@@ -152,7 +152,7 @@ void main() {
     test('5.11 rule 1: without origins the production hosts are used', () async {
       final RcSecBackend backend = RcSecBackend();
       final RcSecFixture base = await open(backend: backend);
-      final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig(
+      final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig.test(
         base.app,
         installations: base.installations,
         httpClient: backend.client,

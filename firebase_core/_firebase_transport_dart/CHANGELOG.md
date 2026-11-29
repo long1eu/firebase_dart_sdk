@@ -1,3 +1,7 @@
+## Unreleased
+
+- `SseEvent` gets `==`, `hashCode` and `toString` (the data is left out of the text).
+
 ## 0.1.0
 
 First version. Internal request helpers shared by the `firebase_*_dart` packages of this repository. Not for

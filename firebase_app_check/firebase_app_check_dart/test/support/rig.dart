@@ -148,7 +148,7 @@ final class AppCheckRig {
       options ?? fakeOptions(),
       name: name ?? uniqueAppName(),
     );
-    appCheck = FirebaseAppCheck(
+    appCheck = FirebaseAppCheck.test(
       app,
       provider: provider,
       store: this.store,

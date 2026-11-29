@@ -293,8 +293,9 @@ official plugin with its native providers.
 
 Every failure of a public call is a `FirebaseAppCheckException` with plugin `firebase_app_check`, a
 `code`, a fixed `message`, and fields for what the server said. Server text and the cause of a
-failure are in fields only, never in the message or in `toString`. `firebaseAppCheckExceptionCodes`
-lists the codes.
+failure are in fields only, never in the message or in `toString`. `errorCode` gives the code as
+an `AppCheckErrorCode`; a `switch` over it needs a `default` branch, since new codes may come in a
+minor release.
 
 | Code | Cause | What to do |
 |---|---|---|

@@ -25,11 +25,11 @@ Future<FirebaseAIException> _failure(Future<Object?> future) async {
 
 FakeServer _okServer() => FakeServer(
   handler: routes(<String, ScriptedAnswer Function()>{
-    'ok:generateContent': () =>
+    'gemini-ok:generateContent': () =>
         ScriptedAnswer.json(generateResponseJson(text: 'hello')),
-    'ok:streamGenerateContent': () =>
+    'gemini-ok:streamGenerateContent': () =>
         sseBody(<Object?>[generateResponseJson(text: 'hello')]),
-    'ok:countTokens': () =>
+    'gemini-ok:countTokens': () =>
         ScriptedAnswer.json(<String, Object?>{'totalTokens': 3}),
   }),
 );
@@ -61,7 +61,7 @@ void main() {
             env.googleAI(serverOrigin: Uri.parse(entry.key)),
             env.agentPlatform(serverOrigin: Uri.parse(entry.key)),
           ])
-            ai.generativeModel(model: 'ok'),
+            ai.generativeModel(model: 'gemini-ok'),
         ];
         expect(
           env.server.requests,
@@ -73,12 +73,12 @@ void main() {
         }
         expect(
           env.server.requests[0].url.toString(),
-          '${entry.value}/v1beta/projects/demo/models/ok:generateContent',
+          '${entry.value}/v1beta/projects/demo/models/gemini-ok:generateContent',
         );
         expect(
           env.server.requests[1].url.toString(),
           '${entry.value}/v1beta/projects/demo/locations/global/publishers/google/models/'
-          'ok:generateContent',
+          'gemini-ok:generateContent',
         );
       });
     }
@@ -164,7 +164,7 @@ void main() {
         );
         final AiTestEnv env = AiTestEnv(server: server);
         final GenerativeModel model = env.googleAI().generativeModel(
-          model: 'ok',
+          model: 'gemini-ok',
         );
         _expectRedirectRefused(await _failure(model.generateContent(_prompt)));
         _expectRedirectRefused(
@@ -184,9 +184,9 @@ void main() {
     }
 
     for (final String other in <String>[
-      'https://example.test/v1beta/projects/demo/models/ok:generateContent',
-      'http://127.0.0.1:2/v1beta/projects/demo/models/ok:generateContent',
-      'http://localhost:1/v1beta/projects/demo/models/ok:generateContent',
+      'https://example.test/v1beta/projects/demo/models/gemini-ok:generateContent',
+      'http://127.0.0.1:2/v1beta/projects/demo/models/gemini-ok:generateContent',
+      'http://localhost:1/v1beta/projects/demo/models/gemini-ok:generateContent',
     ]) {
       test('a response from another origin is refused: $other', () async {
         final FakeServer server = FakeServer(
@@ -198,7 +198,7 @@ void main() {
         );
         final AiTestEnv env = AiTestEnv(server: server);
         final GenerativeModel model = env.googleAI().generativeModel(
-          model: 'ok',
+          model: 'gemini-ok',
         );
         _expectRedirectRefused(await _failure(model.generateContent(_prompt)));
         _expectRedirectRefused(
@@ -221,7 +221,7 @@ void main() {
         final AiTestEnv env = AiTestEnv(server: server);
         final CountTokensResponse response = await env
             .googleAI()
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .countTokens(_prompt);
         expect(response.totalTokens, 3);
       },
@@ -233,7 +233,7 @@ void main() {
       );
       final ChatSession chat = env
           .googleAI()
-          .generativeModel(model: 'ok')
+          .generativeModel(model: 'gemini-ok')
           .startChat();
       _expectRedirectRefused(
         await _failure(chat.sendMessage(Content.text('hi'))),
@@ -292,7 +292,10 @@ void main() {
       final AiTestEnv env = AiTestEnv(server: _okServer());
       env.installAuth(FakeAuthProvider('FAKE-AUTH\r\nX-Injected: 1'));
       final FirebaseAIException error = await _failure(
-        env.googleAI().generativeModel(model: 'ok').generateContent(_prompt),
+        env
+            .googleAI()
+            .generativeModel(model: 'gemini-ok')
+            .generateContent(_prompt),
       );
       expect(error.code, 'unauthenticated');
       expect(error.httpStatus, isNull);
@@ -305,7 +308,7 @@ void main() {
       env.appCheck = SessionOnlyAppCheck('FAKE-APPCHECK\r\nX-Injected: 1');
       final GenerateContentResponse response = await env
           .googleAI()
-          .generativeModel(model: 'ok')
+          .generativeModel(model: 'gemini-ok')
           .generateContent(_prompt);
       expect(response.text, 'hello');
       final RecordedRequest request = env.server.requests.single;
@@ -326,7 +329,7 @@ void main() {
         );
         await env
             .googleAI(useLimitedUseAppCheckTokens: true)
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .generateContent(_prompt);
         final RecordedRequest request = env.server.requests.single;
         expect(request.headerNames, isNot(contains('x-firebase-appcheck')));
