@@ -18,14 +18,14 @@ const int maxSseStreamBytes = 256 * 1024 * 1024;
 /// Sends one streaming request and returns its chunks, one per SSE event, in order.
 ///
 /// The returned stream is single-subscription, and nothing is sent until it is listened to.
-/// [call] was started when the caller's method was called: its deadline covers the time before
-/// the stream is listened to, the token wait and the wait for the response headers. After the
+/// [call] must be started by the caller when the stream is listened to: its deadline covers the
+/// token wait and the wait for the response headers. After the
 /// headers, [idleTimeout] gives two bounds, both reported as `deadline-exceeded`: no bytes for
 /// that long (a dead transport), and no event for that long (so a keep-alive comment cannot keep
 /// a stalled stream open). Both stop while the subscription is paused; null disables both.
 ///
-/// [body] is sent as JSON to [url] with POST. Each event's data is decoded with the depth guard
-/// and given to [decode]; every event that decodes is emitted.
+/// [body], already encoded as JSON, is sent to [url] with POST. Each event's data is decoded with
+/// the depth guard and given to [decode]; every event that decodes is emitted.
 ///
 /// The stream ends with a `FirebaseAIException` and aborts the request:
 /// - the one `errorFromResponse` builds with [errorContext] for a non-2xx answer, and the one
@@ -39,13 +39,12 @@ const int maxSseStreamBytes = 256 * 1024 * 1024;
 /// `response`. Cancelling the subscription aborts the request and is not an error.
 ///
 /// [idleTimeout] was checked by the caller; one longer than [maxTimerDuration] counts as that
-/// long. Throws, before it returns, the [ArgumentError] of [encodeBody] for a [body] JSON cannot
-/// encode.
+/// long.
 Stream<GenerateContentResponse> sendStream(
   AiRequestContext context,
   AiCall call, {
   required Uri url,
-  required Map<String, Object?> body,
+  required Uint8List body,
   required Duration? idleTimeout,
   required ErrorContext errorContext,
   required GenerateContentResponse Function(Map<String, Object?> json) decode,
@@ -54,7 +53,7 @@ Stream<GenerateContentResponse> sendStream(
     context,
     call,
     url: url,
-    body: encodeBody(body),
+    body: body,
     idleTimeout: idleTimeout == null ? null : clampToTimer(idleTimeout),
     errorContext: errorContext,
     decode: decode,

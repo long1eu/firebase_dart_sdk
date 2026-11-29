@@ -55,7 +55,7 @@ final class _Rig {
       ),
       name: 'ai-response-${_appCounter++}',
     );
-    ai = FirebaseAI.googleAI(
+    ai = FirebaseAI.test(
       app: app,
       httpClient: MockClient(
         (http.Request request) async => http.Response(
@@ -399,7 +399,7 @@ void main() {
 
   group('parts', () {
     test('a part with no keys is dropped, one with any key is kept', () {
-      final Content content = Content.fromJson(<String, Object?>{
+      final Content content = Content.fromJson(const <String, Object?>{
         'role': 'model',
         'parts': <Object?>[
           <String, Object?>{},
@@ -415,7 +415,7 @@ void main() {
     });
 
     test('parts that are not objects are dropped', () {
-      final Content content = Content.fromJson(<String, Object?>{
+      final Content content = Content.fromJson(const <String, Object?>{
         'parts': <Object?>[
           1,
           'a',
@@ -548,7 +548,7 @@ void main() {
                   ),
                 )
                 as CodeExecutionResultPart;
-        expect(result.outcome, 'OUTCOME_OK');
+        expect(result.outcome, CodeOutcome.ok);
         expect(result.output, isNull);
       },
     );
@@ -654,22 +654,35 @@ void main() {
         final Candidate candidate = _candidate(<String, Object?>{
           'content': content,
         });
-        expect(candidate.content.role, 'model');
+        expect(candidate.content.role, ContentRole.model);
         expect(candidate.content.parts, isEmpty);
       }
     });
 
     test('a content without a role has the role model', () {
-      final Content content = Content.fromJson(<String, Object?>{
+      final Content content = Content.fromJson(const <String, Object?>{
         'parts': <Object?>[
           <String, Object?>{'text': 'a'},
         ],
       });
-      expect(content.role, 'model');
+      expect(content.role, ContentRole.model);
       expect(content.parts, hasLength(1));
-      expect(Content.fromJson(<String, Object?>{'role': 5}).role, 'model');
-      expect(Content.fromJson(<String, Object?>{'role': 'user'}).role, 'user');
-      expect(Content.fromJson(<String, Object?>{'parts': 'x'}).parts, isEmpty);
+      expect(
+        Content.fromJson(const <String, Object?>{'role': 5}).role,
+        ContentRole.model,
+      );
+      expect(
+        Content.fromJson(const <String, Object?>{'role': 'tool'}).role,
+        ContentRole.model,
+      );
+      expect(
+        Content.fromJson(const <String, Object?>{'role': 'user'}).role,
+        ContentRole.user,
+      );
+      expect(
+        Content.fromJson(const <String, Object?>{'parts': 'x'}).parts,
+        isEmpty,
+      );
     });
 
     test('nothing is invented for the other fields', () {
@@ -1012,7 +1025,7 @@ void main() {
       final Candidate candidate = response.candidates.single;
       expect(candidate.index, 0);
       expect(candidate.finishReason, isNull);
-      expect(candidate.content.role, 'model');
+      expect(candidate.content.role, ContentRole.model);
       expect(candidate.content.parts, hasLength(2));
       expect(candidate.content.parts[1], isA<UnknownPart>());
       expect(response.text, 'ok');

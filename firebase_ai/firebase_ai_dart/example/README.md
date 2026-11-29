@@ -22,6 +22,6 @@ The model name is required and has no default: model names change between releas
 | `chat.dart` | `startChat`, `sendMessage`, `sendMessageStream` and the history. |
 | `function_calling.dart` | Manual function calling: a declaration, `functionCalls`, and the result sent back as a function response. |
 | `structured_output.dart` | `responseMimeType` and `responseSchema`, and decoding the JSON answer. |
-| `cancel.dart` | A per-call `timeout` and an `abortTrigger`. |
+| `cancel.dart` | A per-call `timeout`, an `abortTrigger`, and cancelling a stream. |
 
 `common.dart` parses the options with `package:args` and builds a `FirebaseApp` and a `FirebaseAI`.

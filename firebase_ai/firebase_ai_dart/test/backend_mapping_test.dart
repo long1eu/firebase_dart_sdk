@@ -51,17 +51,12 @@ final class _Rig {
       ),
     );
     final Uri origin = Uri.parse('http://127.0.0.1:1');
-    ai = agent
-        ? FirebaseAI.agentPlatform(
-            app: app,
-            httpClient: client,
-            serverOrigin: origin,
-          )
-        : FirebaseAI.googleAI(
-            app: app,
-            httpClient: client,
-            serverOrigin: origin,
-          );
+    ai = FirebaseAI.test(
+      app: app,
+      location: agent ? 'global' : null,
+      httpClient: client,
+      serverOrigin: origin,
+    );
     model = ai.generativeModel(model: 'gemini-test');
   }
 
@@ -382,14 +377,14 @@ void main() {
           '{"candidates":[{"content":{"parts":[{"text":"a"}]}}]}',
           '{"candidates":[{"content":{"parts":[{"text":"b"}]}}]}',
         ]).candidates.single;
-        expect(candidate.content.role, 'model');
+        expect(candidate.content.role, ContentRole.model);
       });
 
       test('a candidate without content has the role model and no parts', () {
         final Candidate candidate = _aggregate(<String>[
           '{"candidates":[{"finishReason":"STOP"}]}',
         ]).candidates.single;
-        expect(candidate.content.role, 'model');
+        expect(candidate.content.role, ContentRole.model);
         expect(candidate.content.parts, isEmpty);
       });
 
@@ -399,7 +394,7 @@ void main() {
           '{"candidates":[{"content":{"role":"user","parts":[{"text":"b"}]}}]}',
           '{"candidates":[{"content":{"role":"model","parts":[{"text":"c"}]}}]}',
         ]).candidates.single;
-        expect(candidate.content.role, 'user');
+        expect(candidate.content.role, ContentRole.user);
       });
     });
 
@@ -643,7 +638,7 @@ void main() {
         final ChatSession chat = rig.model.startChat();
         await chat.sendMessageStream(Content.text('hi')).toList();
         expect(chat.history, hasLength(2));
-        expect(chat.history[1].role, 'model');
+        expect(chat.history[1].role, ContentRole.model);
         expect(
           chat.history[1].parts.map((Part p) => (p as TextPart).text),
           <String>['a', 'b'],

@@ -60,10 +60,12 @@ void main() {
 
   group('valid optional names', () {
     test('all properties optional: required is empty', () {
-      final Schema schema = Schema.object(
-        properties: properties,
-        optionalProperties: const <String>['a', 'b'],
-      );
+      final ObjectSchema schema =
+          Schema.object(
+                properties: properties,
+                optionalProperties: const <String>['a', 'b'],
+              )
+              as ObjectSchema;
       expect(schema.toJson()['required'], isEmpty);
       expect(schema.optionalProperties, <String>['a', 'b']);
     });

@@ -18,7 +18,7 @@ Future<void> main(List<String> arguments) async {
         responseMimeType: 'application/json',
         responseSchema: Schema.array(
           items: Schema.object(
-            properties: <String, Schema>{
+            properties: const <String, Schema>{
               'name': Schema.string(),
               'minutes': Schema.integer(description: 'Preparation time.'),
               'vegetarian': Schema.boolean(),

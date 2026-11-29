@@ -1,4 +1,4 @@
-// §5.4.1: every call returns the response; only the four accessors throw `response-error`, for a response
+// §5.4.1: every call returns the response; only `text` throws `response-error`, for a response
 // with no candidate and a promptFeedback.blockReason, or for one of the 16 blocking finish reasons of the
 // first candidate. MAX_TOKENS, OTHER, STOP and unknown never throw.
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
@@ -92,13 +92,13 @@ final Map<String, Object? Function(GenerateContentResponse)> _accessors =
       'functionCalls': (GenerateContentResponse r) => r.functionCalls,
     };
 
-void expectAllThrow(GenerateContentResponse response) {
-  _accessors.forEach((
-    String name,
-    Object? Function(GenerateContentResponse) read,
-  ) {
-    expect(() => read(response), throwsA(_responseError), reason: name);
-  });
+/// A blocked response: `text` throws `response-error`; the other accessors do not throw and give
+/// nothing.
+void expectBlocked(GenerateContentResponse response) {
+  expect(() => response.text, throwsA(_responseError), reason: 'text');
+  expect(response.thoughtSummary, isNull, reason: 'thoughtSummary');
+  expect(response.inlineDataParts, isEmpty, reason: 'inlineDataParts');
+  expect(response.functionCalls, isEmpty, reason: 'functionCalls');
 }
 
 void expectNoneThrows(GenerateContentResponse response) {
@@ -122,7 +122,7 @@ final class _Rig {
       ),
       name: 'ai-finish-${_appCounter++}',
     );
-    ai = FirebaseAI.googleAI(
+    ai = FirebaseAI.test(
       app: app,
       httpClient: MockClient(
         (http.Request request) async => http.Response(
@@ -195,45 +195,48 @@ void main() {
     });
   });
 
-  group('the 16 blocking finish reasons throw from all four accessors', () {
-    for (final String reason in _blocking) {
-      test(reason, () {
-        final GenerateContentResponse response = _response(
-          <Map<String, Object?>>[_candidate(finishReason: reason)],
-        );
-        expectAllThrow(response);
-        for (final Object? Function(GenerateContentResponse) read
-            in _accessors.values) {
+  group(
+    'the 16 blocking finish reasons make text throw and the other accessors give nothing',
+    () {
+      for (final String reason in _blocking) {
+        test(reason, () {
+          final GenerateContentResponse response = _response(
+            <Map<String, Object?>>[_candidate(finishReason: reason)],
+          );
+          expectBlocked(response);
           try {
-            read(response);
-            fail('the accessor did not throw');
+            response.text;
+            fail('text did not throw');
           } on FirebaseAIException catch (error) {
             expect(error.response, same(response));
             expect(error.message, contains(reason));
           }
-        }
-      });
-    }
-  });
+        });
+      }
+    },
+  );
 
   group('no candidate', () {
     for (final String reason in _blockReasons) {
-      test('with the block reason $reason the accessors throw', () {
-        final GenerateContentResponse response = _response(
-          <Map<String, Object?>>[],
-          promptFeedback: <String, Object?>{
-            'blockReason': reason,
-            'blockReasonMessage': 'no',
-          },
-        );
-        expectAllThrow(response);
-        try {
-          response.text;
-          fail('text did not throw');
-        } on FirebaseAIException catch (error) {
-          expect(error.response, same(response));
-        }
-      });
+      test(
+        'with the block reason $reason text throws and the others give nothing',
+        () {
+          final GenerateContentResponse response = _response(
+            <Map<String, Object?>>[],
+            promptFeedback: <String, Object?>{
+              'blockReason': reason,
+              'blockReasonMessage': 'no',
+            },
+          );
+          expectBlocked(response);
+          try {
+            response.text;
+            fail('text did not throw');
+          } on FirebaseAIException catch (error) {
+            expect(error.response, same(response));
+          }
+        },
+      );
     }
 
     test('promptFeedback without blockReason does not throw', () {
@@ -301,7 +304,7 @@ void main() {
     });
 
     test('a blocking first candidate throws although the second is fine', () {
-      expectAllThrow(
+      expectBlocked(
         _response(<Map<String, Object?>>[
           _candidate(finishReason: 'SAFETY', text: 'first'),
           _candidate(finishReason: 'STOP', text: 'second'),
@@ -361,7 +364,7 @@ void main() {
       expect(response.candidates, isEmpty);
       expect(response.promptFeedback!.blockReason, BlockReason.safety);
       expect(response.promptFeedback!.blockReasonMessage, 'no');
-      expectAllThrow(response);
+      expectBlocked(response);
     });
 
     test(
@@ -380,8 +383,8 @@ void main() {
             .toList();
         expect(chunks, hasLength(4));
         expect(chunks[0].text, 'a');
-        expectAllThrow(chunks[1]);
-        expectAllThrow(chunks[2]);
+        expectBlocked(chunks[1]);
+        expectBlocked(chunks[2]);
         expectNoneThrows(chunks[3]);
         expect(chunks[3].usageMetadata!.totalTokenCount, 4);
       },
@@ -433,7 +436,7 @@ void main() {
           .startChat()
           .sendMessage(Content.text('hi'));
       expect(response.promptFeedback!.blockReason, BlockReason.blocklist);
-      expectAllThrow(response);
+      expectBlocked(response);
     });
   });
 }

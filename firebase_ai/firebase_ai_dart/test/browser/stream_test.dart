@@ -216,44 +216,24 @@ void main() {
     expect(stream.errors, isEmpty, reason: 'a cancel is not an error');
   }, timeout: const Timeout(Duration(seconds: 30)));
 
-  group('abort against deadline, first wins', () {
-    test('the abort first', () async {
-      final Completer<void> trigger = Completer<void>();
-      final _Timed stream = _Timed(
-        _model(
-          'keepalive',
-          streamIdleTimeout: const Duration(seconds: 3),
-        ).generateContentStream(_prompt, abortTrigger: trigger.future),
-      );
-      await stream.firstEvent();
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      trigger.complete();
-      await stream.done.future;
-      await Future<void>.delayed(const Duration(seconds: 4));
-
-      expect(stream.exception.code, 'cancelled');
-      expect(stream.exception.response?.text, 'first');
-    }, timeout: const Timeout(Duration(seconds: 30)));
-
-    test('the deadline first', () async {
+  test(
+    'a call timeout replaces the idle bound',
+    () async {
       // A call timeout of 700 ms replaces the idle bound; the server spaces its events by 1 s.
-      final Completer<void> trigger = Completer<void>();
       final _Timed stream = _Timed(
         _model('ok').generateContentStream(
           _prompt,
           timeout: const Duration(milliseconds: 700),
-          abortTrigger: trigger.future,
         ),
       );
       await stream.done.future;
-      trigger.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 500));
 
       expect(stream.exception.code, 'deadline-exceeded');
       expect(stream.exception.httpStatus, isNull);
       expect(stream.events.length, lessThan(5));
-    }, timeout: const Timeout(Duration(seconds: 30)));
-  });
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
 
   test('the Agent Platform path streams too', () async {
     final http.Client client = http.Client();

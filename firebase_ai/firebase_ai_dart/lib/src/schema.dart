@@ -1,5 +1,4 @@
-import 'dart:collection';
-
+import 'package:firebase_ai_dart/src/json_value.dart';
 import 'package:meta/meta.dart';
 
 /// The type of a [Schema] value.
@@ -32,158 +31,84 @@ enum SchemaType {
 
 /// The shape of a value: a function's parameters or a structured answer.
 ///
-/// A subset of an OpenAPI 3.0 schema object. Properties of an object are required unless listed in
+/// A subset of an OpenAPI 3.0 schema object. Build one with the constructors; switch over the
+/// final subclasses to read the fields only some shapes have (`items` of an [ArraySchema], the
+/// `properties` of an [ObjectSchema]). Properties of an object are required unless listed in
 /// `optionalProperties`.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 @immutable
-final class Schema {
-  Schema._(
-    this.type, {
-    this.format,
-    this.description,
-    this.title,
-    this.nullable,
-    List<String>? enumValues,
-    this.items,
-    this.minItems,
-    this.maxItems,
-    this.minimum,
-    this.maximum,
-    Map<String, Schema>? properties,
-    List<String>? optionalProperties,
-    List<String>? propertyOrdering,
-    List<Schema>? anyOf,
-  }) : enumValues = _listOrNull(enumValues),
-       properties = properties == null
-           ? null
-           : UnmodifiableMapView<String, Schema>(
-               Map<String, Schema>.of(properties),
-             ),
-       optionalProperties = _listOrNull(optionalProperties),
-       propertyOrdering = _listOrNull(propertyOrdering),
-       anyOf = _listOrNull(anyOf);
+sealed class Schema {
+  const Schema._({this.description, this.title, this.nullable});
 
   /// A text value. [format] is sent as it is.
-  Schema.string({
+  const factory Schema.string({
     String? description,
     String? title,
     bool? nullable,
     String? format,
-  }) : this._(
-         SchemaType.string,
-         description: description,
-         title: title,
-         nullable: nullable,
-         format: format,
-       );
+  }) = StringSchema._;
 
   /// A text value that is one of [enumValues]; sends format `enum`.
-  Schema.enumString({
-    required List<String> enumValues,
+  factory Schema.enumString({
+    required Iterable<String> enumValues,
     String? description,
     String? title,
     bool? nullable,
-  }) : this._(
-         SchemaType.string,
-         enumValues: enumValues,
-         description: description,
-         title: title,
-         nullable: nullable,
-         format: 'enum',
-       );
+  }) = EnumSchema._;
 
   /// A whole number. [format] may be `int32` or `int64`.
-  Schema.integer({
+  const factory Schema.integer({
     String? description,
     String? title,
     bool? nullable,
     String? format,
     int? minimum,
     int? maximum,
-  }) : this._(
-         SchemaType.integer,
-         description: description,
-         title: title,
-         nullable: nullable,
-         format: format,
-         minimum: minimum,
-         maximum: maximum,
-       );
+  }) = IntegerSchema._;
 
   /// A number with a fraction. [format] may be `float` or `double`; [minimum] and [maximum] must be
   /// finite when the request is made.
-  Schema.number({
+  const factory Schema.number({
     String? description,
     String? title,
     bool? nullable,
     String? format,
     double? minimum,
     double? maximum,
-  }) : this._(
-         SchemaType.number,
-         description: description,
-         title: title,
-         nullable: nullable,
-         format: format,
-         minimum: minimum,
-         maximum: maximum,
-       );
+  }) = NumberSchema._;
 
   /// True or false.
-  Schema.boolean({String? description, String? title, bool? nullable})
-    : this._(
-        SchemaType.boolean,
-        description: description,
-        title: title,
-        nullable: nullable,
-      );
+  const factory Schema.boolean({
+    String? description,
+    String? title,
+    bool? nullable,
+  }) = BooleanSchema._;
 
   /// A list whose elements match [items].
-  Schema.array({
+  const factory Schema.array({
     required Schema items,
     String? description,
     String? title,
     bool? nullable,
     int? minItems,
     int? maxItems,
-  }) : this._(
-         SchemaType.array,
-         items: items,
-         description: description,
-         title: title,
-         nullable: nullable,
-         minItems: minItems,
-         maxItems: maxItems,
-       );
+  }) = ArraySchema._;
 
   /// An object with [properties]. Every property is required unless named in [optionalProperties].
   ///
   /// Throws [ArgumentError] when [optionalProperties] names a key that is not in [properties].
-  Schema.object({
+  factory Schema.object({
     required Map<String, Schema> properties,
-    List<String>? optionalProperties,
-    List<String>? propertyOrdering,
+    Iterable<String>? optionalProperties,
+    Iterable<String>? propertyOrdering,
     String? description,
     String? title,
     bool? nullable,
-  }) : this._(
-         SchemaType.object,
-         properties: properties,
-         optionalProperties: _checkOptional(properties, optionalProperties),
-         propertyOrdering: propertyOrdering,
-         description: description,
-         title: title,
-         nullable: nullable,
-       );
+  }) = ObjectSchema._;
 
   /// A value that matches at least one of [schemas].
-  Schema.anyOf({required List<Schema> schemas})
-    : this._(SchemaType.anyOf, anyOf: schemas);
-
-  /// The type of the value.
-  final SchemaType type;
-
-  /// The format of a primitive value, for example `int32` or `enum`.
-  final String? format;
+  factory Schema.anyOf({required Iterable<Schema> schemas}) = AnyOfSchema._;
 
   /// What the value means; the model reads it.
   final String? description;
@@ -194,67 +119,244 @@ final class Schema {
   /// Whether the value may be null.
   final bool? nullable;
 
-  /// The allowed values of an enum string.
-  final List<String>? enumValues;
+  /// The type of the value.
+  SchemaType get type;
 
-  /// The schema of the elements of an array.
-  final Schema? items;
+  /// The JSON object. `required` lists every key of [ObjectSchema.properties] not in
+  /// [ObjectSchema.optionalProperties].
+  Map<String, Object?> toJson() => <String, Object?>{
+    'type': ?type._wire,
+    'description': ?description,
+    'title': ?title,
+    'nullable': ?nullable,
+  };
 
-  /// The fewest elements of an array.
-  final int? minItems;
+  /// Equal when [other] is of the same class and sends the same JSON.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Schema &&
+          other.runtimeType == runtimeType &&
+          jsonEquals(other.toJson(), toJson());
 
-  /// The most elements of an array.
-  final int? maxItems;
+  @override
+  int get hashCode => jsonHash(toJson());
+}
+
+/// A text [Schema].
+final class StringSchema extends Schema {
+  const StringSchema._({
+    super.description,
+    super.title,
+    super.nullable,
+    this.format,
+  }) : super._();
+
+  /// The format, for example `date-time`; sent as it is.
+  final String? format;
+
+  @override
+  SchemaType get type => SchemaType.string;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    ...super.toJson(),
+    'format': ?format,
+  };
+}
+
+/// A text [Schema] with a fixed set of values; its format is `enum`.
+final class EnumSchema extends Schema {
+  EnumSchema._({
+    required Iterable<String> enumValues,
+    super.description,
+    super.title,
+    super.nullable,
+  }) : enumValues = List<String>.unmodifiable(enumValues),
+       super._();
+
+  /// The allowed values; unmodifiable.
+  final List<String> enumValues;
+
+  @override
+  SchemaType get type => SchemaType.string;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    ...super.toJson(),
+    'format': 'enum',
+    'enum': enumValues,
+  };
+}
+
+/// A whole-number [Schema].
+final class IntegerSchema extends Schema {
+  const IntegerSchema._({
+    super.description,
+    super.title,
+    super.nullable,
+    this.format,
+    this.minimum,
+    this.maximum,
+  }) : super._();
+
+  /// The format: `int32` or `int64`.
+  final String? format;
 
   /// The smallest allowed number.
-  final num? minimum;
+  final int? minimum;
 
   /// The largest allowed number.
-  final num? maximum;
+  final int? maximum;
 
-  /// The properties of an object.
-  final Map<String, Schema>? properties;
+  @override
+  SchemaType get type => SchemaType.integer;
 
-  /// The properties of an object that may be absent.
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    ...super.toJson(),
+    'format': ?format,
+    'minimum': ?minimum,
+    'maximum': ?maximum,
+  };
+}
+
+/// A [Schema] of numbers with a fraction.
+final class NumberSchema extends Schema {
+  const NumberSchema._({
+    super.description,
+    super.title,
+    super.nullable,
+    this.format,
+    this.minimum,
+    this.maximum,
+  }) : super._();
+
+  /// The format: `float` or `double`.
+  final String? format;
+
+  /// The smallest allowed number.
+  final double? minimum;
+
+  /// The largest allowed number.
+  final double? maximum;
+
+  @override
+  SchemaType get type => SchemaType.number;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    ...super.toJson(),
+    'format': ?format,
+    'minimum': ?minimum,
+    'maximum': ?maximum,
+  };
+}
+
+/// A true-or-false [Schema].
+final class BooleanSchema extends Schema {
+  const BooleanSchema._({super.description, super.title, super.nullable})
+    : super._();
+
+  @override
+  SchemaType get type => SchemaType.boolean;
+}
+
+/// A [Schema] of lists.
+final class ArraySchema extends Schema {
+  const ArraySchema._({
+    required this.items,
+    super.description,
+    super.title,
+    super.nullable,
+    this.minItems,
+    this.maxItems,
+  }) : super._();
+
+  /// The schema of the elements.
+  final Schema items;
+
+  /// The fewest elements.
+  final int? minItems;
+
+  /// The most elements.
+  final int? maxItems;
+
+  @override
+  SchemaType get type => SchemaType.array;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    ...super.toJson(),
+    'items': items.toJson(),
+    'minItems': ?minItems,
+    'maxItems': ?maxItems,
+  };
+}
+
+/// A [Schema] of objects with named properties.
+final class ObjectSchema extends Schema {
+  ObjectSchema._({
+    required Map<String, Schema> properties,
+    Iterable<String>? optionalProperties,
+    Iterable<String>? propertyOrdering,
+    super.description,
+    super.title,
+    super.nullable,
+  }) : properties = Map<String, Schema>.unmodifiable(properties),
+       optionalProperties = _checkOptional(properties, optionalProperties),
+       propertyOrdering = propertyOrdering == null
+           ? null
+           : List<String>.unmodifiable(propertyOrdering),
+       super._();
+
+  /// The properties; unmodifiable.
+  final Map<String, Schema> properties;
+
+  /// The properties that may be absent; null when every property is required.
   final List<String>? optionalProperties;
 
   /// The order the model should write the properties in.
   final List<String>? propertyOrdering;
 
-  /// The schemas of [SchemaType.anyOf].
-  final List<Schema>? anyOf;
+  @override
+  SchemaType get type => SchemaType.object;
 
-  /// The JSON object. `required` lists every key of [properties] not in [optionalProperties].
+  @override
   Map<String, Object?> toJson() {
-    final Map<String, Schema>? properties = this.properties;
     final List<String> optional = optionalProperties ?? const <String>[];
     return <String, Object?>{
-      'type': ?type._wire,
-      'format': ?format,
-      'description': ?description,
-      'title': ?title,
-      'nullable': ?nullable,
-      'enum': ?enumValues,
-      'items': ?items?.toJson(),
-      'minItems': ?minItems,
-      'maxItems': ?maxItems,
-      'minimum': ?minimum,
-      'maximum': ?maximum,
-      if (properties != null) ...<String, Object?>{
-        'properties': <String, Object?>{
-          for (final MapEntry<String, Schema> entry in properties.entries)
-            entry.key: entry.value.toJson(),
-        },
-        'required': <String>[
-          for (final String key in properties.keys)
-            if (!optional.contains(key)) key,
-        ],
+      ...super.toJson(),
+      'properties': <String, Object?>{
+        for (final MapEntry<String, Schema> entry in properties.entries)
+          entry.key: entry.value.toJson(),
       },
+      'required': <String>[
+        for (final String key in properties.keys)
+          if (!optional.contains(key)) key,
+      ],
       'propertyOrdering': ?propertyOrdering,
-      if (anyOf case final List<Schema> anyOf)
-        'anyOf': <Object?>[for (final Schema schema in anyOf) schema.toJson()],
     };
   }
+}
+
+/// A [Schema] of values that match at least one of several schemas; no `type` is sent.
+final class AnyOfSchema extends Schema {
+  AnyOfSchema._({required Iterable<Schema> schemas})
+    : anyOf = List<Schema>.unmodifiable(schemas),
+      super._();
+
+  /// The alternatives; unmodifiable.
+  final List<Schema> anyOf;
+
+  @override
+  SchemaType get type => SchemaType.anyOf;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    ...super.toJson(),
+    'anyOf': <Object?>[for (final Schema schema in anyOf) schema.toJson()],
+  };
 }
 
 /// A JSON Schema written by hand, sent as it is in `responseJsonSchema`.
@@ -269,9 +371,13 @@ final class JsonSchema {
 
 List<String>? _checkOptional(
   Map<String, Schema> properties,
-  List<String>? optionalProperties,
+  Iterable<String>? optionalProperties,
 ) {
-  for (final String name in optionalProperties ?? const <String>[]) {
+  if (optionalProperties == null) {
+    return null;
+  }
+  final List<String> names = List<String>.unmodifiable(optionalProperties);
+  for (final String name in names) {
     if (!properties.containsKey(name)) {
       throw ArgumentError.value(
         name,
@@ -280,8 +386,5 @@ List<String>? _checkOptional(
       );
     }
   }
-  return optionalProperties;
+  return names;
 }
-
-List<T>? _listOrNull<T>(List<T>? list) =>
-    list == null ? null : UnmodifiableListView<T>(List<T>.of(list));

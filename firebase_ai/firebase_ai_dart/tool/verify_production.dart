@@ -696,7 +696,7 @@ Future<CheckResult> _k6StructuredOutput(_Run run) async {
   final GenerationConfig schemaConfig = GenerationConfig(
     responseMimeType: 'application/json',
     responseSchema: Schema.object(
-      properties: <String, Schema>{'answer': Schema.string()},
+      properties: const <String, Schema>{'answer': Schema.string()},
     ),
   );
   const GenerationConfig jsonSchemaConfig = GenerationConfig(

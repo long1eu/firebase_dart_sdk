@@ -65,8 +65,6 @@ firebase_admin_dart|FirebaseAdminApp.httpClient|internal-annotation
 firebase_admin_dart|FirebaseAdminApp.now|internal-annotation
 firebase_admin_dart|FirebaseAdminApp.signRs256|internal-annotation
 firebase_admin_dart|FirebaseAdminApp.signerEmail|internal-annotation
-firebase_ai_dart|FirebaseAI.agentPlatform(serverOrigin)|visible-for-testing
-firebase_ai_dart|FirebaseAI.googleAI(serverOrigin)|visible-for-testing
 firebase_ai_dart|FirebaseAIException.withResponse|internal-annotation
 firebase_analytics_dart|AnalyticsDevice.toRequest|internal-annotation
 firebase_analytics_dart|AnalyticsUserLocation.toRequest|internal-annotation
