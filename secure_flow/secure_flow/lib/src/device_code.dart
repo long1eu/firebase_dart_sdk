@@ -44,11 +44,12 @@ final class DeviceCode {
     },
   );
 
-  /// The person's instruction: the page and the code and, when there is an [appName], the app
-  /// and the [caution].
+  /// The person's instruction: the page, the code, the app when there is an [appName], and
+  /// always the [caution].
   @override
   String toString() => switch (appName) {
-    null => 'Open $verificationUri on any device and enter the code $userCode.',
+    null =>
+      'Open $verificationUri on any device and enter the code $userCode. $caution',
     final String appName =>
       'Open $verificationUri on any device and enter the code $userCode to sign in to '
           '$appName. $caution',

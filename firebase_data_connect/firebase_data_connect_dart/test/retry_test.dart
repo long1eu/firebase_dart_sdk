@@ -558,6 +558,47 @@ void main() {
       },
     );
 
+    test(
+      'a sign-out and a sign-in of the same user during the wait for App Check: the '
+      'mutation is not sent anonymously',
+      () async {
+        final FirebaseApp app = newTestApp();
+        final FakeAuthProvider auth = FakeAuthProvider('token-a', 'user-a');
+        installAuth(app, auth);
+        final FakeAppCheckProvider appCheck = FakeAppCheckProvider();
+        app.appCheckProvider = appCheck;
+        auth.holdCalls();
+        appCheck.holdCalls();
+        final FakeTransport transport = FakeTransport();
+        final DataConnect dc = _dataConnect(app, transport);
+        addTearDown(dc.close);
+
+        final Future<void> result = expectLater(
+          dc.executeMutation('UpdateProfile'),
+          throwsA(
+            _isCode('aborted')
+                .having((e) => e.cause, 'cause', isNull)
+                .having((e) => e.serverMessage, 'serverMessage', isNull)
+                .having((e) => e.message, 'message', contains('signed out')),
+          ),
+        );
+        await pumpEventQueue();
+        // The Auth provider answers while nobody is signed in: no token.
+        auth.changeUser(null, '');
+        auth.waiting.single.completeError(
+          const FirebaseNoSignedInUserException(),
+        );
+        await pumpEventQueue();
+        // The same user is back before App Check answers.
+        auth.changeUser('user-a', 'token-a');
+        appCheck.waiting.single.complete(
+          const AppCheckTokenResult(fakeAppCheckToken),
+        );
+        await result;
+        expect(transport.calls, isEmpty);
+      },
+    );
+
     test('a sign-in during the wait of a call made without a user: sent '
         'without the Auth token, with App Check', () async {
       final FirebaseApp app = newTestApp();

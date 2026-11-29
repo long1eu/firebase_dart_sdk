@@ -6,6 +6,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:secure_flow/secure_flow.dart';
+import 'package:secure_flow/src/loopback_settings.dart';
+
+/// The simulated browser answers at once, where a person needs seconds: without this, every run
+/// of a test file would hold its answer for the two seconds after the launch
+/// (`defaultLaunchHold`). `launch_test.dart` tests the hold itself. Call it first in `main`.
+void answersAtOnce() => LoopbackSettings.launchHoldOfTests = Duration.zero;
 
 /// What the simulated browser got back.
 class Answer {

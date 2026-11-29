@@ -12,6 +12,7 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
   SecureEnvironment? environment,
   Duration timeout = const Duration(minutes: 5),
   http.Client? httpClient,
+  bool requireAccountCheck = false,
 }) => throw UnsupportedError(
   'The loopback OAuth sign-in needs dart:io (desktop and command line).',
 );

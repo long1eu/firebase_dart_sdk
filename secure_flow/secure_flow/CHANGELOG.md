@@ -6,24 +6,45 @@
   first GET with a redirect to the URL of the flow. Before, the authorization URL (state, PKCE challenge, nonce)
   could be read by other accounts of the machine from the process list (`ps` on macOS, `/proc` on Linux), and
   whoever read it could finish the flow with an account of their own. The launch address is good once: a second
-  request to it, or a request to a path that is not part of the flow (a browser's requests for its icons and
-  `/.well-known/` excepted), ends the run with a `SecureFlowRefused`, and no answer is accepted after that. An
-  answer that comes before the launch address was fetched is refused. **What changes for callers:** a presenter that
-  reads the URL it is shown (its query, its host) now sees the launch address; open it as it is. A request to
-  another path used to get a 404 and the run went on; now it ends the run.
+  GET of it, or a request to it that is not a GET or names another `Host`, ends the run with a `SecureFlowRefused`,
+  and no answer is accepted after that. A `HEAD` of it gets a 405 and does not use it up. An answer that comes
+  before the launch address was fetched is refused. A request to any other path gets a 404 and changes nothing, as
+  before: a web page in any browser of the machine must not be able to end a sign-in by requesting a port it
+  guesses. **What changes for callers:** a presenter that reads the URL it is shown (its query, its host) now sees
+  the launch address; open it as it is.
+- **An answer is taken no sooner than 2 seconds after the launch address was fetched**, on every system. If someone
+  else fetched the address first (through a program of the person's own account that relays connections, which the
+  check of the account cannot see through), the person's browser makes the second fetch within that time and the
+  run ends before the first one's answer is read. A flow that completes faster waits out the rest, so a result can
+  arrive up to 2 seconds later than before.
 - **Security: on Linux and macOS the loopback server accepts connections of its own account only.** For the fetch of
   the launch address, the flow's page and the answer, it looks up the owner of the client's end of the connection:
-  `/proc/net/tcp` and `/proc/net/tcp6` on Linux, `/usr/sbin/lsof` on macOS, compared with the effective user id. A
-  connection of another account (or one the system does not list for this account, or the overflow id 65534) is
-  refused and ends the run with a `SecureFlowRefused`. Windows has no check: other accounts cannot read the launch
+  `/proc/net/tcp` and `/proc/net/tcp6` on Linux, `/usr/sbin/lsof` on macOS, compared with the effective user id
+  (`/proc/self/status` on Linux, `/usr/bin/id -u` on macOS). A connection of user id 0 (root) counts as the app's
+  own: root can read the app anyway, and WSL2 relays a Windows browser's connection through a root process. A
+  connection of another account (or one the system does not list for this account, or the overflow id 65534, or on
+  Linux a row of a socket that no process holds) is refused and ends the run with a `SecureFlowRefused`. On every
+  system, a connection that does not come from 127.0.0.1, ::1 or ::ffff:127.0.0.1 exactly is refused and ends the
+  run before any lookup: a local client can connect to 127.0.0.1 from another of the machine's addresses, which
+  the lookup would not find. Windows has no check: other accounts cannot read the launch
   address there without administrator rights. Android and iOS have no check and hold nothing: the browser is opened
   through the system and apps are sandboxed from each other. On any other system, and where the lookup fails (no readable
   `/proc/net`, `lsof` cannot run, as in a macOS app with the App Sandbox), the answer is held, unparsed, until 15 seconds have passed since the launch
   address was fetched; a second fetch of it ends the run. So on those systems a result can arrive up to 15 seconds
   later than before. The README has the table of what each system guarantees.
+- `SecureFlow.run` (and `FacebookDeviceFlow.run`) take `requireAccountCheck` (default false). With true, a run on
+  the loopback server throws a `SecureFlowRefused` before the server is bound and before anything is shown where
+  the system cannot tell the account of a connection (the 15 second case), and a connection it cannot check during
+  the run ends it. `SecureFlowRefused.accountCheckUnavailable` (new, false otherwise) is true for that refusal.
+  Set it for a flow whose result changes an account for good, such as a link. Not breaking for callers; a class
+  of your own that overrides `run` adds the parameter.
+- The page of a flow is built only after the state of the request was checked, so a GET of a pageless flow's path
+  without the state now gets the 400 `state` refusal instead of a 404. The session path is compared in constant
+  time.
 - The opener is started by its absolute path: `/usr/bin/open`, `%SystemRoot%\System32\rundll32.exe` (`C:\Windows`
   when the variable is missing or not an absolute path), and `xdg-open` from `/usr/bin`, `/bin`, `/usr/local/bin` or
-  an absolute folder of `PATH` (its bare name only when it is in none of them).
+  an absolute folder of `PATH`. When it is in none of them, `openInSystemBrowser` throws a `StateError` that says
+  so; the bare name is never run, since it would be looked up in relative folders of `PATH` too.
 - `openInSystemBrowser` opens `http` and `https` URLs with a host only; anything else is an `ArgumentError` before a
   process starts.
 - An `OAuthFlow` runs once: a second `run` of the same object throws a `StateError` before anything is fetched or
@@ -50,11 +71,17 @@
   app's name and a caution next to the code, and show which account signed in.
 - `FacebookDeviceFlow(appName:)` and `FacebookDeviceFlow.appName`, `DeviceCode.appName` and `DeviceCode.caution`:
   with an app name, the text of the code (`DeviceCode.toString`, what `ConsolePresenter` writes) ends with "to sign
-  in to <app name>. Enter a code only if you asked for it yourself, just now." Without one it is unchanged. A name
+  in to <app name>. Enter a code only if you asked for it yourself, just now." A name
   longer than 64 characters, or with control or text direction characters, is an `ArgumentError`.
 - Security: `FacebookDeviceFlow` shows a verification URL only when it is an `https` page of `facebook.com` or a
   subdomain of it (default port, printable ASCII). It checked `https`, a host and no user info before. Any other
   answer fails with `FacebookDeviceFailureReason.response` and nothing is shown.
+- Security: the host of that verification URL must also be made of `a-z`, `0-9`, `.` and `-` only, after
+  lowercasing. Dart's `Uri` keeps an escape in a host, so `https://evil.example%2F.facebook.com/device` passed the
+  `facebook.com` check before; it is now a `FacebookDeviceFailureReason.response`.
+- `DeviceCode.toString` (what `ConsolePresenter` writes) always ends with the caution, `DeviceCode.caution`: "Enter
+  a code only if you asked for it yourself, just now." With an app name it says which app before it; without one
+  the text had no caution before.
 - `FacebookDeviceFlow`: the `ArgumentError` of a malformed scope no longer repeats the value (a token pasted there by
   mistake stayed in the error text).
 - Docs: the README named `SecureFlow.presentDirectlyCancellable`, which does not exist; it is `presentDirectlyUntil`.

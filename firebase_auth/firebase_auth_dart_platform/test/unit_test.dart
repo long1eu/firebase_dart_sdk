@@ -181,6 +181,7 @@ Matcher throwsAuthCode(String code) => throwsA(
 );
 
 void main() {
+  answersAtOnce();
   setUpAll(() {
     // Pretend to be on Linux, where registerWith also installs the Dart core.
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;

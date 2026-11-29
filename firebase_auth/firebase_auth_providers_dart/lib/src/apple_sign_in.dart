@@ -119,6 +119,13 @@ final class AppleSignInResult {
 /// expired, or another Apple error; the `cause` is the [AppleWebFailure]), `argument-error` (the
 /// flow refuses [presenter], or a scope that Apple does not know), and
 /// `operation-not-supported-in-this-environment` as above.
+///
+/// [requireAccountCheck] is that of `SecureFlow.run`: with it the relay path runs on the loopback
+/// server only where the system tells which account of the computer a connection belongs to, and
+/// throws `operation-not-supported-in-this-environment` before anything is shown where it cannot
+/// (the `cause` is the `SecureFlowRefused`, whose `accountCheckUnavailable` is true). Pass true
+/// when you link the result to the signed-in user yourself (`linkWithCredential`);
+/// `FirebaseUserAuth.linkWithApple` always does. It changes nothing for the native sheet.
 Future<AppleSignInResult> authorizeWithApple({
   AppleRelay? relay,
   List<String> scopes = const <String>['name', 'email'],
@@ -126,6 +133,7 @@ Future<AppleSignInResult> authorizeWithApple({
   SecureEnvironment? environment,
   Duration timeout = const Duration(minutes: 5),
   Future<void>? cancel,
+  bool requireAccountCheck = false,
 }) async {
   final SecureEnvironment env = environment ?? SecureEnvironment.current();
   if (!canSignInWithApple(
@@ -172,6 +180,7 @@ Future<AppleSignInResult> authorizeWithApple({
         'back from the relay. If the browser showed a "Return to the app" button, it was not '
         'pressed in time, or the browser blocked the step to 127.0.0.1.',
     cancel: cancel,
+    requireAccountCheck: requireAccountCheck,
   );
   final AppleWebUser? user = result.user;
   return AppleSignInResult(

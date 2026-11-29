@@ -11,6 +11,10 @@
 - A custom callback that answers a limited-use request with the session token (it ignored `request.limitedUse`)
   gets a `provider-error`: a backend that consumes the token would otherwise use up the one every later request
   sends. A fixed-string callback therefore fails `getLimitedUseToken()` once that string is the session token.
+  The other direction is refused too: a session request answered with a limited-use token this instance handed
+  out (one of the last 16, not expired) is a `provider-error` and is not cached, since the backend that got it
+  may have consumed it. So a fixed-string callback fails `getToken()` after a `getLimitedUseToken()` that came
+  first.
 
 ### Breaking (unreleased API)
 

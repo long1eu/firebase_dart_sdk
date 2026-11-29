@@ -260,7 +260,8 @@ void main() {
           );
           expect(
             code.toString(),
-            'Open https://www.facebook.com/device on any device and enter the code $_userCode.',
+            'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+            '${DeviceCode.caution}',
           );
         });
       },
@@ -901,57 +902,58 @@ void main() {
       });
     });
 
-    test(
-      'a device/login answer the flow cannot trust: response, nothing shown',
-      () {
-        final List<_Responder> answers = <_Responder>[
-          _login(verificationUri: 'http://www.facebook.com/device'),
-          _login(verificationUri: 'javascript:alert(1)'),
-          _login(verificationUri: 'https://user@www.facebook.com/device'),
-          // A page that is not Facebook's: the person would type the code, and sign in, there.
-          _login(verificationUri: 'https://evil.example/device'),
-          _login(
-            verificationUri: 'https://www.facebook.com.evil.example/device',
-          ),
-          _login(verificationUri: 'https://evilfacebook.com/device'),
-          _login(verificationUri: 'https://facebook.com.:443@evil.example/'),
-          _login(verificationUri: 'https://www.facebook.com:8443/device'),
-          _login(verificationUri: 'https:///device'),
-          // Control characters, a space or a letter outside ASCII: nothing of it is shown.
-          _login(verificationUri: 'https://www.facebook.com/device\u001b[2J'),
-          _login(verificationUri: 'https://www.facebook.com/device\r\nOpen x'),
-          _login(verificationUri: 'https://www.facebook.com/\u0000device'),
-          _login(verificationUri: 'https://www.facebook.com/device now'),
-          _login(verificationUri: 'https://www.f\u0430cebook.com/device'),
-          _login(verificationUri: 'https://www.facebook.com/\u202edevice'),
-          _login(userCode: 'A1\u001b[2JNWZ9'),
-          _login(userCode: ''),
-          _login(expiresIn: 0),
-          _login(interval: '5'),
-          _login(interval: 61),
-          _login(expiresIn: 3601),
-          (_Request _) => _json(200, <String, Object?>{
-            'user_code': _userCode,
-            'verification_uri': 'https://www.facebook.com/device',
-            'expires_in': 420,
-          }),
-        ];
-        for (final _Responder answer in answers) {
-          fakeAsync((FakeAsync async) {
-            final _FakeGraph graph = _FakeGraph(async, login: answer);
-            final _Presenter presenter = _Presenter();
-            final _Outcome outcome = _start(_flow(graph), presenter);
-            async.elapse(const Duration(minutes: 1));
-            expect(
-              outcome.error,
-              _failure(FacebookDeviceFailureReason.response),
-            );
-            expect(presenter.shown, isEmpty);
-            expect(graph.polls, isEmpty);
-          });
-        }
-      },
-    );
+    test('a device/login answer the flow cannot trust: response, nothing shown', () {
+      final List<_Responder> answers = <_Responder>[
+        _login(verificationUri: 'http://www.facebook.com/device'),
+        _login(verificationUri: 'javascript:alert(1)'),
+        _login(verificationUri: 'https://user@www.facebook.com/device'),
+        // A page that is not Facebook's: the person would type the code, and sign in, there.
+        _login(verificationUri: 'https://evil.example/device'),
+        _login(verificationUri: 'https://www.facebook.com.evil.example/device'),
+        _login(verificationUri: 'https://evilfacebook.com/device'),
+        // A host with a percent-encoded character stays as it is in a parsed Uri and ends with
+        // .facebook.com; whatever decodes it opens evil.example.
+        _login(verificationUri: 'https://evil.example%2F.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%2f.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%23.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%3F@facebook.com/'),
+        _login(verificationUri: 'https://www_x.facebook.com/device'),
+        _login(verificationUri: 'https://[::1].facebook.com/device'),
+        _login(verificationUri: r'https://evil.example\.facebook.com/device'),
+        _login(verificationUri: 'https://facebook.com.:443@evil.example/'),
+        _login(verificationUri: 'https://www.facebook.com:8443/device'),
+        _login(verificationUri: 'https:///device'),
+        // Control characters, a space or a letter outside ASCII: nothing of it is shown.
+        _login(verificationUri: 'https://www.facebook.com/device\u001b[2J'),
+        _login(verificationUri: 'https://www.facebook.com/device\r\nOpen x'),
+        _login(verificationUri: 'https://www.facebook.com/\u0000device'),
+        _login(verificationUri: 'https://www.facebook.com/device now'),
+        _login(verificationUri: 'https://www.f\u0430cebook.com/device'),
+        _login(verificationUri: 'https://www.facebook.com/\u202edevice'),
+        _login(userCode: 'A1\u001b[2JNWZ9'),
+        _login(userCode: ''),
+        _login(expiresIn: 0),
+        _login(interval: '5'),
+        _login(interval: 61),
+        _login(expiresIn: 3601),
+        (_Request _) => _json(200, <String, Object?>{
+          'user_code': _userCode,
+          'verification_uri': 'https://www.facebook.com/device',
+          'expires_in': 420,
+        }),
+      ];
+      for (final _Responder answer in answers) {
+        fakeAsync((FakeAsync async) {
+          final _FakeGraph graph = _FakeGraph(async, login: answer);
+          final _Presenter presenter = _Presenter();
+          final _Outcome outcome = _start(_flow(graph), presenter);
+          async.elapse(const Duration(minutes: 1));
+          expect(outcome.error, _failure(FacebookDeviceFailureReason.response));
+          expect(presenter.shown, isEmpty);
+          expect(graph.polls, isEmpty);
+        });
+      }
+    });
   });
 
   test('a verification URL on facebook.com or a subdomain of it is shown', () {
@@ -1000,7 +1002,7 @@ void main() {
       });
     });
 
-    test('without one the code has none and its text is unchanged', () {
+    test('without one the code has none, and its text still has the caution', () {
       fakeAsync((FakeAsync async) {
         final _FakeGraph graph = _FakeGraph(async);
         final _Presenter presenter = _Presenter();
@@ -1009,7 +1011,8 @@ void main() {
         expect(presenter.shown.single.appName, isNull);
         expect(
           '${presenter.shown.single}',
-          'Open https://www.facebook.com/device on any device and enter the code $_userCode.',
+          'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+              '${DeviceCode.caution}',
         );
       });
     });
@@ -1073,7 +1076,8 @@ void main() {
         expect(outcome.token, isNotNull);
         expect(
           sink.toString(),
-          'Open https://www.facebook.com/device on any device and enter the code $_userCode.\n',
+          'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+          '${DeviceCode.caution}\n',
         );
       });
     });

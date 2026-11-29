@@ -1,7 +1,7 @@
 // The launch of a flow on the loopback server: the presenter is shown a launch address that is good
 // once, the URL of the flow goes to the browser in the answer to it, and only a connection of this
-// program's own account takes part. The account of a connection is a seam (LoopbackSettings), and
-// one test asks the real system.
+// program's own account takes part. The account of a connection and the times are a seam
+// (LoopbackSettings), and some tests ask the real system.
 
 @TestOn('vm')
 library;
@@ -62,6 +62,7 @@ Future<T> _run<T>(
   Future<void> Function(Uri shown) browser, {
   required PeerOwnerLookup peerOwner,
   Duration launchGrace = const Duration(seconds: 30),
+  Duration launchHold = Duration.zero,
   bool requirePeerCheck = false,
   Duration timeout = const Duration(seconds: 10),
 }) async {
@@ -70,13 +71,14 @@ Future<T> _run<T>(
     return await LoopbackSettings(
       peerOwner: peerOwner,
       launchGrace: launchGrace,
-      requirePeerCheck: requirePeerCheck,
+      launchHold: launchHold,
     ).run(
       () => flow.run(
         presenter: CallbackPresenter((Uri shown) {
           browsing = browser(shown);
         }),
         timeout: timeout,
+        requireAccountCheck: requirePeerCheck,
       ),
     );
   } finally {
@@ -102,6 +104,99 @@ Future<int?> _statusAfter(Uri url) async {
 
 String? _refusal(Answer answer) =>
     answer.headers.value('x-secure-flow-refusal');
+
+/// A flow with a page, which counts how often the page was built.
+final class _PageFlow extends SecureFlow<String> {
+  int pages = 0;
+
+  @override
+  SecureFlowPurpose get purpose => SecureFlowPurpose.recaptcha;
+
+  @override
+  List<SecurePresenterKind> get presenterKinds => SecurePresenterKind.values;
+
+  @override
+  SecureFlowHost get host => SecureFlowHost.loopbackIPv4;
+
+  @override
+  SecureAnswer get answer => const SecureAnswer.form();
+
+  @override
+  Uri start(SecureFlowSession session) =>
+      Uri.parse('${session.address}?state=${session.state}');
+
+  @override
+  SecurePage? page(SecureFlowSession session) {
+    pages++;
+    return const SecurePage.message(title: 'The page', text: 'Of the flow.');
+  }
+
+  @override
+  String parse(Map<String, String> parameters, SecureFlowSession session) =>
+      parameters['token'] ?? '';
+}
+
+/// One GET of [url] over a connection that comes from [source], written by hand. Returns the
+/// response as text.
+Future<String> _getFrom(InternetAddress source, Uri url) async {
+  final Socket socket = await Socket.connect(
+    InternetAddress.loopbackIPv4,
+    url.port,
+    sourceAddress: source,
+    timeout: const Duration(seconds: 5),
+  );
+  try {
+    socket.write(
+      'GET ${url.path} HTTP/1.1\r\n'
+      'Host: ${url.host}:${url.port}\r\n'
+      'Connection: close\r\n\r\n',
+    );
+    await socket.flush();
+    return await utf8.decoder
+        .bind(socket)
+        .join()
+        .timeout(const Duration(seconds: 5));
+  } finally {
+    socket.destroy();
+  }
+}
+
+/// An address of this machine that is not 127.0.0.1 and from which 127.0.0.1 can be reached, or
+/// null: on Linux 127.0.0.2 (all of 127.0.0.0/8 is local there), else an address of a network
+/// interface.
+Future<InternetAddress?> _otherLocalAddress() async {
+  final List<InternetAddress> candidates = <InternetAddress>[
+    if (Platform.isLinux) InternetAddress('127.0.0.2'),
+    for (final NetworkInterface interface in await NetworkInterface.list(
+      type: InternetAddressType.IPv4,
+    ))
+      ...interface.addresses,
+  ];
+  final ServerSocket listener = await ServerSocket.bind(
+    InternetAddress.loopbackIPv4,
+    0,
+  );
+  listener.listen((Socket socket) => socket.destroy());
+  try {
+    for (final InternetAddress candidate in candidates) {
+      try {
+        final Socket socket = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          listener.port,
+          sourceAddress: candidate,
+          timeout: const Duration(seconds: 2),
+        );
+        socket.destroy();
+        return candidate;
+      } on Object {
+        // Not an address a connection to 127.0.0.1 can come from.
+      }
+    }
+    return null;
+  } finally {
+    await listener.close();
+  }
+}
 
 void main() {
   setUp(() => _parsed = 0);
@@ -194,7 +289,14 @@ void main() {
             late = await _statusAfter(_redirect(authorize));
           }, peerOwner: _own),
         );
-        expect(error, isA<SecureFlowRefused>());
+        expect(
+          error,
+          isA<SecureFlowRefused>().having(
+            (SecureFlowRefused e) => e.accountCheckUnavailable,
+            'accountCheckUnavailable',
+            isFalse,
+          ),
+        );
         expect('$error', contains('a second one came'));
         expect('$error', isNot(contains(shown.path.substring(1))));
         expect('$error', isNot(contains(_state)));
@@ -206,59 +308,139 @@ void main() {
       },
     );
 
-    test('a request that is not a GET uses it up and ends the run', () async {
-      late Answer head;
-      final Object error = await _errorOf(
-        _run(_oauth(), (Uri url) async {
-          head = await send('POST', url);
-        }, peerOwner: _own),
-      );
-      expect(error, isA<SecureFlowRefused>());
-      expect(head.headers.value(HttpHeaders.locationHeader), isNull);
-    });
-
     test(
-      'another address ends the run; a browser\'s own requests do not',
+      'a request that is not a GET, or for another host, ends the run',
       () async {
-        final List<int> unprompted = <int>[];
-        late Answer other;
-        int? late;
-        final Object error = await _errorOf(
-          _run(_oauth(), (Uri url) async {
-            for (final String path in <String>[
-              '/favicon.ico',
-              '/apple-touch-icon.png',
-              '/apple-touch-icon-precomposed.png',
-              '/.well-known/appspecific/com.chrome.devtools.json',
+        for (final ({String method, String? host}) request
+            in <({String method, String? host})>[
+              (method: 'POST', host: null),
+              (method: 'PUT', host: null),
+              (method: 'GET', host: 'evil.example'),
             ]) {
-              unprompted.add(
-                (await send('GET', url.replace(path: path))).status,
+          late Answer answer;
+          int? late;
+          final Object error = await _errorOf(
+            _run(_oauth(), (Uri url) async {
+              answer = await send(
+                request.method,
+                url,
+                hostHeader: request.host,
               );
-            }
-            final Uri authorize = await launch(url);
-            other = await send('GET', url.replace(path: '/admin'));
-            late = await _statusAfter(_redirect(authorize));
-          }, peerOwner: _own),
-        );
-        expect(unprompted, <int>[404, 404, 404, 404]);
-        expect(error, isA<SecureFlowRefused>());
-        expect('$error', contains('not part of the flow'));
-        expect(other.status, HttpStatus.notFound);
-        expect(_refusal(other), 'address');
-        expect(late, anyOf(isNull, HttpStatus.notFound));
-        expect(_parsed, 0);
+              late = await _statusAfter(url);
+            }, peerOwner: _own),
+          );
+          expect(error, isA<SecureFlowRefused>(), reason: '$request');
+          expect('$error', contains('does not send'), reason: '$request');
+          expect(answer.status, HttpStatus.badRequest, reason: '$request');
+          expect(_refusal(answer), 'launch-request', reason: '$request');
+          expect(answer.headers.value(HttpHeaders.locationHeader), isNull);
+          expect(answer.body, isNot(contains(_state)));
+          expect(late, anyOf(isNull, HttpStatus.notFound), reason: '$request');
+        }
       },
     );
 
-    test('another address ends the run before the launch too', () async {
-      final Object error = await _errorOf(
-        _run(_oauth(), (Uri url) async {
-          await send('GET', url.replace(path: '/${'x' * 22}'));
-          expect(await _statusAfter(url), anyOf(isNull, HttpStatus.notFound));
-        }, peerOwner: _own),
-      );
-      expect(error, isA<SecureFlowRefused>());
+    test(
+      'a HEAD gets a 405, does not use it up, and the run goes on',
+      () async {
+        final List<Answer> heads = <Answer>[];
+        final OAuthRedirect redirect = await _run(_oauth(), (Uri url) async {
+          heads.add(await send('HEAD', url));
+          final Uri authorize = await launch(url);
+          // Afterwards too: it is not the second fetch that ends the run.
+          heads.add(await send('HEAD', url));
+          expect((await send('GET', _redirect(authorize))).status, 200);
+        }, peerOwner: _own);
+        expect(redirect.parameters['code'], 'c');
+        for (final Answer head in heads) {
+          expect(head.status, HttpStatus.methodNotAllowed);
+          expect(head.headers.value(HttpHeaders.allowHeader), 'GET');
+          expect(head.headers.value(HttpHeaders.locationHeader), isNull);
+          expect(head.body, isEmpty);
+          expect(_refusal(head), isNull);
+        }
+      },
+    );
+
+    test('a request to another path gets a 404 and never ends the run, before or after the '
+        'launch', () async {
+      // What a web page open in any browser of the machine can send to a port it guesses.
+      const Map<String, String> crossSite = <String, String>{
+        'origin': 'https://evil.example',
+        'sec-fetch-site': 'cross-site',
+        'sec-fetch-mode': 'no-cors',
+      };
+      final List<Answer> others = <Answer>[];
+      Future<void> knock(Uri url) async {
+        for (final String path in <String>[
+          '/favicon.ico',
+          '/.well-known/appspecific/com.chrome.devtools.json',
+          '/x',
+          '/admin',
+          // As long as a launch address, and as the path of the flow with something added.
+          '/${'x' * 22}',
+          '//',
+        ]) {
+          others.add(await send('GET', url.replace(path: path)));
+          others.add(
+            await send('GET', url.replace(path: path), headers: crossSite),
+          );
+        }
+        others.add(await send('POST', url.replace(path: '/x'), body: 'a=b'));
+        others.add(
+          await send(
+            'GET',
+            url.replace(path: '/x'),
+            hostHeader: 'evil.example',
+          ),
+        );
+      }
+
+      final OAuthRedirect redirect = await _run(_oauth(), (Uri url) async {
+        await knock(url);
+        final Uri authorize = await launch(url);
+        await knock(url);
+        expect((await send('GET', _redirect(authorize))).status, 200);
+      }, peerOwner: _own);
+      expect(redirect.parameters['code'], 'c');
+      expect(others, hasLength(28));
+      for (final Answer other in others) {
+        expect(other.status, HttpStatus.notFound);
+        expect(_refusal(other), isNull);
+        expect(other.body, isNot(contains(_state)));
+      }
     });
+
+    test(
+      'the page of a flow is built only for a request that carries the state',
+      () async {
+        final _PageFlow flow = _PageFlow();
+        late Answer without;
+        late Answer wrong;
+        int builtBefore = -1;
+        final String token = await _run(flow, (Uri shown) async {
+          final Uri url = await launch(shown);
+          without = await send('GET', url.replace(query: ''));
+          wrong = await send(
+            'GET',
+            url.replace(queryParameters: <String, String>{'state': 'guess'}),
+          );
+          builtBefore = flow.pages;
+          final Answer page = await send('GET', url);
+          expect(page.status, 200);
+          expect(page.body, contains('The page'));
+          await postForm(url, <String, String>{
+            'state': url.queryParameters['state']!,
+            'token': 'good',
+          });
+        }, peerOwner: _own);
+        expect(token, 'good');
+        expect(_refusal(without), 'state');
+        expect(_refusal(wrong), 'state');
+        expect(builtBefore, 0);
+        expect(flow.pages, 1);
+      },
+    );
   });
 
   group('the account of a connection', () {
@@ -344,6 +526,258 @@ void main() {
         expect(redirect.parameters['code'], 'c');
       },
     );
+  });
+
+  group('a connection that does not come from a loopback address', () {
+    test(
+      'is another account\'s without a lookup: refused, and the run ends',
+      () async {
+        final InternetAddress? source = await _otherLocalAddress();
+        if (source == null) {
+          markTestSkipped('This machine has no other address to connect from.');
+          return;
+        }
+        // Each answer of the system's lookup for such a connection would be wrong: it finds no
+        // row for it (unknown), and Windows answers own.
+        for (final PeerOwner lookupSays in <PeerOwner>[
+          PeerOwner.unknown,
+          PeerOwner.own,
+        ]) {
+          final List<String> lookedUp = <String>[];
+          late String launched;
+          bool shown = false;
+          final Object error = await _errorOf(
+            _run(
+              _oauth(),
+              (Uri url) async {
+                shown = true;
+                launched = await _getFrom(source, url);
+              },
+              peerOwner: (String peer, int _, int _) async {
+                lookedUp.add(peer);
+                return lookupSays;
+              },
+              // Unknown would only hold the answer; the run must end at once.
+              launchGrace: const Duration(seconds: 30),
+            ),
+          );
+          expect(shown, isTrue);
+          expect(error, isA<SecureFlowRefused>(), reason: '$source');
+          expect('$error', contains('does not belong to the account'));
+          expect(launched, startsWith('HTTP/1.1 400'), reason: '$source');
+          expect(launched, contains('x-secure-flow-refusal: account'));
+          expect(launched.toLowerCase(), isNot(contains('location:')));
+          expect(launched, isNot(contains(_state)));
+          expect(lookedUp, isEmpty, reason: '$source');
+        }
+      },
+    );
+
+    test('only 127.0.0.1, ::1 and ::ffff:127.0.0.1 are loopback peers', () {
+      for (final String address in <String>[
+        '127.0.0.1',
+        '::1',
+        '0:0:0:0:0:0:0:1',
+        '::ffff:127.0.0.1',
+        '::FFFF:7f00:1',
+      ]) {
+        expect(isLoopbackPeer(address), isTrue, reason: address);
+      }
+      for (final String address in <String>[
+        '127.0.0.2',
+        '127.1.0.1',
+        '127.255.255.254',
+        '192.168.0.102',
+        '10.0.0.1',
+        '0.0.0.0',
+        '::',
+        '::2',
+        '::ffff:127.0.0.2',
+        '::ffff:192.168.0.102',
+        '::fffe:127.0.0.1',
+        '1::1',
+        'fe80::1',
+        '::1%lo0',
+        '127.0.0.1 ',
+        '127.1',
+        'localhost',
+        '',
+      ]) {
+        expect(isLoopbackPeer(address), isFalse, reason: address);
+      }
+    });
+
+    test('the lookup of every system answers foreign for one', () async {
+      for (final String system in <String>[
+        'linux',
+        'macos',
+        'windows',
+        'android',
+        'ios',
+        'fuchsia',
+      ]) {
+        for (final String address in <String>[
+          '127.0.0.2',
+          '192.168.0.102',
+          '::ffff:10.0.0.1',
+          'fe80::1',
+        ]) {
+          expect(
+            await systemPeerOwner(
+              address,
+              54321,
+              8080,
+              operatingSystem: system,
+            ),
+            PeerOwner.foreign,
+            reason: '$system $address',
+          );
+        }
+      }
+    });
+  });
+
+  group('the hold after the launch', () {
+    test('is 2 seconds, and 15 where the account cannot be told', () {
+      expect(defaultLaunchHold, const Duration(seconds: 2));
+      expect(defaultLaunchGrace, const Duration(seconds: 15));
+    });
+
+    test(
+      'an answer is held, unparsed, until it has passed, also when every connection is '
+      'this program\'s own',
+      () async {
+        const Duration hold = Duration(milliseconds: 900);
+        final Stopwatch sinceLaunch = Stopwatch();
+        int parsedMidway = -1;
+        final OAuthRedirect redirect = await _run(
+          _oauth(),
+          (Uri url) async {
+            final Uri authorize = await launch(url);
+            sinceLaunch.start();
+            final Future<Answer> answer = send('GET', _redirect(authorize));
+            await Future<void>.delayed(const Duration(milliseconds: 400));
+            parsedMidway = _parsed;
+            expect((await answer).status, 200);
+          },
+          peerOwner: _own,
+          launchHold: hold,
+          requirePeerCheck: true,
+        );
+        expect(parsedMidway, 0);
+        expect(_parsed, 1);
+        expect(
+          sinceLaunch.elapsed,
+          greaterThanOrEqualTo(hold - const Duration(milliseconds: 100)),
+        );
+        expect(redirect.parameters['code'], 'c');
+      },
+    );
+
+    test(
+      'a second fetch of the launch address within it ends the run, and the held answer '
+      'is dropped',
+      () async {
+        late Answer firstAnswer;
+        late Answer persons;
+        final Object error = await _errorOf(
+          _run(
+            _oauth(),
+            (Uri url) async {
+              // Someone fetched the launch address through a relay of the person's account.
+              final Uri authorize = await launch(url);
+              final Future<Answer> held = send('GET', _redirect(authorize));
+              await Future<void>.delayed(const Duration(milliseconds: 300));
+              expect(_parsed, 0);
+              // The person's browser is up.
+              persons = await send('GET', url);
+              firstAnswer = await held;
+            },
+            peerOwner: _own,
+            launchHold: const Duration(seconds: 30),
+          ),
+        );
+        expect(error, isA<SecureFlowRefused>());
+        expect(_refusal(persons), 'launch-used');
+        expect(firstAnswer.status, HttpStatus.badRequest);
+        expect(firstAnswer.body, contains('Sign-in failed'));
+        expect(_parsed, 0);
+      },
+    );
+
+    test('an answer that comes after it is not held', () async {
+      final Stopwatch watch = Stopwatch();
+      await _run(
+        _oauth(),
+        (Uri url) async {
+          final Uri authorize = await launch(url);
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          watch.start();
+          await send('GET', _redirect(authorize));
+        },
+        peerOwner: _own,
+        launchHold: const Duration(milliseconds: 300),
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
+    test(
+      'where the account cannot be told, the longer of the two times is waited',
+      () async {
+        for (final ({Duration grace, Duration hold}) times
+            in <({Duration grace, Duration hold})>[
+              (
+                grace: const Duration(milliseconds: 100),
+                hold: const Duration(milliseconds: 800),
+              ),
+              (
+                grace: const Duration(milliseconds: 800),
+                hold: const Duration(milliseconds: 100),
+              ),
+            ]) {
+          final Stopwatch sinceLaunch = Stopwatch();
+          await _run(
+            _oauth(),
+            (Uri url) async {
+              final Uri authorize = await launch(url);
+              sinceLaunch.start();
+              await send('GET', _redirect(authorize));
+            },
+            peerOwner: _unknown,
+            launchGrace: times.grace,
+            launchHold: times.hold,
+          );
+          expect(
+            sinceLaunch.elapsed,
+            greaterThanOrEqualTo(const Duration(milliseconds: 700)),
+            reason: '$times',
+          );
+        }
+      },
+    );
+
+    test('the default applies when nothing replaces it', () async {
+      final Stopwatch sinceLaunch = Stopwatch();
+      Future<void>? browsing;
+      await LoopbackSettings(peerOwner: _own).run(
+        () => _oauth().run(
+          presenter: CallbackPresenter((Uri url) {
+            browsing = () async {
+              final Uri authorize = await launch(url);
+              sinceLaunch.start();
+              await send('GET', _redirect(authorize));
+            }();
+          }),
+        ),
+      );
+      await browsing;
+      expect(
+        sinceLaunch.elapsed,
+        greaterThanOrEqualTo(
+          defaultLaunchHold - const Duration(milliseconds: 100),
+        ),
+      );
+    });
   });
 
   group('when the account cannot be told', () {
@@ -470,11 +904,17 @@ void main() {
           );
           expect(
             error,
-            isA<SecureFlowRefused>().having(
-              (SecureFlowRefused e) => e.message,
-              'message',
-              peerCheckUnavailableMessage,
-            ),
+            isA<SecureFlowRefused>()
+                .having(
+                  (SecureFlowRefused e) => e.accountCheckUnavailable,
+                  'accountCheckUnavailable',
+                  isTrue,
+                )
+                .having(
+                  (SecureFlowRefused e) => e.message,
+                  'message',
+                  peerCheckUnavailableMessage,
+                ),
             reason: '$owner',
           );
           expect(shown, isFalse, reason: '$owner');
@@ -509,9 +949,34 @@ void main() {
             requirePeerCheck: true,
           ),
         );
-        expect(error, isA<SecureFlowRefused>());
+        expect(
+          error,
+          isA<SecureFlowRefused>().having(
+            (SecureFlowRefused e) => e.accountCheckUnavailable,
+            'accountCheckUnavailable',
+            isFalse,
+          ),
+        );
         expect('$error', contains('could not tell which account'));
         expect(launched.headers.value(HttpHeaders.locationHeader), isNull);
+      },
+    );
+
+    test(
+      'requiring the check changes nothing for a presenter that needs no loopback server',
+      () async {
+        final _App app = _App();
+        final OAuthResult result = await LoopbackSettings(peerOwner: _unknown)
+            .run(
+              () => OAuthFlow.authorization(
+                providerId: 'oidc.fake',
+                authorizationUrl: (String redirectUri) =>
+                    Uri.https('idp.example', '/authorize'),
+                state: _state,
+              ).run(presenter: app, requireAccountCheck: true),
+            );
+        expect(result, isA<OAuthTokens>());
+        expect(app.requests, 1);
       },
     );
   });
@@ -612,11 +1077,17 @@ void main() {
           );
           expect(
             error,
-            isA<SecureFlowRefused>().having(
-              (SecureFlowRefused e) => e.message,
-              'message',
-              peerCheckUnavailableMessage,
-            ),
+            isA<SecureFlowRefused>()
+                .having(
+                  (SecureFlowRefused e) => e.accountCheckUnavailable,
+                  'accountCheckUnavailable',
+                  isTrue,
+                )
+                .having(
+                  (SecureFlowRefused e) => e.message,
+                  'message',
+                  peerCheckUnavailableMessage,
+                ),
             reason: system,
           );
           expect(shown, isFalse, reason: system);
@@ -677,9 +1148,15 @@ void main() {
       const String header =
           '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  '
           'timeout inode\n';
-      String row(String local, String remote, int uid) =>
-          '   1: $local $remote 01 00000000:00000000 00:00000000 00000000  $uid        0 '
-          '4242 1 0000000000000000 20 4 30 10 -1\n';
+      String row(
+        String local,
+        String remote,
+        int uid, {
+        String state = '01',
+        int inode = 4242,
+      }) =>
+          '   1: $local $remote $state 00000000:00000000 00:00000000 00000000  $uid        0 '
+          '$inode 1 0000000000000000 20 4 30 10 -1\n';
       final String serverEnd = row('0100007F:1F90', '0100007F:D431', 0);
       PeerOwner owner(String table, {InternetAddress? peer, int uid = 1000}) =>
           procNetOwner(
@@ -733,6 +1210,73 @@ void main() {
           expect(owner(table), PeerOwner.foreign);
           expect(owner(table, uid: 65534), PeerOwner.foreign);
         },
+      );
+
+      test('the user id 0, the administrator: own', () {
+        final String table =
+            header + serverEnd + row('0100007F:D431', '0100007F:1F90', 0);
+        expect(owner(table), PeerOwner.own);
+        expect(owner(table, uid: 0), PeerOwner.own);
+      });
+
+      test('a row of a socket no process holds (time-wait, or closed and without an inode) '
+          'is not the client\'s end: foreign, also for root', () {
+        for (final String closed in <String>[
+          // The kernel prints the user id 0 for both, whoever owned the socket.
+          row('0100007F:D431', '0100007F:1F90', 0, state: '06', inode: 0),
+          row('0100007F:D431', '0100007F:1F90', 0, state: '06'),
+          row('0100007F:D431', '0100007F:1F90', 0, state: '04', inode: 0),
+          // Cut short: no inode column to read.
+          '   1: 0100007F:D431 0100007F:1F90 01 00000000:00000000 00:00000000 00000000 '
+              '0\n',
+        ]) {
+          final String table = header + serverEnd + closed;
+          expect(owner(table, uid: 0), PeerOwner.foreign, reason: closed);
+          expect(owner(table), PeerOwner.foreign, reason: closed);
+        }
+        // Next to a row that a process does hold, it changes nothing.
+        expect(
+          owner(
+            header +
+                serverEnd +
+                row(
+                  '0100007F:D431',
+                  '0100007F:1F90',
+                  0,
+                  state: '06',
+                  inode: 0,
+                ) +
+                row('0100007F:D431', '0100007F:1F90', 1000),
+          ),
+          PeerOwner.own,
+        );
+      });
+
+      test('the effective user id is the second number of the Uid line', () {
+        expect(
+          effectiveUidOf(
+            'Name:\tdart\nUmask:\t0022\nState:\tR (running)\nTgid:\t4242\n'
+            'Uid:\t1000\t1001\t1002\t1003\nGid:\t2000\t2001\t2002\t2003\n',
+          ),
+          1001,
+        );
+        expect(effectiveUidOf('Uid:\t0\t0\t0\t0\n'), 0);
+        expect(effectiveUidOf('Name:\tdart\nGid:\t1\t1\t1\t1\n'), isNull);
+        expect(effectiveUidOf('Uid:\t1000\n'), isNull);
+        expect(effectiveUidOf('Uid:\tabc\tdef\n'), isNull);
+        expect(effectiveUidOf(''), isNull);
+      });
+
+      test(
+        'the effective user id of this program is read from /proc/self/status',
+        () async {
+          final ProcessResult id = await Process.run('id', <String>['-u']);
+          expect(
+            effectiveUidOf(await File('/proc/self/status').readAsString()),
+            int.parse('${id.stdout}'.trim()),
+          );
+        },
+        testOn: 'linux',
       );
 
       test('no row of the server\'s end: the table is not ours, unknown', () {
@@ -848,6 +1392,26 @@ void main() {
         },
       );
 
+      test(
+        'the client\'s end under the user id 0 (a list made as root): own',
+        () {
+          expect(
+            owner(
+              '${serverEnd}p200\nu0\nf30\nn127.0.0.1:54321->127.0.0.1:8080\n',
+            ),
+            PeerOwner.own,
+          );
+          // Root and another account on one socket: not own.
+          expect(
+            owner(
+              '${serverEnd}p200\nu0\nf30\nn127.0.0.1:54321->127.0.0.1:8080\n'
+              'p300\nu502\nf30\nn127.0.0.1:54321->127.0.0.1:8080\n',
+            ),
+            PeerOwner.foreign,
+          );
+        },
+      );
+
       test('::1 in brackets', () {
         expect(
           owner(
@@ -861,21 +1425,144 @@ void main() {
     });
   });
 
+  group('a lookup that runs a program', () {
+    late Directory folder;
+    setUp(() => folder = Directory.systemTemp.createTempSync('secure_flow_'));
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    /// A program at an absolute path that ignores its arguments and runs [body].
+    String script(String body) {
+      final File file = File('${folder.path}/program')
+        ..writeAsStringSync('#!/bin/sh\n$body\n');
+      expect(
+        Process.runSync('/bin/chmod', <String>['+x', file.path]).exitCode,
+        0,
+      );
+      return file.path;
+    }
+
+    test('gives the output of a program that exits with 0', () async {
+      expect(await processOutput(script('echo 501'), <String>['-u']), '501\n');
+    });
+
+    test('gives nothing for one that fails or cannot be started', () async {
+      expect(
+        await processOutput(script('echo 501; exit 1'), <String>[]),
+        isNull,
+      );
+      expect(await processOutput('${folder.path}/missing', <String>[]), isNull);
+    });
+
+    test(
+      'kills one that takes longer than the timeout, and gives nothing',
+      () async {
+        final Stopwatch watch = Stopwatch()..start();
+        expect(
+          await processOutput(
+            script('echo early; exec sleep 20'),
+            <String>[],
+            timeout: const Duration(milliseconds: 300),
+          ),
+          isNull,
+        );
+        expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+      },
+    );
+
+    test('the timeout is 5 seconds', () {
+      expect(defaultLookupTimeout, const Duration(seconds: 5));
+    });
+
+    test(
+      'macOS: an lsof that fails or takes too long is unknown, never own',
+      () async {
+        // A listing that would read as own, if it were taken.
+        const String own =
+            'echo p1; echo u\$(/usr/bin/id -u); echo n127.0.0.1:8080-\\>127.0.0.1:54321; '
+            'echo n127.0.0.1:54321-\\>127.0.0.1:8080';
+        Future<PeerOwner> lookup(String lsof, {Duration? timeout}) =>
+            systemPeerOwner(
+              '127.0.0.1',
+              54321,
+              8080,
+              operatingSystem: 'macos',
+              lsof: lsof,
+              lookupTimeout: timeout ?? const Duration(seconds: 10),
+            );
+        // The seam works: this listing is taken.
+        expect(await lookup(script(own)), PeerOwner.own);
+        expect(await lookup(script('$own; exit 1')), PeerOwner.unknown);
+        expect(await lookup('${folder.path}/missing'), PeerOwner.unknown);
+        final Stopwatch watch = Stopwatch()..start();
+        expect(
+          await lookup(
+            script('$own; exec sleep 20'),
+            timeout: const Duration(milliseconds: 300),
+          ),
+          PeerOwner.unknown,
+        );
+        // Less than the default of 5 seconds: the time given is the one that is used.
+        expect(watch.elapsed, lessThan(const Duration(seconds: 4)));
+      },
+    );
+  }, testOn: 'linux || mac-os');
+
   group('the listener', () {
     test(
-      'holds its port alone: a second bind of 127.0.0.1 on it fails',
+      'holds its port alone: a second process cannot bind it, with SO_REUSEADDR either',
       () async {
-        final LoopbackServer server = await LoopbackServer.bind();
+        final LoopbackServer server = await LoopbackServer.bind(alsoIPv6: true);
         addTearDown(server.close);
-        await expectLater(
-          ServerSocket.bind(InternetAddress.loopbackIPv4, server.port),
-          throwsA(isA<SocketException>()),
+        final bool ipv6 = server.addressCount == 2;
+        final String root = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+        final ProcessResult result = await Process.run(
+          '$root\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+          <String>[
+            '-NoLogo',
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-EncodedCommand',
+            // Base64 of UTF-16LE: no quoting of the script on the command line.
+            base64.encode(<int>[
+              for (final int unit in _reuseBindScript(
+                server.port,
+                ipv6,
+              ).codeUnits) ...<int>[unit & 0xff, unit >> 8],
+            ]),
+          ],
         );
-        await expectLater(
-          HttpServer.bind(InternetAddress.loopbackIPv4, server.port),
-          throwsA(isA<SocketException>()),
+        // In the log of the CI job, whatever the outcome.
+        print('second process:\n${result.stdout}${result.stderr}');
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        final Map<String, String> outcome = <String, String>{
+          for (final String line in const LineSplitter().convert(
+            '${result.stdout}',
+          ))
+            if (line.contains('='))
+              line.substring(0, line.indexOf('=')).trim(): line
+                  .substring(line.indexOf('=') + 1)
+                  .trim(),
+        };
+        // The probe is able to take a port: one whose holder shares it.
+        expect(outcome['control-shared'], 'bound');
+        // And it is refused one whose holder asked for exclusive use.
+        expect(outcome['control-exclusive'], startsWith('refused:'));
+        // The server's port is refused in the same way.
+        expect(outcome['target-ipv4'], startsWith('refused:'));
+        if (ipv6) {
+          expect(outcome['target-ipv6'], startsWith('refused:'));
+        }
+        // The server still listens on its port.
+        final Socket client = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          server.port,
+          timeout: const Duration(seconds: 5),
         );
+        client.destroy();
       },
+      testOn: 'windows',
     );
 
     test(
@@ -1082,3 +1769,68 @@ final class _App implements ProviderAppPresenter {
     return OAuthTokens(idToken: 'id');
   }
 }
+
+/// A PowerShell script for a second process on Windows: it tries to bind a listening port with
+/// `SO_REUSEADDR` set (and exclusive use off), the way a program takes over a port whose holder
+/// did not ask for exclusive use, and prints one `name=outcome` line for each attempt, the
+/// outcome being `bound` or `refused:<socket error>`.
+///
+/// * `control-shared`: a listener of its own that set `SO_REUSEADDR`. Must be `bound`, or the
+///   probe proves nothing.
+/// * `control-default`: a listener of its own with neither option. For information: Windows
+///   lets the same account take such a port.
+/// * `control-exclusive`: a listener of its own with exclusive use. Must be refused.
+/// * `target-ipv4` (and `target-ipv6`): the port of the loopback server, [port].
+String _reuseBindScript(int port, bool ipv6) =>
+    """
+\$ErrorActionPreference = 'Stop'
+\$stream = [System.Net.Sockets.SocketType]::Stream
+\$tcp = [System.Net.Sockets.ProtocolType]::Tcp
+\$level = [System.Net.Sockets.SocketOptionLevel]::Socket
+\$reuse = [System.Net.Sockets.SocketOptionName]::ReuseAddress
+\$loopback = [System.Net.IPAddress]::Loopback
+
+function Probe(\$address, \$port) {
+  \$socket = [System.Net.Sockets.Socket]::new(\$address.AddressFamily, \$stream, \$tcp)
+  try {
+    \$socket.ExclusiveAddressUse = \$false
+    \$socket.SetSocketOption(\$level, \$reuse, \$true)
+    \$socket.Bind([System.Net.IPEndPoint]::new(\$address, \$port))
+    return 'bound'
+  } catch {
+    \$e = \$_.Exception
+    while (\$null -ne \$e.InnerException) { \$e = \$e.InnerException }
+    if (\$e -is [System.Net.Sockets.SocketException]) {
+      return 'refused:' + \$e.SocketErrorCode
+    }
+    return 'error:' + \$e.GetType().FullName + ':' + \$e.Message
+  } finally {
+    \$socket.Close()
+  }
+}
+
+function Control(\$name, \$shared, \$exclusive) {
+  \$first = [System.Net.Sockets.Socket]::new(\$loopback.AddressFamily, \$stream, \$tcp)
+  try {
+    \$first.ExclusiveAddressUse = \$exclusive
+    if (\$shared) { \$first.SetSocketOption(\$level, \$reuse, \$true) }
+    \$first.Bind([System.Net.IPEndPoint]::new(\$loopback, 0))
+    \$first.Listen(1)
+    \$taken = \$first.LocalEndPoint.Port
+    \$outcome = Probe \$loopback \$taken
+    Write-Output (\$name + '=' + \$outcome)
+  } finally {
+    \$first.Close()
+  }
+}
+
+Control 'control-shared' \$true \$false
+Control 'control-default' \$false \$false
+Control 'control-exclusive' \$false \$true
+\$outcome = Probe \$loopback $port
+Write-Output ('target-ipv4=' + \$outcome)
+${ipv6 ? """
+\$outcome = Probe ([System.Net.IPAddress]::IPv6Loopback) $port
+Write-Output ('target-ipv6=' + \$outcome)
+""" : ''}
+""";

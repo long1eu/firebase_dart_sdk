@@ -175,6 +175,7 @@ Future<bool> _listenerAnswers(Uri redirectUri) async {
 }
 
 void main() {
+  answersAtOnce();
   late FakeIdentityProvider idp;
   late FollowingPresenter presenter;
   late http.Client client;
@@ -1140,12 +1141,83 @@ void main() {
           ),
         ),
       );
-      expect((error as FirebaseAuthException).cause, isNull);
+      expect(
+        (error as FirebaseAuthException).cause,
+        isA<SecureFlowRefused>().having(
+          (SecureFlowRefused e) => e.accountCheckUnavailable,
+          'accountCheckUnavailable',
+          isTrue,
+        ),
+      );
       // Nothing was shown, and nothing went to the provider or to Firebase.
       expect(presenter.url, isNull);
       expect(idp.authorization, isEmpty);
       expect(backend.methods, before);
     });
+
+    test(
+      'authorizeWithOAuthLoopback with requireAccountCheck is refused in the same way, for a '
+      'link in two steps; without it, it goes on',
+      () async {
+        final Object error = await LoopbackSettings(peerOwner: unknown)
+            .run(
+              () => authorizeWithOAuthLoopback(
+                oidc(),
+                presenter: CallbackPresenter(presenter.call),
+                httpClient: client,
+                requireAccountCheck: true,
+              ),
+            )
+            .then<Object>((_) => fail('authorized'), onError: (Object e) => e);
+        expect(
+          error,
+          authError('operation-not-supported-in-this-environment')
+              .having(
+                (FirebaseAuthException e) => e.message,
+                'message',
+                contains('Linking through the browser is refused'),
+              )
+              .having(
+                (FirebaseAuthException e) => e.cause,
+                'cause',
+                isA<SecureFlowRefused>().having(
+                  (SecureFlowRefused e) => e.accountCheckUnavailable,
+                  'accountCheckUnavailable',
+                  isTrue,
+                ),
+              ),
+        );
+        expect(presenter.url, isNull);
+        expect(idp.authorization, isEmpty);
+
+        // The default: a sign-in, which goes on with the answer held.
+        final OAuthLoopbackResult result =
+            await LoopbackSettings(
+              peerOwner: unknown,
+              launchGrace: const Duration(milliseconds: 200),
+            ).run(
+              () => authorizeWithOAuthLoopback(
+                oidc(),
+                presenter: CallbackPresenter(presenter.call),
+                httpClient: client,
+              ),
+            );
+        expect(result.credential.providerId, 'oidc.fake');
+        expect(presenter.url, isNotNull);
+
+        // And with the check where it works.
+        final OAuthLoopbackResult checked =
+            await LoopbackSettings(peerOwner: own).run(
+              () => authorizeWithOAuthLoopback(
+                oidc(),
+                presenter: CallbackPresenter(presenter.call),
+                httpClient: client,
+                requireAccountCheck: true,
+              ),
+            );
+        expect(checked.credential.providerId, 'oidc.fake');
+      },
+    );
 
     test('linkWithOAuthLoopback runs where the check works', () async {
       final FakeBackend backend = FakeBackend();

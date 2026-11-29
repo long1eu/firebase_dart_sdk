@@ -205,8 +205,8 @@ final class FacebookDeviceToken {
 /// * turn on "Login from Devices" only for a Meta app that needs it: the setting exposes every
 ///   Facebook user of that app, not only the people who use the device sign-in;
 /// * show the app's name next to the code, and tell the person to enter only a code they asked
-///   for themselves (`appName:` puts both in the [DeviceCode]: [DeviceCode.appName] and
-///   [DeviceCode.caution]);
+///   for themselves (the text of a [DeviceCode] always ends with [DeviceCode.caution]; `appName:`
+///   puts the name in it and in [DeviceCode.appName]);
 /// * after the sign-in, show which account signed in.
 ///
 /// The **app secret** is a secret. No API of this flow has a secret parameter, and the value must
@@ -224,9 +224,9 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
   /// or the web, which has no default).
   ///
   /// [appName] is the name the person knows the app by, as the Meta app shows it on Facebook's
-  /// device page. When given, it is on the [DeviceCode] ([DeviceCode.appName]) and in its text,
-  /// together with [DeviceCode.caution], so that the person can compare the name with the one
-  /// Facebook shows before approving. At most 64 characters, none of them a control or a text
+  /// device page. When given, it is on the [DeviceCode] ([DeviceCode.appName]) and in its text
+  /// (which ends with [DeviceCode.caution] in either case), so that the person can compare the
+  /// name with the one Facebook shows before approving. At most 64 characters, none of them a control or a text
   /// direction character.
   ///
   /// Throws an [ArgumentError] for a malformed value; the message never repeats it.
@@ -277,14 +277,24 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
     r'^[\x21-\x7e]{1,2048}$',
   );
 
+  /// What the host of a verification URL may hold, in lower case: letters, digits, dots and
+  /// hyphens. A percent-encoded character stays in the host of a parsed [Uri] as it is
+  /// (`evil.example%2F.facebook.com` ends with `.facebook.com`), and a program that decodes it
+  /// would open another site.
+  static final RegExp _hostPattern = RegExp(r'^[a-z0-9.-]+$');
+
   /// Whether [uri] is a page of Facebook: `https`, the default port, no user info, and the host
-  /// `facebook.com` or a subdomain of it. The person types the code there and signs in, so a
-  /// page of anyone else is never shown, whatever the answer says.
-  static bool _isFacebookPage(Uri uri) =>
-      uri.isScheme('https') &&
-      uri.userInfo.isEmpty &&
-      uri.port == 443 &&
-      (uri.host == 'facebook.com' || uri.host.endsWith('.facebook.com'));
+  /// `facebook.com` or a subdomain of it, made of the characters of a host name only
+  /// ([_hostPattern]). The person types the code there and signs in, so a page of anyone else
+  /// is never shown, whatever the answer says.
+  static bool _isFacebookPage(Uri uri) {
+    final String host = uri.host.toLowerCase();
+    return uri.isScheme('https') &&
+        uri.userInfo.isEmpty &&
+        uri.port == 443 &&
+        _hostPattern.hasMatch(host) &&
+        (host == 'facebook.com' || host.endsWith('.facebook.com'));
+  }
 
   static void _checkClientAccessToken(String value) {
     final List<String> parts = value.split('|');
@@ -337,17 +347,21 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
   /// Only this flow's own [run] has that default: a mapped flow (`flow.map(...).run()`) is a
   /// plain [SecureFlow], and without a timeout it waits [SecureFlow.defaultTimeout] (five
   /// minutes), less than the code's lifetime. Pass a timeout to it.
+  ///
+  /// [requireAccountCheck] changes nothing here: this flow has no loopback server.
   @override
   Future<FacebookDeviceToken> run({
     SecurePresenter? presenter,
     SecureEnvironment? environment,
     Duration? timeout,
     Future<void>? cancel,
+    bool requireAccountCheck = false,
   }) => super.run(
     presenter: presenter,
     environment: environment,
     timeout: timeout ?? facebookDeviceDefaultTimeout,
     cancel: cancel,
+    requireAccountCheck: requireAccountCheck,
   );
 
   /// Polls until Facebook answers for good; without the signal of [run] it polls until the code

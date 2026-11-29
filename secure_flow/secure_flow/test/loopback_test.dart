@@ -115,6 +115,8 @@ final class _NumberFlow extends SecureFlow<int> {
 }
 
 void main() {
+  answersAtOnce();
+
   group('OAuthFlow on the server', () {
     test(
       'the redirect with the state is the result; the server is closed after',

@@ -27,7 +27,10 @@ import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 /// in when its refresh ends, so the caller is read again after every token wait. When it differs,
 /// the attempt is not sent and the call ends `aborted`: a call made for one user is never sent
 /// with the token of another, or without a token after a sign-out. The same holds before the
-/// retry, so the token of the new user is not refreshed for a refusal the old one got.
+/// retry, so the token of the new user is not refreshed for a refusal the old one got. A call
+/// made for a user also ends `aborted` when its tokens hold no Auth token although the same user
+/// is signed in after the wait: the user signed out and in again while another token (App Check)
+/// was still awaited, and the provider answered in between.
 ///
 /// A call made with no user is bound to "no user", and is not aborted: a query sent when the
 /// application starts, while Auth still restores its user, must not fail. When a user signs in
@@ -66,8 +69,9 @@ final class OperationRunner {
   /// Throws a [DataConnectException] when an attempt could not be sent: `client-closed`,
   /// `deadline-exceeded` when its budget ran out during the token wait, or the code of a token
   /// failure (`unauthenticated`, `unavailable`, `failed-precondition`), or `aborted` when the
-  /// signed-in user or the Auth provider changed since the call started (a sign-in during a call
-  /// made with no user is not such a change; see the class). Such a failure is not retried, and
+  /// signed-in user or the Auth provider changed since the call started, or a call made for a
+  /// user got no Auth token (a sign-in during a call made with no user is not such a change; see
+  /// the class). Such a failure is not retried, and
   /// its `cause` is null.
   Future<WireResult> run(
     OperationTransport transport,
@@ -147,6 +151,16 @@ final class OperationRunner {
       // A provider that gave a token without a user id (a service account) was replaced.
     }
     _checkCaller(call);
+    if (call.caller.uid != null && !tokens.hasAuthToken) {
+      // The same user is signed in again (the check above passed), but the provider answered
+      // while nobody was: a call made for a user is not sent anonymously.
+      throw DataConnectException(
+        DataConnectExceptionCode.aborted,
+        message:
+            'The user signed out while the call waited for its tokens; it was '
+            'not sent without an Auth token.',
+      );
+    }
     return _Attempt(tokens, startedAt);
   }
 

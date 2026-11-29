@@ -40,6 +40,7 @@ Matcher _configError(String text) => throwsA(
 );
 
 void main() {
+  answersAtOnce();
   group('configuration', _configurationTests);
   group('output', _outputTests);
   group('cleanup ledger', _ledgerTests);

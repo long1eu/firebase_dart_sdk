@@ -1479,7 +1479,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// throws `operation-not-supported-in-this-environment` before the browser opens: another account of the
   /// computer could complete the flow and link its identity to the signed-in user. Sign in with the provider
   /// instead ([signInWithOAuthLoopback] goes on there, holding the answer for a time), or link from a session
-  /// where the check works.
+  /// where the check works. If you run the two steps yourself, pass `requireAccountCheck: true` to
+  /// [authorizeWithOAuthLoopback] to get the same guard.
   Future<UserCredential> linkWithOAuthLoopback(
     OAuthLoopbackProvider provider, {
     SecurePresenter? presenter,
@@ -1489,14 +1490,14 @@ class FirebaseUserAuth implements AuthTokenProvider {
   }) async {
     _checkNotDisposed();
     _requireSession();
-    final OAuthLoopbackResult result = await withCheckedLoopbackConnections(
-      () => authorizeWithOAuthLoopback(
-        provider,
-        presenter: presenter,
-        environment: environment,
-        timeout: timeout,
-        httpClient: httpClient ?? _http,
-      ),
+    final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
+      provider,
+      presenter: presenter,
+      environment: environment,
+      timeout: timeout,
+      httpClient: httpClient ?? _http,
+      // Another account of the computer must not be able to complete a link.
+      requireAccountCheck: true,
     );
     return linkWithCredential(result.credential);
   }
@@ -1553,7 +1554,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// * set "Login from Devices" to Yes only for a Meta app that needs it: the setting exposes every Facebook user of
   ///   that Meta app and Firebase project, not only the people who use this sign-in;
   /// * show your app's name next to the code, and tell the person to enter only a code they asked for themselves
-  ///   (`FacebookDeviceFlow(appName:)` of `secure_flow` 0.4.1 puts both in the `DeviceCode` and its text);
+  ///   (the text of a `DeviceCode` of `secure_flow` 0.4.1 always ends with that caution, and
+  ///   `FacebookDeviceFlow(appName:)` puts the name in it);
   /// * after the sign-in, show which account signed in (the `displayName` and `email` of [UserCredential.user]).
   ///
   /// Throws a [FirebaseAuthException]: `timeout` (the code expired, or [timeout] passed), `user-cancelled` ([cancel]
@@ -1642,7 +1644,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// connection comes from this program's own account (macOS with `/usr/sbin/lsof`, Linux with a readable
   /// `/proc/net`) and on Windows, Android and iOS, as for [linkWithOAuthLoopback]; elsewhere it throws
   /// `operation-not-supported-in-this-environment` before the browser opens, while [signInWithApple] goes on.
-  /// The native sheet is not affected.
+  /// The native sheet is not affected. If you run the two steps yourself, pass `requireAccountCheck: true` to
+  /// [authorizeWithApple] to get the same guard.
   Future<UserCredential> linkWithApple({
     AppleRelay? relay,
     List<String> scopes = const <String>['name', 'email'],
@@ -1653,15 +1656,15 @@ class FirebaseUserAuth implements AuthTokenProvider {
   }) async {
     _checkNotDisposed();
     _requireSession();
-    final AppleSignInResult result = await withCheckedLoopbackConnections(
-      () => authorizeWithApple(
-        relay: relay,
-        scopes: scopes,
-        presenter: presenter,
-        environment: environment,
-        timeout: timeout,
-        cancel: cancel,
-      ),
+    final AppleSignInResult result = await authorizeWithApple(
+      relay: relay,
+      scopes: scopes,
+      presenter: presenter,
+      environment: environment,
+      timeout: timeout,
+      cancel: cancel,
+      // Another account of the computer must not be able to complete a link.
+      requireAccountCheck: true,
     );
     return linkWithCredential(result.credential);
   }
