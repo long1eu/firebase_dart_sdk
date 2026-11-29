@@ -71,7 +71,7 @@ class ImmutableSortedSet<T> extends Iterable<T> {
     return result;
   }
 
-  /// The order of the elements.
+  /// => The order of the elements, which decides which elements count as equal.
   Comparator<T> get comparator => _map.comparator;
 
   /// The smallest element, or null when the set is empty.

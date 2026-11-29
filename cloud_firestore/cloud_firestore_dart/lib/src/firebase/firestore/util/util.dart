@@ -15,7 +15,7 @@ const int _autoIdLength = 20;
 const String _autoIdAlphabet =
     'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-/// Source of randomness for [autoId].
+/// The generator that [autoId] draws its characters from.
 final Random rand = Random();
 
 const int _maxLoggedMessageBytes = 128 * 1024;
@@ -35,7 +35,7 @@ String describeForLog(GeneratedMessage message) {
   return '${message.toProto3Json()}';
 }
 
-/// Returns the bytes as lower case hex digits, two per byte, without separators.
+/// Returns the bytes as lower case hex digits, two per byte, without separators; for log lines.
 String toDebugString(List<int> bytes) {
   final int size = bytes.length;
   final StringBuffer result = StringBuffer();
@@ -175,8 +175,10 @@ String autoId() {
   return builder.toString();
 }
 
-/// Runs [operation] and passes its result on. Any error that is not already a [FirestoreException]
-/// is wrapped in one with the unknown error code, keeping the stack trace.
+/// Runs [operation] and completes when it does; it returns no value. An error that is not already a
+/// [FirestoreException] is replaced by one with the unknown error code, whose message is the error's string form, and
+/// the
+/// stack trace is kept.
 Future<void> voidErrorTransformer(Future<void> Function() operation) async {
   try {
     await operation();

@@ -55,7 +55,7 @@ class ImmutableSortedMapIterator<K, V> implements Iterator<MapEntry<K, V>> {
   /// The nodes whose entries are still to be visited, the next one last.
   final Queue<LLRBValueNode<K, V>> nodeStack;
 
-  /// Whether the iteration goes from the largest key to the smallest.
+  /// Whether the iteration goes from the largest key to the smallest, instead of in ascending key order.
   final bool isReverse;
 
   MapEntry<K, V>? _current;

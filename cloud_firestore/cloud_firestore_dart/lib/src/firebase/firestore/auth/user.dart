@@ -15,10 +15,10 @@ class User {
 
   // Porting note: no GOOGLE_CREDENTIALS or FIRST_PARTY on Android, see Token
   // for more details.
-  /// The id of the signed-in user, or null for the unauthenticated user.
+  /// The ID of the signed-in user, or null for the unauthenticated user; the cache keeps data per uid.
   final String? uid;
 
-  /// Whether a user is signed in, that is, whether [uid] is set.
+  /// => Whether a user is signed in, which is the case when [uid] is set.
   bool get isAuthenticated => uid != null;
 
   @override

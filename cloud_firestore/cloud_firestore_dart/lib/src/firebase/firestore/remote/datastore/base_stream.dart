@@ -59,7 +59,7 @@ abstract class BaseStream<
   bool get isStarted =>
       _state == State.starting || isOpen || _state == State.backoff;
 
-  /// Whether a call is currently open, whether or not it has already been considered healthy.
+  /// => Whether a call is open, whether or not it has been open long enough to count as healthy.
   bool get isOpen => _state == State.open || _state == State.healthy;
 
   /// Opens a call and moves the stream to [State.open]. When the stream is in [State.error] it only
@@ -150,8 +150,8 @@ abstract class BaseStream<
     }
   }
 
-  /// Hook run when a stream is closed on request, before its state changes, so subclasses can drop
-  /// their per-call state. Not run for closes caused by an error.
+  /// Hook run when a stream is closed without an error (on request or because it went idle), before its state changes,
+  /// so subclasses can drop their per-call state or send a last request. Not run for closes caused by an error.
   void tearDown() {}
 
   /// Returns a stopped stream to [State.initial] and resets the backoff, so the next [start]
@@ -493,13 +493,13 @@ enum State {
 
 /// Base of the events a stream publishes to its listeners.
 abstract class StreamEvent {
-  /// Creates an event.
+  /// Base constructor of the events of a stream; the data is in the subclasses.
   const StreamEvent();
 }
 
 /// The call was opened. Emitted every time the stream enters [State.open].
 class OpenEvent extends StreamEvent {
-  /// Creates the event.
+  /// Creates the event; it carries no data.
   const OpenEvent();
 }
 
@@ -508,7 +508,7 @@ class OpenEvent extends StreamEvent {
 /// after [OpenEvent] and before the first message. Port of `onConnected` of
 /// the JS SDK.
 class ConnectedEvent extends StreamEvent {
-  /// Creates the event.
+  /// Creates the event; it carries no data.
   const ConnectedEvent();
 }
 

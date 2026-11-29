@@ -10,7 +10,7 @@ typedef Runnable = void Function();
 /// A function that produces a value asynchronously.
 typedef Supplier<T> = Future<T> Function();
 
-/// A callback that takes a [value].
+/// A callback that takes a [value] and returns nothing.
 typedef Consumer<T> = void Function(T value);
 
 /// An operation that runs inside a transaction and produces a value asynchronously.

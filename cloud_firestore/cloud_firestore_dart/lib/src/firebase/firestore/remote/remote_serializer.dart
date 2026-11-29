@@ -68,7 +68,7 @@ class RemoteSerializer {
   final String databaseName;
 
   // Timestamps and Versions
-  /// Converts [timestamp] to its proto form, keeping seconds and nanoseconds as they are.
+  /// Converts [timestamp] to its proto form, keeping seconds and nanoseconds as they are, without rounding.
   proto.Timestamp encodeTimestamp(Timestamp timestamp) {
     return proto.Timestamp()
       ..seconds = Int64(timestamp.seconds)

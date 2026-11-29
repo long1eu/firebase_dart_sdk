@@ -3,7 +3,7 @@ import 'dart:async';
 /// Runs asynchronous work. This port runs it on the spot, on the caller's event loop, where the
 /// Android SDK hands it to a java executor.
 class Executor {
-  /// Creates an executor.
+  /// Creates an executor; it keeps no state, so any two behave the same.
   Executor();
 
   /// Runs [handler] right away and returns its result.

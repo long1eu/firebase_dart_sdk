@@ -140,13 +140,13 @@ class Decimal {
   /// The power of ten the [coefficient] is multiplied by.
   final int exponent;
 
-  /// Whether this is NaN.
+  /// => Whether this is NaN, which equals itself and sorts before every other number.
   bool get isNaN => _kind == _DecimalKind.nan;
 
-  /// Whether this is positive or negative infinity.
+  /// => Whether this is positive or negative infinity; the sign is in [negative].
   bool get isInfinite => _kind == _DecimalKind.infinity;
 
-  /// Whether this is neither NaN nor an infinity.
+  /// => Whether this is neither NaN nor an infinity, so [coefficient] and [exponent] describe its value.
   bool get isFinite => _kind == _DecimalKind.finite;
 
   /// Whether this is a finite zero (of either sign).

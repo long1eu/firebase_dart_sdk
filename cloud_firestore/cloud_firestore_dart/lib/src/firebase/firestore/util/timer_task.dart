@@ -230,16 +230,17 @@ class TaskId implements Comparable<TaskId> {
   @override
   int compareTo(TaskId other) => _i.compareTo(other._i);
 
-  /// Whether this id was assigned after [other].
+  /// Whether the number of this id is greater than that of [other]; the numbers follow the order of the constants
+  /// below, which is only a declaration order and does not say which timer fires first.
   bool operator >(TaskId other) => _i > other._i;
 
-  /// Whether this id was assigned after or is [other].
+  /// Whether the number of this id is greater than or equal to that of [other]; see [operator >].
   bool operator >=(TaskId other) => _i >= other._i;
 
-  /// Whether this id was assigned before [other].
+  /// Whether the number of this id is less than that of [other]; see [operator >].
   bool operator <(TaskId other) => _i < other._i;
 
-  /// Whether this id was assigned before or is [other].
+  /// Whether the number of this id is less than or equal to that of [other]; see [operator >].
   bool operator <=(TaskId other) => _i <= other._i;
 
   @override

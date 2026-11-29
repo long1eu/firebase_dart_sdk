@@ -149,7 +149,7 @@ class WriteStream extends BaseStream<proto.WriteRequest, proto.WriteResponse> {
 
 /// The handshake request was acknowledged, so the stream accepts mutations. Carries no data.
 class HandshakeCompleteEvent extends StreamEvent {
-  /// Creates the event.
+  /// Creates the event; it carries no data, as the handshake response only matters by arriving.
   const HandshakeCompleteEvent();
 }
 

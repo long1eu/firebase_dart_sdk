@@ -28,7 +28,7 @@ bool isSortedBy<E, K>(
 /// stays valid. It is an [ArraySortedMap] for small maps and an [RBTreeSortedMap] for large ones.
 /// Mirrors the Android SDK's `ImmutableSortedMap`.
 abstract class ImmutableSortedMap<K, V> extends Iterable<MapEntry<K, V>> {
-  /// Creates a map.
+  /// Base constructor of the immutable map implementations; they hold no state of their own to initialise.
   const ImmutableSortedMap();
 
   /// Returns an empty map ordered by [comparator].
@@ -139,7 +139,7 @@ abstract class ImmutableSortedMap<K, V> extends Iterable<MapEntry<K, V>> {
   /// Returns the position of [key] in key order, or -1 when the map does not have it.
   int indexOf(K key);
 
-  /// The order of the keys.
+  /// The order of the keys, which the map was built with and which decides which keys count as equal.
   Comparator<K> get comparator;
 
   @override

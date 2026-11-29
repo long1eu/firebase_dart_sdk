@@ -104,6 +104,6 @@ class OnWatchChange extends StreamEvent {
   /// consistent snapshot of the whole stream.
   final SnapshotVersion snapshotVersion;
 
-  /// The decoded change.
+  /// The decoded change, which the remote store hands to the watch change aggregator.
   final WatchChange watchChange;
 }

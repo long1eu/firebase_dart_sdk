@@ -123,7 +123,7 @@ class FirestoreIndexValueWriter {
       '__local_write_time__';
   static const String _serverTimestampPreviousValueKey = '__previous_value__';
 
-  /// The shared instance; the writer has no state.
+  /// The shared instance; the writer keeps no state, so one serves every encoder.
   static const FirestoreIndexValueWriter instance =
       FirestoreIndexValueWriter._();
 

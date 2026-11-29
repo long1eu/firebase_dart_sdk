@@ -7,7 +7,7 @@ import 'package:cloud_firestore_dart/src/database_collection/lltb_value_node.dar
 
 /// A black node. It memoizes the length of its subtree.
 class LLRBBlackValueNode<K, V> extends LLRBValueNode<K, V> {
-  /// Creates a black node for the given entry and subtrees.
+  /// Creates a black node; the length of its subtree is computed on the first read and then kept.
   LLRBBlackValueNode(super.key, super.value, super.left, super.right);
 
   /// Only memoize size on black nodes, not on red nodes. This saves memory

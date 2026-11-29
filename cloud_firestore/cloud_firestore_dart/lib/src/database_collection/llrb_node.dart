@@ -30,15 +30,15 @@ enum LLRBNodeColor {
   black,
 }
 
-/// A node of a left-leaning red-black tree, the structure behind [RBTreeSortedMap]. Nodes are
+/// A node of a left-leaning red-black tree, the structure behind `RBTreeSortedMap`. Nodes are
 /// immutable: operations return a new node and share the unchanged subtrees. An empty subtree is an
-/// [LLRBEmptyNode]. Mirrors the Android SDK's `LLRBNode`.
+/// `LLRBEmptyNode`. Mirrors the Android SDK's `LLRBNode`.
 abstract class LLRBNode<K, V> {
-  /// Creates a node.
+  /// Base constructor; the nodes are immutable, so it is const.
   const LLRBNode();
 
-  /// Returns a node with the given parts, each falling back to the current one when null. The
-  /// result has the given [color].
+  /// Returns a node with the given parts, each falling back to the current one when null. The result has the given
+  /// [color]. The empty node has nothing to copy: it ignores the arguments and returns itself.
   LLRBNode<K, V> copy(
     K? key,
     V? value,
@@ -51,10 +51,11 @@ abstract class LLRBNode<K, V> {
   /// is replaced.
   LLRBNode<K, V> insert(K key, V value, Comparator<K> comparator);
 
-  /// Returns the tree without [key], or the same tree when the key is absent.
+  /// Returns the tree without [key]. The nodes on the path to the key are rebuilt even when the key is absent, so
+  /// callers check that the key is present first, as `RBTreeSortedMap.remove` does.
   LLRBNode<K, V> remove(K key, Comparator<K> comparator);
 
-  /// Whether this is an empty subtree.
+  /// Whether this is an empty subtree, which has no key, value or children.
   bool get isEmpty;
 
   /// Whether this node is red; empty nodes are not.
@@ -66,10 +67,10 @@ abstract class LLRBNode<K, V> {
   /// The value of this node, or null for an empty node.
   V? get value;
 
-  /// The subtree of keys smaller than [key].
+  /// The subtree of keys smaller than [key]; the empty node for a leaf.
   LLRBNode<K, V> get left;
 
-  /// The subtree of keys greater than [key].
+  /// The subtree of keys greater than [key]; the empty node for a leaf.
   LLRBNode<K, V> get right;
 
   /// The node with the smallest key in this subtree.

@@ -430,7 +430,7 @@ class WatchChangeAggregator {
     }
   }
 
-  /// Stops tracking [targetId] and drops its accumulated state.
+  /// => Stops tracking [targetId] and drops its accumulated state, so later changes for it are ignored.
   void removeTarget(int targetId) => _targetStates.remove(targetId);
 
   /// Returns the current count of documents in the target. This includes both the number of

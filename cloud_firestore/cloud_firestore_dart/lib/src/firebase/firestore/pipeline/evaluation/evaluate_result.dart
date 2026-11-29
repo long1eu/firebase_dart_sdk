@@ -33,10 +33,11 @@ sealed class EvaluateResult {
   /// The value, or null for [unset] and [error].
   FieldValue? get value => null;
 
-  /// Whether this result is an error.
+  /// false; => Whether evaluating failed; only an error result overrides this, so a value or an unset result is not
+  /// one.
   bool get isError => false;
 
-  /// Whether this result is [unset], the result of an expression that has no value.
+  /// false; => Whether the expression has no value; this differs from an error and from null.
   bool get isUnset => false;
 
   /// Whether this is the null value or [unset]: most functions treat a
@@ -46,7 +47,7 @@ sealed class EvaluateResult {
 
 /// A result that is a value.
 final class EvaluateValue extends EvaluateResult {
-  /// Creates a result that holds [value].
+  /// Creates a result that holds the model value [value].
   const EvaluateValue(this.value);
 
   @override

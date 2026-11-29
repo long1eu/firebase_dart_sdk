@@ -14,7 +14,7 @@ import 'user.dart';
 /// auth with a service account. We don't have plans to support either case on
 /// mobile so there's no TokenType here.
 class Token {
-  /// Creates a token holding the raw [value] for [user].
+  /// Creates a token whose [value] is the raw string sent to the backend, issued for [user].
   const Token(this.value, this.user);
 
   /// Returns the actual raw token.

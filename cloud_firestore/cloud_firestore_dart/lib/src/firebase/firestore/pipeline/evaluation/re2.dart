@@ -14,7 +14,7 @@
 
 /// Thrown for a pattern RE2 rejects.
 class InvalidPattern implements Exception {
-  /// Creates the exception.
+  /// Creates the exception for a pattern that is not valid regular expression syntax.
   const InvalidPattern();
 }
 

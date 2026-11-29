@@ -35,7 +35,7 @@ abstract class DirectionalIndexByteEncoder {
 /// actual encoding. Both directions write into the same buffer, so that the
 /// segments of one index entry can have different directions.
 class IndexByteEncoder {
-  /// Creates an encoder with an empty buffer.
+  /// Creates an encoder whose buffer is empty; both directions append to the same buffer.
   IndexByteEncoder() {
     _ascending = _AscendingIndexByteEncoder(_orderedCode);
     _descending = _DescendingIndexByteEncoder(_orderedCode);
@@ -57,7 +57,7 @@ class IndexByteEncoder {
   /// The bytes written so far by both directions.
   Uint8List get encodedBytes => _orderedCode.encodedBytes();
 
-  /// Clears the buffer so the encoder can be reused.
+  /// Clears the buffer so the encoder can be reused for the next value; the encoder keeps no other state.
   void reset() => _orderedCode.reset();
 }
 

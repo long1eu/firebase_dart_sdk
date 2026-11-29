@@ -49,7 +49,7 @@ abstract class JsDirectionalIndexByteEncoder {
 
 /// `IndexByteEncoder` of the JS SDK: both directions write into one buffer.
 class JsIndexByteEncoder {
-  /// Creates an encoder with an empty buffer.
+  /// Creates an encoder whose buffer is empty; the bytes follow the layout of the JS SDK.
   JsIndexByteEncoder() {
     _ascending = _JsAscending(_orderedCode);
     _descending = _JsDescending(_orderedCode);
@@ -111,7 +111,7 @@ class _JsDescending implements JsDirectionalIndexByteEncoder {
 class JsIndexValueWriter {
   const JsIndexValueWriter._();
 
-  /// The shared instance; the writer has no state.
+  /// The shared instance; the writer keeps no state, so one serves every encoder.
   static const JsIndexValueWriter instance = JsIndexValueWriter._();
 
   static const double _typeNull = 5;

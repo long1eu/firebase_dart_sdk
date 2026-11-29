@@ -47,10 +47,10 @@ class ArraySortedMap<K, V> extends ImmutableSortedMap<K, V> {
     return ArraySortedMap<A, C>(comparator, keyArray, valueArray);
   }
 
-  /// The keys, sorted by [comparator].
+  /// The keys in comparator order; the key at an index goes with the value at the same index of [values].
   final List<K> keys;
 
-  /// The value of each key, at the same position.
+  /// The values in key order, so that [values] and [keys] stay aligned.
   final List<V> values;
 
   @override

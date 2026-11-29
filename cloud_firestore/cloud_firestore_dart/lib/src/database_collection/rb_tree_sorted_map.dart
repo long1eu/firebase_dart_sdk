@@ -17,7 +17,8 @@ import 'package:cloud_firestore_dart/src/database_collection/lltb_value_node.dar
 /// in practice than an ArraySortedMap for small collections. It also uses about
 /// twice as much memory.
 class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
-  /// Creates a map ordered by [comparator] over the tree below [root], which is empty by default.
+  /// Creates a map over the tree below [root], which is empty by default; the keys of the tree must follow
+  /// [comparator].
   RBTreeSortedMap(this.comparator, [LLRBNode<K, V>? root])
     : _root = root ?? LLRBEmptyNode<K, V>();
 
@@ -72,7 +73,7 @@ class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
   LLRBNode<K, V> get root => _root;
 
   // private
-  /// Returns the node of [key], or null when the tree does not have it.
+  /// Returns the node of [key], or null when the tree does not have it; a lookup that does not rebuild the tree.
   LLRBNode<K, V>? getNode(K key) {
     LLRBNode<K, V> node = _root;
     while (!node.isEmpty) {
@@ -260,7 +261,8 @@ class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
 /// `RBTreeSortedMap.Builder` does: the length is split into red and black "pennants" of power-of-
 /// two sizes.
 class RBTreeSortedMapBuilder<A, C> {
-  /// Creates a builder over the parallel lists [keys] and [values].
+  /// Creates a builder over [keys] and [values], which are parallel lists of the same length; the keys are already
+  /// sorted.
   RBTreeSortedMapBuilder(this.keys, this.values);
 
   /// Sorted.
@@ -356,13 +358,14 @@ class RBTreeSortedMapBuilder<A, C> {
   }
 }
 
-/// One chunk of the base {1, 2} representation of a size: [chunkSize] elements, and whether its
-/// digit is a one (a single black pennant) or a two (a black and a red one).
+/// One digit of the base {1, 2} representation of a size. A digit 1 stands for [chunkSize] elements (one black
+/// pennant); a digit 2 stands for twice as many (a black and a red pennant of [chunkSize] elements each).
 class BooleanChunk {
-  /// Whether the digit of this chunk is a one.
+  /// Whether the digit is a 1 (one black pennant) and not a 2 (a black and a red pennant).
   late bool isOne;
 
-  /// The number of elements in the chunk.
+  /// The number of elements of one pennant of the chunk, a power of two; a chunk whose digit is a 2 covers twice that
+  /// many.
   late int chunkSize;
 }
 

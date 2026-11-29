@@ -28,10 +28,10 @@ class IndexEntry implements Comparable<IndexEntry> {
     this.directionalValue,
   );
 
-  /// The id of the index this entry belongs to.
+  /// The ID of the field index this entry belongs to; entries of one index are ordered by the encoded values.
   final int indexId;
 
-  /// The document the entry points to.
+  /// The document the entry points to, which the index scan returns when the entry matches.
   final DocumentKey documentKey;
 
   /// The encoded value of the array element this entry is for; empty for
