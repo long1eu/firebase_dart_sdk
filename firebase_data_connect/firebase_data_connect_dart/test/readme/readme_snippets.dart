@@ -179,8 +179,8 @@ Future<void> dataConnectGuideLine142() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:250
-Future<void> dataConnectGuideLine250() async {
+// ../../docs/guides/data_connect.md:252
+Future<void> dataConnectGuideLine252() async {
   Future<void> readErrors(DataConnect dataConnect) async {
     try {
       await dataConnect.executeMutation('DeleteItem', variables: <String, Object?>{'id': 'not-a-uuid'});
@@ -195,8 +195,8 @@ Future<void> dataConnectGuideLine250() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:297
-Future<void> dataConnectGuideLine297() async {
+// ../../docs/guides/data_connect.md:299
+Future<void> dataConnectGuideLine299() async {
   DataConnect testClient(FirebaseApp app) => DataConnect(
     app,
     connector: const ConnectorConfig(
@@ -208,8 +208,8 @@ Future<void> dataConnectGuideLine297() async {
   );
 }
 
-// ../../docs/guides/data_connect.md:351
-Future<void> dataConnectGuideLine351() async {
+// ../../docs/guides/data_connect.md:353
+Future<void> dataConnectGuideLine353() async {
   Future<void> generatedSetup() async {
     await Firebase.initializeApp(
       options: const FirebaseOptions(

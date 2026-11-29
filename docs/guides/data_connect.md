@@ -189,9 +189,11 @@ its encoded variables (keys sorted); two references with equal ids on one instan
 
 Results carry `fetchTime`, the time the response arrived by the device clock, in UTC. Queries with the same
 `operationId` on one instance, for the same signed-in user, share one request while it is in flight: every caller
-gets the same response, with the same `fetchTime`, or the same error. Mutations are never shared, and a query
-started after a mutation does not join a request sent before it. A caller that stops waiting, for example with its
-own `timeout`, leaves the request running for the others.
+gets the same response, with the same `fetchTime`, or the same error; `serverOnly` too, so it may get the response
+to a request sent just before it. Mutations are never shared. A query started after a mutation, or after an event of
+the Auth provider's `onTokenChanged` (a sign-in, sign-out, user switch or new token), does not join a request sent
+before it. A caller that stops waiting, for example with its own `timeout`, leaves the request running for the
+others; it ends at `requestTimeout`, or after up to about twice that when the Auth retry sends it again.
 
 ### Fetch policy
 

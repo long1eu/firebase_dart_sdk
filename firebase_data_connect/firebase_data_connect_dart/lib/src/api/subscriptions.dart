@@ -97,20 +97,24 @@ final class SubscriptionHub {
 
   /// Hands [data], the data of a successful query with [operationId] that arrived at [fetchTime], to
   /// every listener of that id, each as its own copy, and keeps both for listeners that join later.
+  ///
+  /// [uid] is the user who was signed in when the query was sent. When another user (or none) is
+  /// signed in now, the data is neither delivered nor kept: the listeners may be that other user's.
   /// Does nothing without listeners.
   void publish(
     String operationId,
     Map<String, Object?> data,
-    DateTime fetchTime,
-  ) {
+    DateTime fetchTime, {
+    required String? uid,
+  }) {
     final _Group? group = _groups[operationId];
-    if (group == null || group.listeners.isEmpty) {
+    if (group == null || group.listeners.isEmpty || _uid() != uid) {
       return;
     }
     group
       ..lastData = copyJsonObject(data)
       ..lastFetchTime = fetchTime
-      ..lastUid = _uid();
+      ..lastUid = uid;
     for (final _Listener<Object?, Object?> listener
         in group.listeners.toList()) {
       listener.deliver(copyJsonObject(data), fetchTime);

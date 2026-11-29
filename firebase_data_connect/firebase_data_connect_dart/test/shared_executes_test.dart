@@ -44,10 +44,13 @@ void main() {
   setUp(() {
     transport = FakeTransport();
     app = newTestApp();
+    int ticks = 0;
     dc = DataConnect(
       app,
       connector: _connector,
       transportFactory: transport.create,
+      // Each reading is one second later, so a shared fetchTime is one reading, not a coincidence.
+      now: () => DateTime.utc(2026).add(Duration(seconds: ticks++)),
     );
   });
 
@@ -271,12 +274,41 @@ void main() {
           OperationKind.mutation,
           OperationKind.query,
         ]);
+        // The older request ends first: it must not take the newer one's entry with it.
         transport.held[0].complete(_response(<String, Object?>{'n': 'old'}));
-        transport.held[1].complete(_response(<String, Object?>{'n': 'new'}));
         expect((await before).data, <String, Object?>{'n': 'old'});
+        final Future<_Result> third = _ref(dc).execute();
+        await settle();
+        expect(transport.calls, hasLength(3));
+        transport.held[1].complete(_response(<String, Object?>{'n': 'new'}));
         expect((await after).data, <String, Object?>{'n': 'new'});
+        expect((await third).data, <String, Object?>{'n': 'new'});
       },
     );
+
+    test('after close() a query fails at once and joins nothing', () async {
+      transport.hold();
+      final Future<_Result> inFlight = _ref(dc).execute();
+      final Future<void> check = expectLater(
+        inFlight,
+        throwsA(isA<DataConnectException>()),
+      );
+      await settle();
+      final Future<void> closing = dc.close();
+      await expectLater(
+        _ref(dc).execute(),
+        throwsA(
+          isA<DataConnectException>().having(
+            (DataConnectException e) => e.code,
+            'code',
+            'client-closed',
+          ),
+        ),
+      );
+      await closing;
+      await check;
+      expect(transport.calls, hasLength(1));
+    });
 
     test('a request that ended is not joined', () async {
       transport
@@ -355,6 +387,87 @@ void main() {
       expect((await userB).data, <String, Object?>{'user': 'b'});
     });
 
+    test('a new token of the same user starts a new request', () async {
+      transport
+        ..hold()
+        ..hold();
+      final Future<_Result> first = _ref(dc).execute();
+      await settle();
+      auth
+        ..changeUser('user-a', 'token-a2')
+        ..giveToken('token-a2');
+      final Future<_Result> second = _ref(dc).execute();
+      await settle();
+      expect(transport.calls.map((FakeCall c) => c.authToken), <String>[
+        'token-a',
+        'token-a2',
+      ]);
+      for (final Completer<WireResult> held in transport.held) {
+        held.complete(_response(<String, Object?>{}));
+      }
+      await Future.wait(<Future<_Result>>[first, second]);
+    });
+
+    test('a replaced Auth provider starts a new request', () async {
+      transport
+        ..hold()
+        ..hold();
+      final Future<_Result> first = _ref(dc).execute();
+      await settle();
+      installAuth(app, FakeAuthProvider('token-c', 'user-a'));
+      final Future<_Result> second = _ref(dc).execute();
+      await settle();
+      expect(transport.calls.map((FakeCall c) => c.authToken), <String>[
+        'token-a',
+        'token-c',
+      ]);
+      for (final Completer<WireResult> held in transport.held) {
+        held.complete(_response(<String, Object?>{}));
+      }
+      await Future.wait(<Future<_Result>>[first, second]);
+    });
+
+    test(
+      'a subscribe stream of the next user gets no data of a request sent before the switch',
+      () async {
+        transport
+          ..hold()
+          ..hold();
+        final Future<_Result> userA = _ref(dc).execute();
+        await settle();
+        auth.changeUser(null);
+        auth
+          ..changeUser('user-b', 'token-b')
+          ..giveToken('token-b');
+        final List<_Result> events = <_Result>[];
+        final StreamSubscription<_Result> subscription = _ref(
+          dc,
+        ).subscribe().listen(events.add);
+        await settle();
+        expect(transport.calls, hasLength(2));
+        transport.held[0].complete(_response(<String, Object?>{'user': 'a'}));
+        expect((await userA).data, <String, Object?>{'user': 'a'});
+        await settle();
+        expect(events, isEmpty);
+        transport.held[1].complete(_response(<String, Object?>{'user': 'b'}));
+        await settle();
+        expect(events.map((_Result r) => r.data), <Object?>[
+          <String, Object?>{'user': 'b'},
+        ]);
+        // A listener that joins now is replayed B's data, not A's.
+        final List<_Result> late = <_Result>[];
+        final StreamSubscription<_Result> lateSubscription = _ref(
+          dc,
+        ).subscribe().listen(late.add);
+        await settle();
+        expect(late.map((_Result r) => r.data), <Object?>[
+          <String, Object?>{'user': 'b'},
+        ]);
+        await subscription.cancel();
+        await lateSubscription.cancel();
+      },
+    );
+
     test('the same user shares', () async {
       transport.hold();
       final Future<_Result> first = _ref(dc).execute();
@@ -432,6 +545,58 @@ void main() {
         expect(transport.calls, hasLength(1));
       },
     );
+
+    test('each caller gets its own rawData and error extensions', () async {
+      transport.hold();
+      final Future<_Result> first = _ref(dc).execute();
+      final Future<_Result> second = _ref(dc).execute();
+      await settle();
+      transport.held.single.complete(
+        WireResponse(
+          data: <String, Object?>{
+            'n': <String, Object?>{'v': 1},
+          },
+          errors: <GraphqlError>[
+            GraphqlError(
+              message: 'partial',
+              extensions: const <String, Object?>{
+                'workarounds': <Object?>[
+                  <String, Object?>{'description': 'retry'},
+                ],
+              },
+            ),
+          ],
+        ),
+      );
+      Future<DataConnectOperationException<Map<String, Object?>>> caught(
+        Future<_Result> result,
+      ) async {
+        try {
+          await result;
+        } on DataConnectOperationException<Map<String, Object?>> catch (e) {
+          return e;
+        }
+        throw StateError('no error');
+      }
+
+      final DataConnectOperationException<Map<String, Object?>> a =
+          await caught(first);
+      final DataConnectOperationException<Map<String, Object?>> b =
+          await caught(second);
+      (a.rawData!['n']! as Map<String, Object?>)['v'] = 2;
+      ((a.errors.single.extensions['workarounds']! as List<Object?>).single!
+              as Map<String, Object?>)['description'] =
+          'changed';
+      expect(b.rawData, <String, Object?>{
+        'n': <String, Object?>{'v': 1},
+      });
+      expect(b.errors.single.extensions, <String, Object?>{
+        'workarounds': <Object?>[
+          <String, Object?>{'description': 'retry'},
+        ],
+      });
+      expect(transport.calls, hasLength(1));
+    });
 
     test(
       'close() ends every caller of a shared request with client-closed',

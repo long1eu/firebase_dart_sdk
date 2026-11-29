@@ -96,9 +96,18 @@ sealed class OperationRef<Data, Variables> {
   Map<String, Object?> _dataOf(WireResponse response) {
     final Map<String, Object?>? data = response.data;
     if (response.errors.isNotEmpty) {
+      // The response may be shared by several callers: each exception gets its own copies.
       throw DataConnectOperationException<Data>(
-        errors: response.errors,
-        rawData: data,
+        errors: <GraphqlError>[
+          for (final GraphqlError error in response.errors)
+            GraphqlError(
+              message: error.message,
+              path: error.path,
+              locations: error.locations,
+              extensions: copyJsonObject(error.extensions),
+            ),
+        ],
+        rawData: data == null ? null : copyJsonObject(data),
         data: data == null ? null : _decodeOrNull(data),
       );
     }
@@ -157,7 +166,10 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
   ///
   /// While an identical query of this instance is in flight (same [operationId] and signed-in
   /// user) this call joins its request instead of sending one: every caller gets the same
-  /// response, with the same [QueryResult.fetchTime], or the same error.
+  /// response, with the same [QueryResult.fetchTime], or the same error. That holds for
+  /// [QueryFetchPolicy.serverOnly] too, which may so get a response to a request sent before it
+  /// was called. No call joins a request started before the last Auth token change or before a
+  /// mutation of this instance was sent.
   Future<QueryResult<Data, Variables>> execute({
     QueryFetchPolicy fetchPolicy = QueryFetchPolicy.preferCache,
   }) async {

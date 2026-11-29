@@ -33,9 +33,12 @@ const String _emulatorHostVariable = 'FIREBASE_DATA_CONNECT_EMULATOR_HOST';
 ///
 /// Identical queries in flight at the same time share one request: same operation name, equal
 /// variables (in any key order) and the same signed-in user. A later identical query joins the
-/// request until its response arrives, and every caller gets that response or that error. A
-/// mutation is never shared, and once a mutation is sent no query joins a request that was sent
-/// before it.
+/// request until its response arrives, and every caller gets that response or that error. No
+/// query joins a request that was started before the last event of `authProvider.onTokenChanged`
+/// (a sign-in, sign-out, user switch or new token) or before a mutation was sent; the callers
+/// that already wait get what the request returns, as a single call would. A mutation is never
+/// shared. This holds for every fetch policy: `serverOnly` may join a request that started
+/// before it was called.
 final class DataConnect {
   /// An instance for the [connector] of the project of [app].
   ///
@@ -180,9 +183,13 @@ final class DataConnect {
 
   /// The query requests in flight that an identical query may still join, by signed-in user and
   /// `operationId`. An entry leaves when its request ends, and every entry leaves when a mutation
-  /// is sent.
+  /// is sent or the Auth provider announces a token change.
   final Map<(String?, String), Future<FetchedResponse>> _sharedQueries =
       <(String?, String), Future<FetchedResponse>>{};
+
+  /// The Auth provider whose `onTokenChanged` clears [_sharedQueries], and that subscription.
+  AuthTokenProvider? _watchedAuth;
+  StreamSubscription<AuthTokenChange>? _authSubscription;
 
   /// The streams of `QueryRef.subscribe()` on this instance; [close] closes them.
   @internal
@@ -340,13 +347,20 @@ final class DataConnect {
   /// of one request gets the same response and arrival time, or the same error of [send].
   ///
   /// A response without GraphQL errors and with data also reaches the `subscribe()` streams of
-  /// its id, once per request. A caller that stops waiting does not stop the request; it ends
-  /// when its own `requestTimeout` does.
+  /// its id, once per request, when the user who sent it is still signed in. A caller that stops
+  /// waiting does not stop the request: it ends when its `requestTimeout` does, or with the Auth
+  /// retry of [OperationRunner] after up to about twice that.
+  ///
+  /// After [close] it fails with `client-closed` at once and joins nothing.
   @internal
   Future<FetchedResponse> sendQuery(
     String operationName,
     Map<String, Object?>? variables,
   ) {
+    if (isClosed) {
+      return Future<FetchedResponse>.error(clientClosedException());
+    }
+    _watchAuth();
     final String operationId = operationIdOf(operationName, variables);
     final (String?, String) key = (_uid(), operationId);
     final Future<FetchedResponse>? shared = _sharedQueries[key];
@@ -354,6 +368,7 @@ final class DataConnect {
       return shared;
     }
     final Future<FetchedResponse> request = _sendQuery(
+      key.$1,
       operationId,
       operationName,
       variables,
@@ -369,7 +384,24 @@ final class DataConnect {
     return request;
   }
 
+  /// Listens to `onTokenChanged` of the current Auth provider, which the app may have replaced
+  /// since the last call; a replaced provider also ends every share.
+  void _watchAuth() {
+    final AuthTokenProvider provider = app.authProvider;
+    if (identical(provider, _watchedAuth)) {
+      return;
+    }
+    _sharedQueries.clear();
+    unawaited(_authSubscription?.cancel());
+    _watchedAuth = provider;
+    _authSubscription = provider.onTokenChanged.listen(
+      (AuthTokenChange _) => _sharedQueries.clear(),
+      onError: (Object _) => _sharedQueries.clear(),
+    );
+  }
+
   Future<FetchedResponse> _sendQuery(
+    String? uid,
     String operationId,
     String operationName,
     Map<String, Object?>? variables,
@@ -382,7 +414,7 @@ final class DataConnect {
     final DateTime fetchTime = now();
     final Map<String, Object?>? data = response.data;
     if (response.errors.isEmpty && data != null) {
-      subscriptions.publish(operationId, data, fetchTime);
+      subscriptions.publish(operationId, data, fetchTime, uid: uid);
     }
     return (response: response, fetchTime: fetchTime);
   }
@@ -402,6 +434,8 @@ final class DataConnect {
 
   Future<void> _close() async {
     unawaited(_deleteSubscription.cancel());
+    unawaited(_authSubscription?.cancel());
+    _sharedQueries.clear();
     // Not awaited: the hub tells its streams before it returns.
     unawaited(subscriptions.close());
     await _transport?.close();
