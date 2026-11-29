@@ -961,7 +961,7 @@ void main() {
         async.elapse(_zero);
         expect(first.done, isTrue);
         expect(second.done, isTrue);
-        expect(h.rcError(rc.activate()).code, 'remote-config-closed');
+        h.stateError(rc.activate());
         async.elapse(_zero);
         expect(first.count, 2);
       },

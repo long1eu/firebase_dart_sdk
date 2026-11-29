@@ -99,6 +99,16 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   static DartFirebaseAnalytics forApp(FirebaseApp app) =>
       _instances.putIfAbsent(app.name, () => DartFirebaseAnalytics._(app));
 
+  /// Called with every client this package creates, before it is used. For
+  /// tests: a hook that closes the client stands for a client that is closed
+  /// as soon as it exists.
+  @visibleForTesting
+  static void Function(fa.FirebaseAnalytics client)? debugOnClientCreated;
+
+  /// How many times a call tries a client before it gives up with
+  /// `unavailable`; see [_use].
+  static const int _maxClientAttempts = 3;
+
   /// Closes every client and forgets the state of every instance, so that
   /// the next call creates a client from [config] again. For tests.
   @visibleForTesting
@@ -186,6 +196,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     );
     _client = created;
     _started = true;
+    debugOnClientCreated?.call(created);
     if (!_listening) {
       _listening = true;
       AppActivity.instance.addListener(_onAppActive);
@@ -198,6 +209,47 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   }
 
   void _onAppActive(bool active) => _client?.setAppActive(active);
+
+  /// Runs [action] on the client. When the client this call got is closed,
+  /// the call goes to the next client instead of failing with the closed
+  /// client's `StateError`, as FlutterFire's calls never fail that way:
+  /// [setSessionTimeoutDuration] (or [debugReset]) closed it while the call
+  /// waited for it, or its `firebase_app_dart` app was deleted by another
+  /// platform package that shares it, and a new client (with a new
+  /// `firebase_app_dart` app) is created. [action] runs synchronously after
+  /// the check, so a swap cannot slip in between.
+  ///
+  /// A new client is created only while the FlutterFire app still exists: when
+  /// it was deleted, this throws `firebase_core`'s own `no-app` exception, as
+  /// FlutterFire does. After [_maxClientAttempts] closed clients it throws a
+  /// [FirebaseException] with the code `unavailable`.
+  Future<T> _use<T>(
+    FutureOr<T> Function(fa.FirebaseAnalytics client) action,
+  ) async {
+    for (int attempt = 0; attempt < _maxClientAttempts; attempt++) {
+      final fa.FirebaseAnalytics current = await client();
+      if (!current.isClosed) {
+        return action(current);
+      }
+      if (identical(current, _client)) {
+        // The client closed by itself: its firebase_app_dart app was deleted.
+        // FlutterFire's Firebase.app throws no-app when the app it mirrors is
+        // gone too; then nothing is created again.
+        final FirebaseApp? stored = appInstance;
+        if (stored != null) {
+          Firebase.app(stored.name);
+        }
+        _client = null;
+      }
+    }
+    throw FirebaseException(
+      plugin: analyticsPlugin,
+      code: 'unavailable',
+      message:
+          'The firebase_analytics_dart client was closed each time it was '
+          'created ($_maxClientAttempts attempts); the call was not sent.',
+    );
+  }
 
   @override
   FirebaseAnalyticsPlatform delegateFor({
@@ -213,12 +265,13 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   /// denied.
   @override
   Future<String?> getAppInstanceId() =>
-      guard(() async => (await client()).appInstanceId);
+      guard(() => _use((fa.FirebaseAnalytics c) => c.appInstanceId));
 
   /// The start time of the current session in seconds; null when there is
   /// none.
   @override
-  Future<int?> getSessionId() => guard(() async => (await client()).sessionId);
+  Future<int?> getSessionId() =>
+      guard(() => _use((fa.FirebaseAnalytics c) => c.sessionId));
 
   /// Logs the event through the client's `logEvent`. `screen_view`, which
   /// `FirebaseAnalytics.logScreenView` sends, goes through the client's
@@ -235,7 +288,10 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       return _logScreenView(parameters);
     }
     return guard(
-      () async => (await client()).logEvent(name: name, parameters: parameters),
+      () => _use(
+        (fa.FirebaseAnalytics c) =>
+            c.logEvent(name: name, parameters: parameters),
+      ),
     );
   }
 
@@ -267,23 +323,27 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       );
     }
     return guard(
-      () async => (await client()).logScreenView(
-        screenName: screenName,
-        screenClass: screenClass as String?,
-        parameters: rest.isEmpty ? null : rest,
+      () => _use(
+        (fa.FirebaseAnalytics c) => c.logScreenView(
+          screenName: screenName,
+          screenClass: screenClass as String?,
+          parameters: rest.isEmpty ? null : rest,
+        ),
       ),
     );
   }
 
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) => guard(
-    () async => (await client()).setAnalyticsCollectionEnabled(enabled),
+    () => _use(
+      (fa.FirebaseAnalytics c) => c.setAnalyticsCollectionEnabled(enabled),
+    ),
   );
 
   /// [callOptions] (web only) is ignored.
   @override
   Future<void> setUserId({String? id, AnalyticsCallOptions? callOptions}) =>
-      guard(() async => (await client()).setUserId(id));
+      guard(() => _use((fa.FirebaseAnalytics c) => c.setUserId(id)));
 
   /// [callOptions] (web only) is ignored.
   @override
@@ -292,12 +352,14 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     required String? value,
     AnalyticsCallOptions? callOptions,
   }) => guard(
-    () async => (await client()).setUserProperty(name: name, value: value),
+    () => _use(
+      (fa.FirebaseAnalytics c) => c.setUserProperty(name: name, value: value),
+    ),
   );
 
   @override
   Future<void> resetAnalyticsData() =>
-      guard(() async => (await client()).resetAnalyticsData());
+      guard(() => _use((fa.FirebaseAnalytics c) => c.resetAnalyticsData()));
 
   /// Sets the session timeout of the client. The client takes it as
   /// configuration, so this works only before the first event this app logs
@@ -353,11 +415,13 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     bool? personalizationStorageConsentGranted,
     bool? securityStorageConsentGranted,
   }) => guard(
-    () async => (await client()).setConsent(
-      adUserData: _consent(adUserDataConsentGranted),
-      adPersonalization: _consent(adPersonalizationSignalsConsentGranted),
-      analyticsStorage: _consent(analyticsStorageConsentGranted),
-      adStorage: _consent(adStorageConsentGranted),
+    () => _use(
+      (fa.FirebaseAnalytics c) => c.setConsent(
+        adUserData: _consent(adUserDataConsentGranted),
+        adPersonalization: _consent(adPersonalizationSignalsConsentGranted),
+        analyticsStorage: _consent(analyticsStorageConsentGranted),
+        adStorage: _consent(adStorageConsentGranted),
+      ),
     ),
   );
 
@@ -371,7 +435,10 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   Future<void> setDefaultEventParameters(
     Map<String, Object?>? defaultParameters,
   ) => guard(
-    () async => (await client()).setDefaultEventParameters(defaultParameters),
+    () => _use(
+      (fa.FirebaseAnalytics c) =>
+          c.setDefaultEventParameters(defaultParameters),
+    ),
   );
 
   /// Throws an [UnimplementedError]: on-device conversion measurement is an

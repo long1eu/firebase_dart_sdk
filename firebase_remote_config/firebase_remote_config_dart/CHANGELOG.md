@@ -46,6 +46,14 @@ The package has never been published, so these change the API of 0.1.0 before it
 - The `FirebaseInstallations` constructor argument `headers` is replaced by `androidPackage`, `androidCert` and
   `iosBundleId` (see `firebase_installations_dart`), and `KeyValueStore` has `remove` (a store you implement must
   add it).
+- `FirebaseRemoteConfig.isClosed` reports whether `close()` ran. `fetch`, `activate`, `fetchAndActivate`, `reset`
+  and `setCustomSignals` called after `close()` throw a `StateError` instead of failing with `remote-config-closed`,
+  which now means only a call in flight when the instance closed; reads keep answering. A second `close()` returns
+  the future of the first. Migration: catch `StateError` (or check `isClosed`) where code matched
+  `remote-config-closed` on a call made after `close()`. `isClosed` is also true once the app is deleted, before its
+  `onDeleteApp` event, and a call made then throws the `StateError` and closes the instance.
+- `FetchResult` and `RemoteConfigFetchStatus` may gain values in a minor release: a `switch` over them needs a
+  `default` (or wildcard) branch.
 
 ## 0.1.0
 

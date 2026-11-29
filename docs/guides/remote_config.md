@@ -510,11 +510,11 @@ on its subtype for the fields of one kind of failure. `RemoteConfigThrottledExce
 | `realtime-unavailable` | the server turned realtime off; `onConfigUpdated` ends |
 | `update-message-invalid` | a realtime message that is not a valid JSON object (`onRealtimeWarning`) |
 | `update-not-fetched` | the fetch after a realtime message failed or stayed stale (`onRealtimeWarning`) |
-| `remote-config-closed` | the instance was closed |
+| `remote-config-closed` | the instance was closed while the call was in flight; a call made after `close()` throws a `StateError` |
 
 Installations has its own: `invalid-app-config`, `bad-config` (400 or 403: look at the key's restrictions and the
 enabled APIs), `installation-not-found`, `too-many-requests`, `unavailable`, `network-error`, `invalid-response`,
-`storage-error` and `installations-closed`. After a 400 or 403 the client does not send another create or token
+`storage-error` and `installations-closed` (a call in flight when it closed; a later call throws a `StateError`). After a 400 or 403 the client does not send another create or token
 request for 24 hours, and rethrows `bad-config` with `retryAfter`; a new instance tries again. A 401 or 404 on a
 create request is also `bad-config`, without the 24 hours. A 409 on a create request, a 3xx and other failures start
 a shorter backoff (a few seconds, at most 30 minutes); one call recovers from one 409 with a new id and fails with

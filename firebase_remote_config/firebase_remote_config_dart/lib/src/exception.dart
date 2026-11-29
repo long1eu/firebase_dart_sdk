@@ -43,7 +43,8 @@ enum RemoteConfigErrorCode {
   /// The fetch after a realtime update failed or did not get the new template.
   updateNotFetched('update-not-fetched'),
 
-  /// The instance was closed.
+  /// The instance was closed while the call was in flight. A call made after `close()` throws a
+  /// `StateError` instead.
   remoteConfigClosed('remote-config-closed'),
 
   /// A code this version does not know.
@@ -85,7 +86,7 @@ enum RemoteConfigErrorCode {
 /// | [RemoteConfigClientException] | `realtimeUnavailable` | the server disabled realtime for this app |
 /// | [RemoteConfigClientException] | `updateMessageInvalid` | a realtime message could not be read |
 /// | [RemoteConfigClientException] | `updateNotFetched` | the fetch after a realtime update failed or did not get the new template |
-/// | [RemoteConfigClientException] | `remoteConfigClosed` | the instance was closed |
+/// | [RemoteConfigClientException] | `remoteConfigClosed` | the instance was closed while the call was in flight |
 /// | [RemoteConfigThrottledException] | `fetchThrottle` | inside a throttle window, or the server answered 429 |
 /// | [RemoteConfigServerException] | `fetchStatus` | another HTTP status |
 /// | [RemoteConfigServerException] | `streamError` | realtime: the server refused the stream with a status that will not change by retrying |
@@ -288,7 +289,7 @@ FirebaseRemoteConfigException withThrottle(
         stackTrace: error.stackTrace,
       );
 
-/// The exception of a call made after `close()`.
+/// The exception of a call that `close()` interrupted.
 FirebaseRemoteConfigException closedException() => remoteConfigError(
   RemoteConfigErrorCode.remoteConfigClosed,
   'The FirebaseRemoteConfig instance was closed.',

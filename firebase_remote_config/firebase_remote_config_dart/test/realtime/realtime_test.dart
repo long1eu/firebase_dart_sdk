@@ -643,6 +643,54 @@ void main() {
       });
     });
 
+    test('5.9.1 an Installations closed before the call (StateError) ends '
+        'the stream', () {
+      fakeAsync((FakeAsync async) {
+        final RcHarness h = RcHarness(async);
+        h.installations.closed = true;
+        final UpdateLog log = h.listen();
+        expect(log.done, isTrue);
+        expect(log.errors, isEmpty);
+
+        h.elapseTo(const Duration(hours: 1));
+        expect(h.installations.callTimes, hasLength(1));
+        h.dispose();
+      });
+    });
+
+    test('5.9.1 a StateError of an open Installations is a transport failure '
+        '(1 s)', () {
+      fakeAsync((FakeAsync async) {
+        final RcHarness h = RcHarness(async);
+        h.installations.errorOnce = StateError('a bug in Installations');
+        final UpdateLog log = h.listen();
+        h.elapseTo(s(0.999));
+        expect(h.installations.callTimes, hasLength(1));
+        h.elapseTo(s(1));
+        expect(h.installations.callTimes, hasLength(2));
+        expect(h.server.connections, hasLength(1));
+        expect(log.errors, isEmpty);
+        expect(log.done, isFalse);
+        h.dispose();
+      });
+    });
+
+    test('5.9.1 an AppDeletedException while Installations is open is a '
+        'transport failure (1 s)', () {
+      fakeAsync((FakeAsync async) {
+        final RcHarness h = RcHarness(async);
+        h.installations.errors.add(const AppDeletedException('deleted'));
+        final UpdateLog log = h.listen();
+        h.elapseTo(s(0.999));
+        expect(h.installations.callTimes, hasLength(1));
+        h.elapseTo(s(1));
+        expect(h.installations.callTimes, hasLength(2));
+        expect(h.server.connections, hasLength(1));
+        expect(log.errors, isEmpty);
+        h.dispose();
+      });
+    });
+
     test(
       '5.9.1 watchdog: 330 s without a byte ends the connection as a clean end (§6 row 8)',
       () {

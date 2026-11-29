@@ -265,6 +265,15 @@ final class FakeInstallations implements FirebaseInstallations {
   /// Thrown by every call of [getIdAndToken] while set (after [errors] is empty).
   Exception? alwaysThrow;
 
+  /// While true, every call of [getIdAndToken] throws a [StateError], as a closed instance does.
+  bool closed = false;
+
+  /// Thrown by the next call of [getIdAndToken] while the fake is open, then cleared.
+  Error? errorOnce;
+
+  @override
+  bool get isClosed => closed;
+
   /// The fake times of the calls of [getIdAndToken].
   final List<DateTime> callTimes = <DateTime>[];
 
@@ -282,6 +291,14 @@ final class FakeInstallations implements FirebaseInstallations {
     callTimes.add(now());
     if (errors.isNotEmpty) {
       throw errors.removeAt(0);
+    }
+    if (closed) {
+      throw StateError('This FirebaseInstallations instance was closed.');
+    }
+    final Error? once = errorOnce;
+    if (once != null) {
+      errorOnce = null;
+      throw once;
     }
     final Exception? always = alwaysThrow;
     if (always != null) {

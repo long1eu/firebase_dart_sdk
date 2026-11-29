@@ -2,7 +2,8 @@
 /// to the presenter's `create`. One value, so that an app can tell "old iOS" from "plugin not
 /// linked" from "wrong platform" when it logs why a sign-in button is hidden.
 ///
-/// New values may be added in any minor release; a `switch` needs a default or wildcard branch.
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum ProviderAppAvailability {
   /// The provider's SDK can run here and, for a provider that needs configuration, it is
   /// configured.

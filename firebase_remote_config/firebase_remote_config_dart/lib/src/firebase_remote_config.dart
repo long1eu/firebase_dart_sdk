@@ -266,6 +266,7 @@ class FirebaseRemoteConfig {
 
   bool _initialized = false;
   bool _closed = false;
+  Future<void>? _closing;
   TemplateRecord? _active;
   TemplateRecord? _fetched;
   MetaRecord _meta = const MetaRecord();
@@ -301,11 +302,13 @@ class FirebaseRemoteConfig {
   /// [FirebaseRemoteConfig.fetchTimeout] field) covers the whole call, Installations included. Calls made
   /// while one is in flight share its result, unless custom signals or the installation changed since
   /// that request was built (it then waits and sends its own); a realtime retry, which sends no
-  /// `If-None-Match`, never joins a request that sends one.
+  /// `If-None-Match`, never joins a request that sends one. A [close] while it runs fails it with
+  /// `remote-config-closed`; a call after [close] throws a [StateError].
   Future<FetchResult> fetch({
     Duration? minimumFetchInterval,
     Duration? fetchTimeout,
   }) async {
+    _checkNotClosed();
     _checkDuration(minimumFetchInterval, 'minimumFetchInterval');
     _checkDuration(fetchTimeout, 'fetchTimeout');
     return _fetch(
@@ -343,8 +346,14 @@ class FirebaseRemoteConfig {
   /// skipped or cleared, with a deadline of its own.
   ///
   /// Throws `storage-error` when the store fails; memory is then unchanged. Throws
-  /// `remote-config-closed` when [close] runs before it returns, including during the hand-off.
+  /// `remote-config-closed` when [close] runs before it returns, including during the hand-off, and
+  /// a [StateError] when it is called after [close].
   Future<bool> activate() async {
+    _checkNotClosed();
+    return _activate();
+  }
+
+  Future<bool> _activate() async {
     _checkOpen();
     await _guard(_initialization, null);
     // Inline, so no await falls between the last check and reading the generation (A38).
@@ -471,9 +480,10 @@ class FirebaseRemoteConfig {
   /// stays stored, so the next [activate] clears what is gone.
   ///
   /// Throws `storage-error` when the store fails; memory is then unchanged, and the records cleared
-  /// before the failure stay cleared in the store.
+  /// before the failure stay cleared in the store. Throws `remote-config-closed` when [close] runs
+  /// before it returns, and a [StateError] when it is called after [close].
   Future<void> reset() async {
-    _checkOpen();
+    _checkNotClosed();
     await _guard(_initialization, null);
     // Resets run one at a time. Inline, so no await falls between the last check and taking the slot.
     while (_resetting != null) {
@@ -536,7 +546,8 @@ class FirebaseRemoteConfig {
       );
 
   /// [fetch], then [activate] after a successful fetch (including [FetchResult.cached] and
-  /// [FetchResult.unchanged]); returns what [activate] returns.
+  /// [FetchResult.unchanged]); returns what [activate] returns. A [close] between the two fails it
+  /// with `remote-config-closed`; a call after [close] throws a [StateError].
   Future<bool> fetchAndActivate({
     Duration? minimumFetchInterval,
     Duration? fetchTimeout,
@@ -545,7 +556,7 @@ class FirebaseRemoteConfig {
       minimumFetchInterval: minimumFetchInterval,
       fetchTimeout: fetchTimeout,
     );
-    return activate();
+    return _activate();
   }
 
   /// The value of [key]: the active template's, else the default, else the static value (`''`).
@@ -622,9 +633,10 @@ class FirebaseRemoteConfig {
   /// Throws an [ArgumentError] naming the limit and the entry's position when a key is not 1-250
   /// characters, a string is over 500 characters, a value has another type, or more than 100 signals
   /// would remain; nothing is stored then. Throws `storage-error` when the store fails. A change makes
-  /// the next [fetch] skip the cache.
+  /// the next [fetch] skip the cache. Throws `remote-config-closed` when [close] runs before it
+  /// returns, and a [StateError] when it is called after [close].
   Future<void> setCustomSignals(Map<String, Object?> signals) async {
-    _checkOpen();
+    _checkNotClosed();
     final Map<String, String?> changes = normalizeSignalChanges(signals);
     await _guard(_initialization, null);
     bool tooMany = false;
@@ -685,13 +697,41 @@ class FirebaseRemoteConfig {
   Stream<FirebaseRemoteConfigException> get onRealtimeWarning =>
       _realtime.warnings;
 
-  /// Ends [onConfigUpdated], aborts the realtime stream and any request, and closes the HTTP client if
-  /// this instance created it. Idempotent. Later async calls fail with `remote-config-closed`; reads keep
-  /// answering from memory. It does not close [installations].
-  Future<void> close() async {
-    if (_closed) {
-      return;
+  /// Whether [close] was called or the app was deleted (which closes the instance). Reading it has no
+  /// effect.
+  bool get isClosed => _closed || _isAppDeleted;
+
+  /// True when [app] was deleted, also before its `onDeleteApp` event arrived.
+  bool get _isAppDeleted {
+    try {
+      app.name;
+      return false;
+    } on StateError {
+      return true;
     }
+  }
+
+  /// [isClosed], and when the app was deleted but its event has not arrived yet, closes the instance
+  /// now, so that a call made in between already finds it closed.
+  bool _isClosedOrClose() {
+    if (_closed) {
+      return true;
+    }
+    if (_isAppDeleted) {
+      unawaited(close());
+      return true;
+    }
+    return false;
+  }
+
+  /// Ends [onConfigUpdated], aborts the realtime stream and any request, and closes the HTTP client if
+  /// this instance created it. Idempotent: calling it again returns the same future. Async calls in
+  /// flight fail with `remote-config-closed`; later async calls ([fetch], [activate],
+  /// [fetchAndActivate], [reset], [setCustomSignals]) throw a [StateError]; reads keep answering from
+  /// memory. It does not close [installations].
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     _closed = true;
     _closedSignal.complete();
     _fetchClient.abortAll();
@@ -1585,9 +1625,17 @@ class FirebaseRemoteConfig {
     _logger?.call(level, message);
   }
 
+  /// For the code that continues a call: a close in between fails it with `remote-config-closed`.
   void _checkOpen() {
     if (_closed) {
       throw closedException();
+    }
+  }
+
+  /// For the start of a public call: a call after [close] is the caller's bug.
+  void _checkNotClosed() {
+    if (_isClosedOrClose()) {
+      throw StateError('This FirebaseRemoteConfig was closed.');
     }
   }
 

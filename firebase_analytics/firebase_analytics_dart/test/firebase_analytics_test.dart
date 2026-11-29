@@ -337,10 +337,40 @@ void main() {
       expect(env.sent, hasLength(1));
     });
 
+    fakeTest('deleting the app closes the instance; calls in the deletion '
+        'window already throw StateError', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      final Future<void> deleting = env.app.delete();
+      // Before onDeleteApp is delivered.
+      expect(analytics.isClosed, isTrue);
+      expect(env.error(analytics.logEvent(name: 'b')), isA<StateError>());
+      env.wait(deleting);
+      env.fa.flushMicrotasks();
+      expect(env.error(analytics.setUserId('u')), isA<StateError>());
+      env.wait(analytics.close());
+      expect(env.sent.expand((_Sent s) => s.names), <String>['a']);
+    });
+
+    fakeTest('the deletion event alone closes the instance', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      env.wait(env.app.delete());
+      env.fa.flushMicrotasks();
+      // close() ran on the event and sent what was queued.
+      expect(env.sent.expand((_Sent s) => s.names), <String>['a']);
+    });
+
     fakeTest('close flushes and later calls throw StateError', (_Env env) {
       final FirebaseAnalytics analytics = env.create();
       env.wait(analytics.logEvent(name: 'a'));
-      env.wait(analytics.close());
+      expect(analytics.isClosed, isFalse);
+      final Future<void> closing = analytics.close();
+      expect(analytics.isClosed, isTrue);
+      expect(analytics.close(), same(closing));
+      // A call made while close() runs is refused too.
+      expect(env.error(analytics.logEvent(name: 'during')), isA<StateError>());
+      env.wait(closing);
       expect(env.sent, hasLength(1));
       expect(env.sent.single.names, <String>['a']);
 

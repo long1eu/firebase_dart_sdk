@@ -168,10 +168,17 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
   ///   an error event of its own stream (`codec-failed`). Variables that break the value rules
   ///   end the stream with their [ArgumentError].
   /// - After `DataConnect.close()` (or when the app is deleted) the stream emits `client-closed`
-  ///   as an error and closes; a stream listened to later ends the same way.
+  ///   as an error and closes; a stream obtained before and listened to later ends the same way.
   /// - Cancel with `StreamSubscription.cancel`.
-  Stream<QueryResult<Data, Variables>> subscribe() =>
-      dataConnect.subscriptions.subscribe(this);
+  ///
+  /// Throws a [StateError] at once when called after `DataConnect.close()` or once the app is
+  /// deleted.
+  Stream<QueryResult<Data, Variables>> subscribe() {
+    if (dataConnect.isClosed) {
+      throw StateError('This DataConnect instance was closed.');
+    }
+    return dataConnect.subscriptions.subscribe(this);
+  }
 
   /// Runs the query on the server, or joins an identical request in flight, and returns its data
   /// without decoding it, with the time it arrived. The subscription streams of its id get the

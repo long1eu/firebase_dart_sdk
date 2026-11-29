@@ -113,10 +113,9 @@ void main() {
       expect(error.errorCode, DataConnectExceptionCode.partialError);
     });
 
-    test('a closed instance', () async {
+    test('a closed instance throws a StateError', () async {
       await dc.close();
-      final DataConnectException error = await thrown(dc.executeQuery('Op'));
-      expect(error.errorCode, DataConnectExceptionCode.clientClosed);
+      await expectLater(dc.executeQuery('Op'), throwsStateError);
     });
   });
 

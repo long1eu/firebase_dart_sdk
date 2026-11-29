@@ -319,8 +319,8 @@ final class DataConnect {
 
   /// Whether [close] was called or the app was deleted (which closes the instance).
   ///
-  /// Reading it has no effect. Calls on a closed instance fail with
-  /// [DataConnectExceptionCode.clientClosed].
+  /// Reading it has no effect. A call made on a closed instance throws a [StateError]; a call in
+  /// flight when it closes fails with [DataConnectExceptionCode.clientClosed].
   bool get isClosed => _closed || _isAppDeleted;
 
   /// [isClosed], and when the app was deleted but its event has not arrived yet, closes the
@@ -344,9 +344,9 @@ final class DataConnect {
   /// ±(2^53 − 1). Anything else is an [ArgumentError] that names the path of the value.
   ///
   /// Throws a [DataConnectOperationException] when the response lists GraphQL errors, and a
-  /// [DataConnectException] for every other failure; `client-closed` after [close]. Throws an
-  /// [ArgumentError] when [operationName] is empty, and a [StateError] when the app has no app
-  /// id, or on the web no API key.
+  /// [DataConnectException] for every other failure; `client-closed` when [close] runs while it is
+  /// in flight. Throws an [ArgumentError] when [operationName] is empty, and a [StateError] after
+  /// [close], or when the app has no app id, or on the web no API key.
   Future<Map<String, Object?>> executeQuery(
     String operationName, {
     Map<String, Object?>? variables,
@@ -385,13 +385,14 @@ final class DataConnect {
   /// [decode] turns the `data` map of a response into `Data`. [encodeVariables] turns [variables]
   /// into the map that is sent; without it, [variables] must be a map already, or null.
   ///
-  /// Throws an [ArgumentError] when [operationName] is empty.
+  /// Throws an [ArgumentError] when [operationName] is empty, and a [StateError] after [close].
   QueryRef<Data, Variables> query<Data, Variables>(
     String operationName, {
     required Data Function(Map<String, Object?> data) decode,
     Variables? variables,
     Map<String, Object?> Function(Variables variables)? encodeVariables,
   }) {
+    _checkOpen();
     return newQueryRef<Data, Variables>(
       this,
       operationName,
@@ -405,13 +406,14 @@ final class DataConnect {
   ///
   /// [decode] and [encodeVariables] are those of [query].
   ///
-  /// Throws an [ArgumentError] when [operationName] is empty.
+  /// Throws an [ArgumentError] when [operationName] is empty, and a [StateError] after [close].
   MutationRef<Data, Variables> mutation<Data, Variables>(
     String operationName, {
     required Data Function(Map<String, Object?> data) decode,
     Variables? variables,
     Map<String, Object?> Function(Variables variables)? encodeVariables,
   }) {
+    _checkOpen();
     return newMutationRef<Data, Variables>(
       this,
       operationName,
@@ -427,7 +429,8 @@ final class DataConnect {
   /// The references call it. [variables] must already follow the value rules: they are sent as
   /// they are. Each attempt gets its own tokens; see [OperationRunner] for the one retry.
   ///
-  /// Throws a [DataConnectException]: `client-closed` during or after [close]; the status of a
+  /// Throws a [StateError] after [close], and a [DataConnectException]: `client-closed` when
+  /// [close] runs while it is in flight; the status of a
   /// failed call in kebab case (`unauthenticated`, `not-found`, `unavailable`, …);
   /// `invalid-response` when the response could not be read; `deadline-exceeded` when an attempt
   /// ran out of time. No such exception has a `cause`, and its message names only the failure.
@@ -440,7 +443,7 @@ final class DataConnect {
     Map<String, Object?>? variables,
   ) async {
     if (_isClosedOrClose()) {
-      throw clientClosedException();
+      throw _closedError();
     }
     if (kind == OperationKind.mutation) {
       // A query that starts after this mutation must not get a response the service produced
@@ -475,14 +478,14 @@ final class DataConnect {
   /// request: it ends when its `requestTimeout` does, or with the Auth retry of [OperationRunner]
   /// after up to about twice that.
   ///
-  /// After [close] it fails with `client-closed` at once and joins nothing.
+  /// After [close] it fails with a [StateError] at once and joins nothing.
   @internal
   Future<FetchedResponse> sendQuery(
     String operationName,
     Map<String, Object?>? variables,
   ) {
     if (_isClosedOrClose()) {
-      return Future<FetchedResponse>.error(clientClosedException());
+      return Future<FetchedResponse>.error(_closedError());
     }
     _watchAuth();
     final String operationId = operationIdOf(operationName, variables);
@@ -552,9 +555,11 @@ final class DataConnect {
 
   /// Closes the connection.
   ///
-  /// Calls in flight and later calls throw a [DataConnectException] with the code
-  /// `client-closed`; the streams of `subscribe()` get that error and close. It is idempotent:
-  /// calling it again returns the same future. It runs by itself when the app is deleted.
+  /// Calls in flight throw a [DataConnectException] with the code `client-closed`, and the streams
+  /// of `subscribe()` obtained before get that error and close, also when they are listened to
+  /// later; later calls, `subscribe()` included, throw a [StateError]. It is
+  /// idempotent: calling it again returns the same future. It runs by itself when the app is
+  /// deleted.
   ///
   /// The instance does not close an `httpClient` it was given.
   Future<void> close() {
@@ -564,6 +569,16 @@ final class DataConnect {
     }
     return _closeDone.future;
   }
+
+  /// Throws [_closedError] after [close] or once the app is deleted (also before its event).
+  void _checkOpen() {
+    if (_isClosedOrClose()) {
+      throw _closedError();
+    }
+  }
+
+  static StateError _closedError() =>
+      StateError('This DataConnect instance was closed.');
 
   Future<void> _close() async {
     _sharedQueries.clear();

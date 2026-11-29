@@ -9,6 +9,8 @@
   - Each presenter has its own `ProviderAppChannel`, as `AppleSignInPresenter` does, instead of one shared by every
     presenter of the isolate. The native side still has one sign-in slot per engine and answers `busy` to a second
     sign-in, whichever presenter asked. A cancel by the app has the same text as a cancel by the person.
+- `FacebookTokenKind` ends its doc with the closed-set line, verbatim: new values may be added in any minor release,
+  so a `switch` over it needs a `default` (or wildcard) branch. No change in behaviour.
 - Doc-only references use `@docImport` instead of an import.
 
 ## 0.1.0-dev.1

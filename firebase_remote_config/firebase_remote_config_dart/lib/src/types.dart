@@ -1,6 +1,9 @@
 import 'package:meta/meta.dart';
 
 /// What a successful `FirebaseRemoteConfig.fetch` did.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum FetchResult {
   /// The server sent a template, now stored as the fetched record; `activate` makes it visible.
   updated,
@@ -13,6 +16,9 @@ enum FetchResult {
 }
 
 /// The outcome of the last fetch, as `RemoteConfigInfo.lastFetchStatus` reports it.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum RemoteConfigFetchStatus {
   /// No fetch has completed on this store.
   noFetchYet,

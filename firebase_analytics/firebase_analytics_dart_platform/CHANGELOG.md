@@ -1,5 +1,8 @@
 ## Unreleased
 
+- A call that was not awaited before `setSessionTimeoutDuration` goes to the new client. The Dart client now refuses a call made once `close()` is called with a `StateError`, so such a call (`setUserId`, `setConsent`, `setUserProperty`, `setDefaultEventParameters`, `setAnalyticsCollectionEnabled` and the others) would otherwise fail when it reached the closed client. Behaviour stays as before: it succeeds.
+- The Dart client now closes when its `firebase_app_dart` app is deleted. When another package of this repository deleted that shared app and the FlutterFire app still exists, the next call creates a new client with a new `firebase_app_dart` app. When the FlutterFire app was deleted too, the call throws `firebase_core`'s `no-app` exception, as FlutterFire does, and creates nothing. A call that finds a closed client three times in a row throws a `FirebaseException` with the code `unavailable` instead of a `StateError`.
+
 ### Breaking (unreleased API)
 
 The package has never been published (`publish_to: none`).

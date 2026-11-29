@@ -8,7 +8,8 @@ import 'package:secure_flow_flutter/provider_app.dart';
 
 /// What the Facebook Login of this platform returns, named by the result and not by Meta's product.
 ///
-/// New values may be added in any minor release; a `switch` needs a default or wildcard branch.
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum FacebookTokenKind {
   /// An OpenID Connect ID token whose `nonce` claim is the hashed nonce of the request (Limited
   /// Login, iOS). No access token, no Graph API.

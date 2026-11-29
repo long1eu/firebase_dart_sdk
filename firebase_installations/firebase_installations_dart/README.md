@@ -196,6 +196,8 @@ try {
 | `network-error` | the request failed in transport or took more than 10 s |
 | `invalid-response` | a 2xx body failing the checks, a 3xx (it also starts a backoff window), any other unexpected 4xx (for example 408; the status is kept in `httpStatus` and the call is not `bad-config`), or a second 409 on create in one call |
 | `storage-error` | a store configuration failure, or a write failure where persistence is required |
-| `installations-closed` | the instance was closed |
+| `installations-closed` | the instance was closed while the call was in flight |
+
+A call made after `close()` throws a `StateError`; `isClosed` tells whether `close()` ran.
 
 Messages never hold a token, the API key or a request body.

@@ -1,6 +1,8 @@
 // Every method of the official FirebaseAnalytics, driven as an app would,
 // down to the request bodies the fake relay receives.
 
+import 'dart:async';
+
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_analytics_dart/firebase_analytics_dart.dart' as fa;
 import 'package:firebase_analytics_dart_platform/firebase_analytics_dart_platform.dart';
@@ -442,6 +444,104 @@ void main() {
       await flushed();
       expect(relay.bodies.single['user_id'], 'user-1');
     });
+
+    test('calls not awaited before it go to the new client, without a '
+        'StateError', () async {
+      await FirebaseAnalyticsDart.clientFor(Firebase.app());
+      final List<Future<void>> calls = <Future<void>>[
+        analytics.setUserId(id: 'user-2'),
+        analytics.setUserProperty(name: 'tier', value: 'gold'),
+        analytics.setConsent(adUserDataConsentGranted: true),
+        analytics.setDefaultEventParameters(<String, Object?>{'k': 'v'}),
+        analytics.setAnalyticsCollectionEnabled(true),
+      ];
+      await analytics.setSessionTimeoutDuration(const Duration(minutes: 5));
+      await Future.wait(calls);
+
+      final fa.FirebaseAnalytics after = await FirebaseAnalyticsDart.clientFor(
+        Firebase.app(),
+      );
+      expect(after.isClosed, isFalse);
+      expect(after.options.sessionTimeout, const Duration(minutes: 5));
+      await analytics.logEvent(name: 'level_up');
+      await flushed();
+      expect(relay.bodies.single['user_id'], 'user-2');
+    });
+
+    test('a client closed by the deletion of its firebase_app_dart app is '
+        'created again', () async {
+      final fa.FirebaseAnalytics before = await FirebaseAnalyticsDart.clientFor(
+        Firebase.app(),
+      );
+      await before.app.delete();
+      expect(before.isClosed, isTrue);
+
+      await analytics.logEvent(name: 'level_up');
+      final fa.FirebaseAnalytics after = await FirebaseAnalyticsDart.clientFor(
+        Firebase.app(),
+      );
+      expect(after, isNot(same(before)));
+      expect(after.isClosed, isFalse);
+      await flushed();
+      expect(relay.eventNames, <String>['level_up']);
+    });
+
+    test('a client that is closed each time it is created gives up with '
+        'unavailable after three attempts', () async {
+      int created = 0;
+      DartFirebaseAnalytics.debugOnClientCreated = (fa.FirebaseAnalytics c) {
+        // A regression that keeps retrying fails here instead of spinning.
+        if (++created > 10) {
+          throw StateError('the adapter kept creating clients');
+        }
+        unawaited(c.close());
+      };
+      addTearDown(() => DartFirebaseAnalytics.debugOnClientCreated = null);
+
+      await expectLater(
+        analytics.setUserId(id: 'u'),
+        throwsA(
+          isA<FirebaseException>()
+              .having(
+                (FirebaseException e) => e.plugin,
+                'plugin',
+                'firebase_analytics',
+              )
+              .having((FirebaseException e) => e.code, 'code', 'unavailable'),
+        ),
+      );
+      expect(created, 3);
+    }, timeout: const Timeout(Duration(seconds: 10)));
+
+    test('when the FlutterFire app was deleted too, the call throws no-app '
+        'and creates nothing', () async {
+      // FlutterFire's FirebaseAnalytics.instanceFor is web only, and the
+      // default app cannot be deleted: the platform instance of a second app
+      // is driven directly.
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'deleted-app',
+        options: options,
+      );
+      final DartFirebaseAnalytics platform = DartFirebaseAnalytics.forApp(app);
+      await platform.setUserId(id: 'u');
+      final fa.FirebaseAnalytics before = await platform.client();
+      int created = 0;
+      DartFirebaseAnalytics.debugOnClientCreated = (_) => created++;
+      addTearDown(() => DartFirebaseAnalytics.debugOnClientCreated = null);
+
+      await app.delete();
+      await before.app.delete().catchError((Object _) {});
+      expect(before.isClosed, isTrue);
+      await expectLater(
+        platform.setUserId(id: 'v'),
+        throwsA(
+          isA<FirebaseException>()
+              .having((FirebaseException e) => e.plugin, 'plugin', 'core')
+              .having((FirebaseException e) => e.code, 'code', 'no-app'),
+        ),
+      );
+      expect(created, 0);
+    }, timeout: const Timeout(Duration(seconds: 10)));
 
     test('before any client exists it only sets the timeout', () async {
       await analytics.setSessionTimeoutDuration(const Duration(minutes: 7));

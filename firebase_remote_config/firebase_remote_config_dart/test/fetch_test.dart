@@ -1214,24 +1214,18 @@ void main() {
       });
     }
 
-    fakeTest(
-      '5.4 fetch after close fails with remote-config-closed and sends nothing',
-      (FakeAsync async, Harness h) {
-        final RcEnv env = h.env();
-        h.settle(env.remoteConfig.close());
-        env.backend.clearRequests();
+    fakeTest('5.4 fetch after close throws a StateError and sends nothing', (
+      FakeAsync async,
+      Harness h,
+    ) {
+      final RcEnv env = h.env();
+      h.settle(env.remoteConfig.close());
+      env.backend.clearRequests();
 
-        expect(
-          h.rcError(env.remoteConfig.fetch()).code,
-          'remote-config-closed',
-        );
-        expect(
-          h.rcError(env.remoteConfig.fetchAndActivate()).code,
-          'remote-config-closed',
-        );
-        expect(env.backend.requests, isEmpty);
-      },
-    );
+      h.stateError(env.remoteConfig.fetch());
+      h.stateError(env.remoteConfig.fetchAndActivate());
+      expect(env.backend.requests, isEmpty);
+    });
 
     fakeTest('5.4 close aborts a fetch in flight with remote-config-closed', (
       FakeAsync async,

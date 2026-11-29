@@ -18,6 +18,8 @@ The package has never been published (`publish_to: none`), so these change the A
 - `AnalyticsDevice.category` is a `DeviceCategory` (`desktop`, `tablet`, `mobile`, `smartTv`) instead of a `String`, and `AnalyticsDevice.merge` is gone. Migration: `AnalyticsDevice(category: 'desktop')` becomes `AnalyticsDevice(category: DeviceCategory.desktop)`; `a.merge(b)` becomes `a.copyWith(model: b.model, ...)`.
 - The deprecated `clock` and `random` parameters of the main `FirebaseAnalytics` constructor are removed. Migration: use `FirebaseAnalytics.test(...)` in tests.
 - A missing `measurementId` (none given and none in `app.options`) throws `ArgumentError.notNull`; it no longer goes through an empty string.
+- `FirebaseAnalytics.isClosed` reports whether `close()` was called. A second `close()` returns the future of the first instead of a new one, and a call made while `close()` is still sending throws a `StateError`, as a call after it did; calls made before `close()` still complete. Migration: await the calls you need before `close()`, or check `isClosed`. `flush` and `setAppActive` do nothing once `close()` was called, also while it is still sending: they do not throw.
+- Deleting the app closes the instance, as the other clients do, and `isClosed` is true once the app is deleted, also before its `onDeleteApp` event; a call made then throws a `StateError` and starts the close (which sends what is queued). Migration: create a new `FirebaseAnalytics` for a new app.
 
 ## 0.1.0-dev.1
 

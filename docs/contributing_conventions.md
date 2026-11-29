@@ -139,11 +139,21 @@ final FirebaseFunctions functions =
 
 ## Lifecycle
 
-`Future<void> close()` is idempotent (a second call returns the same future), `bool get isClosed` reports it,
-and a call after it throws `StateError`. Deleting the app closes the instance, and an app that is already
-deleted is refused at construction (its `onDeleteApp` will not fire again). `close()` must not await the cancel
-of a subscription to a stream the caller owns (an Auth provider's `onTokenChanged`): that cancel may never
-complete.
+`Future<void> close()` is idempotent (a second call returns the same future), and `bool get isClosed` reports
+it. After `close()`:
+
+- A call fails with `StateError`. A sync method, and a method that returns a stream, throws it synchronously;
+  an async method returns a failed future.
+- A request already in flight completes, or fails with the package's `*-closed` code (Functions, released
+  before this rule, uses `cancelled`).
+- A request stream obtained before `close()` (Data Connect's `QueryRef.subscribe()`) ends with that code.
+- An event stream (`onX`) ends with done, without an error.
+- Local reads from memory may keep answering, when the package documents it.
+
+Deleting the app closes the instance; a call made after the deletion but before `onDeleteApp` arrives finds
+it closed already, and `isClosed` counts a deleted app. An app that is already deleted is refused at
+construction (its `onDeleteApp` will not fire again). `close()` must not await the cancel of a subscription to
+a stream the caller owns (an Auth provider's `onTokenChanged`): that cancel may never complete.
 
 ```dart
 Future<void> close() => _closing ??= _close();
@@ -284,18 +294,13 @@ an API changes; unpublished ones in a follow-up. Do not copy these shapes into n
 | Rule | Package or symbol | What it does instead | Tracked |
 |---|---|---|---|
 | Lifecycle | `firebase_storage_dart`: `FirebaseStorage` | `void close()`, no public `isClosed` | batch C |
-| Lifecycle | `firebase_remote_config_dart`: `FirebaseRemoteConfig` | no `isClosed`; later calls fail with `remote-config-closed`, not `StateError` | follow-up |
-| Lifecycle | `firebase_installations_dart`: `FirebaseInstallations` | no `isClosed`; later calls fail with `installations-closed` | follow-up |
-| Lifecycle | `firebase_analytics_dart`: `FirebaseAnalytics` | no `isClosed`; a second `close()` does not return the first call's future | follow-up |
-| Lifecycle | `firebase_data_connect_dart`: `DataConnect` | later calls fail with `client-closed`, not `StateError` | follow-up |
+| Lifecycle | `firebase_analytics_dart`: `FirebaseAnalytics.flush`, `setAppActive` | do nothing after `close()` (documented), no `StateError`: the app-lifecycle hooks of the Flutter adapter call them | follow-up |
 | Emulators | `firebase_storage_dart`: `FirebaseStorage` | `emulatorHost: 'host:port'` and `emulatorHostFromEnvironment` | batch C |
 | Emulators | `firebase_database_dart`: `FirebaseDatabase` | the same | batch C |
 | Emulators | `firebase_auth_providers_dart`: `FirebaseUserAuth` | the same | batch C |
 | Emulators | `cloud_firestore_dart`: `Settings` | `Settings().withEmulator(host, port)` | batch C |
 | Enum line not verbatim | `firebase_database_dart`: `DatabaseErrorCode`; `firebase_storage_dart`: `StorageErrorCode` | the line without the backticks | batch C |
-| Enum line not verbatim | `secure_flow_flutter`: `ProviderAppAvailability`; `secure_flow_flutter_facebook`: `FacebookTokenKind` | "; a `switch` needs a default or wildcard branch" | follow-up |
 | Growing enum without the line | `secure_flow`: `SecurePresenterKind`, `OidcDiscoveryFailureReason` | no growth line | batch C |
 | Growing enum without the line | `firebase_storage_dart`: `UploadState`, `DownloadState` | no growth line | batch C |
-| Growing enum without the line | `firebase_remote_config_dart`: `FetchResult`, `RemoteConfigFetchStatus` | no growth line | follow-up |
 | Sealed line | `firebase_auth_providers_dart`: `AppVerification` | sealed, without "Adding a subtype is a breaking change ..." | batch C |
 | Published promise | `secure_flow`: `ProviderAppExceptionKind` | promises a new kind only in a breaking version (0.4.0); the promise stands | next breaking release |

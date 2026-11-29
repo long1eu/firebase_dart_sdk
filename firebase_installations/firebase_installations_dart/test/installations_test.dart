@@ -722,8 +722,9 @@ void main() {
       }, store: _HangingStore());
     });
 
-    test('5.3 close: pending and later calls fail with installations-closed; '
-        'onIdChange ends; idempotent; an injected client stays open', () {
+    test('5.3 close: pending calls fail with installations-closed, later ones '
+        'with a StateError; isClosed; onIdChange ends; idempotent (the same '
+        'future); an injected client stays open', () {
       _fake((_Env env) {
         final Completer<void> gate = Completer<void>();
         env.fis.answer(FisRoute.create, FisAnswer.create(gate: gate.future));
@@ -732,8 +733,12 @@ void main() {
         final Outcome<String> pending = env.getToken();
         env.async.flushMicrotasks();
         expect(pending.isDone, isFalse);
+        expect(env.installations.isClosed, isFalse);
 
-        final Outcome<void> closed = Outcome<void>(env.installations.close());
+        final Future<void> closing = env.installations.close();
+        expect(env.installations.isClosed, isTrue);
+        expect(env.installations.close(), same(closing));
+        final Outcome<void> closed = Outcome<void>(closing);
         env.async.flushMicrotasks();
         expect(closed.isDone, isTrue);
         expect(pending.error, isFisException('installations-closed'));
@@ -745,14 +750,29 @@ void main() {
         );
         final Outcome<void> again = Outcome<void>(env.installations.close());
         env.async.flushMicrotasks();
-        expect(later.error, isFisException('installations-closed'));
-        expect(laterDelete.error, isFisException('installations-closed'));
+        expect(later.error, isA<StateError>());
+        expect(laterDelete.error, isA<StateError>());
         expect(again.error, isNull);
         expect(again.isDone, isTrue);
         expect(env.fis.clientClosed, isFalse);
 
         gate.complete();
         env.async.flushMicrotasks();
+      });
+    });
+
+    test('5.3 lifecycle: a call in the deletion window, before onDeleteApp '
+        'arrives, throws a StateError and closes the instance', () {
+      _fake((_Env env) {
+        bool ended = false;
+        env.installations.onIdChange.listen((_) {}, onDone: () => ended = true);
+        env.app.delete();
+        expect(env.installations.isClosed, isTrue);
+        final Outcome<String> id = env.getId();
+        env.async.flushMicrotasks();
+        expect(id.error, isA<StateError>());
+        expect(ended, isTrue);
+        expect(env.fis.requests, isEmpty);
       });
     });
 
@@ -764,9 +784,10 @@ void main() {
         env.async.flushMicrotasks();
         expect(ended, isTrue);
 
+        expect(env.installations.isClosed, isTrue);
         final Outcome<String> id = env.getId();
         env.async.flushMicrotasks();
-        expect(id.error, isFisException('installations-closed'));
+        expect(id.error, isA<StateError>());
         expect(env.fis.requests, isEmpty);
       });
     });
