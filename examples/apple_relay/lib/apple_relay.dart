@@ -16,7 +16,10 @@
 /// 3. The target is always `http://127.0.0.1:<port>/<path>`: nothing of the request but the checked
 ///    state chooses it, so there is no open redirect.
 /// 4. The page forwards exactly `state` (the secret only), `id_token`, `code`, `user` and `error`,
-///    each escaped for an HTML attribute. CSP with hashes, `no-store`, `no-referrer`, no framing.
+///    each escaped for an HTML attribute. CSP with hashes, `no-store`, no framing. The page with
+///    the form sends `Referrer-Policy: origin`, so that the browser puts the relay's origin in the
+///    `Origin` header of the form (under `no-referrer` it would send `null`, which the app
+///    refuses); every other page sends `no-referrer`.
 /// 5. Nothing is stored and nothing is logged: no body, no field, no token.
 /// 6. An `id_token` is checked before anything is forwarded (on by default): its RS256 signature
 ///    against Apple's keys, `iss`, `aud` (the Services ID) and `exp` (60 seconds of skew). An answer

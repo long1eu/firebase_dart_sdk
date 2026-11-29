@@ -388,8 +388,29 @@ print(result.user?.email);
   `127.0.0.1:<port>` and the `state` must be the one sent. Any other request gets an error page, and the server keeps
   waiting until the timeout.
 - The ID token is not verified locally. Firebase checks it at sign-in, so do not trust its claims before that.
-- On a machine shared with other users, another local user can read the authorization URL from the process list.
-  This is inherent to loopback flows (RFC 8252); PKCE keeps the code useless to them.
+- The browser is not opened with the authorization URL. It is opened with a launch address on the loopback server,
+  `http://127.0.0.1:<port>/<random>`, which redirects to it once; so the state, the PKCE challenge and the nonce are
+  not in any process's arguments. A presenter of your own gets that launch address too; open it as it is.
+- Other accounts of the same machine (this covers sign-in, link and reauthentication, on every system):
+
+  | System | What the loopback server accepts | Sign-in | `linkWithOAuthLoopback`, `linkWithApple` with a relay |
+  | --- | --- | --- | --- |
+  | Linux (readable `/proc/net`) | connections of the app's own user id only | runs | runs |
+  | macOS (`/usr/sbin/lsof` works) | connections of the app's own user id only | runs | runs |
+  | Windows | any; other accounts cannot read the launch address. Windows relies on per-user process protection; an administrator can see everything. | runs | runs |
+  | Android, iOS | any, nothing held. The browser is opened through the system, not by a process with the address in its arguments, and apps are sandboxed from each other: there is no process list to read the launch address from. | runs | runs |
+  | anything else (Fuchsia, an unknown system), or the lookup fails (a macOS app with the App Sandbox, where `lsof` is not permitted) | any; the answer is held until 15 seconds after the launch, and a second fetch of the launch address ends the sign-in | runs, held | refused before the browser opens: `operation-not-supported-in-this-environment` |
+
+  A link is refused in the last row because another account that wins the 15 seconds would add its identity to the
+  signed-in user for good; a sign-in it wins signs the app in to *its* account, which the person can see. There, sign
+  in with the provider instead, or link from a session where the check works. A reauthentication is not refused
+  there: it cannot hand the account to someone else, because a credential of another user ends in `user-mismatch`
+  ("Thrown if the credential given does not correspond to the user",
+  [Firebase reference](https://firebase.google.com/docs/reference/js/v8/firebase.User#reauthenticatewithcredential)), as in the Firebase SDKs. A program that runs as the same
+  account is not kept out by any of this. See "What it does not protect against" in the
+  [`secure_flow` README](../../secure_flow/secure_flow/README.md#what-it-does-not-protect-against).
+- A stopped flow (a second fetch of the launch address, a request from another account, a request to another path)
+  is an `argument-error` whose `cause` is the `SecureFlowRefused`; run it again.
 
 An `exchangeCode` that posts the four values to a server of yours:
 
@@ -538,10 +559,16 @@ if (canSignInWithApple(relay: relay)) {
   With the native sheet the code is not in the result: read it with
   `(apple.providerAppTokens as AppleOAuthTokens).details.authorizationCode` of `secure_flow_flutter` and call
   `revokeToken(code)` without a `redirectUri`.
-- **Shared machines.** Whoever can read the authorization URL (on Linux another local user, through `/proc`) can
-  deliver a token of their own Apple account to your listener, and your app signs in to their account. See "What it
-  does not protect against" in the `secure_flow` README for the mitigations; show the person which account they
-  signed in to.
+- **Shared machines.** Whoever has the authorization URL can deliver a token of their own Apple account to your
+  listener: a sign-in then signs in to their account, and a link adds their Apple identity to the signed-in user.
+  The URL is not in any process's arguments (the browser is opened with a launch address that redirects to it once),
+  and on Linux and macOS the listener accepts connections of the app's own user id only. Where that check cannot be
+  made, `signInWithApple` holds the answer for 15 seconds after the launch and `linkWithApple` is refused with
+  `operation-not-supported-in-this-environment` before the browser opens (the table under "Browser sign-in on desktop
+  and command line" lists the systems). Show the person which account they signed in to.
+- **The relay is trusted.** A compromised relay can swap Apple's answer for one of an attacker's account, with the
+  same two results. Host it on an origin of its own and guard its deploy rights (see "The relay is trusted for
+  integrity" in the `secure_flow` README).
 - **Not run against the real Apple yet.** It is tested against a fake Apple and a fake relay; the `apple-web` check of
   `tool/verify_production_secure_flow` runs it for real.
 

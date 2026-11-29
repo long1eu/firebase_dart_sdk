@@ -985,6 +985,7 @@ void main() {
       Future<void>? cancel,
     }) => flow.run(
       presenter: CallbackPresenter((Uri url) async {
+        url = await launch(url);
         shown?.add(url);
         final Uri redirect = Uri.parse(url.queryParameters['redirect_uri']!);
         await send(
@@ -1186,6 +1187,7 @@ void main() {
     /// Runs [flow]; the "browser" follows the URL back with a code and the state.
     Future<OAuthResult> follow(OAuthFlow flow, List<Uri> shown) => flow.run(
       presenter: CallbackPresenter((Uri url) async {
+        url = await launch(url);
         shown.add(url);
         final Uri redirect = Uri.parse(url.queryParameters['redirect_uri']!);
         await send(
@@ -1296,6 +1298,7 @@ void main() {
                 state: 'the-state',
               ).run(
                 presenter: CallbackPresenter((Uri url) async {
+                  url = await launch(url);
                   shown.add(url);
                   final Uri back = Uri.parse(
                     url.queryParameters['redirect_uri']!,
@@ -1332,6 +1335,7 @@ void main() {
             state: 'st',
           ).run(
             presenter: CallbackPresenter((Uri url) async {
+              url = await launch(url);
               final Uri redirect = Uri.parse(
                 url.queryParameters['redirect_uri']!,
               );

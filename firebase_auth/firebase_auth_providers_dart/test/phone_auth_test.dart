@@ -19,6 +19,7 @@ import 'package:test/test.dart';
 
 import 'fakes.dart';
 import 'harness.dart';
+import 'launch.dart';
 import 'phone_harness.dart';
 
 /// A reCAPTCHA v2 token source that records its requests.
@@ -563,7 +564,8 @@ void main() {
       final List<Uri> shown = <Uri>[];
       final PhoneAuthCredential c = await auth.verifyPhoneNumberInteractively(
         phone,
-        codePresenter: CallbackPresenter((Uri url) async {
+        codePresenter: CallbackPresenter((Uri launch) async {
+          final Uri url = await followLaunch(launch);
           shown.add(url);
           // The first page is the reCAPTCHA one, the second asks for the code.
           await postForm(url, <String, String>{

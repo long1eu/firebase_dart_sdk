@@ -49,7 +49,7 @@ they never look at a presenter's class, and presenters never look at a flow's.
 | Presenter | Kind | In the environment when |
 | --- | --- | --- |
 | `SystemBrowserPresenter()` | systemBrowser: `open`, `xdg-open` or `rundll32` (`openInSystemBrowser`) | macOS or Windows, or Linux with `DISPLAY` or `WAYLAND_DISPLAY`, not over SSH |
-| `ConsolePresenter(sink:, input:)` | console: writes only the URL to `sink` (stderr), which carries the state and the PKCE challenge (see [What it does not protect against](#what-it-does-not-protect-against)); prompts read a line from `input` (stdin); a device code is one line with the page and the code | stdin and stderr are terminals |
+| `ConsolePresenter(sink:, input:)` | console: writes only the launch address to `sink` (stderr), which carries nothing of the flow (see [What it does not protect against](#what-it-does-not-protect-against)); prompts read a line from `input` (stdin); a device code is one line with the page and the code | stdin and stderr are terminals |
 | `CallbackPresenter(show, kind:)` | the kind you declare (systemBrowser by default; not providerApp or inPage) | you register it |
 | `DeviceCodeCallbackPresenter(show)` | other: `show` gets the `DeviceCode` (the user code, the page, the lifetime) | you register it |
 
@@ -380,20 +380,53 @@ Apple's ID token (the person's Apple user id, their email or private relay email
 authorization code, on a first sign-in the `user` JSON with their name and email, or an `error`, and the state; and
 the usual request metadata (IP address, user agent, time). It never sees the raw nonce, so the token alone cannot sign in to Firebase, which refuses an
 Apple token with a nonce unless the matching raw nonce comes with it; and it cannot use the code, whose exchange
-needs the Apple private key that only the Firebase console holds. A compromised relay exposes personal data, not
-access. If another backend of yours accepts Apple ID tokens for the same Services ID without checking a nonce, a
-leaked token works there: check nonces everywhere.
+needs the Apple private key that only the Firebase console holds. So a relay that only leaks what it sees exposes
+personal data, and nobody can sign in as the person with it. If another backend of yours accepts Apple ID tokens for
+the same Services ID without checking a nonce, a leaked token works there: check nonces everywhere.
+
+### The relay is trusted for integrity
+
+The listener takes the answer from the relay's origin as it comes, and the app cannot tell an answer the relay
+changed from Apple's own: the state and the hashed nonce both pass through the relay. A relay that is compromised (its
+code, its deploy credentials, its domain, or anything else served from its origin) can therefore swap the answer for
+one of an Apple account of the attacker's, made for the same nonce:
+
+- a sign-in then signs the app in to the attacker's account, and what the person saves there is the attacker's to
+  read;
+- a link (`linkWithApple` of `firebase_auth_providers_dart`) adds the attacker's Apple identity to the person's
+  account, and the attacker can sign in to that account from then on. This is access, not only personal data.
+
+What it still cannot do is sign in as the person with the person's own token, for the reason above. Treat the relay
+like the app's own sign-in code: an origin of its own that serves nothing else, deploy rights for few people, and no
+third-party script or page on it. A relay deployed as a Cloud Function has two addresses: its own `run.app` host, and
+`https://<region>-<project>.cloudfunctions.net/<name>`, an origin it shares with every other function of the project
+at that address. Never give the shared one as `AppleRelay.returnUrl`: the listener would take forms from any of those
+functions. Use the `run.app` host, or a Hosting site or domain that serves only the relay
+(`examples/apple_relay` shows both).
 
 ## What the loopback server checks
 
 - It binds 127.0.0.1, plus ::1 on the same port for `localhost` flows (so that no other process can
-  answer on ::1 in its place), and no other interface.
+  answer on ::1 in its place), and no other interface. No other process can bind the same address and port while
+  it listens: on Windows Dart sets `SO_EXCLUSIVEADDRUSE` on every listening socket
+  (`ServerSocket::CreateBindListen` in `runtime/bin/socket_win.cc` of the Dart SDK), and on Linux and macOS a second
+  bind of a listening address fails (a test binds the port a second time).
+- The presenter is not shown the URL of the flow. It is shown a **launch address**,
+  `http://<host>:<port>/<22 random characters>` (128 bits), and the first GET of it is answered with a redirect to
+  the URL of the flow. So the state, the PKCE challenge and the nonce never appear in the arguments of the opener or
+  of the browser, nor in a terminal. The launch address is good once. A second request to it ends the run with a
+  `SecureFlowRefused`, and so does a request to any path that is not part of the flow (a browser's own requests for
+  `/favicon.ico`, its touch icons and `/.well-known/` get a 404 instead). After that no answer is accepted. An answer
+  that comes before the launch address was fetched is refused (`launch`).
+- On Linux and macOS it takes part only in connections of its own account: for the fetch of the launch address, the
+  page and the answer it looks up who owns the other end of the connection (see the table below). A connection of
+  another account is refused and ends the run.
 - The page is served only to a GET of the flow's path that carries the state of this run.
 - The answer must come to the flow's path (random unless the flow fixes it), with the flow's method
   and encoding, with `Host: <host>:<port>` exactly (a page of another site whose name resolves to
   the loopback address sends its own name), with the page's `Origin` for form answers when the
-  browser sends one, and with the state of this run, compared in constant time. Anything else gets
-  an error page, and the server keeps waiting.
+  browser sends one (a request with two `Origin` headers is refused), and with the state of this run, compared in
+  constant time. Anything else on the flow's path gets an error page, and the server keeps waiting.
 - One answer is accepted, ever: while an answer is being handled and after it, every request gets a
   404. A flow can reject an answer (an empty token) and keep the state for a retry.
 - Request bodies are limited to 64 KiB. Pages are not cached, cannot be framed, and carry a content
@@ -402,48 +435,65 @@ leaked token works there: check nonces everywhere.
   page sends `Referrer-Policy: strict-origin` (Google sees the origin, not the path or the state);
   the other pages load nothing and send `no-referrer`. Pages follow the system's light or dark
   setting.
+- The page that answers a redirect (`?code=...&state=...`) replaces its entry in the browser's history with the
+  address without the query, so the code and the state do not stay in the history. A browser with scripts off keeps
+  the entry: the code is spent by then (single use), and the state is good for one run.
 - The server is closed on every exit: result, error, timeout, cancel, or a presenter that throws.
 - Nothing is logged, and no error message contains the state, the path, a token or a site key.
 
 ## What it does not protect against
 
-- **Other local programs, and on Linux other local users.** The URL is in the arguments of the
-  opener (`xdg-open`, `open`, `rundll32`) and, when the browser was not running yet, in the
-  arguments of the browser for as long as it runs. On Linux `/proc/<pid>/cmdline` shows them to
-  every local account by default, so other users can read the state and, for OAuth, the code
-  challenge. Any local account can connect to the loopback port, and a program of the same user
-  can drive the browser. PKCE keeps an intercepted OAuth code useless to them, but someone who has
-  the state can send a code for an account of their own (see the console case below); nothing here
-  hides a URL from them. On a Linux machine shared with other people, mount `/proc` with
-  `hidepid=invisible` (or `hidepid=2`) so that other users cannot read the arguments, or start the
-  browser yourself before the flow so that only the short-lived opener carries the URL.
+- **Other programs of the same account.** A program that runs as the person can read the browser's memory and
+  profile, drive the browser, read the app's own memory, and connect to the loopback port as that account. Nothing
+  here separates the app from it.
+- **Other accounts of the machine: what is closed, and what is left.** The arguments of the opener (`/usr/bin/open`,
+  `xdg-open`, `rundll32.exe`) and, when the browser was not running yet, of the browser are visible to other accounts
+  (`ps` on macOS, `/proc/<pid>/cmdline` on Linux). They now hold the launch address only. Whoever reads it and
+  fetches it first gets the URL of the flow, and could finish the flow with an account of their own: the app would
+  sign in to their account, or, in a link, add their identity to the person's account. What stops that depends on
+  the system:
+
+  | System | Who may fetch the launch address and answer | What is left |
+  | --- | --- | --- |
+  | Linux | Connections of the app's own user id only. The owner is read from `/proc/net/tcp` and `/proc/net/tcp6` (the row of the client's end; a missing row, another id or the overflow id 65534 is refused and ends the run). | Closed. Where `/proc/net` cannot be read: the last row. An app that runs as root with a browser of another account refuses its own browser. |
+  | macOS | Connections of the app's own user id only. `/usr/sbin/lsof`, which lists only the caller's own sockets, must list the client's end (a socket it does not list is refused and ends the run). | Closed. In an app with the App Sandbox (measured with a sandboxed build: `lsof` exits with "can't get PID byte count: Operation not permitted"), and wherever else `lsof` cannot run: the last row. |
+  | Windows | Any connection (no check). | Windows relies on per-user process protection; an administrator can see everything. An account without administrator rights cannot read the arguments of another account's processes, so it does not learn the launch address. A check of the connection's owner (`GetExtendedTcpTable`) is a possible follow-up. |
+  | Android and iOS | Any connection (no check, nothing held). | The browser or the custom tab is opened through the system (an intent, `UIApplication`, an authentication session), not by a process with the address in its arguments, and each app runs in a sandbox of its own: there is no list of processes from which another app or another person of the device could read the launch address. |
+  | Anything else (Fuchsia, a system this package does not know), and Linux or macOS when the lookup fails | Any connection, but the answer is **held**, unparsed, until 15 seconds have passed since the launch address was fetched, and a second fetch of it ends the run. | A window: another account wins only if it fetches the launch address first **and** the person's browser does not fetch it within those 15 seconds (it is then the second fetch: the run ends, and the page says the address was opened again). A cold browser start was measured at 0.4 to 2.1 seconds. The cost: an answer that comes sooner than 15 seconds after the launch waits out the rest. |
+
+  In the last row, flows that would give another account lasting access do not run at all:
+  `linkWithOAuthLoopback` and `linkWithApple` of `firebase_auth_providers_dart` refuse before the browser opens.
+  A sign-in goes on, so show the person which account they signed in to. A Linux app in a snap or a flatpak was
+  not measured: where its `/proc/net/tcp` does not show the server's own socket, it is in the last row too.
+
+  Not chosen: writing the URL to a file readable by the person only (mode 0600) and opening the file. A browser
+  installed as a snap or a flatpak cannot read such a file, and the file would outlive a crash.
 - **Sign in with Apple through a relay (`AppleWebFlow`).** Everything that binds the answer to this run (the port,
   the random path and the secret) travels in the `state` of the authorization URL, with the hashed nonce next to it,
-  so whoever reads that URL can complete the run, as the first point above says for every flow. For Apple they need
-  nothing but a browser and an Apple account of their own: on Linux another local user reads the URL from
-  `/proc/<pid>/cmdline` of the opener or the browser, signs in with their account, and Apple and your relay deliver
-  *their* ID token, carrying your nonce, to your listener before yours arrives. Your app then signs in to their
-  account (login CSRF); there is no code exchange or PKCE to stop it. The same mitigations apply: `hidepid=invisible`
-  on `/proc`, or a browser that is already running, so that only the short-lived opener carries the URL. Show the
-  person which account they signed in to.
-- **Whoever sees the terminal or its logs** of a `ConsolePresenter`. The URL it prints carries the
-  state of the run and, for an OAuth request with PKCE, the code challenge (and the nonce hash when
-  one is sent).
-  When stderr is captured (a CI log, `journald`, a log shipper, `script`, a terminal multiplexer's
-  scrollback), the log holds them, and they stay good for the life of the flow (five minutes by
-  default). Someone who reads the log in that time and can reach the loopback port (a program on
-  this machine) can get an authorization code for an account of their own, issued for that
-  challenge, and send it with the state: the app then signs in to their account. PKCE keeps a code
-  of the user's useless to them, because the verifier is never printed. Where stderr is recorded,
-  pass `ConsolePresenter(sink:)` a sink that is not, or use another presenter.
+  and there is no code exchange or PKCE behind it: whoever has that URL needs only a browser and an Apple account of
+  their own to make the app sign in to their account (login CSRF), or to link it. The URL is no longer in any
+  argument list, and the table above says who can still fetch it. The relay itself is trusted too (see "The relay
+  is trusted for integrity").
+- **Whoever sees the terminal or its logs** of a `ConsolePresenter`, before the person opens the address. It
+  prints the launch address only: no state, no challenge, no nonce. When stderr is captured (a CI log, `journald`, a
+  log shipper, `script`, a terminal multiplexer's scrollback), someone who reads the log and fetches the address
+  before the person does gets the URL of the flow; the table above says which connections are accepted. The person
+  then finds the address used, and the run ends. Where stderr is recorded, pass `ConsolePresenter(sink:)` a sink that
+  is not, or use another presenter.
 - **What PKCE does not cover.** `pkce: true` binds the code to this run's verifier, so a code that
   someone else intercepts is useless to them. It does not stop someone who has the state from
-  sending a code for an account of their own (the first point above), and it does nothing for a
+  sending a code for an account of their own (the launch address and the check of the account do that), and it does
+  nothing for a
   provider app's result or for a URL you build without `pkce: true`. The code exchange, and keeping
   `OAuthRedirect.codeVerifier` out of your own logs, are yours.
 - **A remote browser.** The answer must reach this machine's loopback interface. Over SSH, forward
   the port while the flow waits (`ssh -L <port>:127.0.0.1:<port> <host>`, or `localhost` for a
   reCAPTCHA flow); without that, the run ends with a `SecureFlowTimeout` whose message says so.
+  A forwarded port weakens the check of the account on Linux and macOS: a connection that comes through the forward
+  is made by the SSH server under the account of the session, so the loopback server sees its own account, whoever
+  connected to the forwarded port (measured on Linux: a client of another user through `ssh -L` reads as own). The
+  forward listens on the machine with the browser; when that machine is shared, its other accounts can reach it.
+  What still holds there is the one-time launch address, which is not in any process's arguments.
 - **A presenter that lies about its kind.** A web view registered as a system browser would be used
   for OAuth; kinds are declarations, not checks. A web view the app controls can read and change
   the page.

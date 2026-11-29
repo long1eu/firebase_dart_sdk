@@ -290,8 +290,8 @@ Future<void> authProvidersReadmeLine321() async {
   print(result.user?.email);
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:396
-Future<void> authProvidersReadmeLine396() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:417
+Future<void> authProvidersReadmeLine417() async {
   final OAuthLoopbackProvider provider = OAuthLoopbackProvider.oidc(
     providerId: 'oidc.example',
     authorizationEndpoint: Uri.parse('https://idp.example.com/authorize'),
@@ -316,8 +316,8 @@ Future<void> authProvidersReadmeLine396() async {
   );
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:456
-Future<void> authProvidersReadmeLine456() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:477
+Future<void> authProvidersReadmeLine477() async {
   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
   final UserCredential result = await auth.signInWithFacebookDevice(
     FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>', scopes: <String>['public_profile']),
@@ -327,8 +327,8 @@ Future<void> authProvidersReadmeLine456() async {
   print(result.user?.uid);
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:502
-Future<void> authProvidersReadmeLine502() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:523
+Future<void> authProvidersReadmeLine523() async {
   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
   final AppleRelay relay = AppleRelay(
     servicesId: 'com.example.app.web',
@@ -340,8 +340,8 @@ Future<void> authProvidersReadmeLine502() async {
   }
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:523
-Future<void> authProvidersReadmeLine523() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:544
+Future<void> authProvidersReadmeLine544() async {
     final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
     final AppleRelay relay = AppleRelay(
       servicesId: 'com.example.app.web',
@@ -356,13 +356,13 @@ Future<void> authProvidersReadmeLine523() async {
     await auth.deleteCurrentUser();
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:567
-Future<void> authProvidersReadmeLine567() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:594
+Future<void> authProvidersReadmeLine594() async {
   final AppVerification verification = AppVerification.recaptchaV2Loopback();
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:596
-Future<void> authProvidersReadmeLine596() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:623
+Future<void> authProvidersReadmeLine623() async {
   final FirebaseUserAuth auth = FirebaseUserAuth(
     apiKey: '<the Web API key of the project>',
     recaptchaEnterprise: RecaptchaEnterpriseVerification(
@@ -565,26 +565,26 @@ Future<void> authenticationGuideLine286() async {
   print(result.user?.uid);
 }
 
-// ../../docs/guides/authentication.md:332
-Future<void> authenticationGuideLine332() async {
+// ../../docs/guides/authentication.md:343
+Future<void> authenticationGuideLine343() async {
   final auth = await FirebaseUserAuth.forApp(app,
       storage: FileAuthStorage('${Platform.environment['HOME']}/.config/my_tool/session.json'));
   // auth.currentUser is the user of the last run, if there was one.
 }
 
-// ../../docs/guides/authentication.md:340
-Future<void> authenticationGuideLine340() async {
+// ../../docs/guides/authentication.md:351
+Future<void> authenticationGuideLine351() async {
 }
 
-// ../../docs/guides/authentication.md:369
-Future<void> authenticationGuideLine369() async {
+// ../../docs/guides/authentication.md:380
+Future<void> authenticationGuideLine380() async {
   final auth = await FirebaseUserAuth.forApp(app,
       emulatorHost: FirebaseUserAuth.emulatorHostFromEnvironment); // FIREBASE_AUTH_EMULATOR_HOST
   // or emulatorHost: '127.0.0.1:9099'
 }
 
-// ../../docs/guides/authentication.md:395
-Future<void> authenticationGuideLine395() async {
+// ../../docs/guides/authentication.md:406
+Future<void> authenticationGuideLine406() async {
   final app = FirebaseApp.withOptions(const FirebaseOptions(
     apiKey: '',                  // an empty key is not sent; any other key is, with each request
     appId: '1:1234567890:dart:server',

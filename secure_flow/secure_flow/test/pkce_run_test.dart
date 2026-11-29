@@ -42,7 +42,7 @@ OAuthFlow _flow() => OAuthFlow.authorization(
 
 void main() {
   test(
-    'a console run prints the challenge, never the verifier, and returns the verifier',
+    'a console run sends the challenge, never prints the verifier, and returns the verifier',
     () async {
       final StringBuffer printed = StringBuffer();
       final Future<OAuthResult> run = _flow().run(
@@ -55,7 +55,7 @@ void main() {
       while (printed.isEmpty) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-      final Uri shown = Uri.parse(printed.toString().trim());
+      final Uri shown = await launch(Uri.parse(printed.toString().trim()));
       final Uri redirect = Uri.parse(shown.queryParameters['redirect_uri']!);
       await send(
         'GET',
@@ -75,6 +75,11 @@ void main() {
         Pkce.challengeOf(verifier),
       );
       expect(printed.toString(), isNot(contains(verifier)));
+      // The terminal shows the launch address only, not even the challenge.
+      expect(
+        printed.toString(),
+        isNot(contains(shown.queryParameters['code_challenge']!)),
+      );
       expect(result.parameters, <String, String>{'code': 'the-code'});
     },
   );

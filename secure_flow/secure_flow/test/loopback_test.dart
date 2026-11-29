@@ -27,7 +27,7 @@ Future<T> _run<T>(
   done.future.ignore();
   final T result = await CallbackPresenter((Uri url) async {
     try {
-      await browser(url);
+      await browser(await launch(url));
       done.complete();
     } catch (e, s) {
       done.completeError(e, s);
@@ -170,7 +170,7 @@ void main() {
     );
 
     test(
-      'other paths and methods get a 404; wrong or missing state a 400',
+      'an icon and other methods get a 404; wrong or missing state a 400',
       () async {
         final List<int> statuses = <int>[];
         final OAuthRedirect redirect = await _run(
@@ -183,8 +183,9 @@ void main() {
                 'state': 'the-client-state',
               },
             );
+            // A browser's own request for its icon; any other path ends the run
+            // (launch_test.dart).
             statuses
-              ..add((await send('GET', good.replace(path: '/'))).status)
               ..add(
                 (await send('GET', good.replace(path: '/favicon.ico'))).status,
               )
@@ -215,7 +216,7 @@ void main() {
             await send('GET', good);
           },
         );
-        expect(statuses, <int>[404, 404, 404, 400, 400, 400]);
+        expect(statuses, <int>[404, 404, 400, 400, 400]);
         expect(redirect.parameters['code'], 'c');
       },
     );
@@ -296,6 +297,7 @@ void main() {
       // A flow that ranks web views runs in one.
       final String token = await CallbackPresenter(
         (Uri url) async {
+          url = await launch(url);
           await postForm(url, <String, String>{
             'state': url.queryParameters['state']!,
             'token': 't',
@@ -698,6 +700,7 @@ void main() {
         final Stopwatch watch = Stopwatch()..start();
         final Object error = await _errorOf(
           CallbackPresenter((Uri url) async {
+            url = await launch(url);
             presented = url;
             browser.complete(
               await postForm(url, <String, String>{
@@ -762,6 +765,7 @@ void main() {
           final Completer<void> release = Completer<void>();
           final Future<String> result =
               CallbackPresenter((Uri url) async {
+                url = await launch(url);
                 await postForm(url, <String, String>{
                   'state': url.queryParameters['state']!,
                   'token': 't',
@@ -816,6 +820,7 @@ void main() {
         final Completer<Answer> browser = Completer<Answer>();
         final Future<String> result =
             CallbackPresenter((Uri url) async {
+              url = await launch(url);
               browser.complete(
                 await postForm(url, <String, String>{
                   'state': url.queryParameters['state']!,

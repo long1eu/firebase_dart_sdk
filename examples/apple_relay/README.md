@@ -53,8 +53,11 @@ It takes Apple's `form_post` (which `AppleWebFlow` always asks for) on one path,
 Apple's ID token of the person (their Apple user id, email or private relay email, and the hashed nonce), the
 authorization code (single use, five minutes), on a first sign-in the `user` JSON with their name and email, and the
 state. It does **not** see the raw nonce, so the token cannot sign in to your Firebase project, and it cannot use the
-code (the exchange needs your Apple private key, which only the Firebase console holds). A compromise of the relay
-exposes personal data, not access. If another backend of yours accepts Apple ID tokens for the same Services ID
+code (the exchange needs your Apple private key, which only the Firebase console holds). A relay that only
+leaks what it sees exposes personal data. A relay that is compromised can do more: it can swap the answer for one of
+an attacker's Apple account, so that the app signs in to that account, or, in a link, adds the attacker's identity to
+the person's account (see "The relay is trusted for integrity" in the `secure_flow` README). Guard its deploy rights
+like those of the app. If another backend of yours accepts Apple ID tokens for the same Services ID
 without checking a nonce, a leaked token would work there: check nonces everywhere.
 
 ## Host it on its own origin
@@ -62,6 +65,10 @@ without checking a nonce, a leaked token would work there: check nonces everywhe
 The app's listener accepts forms whose `Origin` is the relay's origin. Give the relay a host that serves nothing
 else (`apple-relay.example.com`, or the `run.app` address of its own Cloud Run service), not a path of your web
 site: any page on that origin, or a script injected into one, could post to the listener.
+
+A function has two addresses. `https://<region>-<project>.cloudfunctions.net/<name>` is an origin it shares with
+every other function of the project at that address, so do not use it as the relay's host: the listener would take
+forms from any of them. Its `run.app` address is its own, and so is a Hosting site that serves only the relay (below).
 
 ## Configuration
 

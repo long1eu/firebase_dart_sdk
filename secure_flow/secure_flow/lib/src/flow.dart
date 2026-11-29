@@ -249,6 +249,13 @@ abstract class SecureFlow<T> {
   /// loopback server is closed in both cases, as in every other. An error of [parse], or of the
   /// presenter, is rethrown as it is.
   ///
+  /// On the loopback server, a [SecureFlowRefused] also ends a run that something else took part
+  /// in: a second request to the launch address ([LoopbackPresenter.show]), a request to a path
+  /// that is not part of the flow, or, on Linux and macOS, a request from a connection of another
+  /// account of the machine. No answer is accepted after that; run the flow again. Where the
+  /// system cannot tell the account of a connection, an answer is held until 15 seconds have
+  /// passed since the launch address was fetched, so that a second fetch can still end the run.
+  ///
   /// The timeout and [cancel] bound the whole run, with every presenter, the work of [parse] and
   /// [map] included (an OAuth code exchange): when either comes while an answer is being parsed,
   /// [run] throws at once, the browser that sent the answer gets [failedPage], and the late
@@ -355,7 +362,8 @@ abstract class SecureFlow<T> {
   /// The state the answer must carry, or null (the default) for a new random one for each run.
   String? get state => null;
 
-  /// The URL the presenter opens for [session].
+  /// The URL the browser is sent to for [session]: the loopback server redirects to it from the
+  /// launch address the presenter is shown ([LoopbackPresenter.show]). Called once for each run.
   Uri start(SecureFlowSession session);
 
   /// The page served on a GET of the session path whose `state` query parameter is the session's,

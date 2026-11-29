@@ -304,10 +304,21 @@ person's ID token, code, name and email, never the raw nonce, so it cannot sign 
 Before deleting an account, reauthenticate and pass the fresh code to `revokeToken(code, redirectUri:
 result.redirectUri)`; never store the code.
 
-On a machine shared with other people, whoever can read the authorization URL (on Linux, another local user, through
-`/proc`) can deliver a token of their own Apple account, and the app signs in to their account. Mount `/proc` with
-`hidepid=invisible`, or start the browser before the sign-in, and show the person which account they signed in to
-(see "What it does not protect against" in the `secure_flow` README).
+On a machine shared with other people, the browser flows (`signInWithOAuthLoopback`, `signInWithApple` with a relay,
+and their link and reauthenticate forms) keep other accounts out as follows. The browser is opened with a one-time
+launch address on the loopback server, not with the authorization URL, so nothing of the flow is in a process's
+arguments. On Linux and macOS the loopback server accepts connections of the app's own user id only. Windows relies on
+per-user process protection; an administrator can see everything. Android and iOS have no check and hold nothing: the
+browser is opened through the system, not by a process with the address in its arguments, and apps are sandboxed from
+each other. On any other system, or where the check fails (a macOS app with the App Sandbox, where `lsof` is not
+permitted; a sandbox without `/proc/net`), the answer is held for 15 seconds after the launch and a second fetch of the
+launch address ends the flow; there a sign-in still runs, and `linkWithOAuthLoopback` and `linkWithApple` are refused
+with `operation-not-supported-in-this-environment` before the browser opens, because a link that another account
+wins would add its identity to the user for good. A reauthentication is not refused: a credential of another user
+ends in `user-mismatch`
+([Firebase reference](https://firebase.google.com/docs/reference/js/v8/firebase.User#reauthenticatewithcredential)), so it cannot be used
+to take the account over. A program that runs as the same account is not kept out. Show the
+person which account they signed in to (see "What it does not protect against" in the `secure_flow` README).
 
 ### Tenants, language and the password policy
 
