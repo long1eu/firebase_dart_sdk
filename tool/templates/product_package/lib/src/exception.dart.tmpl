@@ -1,0 +1,65 @@
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+
+/// The codes of [Firebase__Product__Exception], as a typed value.
+///
+/// [Firebase__Product__Exception.errorCode] gives the one of an exception; [unknown] stands for a
+/// code this version does not know.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
+enum __Product__ErrorCode {
+  /// The request could not be sent or its answer could not be read.
+  requestFailed('request-failed'),
+
+  /// No complete response in time.
+  timeout('timeout'),
+
+  /// A code that this version does not know.
+  unknown('unknown');
+
+  const __Product__ErrorCode(this.code);
+
+  /// The string form, as in [Firebase__Product__Exception.code].
+  final String code;
+
+  /// The value for [code], or [unknown] when there is none.
+  static __Product__ErrorCode fromCode(String code) {
+    for (final __Product__ErrorCode value in values) {
+      if (value.code == code) {
+        return value;
+      }
+    }
+    return unknown;
+  }
+}
+
+/// Thrown when a call to Firebase __Name__ fails.
+///
+/// It extends [FirebaseException] with the plugin `__plugin__`, so
+/// `on FirebaseException catch (e)` catches it too. Branch on [errorCode], the typed form of
+/// [code]; [message] is a fixed text for people.
+///
+/// | Code | When |
+/// | --- | --- |
+/// | `request-failed` | the request could not be sent or its answer could not be read |
+/// | `timeout` | no complete response in time |
+///
+/// Misuse of the API (a call after `close`, an invalid argument) is not one of these: it is a
+/// [StateError] or an [ArgumentError].
+final class Firebase__Product__Exception extends FirebaseException {
+  /// Creates an exception with [code] and [message]. The package creates them; you need this only
+  /// in tests.
+  const Firebase__Product__Exception({
+    required String code,
+    required String message,
+    this.cause,
+    super.stackTrace,
+  }) : super(plugin: '__plugin__', code: code, message: message);
+
+  /// The typed form of [code]; [__Product__ErrorCode.unknown] for a code that is not in the table.
+  __Product__ErrorCode get errorCode => __Product__ErrorCode.fromCode(code);
+
+  /// The error that caused this one. It is never part of [message] or [toString]: its text may
+  /// hold a secret. Do not log it.
+  final Object? cause;
+}

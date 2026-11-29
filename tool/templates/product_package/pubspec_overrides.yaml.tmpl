@@ -1,0 +1,11 @@
+# Local development only: use the sibling checkouts instead of the hosted
+# packages. Excluded from the published archive by .pubignore.
+dependency_overrides:
+  firebase_app_dart:
+    path: __root__/firebase_core/firebase_app_dart
+  # Add the line pair of every other sibling the package depends on, directly or through
+  # another sibling, for example:
+  # _firebase_transport_dart:
+  #   path: __root__/firebase_core/_firebase_transport_dart
+  # firebase_installations_dart:
+  #   path: __root__/firebase_installations/firebase_installations_dart
