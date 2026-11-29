@@ -231,6 +231,38 @@ void main() {
       },
     );
 
+    test(
+      '5.11 rule 6: a transport error that quotes the installation id has it redacted',
+      () async {
+        String? fid;
+        final RcSecBackend backend = RcSecBackend(
+          onFetch: (RcSecCall call) {
+            fid =
+                (jsonDecode(call.bodyText)
+                        as Map<String, Object?>)['app_instance_id']!
+                    as String;
+            throw http.ClientException(
+              'reset while sending body {"app_instance_id":"$fid"}',
+            );
+          },
+        );
+        final RcSecFixture fixture = await open(backend);
+        final FirebaseRemoteConfigException error = await rcErrorOf(
+          fixture.remoteConfig.fetch,
+        );
+        expect(error.code, 'fetch-client-network');
+        expect(fid, isNotNull);
+        expect(
+          error.cause,
+          isA<TransportException>().having(
+            (TransportException e) => e.detail,
+            'detail',
+            allOf(contains('<redacted>'), isNot(contains(fid))),
+          ),
+        );
+      },
+    );
+
     for (final int status in <int>[400, 403, 500]) {
       test(
         '5.11 rule 6: Installations answering $status with the secrets → installations-error',

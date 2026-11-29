@@ -11,8 +11,8 @@
   status is `fetch-client-network`. A fetch's `fetch-client-network` cause is the transport's
   failure, with the request's URL and header values redacted from its text; `close()` ends a fetch in
   flight at once, also with a client that ignores the abort.
-- A realtime transport failure's text has the FID redacted, also where the client's message quotes only the
-  body field that carries it.
+- A realtime or fetch transport failure's text has the FID redacted, also where the client's message quotes
+  only the body field that carries it.
 - A server origin over `http` must be a loopback host by the shared rule: an IPv4 part with a leading zero
   (`127.0.0.01`) is refused, and every spelling of `::1` is accepted and kept as `[::1]`.
 - `RemoteConfigErrorCode` and `FirebaseRemoteConfigException.errorCode`: the codes as an enum, with `unknown`
