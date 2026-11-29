@@ -8,6 +8,11 @@
   gtag.js's undocumented `/g/collect` without an API secret (docs/analytics_gtag.md). `AnalyticsTransport` is
   sealed, so a `switch` over it needs a `GtagTransport` case. The state now counts sessions, and a queued event
   keeps where it stands in its session; both are read back from stores written by earlier versions.
+- The gtag transport sends `gcd` and `dma_cps`, so a denied `ad_user_data` reaches Google; an event queued before
+  `ad_storage` was kept is sent with the `ad_storage` in force now; `seg` follows an approximation of the
+  engaged-session rule of Google Analytics 4, kept across runs; `purchase` carries `_c=1`; an event whose query
+  would pass 8,000 bytes goes in the body. A stored event whose session facts or `ad_storage` cannot be read is
+  sent with them unknown instead of being dropped.
 
 ### Breaking (unreleased API)
 

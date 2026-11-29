@@ -94,13 +94,20 @@ that the page it gets says whether the sign-in worked.
 With `pkce: true`, `OAuthFlow.authorization` and `OAuthFlow.discovery` add PKCE (RFC 7636) with the
 `S256` method to every run:
 
-- The flow makes a verifier of 32 bytes from a cryptographically secure source (base64url without
-  padding, 43 characters) and adds `code_challenge` and `code_challenge_method=S256` to the URL your
-  `authorizationUrl` builds. Don't set those two yourself; the run fails with an `ArgumentError`
+- Each run makes a verifier of 32 bytes from a cryptographically secure source (base64url without
+  padding, 43 characters) and adds `code_challenge` and `code_challenge_method=S256` at the end of
+  the query of the URL your `authorizationUrl` builds; the rest of that URL is sent as you wrote
+  it. Don't set those two yourself (in any letter case); the run fails with an `ArgumentError`
   before anything is shown if you do.
+- A flow object runs once: a second `run` throws a `StateError` before anything is fetched, bound or shown, also
+  after a run that failed or timed out. The state and the nonces are yours and fixed in the object, so a second
+  run would take the answer of the first; make a new flow, with a new state, for each sign-in. The verifier and
+  the challenge are made when the run starts, not with the object (RFC 7636 asks for one pair per authorization
+  request), so a code issued for an earlier sign-in, for example from a tab left open after a timeout, fails at
+  the provider's code exchange: the verifier of the new flow does not match it.
 - The verifier comes back on `OAuthRedirect.codeVerifier`, for your code exchange
   (`code_verifier`). It never goes into the URL, a page, an error or `toString`; a
-  `ConsolePresenter` prints only the challenge.
+  `ConsolePresenter` prints neither it nor the challenge, only the launch address.
 - With `OAuthFlow.discovery`, a document whose `code_challenge_methods_supported` lacks `S256` fails
   the run (`OidcDiscoveryException`, reason `document`) before the browser opens. A document without
   the field is accepted, because many providers leave it out.
@@ -196,6 +203,13 @@ either comes while the code exchange runs, `run` throws at once, the browser get
 and the late result is dropped. The exchange itself is not stopped, so give it its own timeout,
 shorter than the run's.
 
+After a timeout or a cancel the loopback port stays bound for one hour
+(`SecureFlow.abandonedPortHold`), and every request to it gets the flow's failed page with status
+400. The page the person was sent to may still be open; with the port free, the next program to
+bind it could receive the answer when they finish (see
+[What the loopback server checks](#what-the-loopback-server-checks)). The hold does not keep a
+command line tool from exiting, and a new run on the same fixed port takes the port over at once.
+
 `run(presenter:, environment:, timeout:, cancel:)` throws `SecureFlowTimeout` (five minutes by
 default; a console presenter adds a hint to forward the port of the next run over SSH),
 `SecureFlowCancelled`, `SecureFlowRefused` or
@@ -215,13 +229,13 @@ On the web, `RecaptchaFlow(...).run()` takes the `InPageRecaptchaPresenter` of t
   newer one fails the one still waiting with `superseded`.
 - **Enterprise** (`RecaptchaFlow.enterprise(siteKey:, action:)`):
   `grecaptcha.enterprise.execute(siteKey, {action})`, with Google's badge and no widget.
-- Google's script is loaded once per page (`api.js`, unless the page has `grecaptcha.render`) or once
-  per site key (`enterprise.js?render=<site key>`, also when another key's script is there, and again
-  after a failed execute). `scriptAddress` maps Google's address to another one (a mirror, tests).
-  A script that fails or times out has its tag removed, so a retry loads it again. Its failures are a `RecaptchaFailure`: `scriptLoad` (blocked, offline,
-  or refused by the page's content security policy, which must allow `https://www.google.com/recaptcha/`
-  and `https://www.gstatic.com/recaptcha/`), `loadTimeout` (30 seconds by default), `widget` (the
-  widget's error callback, or Enterprise refusing to make a token), `noToken` and `superseded`.
+- Google's script is loaded once per page (`api.js`, unless the page has `grecaptcha.render`) or once per site key
+  (`enterprise.js?render=<site key>`, also when another key's script is there, and again after a failed execute).
+  `scriptAddress` maps Google's address to another one (a mirror, tests). A script that fails or times out has its tag
+  removed, so a retry loads it again. Its failures are a `RecaptchaFailure`: `scriptLoad` (blocked, offline, or refused
+  by the page's content security policy, which must allow `https://www.google.com/recaptcha/` and
+  `https://www.gstatic.com/recaptcha/`), `loadTimeout` (30 seconds by default), `widget` (the widget's error callback,
+  or Enterprise refusing to make a token), `noToken` and `superseded`.
 
 ```dart
 final String token = await RecaptchaFlow(
@@ -263,23 +277,23 @@ final FacebookDeviceToken token = await FacebookDeviceFlow(
 
 `run` throws a `SecureFlowTimeout` when the code expires (Facebook says so, or its `expires_in` passes) or the run's
 timeout comes first, and a `SecureFlowCancelled` when `cancel` completes. In each case the wait is cancelled, the
-request in flight is aborted, and no request is sent afterwards (`SecureFlow.presentDirectlyUntil`). Other
-failures are a `FacebookDeviceFailure`: `network` (no connection, or no answer in 30 seconds), `status` (an HTTP
-error without Facebook's error object), `response` (not a JSON object, larger than 64 KiB, or a field missing or
-unsafe, such as a user code with control characters or a verification URL that is not Facebook's), `deviceLoginDisabled` ("Invalid API method", error 3: Login
-from Devices is off; the message names the setting) and `refused` (any other error of Facebook: its `code` and
-`error_subcode` are kept, its text is not). No message, `toString` or presenter call holds
-the client token, the device code or the access token.
+request in flight is aborted, and no request is sent afterwards (`SecureFlow.presentDirectlyUntil`). Other failures are
+a `FacebookDeviceFailure`: `network` (no connection, or no answer in 30 seconds), `status` (an HTTP error without
+Facebook's error object), `response` (not a JSON object, larger than 64 KiB, or a field missing or unsafe, such as a
+user code with control characters or a verification URL that is not Facebook's), `deviceLoginDisabled` ("Invalid API
+method", error 3: Login from Devices is off; the message names the setting) and `refused` (any other error of Facebook:
+its `code` and `error_subcode` are kept, its text is not). No message, `toString` or presenter call holds the client
+token, the device code or the access token.
 
 **The client token is not a secret.** Facebook's [access token
 guide](https://developers.facebook.com/docs/facebook-login/guides/access-tokens) says: "Because client tokens are
 embedded in apps, they are not secret." Facebook's SDKs embed it in every app (`FacebookClientToken` in an iOS
-`Info.plist`, `com.facebook.sdk.ClientToken` on Android); it lets anyone who has it start a device sign-in for your
-Meta app that a person must approve. That is enough for device-code phishing: see [What it does not protect
-against](#what-it-does-not-protect-against). It is under App settings, Advanced, Security, Client token. The **app secret** is a secret:
-no API here has a secret parameter, and the value must be the *client* token, `<app id>|<client token>`. A value
-without exactly one `|` is refused, but an app access token (`<app id>|<app secret>`) has the same shape and
-passes: passing one is a misuse the library cannot detect. Never put the app secret in an app.
+`Info.plist`, `com.facebook.sdk.ClientToken` on Android); it lets anyone who has it start a device sign-in for your Meta
+app that a person must approve. That is enough for device-code phishing: see [What it does not protect
+against](#what-it-does-not-protect-against). It is under App settings, Advanced, Security, Client token. The **app
+secret** is a secret: no API here has a secret parameter, and the value must be the *client* token, `<app id>|<client
+token>`. A value without exactly one `|` is refused, but an app access token (`<app id>|<app secret>`) has the same
+shape and passes: passing one is a misuse the library cannot detect. Never put the app secret in an app.
 
 **Meta app settings.** Facebook Login, Settings: **Login from Devices** set to **Yes**. In live mode, permissions
 other than `public_profile` need App Review, and `email` may need it too.
@@ -292,11 +306,12 @@ kit's `facebook-device` check, and note it in the CHANGELOG; it moves only with 
 
 **The app's name and a caution.** `FacebookDeviceFlow(appName: 'Example Notes')` puts the name on the code
 (`DeviceCode.appName`) and in its text, with `DeviceCode.caution`: `ConsolePresenter` then writes "Open
-https://www.facebook.com/device on any device and enter the code A1NWZ9 to sign in to Example Notes. Enter a code
-only if you asked for it yourself, just now." A presenter of your own shows both next to the code. Without `appName`
-the text has no "to sign in to ..." but still ends with the caution: it is printed always. The flow does not ask Facebook for the app's name or for the account that signed in (each
-would be one more request, the second with the user's token): the name is yours to give, and the account is yours
-to show after the sign-in (`signInWithFacebookDevice` of `firebase_auth_providers_dart` returns the user).
+https://www.facebook.com/device on any device and enter the code A1NWZ9 to sign in to Example Notes. Enter a code only
+if you asked for it yourself, just now." A presenter of your own shows both next to the code. Without `appName` the text
+has no "to sign in to ..." but still ends with the caution: it is printed always. The flow does not ask Facebook for the
+app's name or for the account that signed in (each would be one more request, the second with the user's token): the
+name is yours to give, and the account is yours to show after the sign-in (`signInWithFacebookDevice` of
+`firebase_auth_providers_dart` returns the user).
 
 **A QR code.** `DeviceCode.verificationUriWithCode` is the device page with the code filled in
 (`https://www.facebook.com/device?user_code=<code>`), a form Facebook documents for QR codes.
@@ -347,8 +362,17 @@ final AppleWebResult result = await AppleWebFlow(
 3. The listener takes that form only on its path, with `Host: 127.0.0.1:<port>`, with no `Origin` or exactly the
    relay's origin (`SecureAnswer.crossOriginForm`; `Origin: null` never), and with the secret, compared in constant
    time. The first such form decides the run: there is no retry, every later request gets a 404, and the listener
-   closes when the run ends. A refused request gets a 400 page that names the check that refused it (`host`,
-   `origin`, `content-type`, `state`, also in the `x-secure-flow-refusal` header), never a value.
+   closes when the run ends with an answer. A refused request gets a 400 page that names the check that refused it
+   (`host`, `origin`, `content-type`, `malformed`, `state`, `launch`, also in the `x-secure-flow-refusal` header),
+   never a value.
+
+   When the run ends without an answer (its timeout, or your app's cancel), Apple's page may still be open in the
+   browser. The listener then takes no answer, but its port stays bound for one hour
+   (`SecureFlow.abandonedPortHold`): a form that arrives in that time gets the "Sign-in failed" page with status
+   400, and its body is dropped unread. Before 0.4.1 the port was released at once, and another program on the
+   machine (another local account's too: listening ports are visible to all) could bind it and receive the ID token
+   and the code when the person finished. The hold ends with the process: an app that exits while Apple's page is
+   open releases the port (see [What it does not protect against](#what-it-does-not-protect-against)).
 4. `error=user_cancelled_authorize` is a `SecureFlowCancelled`; another error, no ID token, or a token whose `iss` is
    not `https://appleid.apple.com`, whose `aud` is not the Services ID, whose `exp` passed (60 seconds of skew), or
    whose `nonce` is not the hashed nonce, is an `AppleWebFailure`. The signature is checked by whoever accepts the
@@ -387,12 +411,12 @@ A relay of your own must keep all of them; the reference relay does, with a test
 ### What the relay sees
 
 Apple's ID token (the person's Apple user id, their email or private relay email, and the hashed nonce), the
-authorization code, on a first sign-in the `user` JSON with their name and email, or an `error`, and the state; and
-the usual request metadata (IP address, user agent, time). It never sees the raw nonce, so the token alone cannot sign in to Firebase, which refuses an
-Apple token with a nonce unless the matching raw nonce comes with it; and it cannot use the code, whose exchange
-needs the Apple private key that only the Firebase console holds. So a relay that only leaks what it sees exposes
-personal data, and nobody can sign in as the person with it. If another backend of yours accepts Apple ID tokens for
-the same Services ID without checking a nonce, a leaked token works there: check nonces everywhere.
+authorization code, on a first sign-in the `user` JSON with their name and email, or an `error`, and the state; and the
+usual request metadata (IP address, user agent, time). It never sees the raw nonce, so the token alone cannot sign in to
+Firebase, which refuses an Apple token with a nonce unless the matching raw nonce comes with it; and it cannot use the
+code, whose exchange needs the Apple private key that only the Firebase console holds. So a relay that only leaks what
+it sees exposes personal data, and nobody can sign in as the person with it. If another backend of yours accepts Apple
+ID tokens for the same Services ID without checking a nonce, a leaked token works there: check nonces everywhere.
 
 ### The relay is trusted for integrity
 
@@ -467,7 +491,28 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
 - The page that answers a redirect (`?code=...&state=...`) replaces its entry in the browser's history with the
   address without the query, so the code and the state do not stay in the history. A browser with scripts off keeps
   the entry: the code is spent by then (single use), and the state is good for one run.
-- The server is closed on every exit: result, error, timeout, cancel, or a presenter that throws.
+- A request whose headers cannot be read (a `Content-Type` that does not parse) is refused with status 400
+  (`malformed`), and so is a form with two `Origin` headers (`origin`); neither ends the run or the program.
+- The server takes no answer after any exit: result, error, timeout, cancel, a presenter that throws, or a request
+  that ended the run. After a result or an answer that failed, its port is closed. After a run that showed its
+  launch address and took no answer (timeout, cancel, a presenter that throws, a second fetch of the launch
+  address, a connection of another account), the port stays bound for one hour (`SecureFlow.abandonedPortHold`)
+  and answers every request with the failed page and status 400 without reading it, so that no other program can
+  bind the port and receive an answer that comes late. The launch address of the ended run gets that page too, not
+  a redirect. The hold lives in an isolate of its own: it ends after the hour, when the process exits (it does not
+  keep a command line tool running), or when a new run of the same isolate binds the same fixed port.
+- A new run on a held port has a launch address and a state of its own, and the checks above are those of the new
+  run: the launch address of the ended run is a 404 there (it is not a fetch of the new one and ends nothing), and
+  an answer with the old state is refused (`state`). An `OAuthFlow` object does not run twice (its state is fixed),
+  so the new run is always a new flow.
+- The takeover happens inside the process. The server's sockets are bound with `shared: true` of `dart:io`, which
+  sets no socket option: a second bind of the same address and port in the same process (any isolate) gets the
+  socket that is already open, so the port is never free between the run, the hold and the next run. Another
+  process gets no part of it: its bind fails as it does against any listener (on Windows `dart:io` asks for
+  exclusive use, `SO_EXCLUSIVEADDRUSE`, with and without `shared`; on Linux and macOS it sets `SO_REUSEADDR`,
+  never `SO_REUSEPORT`, with and without `shared`, and a second bind of a listening address fails). Read in the
+  Dart SDK 3.12.2: `runtime/bin/socket.cc` (`ListeningSocketRegistry::CreateBindListen`) and
+  `runtime/bin/socket_{linux,macos,win}.cc` (`ServerSocket::CreateBindListen`).
 - Nothing is logged, and no error message contains the state, the path, a token or a site key.
 
 ## What it does not protect against
@@ -528,6 +573,21 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
   their own to make the app sign in to their account (login CSRF), or to link it. The URL is no longer in any
   argument list, and the table above says who can still fetch it. The relay itself is trusted too (see "The relay
   is trusted for integrity").
+- **A late answer after the app has exited, or after the hold.** The port of a run that ended without an answer
+  stays bound for one hour, in the same process. If the app exits while the provider's page is still open, or the
+  person finishes there more than an hour later, the port is free, and a program that binds it receives the answer:
+  for `AppleWebFlow` the ID token (good at any backend that accepts Apple tokens of your Services ID without a
+  nonce) and the authorization code; for an OAuth redirect the code, which is useless without the verifier only if
+  you use PKCE. That another process cannot bind a held port is tested on macOS and Linux
+  (`test/abandoned_port_test.dart`); on Windows only the port of a running server is tested (`holds its port
+  alone`, above), not a held one.
+- **Any program on the machine can ask for a token of your Services ID through your relay.** The relay forwards
+  every valid Apple answer for the Services ID to whatever listens on the browser's own `127.0.0.1`, so a local
+  program can open Apple's genuine page for your app with a nonce and a port of its own; if the person approves, it
+  gets an ID token it can sign in to your Firebase project with. This is the client impersonation of RFC 8252
+  section 8.6, the same as for any desktop OAuth client, and it comes with deploying a relay at all. For the same
+  reason the listener's `Origin` rule is not a barrier against other web pages: a page anywhere can post to the
+  relay, which forwards with its own origin. The path and the secret are what bind an answer to a run.
 - **Device-code phishing (`FacebookDeviceFlow`; RFC 8628, section 5.4).** The client token is public, so an attacker
   takes `<app id>|<client token>` out of your app, starts a device sign-in of their own, and sends the user code to
   one of your users together with Facebook's real device page ("enter this code to verify your account"). The user
@@ -537,9 +597,9 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
   - set **Login from Devices** to Yes only for a Meta app that needs it. The setting exposes every Facebook user of
     that Meta app (and of the Firebase project behind it), not only the people who use the device sign-in. A Meta
     app of its own for the desktop or command line client keeps the others out of reach;
-  - show the app's name next to the code, and tell the person to enter only a code they asked for themselves, just
-    now (`appName:`; the text of a `DeviceCode` always ends with `DeviceCode.caution`). Facebook's page names the app as well; people who have seen your
-    wording know that a code arriving by message is not yours;
+  - show the app's name next to the code, and tell the person to enter only a code they asked for themselves, just now
+    (`appName:`; the text of a `DeviceCode` always ends with `DeviceCode.caution`). Facebook's page names the app as
+    well; people who have seen your wording know that a code arriving by message is not yours;
   - after the sign-in, show which account signed in.
 - **Whoever sees the terminal or its logs** of a `ConsolePresenter`, before the person opens the address. It
   prints the launch address only: no state, no challenge, no nonce. When stderr is captured (a CI log, `journald`, a
@@ -547,10 +607,11 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
   before the person does gets the URL of the flow; the table above says which connections are accepted. The person
   then finds the address used, and the run ends. Where stderr is recorded, pass `ConsolePresenter(sink:)` a sink that
   is not, or use another presenter.
-- **What PKCE does not cover.** `pkce: true` binds the code to this run's verifier, so a code that
-  someone else intercepts is useless to them. It does not stop someone who has the state from
-  sending a code for an account of their own (the launch address and the check of the account do that), and it does
-  nothing for a
+- **What PKCE does not cover.** `pkce: true` binds the code to this run's verifier, so a code that someone else
+  intercepts is useless to them. It sends the challenge; it cannot prove that the provider checks it, and a
+  discovery document without `code_challenge_methods_supported` is no evidence either way. It does not stop
+  someone who has the state from sending a code for an account of their own (the launch address and the check of
+  the account do that), and it does nothing for a
   provider app's result or for a URL you build without `pkce: true`. The code exchange, and keeping
   `OAuthRedirect.codeVerifier` out of your own logs, are yours.
 - **A remote browser.** The answer must reach this machine's loopback interface. Over SSH, forward
@@ -560,7 +621,7 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
   is made by the SSH server under the account of the session, so the loopback server sees its own account, whoever
   connected to the forwarded port (measured on Linux: a client of another user through `ssh -L` reads as own). The
   forward listens on the machine with the browser; when that machine is shared, its other accounts can reach it.
-  What still holds there is the one-time launch address, which is not in any process's arguments, and the 2
+  What still holds there is the one-time launch address, which is not in any process's arguments, and the 3
   seconds in which a second fetch of it ends the run.
 - **A presenter that lies about its kind.** A web view registered as a system browser would be used
   for OAuth; kinds are declarations, not checks. A web view the app controls can read and change
@@ -581,8 +642,10 @@ loopback sign-in and a reCAPTCHA v2 token on localhost passed; reCAPTCHA Enterpr
 [report](../../tool/verify_production_secure_flow/reports/2026-11-28.md).
 
 `AppleWebFlow` is tested against a fake Apple and a fake relay (the state format over 5,000 flows, the one delivery,
-the relay's `Origin`, every check of the ID token, both response modes). It has not been run against the real Apple;
-the kit's `apple-web` check does that with your Services ID and relay.
+the relay's `Origin`, every check of the ID token, both response modes). That the port of a run without an answer
+cannot be bound by another program is tested with a second process, on macOS and Linux as CI runs them; not on
+Windows, where the second-process test covers the port of a running server only. It has not been run against the
+real Apple; the kit's `apple-web` check does that with your Services ID and relay.
 
 `FacebookDeviceFlow` is tested against a fake Graph API in fake time (the interval, `slow_down`, expiry, the run's
 timeout and cancel, every failure). It has not been run against the real Facebook; the kit's `facebook-device` check

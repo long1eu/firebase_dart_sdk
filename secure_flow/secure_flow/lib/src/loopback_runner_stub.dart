@@ -8,6 +8,7 @@ Future<T> runOnLoopback<T>(
   required Duration timeout,
   Duration? reportedTimeout,
   Future<void>? cancel,
+  Duration? hold,
 }) async => throw UnsupportedError(_needsIo);
 
 /// The check of the account needs `dart:io` too.

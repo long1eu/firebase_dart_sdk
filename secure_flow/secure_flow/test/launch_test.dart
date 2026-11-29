@@ -90,7 +90,9 @@ Future<Object> _errorOf(Future<Object?> future) => future.then<Object>(
   onError: (Object e) => e,
 );
 
-/// A request after the run ended: the not-found page, or no server at all.
+/// A request after the run ended: the not-found page of its server (404), the failed page of
+/// the hold on its port (400, the run ended without a taken answer), or no answer at all (the
+/// connection was dropped as the server closed). Never a page of the flow or a redirect.
 Future<int?> _statusAfter(Uri url) async {
   try {
     return (await send('GET', url)).status;
@@ -302,7 +304,7 @@ void main() {
         expect(second.status, HttpStatus.notFound);
         expect(_refusal(second), 'launch-used');
         expect(second.headers.value(HttpHeaders.locationHeader), isNull);
-        expect(late, anyOf(isNull, HttpStatus.notFound));
+        expect(late, anyOf(isNull, HttpStatus.notFound, HttpStatus.badRequest));
         expect(_parsed, 0);
       },
     );
@@ -334,7 +336,11 @@ void main() {
           expect(_refusal(answer), 'launch-request', reason: '$request');
           expect(answer.headers.value(HttpHeaders.locationHeader), isNull);
           expect(answer.body, isNot(contains(_state)));
-          expect(late, anyOf(isNull, HttpStatus.notFound), reason: '$request');
+          expect(
+            late,
+            anyOf(isNull, HttpStatus.notFound, HttpStatus.badRequest),
+            reason: '$request',
+          );
         }
       },
     );

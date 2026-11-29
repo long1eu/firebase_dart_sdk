@@ -1,5 +1,7 @@
 ## 0.4.1 (unreleased)
 
+Fixes from independent reviews of 0.4.0.
+
 - **Security: the URL of a flow is no longer in the arguments of the opener or the browser.** A presenter of the
   loopback server (`SystemBrowserPresenter`, `ConsolePresenter`, `CallbackPresenter`, your own `LoopbackPresenter`)
   is shown a one-time launch address, `http://<host>:<port>/<22 random characters>`, and the server answers its
@@ -29,10 +31,11 @@
   run before any lookup: a local client can connect to 127.0.0.1 from another of the machine's addresses, which
   the lookup would not find. Windows has no check: other accounts cannot read the launch
   address there without administrator rights. Android and iOS have no check and hold nothing: the browser is opened
-  through the system and apps are sandboxed from each other. On any other system, and where the lookup fails (no readable
-  `/proc/net`, `lsof` cannot run, as in a macOS app with the App Sandbox), the answer is held, unparsed, until 15 seconds have passed since the launch
-  address was fetched; a second fetch of it ends the run. So on those systems a result can arrive up to 15 seconds
-  later than before. The README has the table of what each system guarantees.
+  through the system and apps are sandboxed from each other. On any other system, and where the lookup fails (no
+  readable `/proc/net`, `lsof` cannot run, as in a macOS app with the App Sandbox), the answer is held, unparsed,
+  until 15 seconds have passed since the launch address was fetched; a second fetch of it ends the run. So on those
+  systems a result can arrive up to 15 seconds later than before. The README has the table of what each system
+  guarantees.
 - New: `flow.runWithAccountCheck(...)`, an extension (`SecureFlowAccountCheck`) with the parameters of `run`. A
   run on the loopback server then throws a `SecureFlowRefused` before the flow is prepared (no discovery request),
   before the server is bound and before anything is shown where the system cannot tell the account of a
@@ -49,9 +52,46 @@
   so; the bare name is never run, since it would be looked up in relative folders of `PATH` too.
 - `openInSystemBrowser` opens `http` and `https` URLs with a host only; anything else is an `ArgumentError` before a
   process starts.
-- An `OAuthFlow` runs once: a second `run` of the same object throws a `StateError` before anything is fetched or
-  shown (its PKCE verifier and state would be used twice). Make a new flow for each sign-in.
-- A form answer with more than one `Origin` header is refused (`origin`); before, it failed with an unhandled error.
+- **Fix: after a timeout or a cancel, the loopback port is no longer released while the person may still be on the
+  provider's page.** In 0.4.0 the port was free the moment `run` threw, so another program on the machine (another
+  local account's too) could bind it and receive the answer when the person finished: for `AppleWebFlow` the ID
+  token and the authorization code. Now a run that showed its launch address and ended without a taken answer (the
+  timeout, the cancel, a presenter that throws, or a request that ended the run, such as a second fetch of the
+  launch address) keeps its port bound for one hour (`SecureFlow.abandonedPortHold`) and answers every request
+  there, the old launch address included, with the flow's failed page and status 400, without reading the request.
+  This applies to every loopback flow. The hold runs in an isolate of its own, so it does not keep a command line
+  tool from exiting; it ends after the hour, when the process exits, or when a new run binds the same fixed port. A
+  run that ended with an answer closes its port at once, as before. Not covered: an app that exits while the page
+  is open, and an answer that comes after the hour (see "What it does not protect against" in the README).
+- A new run on a held port takes it over inside the process, and the port is never free in between. It has a launch
+  address and a state of its own: the launch address of the ended run is a 404 there and ends nothing, and an
+  answer with the old state is refused. For the takeover the server's sockets are bound with `shared: true`, which
+  only lets this process bind the port again (`dart:io` then hands out the socket that is already open); it sets no
+  socket option, and another process is refused as before (`SO_EXCLUSIVEADDRUSE` on Windows; on Linux and macOS a
+  second bind of a listening address fails). The README names the Dart SDK sources.
+- **Fix: an `OAuthFlow` runs once, and with `pkce: true` its verifier and challenge are made for that run.** In
+  0.4.0 a flow object could be run again with the same state and, with `pkce: true`, the same PKCE pair (made with
+  the object), so an answer or a code issued for an earlier run (a tab left open after a timeout) was good in the
+  next one. Now a second `run` of the same object throws a `StateError` before anything is fetched, bound or shown,
+  also after a run that failed or timed out: the state and the nonces are the caller's and fixed in the object, so
+  only a new flow has new ones. Make a new flow, with a new state, for each sign-in. The PKCE pair is made by
+  `prepare`, on the flow of the run: `start` and `parse` of an `OAuthFlow` with `pkce: true` that `prepare` has not
+  prepared throw a `StateError` (`run` prepares it; this only matters to code that calls them directly).
+- With `pkce: true` the challenge is added at the end of the query, and the rest of the authorization URL is sent
+  as the caller built it. In 0.4.0 the whole query was decoded and encoded again: repeated keys were regrouped,
+  `key=` became `key`, `%20` became `+`, and a percent escape that is not UTF-8 threw a `FormatException`.
+- With `pkce: true` a URL that sets `code_challenge` or `code_challenge_method` in another letter case
+  (`Code_Challenge`) is refused too.
+- Fix: a request on the flow's path with two `Origin` headers, or with a `Content-Type` that `dart:io` cannot
+  parse, threw an error that nothing handled, which ends a command line tool. It is now refused with status 400
+  (`x-secure-flow-refusal: origin` or `malformed`) and the run goes on.
+- `AppleRelay` refuses a return URL whose host has letters outside ASCII (give the `xn--` form): the browser sends
+  that form as its `Origin`, so no answer could ever match the other.
+- Docs: what PKCE cannot prove, that a relay makes the Services ID usable by any local program (RFC 8252 section
+  8.6), and that the listener's `Origin` rule is not a barrier against other web pages.
+- Tests: the SHA-256 is compared with `package:crypto` for every length from 0 to 300 (`crypto` is a dev
+  dependency; the package still has no dependencies), verifiers are checked for 32 bytes and all byte values, and
+  an Apple ID token without `exp` is refused.
 - The page that answers a redirect replaces its entry in the browser's history with the address without the query,
   so `code` and `state` do not stay there.
 - Docs: the relay of `AppleWebFlow` is trusted for integrity. A compromised relay can make the app sign in to, or

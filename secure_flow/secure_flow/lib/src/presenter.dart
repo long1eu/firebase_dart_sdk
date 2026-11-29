@@ -67,8 +67,9 @@ abstract class LoopbackPresenter implements SecurePresenter {
 
   /// What may help when no answer came back in time (for example an `ssh -L` forward), or null
   /// (the default). It must not contain the state or the path of [session]. The person reads it
-  /// after the run is over and its server is closed, and a new run gets a new port unless the flow
-  /// fixes one ([SecureFlow.port]), so it should not point at the port of [session].
+  /// after the run is over and its server takes no answer any more, and a new run gets a new port
+  /// unless the flow fixes one ([SecureFlow.port]), so it should not point at the port of
+  /// [session].
   String? timeoutHint(SecureFlowSession session) => null;
 }
 

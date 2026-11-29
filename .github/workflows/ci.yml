@@ -1028,9 +1028,15 @@ jobs:
     name: secure_flow_flutter on macOS and the iOS simulator (build and XCTest)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
-    runs-on: macos-26
+    # A self-hosted Mac for pushes and for pull requests from branches of this repository; a pull request
+    # from a fork runs on GitHub's macOS runner, so no code from outside reaches the self-hosted machine.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "macOS", "ARM64", "mac-mini"]') || 'macos-26' }}
     timeout-minutes: 55
     steps:
+      # The self-hosted runner keeps its home between jobs: Flutter's settings (the CocoaPods step below
+      # turns Swift Package Manager off) go to this job's temporary directory instead.
+      - name: Keep Flutter's settings in the job
+        run: echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

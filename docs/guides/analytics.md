@@ -41,9 +41,10 @@ host for local development.
 The gtag transport sends events the way gtag.js does from a web page, to `/g/collect` with the public measurement
 id and no secret. That protocol is not documented: Google can change it without notice, a change shows as missing
 data rather than as an error, nothing validates what the client sends, and whether a program other than a browser
-may send this traffic under the Google Analytics terms is for you to judge. Its format comes from one capture of
-gtag.js traffic; what it sends and where it departs from gtag.js are in
-[analytics_gtag.md](../analytics_gtag.md).
+may send this traffic under the Google Analytics terms is for you to judge. A gtag request carries no event time:
+an event that waits in the queue (offline, or retried after a failure) is recorded when it arrives, under the
+session it was logged in, not at the time it was logged. Its format comes from one capture of gtag.js traffic;
+what it sends and where it departs from gtag.js are in [analytics_gtag.md](../analytics_gtag.md).
 
 ## Set up
 
@@ -154,8 +155,11 @@ Future<void> privacy(FirebaseAnalytics analytics) async {
 ```
 
 While collection is off or `analyticsStorage` is denied, valid events are dropped and nothing is sent, and
-`appInstanceId` and `sessionId` are null. `adUserData` and `adPersonalization` go out as the `consent` of later
-requests; `adStorage` is kept and changes nothing, since the client collects no advertising identifier.
+`appInstanceId` and `sessionId` are null. Each event keeps the consent in force when it was logged. Over the relay
+and direct transports, `adUserData` and `adPersonalization` go out as the `consent` field of the request, and
+`adStorage` is kept and changes nothing: the Measurement Protocol has no field for it. Over the gtag transport,
+the four consents go in `gcs`, `gcd`, `npa` and `dma_cps`, as gtag.js sends them. The client collects no
+advertising identifier either way.
 `AnalyticsOptions(collectionEnabledByDefault:)` sets what holds until the switch is first called.
 
 ### Sessions and engagement

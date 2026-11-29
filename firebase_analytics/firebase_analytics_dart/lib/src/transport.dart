@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import 'client_identity.dart';
+import 'consent.dart';
 import 'device.dart';
 import 'gtag_encoder.dart';
 import 'state.dart';
