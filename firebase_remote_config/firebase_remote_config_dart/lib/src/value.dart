@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:firebase_remote_config_dart/src/bounded.dart';
-import 'package:firebase_remote_config_dart/src/json_guard.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show decodeGuardedText, maxSafeInteger;
 import 'package:firebase_remote_config_dart/src/template.dart';
 import 'package:meta/meta.dart';
 

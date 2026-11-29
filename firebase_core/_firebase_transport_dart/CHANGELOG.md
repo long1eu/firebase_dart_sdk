@@ -24,6 +24,10 @@ The package was never published, so these changes have no deprecation path; the 
 - `SseEvent` gets `==`, `hashCode` and `toString` (the data is left out of the text).
 - `RequestTokens.withoutAuth()`: the same tokens without the Auth token, for an attempt that must go out for no user;
   the original counts as used.
+- `TransportException.statusCode`: the HTTP status of a `redirected` refusal (null for the other failures). A
+  `sendCapped(acceptNotModified: true)` caller gets a 304 Not Modified from the request's origin as a `CappedResponse`
+  with an empty body; every other 3xx is still refused. `sendStreaming`'s `headersDeadline` and `readCapped`'s
+  `deadline` are optional: null means no deadline, for a caller with its own watchdog. Existing calls behave as before.
 
 ## 0.1.0
 

@@ -96,10 +96,13 @@ void main() {
       name: 'recreated-same-options',
       options: _options,
     );
-    final dart_app.FirebaseApp first = dartAppFor(app, providerFor);
+    final dart_app.FirebaseApp first = dartAppFor(
+      app,
+      tokenProviderFor: providerFor,
+    );
     expect(first.authProvider, same(made.single));
     // While the FlutterFire app lives, the app and its provider are kept.
-    expect(dartAppFor(app, providerFor), same(first));
+    expect(dartAppFor(app, tokenProviderFor: providerFor), same(first));
     expect(made, hasLength(1));
 
     await app.delete();
@@ -111,12 +114,15 @@ void main() {
     );
     expect(again, app, reason: 'equal for firebase_core: name and options');
     // Through the object of the earlier app too, which the instances hold.
-    final dart_app.FirebaseApp second = dartAppFor(app, providerFor);
+    final dart_app.FirebaseApp second = dartAppFor(
+      app,
+      tokenProviderFor: providerFor,
+    );
     expect(second, isNot(same(first)));
     expect(made, hasLength(2));
     expect(second.authProvider, same(made.last));
     expect(second.authProvider, isNot(same(first.authProvider)));
-    expect(dartAppFor(again, providerFor), same(second));
+    expect(dartAppFor(again, tokenProviderFor: providerFor), same(second));
     expect(made, hasLength(2));
 
     await again.delete();
@@ -172,7 +178,7 @@ void main() {
       dartOptionsOf(_options),
       name: app.name,
     )..authProvider = own;
-    expect(dartAppFor(app, providerFor), same(elsewhere));
+    expect(dartAppFor(app, tokenProviderFor: providerFor), same(elsewhere));
     expect(made, isEmpty);
 
     await app.delete();
@@ -186,7 +192,10 @@ void main() {
       name: 'replaced-elsewhere',
       options: _options,
     );
-    final dart_app.FirebaseApp created = dartAppFor(app, providerFor);
+    final dart_app.FirebaseApp created = dartAppFor(
+      app,
+      tokenProviderFor: providerFor,
+    );
     await created.delete();
     final dart_app.FirebaseApp elsewhere = dart_app.FirebaseApp.withOptions(
       dartOptionsOf(_options),
@@ -206,10 +215,13 @@ void main() {
   test('a delete() of the default app, which fails, keeps its '
       'firebase_app_dart app', () async {
     final FirebaseApp app = await Firebase.initializeApp(options: _options);
-    final dart_app.FirebaseApp first = dartAppFor(app, providerFor);
+    final dart_app.FirebaseApp first = dartAppFor(
+      app,
+      tokenProviderFor: providerFor,
+    );
 
     await expectLater(app.delete(), throwsA(isA<FirebaseException>()));
-    expect(dartAppFor(app, providerFor), same(first));
+    expect(dartAppFor(app, tokenProviderFor: providerFor), same(first));
     expect(made, hasLength(1));
     await first.delete();
   });

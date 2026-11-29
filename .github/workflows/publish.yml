@@ -161,15 +161,24 @@ jobs:
         working-directory: ${{ steps.package.outputs.dir }}
         env:
           FLUTTER: ${{ steps.package.outputs.flutter }}
+        # `pub publish` refuses a checked-in file that is modified, and `pub get` may modify some:
+        # the Flutter tool's analysis_options migration adds `analyzer: exclude:` (build/** and the
+        # platform folders) to the analysis_options.yaml of every Flutter project it resolves,
+        # examples included, when the excludes are missing. The fix is to commit what it adds; the
+        # check below names the files, so a new case is plain. Lock files are left out: they are
+        # not published, and pub ignores them.
         run: |
           set -eu
-          if [ "$FLUTTER" = true ]; then
-            flutter pub get
-            flutter pub publish --dry-run
-          else
-            dart pub get
-            dart pub publish --dry-run
+          if [ "$FLUTTER" = true ]; then pub="flutter pub"; else pub="dart pub"; fi
+          $pub get
+          modified="$(git status --porcelain | grep -Ev '(^| |/)pubspec\.lock$' || true)"
+          if [ -n "$modified" ]; then
+            echo "::error::'$pub get' modified checked-in files, so the dry run would fail. Commit what it changed (for analysis_options.yaml, the excludes the Flutter tool adds):"
+            echo "$modified"
+            git diff -- ':(top)' ':(top,exclude)*pubspec.lock'
+            exit 1
           fi
+          $pub publish --dry-run
 
       # Asks GitHub for the OpenID Connect token and hands it to pub. It is done last, right
       # before publishing, because the token is short-lived.

@@ -156,6 +156,8 @@ jobs:
               - 'firebase_remote_config/**'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              - 'firebase_core/_firebase_transport_dart/lib/**'
+              - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
               - 'tool/test_browser_remote_config.sh'
               - 'tool/remote_config_fake_server.dart'
               - '.github/workflows/ci.yml'

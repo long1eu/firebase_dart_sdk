@@ -38,8 +38,10 @@ final class CappedResponse {
 /// [build] receives the future that aborts the request and must give it to `http.AbortableRequest`
 /// (or another `http.Abortable` request); a request without it cannot be aborted.
 /// Redirects are not followed: a 3xx answer, or a response from another origin than the request,
-/// aborts and throws [TransportException] with [TransportFailure.redirected], and its body is not
-/// read. A 2xx body past [successCap] aborts and throws [CapExceededException]. A non-2xx body is
+/// aborts and throws [TransportException] with [TransportFailure.redirected] and the response's
+/// [TransportException.statusCode], and its body is not read. With [acceptNotModified], a 304 Not
+/// Modified from the request's origin is returned instead, with an empty body (any bytes the server
+/// sent are not read); every other 3xx is still refused. A 2xx body past [successCap] aborts and throws [CapExceededException]. A non-2xx body is
 /// cut at [errorCap] and returned with [CappedResponse.truncated] true. Past [deadline], measured
 /// from the call to the end of the body, it aborts and throws [TimeoutException]. When [cancel]
 /// completes, it aborts and throws [TransportException] with [TransportFailure.cancelled]. Every
@@ -51,6 +53,7 @@ Future<CappedResponse> sendCapped(
   required int errorCap,
   required Duration deadline,
   Future<void>? cancel,
+  bool acceptNotModified = false,
 }) async {
   final Completer<void> abort = Completer<void>();
   final http.BaseRequest request = build(abort.future)..followRedirects = false;
@@ -59,6 +62,7 @@ Future<CappedResponse> sendCapped(
     request,
     successCap: successCap,
     errorCap: errorCap,
+    acceptNotModified: acceptNotModified,
   );
   final Timer timer = Timer(deadline, () {
     reader.fail(
@@ -83,7 +87,8 @@ Future<CappedResponse> sendCapped(
 ///
 /// [build] receives the future that aborts the request and must give it to `http.AbortableRequest`
 /// (or another `http.Abortable` request). Waits for the response headers at most
-/// [headersDeadline]; past it, aborts and throws [TimeoutException]. Redirects are refused as in
+/// [headersDeadline]; past it, aborts and throws [TimeoutException]. A null [headersDeadline] waits
+/// without a deadline, for a caller with its own watchdog (which then aborts through [cancel]). Redirects are refused as in
 /// [sendCapped]. The returned response has the status, headers, request and other fields of the
 /// client's response, and a single-subscription body stream that aborts the request when its
 /// subscription is cancelled or when [cancel] completes (it then ends with a [TransportException]
@@ -98,21 +103,23 @@ Future<CappedResponse> sendCapped(
 Future<http.StreamedResponse> sendStreaming(
   http.Client client,
   http.BaseRequest Function(Future<void> abort) build, {
-  required Duration headersDeadline,
+  Duration? headersDeadline,
   Duration? idleTimeout,
   Future<void>? cancel,
 }) async {
   final Completer<void> abort = Completer<void>();
   final http.BaseRequest request = build(abort.future)..followRedirects = false;
   final _StreamingSend send = _StreamingSend(abort, request, idleTimeout);
-  final Timer timer = Timer(headersDeadline, () {
-    send.fail(
-      TimeoutException(
-        'The response headers took longer than their deadline',
-        headersDeadline,
-      ),
-    );
-  });
+  final Timer? timer = headersDeadline == null
+      ? null
+      : Timer(headersDeadline, () {
+          send.fail(
+            TimeoutException(
+              'The response headers took longer than their deadline',
+              headersDeadline,
+            ),
+          );
+        });
   final _CancelHook hook = _CancelHook.watch(cancel, send.onCancel);
   send.hook = hook;
   try {
@@ -123,7 +130,7 @@ Future<http.StreamedResponse> sendStreaming(
     );
     return await send.result.future;
   } finally {
-    timer.cancel();
+    timer?.cancel();
     if (!send.hasBody) {
       hook.clear();
     }
@@ -137,26 +144,29 @@ Future<http.StreamedResponse> sendStreaming(
 /// [TimeoutException] or a [CapExceededException] from the body stream (the stream [sendStreaming]
 /// returns) is thrown unchanged; any other stream error completes the future with a
 /// [TransportException]. Past [deadline] the subscription is cancelled and [TimeoutException] is
-/// thrown.
+/// thrown. A null [deadline] reads without one (the body stream's own idle timeout or the caller's
+/// watchdog then ends a stalled body).
 Future<CappedResponse> readCapped(
   http.StreamedResponse response, {
   required int cap,
-  required Duration deadline,
+  Duration? deadline,
 }) async {
   final _LimitedReader reader = _LimitedReader(response, cap);
-  final Timer timer = Timer(deadline, () {
-    reader.fail(
-      TimeoutException(
-        'Reading the body took longer than its deadline',
-        deadline,
-      ),
-    );
-  });
+  final Timer? timer = deadline == null
+      ? null
+      : Timer(deadline, () {
+          reader.fail(
+            TimeoutException(
+              'Reading the body took longer than its deadline',
+              deadline,
+            ),
+          );
+        });
   try {
     reader.start();
     return await reader.result.future;
   } finally {
-    timer.cancel();
+    timer?.cancel();
   }
 }
 
@@ -239,9 +249,20 @@ bool _isRedirect(http.BaseResponse response, Uri requestUrl) {
   if (response.statusCode >= 300 && response.statusCode < 400) {
     return true;
   }
-  return response is http.BaseResponseWithUrl &&
-      !_sameOrigin(response.url, requestUrl);
+  return _isOffOrigin(response, requestUrl);
 }
+
+/// True when [response] says it came from another origin than [requestUrl].
+bool _isOffOrigin(http.BaseResponse response, Uri requestUrl) =>
+    response is http.BaseResponseWithUrl &&
+    !_sameOrigin(response.url, requestUrl);
+
+/// The refusal of the redirect [response], with its status.
+TransportException _redirected(http.BaseResponse response) =>
+    TransportException(
+      TransportFailure.redirected,
+      statusCode: response.statusCode,
+    );
 
 /// Same scheme, host and port. Hosts are compared by [canonicalHost]; an internationalized name
 /// is compared as given, so its Unicode and its punycode spellings are different origins. An IPv4
@@ -404,12 +425,14 @@ final class _CappedReader {
     this._request, {
     required this.successCap,
     required this.errorCap,
+    required this.acceptNotModified,
   });
 
   final Completer<void> _abort;
   final http.BaseRequest _request;
   final int successCap;
   final int errorCap;
+  final bool acceptNotModified;
   final Completer<CappedResponse> result = Completer<CappedResponse>();
   final BytesBuilder _builder = BytesBuilder();
   StreamSubscription<List<int>>? _subscription;
@@ -420,8 +443,17 @@ final class _CappedReader {
       _discard(response.stream);
       return;
     }
+    if (acceptNotModified &&
+        response.statusCode == 304 &&
+        !_isOffOrigin(response, _request.url)) {
+      // A 304 has no body and is not followed; any bytes sent with it are not read.
+      _discard(response.stream);
+      _response = response;
+      _complete(truncated: false);
+      return;
+    }
     if (_isRedirect(response, _request.url)) {
-      fail(const TransportException(TransportFailure.redirected));
+      fail(_redirected(response));
       _discard(response.stream);
       return;
     }
@@ -523,7 +555,7 @@ final class _StreamingSend {
       return;
     }
     if (_isRedirect(response, _request.url)) {
-      fail(const TransportException(TransportFailure.redirected));
+      fail(_redirected(response));
       _discard(response.stream);
       return;
     }

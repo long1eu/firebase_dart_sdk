@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -146,100 +145,8 @@ Future<CappedResponse> readCapped(
   );
 }
 
-/// The largest server text, in UTF-8 bytes, that reaches a caller.
-const int maxServerTextBytes = 1024;
-
-/// Removes control characters from [text] and cuts it at 1 KiB of UTF-8, at a character boundary.
-String sanitizeServerText(String text) {
-  final StringBuffer buffer = StringBuffer();
-  int length = 0;
-  for (final int rune in text.runes) {
-    if (rune < 0x20 || (rune >= 0x7f && rune <= 0x9f)) {
-      continue;
-    }
-    final int size = rune < 0x80
-        ? 1
-        : rune < 0x800
-        ? 2
-        : rune < 0x10000
-        ? 3
-        : 4;
-    if (length + size > maxServerTextBytes) {
-      break;
-    }
-    length += size;
-    buffer.writeCharCode(rune);
-  }
-  return buffer.toString();
-}
-
-/// Checks an origin given to a constructor and returns it reduced to scheme, host and port.
-///
-/// Throws an [ArgumentError] unless [origin] has only a scheme, a host and an optional port (an empty
-/// path or `/`), and the scheme is `https`, or `http` with a loopback host (`127.0.0.0/8`, `::1`,
-/// `localhost`).
-Uri checkOrigin(Uri origin) {
-  final bool bare =
-      origin.host.isNotEmpty &&
-      (origin.path.isEmpty || origin.path == '/') &&
-      !origin.hasQuery &&
-      !origin.hasFragment &&
-      origin.userInfo.isEmpty;
-  if (!bare) {
-    throw ArgumentError(
-      'An origin has only a scheme, a host and a port: no path, query, fragment or user info.',
-    );
-  }
-  final bool secure = origin.scheme == 'https';
-  final bool loopback = origin.scheme == 'http' && _isLoopback(origin.host);
-  if (!secure && !loopback) {
-    throw ArgumentError(
-      'An origin uses https, or http to a loopback host (127.0.0.0/8, ::1, localhost).',
-    );
-  }
-  return Uri(
-    scheme: origin.scheme,
-    host: origin.host,
-    port: origin.hasPort ? origin.port : null,
-  );
-}
-
-bool _isLoopback(String host) {
-  final String lower = host.toLowerCase();
-  if (lower == 'localhost' || lower == '::1') {
-    return true;
-  }
-  final List<String> parts = lower.split('.');
-  if (parts.length != 4 || parts.first != '127') {
-    return false;
-  }
-  for (final String part in parts) {
-    // Decimal digits only: int.tryParse alone accepts `+1` and `0x1`.
-    final int? octet = _isDecimal(part) ? int.tryParse(part) : null;
-    if (octet == null || octet > 255) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool _isDecimal(String text) {
-  if (text.isEmpty || text.length > 3) {
-    return false;
-  }
-  for (final int unit in text.codeUnits) {
-    if (unit < 0x30 || unit > 0x39) {
-      return false;
-    }
-  }
-  return true;
-}
-
 void _complete(Completer<void> completer) {
   if (!completer.isCompleted) {
     completer.complete();
   }
 }
-
-/// Decodes a body as UTF-8, replacing malformed sequences.
-String decodeLenient(Uint8List body) => utf8.decode(body, allowMalformed: true);

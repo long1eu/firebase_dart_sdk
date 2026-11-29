@@ -1,7 +1,8 @@
 // Round 3: deleting and re-creating apps on a native-style core (spec 5.12,
 // as-built A18). Like the Android, iOS and macOS cores of firebase_core, the
-// fake core here keeps the firebase_app_dart app of a deleted app and refuses
-// to delete the default app.
+// fake core here does nothing to the firebase_app_dart app of a deleted app
+// (only the adapter's own hook deletes the one it created) and refuses to
+// delete the default app.
 
 @TestOn('vm')
 library;
@@ -21,6 +22,7 @@ import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart'
     as rc;
 import 'package:firebase_remote_config_dart_platform/firebase_remote_config_dart_platform.dart';
+import 'package:firebase_remote_config_dart_platform/src/app.dart';
 import 'package:firebase_remote_config_dart_platform/src/firebase_remote_config_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -182,13 +184,14 @@ void main() {
     await again.delete();
   });
 
-  test('A18 native-style delete and re-create with the same options reuses '
-      'the same Dart app', () async {
+  test('A18 native-style delete and re-create with the same options: the '
+      'Dart app this package created is deleted with the FlutterFire app, and '
+      'the next use creates a new one', () async {
     final FirebaseApp app = await newApp();
     final rc.FirebaseRemoteConfig before = platformOf(app).client;
     final dart_app.FirebaseApp dartApp = before.app;
     await app.delete();
-    expect(isListed(dartApp), isTrue, reason: 'the native core keeps it');
+    expect(isListed(dartApp), isFalse, reason: 'deleted by this package');
 
     final FirebaseApp again = await Firebase.initializeApp(
       name: app.name,
@@ -197,7 +200,7 @@ void main() {
     final DartFirebaseRemoteConfig platform = platformOf(again);
     final rc.FirebaseRemoteConfig after = platform.client;
     expect(after, isNot(same(before)), reason: 'the old clients were closed');
-    expect(after.app, same(dartApp));
+    expect(after.app, isNot(same(dartApp)));
     expect(platform.client, same(after));
 
     backend.entries = <String, String>{'greeting': 'same'};
@@ -206,15 +209,42 @@ void main() {
     await again.delete();
   });
 
-  test('A18 native-style re-create with other options: the old Dart app is '
-      'still listed, reads give defaults and fetch throws internal naming the '
-      'remedy', () async {
+  test('A18 native-style re-create with other options: the Dart app this '
+      'package created was deleted, so the next use creates clients with the '
+      'new options', () async {
     final FirebaseApp app = await newApp();
+    final DartFirebaseRemoteConfig platform = platformOf(app);
+    final dart_app.FirebaseApp dartApp = platform.client.app;
+    await app.delete();
+    expect(isListed(dartApp), isFalse);
+
+    final FirebaseApp again = await Firebase.initializeApp(
+      name: app.name,
+      options: otherOptions,
+    );
+    expect(platformOf(again), same(platform));
+    expect(platform.client.app.options.appId, otherOptions.appId);
+    backend.entries = <String, String>{'greeting': 'other'};
+    expect(await platform.fetchAndActivate(), isTrue);
+    expect(platform.getString('greeting'), 'other');
+    await again.delete();
+  });
+
+  test('A18 native-style re-create with other options when another package '
+      'set up the Dart app: it is still listed, reads give defaults and fetch '
+      'throws internal naming the remedy', () async {
+    final FirebaseApp app = await newApp();
+    // As the Realtime Database adapter does: an app this package did not
+    // create, so it is not deleted with the FlutterFire app.
+    final dart_app.FirebaseApp dartApp = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: app.name,
+    );
     final DartFirebaseRemoteConfig platform = platformOf(app);
     await platform.setDefaults(<String, dynamic>{'greeting': 'default'});
     backend.entries = <String, String>{'greeting': 'remote'};
     expect(await platform.fetchAndActivate(), isTrue);
-    final dart_app.FirebaseApp dartApp = platform.client.app;
+    expect(platform.client.app, same(dartApp));
     await app.delete();
 
     final FirebaseApp again = await Firebase.initializeApp(
@@ -243,5 +273,6 @@ void main() {
     expect(() => platform.client, throwsA(isRemoteConfigCode('internal')));
     expect(isListed(dartApp), isTrue);
     expect(backend.requests, hasLength(requests));
+    await dartApp.delete();
   });
 }

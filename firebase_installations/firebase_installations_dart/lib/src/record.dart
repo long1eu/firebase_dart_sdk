@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import 'package:firebase_installations_dart/src/bounded.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show parseBoundedInt;
 import 'package:firebase_installations_dart/src/fid.dart';
 import 'package:meta/meta.dart';
 
