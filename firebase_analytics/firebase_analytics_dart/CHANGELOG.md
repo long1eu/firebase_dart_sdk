@@ -4,6 +4,10 @@
 - `errorCode` and `kind` are new members of `FirebaseAnalyticsException`; a class that implements it must add them.
 - Added `FirebaseAnalytics.test` for the clock and random hooks (and the HTTP client). `httpClient` stays supported on the main constructor (a proxy or custom TLS).
 - Added `copyWith` to `AnalyticsDevice` and `AnalyticsUserLocation`.
+- Added the experimental `AnalyticsTransport.gtag(measurementId:, region:)` and `GtagTransport`: events go to
+  gtag.js's undocumented `/g/collect` without an API secret (docs/analytics_gtag.md). `AnalyticsTransport` is
+  sealed, so a `switch` over it needs a `GtagTransport` case. The state now counts sessions, and a queued event
+  keeps where it stands in its session; both are read back from stores written by earlier versions.
 
 ### Breaking (unreleased API)
 

@@ -1,11 +1,12 @@
-# Analytics: a gtag transport (plan)
+# Analytics: a gtag transport
 
 A third, optional transport for `firebase_analytics_dart`, next to `relay` and `direct`. It sends events the
 way gtag.js does from a web page: to `/g/collect`, with the public measurement id and no API secret. An app
 can then report to Google Analytics without a relay and without shipping a secret.
 
-**Status: planned, not built.** The protocol of gtag.js is not documented. A capture of real gtag.js traffic is
-in (section 3, 2026-11-29); the transport is built from it in the next step (section 6).
+**Status: built, experimental.** `AnalyticsTransport.gtag(measurementId:, region:)` sends events in the format of
+section 3, which comes from one capture of real gtag.js traffic (2026-11-29). The protocol of gtag.js is not
+documented; section 5 says what the transport sends, where it departs from gtag.js and what is still unknown.
 
 ## 1. Why
 
@@ -146,19 +147,104 @@ repository, since it holds the measurement id and the client id.
 The first capture was made on 2026-11-29; section 3 holds what it showed. A new capture, with the same page,
 is the way to check the transport against a later gtag.js.
 
-## 5. Design, once the capture is in
+## 5. Design
 
-- `AnalyticsTransport.gtag()`: no secret and no relay; the measurement id as for `direct`.
-- The queue, the batching, the retries and the stores stay as they are. Only the encoding of a batch and the
-  endpoint change, so the transport is a new encoder behind the existing sender.
-- One class owns the wire format, as `ClientIdentity` owns the identifier today. The rest of the package
-  does not know which transport is used.
-- Tests compare the encoder's output with requests from the capture, with the identifiers replaced.
-- The web build keeps working: on the web, the transport is still a plain `package:http` request.
-- The README of the package lists the transport under "experimental", with section 2 of this page.
+### Shape
+
+- `AnalyticsTransport.gtag(measurementId:, region:)`: no secret and no relay. The measurement id is the stream's
+  `G-…` id; `FirebaseAnalytics` takes it from the transport when it is given no `measurementId` of its own, and
+  throws an `ArgumentError` when it is given a different one. `region` picks the host as for `direct`:
+  `www.google-analytics.com`, or `region1.google-analytics.com` for `AnalyticsRegion.eu`.
+- The queue, the batching delay, the retries and the stores are those of the other transports. The client still
+  chooses a batch as before (the oldest events that share a user context, at most 25 and 130,000 bytes of
+  Measurement Protocol JSON) and hands it to the sender.
+- One class, `GtagEncoder` (`lib/src/gtag_encoder.dart`), owns the wire format, as `ClientIdentity` owns the
+  identifier. It turns a batch into one or more requests. When a batch needs several, each request's events leave
+  the queue once it is delivered, and the first request that fails stops the rest, which stay queued.
+- The answers are read as for the other transports: 2xx delivered; 401, 403, 408, 429 and 5xx kept and retried;
+  any other 4xx dropped; redirects not followed. A gtag request carries no header of the client's own: no ID
+  token, no App Check token, no `X-Firebase-GMPID`.
+- The encoder uses `package:http` and `dart:convert` only, so the transport works on the web (dart2js and
+  dart2wasm) as on the VM.
+
+### What a request carries
+
+- `POST https://<host>/g/collect?…`.
+- In the query, for every request: `v=2`, `tid`, `_p` (a random 13-digit number, one per run of the client, as
+  gtag.js makes one per page load), `_s` (the number of the request within the run, from 1; a retry is a new
+  request), `gcs`, `npa`, `cid`, `sid`, `sct`, `seg`; `ul` and `sr` when the `device` passed to `FirebaseAnalytics`
+  has a language (sent in lower case) or a screen resolution; `uid` when a user id is set; `cu` when the event has a
+  `currency`.
+- One event: its parameters go in the query too, and the body is empty, with no content type.
+- Several events: the query holds what they share, without `en`; the body holds one line per event, joined by
+  `\r\n`, each line `key=value&…` percent-encoded as UTF-8 (a space as `%20`), with the content type
+  `text/plain;charset=UTF-8`. Events go in one request only when their whole query is the same, so an event with
+  a `currency`, the first event of a session or an event of another session goes in a request of its own. A
+  request keeps the caps of the Measurement Protocol, 25 events and a body under 130,000 bytes, as conservative
+  limits: those of `/g/collect` are not known.
+- Each event: `en`; a string or bool parameter as `ep.<name>` (a bool as `true` or `false`); a number as
+  `epn.<name>`; `_et`, the engagement time in ms the client already counts; `_fv=1` on the first event of a new
+  client, `_ss=1` and `_nsi=1` on the first event of a new session. `session_id` goes as `sid`,
+  `engagement_time_msec` as `_et`, `currency` as `cu`. `transaction_id` and `value` need no rule: they are
+  `ep.transaction_id` and `epn.value`.
+- Items: `pr1`, `pr2`, … one per item, `id<item_id>~nm<item_name>~pr<price>~qt<quantity>` for the four fields the
+  capture shows, then every other field, documented or custom, as a pair `k<i><key>~v<i><value>`, `i` counting
+  from 0 within the item.
+- Consent: `gcs=G1<ad_storage><analytics_storage>`, `1` granted or never set, `0` denied; `analytics_storage` is
+  always `1`, since while it is denied the client queues and sends nothing, as for the other transports.
+  `npa=1` while `ad_personalization` is denied, `npa=0` otherwise. The consent is the one in force when the event
+  was logged.
+- `debug_mode`: the client has no debug switch, so nothing is added. An event logged with the parameter
+  `debug_mode: true` is sent as `ep.debug_mode=true`, which is what DebugView showed.
+- Screens: `logScreenView` sends `page_view` with `page_title` and `page_location` as event parameters
+  (`ep.page_title`, `ep.page_location`), as the other transports do. `dl`, `dt` and `dr` are never sent: the
+  client has no page, and it does not invent a URL.
+
+### Sessions
+
+- The client keeps its own sessions (a new one after `sessionTimeout` without an event). The state now also counts
+  the sessions of the client; `sct` is that number. A state stored before the count existed reads as one session
+  when it holds a session and as none otherwise, so an existing installation is not taken for a new client.
+  `resetAnalyticsData` sets the count back to none, so the next event is a first visit again.
+- Each queued event keeps the number of its session and whether it started the session or the client, so an event
+  sent in a later run still carries `_fv`, `_ss` and `_nsi`. An event queued by an earlier version has none of
+  these and is sent without `sct`, as an event of an engaged session.
+- `seg`: the client has no rule for an engaged session. A session counts as engaged from its second event:
+  `seg=0` on the first event of a session, `seg=1` after.
+- A new run of the client on the same store, within the session (the counterpart of a reload), keeps `cid`,
+  `sid` and `sct`, sends no `_ss`, and starts `_s` again at 1 with a new `_p`.
+
+### Where it departs from gtag.js
+
+- **User properties on every request.** gtag.js sends `up.*` once, with the next event after they change. The
+  encoder puts the current user properties on the first event of every request: the queue can drop or reorder
+  events, so "once" could mean never, and the capture did not show them reaching the reports anyway (section 3).
+- **`up.` only.** The client's user properties are strings, so it never sends `upn.`.
+- **`seg`.** gtag.js still sent `seg=0` on its second request (the session was not engaged by its own rule yet);
+  the client sends `seg=1` from the second event.
+- **`_et` on the first event.** gtag.js sent none on its first page view; the client always counts at least 1 ms.
+- **Not sent:** `gtm`, `tag_exp`, `rcb`, `frm`, `tfd`, `ngs`, `pscdl`, `uaa` to `uaw`, `dl`, `dt`, `dr` (browser
+  state and gtag.js's own build and counters); `gcd`, `dma`, `dma_cps`, `_eu`, `gcu`, `gcut` (their encoding is not
+  derived from one capture); `_ee`, which gtag.js put on every event a page logged, and `_c`, which it put on
+  `purchase`, since their meaning is not known; the `user_engagement` events gtag.js adds by itself.
+- **Device and location.** Only `ul` and `sr`, and only from a `device` passed to the client. The other device
+  fields and `userLocation` have no parameter in the capture and are not sent.
+
+### Still open for the next capture
+
+- The codes of the documented item fields other than `item_id`, `item_name`, `price` and `quantity`
+  (`affiliation`, `coupon`, `discount`, `index`, `item_brand`, `item_category` to `item_category5`,
+  `item_list_id`, `item_list_name`, `item_variant`, `location_id`, `creative_name`, `creative_slot`,
+  `promotion_id`, `promotion_name`). Until then they go as `k<i>`/`v<i>` pairs.
+- How a `~` inside an item value is escaped. The encoder leaves the character out.
+- Whether `_ee` or `_c` change what Google Analytics reports.
+- The longest URL `/g/collect` accepts: a single event goes whole in the query, so an event with many long values
+  or items makes a long URL. A refusal with a 4xx drops it, as for any other refused request.
+- The limits of a body, and whether user properties sent as `up.*` reach the reports (section 3).
 
 ## 6. Order of work
 
 1. This plan, the capture guide and the test page (this PR).
 2. The capture, by the owner, and its results in section 3 and the test fixture (done, 2026-11-29).
-3. The encoder and the transport, with tests from the capture, in one PR.
+3. The encoder and the transport, with tests from the capture, in one PR (done): `GtagEncoder`,
+   `AnalyticsTransport.gtag`, and `test/gtag_test.dart` and `test/gtag_fixture_test.dart` of the package.

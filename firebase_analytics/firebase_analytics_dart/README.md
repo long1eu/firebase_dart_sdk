@@ -62,3 +62,29 @@ Future<void> main() async {
   then collects nothing until the collection switch, consent or a reset is set again.
 - **At least once.** A request that times out may still have arrived, and its events are sent again: the
   Measurement Protocol cannot recognise a repeated request.
+
+## Experimental: the gtag transport
+
+`AnalyticsTransport.gtag` sends events the way gtag.js does from a web page: to `/g/collect`, with the public
+measurement id and no API secret, so an app needs neither a relay nor a secret.
+
+```dart
+final FirebaseAnalytics gtag = FirebaseAnalytics(
+  app,
+  transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
+);
+await gtag.logEvent(name: 'level_up', parameters: <String, Object>{'level': 3});
+```
+
+What it costs:
+
+- **Not documented.** Google can change `/g/collect` at any time and without notice. A change shows as missing
+  data, not as an error: the endpoint answers 2xx to almost anything.
+- **Web traffic.** As with the other transports, the events land in a web stream and show as web traffic.
+- **Terms.** Whether a program other than a browser may send this traffic under the Google Analytics terms is for
+  you to judge.
+- **No validation server.** The client checks events against the Measurement Protocol's limits; nothing on
+  Google's side checks this encoding.
+
+The format comes from one capture of gtag.js traffic. What the transport sends, where it departs from gtag.js and
+what is still unknown are in [docs/analytics_gtag.md](../../docs/analytics_gtag.md).
