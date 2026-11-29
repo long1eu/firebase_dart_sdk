@@ -94,8 +94,8 @@ Future<void> readmeLine185() async {
   await reporter.setCollectionEnabled(false);
 }
 
-// README.md:206
-Future<void> readmeLine206() async {
+// README.md:208
+Future<void> readmeLine208() async {
   final ErrorReporter scrubbing = ErrorReporter(
     app,
     service: 'notes-desktop',
@@ -106,8 +106,8 @@ Future<void> readmeLine206() async {
   );
 }
 
-// README.md:229
-Future<void> readmeLine229() async {
+// README.md:231
+Future<void> readmeLine231() async {
     final ErrorReporter reporter = ErrorReporter(
       app,
       service: 'notes-desktop',

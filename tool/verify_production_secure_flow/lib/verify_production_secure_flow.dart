@@ -630,7 +630,7 @@ final class _Run {
     );
     Uri? tokenEndpoint;
     final OAuthFlow flow = OAuthFlow.discovery(
-      providerId: GoogleAuthProvider.PROVIDER_ID,
+      providerId: ProviderId.google,
       issuer: googleIssuer,
       discovery: discovery,
       state: state,
@@ -810,7 +810,7 @@ final class _Run {
       );
     }
     final String uid = google.uid;
-    final bool hadGithub = _hasProvider(auth, GithubAuthProvider.PROVIDER_ID);
+    final bool hadGithub = _hasProvider(auth, ProviderId.github);
     bool linked = false;
     bool unlinked = true;
     CheckResult result;
@@ -823,7 +823,7 @@ final class _Run {
           Outcome.fail,
           'linkWithIdp returned another uid (${link.uid}) than the existing account ($uid)',
         );
-      } else if (!_hasProvider(auth, GithubAuthProvider.PROVIDER_ID)) {
+      } else if (!_hasProvider(auth, ProviderId.github)) {
         result = CheckResult(
           id,
           Outcome.fail,
@@ -843,7 +843,7 @@ final class _Run {
       } on Object {
         // The providers stay as last read.
       }
-      linked = !hadGithub && _hasProvider(auth, GithubAuthProvider.PROVIDER_ID);
+      linked = !hadGithub && _hasProvider(auth, ProviderId.github);
       result = linkError.code == 'provider-already-linked'
           ? CheckResult(
               id,
@@ -883,7 +883,7 @@ final class _Run {
   /// with `deleteProvider`); false when that failed.
   Future<bool> _unlinkGithub(FirebaseUserAuth auth, String uid) async {
     try {
-      await auth.unlink(GithubAuthProvider.PROVIDER_ID).timeout(requestTimeout);
+      await auth.unlink(ProviderId.github).timeout(requestTimeout);
       out('   clean-up: unlinked github.com from the existing account $uid');
       return true;
     } on Object catch (error) {

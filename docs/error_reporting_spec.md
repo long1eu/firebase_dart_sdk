@@ -179,7 +179,7 @@ final reporter = ErrorReporter(
   store: FileErrorReportingStore(directory),        // from io.dart; ErrorReportingStore.memory() by default
   options: const ErrorReporterOptions(collectionEnabledByDefault: true),  // limits, format, send delay
   beforeSend: (ErrorEvent event) => event,          // return null to drop, or a scrubbed copy
-  httpClient: client,                               // a proxy or custom TLS; ErrorReporter.forTesting adds clock and random
+  httpClient: client,                               // a proxy or custom TLS; ErrorReporter.test adds clock and random
 );
 
 await reporter.runGuarded(() async { /* the program */ });  // a zone that reports uncaught errors

@@ -21,7 +21,7 @@ void main() {
             request.url,
           );
         });
-        final ErrorReporter reporter = ErrorReporter.forTesting(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 's',
           transport: ErrorReportingTransport.directWithApiKey(_key),
@@ -43,7 +43,7 @@ void main() {
       final List<String> logs = <String>[];
       final Server server = Server(<int>[403])
         ..responseBody = '{"error":"denied"}';
-      final ErrorReporter reporter = ErrorReporter.forTesting(
+      final ErrorReporter reporter = ErrorReporter.test(
         newApp(),
         service: 's',
         transport: ErrorReportingTransport.directWithCredentials(
@@ -77,7 +77,7 @@ void main() {
       fakeAsync((FakeAsync async) {
         final Server server = Server();
         final app = newApp()..authProvider = FakeAuth(<String>['id-token']);
-        final ErrorReporter reporter = ErrorReporter.forTesting(
+        final ErrorReporter reporter = ErrorReporter.test(
           app,
           service: 's',
           transport: ErrorReportingTransport.relay(

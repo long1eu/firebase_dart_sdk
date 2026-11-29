@@ -30,10 +30,12 @@ extension IsolateErrorReporting on ErrorReporter {
       }
     }, 'firebase_error_reporting isolate errors');
     target.addErrorListener(port.sendPort);
-    final StreamController<void> watching = StreamController<void>(
+    late final StreamController<void> watching;
+    watching = StreamController<void>(
       onCancel: () {
         target.removeErrorListener(port.sendPort);
         port.close();
+        return watching.close();
       },
     );
     return watching.stream.listen(null);

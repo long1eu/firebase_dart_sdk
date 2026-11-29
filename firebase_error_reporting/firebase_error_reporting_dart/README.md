@@ -145,7 +145,7 @@ synchronously and never flushed, so the program's own writes to them keep workin
 can interleave with another process's output on a shared pipe.
 
 **Elsewhere the lines reach nothing**: on a machine without such an agent they are only lines on standard output,
-so use `direct` there. Not available on the web (`UnsupportedError`).
+so use `directWithCredentials` there. Not available on the web (`UnsupportedError`).
 
 ## Capture errors
 
@@ -194,7 +194,9 @@ await reporter.setCollectionEnabled(false);
 
 - No user is sent until `setUser`; the console shows it to everyone with access to the project, so send an
   opaque id. Through a relay the user is the uid of the verified ID token.
-- The request's URL and referrer are sent without their query, fragment and user info, which often hold tokens.
+- The request's URL and referrer are sent without their query, fragment and user info, which often hold tokens,
+  whatever set them (`recordError`, `beforeSend`, or a queue saved by an older version). A URL still longer than
+  2,048 characters is left out, since a URL cannot be cut safely.
 - `beforeSend` sees each report before it is queued and can change it (`copyWith`, `withoutUser()`,
   `withoutHttpRequest()`) or drop it by returning null: remove e-mail addresses or file paths (`file:///Users/...`)
   from messages.
@@ -248,6 +250,9 @@ final ErrorReporter scrubbing = ErrorReporter(
   after another writes the file once per report; record in bulk without awaiting each call.
 - `ErrorReportingTransport` is an interface: implement `send(event, context)` to deliver reports elsewhere or to
   fake delivery in a test, answering `Delivered`, `RetryLater`, `Dropped` or `Cancelled`.
+  `context.reportedErrorEvent(event)` gives the `ReportedErrorEvent` JSON to send, and `context.wanted` says
+  whether the reporter still wants the event. Only the built-in `structuredLog` transport makes `recordError` wait
+  for the write.
 
 ## Limits
 

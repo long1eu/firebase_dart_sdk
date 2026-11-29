@@ -66,7 +66,7 @@ class ErrorReporter {
     BeforeSend? beforeSend,
     http.Client? httpClient,
     void Function(ReporterDiagnostic diagnostic)? onDiagnostic,
-  }) : this.forTesting(
+  }) : this.test(
          app,
          service: service,
          version: version,
@@ -81,7 +81,7 @@ class ErrorReporter {
   /// Creates a reporter with the seams tests need: [clock] for the time of events, rate limits and backoff,
   /// and [random] for the backoff jitter. The other parameters are those of [ErrorReporter.new].
   @visibleForTesting
-  ErrorReporter.forTesting(
+  ErrorReporter.test(
     this.app, {
     required this.service,
     this.version,
@@ -421,10 +421,9 @@ class ErrorReporter {
       if (dropped > 0) {
         message = _noteInHeader(message, '[+$dropped similar dropped]');
       }
-      ErrorEvent? event = ErrorEvent.recorded(
+      ErrorEvent? event = ErrorEvent(
         eventTime: _clock().toUtc(),
         message: message,
-        fingerprint: kind,
         reportLocation: formatted.reportLocation,
         user: _user,
         httpRequest: httpRequest == null ? null : _capRequest(httpRequest),
@@ -677,31 +676,21 @@ class ErrorReporter {
     }
   }
 
-  static HttpRequestContext _capRequest(HttpRequestContext r) =>
-      HttpRequestContext(
-        method: r.method == null
-            ? null
-            : _cut(r.method!, _maxRequestFieldLength),
-        url: _capUri(r.url),
-        userAgent: r.userAgent == null
-            ? null
-            : _cut(r.userAgent!, _maxRequestFieldLength),
-        referrer: _capUri(r.referrer),
-        responseStatusCode: r.responseStatusCode,
-        remoteIp: r.remoteIp == null
-            ? null
-            : _cut(r.remoteIp!, _maxRequestFieldLength),
-      );
-
-  /// [uri] without its query, fragment and user info, which may hold secrets (a token in a query parameter),
-  /// or null when what is left is longer than the cap.
-  static Uri? _capUri(Uri? uri) {
-    if (uri == null) {
-      return null;
-    }
-    final Uri kept = HttpRequestContext.withoutSecrets(uri);
-    return kept.toString().length <= _maxRequestFieldLength ? kept : null;
-  }
+  static HttpRequestContext _capRequest(
+    HttpRequestContext r,
+  ) => HttpRequestContext(
+    method: r.method == null ? null : _cut(r.method!, _maxRequestFieldLength),
+    // The URLs are stripped of their secrets and capped when the event is sent, wherever it came from.
+    url: r.url,
+    userAgent: r.userAgent == null
+        ? null
+        : _cut(r.userAgent!, _maxRequestFieldLength),
+    referrer: r.referrer,
+    responseStatusCode: r.responseStatusCode,
+    remoteIp: r.remoteIp == null
+        ? null
+        : _cut(r.remoteIp!, _maxRequestFieldLength),
+  );
 
   /// [text] cut to [max] UTF-16 units, without splitting a surrogate pair.
   static String _cut(String text, int max) => cutText(text, max);

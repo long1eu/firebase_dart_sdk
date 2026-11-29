@@ -18,6 +18,7 @@ import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart';
+import 'package:firebase_error_reporting_dart/src/wire.dart';
 import 'package:firebase_error_reporting_dart/io.dart';
 import 'package:firebase_error_reporting_dart/src/transport.dart';
 import 'package:http/http.dart' as http;
@@ -68,7 +69,7 @@ Future<String> _written(
   final SendResult result = await transport.sendBody(
     http.Client(),
     newApp(projectId: projectId),
-    event.toReportJson(service: 'notes-api', version: version),
+    reportJson(event, service: 'notes-api', version: version),
     event: event,
   );
   expect(result, isA<Delivered>());
@@ -107,7 +108,7 @@ void main() {
       await ErrorReportingTransport.structuredLog(sink: out).sendBody(
         http.Client(),
         newApp(),
-        event.toReportJson(service: 'notes-api'),
+        reportJson(event, service: 'notes-api'),
         event: event,
       );
       expect(
@@ -195,7 +196,7 @@ void main() {
             await ErrorReportingTransport.structuredLog(sink: out).sendBody(
               http.Client(),
               newApp(),
-              _event().toReportJson(service: 'notes-api'),
+              reportJson(_event(), service: 'notes-api'),
               event: _event(),
             );
         expect(result, isA<Delivered>());
@@ -215,7 +216,7 @@ void main() {
         ).sendBody(
           http.Client(),
           newApp(projectId: null),
-          event.toReportJson(service: 'notes-api'),
+          reportJson(event, service: 'notes-api'),
           event: event,
         );
         expect(
@@ -241,7 +242,7 @@ void main() {
             await ErrorReportingTransport.structuredLog(sink: sink).sendBody(
               http.Client(),
               newApp(),
-              _event().toReportJson(service: 'notes-api'),
+              reportJson(_event(), service: 'notes-api'),
               event: _event(),
             );
         expect(ok, isA<Delivered>());
@@ -253,7 +254,7 @@ void main() {
             await ErrorReportingTransport.structuredLog(sink: broken).sendBody(
               http.Client(),
               newApp(),
-              _event().toReportJson(service: 'notes-api'),
+              reportJson(_event(), service: 'notes-api'),
               event: _event(),
             );
         expect(failed, isA<RetryLater>());
@@ -309,7 +310,7 @@ void main() {
           ).sendBody(
             http.Client(),
             newApp(),
-            _event().toReportJson(service: 'notes-api'),
+            reportJson(_event(), service: 'notes-api'),
             event: _event(),
           );
       expect(result, isA<RetryLater>());
@@ -426,10 +427,10 @@ void main() {
       'the store keeps it; a broken stored value is dropped, not the event',
       () {
         final ErrorEvent event = _event(trace: _trace);
-        expect(ErrorEvent.fromStoreJson(event.toStoreJson()), event);
-        final Map<String, Object?> json = event.toStoreJson()
+        expect(eventFromStoreJson(storeJson(event)), event);
+        final Map<String, Object?> json = storeJson(event)
           ..['trace'] = <String, Object?>{'traceId': 'bad'};
-        expect(ErrorEvent.fromStoreJson(json).trace, isNull);
+        expect(eventFromStoreJson(json).trace, isNull);
         expect(event.withoutTrace().trace, isNull);
       },
     );
@@ -439,7 +440,7 @@ void main() {
     test('writes an error at once, without the send delay, with its trace', () {
       fakeAsync((FakeAsync async) {
         final StringBuffer out = StringBuffer();
-        final ErrorReporter reporter = ErrorReporter.forTesting(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 'notes-api',
           version: '1.4.0',
@@ -531,7 +532,7 @@ void main() {
           );
           async.flushMicrotasks();
           final StringBuffer out = StringBuffer();
-          final ErrorReporter reporter = ErrorReporter.forTesting(
+          final ErrorReporter reporter = ErrorReporter.test(
             newApp(),
             service: 'notes-api',
             transport: ErrorReportingTransport.structuredLog(sink: out),
@@ -602,7 +603,7 @@ void main() {
         fakeAsync((FakeAsync async) {
           final _FlakySink sink = _FlakySink(failures: 1);
           final List<String> logs = <String>[];
-          final ErrorReporter reporter = ErrorReporter.forTesting(
+          final ErrorReporter reporter = ErrorReporter.test(
             newApp(),
             service: 'notes-api',
             transport: ErrorReportingTransport.structuredLog(sink: sink),
