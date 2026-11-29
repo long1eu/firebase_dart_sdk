@@ -4,7 +4,8 @@
 //   GA_API_SECRET       a Measurement Protocol API secret of that stream; never printed
 //   GA_REGION           optional: "eu" forwards to region1.google-analytics.com (default: www.google-analytics.com)
 //   PROJECT_ID          the Firebase project whose App Check and ID tokens are accepted
-//   PROJECT_NUMBER      optional: makes the App Check check exact
+//   PROJECT_NUMBER      the number of that project: App Check tokens name the project by its number, so the
+//                       check is exact only with it
 //   ALLOWED_APP_IDS     optional: the Firebase app ids that may send, comma-separated (checked against the
 //                       verified App Check token)
 //   REQUIRE_USER        "true" to accept only requests with a valid ID token (default: anonymous allowed; a
@@ -46,6 +47,12 @@ Future<void> main() async {
   };
   final String projectId =
       value('PROJECT_ID') ?? (throw StateError('Set PROJECT_ID.'));
+  final String projectNumber =
+      value('PROJECT_NUMBER') ??
+      (throw StateError(
+        'Set PROJECT_NUMBER to the number of the project (Firebase console > Project settings > General): '
+        'the App Check check needs it to be exact.',
+      ));
   final String? appIds = value('ALLOWED_APP_IDS');
   final Set<String>? allowedAppIds = appIds
       ?.split(',')
@@ -92,7 +99,7 @@ Future<void> main() async {
   // Throws at start for a PROJECT_NUMBER that is not a number.
   final AdminCallerVerifier verifier = AdminCallerVerifier(
     admin,
-    projectNumber: value('PROJECT_NUMBER'),
+    projectNumber: projectNumber,
   );
 
   final Handler handler = const Pipeline()

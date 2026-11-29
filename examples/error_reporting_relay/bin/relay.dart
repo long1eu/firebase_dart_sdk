@@ -1,7 +1,8 @@
 // The Error Reporting relay as a server. Configuration from the environment:
 //
 //   PROJECT_ID          the Firebase / Google Cloud project
-//   PROJECT_NUMBER      optional: makes the App Check check exact
+//   PROJECT_NUMBER      the number of that project: App Check tokens name the project by its number, so the
+//                       check is exact only with it
 //   SERVICES            the allowed service names, comma-separated (for example notes-desktop,notes-web)
 //   APP_SERVICES        optional: which app may report as which service, as service@appId pairs, comma-separated
 //                       (for example notes-desktop@1:123:windows:abc,notes-web@1:123:web:def)
@@ -32,6 +33,12 @@ Future<void> main() async {
 
   final String projectId =
       value('PROJECT_ID') ?? (throw StateError('Set PROJECT_ID.'));
+  final String projectNumber =
+      value('PROJECT_NUMBER') ??
+      (throw StateError(
+        'Set PROJECT_NUMBER to the number of the project (Firebase console > Project settings > General): '
+        'the App Check check needs it to be exact.',
+      ));
   final Set<String> services = (value('SERVICES') ?? '')
       .split(',')
       .map((String s) => s.trim())
@@ -77,7 +84,7 @@ Future<void> main() async {
   // Throws at start for a PROJECT_NUMBER that is not a number.
   final AdminCallerVerifier verifier = AdminCallerVerifier(
     admin,
-    projectNumber: value('PROJECT_NUMBER'),
+    projectNumber: projectNumber,
   );
 
   final Handler handler = const Pipeline()

@@ -127,8 +127,20 @@ checks the `X-Firebase-AppCheck` header and returns the app id of the caller. It
 are public, fetched from the App Check JWKS and kept for six hours. It throws a `FirebaseAppCheckException`
 with the code `app-check/app-check-token-expired` or `app-check/invalid-argument` for a bad token; a failed
 key fetch throws a plain exception. Pass `VerifyAppCheckTokenOptions()..consume = true` for replay protection.
-[`examples/relay_guard`](../../examples/relay_guard/) wraps both checks for a `package:shelf` relay, with a
-time limit, a project number check and a refusal to start with `FIREBASE_AUTH_EMULATOR_HOST` set.
+
+Two things to know about `firebase_admin_sdk` 0.5.6 before you put it in front of a server:
+
+- Some malformed tokens make `verifyToken` and `verifyIdToken` throw a `TypeError` instead of their own
+  exception: an ID token whose payload is not a JSON object, or a token whose `kid` is not a string. Code that
+  answers 401 for the library's exceptions and 5xx for anything else then lets anyone cause a 5xx. Check the
+  shape of the token first.
+- The App Check keys are not fetched again when a token names a key that is not in the cached set. After
+  Google rotates the keys, valid tokens signed with a key published within the last six hours may be refused
+  until the cache runs out. This is tracked upstream.
+
+[`examples/relay_guard`](../../examples/relay_guard/) wraps both checks for a `package:shelf` relay: it checks
+the shape of a token before the library sees it, and adds a time limit, one shared key fetch with a pause
+after a failure, a project number check and a refusal to start with `FIREBASE_AUTH_EMULATOR_HOST` set.
 
 ## Pitfalls
 
