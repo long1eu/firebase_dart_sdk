@@ -10,20 +10,30 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/util/redact_tokens.d
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_app_dart/internal.dart';
 
+/// Supplies the per-call gRPC metadata that authenticates a request: the `Authorization` header from the credentials
+/// provider and, when App Check is configured, the `x-firebase-appcheck` header. Mirrors the Android SDK's
+/// `FirestoreCallCredentials`.
 class FirestoreCallCredentials {
+  /// Creates credentials that read tokens from [credentialsProvider] and, when given, [appCheckProvider].
   const FirestoreCallCredentials(
     this.credentialsProvider, {
     this.appCheckProvider,
   });
 
+  /// Tag used for log lines of this class.
   static const String tag = 'FirestoreCallCredentials';
 
   static const String _authorizationHeader = 'Authorization';
   static const String _appCheckHeader = 'x-firebase-appcheck';
 
+  /// Source of the user's auth token.
   final CredentialsProvider credentialsProvider;
+
+  /// Source of the App Check token, or null when App Check is not used.
   final FirebaseAppCheckTokenProvider? appCheckProvider;
 
+  /// Adds the authentication headers to [metadata]. Both tokens are fetched concurrently. A missing App Check token is
+  /// not an error (the request goes out without the header); a failure to get the auth token fails the call.
   Future<void> getRequestMetadata(
     Map<String, String> metadata,
     String uri,

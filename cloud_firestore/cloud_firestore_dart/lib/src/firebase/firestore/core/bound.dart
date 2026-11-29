@@ -23,6 +23,8 @@ import 'order_by.dart';
 /// document comes before or after a bound. This is influenced by whether the
 /// position is just before or just after the provided values.
 class Bound {
+  /// Creates a bound at [position] that is inclusive or exclusive as [inclusive] says. [position] must not be longer
+  /// than the order-by list the bound is later compared with.
   const Bound({required this.position, required this.inclusive});
 
   /// Whether this bound includes the provided position: true for `startAt()`

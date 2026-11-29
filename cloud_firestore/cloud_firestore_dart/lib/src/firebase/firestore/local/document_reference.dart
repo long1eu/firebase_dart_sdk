@@ -36,6 +36,7 @@ class DocumentReference {
         : a._targetOrBatchId.compareTo(b._targetOrBatchId);
   }
 
+  /// Sorts document references by target or batch id, then by key.
   static int byTarget(DocumentReference a, DocumentReference b) {
     final int targetComp = a._targetOrBatchId.compareTo(b._targetOrBatchId);
     return targetComp != 0 ? targetComp : a.key.compareTo(b.key);

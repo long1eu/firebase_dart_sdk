@@ -266,7 +266,7 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
   final List<String> scopes;
 
   @override
-  SecureFlowPurpose get purpose => SecureFlowPurpose.oauth;
+  SecureFlowPurpose get purpose => SecureFlowPurpose.deviceCode;
 
   /// The terminal first, then a presenter of the app's own ([SecurePresenterKind.other], such as
   /// a [DeviceCodeCallbackPresenter]). Only a [DeviceCodePresenter] is driven.

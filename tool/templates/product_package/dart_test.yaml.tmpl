@@ -1,0 +1,8 @@
+# The browser leg runs the whole test tree: `dart test -p chrome` and
+# `dart test -p chrome -c dart2wasm`; VM-only files are `@TestOn('vm')`. Tests that
+# need a local server (tool/test_browser_<product>.sh) go in test/browser/ and are
+# tagged `browser`.
+tags:
+  browser:
+    test_on: browser
+    timeout: 2x

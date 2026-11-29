@@ -25,9 +25,9 @@ dependencies:
   # Local development resolves this from ../secure_flow through
   # pubspec_overrides.yaml (not published). ProviderAppPresenter is the
   # interface the presenters implement.
-  # ProviderAppException and OAuthAppRequest.abandoned come with secure_flow
-  # 0.4.0, which is not published yet: the path override provides it.
-  secure_flow: ^0.4.0
+  # AppleOAuthTokens extends OAuthTokens, a base class from secure_flow 0.4.1,
+  # which is not published yet: the path override provides it.
+  secure_flow: ^0.4.1
 
 dev_dependencies:
   flutter_test:

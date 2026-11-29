@@ -20,8 +20,10 @@ part of 'field_value.dart';
 /// Vectors sort after arrays and before maps; they compare first by length and
 /// then element by element.
 class VectorFieldValue extends FieldValue {
+  /// Creates a value over [_value], which is not copied.
   const VectorFieldValue(this._value);
 
+  /// Creates a value over a copy of [values] that cannot be modified.
   factory VectorFieldValue.fromList(List<double> values) =>
       VectorFieldValue(List<double>.unmodifiable(values));
 
@@ -42,6 +44,7 @@ class VectorFieldValue extends FieldValue {
   @override
   VectorValue get value => VectorValue(_value);
 
+  /// The numbers as stored, without wrapping them (unlike [value]).
   List<double> get internalValue => _value;
 
   @override

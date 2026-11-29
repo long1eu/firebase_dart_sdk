@@ -14,6 +14,7 @@ abstract class LruDelegate {
   /// Enumerates all the targets in the QueryCache.
   Future<void> forEachTarget(Consumer<QueryData> consumer);
 
+  /// Returns how many sequence numbers there are to collect: one per target plus one per orphaned document.
   Future<int> getSequenceNumberCount();
 
   /// Enumerates sequence numbers for documents not associated with a target.

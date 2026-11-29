@@ -7,6 +7,8 @@ part of 'indexeddb_persistence_web.dart';
 ///
 /// An [Error], not an exception: it is a bug of the code that ran inside the transaction.
 class IndexedDbTransactionInactiveError extends Error {
+  /// Creates the error for a request named [operation] made in the transaction of [action] after the IndexedDB
+  /// transaction had ended; [cause] is the exception IndexedDB threw, if any.
   IndexedDbTransactionInactiveError(this.action, this.operation, [this.cause]);
 
   /// The persistence transaction.

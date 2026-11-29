@@ -14,11 +14,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request (or a branch run by hand) cancels the run it supersedes. Runs on
-# main are never cancelled: each commit of main keeps its own result.
+# A newer push cancels the run it supersedes, on main too: when several pull requests merge close
+# together, only the run of the newest commit of main finishes, and it covers the earlier ones.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 # Every job names its runner image instead of ubuntu-latest: the jobs use what the image ships
 # (Chrome, libsqlite3, openssl), so a new image must be a deliberate change. ubuntu-26.04 is

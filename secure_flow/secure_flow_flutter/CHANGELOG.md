@@ -4,8 +4,8 @@
   - `AppleSignInPresenter.signIn` returns an `AppleOAuthTokens` (an `OAuthTokens` subclass with `details`, an
     `AppleSignInDetails`) and `detailsOf(tokens)` and its `Expando` are removed. Migration: `tokens.details`, or
     `if (result case AppleOAuthTokens(:final details))` on the `OAuthResult` of `OAuthFlow.run`. The authorization
-    code stays redacted in every `toString` and is for revocation only. `OAuthTokens` of `secure_flow` is a `base
-    class` for this.
+    code stays redacted in every `toString` and is for revocation only. `OAuthTokens` of `secure_flow` 0.4.1 is a
+    `base class` for this, so the package needs `secure_flow` 0.4.1.
   - `AppleSignInPresenter.isAvailable` is replaced by `availability`, a `ProviderAppAvailability` (`available`,
     `unsupportedPlatform`, `unsupportedVersion`, `pluginMissing`, `notConfigured`). Migration: `isAvailable` is
     `availability == ProviderAppAvailability.available`, or use `canSignIn`.

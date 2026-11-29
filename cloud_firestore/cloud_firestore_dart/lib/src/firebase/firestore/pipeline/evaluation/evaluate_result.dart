@@ -24,14 +24,20 @@ sealed class EvaluateResult {
   /// The null value.
   static final EvaluateResult nullValue = EvaluateValue(NullValue.nullValue());
 
+  /// The boolean `true` as a result.
   static const EvaluateResult trueValue = EvaluateValue(BoolValue.trueValue);
+
+  /// The boolean `false` as a result.
   static const EvaluateResult falseValue = EvaluateValue(BoolValue.falseValue);
 
   /// The value, or null for [unset] and [error].
   FieldValue? get value => null;
 
+  /// false; => Whether evaluating failed; only an error result overrides this, so a value or an unset result is not
+  /// one.
   bool get isError => false;
 
+  /// false; => Whether the expression has no value; this differs from an error and from null.
   bool get isUnset => false;
 
   /// Whether this is the null value or [unset]: most functions treat a
@@ -41,6 +47,7 @@ sealed class EvaluateResult {
 
 /// A result that is a value.
 final class EvaluateValue extends EvaluateResult {
+  /// Creates a result that holds the model value [value].
   const EvaluateValue(this.value);
 
   @override

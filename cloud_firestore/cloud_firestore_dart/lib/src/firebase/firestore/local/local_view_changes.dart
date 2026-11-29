@@ -16,6 +16,8 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.d
 /// These changes are sent to the [LocalStore] by the [View] (via the [SyncEngine]) and are used to
 /// pin / unpin documents as appropriate.
 class LocalViewChanges {
+  /// Creates the changes of the target [targetId]: the keys that entered ([added]) and left ([removed]) its view.
+  /// [fromCache] tells whether the snapshot they come from was served from the cache.
   const LocalViewChanges(
     this.targetId,
     this.added,
@@ -23,6 +25,8 @@ class LocalViewChanges {
     required this.fromCache,
   });
 
+  /// Creates the changes that the document changes of [snapshot] make to the view of [targetId]: added and removed
+  /// documents count, modified ones do not.
   factory LocalViewChanges.fromViewSnapshot(
     int targetId,
     ViewSnapshot snapshot,
@@ -55,12 +59,17 @@ class LocalViewChanges {
     );
   }
 
+  /// The id of the target whose view changed.
   final int targetId;
 
   /// Whether the view snapshot these changes were computed from was served from cache. A snapshot that is not from
   /// cache is free of limbo documents, which lets the [LocalStore] advance the target's last limbo free snapshot
   /// version.
   final bool fromCache;
+
+  /// The keys of the documents that entered the view.
   final ImmutableSortedSet<DocumentKey> added;
+
+  /// The keys of the documents that left the view.
   final ImmutableSortedSet<DocumentKey> removed;
 }

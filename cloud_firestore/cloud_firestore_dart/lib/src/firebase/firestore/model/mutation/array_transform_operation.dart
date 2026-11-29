@@ -8,9 +8,12 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 import 'package:collection/collection.dart';
 import 'package:firebase_app_dart/internal.dart';
 
+/// A transform that edits an array field with the given [elements]; subclasses add or remove them.
 abstract class ArrayTransformOperation implements TransformOperation {
+  /// Creates the operation for [elements].
   const ArrayTransformOperation(this.elements);
 
+  /// The elements the operation adds or removes, in the order the user gave them.
   final List<FieldValue> elements;
 
   @override
@@ -80,6 +83,7 @@ bool _sameElement(FieldValue a, FieldValue b) => a.compareTo(b) == 0;
 
 /// An array union transform operation.
 class ArrayTransformOperationUnion extends ArrayTransformOperation {
+  /// Adds each of the [elements] that is not yet in the array, appending it at the end.
   ArrayTransformOperationUnion(super.elements);
 
   @override
@@ -97,6 +101,7 @@ class ArrayTransformOperationUnion extends ArrayTransformOperation {
 
 /// An array remove transform operation.
 class ArrayTransformOperationRemove extends ArrayTransformOperation {
+  /// Removes every occurrence of each of the [elements] from the array.
   ArrayTransformOperationRemove(super.elements);
 
   @override

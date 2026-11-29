@@ -58,10 +58,10 @@ void main() {
     expect(const _AppError().kind, ProviderAppExceptionKind.other);
   });
 
-  test('a Facebook device flow has the oauth purpose', () {
+  test('a Facebook device flow has the deviceCode purpose', () {
     expect(
       FacebookDeviceFlow(clientAccessToken: '1234|client').purpose,
-      SecureFlowPurpose.oauth,
+      SecureFlowPurpose.deviceCode,
     );
   });
 

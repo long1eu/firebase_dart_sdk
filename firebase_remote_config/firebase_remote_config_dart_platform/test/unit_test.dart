@@ -499,6 +499,31 @@ void main() {
       },
     );
 
+    test('5.12 onConfigUpdated: after a fatal realtime error the stream ends '
+        'when the client closes, and the warnings stream with it', () async {
+      final FirebaseApp app = await newApp();
+      backend.realtimeStatus = 403;
+      final Completer<void> first = Completer<void>();
+      final Completer<void> done = Completer<void>();
+      FirebaseRemoteConfig.instanceFor(app: app).onConfigUpdated.listen(
+        (RemoteConfigUpdate _) {},
+        onError: (Object _) {
+          if (!first.isCompleted) {
+            first.complete();
+          }
+        },
+        onDone: done.complete,
+      );
+      await first.future.timeout(const Duration(seconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(done.isCompleted, isFalse);
+
+      // The warnings stream ends at close; the adapter's subscription to it ends the listener's
+      // stream. Without that onDone the listener and the warnings subscription would stay forever.
+      await platformOf(app).client.close();
+      await done.future.timeout(const Duration(seconds: 10));
+    });
+
     test('5.12 onConfigUpdated: featureDisabled (realtime-unavailable) ends '
         'the stream after its error', () async {
       final FirebaseApp app = await newApp();

@@ -19,6 +19,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/snapshot_versi
 
 /// Represents a Firestore bundle saved by the SDK in its local storage.
 class BundleMetadata implements BundleElement {
+  /// Creates the metadata of the bundle [bundleId], see the fields for the other values.
   const BundleMetadata(
     this.bundleId,
     this.schemaVersion,

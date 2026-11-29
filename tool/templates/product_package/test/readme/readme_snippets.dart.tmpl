@@ -1,0 +1,34 @@
+// GENERATED from the README by test/readme_snippets_test.dart. Do not edit: change the
+// README and regenerate (see that file).
+//
+// This file is only analyzed, never run.
+
+// ignore_for_file: type=lint, unused_local_variable, unused_import, unnecessary_import
+// ignore_for_file: unused_element
+
+import 'dart:async';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:__package__/__package__.dart';
+
+late FirebaseApp app;
+late Firebase__Product__ client;
+
+// README.md:10
+Future<void> __product__ReadmeLine10() async {
+  Future<void> use__Product__(FirebaseApp app) async {
+    final Firebase__Product__ client = Firebase__Product__(app);
+    try {
+      print(client.newRequestId());
+    } on Firebase__Product__Exception catch (e) {
+      // Branch on the typed code; new values may be added in any minor release.
+      switch (e.errorCode) {
+        case __Product__ErrorCode.timeout:
+          print('Try again later.');
+        default:
+          rethrow;
+      }
+    } finally {
+      await client.close();
+    }
+  }
+}

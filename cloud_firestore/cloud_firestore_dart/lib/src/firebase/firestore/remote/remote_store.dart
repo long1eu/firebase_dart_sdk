@@ -50,6 +50,10 @@ import 'package:rxdart/rxdart.dart';
 /// clean interface. This class is not thread safe and should be only called
 /// from the worker `AsyncQueue`.
 class RemoteStore implements TargetMetadataProvider {
+  /// Creates a store that reports to [_remoteStoreCallback], reads and writes local state through [_localStore] and
+  /// talks to the backend through [_datastore]. [_onNetworkConnected] is the app's connectivity stream (its first, seed
+  /// value is skipped and changes are debounced by [networkDebounce]); [scheduler] runs the stream timers, [queue]
+  /// serialises the work and [connectivityDetector], when the platform has one, hints that the network may be back.
   RemoteStore(
     this._remoteStoreCallback,
     this._localStore,
@@ -1215,6 +1219,8 @@ class RemoteStore implements TargetMetadataProvider {
     );
   }
 
+  /// Creates a transaction on the datastore. A read-only transaction reads at [readTime] when given, otherwise at the
+  /// time it starts.
   Transaction createTransaction({
     bool readOnly = false,
     SnapshotVersion? readTime,

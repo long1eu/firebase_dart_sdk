@@ -25,6 +25,9 @@ import 'package:rxdart/rxdart.dart';
 /// When constructed without an interop provider, [token] fails with
 /// [FirebaseApiNotAvailableException] (which callers ignore).
 class FirebaseAppCheckTokenProvider {
+  /// Creates a provider on [_interop], the App Check implementation of the app, or on none (null) when App Check is not
+  /// installed; then token requests throw [FirebaseApiNotAvailableException]. It keeps listening to token changes for
+  /// its whole life.
   FirebaseAppCheckTokenProvider(this._interop) {
     // Like upstream, keep listening to token changes for as long as the
     // provider lives. The new token is picked up by the next request; streams

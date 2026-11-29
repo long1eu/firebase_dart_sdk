@@ -35,6 +35,8 @@ Future<T> _guard<T>(String what, Future<T> future) => future.catchError(
 /// [commit] hands them to the store in one [CacheStore.write]. The reads see them: [get] and [scan] read the store and
 /// lay these writes over what it returns. A transaction that rolls back is simply dropped.
 class KvTransaction {
+  /// Creates a transaction over [_store]. With [autoCommit] each write goes to the store at once instead of being
+  /// buffered until [commit].
   KvTransaction(this._store, {this.autoCommit = false});
 
   final CacheStore _store;
@@ -45,6 +47,8 @@ class KvTransaction {
   final SplayTreeMap<Uint8List, Uint8List?> _writes =
       SplayTreeMap<Uint8List, Uint8List?>(compareCacheStoreKeys);
 
+  /// Returns the value stored under [key], or null if there is none; a write buffered by this transaction takes
+  /// precedence over the store (a buffered delete reads as null).
   Future<Uint8List?> get(Uint8List key) {
     if (_writes.containsKey(key)) {
       return Future<Uint8List?>.value(_writes[key]);
@@ -52,6 +56,7 @@ class KvTransaction {
     return _get(key);
   }
 
+  /// Stores [value] under [key]: buffered until [commit], or written at once with [autoCommit].
   Future<void> put(Uint8List key, Uint8List value) {
     if (autoCommit) {
       return _write(<CacheStoreEntry>[
@@ -62,6 +67,7 @@ class KvTransaction {
     return _done;
   }
 
+  /// Removes [key]: buffered until [commit], or written at once with [autoCommit].
   Future<void> delete(Uint8List key) {
     if (autoCommit) {
       return _write(const <CacheStoreEntry>[], <Uint8List>[key]);

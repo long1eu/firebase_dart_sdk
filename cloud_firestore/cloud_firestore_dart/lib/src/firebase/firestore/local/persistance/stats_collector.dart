@@ -10,8 +10,10 @@
 /// (via `AccumulatingStatsCollector`). If you are not interested in the stats,
 /// you can use [noOp] for the default empty stats collector.
 class StatsCollector {
+  /// Creates the base collector, whose `record*` methods do nothing; tests subclass it to count rows.
   const StatsCollector();
 
+  /// The shared collector that counts nothing; it is the default wherever a collector is optional.
   static const StatsCollector noOp = StatsCollector();
 
   /// Records the number of rows read for the given tag.

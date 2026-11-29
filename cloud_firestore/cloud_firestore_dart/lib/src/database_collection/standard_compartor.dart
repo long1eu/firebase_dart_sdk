@@ -5,6 +5,7 @@
 // Shared instance so that maps built with standardComparator() compare equal.
 int _compare(dynamic a, dynamic b) => (a as Comparable<dynamic>).compareTo(b);
 
+/// Returns the comparator of a type that is [Comparable] to itself, which compares with `compareTo`.
 Comparator<A> standardComparator<A extends Comparable<A>>() => _compare;
 
 /// The natural ordering of [T], shared so that collections built without an

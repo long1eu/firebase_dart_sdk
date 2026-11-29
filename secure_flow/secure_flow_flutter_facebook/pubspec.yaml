@@ -26,11 +26,11 @@ dependencies:
   # pubspec_overrides.yaml (not published). ProviderAppPresenter is the
   # interface the presenter implements; secure_flow_flutter has the shared
   # parts (package:secure_flow_flutter/provider_app.dart).
-  # Both constraints are too low for what this package uses: the
-  # OAuthAppRequest.abandoned and ProviderAppException of secure_flow, and
-  # provider_app.dart of secure_flow_flutter, are unreleased. Raise them to the
-  # versions that publish those before this package is published.
-  secure_flow: ^0.3.0
+  # OAuthAppRequest.abandoned and ProviderAppException come with secure_flow
+  # 0.4.0. The secure_flow_flutter constraint is too low: provider_app.dart is
+  # unreleased. Raise it to the version that publishes it before this package
+  # is published.
+  secure_flow: ^0.4.0
   secure_flow_flutter: ^0.1.0-dev.1
 
 dev_dependencies:

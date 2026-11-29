@@ -91,6 +91,8 @@ class EncodedPath {
     return ResourcePath.fromSegments(_decode(path));
   }
 
+  /// Decodes the SQLite-compatible string form of a field path (written by the same encoding as resource paths) into a
+  /// [FieldPath].
   static FieldPath decodeFieldPath(String path) {
     return FieldPath.fromSegments(_decode(path));
   }

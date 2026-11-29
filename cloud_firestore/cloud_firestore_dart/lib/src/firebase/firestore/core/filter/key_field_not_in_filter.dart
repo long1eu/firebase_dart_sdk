@@ -16,6 +16,8 @@ part of 'filter.dart';
 
 /// A Filter that implements the not-in operator on the document key.
 class KeyFieldNotInFilter extends FieldFilter {
+  /// `not-in` on the document key: matches documents whose key is none of the references in the array [value]. Every
+  /// element must be a reference.
   KeyFieldNotInFilter(FieldPath field, FieldValue value)
     : super._(field, FilterOperator.NOT_IN, value) {
     hardAssert(

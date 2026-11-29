@@ -19,6 +19,7 @@ int compareByteArrays(List<int> left, List<int> right) {
 /// Represents an index entry saved by the SDK in its local storage. Port of
 /// `IndexEntry` of the Android SDK.
 class IndexEntry implements Comparable<IndexEntry> {
+  /// Creates an entry of index [indexId] for [documentKey], with the encoded [arrayValue] and [directionalValue].
   const IndexEntry(
     this.indexId,
     this.documentKey,
@@ -26,7 +27,10 @@ class IndexEntry implements Comparable<IndexEntry> {
     this.directionalValue,
   );
 
+  /// The ID of the field index this entry belongs to; entries of one index are ordered by the encoded values.
   final int indexId;
+
+  /// The document the entry points to, which the index scan returns when the entry matches.
   final DocumentKey documentKey;
 
   /// The encoded value of the array element this entry is for; empty for

@@ -31,6 +31,7 @@ enum BundledQueryLimitType {
 
 /// A bundled query represents a query target and its limit.
 class BundledQuery implements BundleElement {
+  /// Creates a query for a bundle; [limitType] says whether its limit keeps the first or the last results.
   const BundledQuery(this.query, this.limitType);
 
   /// The query that represents the user-issued query. OrderBy constraints are not inverted for `limitToLast()`

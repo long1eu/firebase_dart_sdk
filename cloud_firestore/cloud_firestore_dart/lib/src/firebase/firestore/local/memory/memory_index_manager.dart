@@ -6,6 +6,7 @@ part of 'memory_persistence.dart';
 
 /// An in-memory implementation of IndexManager.
 class MemoryIndexManager extends IndexManager {
+  /// Creates a manager that remembers the collection parents only for the life of the process.
   MemoryIndexManager()
     : _collectionParentsIndex = MemoryCollectionParentIndex();
   final MemoryCollectionParentIndex _collectionParentsIndex;

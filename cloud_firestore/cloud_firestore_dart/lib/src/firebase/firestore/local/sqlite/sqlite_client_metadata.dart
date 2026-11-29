@@ -90,6 +90,8 @@ class SQLiteClientMetadata {
   /// The id of this client, unique per instance.
   final String clientId;
   final Clock _clock;
+
+  /// How this client acts when another client holds the lease.
   final PrimaryLeaseMode mode;
 
   Database get _db => _persistence._db;

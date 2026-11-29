@@ -6,14 +6,18 @@ part of 'field_value.dart';
 
 /// A wrapper for float/double values in Firestore.
 class DoubleValue extends NumberValue {
+  /// Wraps [_value] as is; use [DoubleValue.valueOf] when the value comes from user data.
   const DoubleValue(this._value);
 
+  /// Same as the constructor; named to mirror the other value classes.
   factory DoubleValue.valueOf(double value) => DoubleValue(value);
 
   /// A constant holding the smallest positive normal value of type [double], 2<sup>-1022</sup>.
   /// It is equal to the hexadecimal floating-point literal ```0x1.0p-1022```.
   static const double minNormal = 2.2250738585072014E-308;
 
+  /// The shared NaN value. All NaNs are equal to each other here (unlike in IEEE 754) and sort before every other
+  /// number.
   static const DoubleValue nan = DoubleValue(double.nan);
 
   final double _value;

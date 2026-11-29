@@ -26,6 +26,7 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 /// The table is created by schema migration 16 (Android migration 17, `createGlobalsTable`) with
 /// [createTableStatement].
 class SQLiteGlobalsCache implements GlobalsCache {
+  /// Creates the cache over [_db], which holds the name and value rows of the `globals` table.
   const SQLiteGlobalsCache(this._db);
 
   /// The statement that creates the `globals` table, as in Android's `SQLiteSchema.createGlobalsTable`.

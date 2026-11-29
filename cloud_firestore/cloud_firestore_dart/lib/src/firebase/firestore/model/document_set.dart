@@ -13,6 +13,7 @@ import 'document.dart';
 class DocumentSet extends Iterable<Document> {
   const DocumentSet._(this._keyIndex, this.sortedSet);
 
+  /// Returns an empty set ordered by [comparator]; documents that compare equal are ordered by key.
   factory DocumentSet.emptySet(Comparator<Document> comparator) {
     return DocumentSet._(
       DocumentCollections.emptyDocumentMap(),
@@ -40,6 +41,8 @@ class DocumentSet extends Iterable<Document> {
   }
 
   final ImmutableSortedMap<DocumentKey, Document> _keyIndex;
+
+  /// The documents in the order given by the comparator of the set; always holds the same documents as the key index.
   final ImmutableSortedSet<Document> sortedSet;
 
   /// The order of the documents of this set: the comparator it was created with, then the document key.

@@ -1,0 +1,25 @@
+# __Name__: decisions and departures
+
+This document records the design decisions of `__package__` with the alternatives that were
+considered, and every place where the package departs from the official SDKs. The comparison with the
+official SDKs feature by feature is [__product___parity.md](__product___parity.md).
+
+Paths such as `lib/src/__plugin__.dart` are in `__dir__/__package__/`.
+
+## How the package works
+
+TODO: one paragraph per mechanism, so that a row of the tables below can be read on its own.
+
+## Decisions and alternatives considered
+
+Each row names the options, the one chosen, and why each other one was rejected.
+
+| Question | Chosen | Rejected, and why |
+|---|---|---|
+| TODO | TODO | TODO |
+
+## Departures from upstream
+
+| Area | Departure | Failure it fixes |
+|---|---|---|
+| Lifecycle | `close()` ends the client, and a call afterwards throws `StateError`; deleting the app closes it | the upstream SDKs have no close; a Dart client owns a subscription to its app and must release it |
