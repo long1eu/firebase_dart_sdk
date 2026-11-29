@@ -74,6 +74,7 @@ export 'package:secure_flow/src/flows/recaptcha_flow.dart';
 export 'package:secure_flow/src/in_page_presenter_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/in_page_presenter_stub.dart'
     if (dart.library.js_interop) 'package:secure_flow/src/in_page_presenter_web.dart';
+export 'package:secure_flow/src/pkce.dart' show Pkce;
 export 'package:secure_flow/src/presenter.dart';
 export 'package:secure_flow/src/presenters_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/presenters_io.dart';
