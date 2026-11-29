@@ -12,7 +12,13 @@
   `firebase_core`'s `no-app` exception and create nothing, as in the Firestore, Storage, Remote Config and Analytics
   platform packages. Before, such a use made a client that the delete did not close; on the native and web cores the
   object kept using it after the app was created again. After a delete of a named app that failed, the uses throw
-  `no-app` until a delete succeeds. Left open: this package's first use of an app that comes while its delete runs.
+  `no-app` until a delete succeeds. A limit: a package's first call of `dartAppFor` for the app that comes while the
+  delete runs still creates one when there is none of the name, which the FlutterFire app created again takes over:
+  that package's next call for the name uses it and deletes it with that app, and it keeps its first providers. Left
+  open: a `FirebaseDatabase` object whose first use comes while the delete runs keeps the client it made then, and does
+  not call `dartAppFor` again while that client's app exists, so the delete of the app created again closes neither.
+- `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
+  which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
 - The adapter creates its client with `FirebaseDatabase.emulator` after `useDatabaseEmulator`, and maps `keepSynced`
   to `Query.startKeepingSynced` and `stopKeepingSynced`, in place of the members `firebase_database_dart` deprecates.
   The dependency on `firebase_database_dart` is raised to `^0.1.2`, the release that adds those members.
