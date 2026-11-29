@@ -178,7 +178,7 @@ Future<String> _run(AppleSignInPresenter apple) async {
   );
   try {
     final UserCredential user = await auth.signInWithCredential(
-      AppleAuthProvider.credentialWithIDToken(
+      AppleAuthProvider.credentialWithIdToken(
         tokens.idToken!,
         rawNonce,
         name == null

@@ -141,7 +141,7 @@ Future<void> run() async {
   // Such a query can get an index by configuration instead (deprecated API,
   // as in the other SDKs). It is filled by the same background runs.
   // ignore: deprecated_member_use
-  await firestore.setIndexConfigurationFromJSON('''
+  await firestore.setIndexConfigurationFromJson('''
 {
   "indexes": [
     {

@@ -525,7 +525,7 @@ Future<void> authenticationGuideLine220() async {
   const oidcIdToken = '<an ID token of your OpenID Connect provider>';
 
   await auth.signInWithCredential(GoogleAuthProvider.credential(idToken: googleIdToken));
-  await auth.signInWithCredential(AppleAuthProvider.credentialWithIDToken(appleIdToken, rawNonce));
+  await auth.signInWithCredential(AppleAuthProvider.credentialWithIdToken(appleIdToken, rawNonce));
   await auth.signInWithCredential(OAuthProvider('oidc.my-provider').credential(idToken: oidcIdToken));
   // Access tokens: FacebookAuthProvider.credential(token), GithubAuthProvider.credential(token),
   // TwitterAuthProvider.credential(accessToken: ..., secret: ...), YahooAuthProvider.credential(token).
