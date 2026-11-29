@@ -87,6 +87,8 @@ typedef DatabaseClientFactory =
       DatabaseClientSettings settings,
     );
 
+final RegExp _portDigits = RegExp(r'^[0-9]{1,5}$');
+
 /// The default [DatabaseClientFactory]: `fs.FirebaseDatabase(app,
 /// databaseUrl:, persistence:, logger:)`, or `fs.FirebaseDatabase.emulator`
 /// with the host and port of [DatabaseClientSettings.emulatorHost].
@@ -103,14 +105,14 @@ fs.FirebaseDatabase createClient(
       logger: settings.logger,
     );
   }
-  // `host:port`, the host bracketed when it is IPv6.
+  // `host:port`, the host bracketed when it is IPv6. The port is 1 to 5 ASCII
+  // digits; FirebaseDatabase.emulator checks its range.
   final int colon = emulator.lastIndexOf(':');
-  final int? port = colon < 0
-      ? null
-      : int.tryParse(emulator.substring(colon + 1));
-  if (port == null) {
+  final String digits = colon < 0 ? '' : emulator.substring(colon + 1);
+  if (!_portDigits.hasMatch(digits)) {
     throw ArgumentError.value(emulator, 'emulatorHost', 'Must be host:port.');
   }
+  final int port = int.parse(digits);
   String host = emulator.substring(0, colon);
   if (host.startsWith('[') && host.endsWith(']')) {
     host = host.substring(1, host.length - 1);
@@ -140,16 +142,14 @@ fs.FirebaseDatabase createClient(
 /// query operation that does I/O. `ref`, `child`, `parent`, `root`, `key`,
 /// `path`, `onDisconnect()` and an event stream not listened to yet do not
 /// create it. Deleting the FlutterFire app closes the client the instance
-/// has when the delete starts, unless that client was created while an
-/// earlier delete ran. A use while the delete runs (`firebase_core`
-/// has disposed the services, the core still has the app) creates a client
-/// that neither that delete nor a later one closes; on a core that keeps the
-/// `firebase_app_dart` app (the native and web ones) the instance keeps
-/// using it, also after the app was created again. A later use, after an
-/// app of the same name was created again with the same options, creates a
-/// new client with the stored settings when the instance has none open;
-/// with other options it throws a [StateError] (see [forApp]). After the
-/// client is created:
+/// has when the delete starts. A use while the delete runs (`firebase_core`
+/// has disposed the services, the core still has the app) throws
+/// `firebase_core`'s `no-app` exception and creates no client, unless it is
+/// this package's first use of that app (see `dartAppFor`). A later use,
+/// after an app of the same name was created again with the same options,
+/// creates a new client with the stored settings when the instance has none
+/// open; with other options it throws a [StateError] (see [forApp]). After
+/// the client is created:
 ///
 /// | Setter | Before the client | After it |
 /// |---|---|---|

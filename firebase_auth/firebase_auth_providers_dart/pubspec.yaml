@@ -28,7 +28,7 @@ dependencies:
   crypto: ^3.0.3
   # Local development resolves this from ../../firebase_core/firebase_app_dart
   # through pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.0
+  firebase_app_dart: ^0.2.3
   # Service account keys and Application Default Credentials. Already part of
   # the dependency graph of cloud_firestore_dart (through package:grpc), like
   # crypto and http.
@@ -37,8 +37,8 @@ dependencies:
   meta: ^1.11.0
   # The browser flows (the OAuth loopback sign-in, the reCAPTCHA page) and their presenters.
   # Local development resolves it from ../../secure_flow/secure_flow through
-  # pubspec_overrides.yaml.
-  secure_flow: ^0.4.1
+  # pubspec_overrides.yaml. 0.4.2 has package:secure_flow/crypto.dart.
+  secure_flow: ^0.4.2
   # navigator.language and the browser storages on the web (FirebaseUserAuth.useDeviceLanguage, WebAuthStorage).
   # Already part of the dependency graph through package:http.
   web: ^1.1.0
@@ -47,7 +47,7 @@ dev_dependencies:
   # Only for example/firestore_wiring.dart and example/adc_server.dart. Local
   # development resolves it from ../../cloud_firestore/cloud_firestore_dart
   # through pubspec_overrides.yaml.
-  cloud_firestore_dart: ^0.2.0
+  cloud_firestore_dart: ^0.3.3
   # The polling of FacebookDeviceFlow in test/facebook_device_test.dart.
   fake_async: ^1.3.0
   lints: ^6.1.0

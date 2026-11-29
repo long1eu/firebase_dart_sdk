@@ -18,7 +18,7 @@ name: Publish to pub.dev
 #   firebase_auth_dart_platform, so release it first),
 #   firebase_auth_dart_platform (needs firebase_auth_providers_dart 0.4.0 and
 #   firebase_auth_secure_storage_flutter 0.1.1, so release those first),
-#   firebase_admin_dart, firebase_storage_dart, firebase_storage_dart_platform,
+#   firebase_storage_dart, firebase_storage_dart_platform,
 #   firebase_database_dart, firebase_database_dart_sqlite, firebase_database_dart_platform (needs
 #   cloud_firestore_dart_flutterfire and firebase_auth_dart_platform, so release those first)
 #
@@ -103,6 +103,7 @@ jobs:
           version="${TAG##*-v}"
           dir=""
           # Only the maintained packages can be published from here.
+          # (firebase_admin_dart is discontinued, use Google's firebase_admin_sdk; existing tags still point to it.)
           for candidate in \
             secure_flow/secure_flow \
             firebase_core/firebase_app_dart \
@@ -114,7 +115,6 @@ jobs:
             firebase_auth/firebase_auth_secure_storage_dart \
             firebase_auth/firebase_auth_secure_storage_flutter \
             firebase_auth/firebase_auth_dart_platform \
-            firebase_admin/firebase_admin_dart \
             firebase_storage/firebase_storage_dart \
             firebase_storage/firebase_storage_dart_platform \
             firebase_database/firebase_database_dart \
@@ -161,15 +161,24 @@ jobs:
         working-directory: ${{ steps.package.outputs.dir }}
         env:
           FLUTTER: ${{ steps.package.outputs.flutter }}
+        # `pub publish` refuses a checked-in file that is modified, and `pub get` may modify some:
+        # the Flutter tool's analysis_options migration adds `analyzer: exclude:` (build/** and the
+        # platform folders) to the analysis_options.yaml of every Flutter project it resolves,
+        # examples included, when the excludes are missing. The fix is to commit what it adds; the
+        # check below names the files, so a new case is plain. Lock files are left out: they are
+        # not published, and pub ignores them.
         run: |
           set -eu
-          if [ "$FLUTTER" = true ]; then
-            flutter pub get
-            flutter pub publish --dry-run
-          else
-            dart pub get
-            dart pub publish --dry-run
+          if [ "$FLUTTER" = true ]; then pub="flutter pub"; else pub="dart pub"; fi
+          $pub get
+          modified="$(git status --porcelain | grep -Ev '(^| |/)pubspec\.lock$' || true)"
+          if [ -n "$modified" ]; then
+            echo "::error::'$pub get' modified checked-in files, so the dry run would fail. Commit what it changed (for analysis_options.yaml, the excludes the Flutter tool adds):"
+            echo "$modified"
+            git diff -- ':(top)' ':(top,exclude)*pubspec.lock'
+            exit 1
           fi
+          $pub publish --dry-run
 
       # Asks GitHub for the OpenID Connect token and hands it to pub. It is done last, right
       # before publishing, because the token is short-lived.

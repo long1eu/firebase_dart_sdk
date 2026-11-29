@@ -1,17 +1,32 @@
 ## Unreleased
 
+- Raised the floor of `firebase_app_dart` from `^0.2.0` to `^0.2.3` (the package it wraps, `firebase_database_dart`, requires it).
+
 - Deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on every platform,
   as the Firestore, Storage, Remote Config and Analytics platform packages do; before, only the Dart core of Linux
   deleted it. An app created again under the same name, also with the same options, gets a new `firebase_app_dart` app,
   and `tokenProviderFor` and `appCheckProviderFor` are asked again. An app that another package set up is not deleted,
   and neither is that of the default app outside the web. A token provider that another package installed on the shared app is
   kept as it is, not wrapped in a `TokenOnChangeProvider`: the connection fetches the token after each change event.
+- While `FirebaseApp.delete()` runs, `dartAppFor` and every use of the app's `FirebaseDatabase` objects throw
+  `firebase_core`'s `no-app` exception and create nothing, as in the Firestore, Storage, Remote Config and Analytics
+  platform packages. Before, such a use made a client that the delete did not close; on the native and web cores the
+  object kept using it after the app was created again. After a delete of a named app that failed, the uses throw
+  `no-app` until a delete succeeds. A limit: a package's first call of `dartAppFor` for the app that comes while the
+  delete runs still creates one when there is none of the name, which the FlutterFire app created again takes over:
+  that package's next call for the name uses it and deletes it with that app, and it keeps its first providers. Left
+  open: a `FirebaseDatabase` object whose first use comes while the delete runs keeps the client it made then, and does
+  not call `dartAppFor` again while that client's app exists, so the delete of the app created again closes neither.
+- `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
+  which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
 - The adapter creates its client with `FirebaseDatabase.emulator` after `useDatabaseEmulator`, and maps `keepSynced`
   to `Query.startKeepingSynced` and `stopKeepingSynced`, in place of the members `firebase_database_dart` deprecates.
   The dependency on `firebase_database_dart` is raised to `^0.1.2`, the release that adds those members.
 - Emulator errors when the client is created: an emulator host that is not `host:port` (`localhost`, `localhost:abc`)
   throws `ArgumentError.value` named `emulatorHost` with `Must be host:port.`; a port out of range throws an
   `ArgumentError` named `port`. Before, the first threw a `RangeError` or `FormatException`.
+- The port of an emulator host must be 1 to 5 ASCII digits: a sign, whitespace or a hex prefix (`localhost:+9000`,
+  `localhost: 9000`, `localhost:0x10`) throws the `emulatorHost` error. Before, they were accepted.
 
 ## 0.1.0
 

@@ -2,6 +2,11 @@
 # a file outside the package.
 include: ../../analysis_options.yaml
 
+
+# What `flutter pub get` (and every other Flutter command) adds when it is missing: its
+# analysis_options migration excludes the build and platform folders.
 analyzer:
   exclude:
     - example/**
+    - build/**
+

@@ -2,11 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show
+        CappedResponse,
+        TransportException,
+        TransportFailure,
+        readCapped,
+        sendStreaming;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 import 'package:firebase_remote_config_dart/src/exception.dart';
 import 'package:firebase_remote_config_dart/src/fetch_client.dart';
-import 'package:firebase_remote_config_dart/src/http_rules.dart';
 import 'package:firebase_remote_config_dart/src/logger.dart';
 import 'package:firebase_remote_config_dart/src/platform.dart';
 import 'package:firebase_remote_config_dart/src/realtime/auto_fetch.dart';
@@ -396,13 +402,26 @@ final class RealtimeClient {
     connection.sentAt = _clock();
     _resetWatchdog(connection);
     try {
+      // No headers deadline: the watchdog ends a silent wait and aborts through the cancel future.
       response = await sendStreaming(
         _client,
         (Future<void> abort) => _build(abort, project, installation),
-        connection.abort.future,
+        headersDeadline: null,
+        cancel: connection.abort.future,
+        // The FID travels in the body, where the URL rule does not see it.
+        redact: <String>[installation.id],
       );
     } catch (error) {
-      if (!connection.finished) {
+      if (connection.finished) {
+        return;
+      }
+      if (error case TransportException(
+        failure: TransportFailure.redirected,
+        :final int statusCode?,
+      )) {
+        // The transport refuses a redirect before reading its body: there is no server text.
+        _refusedWith(connection, statusCode, (status: null, message: null));
+      } else {
         _finish(connection, const _Transport());
       }
       return;
@@ -466,7 +485,13 @@ final class RealtimeClient {
     ));
     final CappedResponse body;
     try {
-      body = await readCapped(response, cap: errorBodyCap);
+      // No deadline: the watchdog ends a stalled body and aborts through the cancel future.
+      body = await readCapped(
+        response,
+        cap: errorBodyCap,
+        deadline: null,
+        cancel: connection.abort.future,
+      );
     } catch (error) {
       if (!connection.finished) {
         _finish(connection, const _Transport());
@@ -476,10 +501,14 @@ final class RealtimeClient {
     if (connection.finished) {
       return;
     }
+    _refusedWith(connection, status, parseServerError(body));
+  }
+
+  void _refusedWith(_Connection connection, int status, ServerError server) {
     if (_isRetryableStatus(status)) {
       _log(RemoteConfigLogLevel.warning, 'Realtime refused with HTTP $status.');
     }
-    _finish(connection, _refusalOutcome(status, parseServerError(body)));
+    _finish(connection, _refusalOutcome(status, server));
   }
 
   static _Outcome _refusalOutcome(int status, ServerError server) {

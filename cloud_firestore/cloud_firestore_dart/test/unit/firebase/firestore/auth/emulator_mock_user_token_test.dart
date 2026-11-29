@@ -129,6 +129,103 @@ void main() {
     });
   });
 
+  group('createMockUserToken iat and JSON', () {
+    test('a whole iat given as a double is sent as an int', () {
+      final String token = createMockUserToken(<String, Object?>{
+        'sub': 'alice',
+        'iat': 100.0,
+      });
+      final String payload = utf8.decode(
+        base64Url.decode(
+          token
+              .split('.')[1]
+              .padRight((token.split('.')[1].length + 3) ~/ 4 * 4, '='),
+        ),
+      );
+      // The same text on the VM and dart2js: `100`, never `100.0`.
+      expect(payload, contains('"iat":100,'));
+      expect(payload, contains('"exp":3700,'));
+      expect(payload, contains('"auth_time":100,'));
+      expect(payload, isNot(contains('100.0')));
+      expect(decodePart(token.split('.')[1])['iat'], isA<int>());
+    });
+
+    test('the int iat keeps its place among the claims', () {
+      final String token = createMockUserToken(<String, Object?>{
+        'sub': 'alice',
+        'iat': 5.0,
+        'email': 'a@b.c',
+      });
+      expect(decodePart(token.split('.')[1]).keys.toList(), <String>[
+        'iss',
+        'aud',
+        'iat',
+        'exp',
+        'auth_time',
+        'sub',
+        'user_id',
+        'firebase',
+        'email',
+      ]);
+    });
+
+    for (final Object iat in <Object>[
+      1.5,
+      double.nan,
+      double.infinity,
+      9007199254740992.0 * 2,
+      '100',
+    ]) {
+      test('refuses the iat $iat', () {
+        expect(
+          () => createMockUserToken(<String, Object?>{
+            'sub': 'alice',
+            'iat': iat,
+          }),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.message,
+              'message',
+              "The 'iat' field must be a whole number of seconds",
+            ),
+          ),
+        );
+      });
+    }
+
+    test(
+      'a claim JSON cannot encode is an ArgumentError that does not quote it',
+      () {
+        final Object secret = _Unencodable('do-not-print');
+        for (final Map<String, Object?> claims in <Map<String, Object?>>[
+          <String, Object?>{'sub': 'alice', 'custom': secret},
+          <String, Object?>{
+            'sub': 'alice',
+            'nested': <String, Object?>{'value': secret},
+          },
+          <String, Object?>{'sub': 'alice', 'n': double.nan},
+        ]) {
+          expect(
+            () => createMockUserToken(claims),
+            throwsA(
+              isA<ArgumentError>()
+                  .having(
+                    (ArgumentError e) => e.message,
+                    'message',
+                    'mockUserToken claims must be JSON values',
+                  )
+                  .having(
+                    (ArgumentError e) => e.toString(),
+                    'toString',
+                    isNot(contains('do-not-print')),
+                  ),
+            ),
+          );
+        }
+      },
+    );
+  });
+
   group('EmulatorCredentialsProvider', () {
     test('a string token is sent as is for the mock user', () async {
       final EmulatorCredentialsProvider provider =
@@ -320,4 +417,14 @@ void main() {
       }
     });
   });
+}
+
+/// A claim value JSON cannot encode; its text must not reach an error.
+class _Unencodable {
+  _Unencodable(this.text);
+
+  final String text;
+
+  @override
+  String toString() => text;
 }

@@ -14,7 +14,20 @@ PKG="$ROOT/cloud_firestore/cloud_firestore_dart"
 OUT="${SIZE_OUT_DIR:-$(mktemp -d)}"
 
 (cd "$PKG" && dart pub get >/dev/null) || exit 2
-dart "$ROOT/tool/size/check_size.dart" "$PKG/.dart_tool/package_config.json" "$OUT"
+
+# find_up <dir> <path>: <dir>/<path>, or <path> in the closest parent of <dir> that has it. pub
+# writes pubspec.lock and .dart_tool/package_config.json in the package, or only at the root of
+# the pub workspace the package is in.
+find_up() {
+  local dir="$1"
+  until [ -e "$dir/$2" ]; do
+    [ "$dir" = / ] && return 1
+    dir="$(dirname "$dir")"
+  done
+  echo "$dir/$2"
+}
+CONFIG="$(find_up "$PKG" .dart_tool/package_config.json)" || exit 2
+dart "$ROOT/tool/size/check_size.dart" "$CONFIG" "$OUT"
 rc=$?
 echo "Output in $OUT"
 exit $rc

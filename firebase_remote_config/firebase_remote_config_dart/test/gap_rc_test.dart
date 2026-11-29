@@ -8,7 +8,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
-import 'package:firebase_remote_config_dart/src/bounded.dart';
 import 'package:firebase_remote_config_dart/src/exception.dart';
 import 'package:firebase_remote_config_dart/src/fetch_client.dart';
 import 'package:firebase_remote_config_dart/src/realtime/framer.dart';
@@ -399,20 +398,6 @@ void main() {
         1000,
       );
       expect(message('{"retryIntervalSeconds":2.0e0}').retryIntervalSeconds, 2);
-    });
-
-    test('A28 a whole-valued JSON number parses as an int in parseBoundedInt; '
-        'a fraction does not', () {
-      expect(parseBoundedInt(1.0, min: 0, max: 10), 1);
-      expect(parseBoundedInt(1e3, min: 0, max: 10000), 1000);
-      expect(parseBoundedInt(jsonDecode('1e3'), min: 0, max: 10000), 1000);
-      expect(parseBoundedInt(jsonDecode('5.0'), min: 0, max: 10), 5);
-      expect(parseBoundedInt(1.5, min: 0, max: 10), isNull);
-      expect(
-        parseBoundedInt(double.infinity, min: 0, max: maxSafeInteger),
-        isNull,
-      );
-      expect(parseBoundedInt(double.nan, min: 0, max: 10), isNull);
     });
 
     test('A28 a retryIntervalSeconds above the range clamps to 86400', () {

@@ -463,22 +463,25 @@ base class Query {
   /// ```dart
   /// await db.ref('scores').orderByValue().limitToLast(10).startKeepingSynced();
   /// ```
-  Future<void> startKeepingSynced() => _keepSynced(keep: true);
+  Future<void> startKeepingSynced() =>
+      _keepSynced('startKeepingSynced', keep: true);
 
   /// Stops what [startKeepingSynced] started: the query's data is kept only while it has a
   /// listener. Completes, fails and throws as [startKeepingSynced] does.
-  Future<void> stopKeepingSynced() => _keepSynced(keep: false);
+  Future<void> stopKeepingSynced() =>
+      _keepSynced('stopKeepingSynced', keep: false);
 
   /// [startKeepingSynced] when [value] is true, [stopKeepingSynced] when it is false.
   @Deprecated(
     'Use startKeepingSynced or stopKeepingSynced; removed in the next breaking release.',
   )
   // ignore: avoid_positional_boolean_parameters
-  Future<void> keepSynced(bool value) => _keepSynced(keep: value);
+  Future<void> keepSynced(bool value) => _keepSynced('keepSynced', keep: value);
 
-  Future<void> _keepSynced({required bool keep}) {
+  /// [method] names the public member in the `.info` error.
+  Future<void> _keepSynced(String method, {required bool keep}) {
     if (spec.path.front == ChildKey.info) {
-      throw ArgumentError("A .info path can't be kept synced.");
+      throw ArgumentError("$method() can't be called on .info paths.");
     }
     return database.request<void>((
       Repo repo,

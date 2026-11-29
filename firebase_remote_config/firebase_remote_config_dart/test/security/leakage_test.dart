@@ -4,6 +4,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show TransportException, TransportFailure;
 import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart';
 import 'package:firebase_remote_config_dart/src/records.dart';
 import 'package:firebase_remote_config_dart/src/template.dart';
@@ -187,7 +189,7 @@ void main() {
     );
 
     test(
-      '5.11 rule 6: a transport error whose uri has a query is kept as cause, never interpolated',
+      '5.11 rule 6: a transport error whose uri has a query is a redacted cause, never interpolated',
       () async {
         final Uri leakyUri = Uri.parse(
           'https://rc.test/v1?key=$apiKeySentinel&t=$authTokenSentinel',
@@ -204,8 +206,60 @@ void main() {
           fixture.remoteConfig.fetch,
         );
         expect(error.code, 'fetch-client-network');
-        expect(error.cause, same(transport));
+        // The transport keeps the client's message with the request's secrets (its URL, the API
+        // key and the token headers) and the exception's URL redacted; text that only the client
+        // wrote, such as the echoed custom signals, stays.
+        expect(
+          error.cause,
+          isA<TransportException>()
+              .having(
+                (TransportException e) => e.failure,
+                'failure',
+                TransportFailure.network,
+              )
+              .having(
+                (TransportException e) => e.detail,
+                'detail',
+                allOf(
+                  contains('<redacted>'),
+                  isNot(contains(apiKeySentinel)),
+                  isNot(contains(authTokenSentinel)),
+                ),
+              ),
+        );
         _expectClean(error, fixture.logs);
+      },
+    );
+
+    test(
+      '5.11 rule 6: a transport error that quotes the installation id has it redacted',
+      () async {
+        String? fid;
+        final RcSecBackend backend = RcSecBackend(
+          onFetch: (RcSecCall call) {
+            fid =
+                (jsonDecode(call.bodyText)
+                        as Map<String, Object?>)['app_instance_id']!
+                    as String;
+            throw http.ClientException(
+              'reset while sending body {"app_instance_id":"$fid"}',
+            );
+          },
+        );
+        final RcSecFixture fixture = await open(backend);
+        final FirebaseRemoteConfigException error = await rcErrorOf(
+          fixture.remoteConfig.fetch,
+        );
+        expect(error.code, 'fetch-client-network');
+        expect(fid, isNotNull);
+        expect(
+          error.cause,
+          isA<TransportException>().having(
+            (TransportException e) => e.detail,
+            'detail',
+            allOf(contains('<redacted>'), isNot(contains(fid))),
+          ),
+        );
       },
     );
 

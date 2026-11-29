@@ -101,7 +101,7 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
 
   fs.FirebaseFirestore _start() {
     final fs.FirebaseFirestore firestore = fs.FirebaseFirestore.instanceFor(
-      app: dartAppFor(app, config.tokenProviderFor),
+      app: dartAppFor(app, tokenProviderFor: config.tokenProviderFor),
       databaseId: databaseId,
       openDatabase: _settings.persistenceEnabled == false
           ? null

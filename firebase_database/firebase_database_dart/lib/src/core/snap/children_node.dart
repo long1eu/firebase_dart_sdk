@@ -46,7 +46,7 @@ class ChildrenNode implements Node {
     IndexMap indexMap,
     SortedMap<ChildKey, Node>? hidden,
   ) {
-    if (priorityNode != null) {
+    if (priorityNode != null && !identical(priorityNode, _empty)) {
       validatePriorityNode(priorityNode);
     }
     return ChildrenNode._make(
@@ -708,25 +708,30 @@ class ChildrenNode implements Node {
     if (other is! ChildrenNode || other is MaxNode) {
       return false;
     }
-    if (_children.length != other._children.length) {
+    return priority == other.priority && sameChildren(this, other);
+  }
+
+  /// Whether [a] and [b] have the same children with `==` nodes, whatever their priorities and
+  /// hidden state.
+  static bool sameChildren(ChildrenNode a, ChildrenNode b) {
+    if (identical(a._children, b._children)) {
+      return true;
+    }
+    if (a._children.length != b._children.length) {
       return false;
     }
-    if (priority != other.priority) {
-      return false;
-    }
-    final Iterator<MapEntry<ChildKey, Node>> a = _children.entries.iterator;
-    final Iterator<MapEntry<ChildKey, Node>> b =
-        other._children.entries.iterator;
-    while (a.moveNext()) {
-      if (!b.moveNext()) {
+    final Iterator<MapEntry<ChildKey, Node>> ai = a._children.entries.iterator;
+    final Iterator<MapEntry<ChildKey, Node>> bi = b._children.entries.iterator;
+    while (ai.moveNext()) {
+      if (!bi.moveNext()) {
         return false;
       }
-      if (a.current.key != b.current.key ||
-          a.current.value != b.current.value) {
+      if (ai.current.key != bi.current.key ||
+          ai.current.value != bi.current.value) {
         return false;
       }
     }
-    return !b.moveNext();
+    return !bi.moveNext();
   }
 
   @override
