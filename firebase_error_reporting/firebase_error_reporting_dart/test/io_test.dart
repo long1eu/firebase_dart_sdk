@@ -70,7 +70,7 @@ void main() {
 
     test('a reporter on the file sends the queue of an earlier run', () async {
       final Server failing = Server(<int>[503]);
-      final ErrorReporter first = ErrorReporter(
+      final ErrorReporter first = ErrorReporter.test(
         newApp(),
         service: 's',
         transport: ErrorReportingTransport.direct(apiKey: 'k'),
@@ -82,7 +82,7 @@ void main() {
       await first.close(timeout: const Duration(seconds: 1));
 
       final Server working = Server();
-      final ErrorReporter second = ErrorReporter(
+      final ErrorReporter second = ErrorReporter.test(
         newApp(),
         service: 's',
         transport: ErrorReportingTransport.direct(apiKey: 'k'),
@@ -100,7 +100,7 @@ void main() {
     'C2: concurrent saves leave a readable file holding every event',
     () async {
       final List<String> diagnostics = <String>[];
-      final ErrorReporter reporter = ErrorReporter(
+      final ErrorReporter reporter = ErrorReporter.test(
         newApp(),
         service: 's',
         transport: ErrorReportingTransport.direct(apiKey: 'k'),
@@ -171,7 +171,7 @@ void main() {
 
   test('watchIsolate records the uncaught errors of another isolate', () async {
     final Server server = Server();
-    final ErrorReporter reporter = ErrorReporter(
+    final ErrorReporter reporter = ErrorReporter.test(
       newApp(),
       service: 's',
       transport: ErrorReportingTransport.direct(apiKey: 'k'),

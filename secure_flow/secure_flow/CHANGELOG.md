@@ -63,6 +63,9 @@ Not published yet.
   `OAuthFlow.discovery`, the discovery cache, GitHub, a reCAPTCHA v2 token on localhost); the README warns that
   `CallbackPresenter` defaults to `kind: systemBrowser`, so an embedded web view must pass its true kind; and it
   notes that the Windows `413` drain fix (#131) has not been run on Windows since the fix.
+- Docs: the public doc comments no longer carry RFC and OpenID section numbers; the streams that callers pass in
+  (`ConsolePresenter.input`, the `body` of `OidcHttpResponse` and `DeviceHttpResponse`) say they are listened to once
+  and do not replay. Doc-only references use `@docImport` instead of imports.
 
 ## 0.3.0
 

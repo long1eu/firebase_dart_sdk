@@ -25,11 +25,13 @@ import 'package:secure_flow/src/presenter.dart';
 const String facebookGraphApiVersion = 'v25.0';
 
 /// The shortest wait between two polls of [FacebookDeviceFlow]: five seconds, Facebook's minimum
-/// ("Space your requests with a minimum interval of 5 seconds") and the default of RFC 8628.
+/// ("Space your requests with a minimum interval of 5 seconds") and the default of the OAuth device
+/// authorization grant.
 const Duration facebookMinimumPollInterval = Duration(seconds: 5);
 
 /// How much longer [FacebookDeviceFlow] waits after each `slow_down`: five seconds, for that poll
-/// and every later one (RFC 8628, section 3.5).
+/// and every later one.
+// RFC 8628, section 3.5.
 const Duration facebookSlowDownStep = Duration(seconds: 5);
 
 /// How long [FacebookDeviceFlow.run] waits when no timeout is given: ten minutes, longer than the
@@ -59,8 +61,8 @@ final class DeviceHttpResponse {
   /// The HTTP status.
   final int statusCode;
 
-  /// The body. At most [maxFacebookDeviceResponseBytes] of it are read; the subscription is
-  /// cancelled after that.
+  /// The body, as a single-subscription stream that is listened to once and does not replay. At most
+  /// [maxFacebookDeviceResponseBytes] of it are read; the subscription is cancelled after that.
   final Stream<List<int>> body;
 }
 

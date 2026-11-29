@@ -1,3 +1,6 @@
+/// @docImport 'package:secure_flow/src/errors.dart';
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -5,7 +8,6 @@ import 'dart:io';
 import 'package:secure_flow/src/browser_command.dart';
 import 'package:secure_flow/src/device_code.dart';
 import 'package:secure_flow/src/flow.dart';
-import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/presenter.dart';
 
 /// Opens [url] in the default browser of the desktop: `open` on macOS, `xdg-open` on Linux,
@@ -85,8 +87,9 @@ final class SystemBrowserPresenter extends LoopbackPresenter {
 final class ConsolePresenter extends LoopbackPresenter
     implements PromptPresenter, DeviceCodePresenter {
   /// A presenter that writes to [sink] (stderr when null) and reads lines from [input] (the lines
-  /// of stdin when null). Each prompt takes the next line of [input]; pass a broadcast stream to
-  /// prompt more than once.
+  /// of stdin when null). Each prompt takes the next line of [input]; [input] is listened to once per
+  /// prompt, so pass a broadcast stream to prompt more than once (it does not replay lines that were
+  /// sent while nobody listened).
   ConsolePresenter({StringSink? sink, Stream<String>? input})
     : _sink = sink,
       _input = input;

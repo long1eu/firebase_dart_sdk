@@ -110,4 +110,60 @@ void main() {
   test('toString shows the header only', () {
     expect(full.toString(), 'ErrorEvent(StateError: Bad state)');
   });
+
+  test('HttpRequestContext has value semantics and a short toString', () {
+    const HttpRequestContext a = HttpRequestContext(
+      method: 'GET',
+      url: 'https://example.com/a',
+      responseStatusCode: 500,
+    );
+    const HttpRequestContext b = HttpRequestContext(
+      method: 'GET',
+      url: 'https://example.com/a',
+      responseStatusCode: 500,
+    );
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(a, isNot(const HttpRequestContext(method: 'POST')));
+    expect(
+      a.toString(),
+      'HttpRequestContext(GET https://example.com/a, status: 500)',
+    );
+  });
+
+  test('HttpRequestContext.toString leaves out the query and fragment', () {
+    expect(
+      const HttpRequestContext(
+        method: 'GET',
+        url: 'https://example.com/a?token=secret#frag',
+      ).toString(),
+      'HttpRequestContext(GET https://example.com/a, status: -)',
+    );
+    expect(
+      const HttpRequestContext(url: 'https://example.com/a#x?y').toString(),
+      'HttpRequestContext(- https://example.com/a, status: -)',
+    );
+  });
+
+  test('ErrorReportingState has value semantics and a short toString', () {
+    final ErrorReportingState a = ErrorReportingState(
+      user: 'u',
+      collectionEnabled: true,
+      queue: <ErrorEvent>[full],
+    );
+    final ErrorReportingState b = ErrorReportingState(
+      user: 'u',
+      collectionEnabled: true,
+      queue: <ErrorEvent>[full],
+    );
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(a, isNot(const ErrorReportingState(user: 'u')));
+    expect(a, isNot(ErrorReportingState(user: 'u', collectionEnabled: true)));
+    expect(
+      a.toString(),
+      'ErrorReportingState(collectionEnabled: true, 1 queued)',
+    );
+    expect(ErrorReportingState.empty, const ErrorReportingState());
+  });
 }

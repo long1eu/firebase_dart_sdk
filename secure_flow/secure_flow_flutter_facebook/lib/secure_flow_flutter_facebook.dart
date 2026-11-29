@@ -9,9 +9,9 @@
 /// `SecureFlowCancelled`, a presenter that cannot run here is a `SecureFlowRefused`, and anything
 /// else is a `ProviderAppSignInException` (exported here). None of their messages holds a token or
 /// a nonce.
+///
+/// @docImport 'package:secure_flow_flutter_facebook/src/facebook_sign_in_presenter.dart';
 library;
-
-import 'package:secure_flow_flutter_facebook/src/facebook_sign_in_presenter.dart';
 
 export 'package:secure_flow_flutter/secure_flow_flutter.dart'
     show ProviderAppFailureReason, ProviderAppSignInException;

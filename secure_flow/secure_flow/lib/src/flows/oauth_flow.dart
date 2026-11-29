@@ -1,7 +1,9 @@
+/// @docImport 'package:secure_flow/src/environment.dart';
+library;
+
 import 'package:secure_flow/src/discovery.dart';
 import 'package:secure_flow/src/flow.dart';
 import 'package:secure_flow/src/presenter.dart';
-import 'package:secure_flow/src/environment.dart';
 import 'package:secure_flow/src/secrets.dart';
 
 /// Builds the authorization URL of an OAuth request from the redirect URI of this run
@@ -23,10 +25,10 @@ typedef DiscoveryAuthorizationUrlBuilder =
 ///
 /// Presenters, best first ([presenterKinds]): the provider's app when one is available for
 /// [providerId] ([ProviderAppPresenter.canSignIn]), the system browser, an in-app browser tab, the
-/// console. Never a web view (RFC 8252, section 8.12), and no presenter of kind
+/// console. Never a web view, which could read the credentials, and no presenter of kind
 /// [SecurePresenterKind.other], whose surface is unknown.
 ///
-/// With a [LoopbackPresenter] (RFC 8252, "OAuth 2.0 for Native Apps"):
+/// With a [LoopbackPresenter] (the loopback redirect of RFC 8252):
 ///
 /// * Host exactly `127.0.0.1` ([SecureFlowHost.loopbackIPv4]): no other interface, and no name a
 ///   resolver could send elsewhere. A request whose `Host` is not `127.0.0.1:<port>` is refused.

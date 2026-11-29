@@ -33,8 +33,8 @@ final class OidcHttpResponse {
   /// The response headers, names lowercased; a repeated header is joined with `, `.
   final Map<String, String> headers;
 
-  /// The body. Read at most [maxDiscoveryDocumentBytes] of it; the subscription is cancelled
-  /// after that.
+  /// The body, as a single-subscription stream that is listened to once and does not replay. At most
+  /// [maxDiscoveryDocumentBytes] of it are read; the subscription is cancelled after that.
   final Stream<List<int>> body;
 }
 
@@ -67,8 +67,7 @@ enum OidcDiscoveryFailureReason {
   /// `authorization_endpoint` or a `token_endpoint`.
   document,
 
-  /// The `issuer` of the document is not exactly the requested issuer (OpenID Connect Discovery
-  /// 1.0, section 4.3).
+  /// The `issuer` of the document is not exactly the requested issuer.
   issuerMismatch,
 
   /// An endpoint of the document is not an `https` URL.
@@ -168,7 +167,7 @@ final class OidcConfiguration {
 }
 
 /// Throws an [ArgumentError] unless [issuer] is an `https` URL with a host and without user info,
-/// query or fragment (OpenID Connect Discovery 1.0, section 2, and Core, section 2).
+/// query or fragment, as OpenID Connect Discovery requires.
 void checkIssuer(Uri issuer) {
   if (!_isHttpsUrl(issuer) ||
       issuer.hasQuery ||
@@ -302,7 +301,7 @@ final class MemoryOidcConfigurationCache implements OidcConfigurationCache {
 /// (`<issuer>/.well-known/openid-configuration`).
 ///
 /// * The issuer must be an `https` URL (see [checkIssuer]). The document's `issuer` must equal it
-///   exactly (OpenID Connect Discovery 1.0, section 4.3; a trailing `/` counts), and its
+///   exactly (a trailing `/` counts), and its
 ///   `authorization_endpoint` and `token_endpoint` must be `https` URLs.
 /// * One GET, redirects not followed, at most [maxDiscoveryDocumentBytes] of body, within
 ///   [timeout].
@@ -635,7 +634,8 @@ Map<String, String?> cacheDirectives(String? value) {
   return directives;
 }
 
-/// The largest freshness lifetime taken from a header, 2^31 seconds (RFC 9111, section 1.2.2).
+/// The largest freshness lifetime taken from a header, 2^31 seconds.
+// RFC 9111, section 1.2.2.
 const int _maxSeconds = 2147483648;
 
 /// How long a response with [headers] (names lowercased) stays fresh after it came: `max-age`,
@@ -708,7 +708,7 @@ const List<String> _months = <String>[
   'Dec',
 ];
 
-/// An IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`, RFC 9110, section 5.6.7) in UTC, or null for
+/// An IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`) in UTC, or null for
 /// anything else (the obsolete formats too).
 DateTime? parseHttpDate(String value) {
   final RegExpMatch? match = RegExp(

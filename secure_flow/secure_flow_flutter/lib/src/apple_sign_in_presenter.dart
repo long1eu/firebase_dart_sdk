@@ -249,6 +249,17 @@ final class AppleSignInDetails {
   /// there.
   final AppleFullName? fullName;
 
+  @override
+  bool operator ==(Object other) =>
+      other is AppleSignInDetails &&
+      other.user == user &&
+      other.authorizationCode == authorizationCode &&
+      other.email == email &&
+      other.fullName == fullName;
+
+  @override
+  int get hashCode => Object.hash(user, authorizationCode, email, fullName);
+
   /// Leaves out the authorization code, the user identifier, the email and the name.
   @override
   String toString() =>
@@ -320,6 +331,26 @@ final class AppleFullName {
     ].whereType<String>().join(' ');
     return joined.isEmpty ? null : joined;
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is AppleFullName &&
+      other.givenName == givenName &&
+      other.familyName == familyName &&
+      other.middleName == middleName &&
+      other.nickname == nickname &&
+      other.namePrefix == namePrefix &&
+      other.nameSuffix == nameSuffix;
+
+  @override
+  int get hashCode => Object.hash(
+    givenName,
+    familyName,
+    middleName,
+    nickname,
+    namePrefix,
+    nameSuffix,
+  );
 
   /// Leaves out the name.
   @override

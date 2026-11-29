@@ -10,7 +10,8 @@ import 'model.dart';
 /// Error Reporting parses stack traces of Java, Python, JavaScript (V8), Ruby, C#, PHP, Go and Rust, not of
 /// Dart, so the reporter either rewrites the frames or sends them as Dart prints them. Both formats set the
 /// `reportLocation` to the first frame of the program's own code. The console parses [v8], the default, and
-/// shows [dart] as text (docs/error_reporting_spec.md, section 11.1).
+/// shows [dart] as text.
+// docs/error_reporting_spec.md, section 11.1.
 enum MessageFormat {
   /// The frames rewritten as V8 prints `error.stack`: `    at member (uri:line:column)`.
   v8,
@@ -46,7 +47,8 @@ const int _maxReasonLength = 200;
 /// The URI prefixes of the frames [formatError] leaves out above the first other frame, by default: the core
 /// libraries and Flutter. Error Reporting groups by the top frames as sent and titles a group with its top frame,
 /// so without these an error thrown inside `List.[]` is titled with `List.[]`, and the same mistake in app code
-/// splits into a group per path through the framework (docs/error_reporting_spec.md, section 11.1).
+/// splits into a group per path through the framework.
+// docs/error_reporting_spec.md, section 11.1.
 const Set<String> defaultLibraryFramePrefixes = <String>{
   'dart:',
   'package:flutter/',

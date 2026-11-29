@@ -1,6 +1,8 @@
+/// @docImport 'package:secure_flow/src/flow.dart';
+library;
+
 import 'package:secure_flow/src/environment_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/environment_io.dart';
-import 'package:secure_flow/src/flow.dart';
 import 'package:secure_flow/src/in_page_presenter_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/in_page_presenter_stub.dart'
     if (dart.library.js_interop) 'package:secure_flow/src/in_page_presenter_web.dart';
