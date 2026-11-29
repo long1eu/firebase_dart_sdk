@@ -18,7 +18,7 @@ const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 /// kind [SecurePresenterKind.providerApp], for an [OAuthFlow] whose provider is `apple.com`.
 ///
 /// Make one with [create], which asks the native side once whether Sign in with Apple is available
-/// (iOS 13 or later, macOS 10.15 or later). Then pass it to [SecureFlow.run] or register it in
+/// (iOS 15 or later, macOS 10.15 or later). Then pass it to [SecureFlow.run] or register it in
 /// [SecureEnvironment.registered]:
 ///
 /// ```dart
@@ -63,6 +63,15 @@ const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 /// rather than open a second sheet. The abandoned sign-in's late answer goes to its own method
 /// call, which [SecureFlow.run] no longer listens to: it can never complete a newer sign-in. The
 /// generation of each sign-in keeps a cancel from closing a newer sign-in's sheet.
+///
+/// Known limits of the native side, none of which can deliver a credential to the wrong sign-in:
+///
+/// * A hot restart, or an engine that goes away, does not cancel the native request: the plugin
+///   is not told of either. The old sheet stays, its answer is dropped, and a new sign-in fails
+///   with [ProviderAppFailureReason.busy] until the person closes it.
+/// * On iOS 16 and macOS 13 and later, if Apple never reports the sheet gone after the cancel,
+///   the native side never answers that cancel and stays busy until the app restarts. The Dart
+///   side stops waiting after [ProviderAppChannel.cancelWait].
 final class AppleSignInPresenter implements ProviderAppPresenter {
   AppleSignInPresenter._(this.availability);
 
@@ -89,7 +98,7 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
     switch (defaultTargetPlatform) {
       case TargetPlatform.iOS:
         expected = 'ios';
-        minimum = const <int>[13, 0];
+        minimum = const <int>[15, 0];
       case TargetPlatform.macOS:
         expected = 'macos';
         minimum = const <int>[10, 15];
@@ -184,12 +193,18 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
       answer?['identityToken'],
       hashedNonce,
     );
+    // The user identifier and the email come next to the token, unsigned: each is kept only when
+    // the token carries the same value, so that the details never name another person than the
+    // token does.
+    final Map<String, Object?>? claims = unverifiedClaimsOf(idToken);
+    final String? user = _string(answer!['user']);
+    final String? email = _string(answer['email']);
     return AppleOAuthTokens(
       idToken: idToken,
       details: AppleSignInDetails(
-        user: _string(answer!['user']),
+        user: user != null && user == claims?['sub'] ? user : null,
         authorizationCode: _string(answer['authorizationCode']),
-        email: _string(answer['email']),
+        email: email != null && email == claims?['email'] ? email : null,
         fullName: AppleFullName._fromMap(answer['fullName']),
       ),
     );
@@ -260,6 +275,12 @@ final class AppleOAuthTokens extends OAuthTokens {
 }
 
 /// What Sign in with Apple returned next to the ID token ([AppleOAuthTokens.details]).
+///
+/// None of it is signed. The presenter keeps [user] and [email] only when the ID token of the same
+/// result carries the same value, so they say what the token says and no more: the token itself is
+/// proof of nothing until its signature is verified (by Firebase, or by a backend). Key an account
+/// on the claims of the verified token, not on these fields. [fullName] and [authorizationCode] are
+/// not in the token at all.
 final class AppleSignInDetails {
   /// Details; made by the presenter, public for tests.
   const AppleSignInDetails({
@@ -269,7 +290,9 @@ final class AppleSignInDetails {
     this.fullName,
   });
 
-  /// Apple's stable identifier of the person for this team (the `sub` claim of the ID token).
+  /// Apple's stable identifier of the person for this team. From the presenter it is equal to the
+  /// `sub` claim of the ID token of the same result (whose signature this package does not check),
+  /// and null when the native side sent a value that the token does not carry.
   final String? user;
 
   /// The authorization code: a credential, single-use, that expires in about five minutes, so never
@@ -281,12 +304,14 @@ final class AppleSignInDetails {
   /// or send it elsewhere: [toString] and every error of this package leave it out.
   final String? authorizationCode;
 
-  /// The email address, on the first sign-in only (it may be a private relay address).
+  /// The email address, on the first sign-in only (it may be a private relay address). From the
+  /// presenter it is equal to the `email` claim of the ID token of the same result (whose signature
+  /// this package does not check), and null when the token has no such claim or another address.
   final String? email;
 
   /// The name the person shared, on the first sign-in only: Apple never sends it again, and it is
-  /// not in the ID token. Keep it (for example as the display name of the Firebase user) when it is
-  /// there.
+  /// not in the ID token, so nothing signs it. Keep it (for example as the display name of the
+  /// Firebase user) when it is there.
   final AppleFullName? fullName;
 
   @override

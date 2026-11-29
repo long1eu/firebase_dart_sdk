@@ -155,7 +155,18 @@ enum ProviderProblem {
   expiresTooSoon('returned a token that expires within 60 s'),
 
   /// Asked to replace a rejected token, it returned the same one.
-  sameToken('returned the token it was asked to replace');
+  sameToken('returned the token it was asked to replace'),
+
+  /// Asked for a limited-use token, it returned the session token.
+  sessionTokenForLimitedUse(
+    'returned the session token for a limited-use request',
+  ),
+
+  /// Asked for a session token, it returned a token it had given for a limited-use request.
+  limitedUseTokenForSession(
+    'returned, for a session request, a token it had given for a '
+    'limited-use request',
+  );
 
   const ProviderProblem(this.text);
 

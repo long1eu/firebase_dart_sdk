@@ -100,7 +100,9 @@ connector and keep it. `close()` ends the connection; calls in flight fail with 
 calls (`query()`, `mutation()` and `subscribe()` included) throw a `StateError`, and `isClosed` tells whether it ran. A `subscribe()` stream
 obtained before `close()` ends with `client-closed`. The instance also closes itself when its app is deleted.
 
-The constructor also takes `requestTimeout` (the deadline of one attempt, 60 seconds by default), `logger`, and an
+The constructor also takes `requestTimeout` (the deadline of one attempt, 60 seconds by default), `logger` (it
+receives the warnings; without one they go to the `dart:developer` log under the name
+`firebase_data_connect_dart`), and an
 `httpClient` that the web transport uses and the instance never closes. `callerSdkType` (`CallerSdkType.base` or
 `.generated`) only changes the client identification header.
 
@@ -213,7 +215,8 @@ instance fetches. Each call makes a new stream; any number of listeners may list
   failed first fetch is an error event on that listener's stream only, and the stream stays open.
 - While a listener exists, every successful `execute()` or `executeQuery` of a reference with the same id on this
   instance hands its data to every listener, each decoded by its own reference, each with its own copy.
-- A listener that joins later first gets the last data, unless the signed-in user changed. When the last listener
+- A listener that joins later first gets the last data, unless the signed-in user changed, the Auth provider
+  announced a new token, or the app's Auth provider was replaced since it was fetched. When the last listener
   of an id cancels, nothing is kept.
 - A `decode` that throws is a `codecFailed` error event on its own stream; variables that break the value rules
   end the stream with the `ArgumentError`.
@@ -228,8 +231,9 @@ Variables and results are JSON values: `null`, `bool`, `int`, `double`, `String`
 `Map<String, Object?>`. The rules are the same over gRPC and REST:
 
 - A variable that is another type, a map with a non-`String` key, a non-finite `double`, or an `int` outside
-  ±(2^53 − 1) throws `ArgumentError` from `execute()` before anything is sent. The message names the path
-  (`variables.items[3].count`) and never the value. Nesting deeper than 100 levels is refused as well. On dart2js a
+  ±(2^53 − 1) throws `ArgumentError` from `execute()` before anything is sent. The message names the path by the
+  kind of each step (`variables.<key>[3].<key>`: a map entry, a list index, a map entry) and never a key or the
+  value: a map may be keyed by your users' data. Nesting deeper than 100 levels is refused as well. On dart2js a
   JSON number beyond ±(2^53 − 1) cannot be told from a `double`, so it is sent as the finite `double` it is, and only
   an infinite one is refused; the VM and dart2wasm refuse the `int`.
 - A number in a result is an `int` when it is integral and within ±(2^53 − 1), otherwise a `double`. So a
@@ -257,6 +261,7 @@ branch.
 | `invalidResponse` (`invalid-response`) | a body or message over the limits above, a non-finite number, an OK response with neither `errors` nor `data` |
 | `codecFailed` (`codec-failed`) | your `decode` threw and the response had no GraphQL errors |
 | `clientClosed` (`client-closed`) | the call was running when `close()` was called (a call made after it throws a `StateError`) |
+| `aborted` (`aborted`), without a `serverMessage` | the signed-in user (or the app's Auth provider) changed while the call waited for its tokens or before its one retry: it was not sent for the new user, or without a token after a sign-out. The same when a call made for a user got no Auth token because the user signed out and in again during the wait. Call again for the user who is signed in now, where that is what you mean. Do not retry on `aborted` automatically: the code is also the service's own `ABORTED` status (a `serverMessage` is the only sign, and the service may send none), and a retry of a call made for one user runs as whoever is signed in now. A call made with no user never fails this way: when a user signs in meanwhile it is sent without an Auth token, as it was made |
 
 `partial-error` is a `DataConnectOperationException<Data>`: its `errors` (`GraphqlError` with `message`, `path`
 a list of `GraphqlFieldSegment` and `GraphqlIndexSegment` (a sealed `GraphqlPathSegment`), `locations` and

@@ -17,8 +17,9 @@ const int maxDataDepth = 100;
 /// (dart2js), where every integral number is an `int` (`jsonDecode('1e20') is int`), a number
 /// beyond ±(2^53 − 1) is a finite double and is allowed, as it is on the VM and with dart2wasm;
 /// only the bound of a real `int` is checked there. Throws an
-/// [ArgumentError] naming the path of the first value that breaks a rule
-/// (`variables.items[3].count`), never the value.
+/// [ArgumentError] naming the path of the first value that breaks a rule by the kind of each step
+/// (`variables.<key>[3].<key>`: a map entry, then a list index, then a map entry), never the value
+/// and never a key: a map may be keyed by the application's data.
 Map<String, Object?> checkVariables(Map<Object?, Object?> variables) {
   return _checkedMap(variables, 'variables', 1);
 }
@@ -80,7 +81,7 @@ Map<String, Object?> _checkedMap(
     if (key is! String) {
       throw ArgumentError('has a key that is not a String', path);
     }
-    checked[key] = _checkedValue(entry.value, '$path.$key', depth + 1);
+    checked[key] = _checkedValue(entry.value, '$path.<key>', depth + 1);
   }
   return checked;
 }

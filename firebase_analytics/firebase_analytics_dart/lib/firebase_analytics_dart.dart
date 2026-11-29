@@ -31,6 +31,7 @@ export 'src/warning.dart'
         AnalyticsWarningHandler,
         EndpointRefused,
         EndpointUnavailable,
+        EventNotEncoded,
         EventsExpired,
         IdTokenUnavailable,
         QueueOverflow,

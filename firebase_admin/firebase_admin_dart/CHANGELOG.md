@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Discontinued: this package is no longer developed. Use Google's
+  [`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk); the README has a migration table. The
+  examples of this repository (`relay_guard`, `analytics_relay`, `error_reporting_relay`) moved to it.
 - `FirebaseAdminErrorCode` (enum, `unknown` for a code not listed) and `FirebaseAdminException.errorCode`, the
   typed form of `code`. `code` is unchanged. New values may come in any minor release, so a `switch` needs a
   `default` branch. `errorCode` is a new member of `FirebaseAdminException`: a class that implements it must add
@@ -31,6 +34,10 @@
   answer has no `max-age`.
 - `verifyToken` of App Check: a failed refetch for an unknown `kid` keeps the current key set instead of
   discarding it.
+- `verifyToken` of App Check: a fetch of the keys that times out (10 seconds) is aborted and its answer's stream
+  is cancelled, so a stalled key endpoint no longer leaves one open connection per attempt. The request is an
+  `http.AbortableRequest`, so the package needs `http` 1.5.0 or later (was 1.2.0). Tests pin the 10 seconds and
+  `followRedirects = false`.
 
 ## 0.1.2
 

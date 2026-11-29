@@ -1,5 +1,6 @@
 name: tools
 description: A sample command-line application.
+publish_to: none
 # version: 1.0.0
 # homepage: https://www.example.com
 

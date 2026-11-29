@@ -304,6 +304,36 @@ void _forTestingTests() {
     expect(none.sameTokensAs(tokens), isFalse);
   });
 
+  test(
+    'withoutAuth keeps the origin and App Check, and spends the original',
+    () {
+      final Uri origin = Uri.parse('https://api.example.test');
+      final Uri url = Uri.parse('https://api.example.test/v1/call');
+      final RequestTokens tokens = fakeRequestTokens(
+        origin: origin,
+        authToken: 'FAKE-AUTH-TOKEN',
+        appCheckToken: 'FAKE-APPCHECK-TOKEN',
+        appCheck: AppCheckOutcome.sent,
+      );
+      final RequestTokens anonymous = tokens.withoutAuth();
+      expect(anonymous.hasAuthToken, isFalse);
+      expect(anonymous.origin, tokens.origin);
+      expect(anonymous.appCheck, AppCheckOutcome.sent);
+      expect(
+        anonymous.takeHeaders(url, auth: AuthHeaderStyle.firebaseAuthToken),
+        <String, String>{'X-Firebase-AppCheck': 'FAKE-APPCHECK-TOKEN'},
+      );
+      // The original cannot be sent as well, or stripped twice.
+      expect(
+        () => tokens.takeHeaders(url, auth: AuthHeaderStyle.firebaseAuthToken),
+        throwsStateError,
+      );
+      expect(tokens.withoutAuth, throwsStateError);
+      // Tokens that were sent cannot be stripped afterwards.
+      expect(anonymous.withoutAuth, throwsStateError);
+    },
+  );
+
   test('reading 11: forTesting normalises origin through tokenOrigin', () {
     final RequestTokens fromSocket = fakeRequestTokens(
       origin: Uri.parse('wss://API.example.test:443/socket?x=1'),

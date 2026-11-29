@@ -143,6 +143,24 @@ final class StoredEventTooLarge extends AnalyticsWarning {
   String get message => 'a stored event too large for one request was dropped.';
 }
 
+/// The transport could not encode a queued event, and the event was dropped, so it does not hold back the
+/// events queued after it. The other events of its batch are sent.
+final class EventNotEncoded extends AnalyticsWarning {
+  /// The event [eventName] could not be encoded: the encoding threw an error of [errorType].
+  const EventNotEncoded({required this.eventName, required this.errorType});
+
+  /// The name of the event, which the client checked when it was logged; never its parameters.
+  final String eventName;
+
+  /// The runtime type of the error, never its message (which may quote the event).
+  final Type errorType;
+
+  @override
+  String get message =>
+      'the event "$eventName" could not be encoded${_of(errorType)} and was dropped; the other events are '
+      'sent.';
+}
+
 /// More events were waiting than `AnalyticsOptions.maxQueuedEvents`; the oldest are dropped. Reported once
 /// per client.
 final class QueueOverflow extends AnalyticsWarning {

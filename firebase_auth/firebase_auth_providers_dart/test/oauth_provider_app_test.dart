@@ -306,9 +306,37 @@ void main() {
       },
     );
 
-    test('the check is on the exact provider id', () {
-      // Another provider id needs no exchangeCode; the comparison is case-sensitive, as
-      // Firebase's provider ids are.
+    test('the provider id is compared without regard to case', () {
+      for (final String providerId in <String>[
+        'Facebook.com',
+        'FACEBOOK.COM',
+      ]) {
+        expect(
+          () => OAuthLoopbackProvider(
+            providerId: providerId,
+            authorizationEndpoint: Uri.parse(
+              'https://www.facebook.com/dialog/oauth',
+            ),
+            tokenEndpoint: Uri.parse(
+              'https://graph.facebook.com/oauth/access_token',
+            ),
+            clientId: '000000000000000',
+            clientSecret: 'app-secret',
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.name,
+              'name',
+              'providerId',
+            ),
+          ),
+          reason: providerId,
+        );
+      }
+    });
+
+    test('the check is on the whole provider id', () {
+      // Another provider id needs no exchangeCode.
       expect(
         OAuthLoopbackProvider(
           providerId: 'oidc.facebook',

@@ -303,7 +303,11 @@ class Settings {
   /// changed afterwards).
   final bool _emulator;
 
-  static final RegExp _notHostCharacters = RegExp(r'[/@?#\\\s]');
+  /// With NUL and the other control characters (C0, DEL, C1): what a resolver or a TLS name check makes of a host
+  /// with one in it is not something to rely on, and such a host is not the production host for [_isProductionHost].
+  static final RegExp _notHostCharacters = RegExp(
+    r'[/@?#\\\s\x00-\x1f\x7f-\x9f]',
+  );
 
   /// [host] is used as the authority of the URLs and connections of the
   /// transport. Anything that could change which server that is (a user info
@@ -315,7 +319,8 @@ class Settings {
         host.startsWith('+')) {
       // The message does not repeat the host, which may hold a password.
       throw ArgumentError(
-        'Must be a host name or an IP address, without scheme, user info, path, whitespace or a leading +',
+        'Must be a host name or an IP address, without scheme, user info, path, whitespace, control characters or a '
+            'leading +',
         'host',
       );
     }

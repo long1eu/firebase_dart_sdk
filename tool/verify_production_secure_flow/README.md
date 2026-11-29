@@ -122,7 +122,8 @@ keeps a secret out of the shell history.
 Options: `--yes`, `--only=<check>,...`, `--help`. Run it on a machine with a desktop: each check opens your default
 browser (the plan says how many pages). Sign in, tick the checkbox, and come back to the terminal; each page tells
 you when it is done. A page that gets no answer ends its check after five minutes. `facebook-device` opens nothing:
-it prints `Open https://www.facebook.com/device on any device and enter the code ABC123.`; do that (a phone is
+it prints `Open https://www.facebook.com/device on any device and enter the code ABC123. Enter a code only if you
+asked for it yourself, just now.`; do that (a phone is
 fine) before the code expires (seven minutes at Facebook; the check waits up to ten).
 
 Save the report: `... --yes 2>&1 | tee verify_secure_flow_report.txt`. It holds the project id, lengths and error

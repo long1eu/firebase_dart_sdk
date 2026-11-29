@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.resource_bundles = { 'secure_flow_flutter_privacy' => ['secure_flow_flutter/Sources/secure_flow_flutter/PrivacyInfo.xcprivacy'] }
   s.ios.dependency 'Flutter'
   s.osx.dependency 'FlutterMacOS'
-  s.ios.deployment_target = '13.0'
+  s.ios.deployment_target = '15.0'
   s.osx.deployment_target = '10.15'
   s.frameworks       = 'AuthenticationServices'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }

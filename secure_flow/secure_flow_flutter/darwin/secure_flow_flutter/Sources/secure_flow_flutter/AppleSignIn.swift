@@ -97,7 +97,7 @@ enum AppleSignInMapping {
   }
 
   /// The platform and version the Dart side checks. `available` is always true: the plugin only
-  /// builds for iOS 13 and macOS 10.15 or later (Package.swift and the podspec), where
+  /// builds for iOS 15 and macOS 10.15 or later (Package.swift and the podspec), where
   /// ASAuthorizationAppleIDProvider exists.
   static func availability() -> [String: Any] {
     let version = ProcessInfo.processInfo.operatingSystemVersion
@@ -274,6 +274,9 @@ final class AppleSignInRequest: NSObject, ASAuthorizationControllerDelegate,
     self.onFinished = nil
     let waiting = whenFinished
     whenFinished = []
+    // Lifetime, by convention: `onFinished` drops the plugin's reference, the only strong one, so
+    // `self` may be released by this call. Everything after it must use locals only (`waiting`),
+    // never `self`. Keep it that way when changing this function.
     onFinished?()
     waiting.forEach { $0() }
   }

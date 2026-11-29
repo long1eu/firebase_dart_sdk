@@ -29,18 +29,43 @@ Serve it with `serveGuarded(handler, address, port)` instead of `shelf_io.serve`
 hold the connection forever (`dart:io` reads the body before it writes any answer). On Cloud Run also set
 `--timeout=30` and choose `--concurrency` and `--max-instances`.
 
-Tokens are checked by a `CallerVerifier`. `AdminCallerVerifier(FirebaseAdminApp app)` uses
-`firebase_admin_dart`: `app.appCheck().verifyToken` and `app.auth().verifyIdToken`. Checking needs no
-credential, only the project id; pass `projectNumber` to make the App Check check exact. Only verdicts about
-the token or the user become `CallerRejected` (401); anything else (keys that cannot be fetched, the permission
-of the credential with `checkRevoked`) reaches the guard as an error (503). An app made with
-`FirebaseAdminApp.emulator` is refused unless `allowEmulator: true`: it accepts unsigned ID tokens for any uid.
-ID tokens of every tenant of the project are accepted, and without `checkRevoked` a disabled user's token
-passes until it expires (at most an hour). Implement `CallerVerifier` yourself to use another library.
+Tokens are checked by a `CallerVerifier`. `AdminCallerVerifier(FirebaseApp app)` uses Google's
+[`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk): `app.appCheck().verifyToken` and
+`app.auth().verifyIdToken`. Checking needs no credential, only the project id
+(`FirebaseApp.initializeApp(options: AppOptions(projectId: ...))`); pass `projectNumber` to make the App Check
+check exact (the verifier then also checks the issuer and audience against the number, which
+`firebase_admin_sdk` does not). Each check is bounded by `timeout` (10 s), since `firebase_admin_sdk` fetches
+the keys without a time limit. Only verdicts about the token or the user become `CallerRejected` (401);
+anything else (keys that cannot be fetched, a timeout, the permission of the credential with `checkRevoked`)
+reaches the guard as an error (503). `firebase_admin_sdk` skips the signature of ID tokens whenever
+`FIREBASE_AUTH_EMULATOR_HOST` is set, so the verifier refuses to start with it set unless
+`allowEmulator: true`. ID tokens of every tenant of the project are accepted, and without `checkRevoked` a
+disabled user's token passes until it expires (at most an hour). Implement `CallerVerifier` yourself to use another library.
+
+Before `firebase_admin_sdk` sees a token, the verifier checks its shape and refuses (401) anything else: at
+most 8192 characters, three base64url segments, a header that is a JSON object with `alg` `RS256`, `typ` `JWT`
+and a `kid` that is a non-empty string, and a payload that is a JSON object. `firebase_admin_sdk` 0.5.6 answers
+some of these (a payload that is a string, a `kid` that is a number) with a `TypeError`, which would be a 503
+anyone could cause, before any rate limit. A `TypeError` for a token whose signature held is still a 503: such
+a token is Google's doing, not the caller's.
+
+The verifier also stands between `firebase_admin_sdk` and its key fetches (with `http.runWithClient`, since
+the library uses the top-level `http.get`): requests that need a key set at the same time share one fetch,
+bounded by `timeout` and 1 MiB, and after a fetch that failed none is tried for 30 seconds (every token that
+needs those keys is 503 until then). So an outage at Google costs one outbound request per 30 seconds, not one
+per incoming request.
+
+**Key rotation.** `firebase_admin_sdk` keeps the App Check keys for six hours and does not fetch them again
+when a token names a key it does not know. After Google rotates the keys, valid App Check tokens signed with a
+key published within those six hours may be refused (401) until the cached set runs out. The verifier uses the
+library's check as it is; the behaviour is to be reported upstream, to `firebase_admin_sdk`.
+
+It needs Dart 3.9 or later (`sdk: ^3.9.0`), the minimum of `firebase_admin_sdk`.
 
 ```
 dart test        # no emulator needed
 ```
 
-Used by [`error_reporting_relay`](../error_reporting_relay/). Not done: App Check replay protection
+Used by [`error_reporting_relay`](../error_reporting_relay/) and [`analytics_relay`](../analytics_relay/). Not
+done: App Check replay protection
 (`consumeAppCheckToken`).

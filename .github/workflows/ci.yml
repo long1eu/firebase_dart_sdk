@@ -1,14 +1,16 @@
 name: CI
 
-# The checks of every pull request and of every push to main. The slow and opt-in suites (the
-# browser tests on both compilers, the Auth emulator tests, the soak and the long property runs,
-# the unit suite in a Linux amd64 container) run every night in nightly.yml, and on demand from
-# its "Run workflow" button. The browser tests also run here, on dart2wasm only, when a change
+# The checks of every push to main. Pull requests run no CI: while the SDK has no users, changes
+# are checked locally before a merge and here once on main. To run everything on a branch before
+# merging, start this workflow by hand on it (`gh workflow run ci.yml --ref <branch>`).
+#
+# The slow and opt-in suites (the browser tests on both compilers, the Auth emulator tests, the
+# soak and the long property runs, the unit suite in a Linux amd64 container) run every night in
+# nightly.yml, and on demand from its "Run workflow" button. The browser tests also run here, on dart2wasm only, when a change
 # touches what they cover. tool/README.md ("CI") describes the jobs.
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -1026,9 +1028,15 @@ jobs:
     name: secure_flow_flutter on macOS and the iOS simulator (build and XCTest)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
-    runs-on: macos-26
+    # A self-hosted Mac for pushes and for pull requests from branches of this repository; a pull request
+    # from a fork runs on GitHub's macOS runner, so no code from outside reaches the self-hosted machine.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "macOS", "ARM64", "mac-mini"]') || 'macos-26' }}
     timeout-minutes: 55
     steps:
+      # The self-hosted runner keeps its home between jobs: Flutter's settings (the CocoaPods step below
+      # turns Swift Package Manager off) go to this job's temporary directory instead.
+      - name: Keep Flutter's settings in the job
+        run: echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -1789,6 +1797,50 @@ jobs:
             echo "::error::No integration test of DPAPI passed, or one was skipped."
             exit 1
           fi
+
+  # secure_flow on Windows: the loopback listener must hold its port alone, or a second process
+  # could bind the same port and take the answer of a sign-in. Windows refuses an SO_REUSEADDR bind
+  # over another listener; the test checks that the port cannot be taken by a second process. It
+  # starts Windows PowerShell, which tries to bind the listener's port with SO_REUSEADDR set and
+  # exclusive use off, and expects a refusal, next to three controls: a port whose holder shares it
+  # (the probe must get it), one whose holder set no option (refused on this runner) and one whose
+  # holder asked for exclusive use (refused). Since the listener with no option is refused too, the
+  # test does not show that Dart sets SO_EXCLUSIVEADDRUSE, only that the port cannot be taken over.
+  # The step also reads those lines from the log, so a run that skipped the test or whose probe
+  # proved nothing fails. Same setup as secure-storage-windows.
+  secure-flow-windows:
+    name: secure_flow loopback bind (Windows)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - name: Run the bind test
+        working-directory: secure_flow/secure_flow
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/launch_test.dart --name 'holds its port alone' 2>&1 \
+            | tee "$RUNNER_TEMP/secure_flow_windows.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_flow_windows.log"; then
+            echo "::error::The bind test of secure_flow did not run or did not pass."
+            exit 1
+          fi
+          for line in 'control-shared=bound' 'control-default=refused:' 'control-exclusive=refused:' 'target-ipv4=refused:'; do
+            if ! grep -Fq "$line" "$RUNNER_TEMP/secure_flow_windows.log"; then
+              echo "::error::The second process did not report $line."
+              exit 1
+            fi
+          done
 
   # macOS: the login keychain of the runner's user, through Security.framework. The README asks for a
   # desktop session because the keychain is locked over SSH and macOS cannot prompt; a hosted runner

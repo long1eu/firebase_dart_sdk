@@ -48,8 +48,10 @@ final class ProviderAppChannel {
   /// The messages of the errors this channel makes.
   final ProviderAppMessages messages;
 
-  /// The native answer to the last cancel, until it came.
-  Future<void>? _cancelling;
+  /// The cancels whose native answer has not come yet: every one of them, not only the last. A
+  /// cancel of a sign-in that never reached the native side is answered at once, and must not hide
+  /// an earlier cancel whose sheet is still closing.
+  final Set<Future<void>> _cancelling = <Future<void>>{};
 
   /// The sign-in the native side is answering, or null.
   _Attempt? _pending;
@@ -74,11 +76,12 @@ final class ProviderAppChannel {
     _pending = attempt;
     unawaited(request.abandoned?.then((_) => _cancel(attempt)));
     try {
-      final Future<void>? cancelling = _cancelling;
-      if (cancelling != null) {
-        // The previous sign-in is being cancelled: wait until its sheet is gone (iOS 16+), so that
-        // the native side does not answer busy.
-        await cancelling.timeout(cancelWait, onTimeout: () {});
+      if (_cancelling.isNotEmpty) {
+        // Earlier sign-ins are being cancelled: wait until their sheets are gone (iOS 16+), so
+        // that the native side does not answer busy. Each cancel is bounded by cancelWait.
+        await Future.wait<void>(
+          _cancelling.toList(),
+        ).timeout(cancelWait, onTimeout: () => const <void>[]);
         if (!identical(_pending, attempt)) {
           throw SecureFlowCancelled(messages.appCancelled);
         }
@@ -116,13 +119,11 @@ final class ProviderAppChannel {
     }
     _pending = null;
     final Future<void> cancelling = _cancelNative(attempt.generation);
-    _cancelling = cancelling;
+    _cancelling.add(cancelling);
     try {
       await cancelling;
     } finally {
-      if (identical(_cancelling, cancelling)) {
-        _cancelling = null;
-      }
+      _cancelling.remove(cancelling);
     }
   }
 
@@ -211,14 +212,15 @@ final class ProviderAppChannel {
         ProviderAppFailureReason.invalidResponse,
       );
     }
-    final Map<String, Object?>? claims = _claimsOf(idToken);
+    final Map<String, Object?>? claims = unverifiedClaimsOf(idToken);
     if (claims == null) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.invalidResponse,
       );
     }
-    if (claims['nonce'] != hashedNonce) {
+    final Object? nonce = claims['nonce'];
+    if (nonce is! String || !_constantTimeEquals(nonce, hashedNonce)) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.nonceMismatch,
@@ -238,8 +240,9 @@ final class _Attempt {
 
 final RegExp _sha256Hex = RegExp(r'^[0-9a-f]{64}$');
 
-/// The claims of the JWT [token], unverified, or null when it is not a JWT.
-Map<String, Object?>? _claimsOf(String token) {
+/// The claims of the JWT [token], unverified (the signature is not checked), or null when it is
+/// not a JWT. Not exported.
+Map<String, Object?>? unverifiedClaimsOf(String token) {
   final List<String> parts = token.split('.');
   if (parts.length != 3) {
     return null;
@@ -252,4 +255,19 @@ Map<String, Object?>? _claimsOf(String token) {
   } on FormatException {
     return null;
   }
+}
+
+/// Compares without an early exit, so that the time taken does not tell how much of [a] matched.
+/// The length is not secret (a hashed nonce has a fixed length). The same function as
+/// `constantTimeEquals` of `secure_flow` and of `firebase_auth_providers_dart`, which neither
+/// package exports.
+bool _constantTimeEquals(String a, String b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  int difference = 0;
+  for (int i = 0; i < a.length; i++) {
+    difference |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+  }
+  return difference == 0;
 }

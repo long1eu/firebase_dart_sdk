@@ -12,6 +12,10 @@
 - `FacebookTokenKind` ends its doc with the closed-set line, verbatim: new values may be added in any minor release,
   so a `switch` over it needs a `default` (or wildcard) branch. No change in behaviour.
 - Doc-only references use `@docImport` instead of an import.
+- A `cancel` by the app answers the pending sign-in with the documented code `appCanceled` on iOS and Android (it
+  was `canceled`, the person's code). Nothing changes in Dart: both are a `SecureFlowCancelled` with the same text.
+- Tests: the logout after a late success of a cancelled login is pinned on both platforms (the XCTest and the JVM
+  test of a cancelled login assert it), so a dropped token is never kept by the SDK.
 
 ## 0.1.0-dev.1
 

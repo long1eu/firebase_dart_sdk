@@ -28,8 +28,11 @@ class FirestoreMultiDbComponent {
   static final Map<String, StreamSubscription<String>> _deleteSubscriptions =
       <String, StreamSubscription<String>>{};
 
-  /// The key of the instance for the given app and database.
-  static String keyFor(String appName, String database) => '$appName/$database';
+  /// The key of the instance for the given app and database: the length of the app name, then both names. With the
+  /// length no two pairs share a key; the names alone, joined, would be the same for the app `a` with the database
+  /// `b/c` and the app `a/b` with the database `c`.
+  static String keyFor(String appName, String database) =>
+      '${appName.length}:$appName/$database';
 
   /// Makes [firestore] the instance returned for [app] and [database], and
   /// releases it again when [app] is deleted.

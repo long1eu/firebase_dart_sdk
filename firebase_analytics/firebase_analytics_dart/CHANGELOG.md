@@ -8,6 +8,19 @@
   gtag.js's undocumented `/g/collect` without an API secret (docs/analytics_gtag.md). `AnalyticsTransport` is
   sealed, so a `switch` over it needs a `GtagTransport` case. The state now counts sessions, and a queued event
   keeps where it stands in its session; both are read back from stores written by earlier versions.
+- The gtag transport sends `gcd` and `dma_cps`, so a denied `ad_user_data` reaches Google; an event queued before
+  `ad_storage` was kept is sent with the `ad_storage` in force now; `seg` follows an approximation of the
+  engaged-session rule of Google Analytics 4, kept across runs; `purchase` carries `_c=1`; an event whose query
+  would pass 8,000 bytes goes in the body. A stored event whose session facts or `ad_storage` cannot be read is
+  sent with them unknown instead of being dropped.
+- Added the warning `EventNotEncoded`. Over the gtag transport, an event the encoder cannot encode is dropped with
+  it (its name and the error type only), and the rest of its batch is sent, instead of the batch being retried
+  until it expired and holding back every later event. The 130,000-byte cap of a gtag request is checked on the
+  body as sent, after percent-encoding, which can split a batch into more requests; an event too large for a
+  request of its own once encoded is dropped with `StoredEventTooLarge`. The first event of a new session counts
+  towards `seg` the engagement since the app last started or became active, when that came after the previous
+  event, so a resumed session is no longer undercounted. `AnalyticsWarning` is sealed: a `switch` over it needs
+  an `EventNotEncoded` case.
 
 ### Breaking (unreleased API)
 
