@@ -136,7 +136,7 @@ Two things to know about `firebase_admin_sdk` 0.5.6 before you put it in front o
   shape of the token first.
 - The App Check keys are not fetched again when a token names a key that is not in the cached set. After
   Google rotates the keys, valid tokens signed with a key published within the last six hours may be refused
-  until the cache runs out. This is tracked upstream.
+  until the cache runs out. It is to be reported upstream.
 
 [`examples/relay_guard`](../../examples/relay_guard/) wraps both checks for a `package:shelf` relay: it checks
 the shape of a token before the library sees it, and adds a time limit, one shared key fetch with a pause

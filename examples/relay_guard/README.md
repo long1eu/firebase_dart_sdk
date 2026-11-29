@@ -58,7 +58,7 @@ per incoming request.
 **Key rotation.** `firebase_admin_sdk` keeps the App Check keys for six hours and does not fetch them again
 when a token names a key it does not know. After Google rotates the keys, valid App Check tokens signed with a
 key published within those six hours may be refused (401) until the cached set runs out. The verifier uses the
-library's check as it is; the behaviour is tracked upstream, in `firebase_admin_sdk`.
+library's check as it is; the behaviour is to be reported upstream, to `firebase_admin_sdk`.
 
 It needs Dart 3.9 or later (`sdk: ^3.9.0`), the minimum of `firebase_admin_sdk`.
 
