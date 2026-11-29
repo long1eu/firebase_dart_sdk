@@ -29,7 +29,6 @@ const List<String> defaultPackages = <String>[
   'firebase_auth/firebase_auth_secure_storage_dart',
   'cloud_firestore/cloud_firestore_dart',
   'cloud_firestore/cloud_firestore_dart_sqlite',
-  'firebase_admin/firebase_admin_dart',
   'firebase_storage/firebase_storage_dart',
   'firebase_database/firebase_database_dart',
   'firebase_database/firebase_database_dart_sqlite',

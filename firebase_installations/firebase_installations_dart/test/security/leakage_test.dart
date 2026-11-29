@@ -8,6 +8,8 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show TransportException, TransportFailure;
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
@@ -291,9 +293,20 @@ void main() {
         await probe.seedExpired();
         final Object? error = await probe.run(probe.installations.getToken);
         expect(error, isFisCode('network-error'));
+        final Object? cause = (error! as FirebaseInstallationsException).cause;
         expect(
-          (error! as FirebaseInstallationsException).cause,
-          isA<http.ClientException>(),
+          cause,
+          isA<TransportException>()
+              .having(
+                (TransportException e) => e.failure,
+                'failure',
+                TransportFailure.network,
+              )
+              .having(
+                (TransportException e) => e.detail,
+                'detail',
+                allOf(contains('<redacted>'), isNot(contains(_marker))),
+              ),
         );
         await probe.run(probe.installations.delete);
         _expectClean(probe.all, 'transport');

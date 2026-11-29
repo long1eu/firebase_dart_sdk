@@ -1,3 +1,0 @@
-# The options of the repository. Not published (see .pubignore): it includes
-# a file outside the package.
-include: ../../analysis_options.yaml

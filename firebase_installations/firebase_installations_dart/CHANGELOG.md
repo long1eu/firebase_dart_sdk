@@ -1,7 +1,11 @@
 ## Unreleased
 
-- Depends on the internal `_firebase_transport_dart` for bounded numbers, server text and the one-time log,
-  in place of copies of them.
+- Depends on the internal `_firebase_transport_dart` for bounded numbers, server text, the one-time log and
+  the capped send, in place of copies of them.
+- An answer from another origin (a client that followed a redirect) is `invalid-response` with its status,
+  without a retry. A `network-error` cause is the transport's failure, with the request's URL and header
+  values redacted from its text. An `Error` thrown by the HTTP client (a `StateError`, say) is now a
+  `network-error` after the one retry, instead of escaping unchanged.
 - A server origin over `http` must be a loopback host by the shared rule: an IPv4 part with a leading zero
   (`127.0.0.01`) is refused, and every spelling of `::1` is accepted and kept as `[::1]`.
 - `InstallationsErrorCode` and `FirebaseInstallationsException.errorCode`: the codes as an enum, with `unknown`
