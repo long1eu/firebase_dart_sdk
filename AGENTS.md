@@ -15,6 +15,7 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.2, Dart `^3.8.0`):
 | `_firebase_transport_grpc_dart` (0.1.0; internal gRPC transport for Data Connect; not on pub.dev yet) | `firebase_core/_firebase_transport_grpc_dart` |
 | `firebase_auth_providers_dart` | `firebase_auth/firebase_auth_providers_dart` |
 | `secure_flow` (0.2.0; the browser flows of the Auth client) | `secure_flow/secure_flow` |
+| `google_sign_in_dartio` (0.3.0, Flutter; the `google_sign_in` API in Dart, for desktop) | `google_sign_in/google_sign_in_dartio` |
 | `cloud_firestore_dart_sqlite` (0.1.3) | `cloud_firestore/cloud_firestore_dart_sqlite` |
 | `cloud_firestore_dart_flutterfire` (0.1.3, Flutter) | `cloud_firestore/cloud_firestore_dart_flutterfire` |
 | `cloud_firestore_dart_platform` (0.1.2, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
@@ -44,7 +45,7 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.2, Dart `^3.8.0`):
 - `tool/`: test, emulator and size scripts; `tool/README.md` describes each one.
 - Legacy code from the original project, not maintained and not part of the tested set:
   `firebase_auth/firebase_auth_dart`, `firebase_auth/firebase_auth_vm`,
-  `firebase_core/firebase_core_dart`, `google_sign_in_dart`, and `dev/`
+  `firebase_core/firebase_core_dart`, and `dev/`
   (unchanged since 2021). Leave them alone unless the task names them.
 - Inside the repository, `pubspec_overrides.yaml` makes the packages resolve each other from
   their sibling directories.
