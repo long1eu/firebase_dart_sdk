@@ -434,6 +434,15 @@ String? _nonEmpty(String? token) =>
   );
 }
 
+// This follows the JS SDK's reading (util:src/jwt.ts) on purpose: both base64 alphabets are
+// accepted and padding is ignored. `unverifiedJwtClaims` of package:secure_flow/crypto.dart is
+// stricter (no padding, no standard alphabet, no percent escapes, base64url signature characters
+// only). Here the claims only pick the `auth` frame over `gauth` (`iat`) and the admin flag, so a
+// stricter reading would send such a token as `gauth`, and the server would refuse it.
+//
+// This reading is never a security decision: the server verifies the token either way. Do not
+// reuse it for a check that has to refuse an unreadable token, such as a nonce comparison; use
+// secure_flow's strict `unverifiedJwtClaims` for those.
 /// The claims of [token] when it is three dot-separated parts whose first two are base64 JSON
 /// objects (util:src/jwt.ts:34-60, `decode`), else null. Never throws; the signature is not
 /// checked.
