@@ -131,6 +131,20 @@ void main() {
     );
   });
 
+  test('HttpRequestContext.toString leaves out the query and fragment', () {
+    expect(
+      const HttpRequestContext(
+        method: 'GET',
+        url: 'https://example.com/a?token=secret#frag',
+      ).toString(),
+      'HttpRequestContext(GET https://example.com/a, status: -)',
+    );
+    expect(
+      const HttpRequestContext(url: 'https://example.com/a#x?y').toString(),
+      'HttpRequestContext(- https://example.com/a, status: -)',
+    );
+  });
+
   test('ErrorReportingState has value semantics and a short toString', () {
     final ErrorReportingState a = ErrorReportingState(
       user: 'u',

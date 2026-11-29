@@ -124,7 +124,16 @@ final class HttpRequestContext {
 
   @override
   String toString() =>
-      'HttpRequestContext(${method ?? '-'} ${url ?? '-'}, status: ${responseStatusCode ?? '-'})';
+      'HttpRequestContext(${method ?? '-'} ${_withoutQuery(url) ?? '-'}, status: ${responseStatusCode ?? '-'})';
+
+  /// [url] without its query and fragment, which may hold secrets and should not reach logs.
+  static String? _withoutQuery(String? url) {
+    if (url == null) {
+      return null;
+    }
+    final int end = url.indexOf(RegExp('[?#]'));
+    return end < 0 ? url : url.substring(0, end);
+  }
 }
 
 /// An error, formatted and ready to be queued and sent.

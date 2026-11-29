@@ -54,8 +54,9 @@ class ErrorReporter {
   /// * [beforeSend] sees each event after it is formatted, to scrub or drop it. An exception it throws drops
   ///   the event.
   /// * [maxQueueLength] caps the queue; the oldest events go first.
-  /// * [httpClient], [clock] and [random] are test seams. They still work here but are deprecated: use
-  ///   [ErrorReporter.test].
+  /// * [httpClient] sends the reports, for example through a proxy or with custom TLS settings. A client
+  ///   passed here is not closed by [close].
+  /// * [clock] and [random] are test seams. They still work here but are deprecated: use [ErrorReporter.test].
   ErrorReporter(
     FirebaseApp app, {
     required String service,
@@ -70,7 +71,7 @@ class ErrorReporter {
     int maxEventsPerMinute = 30,
     int maxSimilarEventsPerMinute = 5,
     Duration sendDelay = const Duration(seconds: 2),
-    @Deprecated('Use ErrorReporter.test') http.Client? httpClient,
+    http.Client? httpClient,
     @Deprecated('Use ErrorReporter.test') DateTime Function()? clock,
     @Deprecated('Use ErrorReporter.test') math.Random? random,
     void Function(String message)? onDiagnostic,
@@ -94,9 +95,9 @@ class ErrorReporter {
          onDiagnostic: onDiagnostic,
        );
 
-  /// Creates a reporter with the seams tests need: [httpClient] (not closed by [close]), [clock] for the
-  /// time of events, rate limits and backoff, and [random] for the backoff jitter. The other parameters are
-  /// those of [ErrorReporter.new].
+  /// Creates a reporter with the seams tests need: [clock] for the time of events, rate limits and backoff,
+  /// and [random] for the backoff jitter. The other parameters, [httpClient] among them, are those of
+  /// [ErrorReporter.new].
   @visibleForTesting
   ErrorReporter.test(
     FirebaseApp app, {

@@ -603,24 +603,26 @@ void _seamTests() {
     },
   );
 
-  test('the deprecated seam parameters of the main constructor still work', () {
-    fakeAsync((FakeAsync async) {
-      final Server server = Server(<int>[200]);
-      // ignore: deprecated_member_use_from_same_package
-      final ErrorReporter reporter = ErrorReporter(
-        newApp(),
-        service: 'notes',
-        transport: ErrorReportingTransport.direct(apiKey: 'AIzaSecretKey'),
-        // ignore: deprecated_member_use
-        httpClient: server.client,
-        // ignore: deprecated_member_use
-        clock: () => _start.add(async.elapsed),
-        // ignore: deprecated_member_use
-        random: _NoJitter(),
-      );
-      reporter.recordError(StateError('x'), appStack);
-      async.elapse(const Duration(seconds: 3));
-      expect(server.requests, isNotEmpty);
-    });
-  });
+  test(
+    'the main constructor takes a client, and its deprecated seams still work',
+    () {
+      fakeAsync((FakeAsync async) {
+        final Server server = Server(<int>[200]);
+        // ignore: deprecated_member_use_from_same_package
+        final ErrorReporter reporter = ErrorReporter(
+          newApp(),
+          service: 'notes',
+          transport: ErrorReportingTransport.direct(apiKey: 'AIzaSecretKey'),
+          httpClient: server.client,
+          // ignore: deprecated_member_use
+          clock: () => _start.add(async.elapsed),
+          // ignore: deprecated_member_use
+          random: _NoJitter(),
+        );
+        reporter.recordError(StateError('x'), appStack);
+        async.elapse(const Duration(seconds: 3));
+        expect(server.requests, isNotEmpty);
+      });
+    },
+  );
 }
