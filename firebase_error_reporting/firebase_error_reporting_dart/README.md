@@ -19,6 +19,16 @@ Errors in the Error Reporting page of the Google Cloud console, grouped by type 
 and last occurrence, a resolution status, and notifications for new and regressed errors. Error Reporting has no
 charge of its own; reports become Cloud Logging entries, which count toward Logging ingestion. It keeps 30 days.
 
+## Which transport
+
+| Where the program runs | Transport | Credential in the program |
+| --- | --- | --- |
+| An app in users' hands (desktop, the web) | `ErrorReportingTransport.relay(url)`, to a relay of yours | none: the relay holds it |
+| A server or a job on Cloud Run, Cloud Run functions, GKE or App Engine | `ErrorReportingTransport.structuredLog()`, a JSON line on standard output | none: the platform's logging agent writes |
+| Any other server, job or tool you run | `ErrorReportingTransport.direct(credentials: ...)` | a service account or Application Default Credentials |
+
+All three go through the same queue, rate limit and store.
+
 ## Set up a project
 
 1. Enable the Error Reporting API in the project of your Firebase app.
@@ -78,6 +88,58 @@ On Google Cloud, `applicationDefaultCredentials(scopes: ...)` from `package:fire
 gives the tokens of the service's own account. `ErrorReportingTransport.direct(apiKey: ...)` takes an API key
 restricted to the Error Reporting API instead; anyone who extracts it can post errors into the project, so use it
 only for tools you run yourself. Never put a service account key in an app.
+
+## Report from a server on Google Cloud: structured logs
+
+On Cloud Run, Cloud Run functions, GKE and App Engine, the platform's logging agent reads standard output and
+passes JSON lines to Cloud Logging. A line with the `@type` of a `ReportedErrorEvent` goes on to Error Reporting,
+so the program needs no credential and makes no request:
+
+```dart
+import 'dart:io';
+
+final ErrorReporter reporter = ErrorReporter(
+  app,
+  service: 'billing-api',
+  version: '2.0.1',
+  transport: ErrorReportingTransport.structuredLog(
+    labels: const <String, String>{'region': 'europe-west1'},
+  ),
+);
+
+// In a request handler: link the entry to the request's trace.
+Future<void> handle(HttpRequest request) async {
+  try {
+    // ...
+  } on Object catch (error, stack) {
+    await reporter.recordError(
+      error,
+      stack,
+      trace: TraceContext.tryParseCloudTraceContext(request.headers.value('x-cloud-trace-context')) ??
+          TraceContext.tryParseTraceparent(request.headers.value('traceparent')),
+    );
+  }
+}
+```
+
+Each event is one line:
+
+- `severity`: `ERROR`, or `CRITICAL` for a fatal error;
+- `message`: the formatted error and stack;
+- the `@type`, `eventTime`, `serviceContext` and `context` of a `ReportedErrorEvent`;
+- `time`;
+- `logging.googleapis.com/trace`, `spanId` and `trace_sampled` when the event has a trace and the app's options a
+  `projectId`;
+- `logging.googleapis.com/labels`.
+
+The formats are Google's
+[structured logging](https://docs.cloud.google.com/logging/docs/structured-logging) and
+[Error Reporting log entries](https://docs.cloud.google.com/error-reporting/docs/formatting-error-messages).
+
+Events are written without the send delay, and through the same queue as the other transports: with a file store,
+a queue left by a process that crashed is written, in order and with the original times, when the next one starts.
+**Elsewhere the lines reach nothing**: on a machine without such an agent they are only lines on standard output,
+so use `direct` there. Not available on the web (`UnsupportedError`).
 
 ## Capture errors
 

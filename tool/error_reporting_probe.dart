@@ -32,6 +32,7 @@ import 'dart:typed_data';
 
 const String _usage = '''
 Usage: dart tool/error_reporting_probe.dart [--yes] [--print] [--only=ID,...]
+       dart tool/error_reporting_probe.dart --structured-line
 
 Environment:
   ER_PROJECT_ID      the Google Cloud project id (the projectId of the Firebase app)
@@ -41,7 +42,10 @@ Environment:
 
 Without --yes it prints the plan and sends nothing.
 --print prints the request bodies and exits; it needs no credential.
---only sends the listed cases only (for example --only=A1,B1).''';
+--only sends the listed cases only (for example --only=A1,B1).
+--structured-line prints case X1, the structured-log line of
+ErrorReportingTransport.structuredLog for A6's error, and how to have a
+logging agent pass it to Error Reporting; it sends nothing.''';
 
 final RegExp _projectIdPattern = RegExp(r'^[a-z][a-z0-9-]{4,28}[a-z0-9]$');
 
@@ -54,12 +58,15 @@ const String _service = 'error-reporting-probe';
 Future<void> main(List<String> args) async {
   var yes = false;
   var printOnly = false;
+  var structuredLine = false;
   Set<String>? only;
   for (final arg in args) {
     if (arg == '--yes') {
       yes = true;
     } else if (arg == '--print') {
       printOnly = true;
+    } else if (arg == '--structured-line') {
+      structuredLine = true;
     } else if (arg.startsWith('--only=')) {
       only = arg.substring('--only='.length).toUpperCase().split(',').toSet();
     } else if (arg == '--help' || arg == '-h') {
@@ -96,6 +103,11 @@ Future<void> main(List<String> args) async {
       for (final c in cases)
         if (only.contains(c.id)) c,
     ];
+  }
+
+  if (structuredLine) {
+    stdout.writeln(structuredLineInstructions(tag, now));
+    return;
   }
 
   if (printOnly) {
@@ -604,6 +616,56 @@ Future<_Response?> _post(
     exitCode = 1;
     return null;
   }
+}
+
+/// Case X1: A6's error as `ErrorReportingTransport.structuredLog` writes it, byte for byte (the same keys in
+/// the same order, for an event without context), labelled with [tag].
+String structuredLine(String tag, DateTime now) {
+  final eventTime = now.toIso8601String();
+  return jsonEncode({
+    'severity': 'ERROR',
+    'message': _v8(
+      'StateError: Bad state: no element [probe $tag X1]',
+      _appFrames,
+    ),
+    '@type':
+        'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent',
+    'eventTime': eventTime,
+    'serviceContext': {'service': _service, 'version': tag},
+    'time': eventTime,
+  });
+}
+
+/// The line of case X1 and two ways to get it to Error Reporting. The probe sends nothing itself.
+String structuredLineInstructions(String tag, DateTime now) {
+  final line = structuredLine(tag, now);
+  final encoded = base64.encode(utf8.encode(line));
+  return '''
+Case X1, run tag $tag: A6's error as ErrorReportingTransport.structuredLog writes it.
+
+$line
+
+Error Reporting takes such a line only from a logging agent that reads standard
+output. Two ways to check it, both run by you in your project:
+
+1. As on a server (the agent parses the special fields): a Cloud Run job that
+   prints the line, then deleted.
+
+   gcloud run jobs deploy er-probe-x1 --project "\$ER_PROJECT_ID" --region europe-west1 \\
+     --image docker.io/library/busybox --command sh \\
+     --args=-c,"echo $encoded | base64 -d"
+   gcloud run jobs execute er-probe-x1 --project "\$ER_PROJECT_ID" --region europe-west1 --wait
+   gcloud run jobs delete er-probe-x1 --project "\$ER_PROJECT_ID" --region europe-west1 --quiet
+
+2. Quicker, without a deploy (the line becomes the jsonPayload as it is, so the
+   special fields are not parsed; it checks the @type only):
+
+   gcloud logging write error-reporting-probe --project "\$ER_PROJECT_ID" \\
+     --payload-type=json --severity=ERROR '$line'
+
+Expected: X1 in A6's group (with D1 and H1), titled with
+NoteRepository.load, its trace shown as frames. Filter Error Reporting by the
+service $_service and the version $tag.''';
 }
 
 String _whatToLookFor(

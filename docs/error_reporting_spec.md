@@ -233,7 +233,14 @@ Decisions behind the proposal:
   and only with a key restricted to the Error Reporting API. The README states that anyone who extracts
   the key can post errors into the project.
 
-All three:
+- **Structured log** (servers on Cloud Run, Cloud Run functions, GKE and App Engine) writes each event as one
+  JSON line on standard output, in Cloud Logging's structured-logging format with the `@type` of a
+  `ReportedErrorEvent`, which the platform's logging agent passes to Error Reporting. It holds no credential and
+  sends no request. Its `severity` is `ERROR`, or `CRITICAL` for a fatal error. The trace fields come from a
+  `TraceContext`, and the labels from the transport. A failed write is retried like a network error. Events skip
+  the send delay. It is not available on the web. Elsewhere the lines reach nothing.
+
+The relay and direct transports:
 
 - send one event per request, in the order captured, one request at a time;
 - treat 2xx as delivered;

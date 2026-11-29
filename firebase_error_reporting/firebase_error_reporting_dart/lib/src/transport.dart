@@ -6,6 +6,11 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
+import 'model.dart';
+import 'stdout_io.dart'
+    if (dart.library.js_interop) 'stdout_web.dart'
+    as output;
+
 /// How an `ErrorReporter` delivers events.
 ///
 /// * [ErrorReportingTransport.relay]: to a server you run, which checks the request and forwards it to Error
@@ -13,6 +18,9 @@ import 'package:meta/meta.dart';
 ///   credential of the project ships in the app.
 /// * [ErrorReportingTransport.direct]: straight to `projects.events.report`, with OAuth credentials (a
 ///   service account, Application Default Credentials) or an API key. For servers, jobs and internal tools.
+/// * [ErrorReportingTransport.structuredLog]: one JSON line per event on standard output, for a program on Cloud
+///   Run, Cloud Run functions, GKE or App Engine, whose logging agent passes the lines to Cloud Logging and Error
+///   Reporting. No network and no credential.
 sealed class ErrorReportingTransport {
   const ErrorReportingTransport._();
 
@@ -61,6 +69,41 @@ sealed class ErrorReportingTransport {
     return DirectTransport(credentials: credentials, apiKey: apiKey);
   }
 
+  /// Writes each event as one line of JSON to [sink] (standard output by default), in the structured-logging
+  /// format of Cloud Logging, with the `@type` of a `ReportedErrorEvent` so that Error Reporting takes it.
+  ///
+  /// The line reaches Error Reporting **only where a logging agent reads standard output** and passes it to Cloud
+  /// Logging: Cloud Run, Cloud Run functions, Google Kubernetes Engine, App Engine, or a Compute Engine VM with
+  /// the Ops Agent set to parse JSON. Elsewhere it is a line on standard output and nothing more. The program
+  /// needs no credential; the platform's agent writes with its own.
+  ///
+  /// The line holds `severity` (`ERROR`, or `CRITICAL` for a fatal error), `message` (the formatted error and
+  /// stack), `@type`, `eventTime`, `serviceContext` and `context` (user, request, location), `time` (so an event
+  /// written after a restart keeps its time), `logging.googleapis.com/trace`, `spanId` and `trace_sampled` when the
+  /// event has a [TraceContext] and the app's options have a `projectId`, and `logging.googleapis.com/labels`
+  /// when [labels] is not empty.
+  ///
+  /// Events go through the reporter's queue like those of the other transports, without the send delay: a queue
+  /// saved by a program that crashed is written, in order, when the next reporter on the same store starts.
+  ///
+  /// [sink] takes any [StringSink]; `stdout`, `stderr` and other `IOSink`s are flushed after each line. Throws an
+  /// [UnsupportedError] on the web.
+  factory ErrorReportingTransport.structuredLog({
+    StringSink? sink,
+    Map<String, String> labels = const <String, String>{},
+  }) {
+    if (!output.structuredLogSupported) {
+      throw UnsupportedError(
+        'ErrorReportingTransport.structuredLog is not available on the web: a browser has no standard output '
+        'that a logging agent reads.',
+      );
+    }
+    return StructuredLogTransport(
+      sink ?? output.standardOutput(),
+      labels: labels,
+    );
+  }
+
   /// Sends [body] once. Never throws. [proceed] is asked right before the request goes out (after the tokens
   /// were fetched); when it answers false nothing is sent and the result is `Cancelled`.
   @internal
@@ -69,6 +112,7 @@ sealed class ErrorReportingTransport {
     FirebaseApp app,
     Map<String, Object?> body, {
     bool Function()? proceed,
+    ErrorEvent? event,
   });
 }
 
@@ -187,6 +231,7 @@ final class RelayTransport extends ErrorReportingTransport {
     FirebaseApp app,
     Map<String, Object?> body, {
     bool Function()? proceed,
+    ErrorEvent? event,
   }) async {
     final Map<String, String> headers = <String, String>{};
     final _Token appCheck = await _appCheckToken(app);
@@ -303,6 +348,7 @@ final class DirectTransport extends ErrorReportingTransport {
     FirebaseApp app,
     Map<String, Object?> body, {
     bool Function()? proceed,
+    ErrorEvent? event,
   }) async {
     final String projectId = app.options.projectId ?? '';
     final Uri url = endpoint(projectId);
@@ -347,6 +393,88 @@ final class DirectTransport extends ErrorReportingTransport {
       }
       return result;
     }
+  }
+}
+
+/// The structured-log transport.
+@internal
+final class StructuredLogTransport extends ErrorReportingTransport {
+  /// A transport that writes to [sink].
+  StructuredLogTransport(
+    this.sink, {
+    Map<String, String> labels = const <String, String>{},
+  }) : labels = Map<String, String>.unmodifiable(labels),
+       super._();
+
+  /// Where the lines go.
+  final StringSink sink;
+
+  /// The `logging.googleapis.com/labels` of every line.
+  final Map<String, String> labels;
+
+  /// The `@type` that makes Error Reporting take a log entry as a `ReportedErrorEvent`.
+  static const String reportedErrorEventType =
+      'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent';
+
+  /// How long a flush of [sink] may take.
+  static const Duration flushTimeout = Duration(seconds: 5);
+
+  /// The line for [body], the `ReportedErrorEvent` of [event], as a JSON object.
+  Map<String, Object?> line(
+    Map<String, Object?> body,
+    ErrorEvent? event,
+    String? projectId,
+  ) {
+    final TraceContext? trace = event?.trace;
+    final bool linked =
+        trace != null && projectId != null && projectId.isNotEmpty;
+    return <String, Object?>{
+      'severity': event != null && event.fatal ? 'CRITICAL' : 'ERROR',
+      'message': body['message'],
+      '@type': reportedErrorEventType,
+      'eventTime': ?body['eventTime'],
+      'serviceContext': ?body['serviceContext'],
+      'context': ?body['context'],
+      'time': ?body['eventTime'],
+      if (linked)
+        'logging.googleapis.com/trace':
+            'projects/$projectId/traces/${trace.traceId}',
+      if (linked && trace.spanId != null)
+        'logging.googleapis.com/spanId': trace.spanId,
+      if (linked && trace.sampled != null)
+        'logging.googleapis.com/trace_sampled': trace.sampled,
+      if (labels.isNotEmpty) 'logging.googleapis.com/labels': labels,
+    };
+  }
+
+  @override
+  Future<SendResult> send(
+    http.Client client,
+    FirebaseApp app,
+    Map<String, Object?> body, {
+    bool Function()? proceed,
+    ErrorEvent? event,
+  }) async {
+    final String text;
+    try {
+      // jsonEncode escapes line breaks, so the event is one line whatever its message holds.
+      text = jsonEncode(line(body, event, app.options.projectId));
+    } on Object catch (error) {
+      return Dropped(
+        0,
+        'the event could not be encoded (${error.runtimeType})',
+      );
+    }
+    if (proceed != null && !proceed()) {
+      return const Cancelled();
+    }
+    try {
+      sink.writeln(text);
+    } on Object catch (error) {
+      return RetryLater('writing the log line failed (${error.runtimeType})');
+    }
+    await output.flushSink(sink, flushTimeout);
+    return const Delivered();
   }
 }
 

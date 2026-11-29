@@ -62,9 +62,18 @@ client for it in this repository, not published yet: it captures errors (`runGua
 hooks, other isolates), rewrites Dart frames into a format Error Reporting parses (without the library frames
 above the program's own code), queues reports on disk, and
 sends them through a relay (for apps; [`examples/error_reporting_relay`](../../examples/error_reporting_relay/)) or
-directly with a service account (for servers). Its README has the setup, and
+directly with a service account (for servers), or writes structured log lines that the logging agent of Cloud
+Run, GKE or App Engine passes on (for servers on Google Cloud). Its README has the setup, and
 [`examples/error_reporting_on_linux`](../../examples/error_reporting_on_linux/) is a Flutter Linux app that uses
 it.
+
+Which transport of `firebase_error_reporting_dart` to use:
+
+| Where the program runs | Transport | Credential in the program |
+| --- | --- | --- |
+| An app in users' hands (desktop, the web) | `relay`, to a relay of yours | none: the relay holds it |
+| A server or a job on Cloud Run, Cloud Run functions, GKE or App Engine | `structuredLog`, a JSON line on standard output that the platform's logging agent passes on | none |
+| Any other server, job or tool you run | `direct`, with a service account or Application Default Credentials | the service account's |
 
 ### A Sentry-protocol tracker
 

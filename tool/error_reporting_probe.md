@@ -37,6 +37,19 @@ dart tool/error_reporting_probe.dart --yes    # sends
 text. Unset it afterwards (`unset ER_ACCESS_TOKEN ER_API_KEY ER_OTHER_API_KEY`) and delete a key made only for
 this.
 
+### Case X1: a structured log line
+
+`dart tool/error_reporting_probe.dart --structured-line` prints case X1 and sends nothing. X1 is A6's error as
+`ErrorReportingTransport.structuredLog` writes it, byte for byte. It also prints two ways to get the line to Error
+Reporting, both run by you in your project:
+
+1. **A Cloud Run job that prints the line, then deleted.** The platform's logging agent parses the special fields,
+   as it does for a real server.
+2. **Without a deploy:** `gcloud logging write ... --payload-type=json`. The line becomes the `jsonPayload` as it
+   is, so this checks the `@type` only.
+
+Expected: X1 in A6's group, with D1 and H1, titled with `NoteRepository.load`.
+
 ## What it sends
 
 Every event has the service `error-reporting-probe`, the run tag as its version, and a message ending in
@@ -63,6 +76,7 @@ two `dart:` frames on top (as a core error has), and a `package:flutter` frame w
 | S16, S64, S256 | format A of about 16, 64 and 256 KiB | the size limit (6) |
 | T1 | `eventTime` 25 hours ahead | the documented refusal, status and body (8) |
 | K1 | A1 with `ER_OTHER_API_KEY` | how a key for another API is refused (8) |
+| X1 | A6's error as `ErrorReportingTransport.structuredLog` writes it, printed by `--structured-line` | does a structured log line land in A6's group? Sent by a logging agent, not by the probe |
 
 The probe sends the cases one at a time, a second apart, prints each status, and stops if the first request is
 refused with 401 or 403 (a wrong credential, a missing role, or the API not enabled). At the end it prints the
