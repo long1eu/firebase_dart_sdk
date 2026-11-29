@@ -6,7 +6,8 @@
 library;
 
 export 'src/format.dart' show MessageFormat, defaultLibraryFramePrefixes;
-export 'src/model.dart' show ErrorEvent, HttpRequestContext, SourceLocation;
+export 'src/model.dart'
+    show ErrorEvent, HttpRequestContext, SourceLocation, TraceContext;
 export 'src/reporter.dart' show BeforeSend, ErrorReporter;
 export 'src/store.dart' show ErrorReportingState, ErrorReportingStore;
 export 'src/transport.dart' show ErrorReportingTransport;

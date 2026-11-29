@@ -136,6 +136,150 @@ final class HttpRequestContext {
   }
 }
 
+/// The trace a server was handling when the error happened, for the structured-log transport: Cloud Logging links
+/// the entry to the trace (`logging.googleapis.com/trace`, `spanId` and `trace_sampled`). The other transports do
+/// not send it, because `events:report` has no trace field.
+///
+/// On Cloud Run and App Engine, take it from the request with [TraceContext.tryParseCloudTraceContext] or
+/// [TraceContext.tryParseTraceparent].
+@immutable
+final class TraceContext {
+  /// A trace [traceId] (32 hexadecimal digits, not all zero), with the [spanId] of the current span (16
+  /// hexadecimal digits) and whether the trace was [sampled]. Anything else throws an [ArgumentError], so a
+  /// value taken from a request cannot put arbitrary text into the log entry.
+  TraceContext({required String traceId, String? spanId, this.sampled})
+    : traceId = traceId.toLowerCase(),
+      spanId = spanId?.toLowerCase() {
+    if (!_traceId.hasMatch(this.traceId) || _zeros.hasMatch(this.traceId)) {
+      throw ArgumentError.value(
+        traceId,
+        'traceId',
+        'must be 32 hexadecimal digits, not all zero',
+      );
+    }
+    final String? span = this.spanId;
+    if (span != null && (!_spanId.hasMatch(span) || _zeros.hasMatch(span))) {
+      throw ArgumentError.value(
+        spanId,
+        'spanId',
+        'must be 16 hexadecimal digits, not all zero',
+      );
+    }
+  }
+
+  /// The trace of an `X-Cloud-Trace-Context` header (`TRACE_ID/SPAN_ID;o=OPTIONS`, the span id in decimal), or
+  /// null when [header] holds no valid trace id. A span id that is not a decimal number from 1 to 2^64-1, or
+  /// options other than `0` and `1`, are left out; the trace is kept.
+  static TraceContext? tryParseCloudTraceContext(String? header) {
+    final RegExpMatch? match = RegExp(
+      r'^([0-9a-fA-F]{32})(?:/([^;\s]*))?(?:;o=(\S*))?$',
+    ).firstMatch(header?.trim() ?? '');
+    if (match == null) {
+      return null;
+    }
+    String? span;
+    final String decimal = match.group(2) ?? '';
+    if (RegExp(r'^[0-9]{1,20}$').hasMatch(decimal)) {
+      final BigInt value = BigInt.parse(decimal);
+      if (value > BigInt.zero && value.bitLength <= 64) {
+        span = value.toRadixString(16).padLeft(16, '0');
+      }
+    }
+    final String? option = match.group(3);
+    try {
+      return TraceContext(
+        traceId: match.group(1)!,
+        spanId: span,
+        sampled: switch (option) {
+          '1' => true,
+          '0' => false,
+          _ => null,
+        },
+      );
+    } on ArgumentError {
+      // An all-zero trace id.
+      return null;
+    }
+  }
+
+  /// The trace of a W3C `traceparent` header (`00-TRACE_ID-SPAN_ID-FLAGS`), or null when [header] is not one.
+  static TraceContext? tryParseTraceparent(String? header) {
+    final RegExpMatch? match = RegExp(
+      r'^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$',
+    ).firstMatch(header?.trim().toLowerCase() ?? '');
+    if (match == null || match.group(1) == 'ff') {
+      return null;
+    }
+    try {
+      return TraceContext(
+        traceId: match.group(2)!,
+        spanId: match.group(3),
+        sampled: int.parse(match.group(4)!, radix: 16) & 1 == 1,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  /// Decodes the JSON of [toJson], or null when [json] is not valid.
+  static TraceContext? tryFromJson(Object? json) {
+    if (json is! Map<String, Object?>) {
+      return null;
+    }
+    final Object? traceId = json['traceId'];
+    final Object? spanId = json['spanId'];
+    final Object? sampled = json['sampled'];
+    if (traceId is! String ||
+        (spanId != null && spanId is! String) ||
+        (sampled != null && sampled is! bool)) {
+      return null;
+    }
+    try {
+      return TraceContext(
+        traceId: traceId,
+        spanId: spanId as String?,
+        sampled: sampled as bool?,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  static final RegExp _traceId = RegExp(r'^[0-9a-f]{32}$');
+  static final RegExp _spanId = RegExp(r'^[0-9a-f]{16}$');
+  static final RegExp _zeros = RegExp(r'^0+$');
+
+  /// The trace id: 32 lowercase hexadecimal digits.
+  final String traceId;
+
+  /// The span id: 16 lowercase hexadecimal digits, or null.
+  final String? spanId;
+
+  /// Whether the trace was sampled, or null when unknown.
+  final bool? sampled;
+
+  /// The JSON kept in the store.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'traceId': traceId,
+    'spanId': ?spanId,
+    'sampled': ?sampled,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is TraceContext &&
+      other.traceId == traceId &&
+      other.spanId == spanId &&
+      other.sampled == sampled;
+
+  @override
+  int get hashCode => Object.hash(traceId, spanId, sampled);
+
+  @override
+  String toString() =>
+      'TraceContext($traceId${spanId == null ? '' : '/$spanId'})';
+}
+
 /// An error, formatted and ready to be queued and sent.
 ///
 /// `beforeSend` (see `ErrorReporter`) receives it and may return a changed copy made with [copyWith], or null to
@@ -151,6 +295,7 @@ final class ErrorEvent {
     this.user,
     this.httpRequest,
     this.fatal = false,
+    this.trace,
   });
 
   /// Decodes the JSON of [toStoreJson]. Throws a [FormatException] for anything else.
@@ -174,6 +319,7 @@ final class ErrorEvent {
           ? HttpRequestContext.fromJson(request)
           : null,
       fatal: json['fatal'] == true,
+      trace: TraceContext.tryFromJson(json['trace']),
     );
   }
 
@@ -199,8 +345,11 @@ final class ErrorEvent {
   /// The error type and the top frame, which the reporter's rate limit counts by. Not sent.
   final String fingerprint;
 
-  /// A copy with the given fields replaced. Pass [clearUser], [clearHttpRequest] or [clearReportLocation] to
-  /// remove a field.
+  /// The trace of the request, sent only by the structured-log transport.
+  final TraceContext? trace;
+
+  /// A copy with the given fields replaced. Pass [clearUser], [clearHttpRequest], [clearReportLocation] or
+  /// [clearTrace] to remove a field.
   ErrorEvent copyWith({
     String? message,
     SourceLocation? reportLocation,
@@ -209,6 +358,8 @@ final class ErrorEvent {
     bool clearUser = false,
     bool clearHttpRequest = false,
     bool clearReportLocation = false,
+    TraceContext? trace,
+    bool clearTrace = false,
   }) => ErrorEvent(
     eventTime: eventTime,
     message: message ?? this.message,
@@ -219,6 +370,7 @@ final class ErrorEvent {
     user: clearUser ? null : user ?? this.user,
     httpRequest: clearHttpRequest ? null : httpRequest ?? this.httpRequest,
     fatal: fatal,
+    trace: clearTrace ? null : trace ?? this.trace,
   );
 
   /// The `ReportedErrorEvent` JSON for [service] and [version].
@@ -251,6 +403,7 @@ final class ErrorEvent {
     'user': ?user,
     'httpRequest': ?httpRequest?.toJson(),
     if (fatal) 'fatal': true,
+    'trace': ?trace?.toJson(),
   };
 
   @override
@@ -262,7 +415,8 @@ final class ErrorEvent {
       other.reportLocation == reportLocation &&
       other.user == user &&
       other.httpRequest == httpRequest &&
-      other.fatal == fatal;
+      other.fatal == fatal &&
+      other.trace == trace;
 
   @override
   int get hashCode => Object.hash(
@@ -273,6 +427,7 @@ final class ErrorEvent {
     user,
     httpRequest,
     fatal,
+    trace,
   );
 
   @override

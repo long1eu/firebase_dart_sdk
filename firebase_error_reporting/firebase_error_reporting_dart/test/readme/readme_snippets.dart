@@ -16,8 +16,8 @@ import 'package:firebase_error_reporting_dart/io.dart';
 late FirebaseApp app;
 late ErrorReporter reporter;
 
-// README.md:37
-Future<void> readmeLine37() async {
+// README.md:47
+Future<void> readmeLine47() async {
   final ErrorReporter reporter = ErrorReporter(
     app,
     service: 'notes-desktop',
@@ -27,8 +27,8 @@ Future<void> readmeLine37() async {
   );
 }
 
-// README.md:59
-Future<void> readmeLine59() async {
+// README.md:69
+Future<void> readmeLine69() async {
   final OAuthTokenProvider credentials = OAuthTokenProvider.serviceAccount(
     jsonDecode(File(Platform.environment['SERVICE_ACCOUNT_KEY_FILE']!).readAsStringSync()),
     scopes: const <String>['https://www.googleapis.com/auth/cloud-platform'],
@@ -41,15 +41,41 @@ Future<void> readmeLine59() async {
   );
 }
 
-// README.md:84
-Future<void> readmeLine84() async {
+// README.md:98
+Future<void> readmeLine98() async {
+  final ErrorReporter reporter = ErrorReporter(
+    app,
+    service: 'billing-api',
+    version: '2.0.1',
+    transport: ErrorReportingTransport.structuredLog(
+      labels: const <String, String>{'region': 'europe-west1'},
+    ),
+  );
+
+  // In a request handler: link the entry to the request's trace.
+  Future<void> handle(HttpRequest request) async {
+    try {
+      // ...
+    } on Object catch (error, stack) {
+      await reporter.recordError(
+        error,
+        stack,
+        trace: TraceContext.tryParseCloudTraceContext(request.headers.value('x-cloud-trace-context')) ??
+            TraceContext.tryParseTraceparent(request.headers.value('traceparent')),
+      );
+    }
+  }
+}
+
+// README.md:152
+Future<void> readmeLine152() async {
   await reporter.runGuarded(() async {
     // The program: errors that escape it, and errors of work it starts and nobody awaits, are reported.
   });
 }
 
-// README.md:90
-Future<void> readmeLine90() async {
+// README.md:158
+Future<void> readmeLine158() async {
   try {
     await File('notes.json').readAsString();
   } on FileSystemException catch (error, stack) {
@@ -57,8 +83,8 @@ Future<void> readmeLine90() async {
   }
 }
 
-// README.md:117
-Future<void> readmeLine117() async {
+// README.md:185
+Future<void> readmeLine185() async {
   await reporter.setUser('user-7f3a');
   await reporter.recordError(
     StateError('order not found'),
@@ -68,8 +94,8 @@ Future<void> readmeLine117() async {
   await reporter.setCollectionEnabled(false);
 }
 
-// README.md:135
-Future<void> readmeLine135() async {
+// README.md:203
+Future<void> readmeLine203() async {
   final ErrorReporter scrubbing = ErrorReporter(
     app,
     service: 'notes-desktop',
@@ -80,8 +106,8 @@ Future<void> readmeLine135() async {
   );
 }
 
-// README.md:158
-Future<void> readmeLine158() async {
+// README.md:226
+Future<void> readmeLine226() async {
     final ErrorReporter reporter = ErrorReporter(
       app,
       service: 'notes-desktop',

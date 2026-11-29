@@ -313,7 +313,8 @@ class ErrorReporter {
   ///
   /// Without a [stack] (or with an empty one) the stack of this call is used. [reason] says what the program
   /// was doing; its first line goes into the header. [fatal] means the program is about to end: the event is
-  /// sent at once and the header says `[fatal]`. [httpRequest] describes the request a server was handling.
+  /// sent at once and the header says `[fatal]`. [httpRequest] describes the request a server was handling, and
+  /// [trace] its trace, which only the structured-log transport sends.
   ///
   /// [typeName] replaces the runtime type of [error] in the header. Pass it on the web: a release build of
   /// `dart2js` shortens type names, so the runtime type changes from build to build.
@@ -326,6 +327,7 @@ class ErrorReporter {
     bool fatal = false,
     HttpRequestContext? httpRequest,
     String? typeName,
+    TraceContext? trace,
   }) {
     return _record(
       typeName ?? error.runtimeType.toString(),
@@ -334,6 +336,7 @@ class ErrorReporter {
       reason: reason,
       fatal: fatal,
       httpRequest: httpRequest,
+      traceContext: trace,
     );
   }
 
@@ -447,6 +450,7 @@ class ErrorReporter {
     Object? reason,
     bool fatal = false,
     HttpRequestContext? httpRequest,
+    TraceContext? traceContext,
     bool substituteStack = true,
   }) async {
     if (_closed) {
@@ -489,6 +493,7 @@ class ErrorReporter {
         user: _user,
         httpRequest: httpRequest == null ? null : _capRequest(httpRequest),
         fatal: fatal,
+        trace: traceContext,
       );
       final BeforeSend? hook = _beforeSend;
       if (hook != null) {
@@ -505,7 +510,13 @@ class ErrorReporter {
       _queue.add(event);
       _trimQueue();
       await _save();
-      _schedule(fatal ? Duration.zero : sendDelay);
+      if (transport is StructuredLogTransport) {
+        // A line on standard output costs nothing to write: write it before completing, so a program that exits
+        // right after `await recordError(...)` has written it. A fatal event does not wait for a backoff.
+        await _pump(ignoreBackoff: fatal);
+      } else {
+        _schedule(fatal ? Duration.zero : sendDelay);
+      }
     } on Object catch (error) {
       // Never report an error of the reporter: it could loop.
       _log('The error could not be recorded (${error.runtimeType}).');
@@ -611,6 +622,7 @@ class ErrorReporter {
           app,
           event.toReportJson(service: service, version: version),
           proceed: () => !_closed && isCollectionEnabled,
+          event: event,
         );
       } on Object catch (error) {
         result = RetryLater('the transport threw ${error.runtimeType}');

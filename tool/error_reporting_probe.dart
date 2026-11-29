@@ -41,7 +41,9 @@ Environment:
 
 Without --yes it prints the plan and sends nothing.
 --print prints the request bodies and exits; it needs no credential.
---only sends the listed cases only (for example --only=A1,B1).''';
+--only sends the listed cases only (for example --only=A1,B1).
+Case X1, a structured log line, is printed by
+firebase_error_reporting/firebase_error_reporting_dart/tool/probe_structured_line.dart.''';
 
 final RegExp _projectIdPattern = RegExp(r'^[a-z][a-z0-9-]{4,28}[a-z0-9]$');
 
