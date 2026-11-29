@@ -1,0 +1,57 @@
+// The default client factory: without an emulator the main constructor, with one
+// `FirebaseDatabase.emulator` on the host and port of the settings' `host:port`.
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
+import 'package:firebase_database_dart/firebase_database_dart.dart' as fs;
+import 'package:firebase_database_dart_platform/src/firebase_database.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+int _apps = 0;
+
+dart_app.FirebaseApp _app() => dart_app.FirebaseApp.withOptions(
+  const dart_app.FirebaseOptions(
+    apiKey: 'test-key',
+    appId: '1:1234567890:dart:test',
+    projectId: 'demo-client',
+  ),
+  name: 'create-client-${_apps++}',
+);
+
+Future<String> _urlOf(DatabaseClientSettings settings) async {
+  final fs.FirebaseDatabase db = createClient(_app(), settings);
+  final String url = db.databaseUrl.toString();
+  await db.close();
+  return url;
+}
+
+void main() {
+  void logger(fs.DatabaseLogLevel level, String message) {}
+
+  test('without an emulator: the production default database', () async {
+    expect(
+      await _urlOf(DatabaseClientSettings(logger: logger)),
+      'https://demo-client-default-rtdb.firebaseio.com',
+    );
+  });
+
+  test('with an emulator: its host and port', () async {
+    expect(
+      await _urlOf(
+        DatabaseClientSettings(logger: logger, emulatorHost: '10.0.2.2:9000'),
+      ),
+      'http://10.0.2.2:9000?ns=demo-client-default-rtdb',
+    );
+  });
+
+  test('with an IPv6 emulator host in brackets', () async {
+    expect(
+      await _urlOf(
+        DatabaseClientSettings(
+          logger: logger,
+          emulatorHost: '[::1]:9100',
+          databaseUrl: 'http://localhost:9100?ns=other',
+        ),
+      ),
+      'http://[::1]:9100?ns=other',
+    );
+  });
+}

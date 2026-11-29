@@ -33,7 +33,7 @@ final class RealtimeTarget {
       throw ArgumentError(
         'http://${joinHostPort(_address.host, _address.port)} is plain text, which only the '
         'Realtime Database emulator accepts. Use an https:// database URL, or select the '
-        "emulator with the emulatorHost argument ('host:port') of FirebaseDatabase.",
+        'emulator with FirebaseDatabase.emulator(app, host: host, port: port).',
       );
     }
   }

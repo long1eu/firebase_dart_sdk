@@ -1,3 +1,10 @@
+## Unreleased
+
+- The adapter creates its client with `FirebaseDatabase.emulator` after `useDatabaseEmulator`, and maps `keepSynced`
+  to `Query.startKeepingSynced` and `stopKeepingSynced`, in place of the members `firebase_database_dart` deprecates.
+  No change in behaviour. Releasing it needs the release of `firebase_database_dart` that adds those members, with the
+  dependency raised to it.
+
 ## 0.1.0
 
 - First version. An implementation of the platform interface of the official `firebase_database` plugin (13.1.0,

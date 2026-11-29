@@ -33,22 +33,22 @@ sealed class TransactionOutcome {
   const TransactionOutcome();
 
   /// Abort the transaction.
-  static const TransactionOutcome abort = TransactionAbort();
+  static const TransactionOutcome abort = AbortOutcome();
 }
 
 /// Commit [value] (JSON, may contain server values).
-final class TransactionSuccess extends TransactionOutcome {
+final class CommitOutcome extends TransactionOutcome {
   /// Creates the outcome.
-  const TransactionSuccess(this.value);
+  const CommitOutcome(this.value);
 
   /// The new value.
   final Object? value;
 }
 
 /// Abort the transaction.
-final class TransactionAbort extends TransactionOutcome {
+final class AbortOutcome extends TransactionOutcome {
   /// Use [TransactionOutcome.abort].
-  const TransactionAbort();
+  const AbortOutcome();
 }
 
 /// The user's update function: given the current value (JSON), returns the outcome. May run

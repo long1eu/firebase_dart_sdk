@@ -4,6 +4,9 @@
   is deprecated: use `SqlitePersistence.test`.
 - Better `ArgumentError` messages for an empty directory and for a URL that is not a database URL.
 - Docs: who owns the store and the order of close and clear.
+- The example and the docs use `FirebaseDatabase.emulator` and `Query.startKeepingSynced` of `firebase_database_dart`,
+  in place of the `emulatorHost:` parameter and `keepSynced(true)` that it deprecates. No code change; the example
+  needs the release of `firebase_database_dart` that adds them.
 
 ## 0.1.1
 

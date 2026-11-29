@@ -50,7 +50,22 @@ FirebaseDatabase databaseFromConfiguration({
       projectId: 'demo-example',
     ),
   );
-  return FirebaseDatabase(app, databaseUrl: url, emulatorHost: host);
+  if (host == null) {
+    return FirebaseDatabase(app, databaseUrl: url);
+  }
+  // `host:port`, an IPv6 host in brackets; Uri gives the host without them.
+  final Uri emulator = Uri.parse('http://$host');
+  if (!emulator.hasPort) {
+    throw ConfigurationError(
+      'The emulator host must be host:port, not "$host".',
+    );
+  }
+  return FirebaseDatabase.emulator(
+    app,
+    host: emulator.host,
+    port: emulator.port,
+    databaseUrl: url,
+  );
 }
 
 String? _nonEmpty(String? value) =>
