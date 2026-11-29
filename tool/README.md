@@ -82,6 +82,31 @@
   two packages that need each other before either is on pub.dev (`firebase_database_dart` has a dev dependency on
   `firebase_database_dart_sqlite`): the script then exports the whole repository and keeps only the named packages by
   path; it publishes that way only when each named package is a dev dependency, and otherwise only does the dry run.
+- `release_plan/`: which published packages changed since their release, so that only those get a tag. From the
+  repository root, `dart tool/release_plan/bin/release_plan.dart [--ref <ref>] [--json]` (no `pub get`: it uses
+  `dart:io` and `dart:convert` only; default ref `HEAD`, `--ref origin/main` after a `git fetch --tags`) reads every
+  `<folder>/<package>/pubspec.yaml` at the ref that has a version and no `publish_to: none` (not `examples/`, `dev/`,
+  `tool/`, nor `firebase_auth_dart`, `firebase_core_dart` and `firebase_auth_vm`, whose names on pub.dev are not
+  released from here) and prints one row per package: the latest version on pub.dev
+  (`https://pub.dev/api/packages/<name>`, a 404 is "not on pub.dev"), the pubspec version, the published files changed
+  since that release (with how many are under `lib/`), the suggested next version and the base commit. The base is the
+  `<package>-v<version>` tag of the pub.dev version, else the commit that last set `version: <that>` in the pubspec.
+  The compared files are what pub publishes: `lib/`, `bin/`, `example/`, `pubspec.yaml`, `README.md`, `CHANGELOG.md`,
+  `LICENSE` and `NOTICE`, minus what the package's `.pubignore` leaves out (such as `example/README.md`; only the
+  `.pubignore` at the package root is read). `CHANGELOG.md`, and a `pubspec.yaml` whose only change is the `version:`
+  line, are listed in the JSON as bookkeeping but do not count as a change. The suggestion comes from the unreleased
+  section of the CHANGELOG (`## Unreleased`, `## (unreleased)`, `## x.y.z (unreleased)`, or, once the pubspec is
+  ahead of pub.dev, `## <pubspec version>`): a line that starts with `Breaking` (`- **Breaking:**`, `### Breaking
+  changes`; not `### Breaking (unreleased API)`) is breaking, one that mentions a deprecation is a deprecation, and an
+  `### Added` heading or an entry that starts with `New`/`Add` or says a type `gains` a member is new API; anything
+  else is a fix. Versions follow `docs/support_policy.md`: before 1.0 a breaking change gives `0.(y+1).0` and
+  everything else `0.y.(z+1)`; from 1.0 on major, minor (deprecation, new API) and patch. The notes under the table name
+  the line that decided, a package that changed but has no unreleased section, and one with an unreleased section but
+  no change. `--check-tag <package>-v<version>` exits 1 when the version is not the pubspec version at the ref or when
+  nothing to release changed since the version on pub.dev (a package not on pub.dev passes); `publish.yml` runs it
+  before every publish. Exit codes: 0 done, 1 the tag failed, 2 an error (git, pub.dev, an unknown package). The tests
+  (`cd tool/release_plan && dart pub get && dart test`) use fakes for git and pub.dev; the CI job `release-plan` runs
+  them.
 - `print_test_failures.sh <log>`: the failed tests of a `dart test --reporter expanded` log with the first lines of each
   error; the test scripts call it on failure. The scripts name the expanded reporter because `dart test` switches to its
   `github` reporter under GitHub Actions.
@@ -450,6 +475,7 @@
   | `unit` | Fails unless every leg of `unit-legs` passed (the check name of the 3.8.0 unit job). | none (always) | yes |
   | `unit-stable` | Fails unless every leg of `unit-stable-legs` passed. | none (always) | yes |
   | `public-api` | The scanner's own analyze, format and tests, then `dart tool/public_api/bin/check_public_api.dart`. | `code` and `publicapi` | yes |
+  | `release-plan` | The analyze, format and tests of `tool/release_plan` (fakes for git and pub.dev, no network). | `code` and `releaseplan` | yes |
   | `integration` | `test_integration.sh standard` against the Firestore emulator on 8080, with the JS interop harness. | `code` | yes |
   | `integration-webchannel` | The same suite with `--transport=webchannel`, on a private emulator (8090). | `code` | yes |
   | `integration-webchannel-longpolling` | The same suite with `--transport=webchannel-longpolling`, on a private emulator. | `code` | yes |
@@ -638,6 +664,12 @@
     (`linux/run_in_container.sh unit linux/amd64`) and the Firebase Auth emulator tests (`start_auth_emulators.sh`, the
     VM and browser tests of `firebase_auth_providers_dart`, `test/auth_emulator_test.dart` of `firebase_admin_dart`, and
     `test/integration_auth`). Each job uploads its logs when it fails.
+  - `workflows/publish.yml`, on a tag `<package>-v<version>`: publishes that one package to pub.dev. The job `check`
+    (whole history and tags, no environment, no token) runs `dart tool/release_plan/bin/release_plan.dart --check-tag
+    <tag>` and fails a tag whose version is not the pubspec version or whose package has nothing to release since its
+    version on pub.dev. Only then does the job `publish` start: in the `pub.dev` environment, which waits for the
+    maintainer's approval, it checks the version and the `## <version>` heading again, runs the dry run and publishes
+    with the OpenID Connect token that pub.dev trusts (no stored secret).
   - `workflows/release.yml`, on a tag `v<version>` (all three packages) or `<package>-v<version>` (one), or by hand with
     a tag: for each package, in dependency order (`secure_flow` for its own tag, then `firebase_app_dart`,
     `firebase_auth_providers_dart`, `cloud_firestore_dart`), the pubspec version matches the tag, `CHANGELOG.md` has a

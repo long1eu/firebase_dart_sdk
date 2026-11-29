@@ -79,6 +79,13 @@ Behaviour is ported in Dart, not copied. Where the port deliberately differs fro
   one package per tag `<package>-v<version>`. It stores no secret: pub.dev trusts a short-lived
   token that GitHub issues to that one job, and each run waits for the maintainer's approval. The
   first version of a new package is published by hand.
+- Only a package with changes gets a tag. Before tagging, `dart tool/release_plan/bin/release_plan.dart --ref
+  origin/main` (after `git fetch --tags`) lists, for every published package, the published files changed since its
+  version on pub.dev and the next version its CHANGELOG suggests by the rules below. Then, per package with changes,
+  in the dependency order of `publish.yml`: set the version in `pubspec.yaml`, turn the unreleased CHANGELOG heading into
+  `## <version>`, merge, and push the tag `<package>-v<version>`. `publish.yml` runs the same tool with `--check-tag`
+  first and stops a tag whose package has nothing to release (`CHANGELOG.md` and the version line alone are not a
+  change) before the maintainer is asked to approve the publish.
 - Each package has a `CHANGELOG.md` with a heading for every version.
 - Versions follow [semantic versioning](https://semver.org/) as pub applies it before
   1.0: while the version is 0.x, a breaking change increments the minor version (0.1.x to

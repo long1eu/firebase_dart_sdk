@@ -28,6 +28,13 @@ name: Publish to pub.dev
 # - pub.dev only allows automated publishing for a package that already exists, so the FIRST
 #   version of a new package is published by hand (`dart pub publish` in its folder).
 #
+# Before any of that, the job `check` (no environment, no token) runs
+# `tool/release_plan/bin/release_plan.dart --check-tag <tag>`: it fails when the tag's version is not
+# the version in the package's pubspec.yaml, or when nothing the package publishes changed since its
+# latest version on pub.dev (CHANGELOG.md and the version line alone are not a change). So a tag for
+# an unchanged package stops there, before the maintainer is asked to approve. To see which packages
+# have changes, run `dart tool/release_plan/bin/release_plan.dart` (tool/README.md).
+#
 # The repository-wide tag `v<version>` publishes nothing: `release.yml` only validates it.
 on:
   push:
@@ -42,8 +49,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Fails a tag whose package has nothing to release. It needs the whole history and the tags: the
+  # release it compares against is the `<package>-v<version>` tag of the version on pub.dev, or the
+  # commit that set that version.
+  check:
+    name: Check ${{ github.ref_name }} has changes to release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+
+      - name: Check the tag against the last release
+        env:
+          TAG: ${{ github.ref_name }}
+        # No `pub get`: the tool uses dart:io and dart:convert only.
+        run: dart tool/release_plan/bin/release_plan.dart --check-tag "$TAG"
+
   publish:
     name: Publish ${{ github.ref_name }}
+    needs: check
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: pub.dev

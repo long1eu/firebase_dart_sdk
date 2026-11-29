@@ -96,7 +96,9 @@ In `cloud_firestore/cloud_firestore_dart`:
 - **No credentials in the repository.** Do not commit key files; samples use placeholders such
   as `my-project` and `demo-` project ids.
 - **Publishing is the maintainer's manual step.** `release.yml` validates a tag and never
-  publishes; CI has no pub.dev credentials.
+  publishes; CI has no pub.dev credentials. To see which packages have changes to release, run
+  `dart tool/release_plan/bin/release_plan.dart --ref origin/main`; `publish.yml` refuses a tag
+  whose package has none (`--check-tag`).
 - Do not weaken or remove assertions to make a test pass; report flaky tests instead.
 - Where the port deliberately differs from upstream, `docs/ARCHITECTURE.md` (Firestore) or the
   product's decisions document (`docs/<product>_decisions.md`) lists the deviation and the test
