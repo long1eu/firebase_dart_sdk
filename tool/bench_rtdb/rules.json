@@ -1,0 +1,10 @@
+{
+  "rules": {
+    ".read": true,
+    ".write": true,
+    "bench": {
+      "flat_100k": {".indexOn": ["score"]},
+      "flat_10k": {".indexOn": ["score"]}
+    }
+  }
+}

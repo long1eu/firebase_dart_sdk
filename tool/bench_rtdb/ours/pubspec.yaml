@@ -1,0 +1,18 @@
+name: bench_rtdb_ours
+description: Benchmark driver for firebase_database_dart of this repository, kept apart like the appsup one.
+publish_to: none
+environment:
+  sdk: ^3.8.0
+dependencies:
+  bench_rtdb:
+    path: ..
+  firebase_app_dart:
+    path: ../../../firebase_core/firebase_app_dart
+  firebase_database_dart:
+    path: ../../../firebase_database/firebase_database_dart
+dependency_overrides:
+  # firebase_database_dart asks for the hosted package; use the sibling checkout.
+  firebase_app_dart:
+    path: ../../../firebase_core/firebase_app_dart
+dev_dependencies:
+  vm_service: ^15.4.0

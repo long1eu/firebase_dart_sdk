@@ -1,0 +1,1229 @@
+{
+  "header": {
+    "date": "2026-11-23",
+    "machine_model": "Mac17,2",
+    "cpu": "Apple M5",
+    "cores": "10",
+    "ram_gb": 32,
+    "os": "macOS 27.2.1",
+    "thermal": "Note: No thermal warning level has been recorded / Note: No performance warning level has been recorded / Note: No CPU power status has been recorded",
+    "power": "Now drawing from 'AC Power'",
+    "low_power_mode": "0",
+    "dart": "3.12.2",
+    "dart_mode": "AOT (dart compile exe) for the Dart drivers",
+    "node": "v26.10.0",
+    "firebase_tools": "15.36.0",
+    "database_emulator_jar": "firebase-database-emulator-v4.11.2.jar",
+    "js_sdk": "firebase 13.4.0, @firebase/database 1.1.6",
+    "appsup_firebase_dart": "firebase_dart 2.0.0-dev.14",
+    "java": "openjdk version \"24.0.2\" 2025-07-15",
+    "git_commit": "3ddab197",
+    "git_dirty": false,
+    "emulator_ports": {
+      "database": 9410,
+      "hub": 9510,
+      "logging": 9610
+    },
+    "project": "demo-rtdb-bench",
+    "proxy": "every cell goes through the counting proxy (rtt 0 = no added delay)",
+    "schema_version": 2,
+    "dataset_sha256": {
+      "tiny": "19aea01cdf5b60a1c672bd4e95fe3c93db42b92ddea2381250f8a150eb83b9ab",
+      "flat_1k": "89867f6e68c11842c04dc5ead49a5ef2f69887a576e64fdbbc05cdc777ae25ef",
+      "flat_10k": "d35d9b07190156cca0dbf88f98401ece6db63125c67682cc9b05fd43094a691a",
+      "flat_100k": "4d9d132ea50bac191f6585900f057515d2c0e28c82252a64c0dccc13714a956f"
+    },
+    "compile_failures": {},
+    "emulator_data_resets": 0,
+    "repeats": 5,
+    "driver_order_per_repeat": [
+      [
+        "js",
+        "ours",
+        "ours_b"
+      ],
+      [
+        "ours_b",
+        "ours",
+        "js"
+      ],
+      [
+        "ours",
+        "ours_b",
+        "js"
+      ],
+      [
+        "js",
+        "ours_b",
+        "ours"
+      ],
+      [
+        "ours_b",
+        "js",
+        "ours"
+      ]
+    ],
+    "warm_iterations": "scenarios.json",
+    "ours_b": {
+      "executable": "build/driver_ours_b",
+      "commit": "d3adfd82 (dirty)"
+    }
+  },
+  "summary": [
+    {
+      "scenario": "write_update_same",
+      "driver": "js",
+      "rtt_ms": 0,
+      "repeats": 5,
+      "status": "ok",
+      "order_position_per_repeat": [
+        0,
+        2,
+        2,
+        0,
+        1
+      ],
+      "correct": true,
+      "correct_runs": "5/5",
+      "ops_total": 3220,
+      "metrics": {
+        "seq_ack_ms": {
+          "unit": "ms",
+          "p50": 0.239,
+          "p50_min": 0.22,
+          "p50_max": 0.643,
+          "p90": 0.31,
+          "p99": 0.418,
+          "min": 0.178,
+          "max": 3.768,
+          "n": 200,
+          "cv": 0.196,
+          "p50_per_repeat": [
+            0.643,
+            0.229,
+            0.22,
+            0.61,
+            0.239
+          ]
+        },
+        "pipelined_ops_per_s": {
+          "unit": "ops/s",
+          "p50": 850.132,
+          "p50_min": 564.256,
+          "p50_max": 862.789,
+          "min": 556.521,
+          "max": 872.286,
+          "n": 3,
+          "cv": 0.01,
+          "p50_per_repeat": [
+            564.256,
+            745.834,
+            861.532,
+            850.132,
+            862.789
+          ]
+        }
+      },
+      "proxy": {
+        "connections": 1,
+        "http_requests": 0,
+        "c2s_bytes": 629695,
+        "s2c_bytes": 154027,
+        "c2s_ws_frames": 3222,
+        "s2c_ws_frames": 3223,
+        "c2s_ws_messages": 3222,
+        "s2c_ws_messages": 3223,
+        "c2s_ws_control": 0,
+        "s2c_ws_control": 0
+      },
+      "rss_peak_mb": 151.906,
+      "rss_peak_mb_max": 189.266,
+      "rss_ps_peak_mb": 151.688,
+      "wall_s": 3.973,
+      "extra": {
+        "transport": "faye-websocket 0.11.4 (Node build of @firebase/database)",
+        "in_flight": 1000
+      },
+      "retried_after_emulator_reset": 0
+    },
+    {
+      "scenario": "write_update_same",
+      "driver": "ours",
+      "rtt_ms": 0,
+      "repeats": 5,
+      "status": "ok",
+      "order_position_per_repeat": [
+        1,
+        1,
+        0,
+        2,
+        2
+      ],
+      "correct": true,
+      "correct_runs": "5/5",
+      "ops_total": 3220,
+      "metrics": {
+        "seq_ack_ms": {
+          "unit": "ms",
+          "p50": 0.224,
+          "p50_min": 0.173,
+          "p50_max": 0.56,
+          "p90": 0.298,
+          "p99": 0.397,
+          "min": 0.138,
+          "max": 2.415,
+          "n": 200,
+          "cv": 0.314,
+          "p50_per_repeat": [
+            0.25,
+            0.224,
+            0.56,
+            0.173,
+            0.189
+          ]
+        },
+        "pipelined_ops_per_s": {
+          "unit": "ops/s",
+          "p50": 479.2,
+          "p50_min": 476.583,
+          "p50_max": 503.116,
+          "min": 471.046,
+          "max": 505.711,
+          "n": 3,
+          "cv": 0.006,
+          "p50_per_repeat": [
+            503.116,
+            492.135,
+            476.583,
+            479.2,
+            477.828
+          ]
+        }
+      },
+      "proxy": {
+        "connections": 1,
+        "http_requests": 0,
+        "c2s_bytes": 629661,
+        "s2c_bytes": 153979,
+        "c2s_ws_frames": 3221,
+        "s2c_ws_frames": 3222,
+        "c2s_ws_messages": 3221,
+        "s2c_ws_messages": 3222,
+        "c2s_ws_control": 0,
+        "s2c_ws_control": 0
+      },
+      "rss_peak_mb": 63.828,
+      "rss_peak_mb_max": 63.906,
+      "rss_ps_peak_mb": 63.641,
+      "wall_s": 6.337,
+      "extra": {
+        "transport": "dart:io WebSocket (firebase_database_dart)",
+        "in_flight": 1000
+      },
+      "retried_after_emulator_reset": 0
+    },
+    {
+      "scenario": "write_update_same",
+      "driver": "ours_b",
+      "rtt_ms": 0,
+      "repeats": 5,
+      "status": "ok",
+      "order_position_per_repeat": [
+        2,
+        0,
+        1,
+        1,
+        0
+      ],
+      "correct": true,
+      "correct_runs": "5/5",
+      "ops_total": 3220,
+      "metrics": {
+        "seq_ack_ms": {
+          "unit": "ms",
+          "p50": 0.277,
+          "p50_min": 0.205,
+          "p50_max": 0.578,
+          "p90": 0.427,
+          "p99": 0.632,
+          "min": 0.173,
+          "max": 3.159,
+          "n": 200,
+          "cv": 0.322,
+          "p50_per_repeat": [
+            0.277,
+            0.578,
+            0.205,
+            0.215,
+            0.576
+          ]
+        },
+        "pipelined_ops_per_s": {
+          "unit": "ops/s",
+          "p50": 8485.075,
+          "p50_min": 6257.196,
+          "p50_max": 10956.383,
+          "min": 4467.337,
+          "max": 11274.72,
+          "n": 3,
+          "cv": 0.1,
+          "p50_per_repeat": [
+            8485.075,
+            6257.196,
+            10956.383,
+            9157.341,
+            7073.937
+          ]
+        }
+      },
+      "proxy": {
+        "connections": 1,
+        "http_requests": 0,
+        "c2s_bytes": 629661,
+        "s2c_bytes": 153979,
+        "c2s_ws_frames": 3221,
+        "s2c_ws_frames": 3222,
+        "c2s_ws_messages": 3221,
+        "s2c_ws_messages": 3222,
+        "c2s_ws_control": 0,
+        "s2c_ws_control": 0
+      },
+      "rss_peak_mb": 58.547,
+      "rss_peak_mb_max": 59.0,
+      "rss_ps_peak_mb": 57.953,
+      "wall_s": 0.686,
+      "extra": {
+        "transport": "dart:io WebSocket (firebase_database_dart)",
+        "in_flight": 1000
+      },
+      "retried_after_emulator_reset": 0
+    }
+  ],
+  "per_repeat": [
+    [
+      {
+        "driver": "js",
+        "version": "13.4.0 / @firebase/database 1.1.6",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.643,
+            "p90": 0.738,
+            "p99": 2.751,
+            "min": 0.52,
+            "max": 3.768,
+            "mean": 0.7,
+            "cv": 0.531,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 564.256,
+            "min": 556.521,
+            "max": 564.846,
+            "mean": 561.874,
+            "cv": 0.008,
+            "values": [
+              556.521,
+              564.846,
+              564.256
+            ]
+          }
+        },
+        "extra": {
+          "transport": "faye-websocket 0.11.4 (Node build of @firebase/database)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 132.752,
+        "rss_max_mb": 189.266,
+        "rtt_ms": 0,
+        "wall_s": 5.689,
+        "rss_ps_peak_mb": 187.438,
+        "rss_peak_mb": 189.266,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629695,
+          "s2c_bytes": 154027,
+          "c2s_ws_frames": 3222,
+          "s2c_ws_frames": 3223,
+          "c2s_ws_messages": 3222,
+          "s2c_ws_messages": 3223,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 0
+      },
+      {
+        "driver": "ours",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.25,
+            "p90": 0.336,
+            "p99": 0.397,
+            "min": 0.184,
+            "max": 2.137,
+            "mean": 0.269,
+            "cv": 0.528,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 503.116,
+            "min": 499.583,
+            "max": 505.711,
+            "mean": 502.803,
+            "cv": 0.006,
+            "values": [
+              505.711,
+              503.116,
+              499.583
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 63.422,
+        "rss_max_mb": 63.422,
+        "rtt_ms": 0,
+        "wall_s": 6.382,
+        "rss_ps_peak_mb": 63.406,
+        "rss_peak_mb": 63.422,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 1
+      },
+      {
+        "driver": "ours_b",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.277,
+            "p90": 0.427,
+            "p99": 0.632,
+            "min": 0.22,
+            "max": 2.207,
+            "mean": 0.317,
+            "cv": 0.494,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 8485.075,
+            "min": 7944.579,
+            "max": 9651.671,
+            "mean": 8693.775,
+            "cv": 0.1,
+            "values": [
+              7944.579,
+              8485.075,
+              9651.671
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 59.0,
+        "rss_max_mb": 59.0,
+        "rtt_ms": 0,
+        "wall_s": 0.687,
+        "rss_ps_peak_mb": 57.953,
+        "rss_peak_mb": 59.0,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 2
+      }
+    ],
+    [
+      {
+        "driver": "ours_b",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.578,
+            "p90": 0.729,
+            "p99": 1.418,
+            "min": 0.436,
+            "max": 3.159,
+            "mean": 0.623,
+            "cv": 0.391,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 6257.196,
+            "min": 4467.337,
+            "max": 8342.788,
+            "mean": 6355.774,
+            "cv": 0.305,
+            "values": [
+              4467.337,
+              6257.196,
+              8342.788
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 58.609,
+        "rss_max_mb": 58.609,
+        "rtt_ms": 0,
+        "wall_s": 0.721,
+        "rss_ps_peak_mb": 58.609,
+        "rss_peak_mb": 58.609,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 0
+      },
+      {
+        "driver": "ours",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.224,
+            "p90": 0.298,
+            "p99": 0.63,
+            "min": 0.163,
+            "max": 0.758,
+            "mean": 0.241,
+            "cv": 0.314,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 492.135,
+            "min": 492.082,
+            "max": 497.518,
+            "mean": 493.912,
+            "cv": 0.006,
+            "values": [
+              492.082,
+              492.135,
+              497.518
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 63.484,
+        "rss_max_mb": 63.906,
+        "rtt_ms": 0,
+        "wall_s": 6.147,
+        "rss_ps_peak_mb": 63.875,
+        "rss_peak_mb": 63.906,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 1
+      },
+      {
+        "driver": "js",
+        "version": "13.4.0 / @firebase/database 1.1.6",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.229,
+            "p90": 0.281,
+            "p99": 0.397,
+            "min": 0.178,
+            "max": 0.445,
+            "mean": 0.238,
+            "cv": 0.163,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 745.834,
+            "min": 705.343,
+            "max": 750.735,
+            "mean": 733.971,
+            "cv": 0.034,
+            "values": [
+              705.343,
+              745.834,
+              750.735
+            ]
+          }
+        },
+        "extra": {
+          "transport": "faye-websocket 0.11.4 (Node build of @firebase/database)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 131.516,
+        "rss_max_mb": 170.859,
+        "rtt_ms": 0,
+        "wall_s": 4.256,
+        "rss_ps_peak_mb": 169.875,
+        "rss_peak_mb": 170.859,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629695,
+          "s2c_bytes": 154027,
+          "c2s_ws_frames": 3222,
+          "s2c_ws_frames": 3223,
+          "c2s_ws_messages": 3222,
+          "s2c_ws_messages": 3223,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 2
+      }
+    ],
+    [
+      {
+        "driver": "ours",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.56,
+            "p90": 0.696,
+            "p99": 1.39,
+            "min": 0.429,
+            "max": 2.415,
+            "mean": 0.594,
+            "cv": 0.329,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 476.583,
+            "min": 471.046,
+            "max": 478.977,
+            "mean": 475.535,
+            "cv": 0.009,
+            "values": [
+              478.977,
+              476.583,
+              471.046
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 63.344,
+        "rss_max_mb": 63.359,
+        "rtt_ms": 0,
+        "wall_s": 6.533,
+        "rss_ps_peak_mb": 63.359,
+        "rss_peak_mb": 63.359,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 0
+      },
+      {
+        "driver": "ours_b",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.205,
+            "p90": 0.248,
+            "p99": 0.303,
+            "min": 0.173,
+            "max": 0.317,
+            "mean": 0.213,
+            "cv": 0.131,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 10956.383,
+            "min": 10945.829,
+            "max": 11274.72,
+            "mean": 11058.977,
+            "cv": 0.017,
+            "values": [
+              10945.829,
+              10956.383,
+              11274.72
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 58.547,
+        "rss_max_mb": 58.547,
+        "rtt_ms": 0,
+        "wall_s": 0.347,
+        "rss_ps_peak_mb": 58.547,
+        "rss_peak_mb": 58.547,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 1
+      },
+      {
+        "driver": "js",
+        "version": "13.4.0 / @firebase/database 1.1.6",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.22,
+            "p90": 0.263,
+            "p99": 0.362,
+            "min": 0.183,
+            "max": 0.409,
+            "mean": 0.228,
+            "cv": 0.144,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 861.532,
+            "min": 855.344,
+            "max": 871.813,
+            "mean": 862.896,
+            "cv": 0.01,
+            "values": [
+              855.344,
+              861.532,
+              871.813
+            ]
+          }
+        },
+        "extra": {
+          "transport": "faye-websocket 0.11.4 (Node build of @firebase/database)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 114.843,
+        "rss_max_mb": 143.75,
+        "rtt_ms": 0,
+        "wall_s": 3.657,
+        "rss_ps_peak_mb": 143.672,
+        "rss_peak_mb": 143.75,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629695,
+          "s2c_bytes": 154027,
+          "c2s_ws_frames": 3222,
+          "s2c_ws_frames": 3223,
+          "c2s_ws_messages": 3222,
+          "s2c_ws_messages": 3223,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 2
+      }
+    ],
+    [
+      {
+        "driver": "js",
+        "version": "13.4.0 / @firebase/database 1.1.6",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.61,
+            "p90": 0.748,
+            "p99": 1.401,
+            "min": 0.468,
+            "max": 2.134,
+            "mean": 0.647,
+            "cv": 0.276,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 850.132,
+            "min": 748.227,
+            "max": 872.275,
+            "mean": 823.545,
+            "cv": 0.08,
+            "values": [
+              850.132,
+              748.227,
+              872.275
+            ]
+          }
+        },
+        "extra": {
+          "transport": "faye-websocket 0.11.4 (Node build of @firebase/database)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 117.859,
+        "rss_max_mb": 151.906,
+        "rtt_ms": 0,
+        "wall_s": 3.973,
+        "rss_ps_peak_mb": 151.688,
+        "rss_peak_mb": 151.906,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629695,
+          "s2c_bytes": 154027,
+          "c2s_ws_frames": 3222,
+          "s2c_ws_frames": 3223,
+          "c2s_ws_messages": 3222,
+          "s2c_ws_messages": 3223,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 0
+      },
+      {
+        "driver": "ours_b",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.215,
+            "p90": 0.257,
+            "p99": 0.305,
+            "min": 0.174,
+            "max": 0.362,
+            "mean": 0.221,
+            "cv": 0.122,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 9157.341,
+            "min": 8669.794,
+            "max": 9772.974,
+            "mean": 9200.036,
+            "cv": 0.06,
+            "values": [
+              8669.794,
+              9157.341,
+              9772.974
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 58.453,
+        "rss_max_mb": 58.453,
+        "rtt_ms": 0,
+        "wall_s": 0.395,
+        "rss_ps_peak_mb": 56.672,
+        "rss_peak_mb": 58.453,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 1
+      },
+      {
+        "driver": "ours",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.173,
+            "p90": 0.208,
+            "p99": 0.269,
+            "min": 0.145,
+            "max": 0.368,
+            "mean": 0.18,
+            "cv": 0.154,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 479.2,
+            "min": 477.288,
+            "max": 480.554,
+            "mean": 479.014,
+            "cv": 0.003,
+            "values": [
+              477.288,
+              479.2,
+              480.554
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 62.906,
+        "rss_max_mb": 63.906,
+        "rtt_ms": 0,
+        "wall_s": 6.321,
+        "rss_ps_peak_mb": 63.641,
+        "rss_peak_mb": 63.906,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 2
+      }
+    ],
+    [
+      {
+        "driver": "ours_b",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.576,
+            "p90": 0.687,
+            "p99": 1.576,
+            "min": 0.442,
+            "max": 2.155,
+            "mean": 0.604,
+            "cv": 0.322,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 7073.937,
+            "min": 4604.327,
+            "max": 8561.204,
+            "mean": 6746.489,
+            "cv": 0.296,
+            "values": [
+              4604.327,
+              7073.937,
+              8561.204
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 58.547,
+        "rss_max_mb": 58.547,
+        "rtt_ms": 0,
+        "wall_s": 0.686,
+        "rss_ps_peak_mb": 57.922,
+        "rss_peak_mb": 58.547,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 0
+      },
+      {
+        "driver": "js",
+        "version": "13.4.0 / @firebase/database 1.1.6",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.239,
+            "p90": 0.31,
+            "p99": 0.418,
+            "min": 0.184,
+            "max": 0.503,
+            "mean": 0.251,
+            "cv": 0.196,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 862.789,
+            "min": 860.609,
+            "max": 872.286,
+            "mean": 865.228,
+            "cv": 0.007,
+            "values": [
+              860.609,
+              862.789,
+              872.286
+            ]
+          }
+        },
+        "extra": {
+          "transport": "faye-websocket 0.11.4 (Node build of @firebase/database)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 114.546,
+        "rss_max_mb": 143.609,
+        "rtt_ms": 0,
+        "wall_s": 3.64,
+        "rss_ps_peak_mb": 143.531,
+        "rss_peak_mb": 143.609,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629695,
+          "s2c_bytes": 154027,
+          "c2s_ws_frames": 3222,
+          "s2c_ws_frames": 3223,
+          "c2s_ws_messages": 3222,
+          "s2c_ws_messages": 3223,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 1
+      },
+      {
+        "driver": "ours",
+        "version": "firebase_database_dart 0.0.1 (path) / Dart 3.12.2",
+        "scenario": "write_update_same",
+        "status": "ok",
+        "ops_total": 3220,
+        "correct": true,
+        "metrics": {
+          "seq_ack_ms": {
+            "unit": "ms",
+            "n": 200,
+            "p50": 0.189,
+            "p90": 0.24,
+            "p99": 0.349,
+            "min": 0.138,
+            "max": 0.724,
+            "mean": 0.201,
+            "cv": 0.279,
+            "values": null
+          },
+          "pipelined_ops_per_s": {
+            "unit": "ops/s",
+            "n": 3,
+            "p50": 477.828,
+            "min": 477.454,
+            "max": 478.575,
+            "mean": 477.952,
+            "cv": 0.001,
+            "values": [
+              477.454,
+              477.828,
+              478.575
+            ]
+          }
+        },
+        "extra": {
+          "transport": "dart:io WebSocket (firebase_database_dart)",
+          "in_flight": 1000
+        },
+        "rss_end_mb": 62.875,
+        "rss_max_mb": 63.828,
+        "rtt_ms": 0,
+        "wall_s": 6.337,
+        "rss_ps_peak_mb": 63.813,
+        "rss_peak_mb": 63.828,
+        "rss_peak_source": "driver ru_maxrss",
+        "proxy": {
+          "connections": 1,
+          "http_requests": 0,
+          "c2s_bytes": 629661,
+          "s2c_bytes": 153979,
+          "c2s_ws_frames": 3221,
+          "s2c_ws_frames": 3222,
+          "c2s_ws_messages": 3221,
+          "s2c_ws_messages": 3222,
+          "c2s_ws_control": 0,
+          "s2c_ws_control": 0
+        },
+        "server_state_checked": true,
+        "order_position": 2
+      }
+    ]
+  ]
+}
