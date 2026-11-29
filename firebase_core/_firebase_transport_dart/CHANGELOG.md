@@ -27,7 +27,10 @@ The package was never published, so these changes have no deprecation path; the 
 - `TransportException.statusCode`: the HTTP status of a `redirected` refusal (null for the other failures). A
   `sendCapped(acceptNotModified: true)` caller gets a 304 Not Modified from the request's origin as a `CappedResponse`
   with an empty body; every other 3xx is still refused. `sendStreaming`'s `headersDeadline` and `readCapped`'s
-  `deadline` are optional: null means no deadline, for a caller with its own watchdog. Existing calls behave as before.
+  `deadline` are `required Duration?`: an explicit null means no deadline, for a caller with its own watchdog, and then
+  a `cancel` future is required (without one the call throws `ArgumentError` before it sends or reads). `readCapped`
+  takes an optional `cancel` future, which ends the read with `TransportFailure.cancelled`. An accepted 304 also
+  completes the request's abort future, so its connection is released whatever the client does with the body.
 
 ## 0.1.0
 

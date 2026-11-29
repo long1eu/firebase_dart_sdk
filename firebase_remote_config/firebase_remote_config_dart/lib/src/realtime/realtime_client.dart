@@ -406,6 +406,7 @@ final class RealtimeClient {
       response = await sendStreaming(
         _client,
         (Future<void> abort) => _build(abort, project, installation),
+        headersDeadline: null,
         cancel: connection.abort.future,
       );
     } catch (error) {
@@ -482,7 +483,13 @@ final class RealtimeClient {
     ));
     final CappedResponse body;
     try {
-      body = await readCapped(response, cap: errorBodyCap);
+      // No deadline: the watchdog ends a stalled body and aborts through the cancel future.
+      body = await readCapped(
+        response,
+        cap: errorBodyCap,
+        deadline: null,
+        cancel: connection.abort.future,
+      );
     } catch (error) {
       if (!connection.finished) {
         _finish(connection, const _Transport());

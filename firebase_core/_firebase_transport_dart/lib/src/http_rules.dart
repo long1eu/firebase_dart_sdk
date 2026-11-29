@@ -41,11 +41,13 @@ final class CappedResponse {
 /// aborts and throws [TransportException] with [TransportFailure.redirected] and the response's
 /// [TransportException.statusCode], and its body is not read. With [acceptNotModified], a 304 Not
 /// Modified from the request's origin is returned instead, with an empty body (any bytes the server
-/// sent are not read); every other 3xx is still refused. A 2xx body past [successCap] aborts and throws [CapExceededException]. A non-2xx body is
-/// cut at [errorCap] and returned with [CappedResponse.truncated] true. Past [deadline], measured
-/// from the call to the end of the body, it aborts and throws [TimeoutException]. When [cancel]
-/// completes, it aborts and throws [TransportException] with [TransportFailure.cancelled]. Every
-/// exception of the client becomes a [TransportException]. The first failure wins.
+/// sent are not read, and the request is aborted so its connection is released); every other 3xx
+/// is still refused. A 2xx body past [successCap] aborts and throws [CapExceededException]. A
+/// non-2xx body is cut at [errorCap] and returned with [CappedResponse.truncated] true. Past
+/// [deadline], measured from the call to the end of the body, it aborts and throws
+/// [TimeoutException]. When [cancel] completes, it aborts and throws [TransportException] with
+/// [TransportFailure.cancelled]. Every exception of the client becomes a [TransportException]. The
+/// first failure wins.
 Future<CappedResponse> sendCapped(
   http.Client client,
   http.BaseRequest Function(Future<void> abort) build, {
@@ -88,7 +90,9 @@ Future<CappedResponse> sendCapped(
 /// [build] receives the future that aborts the request and must give it to `http.AbortableRequest`
 /// (or another `http.Abortable` request). Waits for the response headers at most
 /// [headersDeadline]; past it, aborts and throws [TimeoutException]. A null [headersDeadline] waits
-/// without a deadline, for a caller with its own watchdog (which then aborts through [cancel]). Redirects are refused as in
+/// without a deadline, for a caller with its own watchdog, which then aborts through [cancel]: a
+/// null [headersDeadline] without [cancel] could wait forever, so it throws [ArgumentError] before
+/// anything is sent. Redirects are refused as in
 /// [sendCapped]. The returned response has the status, headers, request and other fields of the
 /// client's response, and a single-subscription body stream that aborts the request when its
 /// subscription is cancelled or when [cancel] completes (it then ends with a [TransportException]
@@ -103,10 +107,17 @@ Future<CappedResponse> sendCapped(
 Future<http.StreamedResponse> sendStreaming(
   http.Client client,
   http.BaseRequest Function(Future<void> abort) build, {
-  Duration? headersDeadline,
+  required Duration? headersDeadline,
   Duration? idleTimeout,
   Future<void>? cancel,
 }) async {
+  if (headersDeadline == null && cancel == null) {
+    throw ArgumentError.value(
+      headersDeadline,
+      'headersDeadline',
+      'A null headersDeadline needs a cancel future',
+    );
+  }
   final Completer<void> abort = Completer<void>();
   final http.BaseRequest request = build(abort.future)..followRedirects = false;
   final _StreamingSend send = _StreamingSend(abort, request, idleTimeout);
@@ -144,13 +155,23 @@ Future<http.StreamedResponse> sendStreaming(
 /// [TimeoutException] or a [CapExceededException] from the body stream (the stream [sendStreaming]
 /// returns) is thrown unchanged; any other stream error completes the future with a
 /// [TransportException]. Past [deadline] the subscription is cancelled and [TimeoutException] is
-/// thrown. A null [deadline] reads without one (the body stream's own idle timeout or the caller's
-/// watchdog then ends a stalled body).
+/// thrown. When [cancel] completes, the subscription is cancelled and [TransportException] with
+/// [TransportFailure.cancelled] is thrown. A null [deadline] reads without one, for a caller with
+/// its own watchdog, which then ends the read through [cancel]: a null [deadline] without [cancel]
+/// could wait forever, so it throws [ArgumentError] before the body is listened to.
 Future<CappedResponse> readCapped(
   http.StreamedResponse response, {
   required int cap,
-  Duration? deadline,
+  required Duration? deadline,
+  Future<void>? cancel,
 }) async {
+  if (deadline == null && cancel == null) {
+    throw ArgumentError.value(
+      deadline,
+      'deadline',
+      'A null deadline needs a cancel future',
+    );
+  }
   final _LimitedReader reader = _LimitedReader(response, cap);
   final Timer? timer = deadline == null
       ? null
@@ -162,11 +183,16 @@ Future<CappedResponse> readCapped(
             ),
           );
         });
+  final _CancelHook hook = _CancelHook.watch(
+    cancel,
+    () => reader.fail(const TransportException(TransportFailure.cancelled)),
+  );
   try {
     reader.start();
     return await reader.result.future;
   } finally {
     timer?.cancel();
+    hook.clear();
   }
 }
 
@@ -446,10 +472,12 @@ final class _CappedReader {
     if (acceptNotModified &&
         response.statusCode == 304 &&
         !_isOffOrigin(response, _request.url)) {
-      // A 304 has no body and is not followed; any bytes sent with it are not read.
+      // A 304 has no body and is not followed; any bytes sent with it are not read, and the
+      // request is aborted so its connection is released whatever the client does with the body.
       _discard(response.stream);
       _response = response;
       _complete(truncated: false);
+      _stop();
       return;
     }
     if (_isRedirect(response, _request.url)) {
