@@ -481,8 +481,8 @@ void main() {
     });
 
     test('the app that a first call creates while another package deletes its '
-        'app is deleted at the next call, which creates another one for the '
-        'app created again', () async {
+        'app is taken over by the app created again, with its providers, and '
+        'deleted with it', () async {
       final FirebaseApp app = await Firebase.initializeApp(
         name: 'in-window',
         options: _options,
@@ -510,13 +510,11 @@ void main() {
         name: app.name,
         options: _options,
       );
-      final dart_app.FirebaseApp second = appFor(again);
-      expect(second, isNot(same(orphan)));
-      expect(dartAppNamed(app.name), same(second));
-      expect(second.authProvider, same(made.last));
-      expect(made, hasLength(2));
+      expect(appFor(again), same(orphan));
+      expect(orphan.authProvider, same(made.single), reason: 'kept');
+      expect(made, hasLength(1), reason: 'the factory is not asked');
       await again.delete();
-      expect(dart_app.Firebase.apps, isEmpty);
+      expect(dart_app.Firebase.apps, isEmpty, reason: 'deleted with again');
     });
 
     test('a call is refused although the app of another package is still '

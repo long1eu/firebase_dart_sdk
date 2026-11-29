@@ -27,9 +27,9 @@
 - `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
   which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
 - The `firebase_app_dart` app that a package's first call creates while `FirebaseApp.delete()` runs, after the app of
-  another package was deleted, is deleted by that package's next call for the name, which creates a new one; before, it
-  stayed, with the providers of the deleted app. A package that reaches the FlutterFire app created again before that
-  call uses the stale app until then, and that delete closes its clients.
+  another package was deleted, is taken over by the FlutterFire app created again: that package's next call for the name
+  uses it and deletes it with that app; before, nothing deleted it. It keeps the providers it was created with, those of
+  the deleted app.
 - While `FirebaseApp.delete()` runs, a call that needs the clients throws the documented `internal` also when this
   instance's clients for the app could not be created before (for example an app created again without a project id);
   before, it threw `firebase_core`'s `no-app` then.
