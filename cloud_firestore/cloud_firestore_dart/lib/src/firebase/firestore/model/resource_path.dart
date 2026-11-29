@@ -8,7 +8,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/base_path.dart
 class ResourcePath extends BasePath<ResourcePath> {
   const ResourcePath._([super.segments = const <String>[]]);
 
-  /// Creates a path over [segments]; the empty list gives [empty].
+  /// Returns a path over [segments]; the empty list gives the shared [empty] path.
   factory ResourcePath.fromSegments(List<String> segments) {
     return segments.isEmpty ? empty : ResourcePath._(segments);
   }
@@ -40,7 +40,7 @@ class ResourcePath extends BasePath<ResourcePath> {
     return ResourcePath._(segments.toList(growable: false));
   }
 
-  /// The path with no segments, which refers to the root of the database.
+  /// The path without segments, i.e. the root of the database; the parent of every top-level collection.
   static const ResourcePath empty = ResourcePath._();
 
   @override

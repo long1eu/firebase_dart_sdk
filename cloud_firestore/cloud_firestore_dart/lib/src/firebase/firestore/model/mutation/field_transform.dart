@@ -8,13 +8,13 @@ import 'package:firebase_app_dart/internal.dart';
 
 /// A field path and the operation to perform upon it.
 class FieldTransform {
-  /// Creates a transform of [fieldPath] by [operation].
+  /// Pairs the field to change with the [operation] that computes its new value.
   const FieldTransform(this.fieldPath, this.operation);
 
-  /// The field the transform is applied to.
+  /// The field the transform changes, relative to the document root.
   final FieldPath fieldPath;
 
-  /// The operation that computes the new value of the field.
+  /// Computes the new value of the field from its current one (or from nothing when it is missing).
   final TransformOperation operation;
 
   @override

@@ -16,13 +16,13 @@ import 'package:firebase_app_dart/internal.dart';
 ///   2. foo.bar - Overwrites only the field bar of the object foo. If foo is not an object, foo is replaced with an
 ///   object containing foo.
 class FieldMask {
-  /// Creates a mask over the paths in [mask].
+  /// Holds [mask] as is (not copied); a patch only touches the fields it lists.
   const FieldMask(this.mask);
 
   /// A mask without any field; used for documents that are not mutated locally.
   static const FieldMask empty = FieldMask(<FieldPath>{});
 
-  /// The paths this mask covers.
+  /// The field paths that a patch is allowed to change; other fields of the document stay as they are.
   final Set<FieldPath> mask;
 
   /// Verifies that [fieldPath] is included by at least one field in this field mask.

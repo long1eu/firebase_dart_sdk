@@ -13,7 +13,7 @@ abstract class ArrayTransformOperation implements TransformOperation {
   /// Creates the operation for [elements].
   const ArrayTransformOperation(this.elements);
 
-  /// The elements to add to or remove from the array.
+  /// The elements the operation adds or removes, in the order the user gave them.
   final List<FieldValue> elements;
 
   @override
@@ -83,7 +83,7 @@ bool _sameElement(FieldValue a, FieldValue b) => a.compareTo(b) == 0;
 
 /// An array union transform operation.
 class ArrayTransformOperationUnion extends ArrayTransformOperation {
-  /// Creates an operation that adds the [elements] that the array does not hold yet.
+  /// Adds each of the [elements] that is not yet in the array, appending it at the end.
   ArrayTransformOperationUnion(super.elements);
 
   @override
@@ -101,7 +101,7 @@ class ArrayTransformOperationUnion extends ArrayTransformOperation {
 
 /// An array remove transform operation.
 class ArrayTransformOperationRemove extends ArrayTransformOperation {
-  /// Creates an operation that removes every occurrence of the [elements].
+  /// Removes every occurrence of each of the [elements] from the array.
   ArrayTransformOperationRemove(super.elements);
 
   @override

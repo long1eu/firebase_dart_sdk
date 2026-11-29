@@ -63,7 +63,7 @@ part 'vector_field_value.dart';
 ///   * Array
 ///   * Object
 abstract class FieldValue implements Comparable<FieldValue> {
-  /// Creates a value; the subclasses are immutable.
+  /// Base constructor of the immutable value classes; being const lets shared instances be compile-time constants.
   const FieldValue();
 
   // This order is the order of the backend. The numbers are only compared in
@@ -142,7 +142,8 @@ abstract class FieldValue implements Comparable<FieldValue> {
     return val == null ? 'null' : val.toString();
   }
 
-  /// Compares by [typeOrder]; for subclasses to call once they know [other] is not of their own type, and it asserts that the orders differ.
+  /// Compares by [typeOrder]; for subclasses to call once they know [other] is not of their own type, and it asserts
+  /// that the orders differ.
   int defaultCompareTo(FieldValue other) {
     final int cmp = typeOrder.compareTo(other.typeOrder);
     hardAssert(

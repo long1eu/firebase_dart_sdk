@@ -6,10 +6,10 @@ part of 'field_value.dart';
 
 /// A wrapper for integer/long values in Firestore.
 class IntegerValue extends NumberValue {
-  /// Creates a value over [_value].
+  /// Wraps a 64-bit integer; it compares with doubles and decimals by exact numeric value.
   const IntegerValue(this._value);
 
-  /// Creates a value over [value].
+  /// Same as the constructor; named to mirror the other value classes.
   factory IntegerValue.valueOf(int value) => IntegerValue(value);
 
   /// The largest and the smallest 64 bit integers.

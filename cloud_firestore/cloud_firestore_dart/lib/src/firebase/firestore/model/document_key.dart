@@ -41,7 +41,7 @@ class DocumentKey implements Comparable<DocumentKey> {
     return path.length >= 2 && path.segments[path.length - 2] == collectionId;
   }
 
-  /// Orders keys by path; usable wherever a [Comparator] is expected.
+  /// Orders keys by their path, so it can be used wherever a [Comparator] of keys is expected.
   static int comparator(DocumentKey a, DocumentKey b) =>
       a.path.compareTo(b.path);
 

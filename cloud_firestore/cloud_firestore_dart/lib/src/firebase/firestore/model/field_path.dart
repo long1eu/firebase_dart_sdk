@@ -80,12 +80,12 @@ class FieldPath extends BasePath<FieldPath> {
     return segments.isEmpty ? FieldPath.emptyPath : FieldPath._(segments);
   }
 
-  /// The path of the document key, as used by queries ordering or filtering by `__name__`.
+  /// The path of the document key (`__name__`), used by queries that order or filter by the key of a document.
   static final FieldPath keyPath = FieldPath.fromSingleSegment(
     DocumentKey.keyFieldName,
   );
 
-  /// The path with no segments, which refers to the whole document.
+  /// The path without segments, which stands for the whole document.
   static const FieldPath emptyPath = FieldPath._(<String>[]);
 
   @override
@@ -139,6 +139,6 @@ class FieldPath extends BasePath<FieldPath> {
     return builder.toString();
   }
 
-  /// Whether this path is the document key path ([keyPath]).
+  /// => Whether this path refers to the document key (`__name__`) rather than to a field of the document data.
   bool get isKeyField => this == keyPath;
 }

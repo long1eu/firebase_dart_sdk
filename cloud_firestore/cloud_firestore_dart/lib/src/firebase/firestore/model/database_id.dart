@@ -8,23 +8,24 @@
 class DatabaseId implements Comparable<DatabaseId> {
   const DatabaseId._(this.projectId, this.databaseId);
 
-  /// The ID of the default database (`(default)`) of [projectId].
+  /// Returns the ID of the default database of [projectId].
   factory DatabaseId.forProject(String projectId) {
     return DatabaseId.forDatabase(projectId, defaultDatabaseId);
   }
 
-  /// The ID of the database named [databaseId] in [projectId].
+  /// Returns the ID of the database named [databaseId] in [projectId].
   factory DatabaseId.forDatabase(String projectId, String databaseId) {
     return DatabaseId._(projectId, databaseId);
   }
 
-  /// The ID of the database every project has, used when none is named.
+  /// The ID of the database that every project has (`(default)`), used when no database is named.
   static const String defaultDatabaseId = '(default)';
 
-  /// The ID of the Google Cloud project that owns the database.
+  /// The Google Cloud project ID, as in `firebase_options`; the first part of the ordering and of resource names.
   final String projectId;
 
-  /// The ID of the database inside the project, or [defaultDatabaseId].
+  /// The database name inside the project, or [defaultDatabaseId]; the second part of the ordering and of resource
+  /// names.
   final String databaseId;
 
   @override

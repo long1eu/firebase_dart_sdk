@@ -10,7 +10,7 @@ class SnapshotVersion implements Comparable<SnapshotVersion> {
   /// Creates a new version representing the given timestamp.
   const SnapshotVersion(this.timestamp);
 
-  /// The point in time of this version; the backend uses its commit and read times.
+  /// The point in time, with nanosecond precision, taken from the backend's commit, update or read time.
   final Timestamp timestamp;
 
   /// A version that is smaller than all other versions.

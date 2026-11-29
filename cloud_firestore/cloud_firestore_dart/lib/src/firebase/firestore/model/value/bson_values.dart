@@ -123,10 +123,10 @@ class MaxKeyValue extends FieldValue {
 /// A 32-bit integer, encoded as `{__int__: <integer>}`. It sorts with the
 /// other numbers, by its numeric value.
 class Int32FieldValue extends NumberValue {
-  /// Creates a value over [_value].
+  /// Wraps the 32-bit integer; numbers of every kind compare by their numeric value.
   const Int32FieldValue(this._value);
 
-  /// Creates a value over [value].
+  /// Same as the constructor; named to mirror the other value classes.
   factory Int32FieldValue.valueOf(Int32Value value) => Int32FieldValue(value);
 
   final Int32Value _value;
@@ -166,11 +166,11 @@ class Int32FieldValue extends NumberValue {
 /// A 128-bit decimal, encoded as `{__decimal128__: <string>}`. It sorts with
 /// the other numbers, by its exact numeric value.
 class Decimal128FieldValue extends NumberValue {
-  /// Creates a value over [_value], parsing its string once into [number].
+  /// Wraps the decimal and parses its string once into [number], so comparisons do not parse again.
   Decimal128FieldValue(this._value)
     : number = ExactNumber.parse(_value.stringValue);
 
-  /// Creates a value over [value].
+  /// Same as the constructor; named to mirror the other value classes.
   factory Decimal128FieldValue.valueOf(Decimal128Value value) =>
       Decimal128FieldValue(value);
 
@@ -182,7 +182,7 @@ class Decimal128FieldValue extends NumberValue {
   @override
   Decimal128Value get value => _value;
 
-  /// Whether the decimal is NaN.
+  /// => Whether the decimal is NaN; the extremum transforms test it because NaN wins over every other number there.
   bool get isNaN => number.isNaN;
 
   /// The closest double.
@@ -219,10 +219,10 @@ class Decimal128FieldValue extends NumberValue {
 /// A BSON ObjectId, encoded as `{__oid__: <string>}`. It sorts between
 /// references and geo points.
 class BsonObjectIdValue extends FieldValue {
-  /// Creates a value over [_value].
+  /// Wraps the ObjectId, which sorts by its string form in UTF-8 order.
   const BsonObjectIdValue(this._value);
 
-  /// Creates a value over [value].
+  /// Same as the constructor; named to mirror the other value classes.
   factory BsonObjectIdValue.valueOf(BsonObjectId value) =>
       BsonObjectIdValue(value);
 
@@ -259,10 +259,10 @@ class BsonObjectIdValue extends FieldValue {
 /// `{__request_timestamp__: {seconds: <integer>, increment: <integer>}}`. It
 /// sorts between timestamps and strings.
 class BsonTimestampValue extends FieldValue {
-  /// Creates a value over [_value].
+  /// Wraps the BSON timestamp, which sorts by seconds and then by increment.
   const BsonTimestampValue(this._value);
 
-  /// Creates a value over [value].
+  /// Same as the constructor; named to mirror the other value classes.
   factory BsonTimestampValue.valueOf(BsonTimestamp value) =>
       BsonTimestampValue(value);
 
@@ -306,10 +306,10 @@ class BsonTimestampValue extends FieldValue {
 /// `{__regex__: {pattern: <string>, options: <string>}}`. It sorts between
 /// geo points and arrays, by pattern and then by options.
 class RegexFieldValue extends FieldValue {
-  /// Creates a value over [_value].
+  /// Wraps the regular expression, which sorts by pattern and then by options.
   const RegexFieldValue(this._value);
 
-  /// Creates a value over [value].
+  /// Same as the constructor; named to mirror the other value classes.
   factory RegexFieldValue.valueOf(RegexValue value) => RegexFieldValue(value);
 
   final RegexValue _value;

@@ -18,7 +18,7 @@ import 'package:firebase_app_dart/internal.dart';
 /// tombstone if the mutation queue does not remove them immediately. When a batch is a tombstone it
 /// has no mutations.
 class MutationBatch {
-  /// Creates a batch; [mutations] must not be empty.
+  /// Creates a batch of [mutations] that the backend commits atomically; an empty list is rejected.
   MutationBatch({
     required this.batchId,
     required this.localWriteTime,

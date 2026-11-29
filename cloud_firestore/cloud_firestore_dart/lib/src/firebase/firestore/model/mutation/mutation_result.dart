@@ -15,7 +15,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/value/field_va
 /// positionally: for each entry in the array of `Mutations`, there's a corresponding entry in the
 /// array of `MutationResults`.
 class MutationResult {
-  /// Creates a result at [version], with the [transformResults] of its field transforms, if any.
+  /// Creates the result of one mutation; [transformResults] stays empty when the mutation has no field transforms.
   const MutationResult(
     this.version, [
     this.transformResults = const <FieldValue>[],

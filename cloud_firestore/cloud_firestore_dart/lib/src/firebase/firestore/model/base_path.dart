@@ -9,10 +9,10 @@ import 'package:collection/collection.dart';
 /// BasePath represents a path sequence in the Firestore database. It is composed of an ordered
 /// sequence of string segments.
 abstract class BasePath<B extends BasePath<B>> implements Comparable<B> {
-  /// Creates a path over [segments], which are kept as given (not copied).
+  /// Wraps [segments] without copying, so callers must not modify the list afterwards.
   const BasePath(this.segments);
 
-  /// The segments of this path, in order from the root; empty for the empty path.
+  /// The path components from the root, e.g. `['users', 'abc']`; empty for the empty path.
   final List<String> segments;
 
   /// Returns the segment at [index]; throws a [RangeError] when out of range.
@@ -130,10 +130,10 @@ abstract class BasePath<B extends BasePath<B>> implements Comparable<B> {
   /// The first segment; throws a [StateError] on the empty path.
   String get first => segments.first;
 
-  /// Whether this path has no segments.
+  /// => Whether the path is the empty (root) path.
   bool get isEmpty => segments.isEmpty;
 
-  /// Whether this path has at least one segment.
+  /// => Whether the path has at least one segment, i.e. it is not the empty path.
   bool get isNotEmpty => segments.isNotEmpty;
 
   /// Checks to see if this path is a prefix of (or equals) another path.
@@ -166,13 +166,13 @@ abstract class BasePath<B extends BasePath<B>> implements Comparable<B> {
     return true;
   }
 
-  /// The string form of this path, as it is sent to the backend and shown in logs.
+  /// The `/`-joined form of the path, which is also the string sent to the backend and shown in logs.
   String get canonicalString;
 
-  /// Creates a path of the same kind as this one over [segments], without copying them.
+  /// Builds a path of the concrete subclass (e.g. `ResourcePath`) so that operations such as `child` keep the type.
   B createPathWithSegments(List<String> segments);
 
-  /// The number of segments of this path.
+  /// The number of segments; the empty path has length 0.
   int get length {
     return segments.length;
   }

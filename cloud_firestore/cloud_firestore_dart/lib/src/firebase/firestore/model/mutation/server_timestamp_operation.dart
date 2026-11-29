@@ -8,12 +8,12 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 
 /// Transforms a value into a server-generated timestamp.
 class ServerTimestampOperation implements TransformOperation {
-  /// Returns the shared instance, since the operation has no state.
+  /// Returns [sharedInstance]; the operation has no state, so one instance serves every field.
   factory ServerTimestampOperation() => sharedInstance;
 
   const ServerTimestampOperation._();
 
-  /// The only instance of the operation.
+  /// The one instance, which is what the factory returns.
   static const ServerTimestampOperation sharedInstance =
       ServerTimestampOperation._();
 

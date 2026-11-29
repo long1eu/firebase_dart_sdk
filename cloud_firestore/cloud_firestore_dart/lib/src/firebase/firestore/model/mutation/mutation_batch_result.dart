@@ -16,7 +16,7 @@ import 'package:firebase_app_dart/internal.dart';
 
 /// The outcome of a batch of mutations that the backend acknowledged.
 class MutationBatchResult {
-  /// Creates a result from its parts; prefer [MutationBatchResult.create], which builds [docVersions].
+  /// Plain constructor; [docVersions] must match [mutationResults], which [MutationBatchResult.create] guarantees.
   const MutationBatchResult(
     this.batch,
     this.commitVersion,
@@ -60,19 +60,19 @@ class MutationBatchResult {
     );
   }
 
-  /// The batch that was acknowledged.
+  /// The batch the backend acknowledged.
   final MutationBatch batch;
 
-  /// The version at which the whole batch was committed (the `commitTime` of the response).
+  /// The time the backend committed the whole batch (`commitTime` of the write response).
   final SnapshotVersion commitVersion;
 
-  /// The result of each mutation of [batch], in the same order.
+  /// One result per mutation of [batch], in the same order as [MutationBatch.mutations].
   final List<MutationResult> mutationResults;
 
-  /// The token of the write stream after this acknowledgement.
+  /// The token the write stream returned with this acknowledgement; the stream resumes from it after a reconnect.
   final Uint8List streamToken;
 
-  /// The version of each document written by the batch, by key.
+  /// The version the batch gave to each document it wrote, taken from the result of the mutation for that key.
   final ImmutableSortedMap<DocumentKey, SnapshotVersion> docVersions;
 
   @override

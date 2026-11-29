@@ -8,7 +8,7 @@ part of 'field_value.dart';
 class NullValue extends FieldValue {
   const NullValue._();
 
-  /// Returns the shared instance, since all nulls are equal.
+  /// Returns the single shared instance; every null is equal to every other.
   factory NullValue.nullValue() => _instance;
 
   static const NullValue _instance = NullValue._();

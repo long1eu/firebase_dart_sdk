@@ -25,7 +25,8 @@ import 'package:firebase_app_dart/internal.dart';
 ///   * When a field is in the mask but not in the values, the corresponding field is deleted.
 ///   * When a field is not in the mask but is in the values, the values map is ignored.
 class PatchMutation extends Mutation {
-  /// Creates a mutation that sets the fields of [value] listed in [mask] on the document at [key] when [precondition] holds.
+  /// Updates only the fields of [mask] on the document at [key] from [value]; unlike a set it leaves the other fields
+  /// alone.
   const PatchMutation(
     DocumentKey key,
     this.value,

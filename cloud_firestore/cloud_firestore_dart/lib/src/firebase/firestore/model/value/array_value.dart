@@ -6,10 +6,10 @@ part of 'field_value.dart';
 
 /// A wrapper for Array values in Firestore
 class ArrayValue extends FieldValue {
-  /// Creates a value over [_value], which is not copied.
+  /// Wraps the model values as they are, without copying the list.
   const ArrayValue(this._value);
 
-  /// Creates a value over [list], which is not copied.
+  /// Wraps [list] without copying it; the caller must not change the list afterwards.
   factory ArrayValue.fromList(List<FieldValue> list) => ArrayValue(list);
 
   final List<FieldValue> _value;

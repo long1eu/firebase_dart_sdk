@@ -8,17 +8,17 @@ part of 'field_value.dart';
 ///
 /// It is immutable: changing a field returns a new value.
 class ObjectValue extends FieldValue {
-  /// Creates a value over the sorted [_value], with the optional proto key order [_keyOrder].
+  /// Wraps an already sorted map; [_keyOrder] records the proto key order when it is known.
   const ObjectValue(this._value, [this._keyOrder]);
 
-  /// Creates a value from an unsorted map; an empty map gives [empty].
+  /// Sorts [value] by key (UTF-8 order) into a new value; an empty map gives the shared [empty].
   factory ObjectValue.fromMap(Map<String, FieldValue> value) {
     return ObjectValue.fromImmutableMap(
       ImmutableSortedMap<String, FieldValue>.fromMap(value, compareUtf8Strings),
     );
   }
 
-  /// Creates a value over a sorted map, keeping [keyOrder] when given; an empty map gives [empty].
+  /// Wraps an already sorted map and keeps [keyOrder] when given; an empty map gives the shared [empty].
   factory ObjectValue.fromImmutableMap(
     ImmutableSortedMap<String, FieldValue> value, {
     List<String>? keyOrder,
@@ -30,7 +30,7 @@ class ObjectValue extends FieldValue {
     }
   }
 
-  /// The value with no fields.
+  /// The shared value with no fields; also what a document without data decodes to.
   static final ObjectValue empty = ObjectValue(
     ImmutableSortedMap<String, FieldValue>.emptyMap(compareUtf8Strings),
   );
@@ -99,7 +99,7 @@ class ObjectValue extends FieldValue {
     return res;
   }
 
-  /// The sorted map of fields as model values, without converting them (unlike [value]).
+  /// The sorted map of the fields as model values, without converting them (unlike [value]).
   ImmutableSortedMap<String, FieldValue> get internalValue => _value;
 
   @override

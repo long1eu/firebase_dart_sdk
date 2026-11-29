@@ -6,9 +6,8 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/maybe_document
 
 /// Represents that no documents exists for the key at the given version.
 class NoDocument extends MaybeDocument {
-  /// Creates a record that the document at [key] does not exist at [version].
-  ///
-  /// [hasCommittedMutations] is set when the deletion comes from a write acknowledgement not yet confirmed by Watch.
+  /// Records that [key] has no document as of [version]; [hasCommittedMutations] marks a deletion the backend
+  /// acknowledged but Watch has not reported.
   const NoDocument(
     super.key,
     super.version, {

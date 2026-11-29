@@ -35,7 +35,9 @@ class ServerTimestampValue extends FieldValue {
 
   const ServerTimestampValue._(this.localWriteTime, this._previousValue);
 
-  /// The time of the local write, which stands for the server timestamp until the backend resolves it.
+  /// The client clock time of the local write that set the timestamp.
+  /// It is not the server time: it is only used to order pending server timestamps against each other (see [compareTo])
+  /// until the backend answers with the real one.
   final Timestamp localWriteTime;
   final FieldValue? _previousValue;
 
@@ -54,7 +56,7 @@ class ServerTimestampValue extends FieldValue {
   /// callers can convert it (references, timestamps, maps) like a regular value.
   FieldValue? get previousFieldValue => _previousValue;
 
-  /// The user-facing value (see [FieldValue.value]) of the field before the timestamp was set, or null if it had none.
+  /// The user-facing value (see [FieldValue.value]) the field had before the timestamp was set, or null if it had none.
   Object? get previousValue {
     return _previousValue?.value;
   }
