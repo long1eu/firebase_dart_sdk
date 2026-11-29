@@ -347,9 +347,10 @@ final class DataConnect {
   /// of one request gets the same response and arrival time, or the same error of [send].
   ///
   /// A response without GraphQL errors and with data also reaches the `subscribe()` streams of
-  /// its id, once per request, when the user who sent it is still signed in. A caller that stops
-  /// waiting does not stop the request: it ends when its `requestTimeout` does, or with the Auth
-  /// retry of [OperationRunner] after up to about twice that.
+  /// its id, once per request, when the user who sent it is still signed in and no request of the
+  /// id that started later has published already. A caller that stops waiting does not stop the
+  /// request: it ends when its `requestTimeout` does, or with the Auth retry of [OperationRunner]
+  /// after up to about twice that.
   ///
   /// After [close] it fails with `client-closed` at once and joins nothing.
   @internal
@@ -406,6 +407,7 @@ final class DataConnect {
     String operationName,
     Map<String, Object?>? variables,
   ) async {
+    final int sequence = subscriptions.nextSequence();
     final WireResponse response = await send(
       OperationKind.query,
       operationName,
@@ -414,7 +416,13 @@ final class DataConnect {
     final DateTime fetchTime = now();
     final Map<String, Object?>? data = response.data;
     if (response.errors.isEmpty && data != null) {
-      subscriptions.publish(operationId, data, fetchTime, uid: uid);
+      subscriptions.publish(
+        operationId,
+        data,
+        fetchTime,
+        uid: uid,
+        sequence: sequence,
+      );
     }
     return (response: response, fetchTime: fetchTime);
   }

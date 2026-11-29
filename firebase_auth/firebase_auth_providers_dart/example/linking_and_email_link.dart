@@ -90,7 +90,7 @@ Future<void> main() async {
       idToken: _fakeGoogleIdToken('google-$unique'),
     ),
   );
-  final AuthUser unlinked = await auth.unlink(GoogleAuthProvider.PROVIDER_ID);
+  final AuthUser unlinked = await auth.unlink(ProviderId.google);
   print('unlinked Google, providers left: ${unlinked.providerData.length}');
 
   await auth.signOut();
