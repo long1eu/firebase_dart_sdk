@@ -1,0 +1,11 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  exclude:
+    # A fixture package for the scanner test: it has the violations on purpose.
+    - test/fixture/**
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    always_declare_return_types: true

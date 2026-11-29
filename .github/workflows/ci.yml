@@ -74,6 +74,8 @@ jobs:
       secureflow: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.secureflow == 'true' }}
       # Whether the change touches the Data Connect packages, the transports they use or their scripts.
       dataconnect: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.dataconnect == 'true' }}
+      # Whether the change touches the code or the pubspec of a package, or the public API scanner.
+      publicapi: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.publicapi == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -254,6 +256,13 @@ jobs:
               - 'tool/stop_data_connect_emulator.sh'
               - 'tool/data_connect_emulator/**'
               - 'tool/test_browser_data_connect.sh'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            publicapi:
+              - '*/*/lib/**'
+              - '*/*/pubspec.yaml'
+              - 'tool/public_api/**'
+              - 'tool/public_api_allowlist.txt'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
 
@@ -534,6 +543,34 @@ jobs:
         run: |
           echo "unit-stable-legs: $RESULT"
           [ "$RESULT" = success ]
+
+  # The exported API of every Dart package must not expose internals: a type named Internal*, an
+  # `.internal` constructor, or a member annotated @internal or @visibleForTesting (the `.test`
+  # constructor is the allowed seam). The findings that exist are in tool/public_api_allowlist.txt;
+  # a new one fails here. tool/public_api has the scanner and its tests. Waits only for the path
+  # filter: it runs when a change touches `lib/` or the pubspec of a package, or the scanner.
+  public-api:
+    name: Public API scan (Dart stable)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.publicapi == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Test the scanner
+        working-directory: tool/public_api
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test
+      - name: Scan the exported API
+        run: dart tool/public_api/bin/check_public_api.dart
 
   # Required: the suite passed on Linux in Debian containers (arm64, and x64 under emulation;
   # tool/linux/run_in_container.sh) and in five stress runs on macOS, where one test failed once
