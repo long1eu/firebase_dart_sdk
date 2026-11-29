@@ -338,6 +338,44 @@ class RunnerTests: XCTestCase {
     XCTAssertNil(plugin.active)
   }
 
+  func testARequestClosesItsSheetWithCancelWhereAppleHasIt() {
+    if #available(iOS 16.0, macOS 13.0, *) {
+      XCTAssertNotNil(AppleSignInRequest.systemClose)
+    } else {
+      XCTAssertNil(AppleSignInRequest.systemClose)
+    }
+    let request = AppleSignInRequest(generation: 1, anchor: anchor()) { _ in }
+    XCTAssertEqual(request.closeController == nil, AppleSignInRequest.systemClose == nil)
+  }
+
+  func testTheAnchorPrefersAUsableFlutterWindow() {
+    // Without the Flutter view's window, or with an unusable one, the fallback is used.
+    let fallback = AppleSignInMapping.anchor()
+    XCTAssertTrue(AppleSignInMapping.anchor(preferring: nil) === fallback)
+    #if os(iOS)
+      let detached = UIWindow()  // no scene
+      XCTAssertFalse(AppleSignInMapping.anchor(preferring: detached) === detached)
+      let active = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+      if let scene = active {
+        let window = UIWindow(windowScene: scene)
+        XCTAssertTrue(AppleSignInMapping.anchor(preferring: window) === window)
+      }
+    #else
+      let hidden = NSWindow()
+      XCTAssertFalse(hidden.isVisible)
+      XCTAssertFalse(AppleSignInMapping.anchor(preferring: hidden) === hidden)
+      let shown = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.titled],
+        backing: .buffered, defer: false)
+      shown.orderFront(nil)
+      defer { shown.orderOut(nil) }
+      XCTAssertTrue(shown.isVisible)
+      XCTAssertTrue(AppleSignInMapping.anchor(preferring: shown) === shown)
+    #endif
+  }
+
   func testAnUnknownMethod() {
     let done = expectation(description: "result")
     SecureFlowFlutterPlugin().handle(FlutterMethodCall(methodName: "nope", arguments: nil)) {

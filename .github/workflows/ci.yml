@@ -1018,7 +1018,7 @@ jobs:
           set -o pipefail
           xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination 'platform=macOS' 2>&1 \
             | tee "$RUNNER_TEMP/xctest_macos.log" | grep -E "Test [Cc]ase|TEST (SUCCEEDED|FAILED)|error:"
-          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_macos.log"
+          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_macos.log" RunnerTests=21
       - name: Run the XCTests of the plugin on the iOS simulator
         working-directory: secure_flow/secure_flow_flutter/example/ios
         run: |
@@ -1032,8 +1032,8 @@ jobs:
           xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination "id=$udid" \
             CODE_SIGNING_ALLOWED=NO 2>&1 \
             | tee "$RUNNER_TEMP/xctest_ios.log" | grep -E "Test [Cc]ase|TEST (SUCCEEDED|FAILED)|error:"
-          # The XCTests of secure_flow_flutter_facebook are in the same target: at least 13 must pass.
-          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_ios.log" FacebookRunnerTests 13
+          # The XCTests of secure_flow_flutter_facebook are in the same target: at least 13 of them must pass, and 21 of the plugin.
+          ../../../../tool/check_xctest_log.sh "$RUNNER_TEMP/xctest_ios.log" RunnerTests=21 FacebookRunnerTests=13
       # Last, as it rewrites the Xcode project for CocoaPods: the same iOS build through CocoaPods
       # (pod install), so that the podspecs resolve (secure_flow_flutter_facebook's FBSDKLoginKit
       # range must match what CocoaPods trunk has; Meta published 19.0.1 to Swift Package Manager
