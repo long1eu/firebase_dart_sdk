@@ -331,6 +331,66 @@ void main() {
     });
   });
 
+  group('an app set up before the delete, without providers, that this '
+      'package first uses while the delete of n#1 runs (reachable: this '
+      'package has no service then, so nothing refuses the call, and it '
+      'installs providers minted for the app being deleted)', () {
+    Future<dart_app.FirebaseApp> installedInWindow(String name) async {
+      final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: name,
+      );
+      expect(outside.authProvider, same(outside), reason: 'an empty slot');
+      expect(outside.appCheckProvider, isNull);
+      expect(await firstCallInWindow(name), same(outside));
+      expect(outside.authProvider, same(made.single));
+      expect(outside.appCheckProvider, same(madeAppCheck.single));
+      return outside;
+    }
+
+    test('the first call of this package for n#2 leaves no provider of n#1 '
+        'in the slots: they hold the providers made for n#2', () async {
+      final dart_app.FirebaseApp outside = await installedInWindow('before');
+      final dart_app.AuthTokenProvider ofFirst = made.single;
+      final dart_app.AppCheckTokenProvider ofFirstAppCheck =
+          madeAppCheck.single;
+
+      final FirebaseApp second = await create('before');
+      expect(appFor(second), same(outside), reason: 'not this package\'s app');
+
+      expect(outside.authProvider, isNot(same(ofFirst)));
+      expect(outside.appCheckProvider, isNot(same(ofFirstAppCheck)));
+      expect(outside.authProvider, same(made.last));
+      expect(outside.appCheckProvider, same(madeAppCheck.last));
+      expect(made, hasLength(2));
+    });
+
+    test('another package that reaches n#2 first does not take the '
+        'provider of n#1 for one that the app was set up with: the slot is '
+        'empty or holds a provider made for n#2', () async {
+      final dart_app.FirebaseApp outside = await installedInWindow(
+        'before-other',
+      );
+      final dart_app.AuthTokenProvider ofFirst = made.single;
+      final dart_app.AppCheckTokenProvider ofFirstAppCheck =
+          madeAppCheck.single;
+
+      final FirebaseApp second = await create('before-other');
+      expect(otherAppFor(second), same(outside));
+
+      expect(
+        outside.authProvider,
+        isNot(same(ofFirst)),
+        reason: 'the provider minted in the window of n#1 serves n#2',
+      );
+      expect(
+        outside.authProvider,
+        anyOf(same(outside), same(madeByOther.lastOrNull)),
+      );
+      expect(outside.appCheckProvider, isNot(same(ofFirstAppCheck)));
+    });
+  });
+
   group('an app set up from outside, found by n#1 in a normal use', () {
     test('n#3 gets it with providers made for n#3, and they are taken back '
         'when n#3 is deleted', () async {
