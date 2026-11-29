@@ -27,7 +27,5 @@ dev_dependencies:
     sdk: flutter
 
 false_secrets:
-  - /example/android/app/google-services.json
-  - /example/ios/Runner/GoogleService-Info.plist
   - /example/lib/main.dart
   - /example/web/index.html
