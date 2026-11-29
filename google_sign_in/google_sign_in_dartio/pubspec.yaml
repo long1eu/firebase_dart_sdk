@@ -1,6 +1,6 @@
 name: google_sign_in_dartio
 description: Flutter package for Google Sign-In built in dart and support both Mobile and Desktop environments.
-version: 0.3.0
+version: 0.3.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dartio
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

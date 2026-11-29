@@ -17,3 +17,12 @@ pubspec.lock
 # analysis options that include a file outside the package.
 pubspec_overrides.yaml
 analysis_options.yaml
+
+# Never publish signing keys or Firebase app configs, even if a developer adds them locally to run
+# the example.
+*.jks
+*.keystore
+*.key
+key.properties
+google-services.json
+GoogleService-Info.plist
