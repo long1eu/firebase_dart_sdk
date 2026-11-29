@@ -2,6 +2,13 @@
 # analysis_options.yaml at the root of the repository).
 include: package:flutter_lints/flutter.yaml
 
+# What `flutter pub get` (and every other Flutter command) adds when it is missing: its
+# analysis_options migration excludes the build and platform folders.
+analyzer:
+  exclude:
+    - build/**
+    - linux/**
+
 linter:
   rules:
     always_declare_return_types: true

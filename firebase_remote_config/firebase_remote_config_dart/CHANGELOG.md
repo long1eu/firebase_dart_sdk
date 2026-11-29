@@ -1,7 +1,13 @@
 ## Unreleased
 
-- Depends on the internal `_firebase_transport_dart` for bounded numbers, guarded JSON, server text and the
-  one-time log, in place of copies of them. The one-time log now remembers at most 256 message ids.
+- Depends on the internal `_firebase_transport_dart` for bounded numbers, guarded JSON, server text, the
+  one-time log and the capped send, in place of copies of them. The one-time log now remembers at most 256
+  message ids.
+- A redirect is refused before its body is read: the `fetch-status` or `stream-error` keeps the 3xx status
+  and has no server status or message. An answer from another origin (a client that followed a redirect)
+  is refused the same way, with its status. A fetch's `fetch-client-network` cause is the transport's
+  failure, with the request's URL and header values redacted from its text; `close()` ends a fetch in
+  flight at once, also with a client that ignores the abort.
 - A server origin over `http` must be a loopback host by the shared rule: an IPv4 part with a leading zero
   (`127.0.0.01`) is refused, and every spelling of `::1` is accepted and kept as `[::1]`.
 - `RemoteConfigErrorCode` and `FirebaseRemoteConfigException.errorCode`: the codes as an enum, with `unknown`
