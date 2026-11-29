@@ -156,10 +156,9 @@ fs.FirebaseDatabase createClient(
 /// closes every client made in another incarnation and deletes the
 /// `firebase_app_dart` app this package created for each, before it goes on
 /// as below; so `dartAppFor` cannot hand such an app, with the providers
-/// minted while the delete ran, to the app created again. An app this
-/// package created for a client whose factory threw has no client, so it is
-/// not deleted here and is handed back (until the shared `dartAppFor` fix of
-/// firebase_app_dart 0.2.4). A later use, after an app of the same name was
+/// minted while the delete ran, to the app created again; one created for a
+/// use whose persistence or client factory threw is deleted at that throw. A
+/// later use, after an app of the same name was
 /// created again with the same options, creates a new client with the stored
 /// settings when the instance has none open: on a `firebase_app_dart` app
 /// made for the app created again, with the providers the factories return
@@ -322,7 +321,9 @@ class DartFirebaseDatabase extends DatabasePlatform {
   /// app was deleted directly is not returned: it is closed, with the
   /// `firebase_app_dart` app this package created for it, before a new client
   /// is made or one of the errors below is thrown, and so is every other
-  /// client of the name made in another incarnation.
+  /// client of the name made in another incarnation. When the persistence or
+  /// client factory throws, the `firebase_app_dart` app that `dartAppFor`
+  /// created for this call is deleted.
   ///
   /// Throws a [StateError] on the registered instance, which has no app, and
   /// when the app was deleted and created again with other options (as
@@ -362,14 +363,33 @@ class DartFirebaseDatabase extends DatabasePlatform {
       tokenProviderFor: config.tokenProviderFor,
       appCheckProviderFor: config.appCheckProviderFor,
     );
+    final (:DatabaseClientSettings settings, :fs.FirebaseDatabase created) =
+        _createClient(dartApp, madeNow: !found);
     if (!found) {
       _createdHere[dartApp] = true;
     }
-    final DatabaseClientSettings settings = _clientSettings();
-    final fs.FirebaseDatabase created = clientFactory(dartApp, settings);
     _mine = app.getService<_DatabaseClients>() ?? _registerClose(app);
     _settings = settings;
     return _client = created;
+  }
+
+  /// The settings and the client of [dartApp]. When the persistence factory
+  /// or the client factory throws and `dartAppFor` created [dartApp] in this
+  /// call ([madeNow]), [dartApp] is deleted before the rethrow: no other code
+  /// ran since, so nobody else can have found it, and left in place, with no
+  /// client of this package on it, a later incarnation of the name would
+  /// adopt it with the providers minted now.
+  ({DatabaseClientSettings settings, fs.FirebaseDatabase created})
+  _createClient(dart_app.FirebaseApp dartApp, {required bool madeNow}) {
+    try {
+      final DatabaseClientSettings settings = _clientSettings();
+      return (settings: settings, created: clientFactory(dartApp, settings));
+    } on Object {
+      if (madeNow) {
+        unawaited(dartApp.delete());
+      }
+      rethrow;
+    }
   }
 
   /// The `firebase_app_dart` apps that [dartAppFor] created for a client of
@@ -377,8 +397,7 @@ class DartFirebaseDatabase extends DatabasePlatform {
   /// package's apps are not in it. Read only by [_discardClient], to delete
   /// this package's own app of a client that is not reused. Replaced by
   /// `FirebaseApp.host` (`outlivedHost`) of firebase_app_dart 0.2.4, with the
-  /// shared `dartAppFor` copy that deletes such an app when it is found and
-  /// one whose client factory threw.
+  /// shared `dartAppFor` copy that deletes such an app when it is found.
   static final Expando<bool> _createdHere = Expando<bool>(
     'firebase_app_dart app created by firebase_database_dart_platform',
   );

@@ -646,14 +646,10 @@ Future<String> windowClientThenOtherDatabaseFirst(String name) =>
           'clients closed ${await allClosed(<fs.FirebaseDatabase>[a, b])}';
     });
 
-/// S20 (open, needs the shared fix of `dartAppFor` with `FirebaseApp.host`
-/// of firebase_app_dart 0.2.4): this package's first use of the app while
-/// the delete runs, whose client factory throws after `dartAppFor` created
-/// the firebase_app_dart app D1; the app created again and used. No client
-/// of this package sits on D1, so nothing here deletes it: the unchanged
-/// `dartAppFor` hands it back, and the new client sends the window token.
-/// Pinned so the shared fix (a factory that throws deletes the app) shows
-/// up here.
+/// S20: this package's first use of the app while the delete runs, whose
+/// client factory throws after `dartAppFor` created the firebase_app_dart
+/// app D1; the app created again and used. D1 is deleted at the throw, so
+/// the new client gets providers minted for the app created again.
 Future<String> windowFactoryThrows(String name) =>
     _withTaggedFactories((_Minted minted) async {
       final FirebaseApp app = await Firebase.initializeApp(
@@ -998,16 +994,16 @@ void defineDeleteWindowTests({bool windowReached = true}) {
     });
 
     test(
-      'S20 open (needs the shared fix): the client factory throws in the '
-      'window; the firebase_app_dart app made then keeps its providers',
+      'S20 the client factory throws in the window: the firebase_app_dart '
+      'app made then is deleted, the app created again gets new providers',
       () async {
         expect(
           await windowFactoryThrows('w11'),
           windowReached
               ? 'during delete StateError: factory failed; dart apps after the '
-                    'throw 1; again goOnline ok; minted 1 token providers; '
-                    'client token provider 0, App Check provider 0; tokens sent '
-                    'after the create again [token-0]; after again.delete: dart '
+                    'throw 0; again goOnline ok; minted 2 token providers; '
+                    'client token provider 1, App Check provider 1; tokens sent '
+                    'after the create again [token-1]; after again.delete: dart '
                     'apps 0'
               : 'during delete not reached; dart apps after the throw -1; again '
                     'goOnline ok; minted 1 token providers; client token '
