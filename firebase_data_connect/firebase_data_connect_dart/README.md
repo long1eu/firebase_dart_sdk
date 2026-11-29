@@ -102,11 +102,12 @@ app id is sent on every call and the API key on the web.
 
 ### Errors
 
-Every failure of a call is a `DataConnectException` with a kebab-case `code` (a bad argument is an `ArgumentError`
-and a missing app id or API key a `StateError`, both before anything is sent): the gRPC status names (`unauthenticated`,
-`not-found`, `unavailable`, ...), and `partial-error`, `invalid-response`, `codec-failed`, `cache-miss` and
-`client-closed`. GraphQL errors in a successful response arrive as a `DataConnectOperationException` with code
-`partial-error`, the `errors`, and the data the server returned:
+Every failure of a call is a `DataConnectException` with an `errorCode`, a `DataConnectExceptionCode` (a bad argument
+is an `ArgumentError` and a missing app id or API key a `StateError`, both before anything is sent): the gRPC status
+names (`unauthenticated`, `notFound`, `unavailable`, ...), and `partialError`, `invalidResponse`, `codecFailed` and
+`clientClosed`. `code` is the kebab-case text of the same value (`not-found`). New values may be added in any minor
+release, so a `switch` needs a default branch. GraphQL errors in a successful response arrive as a
+`DataConnectOperationException` with `partialError`, the `errors`, and the data the server returned:
 
 ```dart
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
@@ -117,7 +118,12 @@ Future<void> handleErrors(DataConnect dataConnect) async {
   } on DataConnectOperationException<Object?> catch (e) {
     print('partial result: ${e.rawData}, first error: ${e.errors.first.message}');
   } on DataConnectException catch (e) {
-    print('${e.code}: ${e.message}');
+    switch (e.errorCode) {
+      case DataConnectExceptionCode.unauthenticated:
+        print('sign in first');
+      default:
+        print('${e.code}: ${e.message}');
+    }
   }
 }
 ```
@@ -131,8 +137,9 @@ them as untrusted and do not log them blindly.
 ## The emulator
 
 `firebase emulators:start --only dataconnect` serves REST and gRPC (plaintext) on one port, 9399 by default.
-Pass `emulatorHost` to the constructor, for example `127.0.0.1:9399`; the constructor never reads the environment
-by itself, so a program that wants the usual variable says so:
+Pass a `DataConnectEmulator` to the constructor, for example `DataConnectEmulator.parse('127.0.0.1:9399')`; the
+address is checked when the value is made, and the constructor never reads the environment by itself, so a program
+that wants the usual variable says so:
 
 ```dart
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -145,14 +152,14 @@ DataConnect emulatorClient(FirebaseApp app) => DataConnect(
     serviceId: 'test-service',
     connector: 'test-connector',
   ),
-  emulatorHost: DataConnect.emulatorHostFromEnvironment ?? '127.0.0.1:9399',
+  emulator: DataConnectEmulator.fromEnvironment() ?? DataConnectEmulator.local(9399),
 );
 ```
 
-`DataConnect.emulatorHostFromEnvironment` reads `FIREBASE_DATA_CONNECT_EMULATOR_HOST` (null on the web). The
+`DataConnectEmulator.fromEnvironment()` reads `FIREBASE_DATA_CONNECT_EMULATOR_HOST` (null on the web). The
 emulator does not check token signatures: an ID token whose payload has `sub` or `user_id` is accepted, a token
 without it is `unauthenticated`, and an operation with `@auth(level: PUBLIC)` is accepted with no token at all. A test can
-therefore use an app with a test token provider. `emulatorSecure: true` uses TLS; a non-loopback host without it
+therefore use an app with a test token provider. `DataConnectEmulator(host, port, secure: true)` uses TLS; a non-loopback host without it
 sends tokens in clear text and the client logs one warning.
 
 This repository ships a ready service for tests: `tool/start_data_connect_emulator.sh [port]` (default 9499) starts
@@ -190,8 +197,8 @@ and `package:flutter/foundation.dart`. Two ways to run it with this package:
 `package:firebase_data_connect_dart/flutterfire.dart` provides the symbols the generator uses with FlutterFire
 0.4.2's names (`FirebaseDataConnect`, `ConnectorConfig`, `CallerSDKType`, `QueryRef`, `MutationRef`,
 `OperationResult`, `Optional`, `Timestamp`, `AnyValue`, the serializers and `DataConnectError`). Both libraries
-define `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef`, `QueryResult`, `QueryFetchPolicy` and `DataSource`: import one,
-or the other with a prefix. `FirebaseDataConnect.instanceFor` uses the default app of `firebase_app_dart`
+define `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef` and `QueryResult`: import one, or the other with
+a prefix. The cache vocabulary (`QueryFetchPolicy`, `DataSource`) exists only in `flutterfire.dart`. `FirebaseDataConnect.instanceFor` uses the default app of `firebase_app_dart`
 (`Firebase.app()`), so initialise it first.
 
 ```dart

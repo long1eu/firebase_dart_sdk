@@ -1,5 +1,5 @@
-// The emulator host (the shared rule E), the one clear-text warning, `emulatorSecure`, and the
-// environment getter. A TLS emulator's tokens are allowed through the origins, with no clear-text
+// The emulator host (the shared rule E), the one clear-text warning, the `secure` flag of
+// `DataConnectEmulator`, and its environment constructor. A TLS emulator's tokens are allowed through the origins, with no clear-text
 // warning.
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -26,11 +26,12 @@ DataConnect _signedIn(
   final FirebaseApp app = newTestApp();
   installAuth(app, FakeAuthProvider());
   app.appCheckProvider = FakeAppCheckProvider();
-  return DataConnect(
+  return DataConnect.test(
     app,
     connector: _connector,
-    emulatorHost: emulatorHost,
-    emulatorSecure: emulatorSecure,
+    emulator: emulatorHost == null
+        ? null
+        : DataConnectEmulator.parse(emulatorHost, secure: emulatorSecure),
     logger: logs.add,
     transportFactory: transport.create,
   );
@@ -164,10 +165,10 @@ void main() {
     test('no warning while no token is sent', () async {
       final FakeTransport transport = FakeTransport();
       final List<String> logs = <String>[];
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         newTestApp(),
         connector: _connector,
-        emulatorHost: '10.1.2.3:9399',
+        emulator: DataConnectEmulator.parse('10.1.2.3:9399'),
         logger: logs.add,
         transportFactory: transport.create,
       );
@@ -199,37 +200,76 @@ void main() {
     });
   });
 
-  group('emulatorSecure without host throws', () {
-    test('an ArgumentError naming emulatorSecure', () {
-      final FakeTransport transport = FakeTransport();
+  group('the DataConnectEmulator value', () {
+    test('an invalid address is refused when the value is made', () {
       expect(
-        () => _signedIn(null, transport, <String>[], emulatorSecure: true),
-        throwsA(
-          isA<ArgumentError>().having(
-            (ArgumentError e) => '$e',
-            'text',
-            contains('emulatorSecure'),
-          ),
-        ),
+        () => DataConnectEmulator('sentinel.googleapis.com', 443),
+        throwsArgumentError,
       );
-      expect(transport.configs, isEmpty);
+      expect(() => DataConnectEmulator('localhost', 0), throwsArgumentError);
+      expect(() => DataConnectEmulator.local(65536), throwsArgumentError);
+    });
+
+    test('the constructor, parse and local agree', () {
+      expect(
+        DataConnectEmulator('[::1]', 9399),
+        DataConnectEmulator.parse('[::1]:9399'),
+      );
+      expect(
+        DataConnectEmulator('LocalHost', 9399),
+        DataConnectEmulator.parse('localhost:9399'),
+      );
+      expect(
+        DataConnectEmulator.local(9399),
+        DataConnectEmulator.parse('127.0.0.1:9399'),
+      );
+      expect(
+        DataConnectEmulator.parse('localhost:9399').hashCode,
+        DataConnectEmulator('localhost', 9399).hashCode,
+      );
+    });
+
+    test('secure is part of the value', () {
+      expect(
+        DataConnectEmulator('localhost', 9399, secure: true),
+        isNot(DataConnectEmulator('localhost', 9399)),
+      );
+      expect(DataConnectEmulator('localhost', 9399, secure: true).secure, true);
+    });
+
+    test('toString names the origin', () {
+      expect(
+        DataConnectEmulator('localhost', 9399).toString(),
+        'DataConnectEmulator(http://localhost:9399)',
+      );
+      expect(
+        DataConnectEmulator.parse('[::1]:9399', secure: true).toString(),
+        'DataConnectEmulator(https://[::1]:9399)',
+      );
     });
   });
 
-  group('environment getter', () {
+  group('environment', () {
     test(
       'on the VM: FIREBASE_DATA_CONNECT_EMULATOR_HOST, trimmed, null when unset or empty',
       () {
+        final String? variable = environmentVariable(
+          'FIREBASE_DATA_CONNECT_EMULATOR_HOST',
+        );
         expect(
-          DataConnect.emulatorHostFromEnvironment,
-          environmentVariable('FIREBASE_DATA_CONNECT_EMULATOR_HOST'),
+          DataConnectEmulator.fromEnvironment(),
+          variable == null ? isNull : DataConnectEmulator.parse(variable),
+        );
+        expect(
+          DataConnectEmulator.fromEnvironment(secure: true)?.secure,
+          variable == null ? isNull : isTrue,
         );
       },
       testOn: 'vm',
     );
 
     test('on the web: null', () {
-      expect(DataConnect.emulatorHostFromEnvironment, isNull);
+      expect(DataConnectEmulator.fromEnvironment(), isNull);
     }, testOn: 'browser');
 
     test('the constructor does not read it', () async {

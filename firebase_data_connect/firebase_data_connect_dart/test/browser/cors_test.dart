@@ -104,7 +104,7 @@ Future<void> main() async {
           serviceId: 'test-service',
           connector: 'test-connector',
         ),
-        emulatorHost: emulatorHost,
+        emulator: DataConnectEmulator.parse(emulatorHost!),
         callerSdkType: CallerSdkType.generated,
         httpClient: client,
       );

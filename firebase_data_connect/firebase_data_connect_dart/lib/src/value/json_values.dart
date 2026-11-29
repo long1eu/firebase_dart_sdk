@@ -2,6 +2,8 @@
 /// results are normalised the same way on the VM and the web. No protobuf here.
 library;
 
+import 'package:firebase_data_connect_dart/src/errors.dart';
+
 /// The largest integer a JSON number or a proto3 `Struct` double holds exactly: 2^53 − 1.
 const int maxSafeInteger = 9007199254740991;
 
@@ -169,22 +171,24 @@ void _checkResultDepth(int depth) {
 }
 
 /// A GraphQL error path from [raw]: each entry a `String` or an integral, non-negative number
-/// within ±(2^53 − 1) (as an `int`). Anything else, including a [raw] that is not a list, gives
+/// within ±(2^53 − 1) (as an index). Anything else, including a [raw] that is not a list, gives
 /// `[]`, and the error is kept.
-List<Object> errorPathOf(Object? raw) {
+List<GraphqlPathSegment> errorPathOf(Object? raw) {
   if (raw is! List<Object?>) {
-    return const <Object>[];
+    return const <GraphqlPathSegment>[];
   }
-  final List<Object> path = <Object>[];
+  final List<GraphqlPathSegment> path = <GraphqlPathSegment>[];
   for (final Object? entry in raw) {
-    final Object? segment = switch (entry) {
-      String() => entry,
-      int() when entry >= 0 && entry <= maxSafeInteger => entry,
-      double() when _isIndex(entry) => entry.toInt(),
+    final GraphqlPathSegment? segment = switch (entry) {
+      String() => GraphqlFieldSegment(entry),
+      int() when entry >= 0 && entry <= maxSafeInteger => GraphqlIndexSegment(
+        entry,
+      ),
+      double() when _isIndex(entry) => GraphqlIndexSegment(entry.toInt()),
       _ => null,
     };
     if (segment == null) {
-      return const <Object>[];
+      return const <GraphqlPathSegment>[];
     }
     path.add(segment);
   }

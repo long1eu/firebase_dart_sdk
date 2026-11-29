@@ -318,11 +318,13 @@ void main() {
     Duration requestTimeout = const Duration(seconds: 30),
     OperationTransport Function(TransportConfig config)? transportFactory,
   }) {
-    final DataConnect instance = DataConnect(
+    final DataConnect instance = DataConnect.test(
       _newApp(),
       connector: connector,
-      emulatorHost: '127.0.0.1:${port ?? server.port}',
-      emulatorSecure: emulatorSecure,
+      emulator: DataConnectEmulator.parse(
+        '127.0.0.1:${port ?? server.port}',
+        secure: emulatorSecure,
+      ),
       requestTimeout: requestTimeout,
       transportFactory: transportFactory,
     );

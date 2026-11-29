@@ -34,7 +34,7 @@ DataConnect _dataConnect(
   FirebaseApp app,
   FakeTransport transport, {
   Duration Function()? elapsed,
-}) => DataConnect(
+}) => DataConnect.test(
   app,
   connector: _connector,
   transportFactory: transport.create,

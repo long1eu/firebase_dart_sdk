@@ -73,13 +73,14 @@ final class _FixedAuth extends AuthTokenProvider {
 }
 
 Future<void> main() async {
-  String? host = DataConnect.emulatorHostFromEnvironment;
+  DataConnectEmulator? emulator = DataConnectEmulator.fromEnvironment();
   String? skip;
   if (_isWeb) {
     await loadEmulatorHost();
-    host = emulatorHost;
+    final String? address = emulatorHost;
+    emulator = address == null ? null : DataConnectEmulator.parse(address);
     skip = emulatorSkipReason;
-  } else if (host == null) {
+  } else if (emulator == null) {
     skip =
         'FIREBASE_DATA_CONNECT_EMULATOR_HOST is not set: start the emulator with '
         'tool/start_data_connect_emulator.sh and export the variable it prints.';
@@ -105,7 +106,7 @@ Future<void> main() async {
     final DataConnect dataConnect = DataConnect(
       app,
       connector: _connector,
-      emulatorHost: host,
+      emulator: emulator,
     );
     addTearDown(() async {
       await dataConnect.close();
@@ -173,7 +174,6 @@ Future<void> main() async {
         final QueryResult<List<String>, void> result = await ref.execute();
 
         expect(result.data, contains(name));
-        expect(result.source, DataSource.server);
       },
       skip: skip,
     );

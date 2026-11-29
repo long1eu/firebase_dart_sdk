@@ -6,7 +6,7 @@
 /// final FakeTransport transport = FakeTransport()
 ///   ..respond(<String, Object?>{'items': <Object?>[]})
 ///   ..fail(RpcStatus.unauthenticated);
-/// final DataConnect dc = DataConnect(..., transportFactory: transport.create);
+/// final DataConnect dc = DataConnect.test(..., transportFactory: transport.create);
 /// ```
 ///
 /// Each `execute` takes the next scripted entry; with none left it answers [FakeTransport.fallback].

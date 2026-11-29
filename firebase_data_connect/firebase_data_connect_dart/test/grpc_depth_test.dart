@@ -149,7 +149,7 @@ void main() {
     final DataConnect instance = DataConnect(
       _newApp(),
       connector: connector,
-      emulatorHost: '127.0.0.1:$port',
+      emulator: DataConnectEmulator.parse('127.0.0.1:$port'),
       requestTimeout: const Duration(seconds: 30),
     );
     instances.add(instance);
@@ -285,7 +285,7 @@ void main() {
       final DataConnect instance = DataConnect(
         _newApp(),
         connector: connector,
-        emulatorHost: '127.0.0.1:${server.port}',
+        emulator: DataConnectEmulator.parse('127.0.0.1:${server.port}'),
         requestTimeout: const Duration(seconds: 1),
       );
       instances.add(instance);

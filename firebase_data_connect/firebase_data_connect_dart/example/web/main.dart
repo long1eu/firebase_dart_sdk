@@ -31,7 +31,7 @@ Future<void> main() async {
       serviceId: 'test-service',
       connector: 'test-connector',
     ),
-    emulatorHost: emulatorHost,
+    emulator: DataConnectEmulator.parse(emulatorHost),
   );
   try {
     final Map<String, Object?> data = await dataConnect.executeQuery(

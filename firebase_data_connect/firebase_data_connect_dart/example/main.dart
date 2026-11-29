@@ -16,8 +16,8 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
 
 Future<void> main() async {
-  final String? emulatorHost = DataConnect.emulatorHostFromEnvironment;
-  if (emulatorHost == null) {
+  final DataConnectEmulator? emulator = DataConnectEmulator.fromEnvironment();
+  if (emulator == null) {
     stderr.writeln(
       'Set FIREBASE_DATA_CONNECT_EMULATOR_HOST (for example 127.0.0.1:9499) to the address of the '
       'Data Connect emulator: tool/start_data_connect_emulator.sh starts one.',
@@ -38,7 +38,7 @@ Future<void> main() async {
       serviceId: 'test-service',
       connector: 'test-connector',
     ),
-    emulatorHost: emulatorHost,
+    emulator: emulator,
   );
   try {
     final MutationRef<String, String> createItem = dataConnect

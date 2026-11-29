@@ -17,3 +17,41 @@ Unreleased.
 - `package:firebase_data_connect_dart/flutterfire.dart`: the symbols code from `firebase dataconnect:sdk:generate`
   uses, and `dart run firebase_data_connect_dart:rewrite_generated <directory>`, which points generated code at it
   so that it runs on the VM without Flutter.
+
+### Breaking (unreleased API)
+
+0.1.0 is not on pub.dev, so these change the shape of the API before its first release. Each line ends with
+what to write instead.
+
+- `QueryFetchPolicy` and `DataSource` are gone from `firebase_data_connect_dart.dart`, with the `fetchPolicy`
+  parameter of `QueryRef.execute` and `QueryResult.source`: there is no cache, so `cacheOnly`, `preferCache` and
+  `DataSource.cache` offered what could not work. Call `execute()`. They stay in `flutterfire.dart`, which
+  mirrors FlutterFire.
+- The `cache-miss` error code is gone with them (the compat `execute(fetchPolicy: cacheOnly)` still throws
+  `DataConnectError` of kind `cacheMiss`).
+- `DataConnectEmulator` replaces the `emulatorHost` and `emulatorSecure` parameters of `DataConnect(...)`, so a TLS
+  flag without an address cannot be written. Write `emulator: DataConnectEmulator.parse('127.0.0.1:9399')`,
+  `DataConnectEmulator('127.0.0.1', 9399, secure: true)` or `DataConnectEmulator.local(9399)`.
+- `DataConnect.emulatorHostFromEnvironment` is `DataConnectEmulator.fromEnvironment()`, which returns the value (or
+  null) instead of the text.
+- `QueryRef.internal` and `MutationRef.internal` are gone: references have no public constructor. Make them with
+  `DataConnect.query` and `DataConnect.mutation`, as before. `QueryRef.fetchForSubscription` and
+  `QueryRef.resultOf` left the public class.
+- `DataConnectException` takes a `DataConnectExceptionCode` instead of a code string, and has `errorCode`; `code`
+  is still the kebab-case text. Compare `error.errorCode == DataConnectExceptionCode.notFound`, or `switch` over it
+  with a default branch (new values may be added in any minor release). `GraphqlError.code`, a string, is
+  `GraphqlError.errorCode`.
+- `GraphqlError.path` is a `List<GraphqlPathSegment>` (`GraphqlFieldSegment`, `GraphqlIndexSegment`) instead of a
+  `List<Object>` of strings and ints. Switch over the sealed type, or `join('.')` as before. The constructor takes
+  `Iterable`s.
+- The `elapsed`, `now` and `transportFactory` test parameters of `DataConnect(...)` moved to
+  `DataConnect.test(...)`.
+- `DataConnect.isClosed` is public and has no side effect: it is true after `close()` and once the app is deleted.
+  The instance still closes itself when the app is deleted, and a call made between the deletion and its event
+  still fails with `client-closed`.
+- `DataConnect.close()` now waits for the subscription streams and the app-deletion listener to end, not only for
+  the transport.
+- `QueryRef.subscribe()` documents its stream (broadcast, first listener fetches, late listeners get the last
+  data, errors and `close()`); behaviour is unchanged.
+- `flutterfire.dart` and `firebase_data_connect_dart.dart` now share five names (`ConnectorConfig`, `OperationRef`,
+  `QueryRef`, `MutationRef`, `QueryResult`) instead of seven: import one of them, or the other with a prefix.

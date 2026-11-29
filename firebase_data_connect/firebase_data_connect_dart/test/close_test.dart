@@ -20,7 +20,11 @@ const ConnectorConfig _connector = ConnectorConfig(
 );
 
 DataConnect _dataConnect(FirebaseApp app, FakeTransport transport) =>
-    DataConnect(app, connector: _connector, transportFactory: transport.create);
+    DataConnect.test(
+      app,
+      connector: _connector,
+      transportFactory: transport.create,
+    );
 
 TypeMatcher<DataConnectException> _isCode(String code) =>
     isA<DataConnectException>().having((e) => e.code, 'code', code);
@@ -67,7 +71,7 @@ void main() {
 
     test('a REST call in flight is aborted', () async {
       final MockRestClient client = MockRestClient()..hold();
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         newTestApp(),
         connector: _connector,
         httpClient: client,
@@ -146,7 +150,7 @@ void main() {
         final FirebaseApp app = newTestApp();
         installAuth(app, FakeAuthProvider()..holdCalls());
         final FakeTransport transport = FakeTransport();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           transportFactory: transport.create,

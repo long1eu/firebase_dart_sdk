@@ -153,7 +153,7 @@ bool _isAuthRefusal(WireResult result) {
 
 DataConnectException _outOfTime() {
   return DataConnectException(
-    RpcStatus.deadlineExceeded.kebab,
+    DataConnectExceptionCode.deadlineExceeded,
     message: 'The call ran out of time while waiting for a token.',
   );
 }

@@ -97,17 +97,20 @@ Implemented in: `value/json_values.dart` (`resultNumber`, `normalizedResult`), u
 
 ### 4. `cacheOnly` with no cache
 
-**What differs.** With no cache, `QueryFetchPolicy.cacheOnly` throws `DataConnectException('cache-miss')` without a
-network call. `preferCache` and `serverOnly` go to the server and report `DataSource.server`.
+**What differs.** The core library has no fetch policy and no `DataSource` while there is no cache: `execute()`
+always asks the server. The FlutterFire-shaped library keeps `QueryFetchPolicy`, and its `cacheOnly` throws
+`DataConnectError` of kind `cacheMiss` without a network call; `preferCache` and `serverOnly` go to the server and
+report `DataSource.server`.
 
 **The failure it fixes.** FlutterFire sends `cacheOnly` to the server (`FF/lib/src/core/ref.dart:281-296`); iOS
 returns null data, which typed code cannot tell from an empty result. JS answers a later `preferCache` from an
 implicit last-result map that never expires (`JS/core/query/QueryManager.ts:77-91,262-271`); that is not done here.
+The core API does not offer values it cannot honour: they are added, as an additive change, with the cache.
 
-**Pinned by.** `fetch_policy_test.dart`: "cacheOnly throws cache-miss with no call", "preferCache asks the server
-again: no result is kept"; `compat/compat_test.dart`: "through a ref: cacheOnly is cacheMiss with no call".
+**Pinned by.** `query_execute_test.dart`: "execute asks the server again: no result is kept", "the core library
+exports no cache vocabulary"; `compat/compat_test.dart`: "through a ref: cacheOnly is cacheMiss with no call".
 
-Implemented in: `api/refs.dart` (`QueryRef.execute`); the compat mapping is `compat/errors.dart`.
+Implemented in: `api/refs.dart` (`QueryRef.execute`); the compat policy is `compat/refs.dart`.
 
 ### 5. REST error codes from the body first
 
