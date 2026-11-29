@@ -135,7 +135,6 @@ final FirebaseFunctions functions =
 ```
 
 - `cloud_functions/cloud_functions_dart/lib/src/firebase_functions.dart`
-- `firebase_admin/firebase_admin_dart/lib/src/app.dart` (`FirebaseAdminApp.emulator`)
 
 ## Lifecycle
 
