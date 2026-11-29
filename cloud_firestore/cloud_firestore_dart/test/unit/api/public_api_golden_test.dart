@@ -57,7 +57,7 @@ String _normalizeTypedef(String type) => type
 
 String _name(Symbol symbol) => MirrorSystem.getName(symbol);
 
-/// Whether the `show` / `hide` combinators of the export [dep] let [symbol]
+/// Whether the `show` / `hide` combinators of the export [dep] let `symbol`
 /// through, so names hidden in the barrel do not appear in the listing.
 ///
 /// Mirrors report `show A, B` as one combinator per name, so the shown names

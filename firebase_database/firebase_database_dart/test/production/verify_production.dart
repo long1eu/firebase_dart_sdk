@@ -2119,11 +2119,11 @@ KitRun _stopped(int code) => KitRun(code, <String, CheckResult>{}, null);
 class _Settings {
   _Settings(
     this.backend,
-    this.selected,
-    this.createUser,
-    this.keep,
-    this.expectEmptiedNodeFix,
-  );
+    this.selected, {
+    required this.createUser,
+    required this.keep,
+    required this.expectEmptiedNodeFix,
+  });
 
   final Backend backend;
   final List<Check> selected;
@@ -2225,9 +2225,9 @@ Object _settings(ArgResults args, Map<String, String> env) {
   return _Settings(
     backend,
     selected,
-    createUser,
-    args.flag('keep'),
-    args.flag('expect-emptied-node-fix'),
+    createUser: createUser,
+    keep: args.flag('keep'),
+    expectEmptiedNodeFix: args.flag('expect-emptied-node-fix'),
   );
 }
 

@@ -616,8 +616,8 @@ void main() {
 
   group('useDataConnectEmulator: Android host mapping', () {
     Future<TransportConfig> targetAfter(
-      bool isAndroid,
       String host, {
+      required bool isAndroid,
       bool automaticHostMapping = true,
     }) async {
       final FakeTransport transport = FakeTransport();
@@ -639,7 +639,7 @@ void main() {
 
     test('on Android, localhost and 127.0.0.1 become 10.0.2.2', () async {
       for (final String host in <String>['localhost', '127.0.0.1']) {
-        final TransportConfig config = await targetAfter(true, host);
+        final TransportConfig config = await targetAfter(isAndroid: true, host);
         expect(config.host, '10.0.2.2', reason: host);
         expect(config.port, 9399);
         expect(config.secure, isFalse);
@@ -647,7 +647,10 @@ void main() {
     });
 
     test('on Android, another host is kept', () async {
-      expect((await targetAfter(true, '192.168.1.20')).host, '192.168.1.20');
+      expect(
+        (await targetAfter(isAndroid: true, '192.168.1.20')).host,
+        '192.168.1.20',
+      );
     });
 
     test(
@@ -655,7 +658,7 @@ void main() {
       () async {
         expect(
           (await targetAfter(
-            true,
+            isAndroid: true,
             'localhost',
             automaticHostMapping: false,
           )).host,
@@ -665,8 +668,14 @@ void main() {
     );
 
     test('elsewhere, localhost and 127.0.0.1 are kept', () async {
-      expect((await targetAfter(false, 'localhost')).host, 'localhost');
-      expect((await targetAfter(false, '127.0.0.1')).host, '127.0.0.1');
+      expect(
+        (await targetAfter(isAndroid: false, 'localhost')).host,
+        'localhost',
+      );
+      expect(
+        (await targetAfter(isAndroid: false, '127.0.0.1')).host,
+        '127.0.0.1',
+      );
     });
 
     test('a bad port is an ArgumentError', () {

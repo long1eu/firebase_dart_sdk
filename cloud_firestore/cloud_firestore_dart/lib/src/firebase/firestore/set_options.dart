@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 26/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/field_value.dart';
+library;
+
 import 'package:cloud_firestore_dart/src/firebase/firestore/field_path.dart';
 import 'package:collection/collection.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/mutation/field_mask.dart';

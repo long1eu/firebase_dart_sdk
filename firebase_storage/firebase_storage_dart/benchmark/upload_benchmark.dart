@@ -401,7 +401,7 @@ List<int> _ints(String text) => <int>[
     if (part.trim().isNotEmpty) int.parse(part.trim()),
 ];
 
-List<Cell> plan(ArgResults args, bool production) {
+List<Cell> plan(ArgResults args, {required bool production}) {
   final String suite = args.option('suite')!;
   final List<int> rtts = production ? <int>[0] : _ints(args.option('rtt')!);
   final List<Cell> cells = <Cell>[];
@@ -651,7 +651,7 @@ Future<int> run(List<String> arguments) async {
     );
   }
 
-  final List<Cell> cells = plan(args, production);
+  final List<Cell> cells = plan(args, production: production);
   final int repeats = int.parse(args.option('repeats')!);
   final int maxBytes = int.parse(args.option('max-bytes')!);
   final int planned = cells.fold(

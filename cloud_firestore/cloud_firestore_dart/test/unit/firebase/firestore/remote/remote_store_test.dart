@@ -60,13 +60,13 @@ void main() {
     final int writeRequests = datastore.writeStreamRequestCount;
 
     // The network becomes unreachable: nothing happens until it is reachable again.
-    await remoteStore.onNetworkConnectivityChanged(false);
+    await remoteStore.onNetworkConnectivityChanged(isConnected: false);
     expect(datastore.watchStreamRequestCount, watchRequests);
     expect(datastore.writeStreamRequestCount, writeRequests);
 
     // When it is reachable again, both streams are torn down and set up again: the target is watched again and the
     // pending write is sent again.
-    await remoteStore.onNetworkConnectivityChanged(true);
+    await remoteStore.onNetworkConnectivityChanged(isConnected: true);
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
     expect(datastore.isWatchStreamOpen, isTrue);

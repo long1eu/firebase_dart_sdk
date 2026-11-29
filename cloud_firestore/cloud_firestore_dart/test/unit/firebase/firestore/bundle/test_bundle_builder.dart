@@ -44,8 +44,8 @@ class TestBundleBuilder {
     };
   }
 
-  String addDocumentMetadata(String path, int readTimeMicros, bool exists,
-      [List<String>? queries]) {
+  String addDocumentMetadata(String path, int readTimeMicros,
+      {required bool exists, List<String>? queries}) {
     final String json = jsonEncode(<String, dynamic>{
       'documentMetadata': <String, dynamic>{
         'name': serializer.encodeKey(key(path)),

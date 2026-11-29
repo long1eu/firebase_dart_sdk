@@ -636,7 +636,7 @@ class FirestoreClient implements RemoteStoreCallback {
     // As the JS `executeQueryFromCache`.
     final QueryResult queryResult = await _enqueue<QueryResult>(
       () => _userErrorIfRecoverable(
-        localStore.executeQuery(query, /* usePreviousResults= */ true),
+        localStore.executeQuery(query, usePreviousResults: true),
         'Failed to execute query \'$query\' against cache',
       ),
     );
@@ -1102,7 +1102,7 @@ class FirestoreClient implements RemoteStoreCallback {
     await remoteStore.start();
 
     // Called right away with the current state; a lone client is always primary, and nothing changes then.
-    persistence.setPrimaryStateListener((bool isPrimary) {
+    persistence.setPrimaryStateListener(({required bool isPrimary}) {
       // Called inside a transaction of the persistence: the work is queued behind the task that is running. A
       // retryable operation, as in JS: it is retried while the persistence fails.
       remoteStore
@@ -1139,7 +1139,7 @@ class FirestoreClient implements RemoteStoreCallback {
     if (_isShutdown) {
       return;
     }
-    await syncEngine.applyPrimaryState(isPrimary);
+    await syncEngine.applyPrimaryState(isPrimary: isPrimary);
     if (isPrimary) {
       _lruScheduler?.start();
       _indexBackfillScheduler?.start();
@@ -1153,9 +1153,9 @@ class FirestoreClient implements RemoteStoreCallback {
   Future<void> _setPersistenceNetworkEnabled(bool enabled) async {
     final Persistence persistence = this.persistence;
     if (persistence is SQLitePersistence) {
-      await persistence.setNetworkEnabled(enabled);
+      await persistence.setNetworkEnabled(enabled: enabled);
     } else if (persistence is IndexedDbPersistence) {
-      await persistence.setNetworkEnabled(enabled);
+      await persistence.setNetworkEnabled(enabled: enabled);
     }
   }
 

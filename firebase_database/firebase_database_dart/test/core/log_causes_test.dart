@@ -142,8 +142,9 @@ void main() {
     h.repo.startTransaction(
       Path('t'),
       (Object? value) => throw thrown,
-      onComplete: (DatabaseError? error, bool committed, Node? node) =>
-          failure = error,
+      onComplete:
+          (DatabaseError? error, Node? node, {required bool committed}) =>
+              failure = error,
     );
     await settle();
     expect(failure, isNotNull);

@@ -44,7 +44,7 @@ class SQLiteOverlayMigrationManager implements OverlayMigrationManager {
       // be stale when an older version of the SDK (without overlays) changed the mutation queue in between.
       await _db.execute('DELETE FROM document_overlays');
 
-      for (String uid in await _getAllUserIds()) {
+      for (final String uid in await _getAllUserIds()) {
         final User user = uid.isEmpty ? User.unauthenticated : User(uid);
         final MutationQueue mutationQueue = _db.getMutationQueue(user);
 
@@ -52,7 +52,7 @@ class SQLiteOverlayMigrationManager implements OverlayMigrationManager {
         final Set<DocumentKey> allDocumentKeys = <DocumentKey>{};
         final List<MutationBatch> batches = await mutationQueue
             .getAllMutationBatches();
-        for (MutationBatch batch in batches) {
+        for (final MutationBatch batch in batches) {
           allDocumentKeys.addAll(batch.keys);
         }
 

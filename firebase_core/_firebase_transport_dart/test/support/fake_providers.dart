@@ -52,6 +52,8 @@ FirebaseApp newTransportApp() => FirebaseApp.withOptions(
 /// (`getAccessToken(forceRefresh: true)`), so [FakeAuthProvider.calls] and
 /// [FakeAuthProvider.waiting] hold only the calls of the code under test.
 void installAuth(FirebaseApp app, FakeAuthProvider auth) {
+  // Test fake: the tests set answer to positional closures, as in the other packages.
+  // ignore: avoid_positional_boolean_parameters
   final Future<GetTokenResult> Function(bool) answer = auth.answer;
   auth.answer = (bool _) async => GetTokenResult('');
   app.authProvider = auth;
@@ -71,6 +73,8 @@ final class FakeAuthProvider extends AuthTokenProvider {
   FakeAuthProvider.answering(this.answer);
 
   /// What a call returns; it may throw synchronously.
+  // Test fake: the tests set answer to positional closures, as in the other packages.
+  // ignore: avoid_positional_boolean_parameters
   Future<GetTokenResult> Function(bool forceRefresh) answer;
 
   /// The `forceRefresh` argument of every call, in order.
@@ -113,6 +117,8 @@ base class FakeAppCheckProvider extends AppCheckTokenProvider {
   FakeAppCheckProvider.answering(this.answer);
 
   /// What `getToken` returns; it may throw synchronously.
+  // Test fake: the tests set answer to positional closures, as in the other packages.
+  // ignore: avoid_positional_boolean_parameters
   Future<AppCheckTokenResult> Function(bool forceRefresh) answer;
 
   /// The `forceRefresh` argument of every `getToken` call, in order.

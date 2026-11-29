@@ -14,6 +14,12 @@
 
 // Ported from the Firestore Android SDK (com.google.firebase.firestore.bundle).
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/bundle/bundle_document.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/bundle/bundle_metadata.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/bundle/bundled_document_metadata.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/bundle/named_query.dart';
+library;
+
 /// Marker for the elements that can appear in a Firestore bundle: [BundleMetadata], [NamedQuery],
 /// [BundledDocumentMetadata] and [BundleDocument].
 abstract class BundleElement {}

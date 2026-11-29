@@ -61,7 +61,11 @@ typedef TransactionUpdate = TransactionOutcome Function(Object? currentValue);
 /// Called once at the end: [error] null on success, whether it [committed], and the resulting
 /// data.
 typedef TransactionCompletion =
-    void Function(DatabaseError? error, bool committed, Node? snapshot);
+    void Function(
+      DatabaseError? error,
+      Node? snapshot, {
+      required bool committed,
+    });
 
 /// The mutable state of one transaction in Repo's transaction queue tree.
 final class TransactionData {

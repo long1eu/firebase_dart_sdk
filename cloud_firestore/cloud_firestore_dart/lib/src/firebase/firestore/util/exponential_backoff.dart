@@ -8,15 +8,15 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/util/timer_task.dart
 import 'package:firebase_app_dart/internal.dart';
 import 'package:meta/meta.dart';
 
-/// Helper for running delayed tasks following an exponential backoff curve between attempts using the [backoffFactor]
+/// Helper for running delayed tasks following an exponential backoff curve between attempts using the `backoffFactor`
 /// to determine the extended base delay after each attempt.
 ///
-/// Each delay is made up of a [initialDelay] delay which follows the exponential backoff curve, and a +/- 50%
+/// Each delay is made up of a `initialDelay` delay which follows the exponential backoff curve, and a +/- 50%
 /// 'jitter' that is calculated and added to the base delay. This prevents clients from accidentally synchronizing
-/// their delays causing spikes of load to the backend. All tasks are randed on the [queue] using the [timerId].
+/// their delays causing spikes of load to the backend. All tasks are randed on the `queue` using the `timerId`.
 ///
-/// Note that jitter be applied both for the [initialDelay] and for the [maxDelay]. This means that the value can be
-/// as little as 0.5 * [initialDelay] and as much as 1.5 * [maxDelay]. After [maxDelay] is reached no further backoff
+/// Note that jitter be applied both for the `initialDelay` and for the `maxDelay`. This means that the value can be
+/// as little as 0.5 * `initialDelay` and as much as 1.5 * `maxDelay`. After `maxDelay` is reached no further backoff
 /// is performed.
 class ExponentialBackoff {
   // Initial backoff set to 1s according to https://cloud.google.com/apis/design/errors.
@@ -58,7 +58,7 @@ class ExponentialBackoff {
   /// Resets the backoff delay to the maximum delay (e.g. for use after a RESOURCE_EXHAUSTED error).
   void resetToMax() => _currentBase = _maxDelay;
 
-  /// Waits for [currentDelayMs], increases the delay and runs the specified task. If there was a pending backoff task
+  /// Waits for `currentDelayMs`, increases the delay and runs the specified task. If there was a pending backoff task
   /// waiting to run already, it will be canceled.
   void backoffAndRun(Function task) {
     // Cancel any pending backoff operation.

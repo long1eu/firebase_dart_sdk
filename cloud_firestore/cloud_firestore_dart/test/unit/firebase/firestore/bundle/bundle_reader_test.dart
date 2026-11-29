@@ -61,13 +61,13 @@ void main() {
     version(1590011379000002),
   );
   final BundledDocumentMetadata deletedDocMetadata = BundledDocumentMetadata(
-      key('coll/nodoc'), version(5000600), false, const <String>[]);
+      key('coll/nodoc'), version(5000600), exists: false, const <String>[]);
   final BundledDocumentMetadata doc1Metadata = BundledDocumentMetadata(
-      key('coll/doc1'), version(5600000), true, const <String>[]);
+      key('coll/doc1'), version(5600000), exists: true, const <String>[]);
   final BundleDocument doc1 = BundleDocument(doc(
       'coll/doc1', 30004000, <String, Object?>{'foo': 'value1', 'bar': -42}));
   final BundledDocumentMetadata doc2Metadata = BundledDocumentMetadata(
-      key('coll/doc1'), version(5600001), true, const <String>[]);
+      key('coll/doc1'), version(5600001), exists: true, const <String>[]);
   final BundleDocument doc2 =
       BundleDocument(doc('coll/doc2', 30004001, <String, Object?>{
     'foo': 'value2',
@@ -76,15 +76,15 @@ void main() {
     'emptyMap': <String, Object?>{},
   }));
   final BundledDocumentMetadata doc3Metadata = BundledDocumentMetadata(
-      key('coll/doc3'), version(5600002), true, const <String>[]);
+      key('coll/doc3'), version(5600002), exists: true, const <String>[]);
   final BundleDocument doc3 = BundleDocument(doc(
       'coll/doc3', 30004002, <String, Object?>{'unicodeValue': '\u{1F60A}'}));
 
   String addDeletedDocMetadata(TestBundleBuilder builder) =>
-      builder.addDocumentMetadata('coll/nodoc', 5000600, false);
+      builder.addDocumentMetadata('coll/nodoc', 5000600, exists: false);
 
   String addDoc1Metadata(TestBundleBuilder builder) =>
-      builder.addDocumentMetadata('coll/doc1', 5600000, true);
+      builder.addDocumentMetadata('coll/doc1', 5600000, exists: true);
 
   String addDoc1(TestBundleBuilder builder) =>
       builder.addDocument('coll/doc1', 1200000, 30004000, <String, dynamic>{
@@ -93,7 +93,7 @@ void main() {
       });
 
   String addDoc2Metadata(TestBundleBuilder builder) =>
-      builder.addDocumentMetadata('coll/doc1', 5600001, true);
+      builder.addDocumentMetadata('coll/doc1', 5600001, exists: true);
 
   String addDoc2(TestBundleBuilder builder) =>
       builder.addDocument('coll/doc2', 1200001, 30004001, <String, dynamic>{
@@ -104,7 +104,7 @@ void main() {
       });
 
   String addDoc3Metadata(TestBundleBuilder builder) =>
-      builder.addDocumentMetadata('coll/doc3', 5600002, true);
+      builder.addDocumentMetadata('coll/doc3', 5600002, exists: true);
 
   String addDoc3(TestBundleBuilder builder) =>
       builder.addDocument('coll/doc3', 1200002, 30004002, <String, dynamic>{

@@ -210,6 +210,7 @@ MultiFactorInfo multiFactorInfoOf(dart_auth.MultiFactorInfo info) {
 /// Its [toString] shows only the provider and the sign-in method: the
 /// interface's prints the access token.
 class DartOAuthCredential extends OAuthCredential {
+  /// Wraps [source], copying its provider, sign-in method and tokens.
   DartOAuthCredential(this.source)
     : super(
         providerId: source.providerId,
@@ -266,6 +267,7 @@ AuthCredential? credentialOf(
 /// [AuthCredential] of the phone provider that carries the client's credential.
 /// Its `toString` and `asMap` show no proof and no number.
 class DartPhoneProofCredential extends AuthCredential {
+  /// Wraps the phone credential [source] of the client.
   DartPhoneProofCredential(this.source)
     : super(providerId: 'phone', signInMethod: 'phone');
 

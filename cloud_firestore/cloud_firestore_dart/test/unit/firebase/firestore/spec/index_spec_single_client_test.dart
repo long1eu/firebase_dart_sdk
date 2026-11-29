@@ -41,7 +41,7 @@ Future<void> _run(
 }) {
   final Map<String, MemoryLogStore> stores = <String, MemoryLogStore>{};
   final SpecTestCase testCase = SpecTestCase(
-    (_, String persistenceName) => keyValue
+    (String persistenceName, {required bool useEagerGc}) => keyValue
         ? createKeyValuePersistence(
             store: stores.putIfAbsent(persistenceName, MemoryLogStore.new),
             projectId: 'test-project',

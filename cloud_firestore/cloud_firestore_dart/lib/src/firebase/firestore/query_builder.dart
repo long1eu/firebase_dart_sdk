@@ -182,7 +182,7 @@ class QueryBuilder {
       } else if (op == FilterOperator.IN || op == FilterOperator.NOT_IN) {
         _validateDisjunctiveFilterElements(value, op);
         final List<FieldValue> referenceList = <FieldValue>[];
-        for (Object? arrayValue in value! as List<Object?>) {
+        for (final Object? arrayValue in value! as List<Object?>) {
           referenceList.add(_parseDocumentIdValue(query, arrayValue));
         }
         fieldValue = ArrayValue.fromList(referenceList);
@@ -209,7 +209,7 @@ class QueryBuilder {
     api.CompositeFilter compositeFilterData,
   ) {
     final List<core_filter.Filter> parsedFilters = <core_filter.Filter>[];
-    for (Filter filter in compositeFilterData.filters) {
+    for (final Filter filter in compositeFilterData.filters) {
       final core_filter.Filter parsedFilter = _parseFilter(query, filter);
       if (parsedFilter.filters.isNotEmpty) {
         parsedFilters.add(parsedFilter);
@@ -324,7 +324,7 @@ class QueryBuilder {
 
   void _validateNewFilter(core.Query query, core_filter.Filter filter) {
     core.Query testQuery = query;
-    for (FieldFilter subfilter in filter.flattenedFilters) {
+    for (final FieldFilter subfilter in filter.flattenedFilters) {
       _validateNewFieldFilter(testQuery, subfilter);
       testQuery = testQuery.filter(subfilter);
     }
@@ -334,8 +334,8 @@ class QueryBuilder {
     List<core_filter.Filter> filters,
     List<FilterOperator> operators,
   ) {
-    for (core_filter.Filter filter in filters) {
-      for (FieldFilter fieldFilter in filter.flattenedFilters) {
+    for (final core_filter.Filter filter in filters) {
+      for (final FieldFilter fieldFilter in filter.flattenedFilters) {
         if (operators.contains(fieldFilter.operator)) {
           return fieldFilter.operator;
         }
@@ -413,7 +413,7 @@ class QueryBuilder {
     // order rather than the explicit sort order, because it's guaranteed to contain the document key. That way the
     // position becomes unambiguous and the query continues/ends exactly at the provided document. Without the key (by
     // using the explicit sort orders), multiple documents could match the position, yielding duplicate results.
-    for (OrderBy orderBy in query.orderByConstraints) {
+    for (final OrderBy orderBy in query.orderByConstraints) {
       if (orderBy.field == core.FieldPath.keyPath) {
         components.add(ReferenceValue.valueOf(databaseId, document.key));
       } else {

@@ -12,7 +12,7 @@ void main() {
     );
 
     final Map<String, String> metadata = <String, String>{};
-    for (MetadataProvider metadataProvider
+    for (final MetadataProvider metadataProvider
         in provider.callOptions.metadataProviders) {
       await metadataProvider(metadata, 'uri');
     }
@@ -33,7 +33,7 @@ void main() {
     );
 
     final Map<String, String> metadata = <String, String>{};
-    for (MetadataProvider metadataProvider
+    for (final MetadataProvider metadataProvider
         in provider.callOptions.metadataProviders) {
       await metadataProvider(metadata, 'uri');
     }

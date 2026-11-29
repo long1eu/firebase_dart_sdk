@@ -6,8 +6,8 @@
 /// subclasses can expose this information to measure the efficiency of
 /// persistence operations.
 ///
-/// The only consumer of operation counts is currently the [LocalStoreTestCase]
-/// (via [AccumulatingStatsCollector]). If you are not interested in the stats,
+/// The only consumer of operation counts is currently the `LocalStoreTestCase`
+/// (via `AccumulatingStatsCollector`). If you are not interested in the stats,
 /// you can use [noOp] for the default empty stats collector.
 class StatsCollector {
   const StatsCollector();

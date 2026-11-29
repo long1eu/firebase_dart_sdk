@@ -291,11 +291,11 @@ class LruGarbageCollectorTestCase {
     final int removed = await _garbageCollector.removeOrphanedDocuments(1000);
     expect(removed, toBeRemoved.length);
     await _persistence.runTransaction('verify', () async {
-      for (DocumentKey key in toBeRemoved) {
+      for (final DocumentKey key in toBeRemoved) {
         expect(await _documentCache.get(key), isNull);
         expect(await _queryCache.containsKey(key), isFalse);
       }
-      for (DocumentKey key in expectedRetained) {
+      for (final DocumentKey key in expectedRetained) {
         expect(await _documentCache.get(key), isNotNull);
       }
     });
@@ -419,10 +419,10 @@ class LruGarbageCollectorTestCase {
       () => _garbageCollector.removeOrphanedDocuments(upperBound),
     );
     expect(removed, removable.length);
-    for (DocumentKey docKey in removable) {
+    for (final DocumentKey docKey in removable) {
       expect(await _documentCache.get(docKey), isNull);
     }
-    for (DocumentKey docKey in <DocumentKey>[
+    for (final DocumentKey docKey in <DocumentKey>[
       ...pinned,
       ...targeted,
       ...newer,
@@ -602,7 +602,7 @@ class LruGarbageCollectorTestCase {
       'Remove some documents from the middle target',
       () async {
         await _updateTargetInTransaction(middleTarget);
-        for (DocumentKey key in middleDocsToRemove) {
+        for (final DocumentKey key in middleDocsToRemove) {
           await _removeDocumentFromTarget(key, middleTarget.targetId);
         }
       },
@@ -614,7 +614,7 @@ class LruGarbageCollectorTestCase {
       'Add a couple docs from the newest target to the oldest',
       () async {
         await _updateTargetInTransaction(oldestTarget);
-        for (DocumentKey key in newestDocsToAddToOldest) {
+        for (final DocumentKey key in newestDocsToAddToOldest) {
           await _addDocumentToTarget(key, oldestTarget.targetId);
         }
         return _persistence.referenceDelegate.currentSequenceNumber;
@@ -668,11 +668,11 @@ class LruGarbageCollectorTestCase {
     );
     expect(docsRemoved, expectedRemoved.length);
     await _persistence.runTransaction('verify results', () async {
-      for (DocumentKey key in expectedRemoved) {
+      for (final DocumentKey key in expectedRemoved) {
         expect(await _documentCache.get(key), isNull);
         expect(await _queryCache.containsKey(key), isFalse);
       }
-      for (DocumentKey key in expectedRetained) {
+      for (final DocumentKey key in expectedRetained) {
         expect(await _documentCache.get(key), isNotNull);
       }
     });

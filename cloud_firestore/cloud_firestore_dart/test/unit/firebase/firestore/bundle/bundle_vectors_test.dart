@@ -62,7 +62,7 @@ void main() {
 
   BundledDocumentMetadata documentMetadata(int readTimeNanos) =>
       BundledDocumentMetadata(key('collection/a'),
-          SnapshotVersion(Timestamp(0, readTimeNanos)), true, const <String>[]);
+          SnapshotVersion(Timestamp(0, readTimeNanos)), exists: true, const <String>[]);
 
   test('first bundle of the multi tab spec test', () async {
     final List<BundleElement> elements = await readAll('spec_bundle_1.txt',

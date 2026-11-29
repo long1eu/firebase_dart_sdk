@@ -20,13 +20,17 @@ const bool hasOverlays = true;
 /// Runs [query] and returns the number of documents.
 Future<int> runQuery(LocalStore store, Query query,
     {required bool usePreviousResults}) async {
-  return (await store.executeQuery(query, usePreviousResults)).documents.length;
+  return (await store.executeQuery(query,
+          usePreviousResults: usePreviousResults))
+      .documents
+      .length;
 }
 
 /// View changes that mark the view of [targetId] as synced (not from cache).
 LocalViewChanges syncedViewChanges(int targetId) {
-  return LocalViewChanges(targetId, /* fromCache= */ false,
-      DocumentKey.emptyKeySet, DocumentKey.emptyKeySet);
+  return LocalViewChanges(
+      targetId, DocumentKey.emptyKeySet, DocumentKey.emptyKeySet,
+      fromCache: false);
 }
 
 /// Puts the database into the state right after the schema migration that adds overlays: no overlays, data migration

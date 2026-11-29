@@ -1,6 +1,7 @@
-# Analysis options of cloud_firestore_dart, firebase_app_dart, firebase_auth_providers_dart and
-# secure_flow (each depends on package:lints): the recommended set, plus the rules of the earlier
-# house style that the code follows.
+# Analysis options of every package of the repository (each depends on package:lints): the
+# recommended set, the rules of Effective Dart that the code follows, and the rules of the earlier
+# house style. The packages include this file; examples/analysis_options.yaml relaxes it for the
+# example programs.
 include: package:lints/recommended.yaml
 
 analyzer:
@@ -15,6 +16,16 @@ linter:
     # The libraries keep their names: test/unit/api/public_api_golden_test.dart looks them up by
     # name through dart:mirrors.
     unnecessary_library_name: false
+
+    # Effective Dart (https://dart.dev/effective-dart). The two documentation rules were enabled
+    # package by package before; public_member_api_docs looks at lib/ only. A published member
+    # that takes a positional bool keeps it behind an ignore comment until a breaking release.
+    avoid_positional_boolean_parameters: true
+    comment_references: true
+    prefer_final_in_for_each: true
+    prefer_final_locals: true
+    public_member_api_docs: true
+    use_named_constants: true
 
     always_declare_return_types: true
     always_put_control_body_on_new_line: true

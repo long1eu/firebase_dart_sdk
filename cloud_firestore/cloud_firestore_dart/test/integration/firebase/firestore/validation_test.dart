@@ -251,7 +251,7 @@ void main() {
       'test-collection',
     );
     final DocumentReference doc = collection.doc('test-document');
-    for (String path in badPaths) {
+    for (final String path in badPaths) {
       final String reason =
           'Invalid path ($path). Paths must not contain // in them.';
 
@@ -464,7 +464,7 @@ void main() {
 
   test('fieldPathsMustNotHaveEmptySegments', () async {
     final List<String> badFieldPaths = <String>['', 'foo..baz', '.foo', 'foo.'];
-    for (String fieldPath in badFieldPaths) {
+    for (final String fieldPath in badFieldPaths) {
       final String reason =
           'Invalid field path ($fieldPath). Paths must not be empty, begin '
           'with \'.\', end with \'.\', or contain \'..\'';
@@ -481,7 +481,7 @@ void main() {
       'foo]1',
       'foo[1]',
     ];
-    for (String fieldPath in badFieldPaths) {
+    for (final String fieldPath in badFieldPaths) {
       final String reason =
           'Invalid field path ($fieldPath). Paths must not contain '
           "'~', '*', '/', '[', or ']'. Use FieldPath() for field names "

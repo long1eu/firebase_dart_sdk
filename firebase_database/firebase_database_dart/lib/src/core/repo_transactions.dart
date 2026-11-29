@@ -55,7 +55,7 @@ extension _RepoTransactions on Repo {
     if (_closed) {
       if (onComplete != null) {
         final DatabaseError error = Repo._closedError();
-        scheduleMicrotask(() => onComplete(error, false, null));
+        scheduleMicrotask(() => onComplete(error, committed: false, null));
       }
       return;
     }
@@ -108,7 +108,11 @@ extension _RepoTransactions on Repo {
       // The handler closed the database.
       transaction.status = TransactionStatus.completed;
       scheduleMicrotask(
-        () => transaction.onComplete?.call(Repo._closedError(), false, null),
+        () => transaction.onComplete?.call(
+          Repo._closedError(),
+          committed: false,
+          null,
+        ),
       );
       return;
     }
@@ -116,7 +120,7 @@ extension _RepoTransactions on Repo {
       transaction.unwatcher();
       final DatabaseError? abortReason = transaction.abortReason;
       _postCallback(
-        () => transaction.onComplete?.call(abortReason, false, null),
+        () => transaction.onComplete?.call(abortReason, committed: false, null),
       );
       return;
     }
@@ -127,7 +131,8 @@ extension _RepoTransactions on Repo {
         ..status = TransactionStatus.completed;
       transaction.unwatcher();
       _postCallback(
-        () => transaction.onComplete?.call(error, false, currentState),
+        () =>
+            transaction.onComplete?.call(error, committed: false, currentState),
       );
       return;
     }
@@ -273,7 +278,9 @@ extension _RepoTransactions on Repo {
               ),
             );
             final Node? node = transaction.currentOutputSnapshotResolved;
-            callbacks.add(() => transaction.onComplete?.call(null, true, node));
+            callbacks.add(
+              () => transaction.onComplete?.call(null, committed: true, node),
+            );
             transaction.unwatcher();
           }
           _pruneCompletedTransactions(_transactionQueueTree.subTree(path));
@@ -414,7 +421,11 @@ extension _RepoTransactions on Repo {
         scheduleMicrotask(transaction.unwatcher);
         final DatabaseError? callbackError = abortReason;
         callbacks.add(
-          () => transaction.onComplete?.call(callbackError, false, lastInput),
+          () => transaction.onComplete?.call(
+            callbackError,
+            committed: false,
+            lastInput,
+          ),
         );
       }
     }
@@ -523,7 +534,8 @@ extension _RepoTransactions on Repo {
           events.addAll(_revert(transaction.currentWriteId!));
         }
         callbacks.add(
-          () => transaction.onComplete?.call(abortError, false, null),
+          () =>
+              transaction.onComplete?.call(abortError, committed: false, null),
         );
       }
     }
@@ -542,7 +554,7 @@ extension _RepoTransactions on Repo {
     for (final TransactionData transaction in all) {
       if (transaction.status != TransactionStatus.completed) {
         transaction.status = TransactionStatus.completed;
-        transaction.onComplete?.call(error, false, null);
+        transaction.onComplete?.call(error, committed: false, null);
       }
     }
   }

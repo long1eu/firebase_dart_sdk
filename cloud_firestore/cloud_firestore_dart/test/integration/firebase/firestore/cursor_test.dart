@@ -194,7 +194,7 @@ void main() {
             <DocumentReference>[firestore.collection('2').doc('b')]).get();
 
     final List<String> results = <String>[];
-    for (DocumentSnapshot doc in snapshot) {
+    for (final DocumentSnapshot doc in snapshot) {
       results.add((doc.get('k') as String?)!);
     }
     expect(results, <String>['1b', '2a', '2b']);

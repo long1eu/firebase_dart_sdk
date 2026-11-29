@@ -95,7 +95,7 @@ class DocumentChange<T extends dynamic> {
       // out.
       int index = 0;
       Document? lastDoc;
-      for (DocumentViewChange change in snapshot.changes) {
+      for (final DocumentViewChange change in snapshot.changes) {
         final Document document = change.document;
         final QueryDocumentSnapshot<T> documentSnapshot =
             QueryDocumentSnapshotInternal.fromDocument<T>(
@@ -128,7 +128,7 @@ class DocumentChange<T extends dynamic> {
       // A DocumentSet that is updated incrementally as changes are applied to use to lookup the
       // index of a document.
       DocumentSet indexTracker = snapshot.oldDocuments;
-      for (DocumentViewChange change in snapshot.changes) {
+      for (final DocumentViewChange change in snapshot.changes) {
         if (metadataChanges == MetadataChanges.exclude &&
             change.type == DocumentViewChangeType.metadata) {
           continue;

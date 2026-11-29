@@ -79,7 +79,7 @@ import 'query_event.dart';
 /// their events asynchronously instead. A zero-length delay yields to the event loop so that all microtasks and
 /// zero-delay timers scheduled by the step run before the expectations are validated. Do not remove it: without it the
 /// expectations race with the delivery of the events.
-const Duration _delayDuration = Duration(milliseconds: 0);
+const Duration _delayDuration = Duration.zero;
 
 /// Thrown by the harness when a spec uses a step or a value the port can not execute. The runner skips such specs up
 /// front (see spec_skip_list.dart), so reaching this in a running test means the feature detection is incomplete.
@@ -103,12 +103,12 @@ class UnsupportedSpecFeature implements Exception {
 /// engine and event manager, and validates the expectations of the steps addressed to it. A single-client spec only
 /// ever has client 0.
 class SpecTestCase {
-  /// [getPersistence] creates the persistence layer. [useEagerGc] is the value of the spec's `useEagerGCForMemory`
-  /// config entry, [name] is a name that is unique per spec test and stable across restarts of that spec test (SQLite
+  /// [getPersistence] creates the persistence layer. `useEagerGc` is the value of the spec's `useEagerGCForMemory`
+  /// config entry, `name` is a name that is unique per spec test and stable across restarts of that spec test (SQLite
   /// uses it as the database name, so all clients of a spec share the file).
   ///
-  /// [getSharedPersistence] creates the persistence of a client of a multi-client spec: the client [clientId] of the
-  /// SQLite database [name], with a primary lease that uses [clock]. Without it the multi-client specs use
+  /// [getSharedPersistence] creates the persistence of a client of a multi-client spec: the client `clientId` of the
+  /// SQLite database `name`, with a primary lease that uses `clock`. Without it the multi-client specs use
   /// [getPersistence] (memory persistence, which does not support them).
   ///
   /// [settle] waits until the work the last step started is done, where the step waits for it (the JS runner drains its
@@ -122,7 +122,7 @@ class SpecTestCase {
   Future<void> _settle() =>
       settle?.call() ?? Future<void>.delayed(_delayDuration);
 
-  final Future<Persistence> Function(bool useEagerGc, String name)
+  final Future<Persistence> Function(String name, {required bool useEagerGc})
       getPersistence;
 
   final Future<Persistence> Function(
@@ -186,7 +186,7 @@ class SpecTestCase {
     final Persistence persistence = _isMultiClient &&
             getSharedPersistence != null
         ? await getSharedPersistence!(currentName ?? 'init', clientId, _clock)
-        : await getPersistence(useEagerGc, currentName ?? 'init');
+        : await getPersistence(currentName ?? 'init', useEagerGc: useEagerGc);
     if (persistence is SQLitePersistence) {
       _openSQLitePersistences.add(persistence);
     } else {
@@ -493,10 +493,10 @@ class SpecClient implements RemoteStoreCallback {
     // `MultiTabOfflineComponentProvider`). The listener is called right away, and later from inside transactions: the
     // change is applied after the task that is running. It is applied before the remote store starts, so that a
     // secondary client never opens a stream.
-    _localPersistence.setPrimaryStateListener((bool isPrimary) {
+    _localPersistence.setPrimaryStateListener(({required bool isPrimary}) {
       // Retried while it fails with a recoverable persistence error (the JS `enqueueRetryable`).
       unawaited(
-        _enqueueRetryable(() => _syncEngine.applyPrimaryState(isPrimary)),
+        _enqueueRetryable(() => _syncEngine.applyPrimaryState(isPrimary: isPrimary)),
       );
     });
     await _drainSharedStateEvents();
@@ -540,7 +540,7 @@ class SpecClient implements RemoteStoreCallback {
   int _pendingSharedStateEvents = 0;
 
   ///
-  /// With [later] the operation runs after the task that is running, also when called from it.
+  /// With `later` the operation runs after the task that is running, also when called from it.
   /// Applies a change of another client, retrying it on the `async_queue_retry` timer while it fails with a
   /// recoverable persistence error (the JS `AsyncQueue.enqueueRetryable` of `WebStorageSharedClientState`). Waiting for
   /// it waits for its first attempt only, as the JS `drain` does not run delayed retries.
@@ -709,7 +709,7 @@ class SpecClient implements RemoteStoreCallback {
     final Map<String, Object?> values = <String, Object?>{};
     final Iterable<String> keys = obj.keys;
 
-    for (String key in keys) {
+    for (final String key in keys) {
       values[key] = _parseObject(obj[key]);
     }
     return values;
@@ -1190,7 +1190,7 @@ class SpecClient implements RemoteStoreCallback {
     final SQLitePersistence? persistence = _sharedSQLitePersistence;
     if (persistence != null) {
       unawaited(
-        _enqueueSharedStateEvent(() => persistence.setNetworkEnabled(enabled)),
+        _enqueueSharedStateEvent(() => persistence.setNetworkEnabled(enabled: enabled)),
       );
     }
   }
@@ -1463,7 +1463,7 @@ class SpecClient implements RemoteStoreCallback {
     } else if (step.containsKey('failDatabase')) {
       _doFailDatabase(step['failDatabase']);
     } else {
-      for (String unsupported in unsupportedSteps) {
+      for (final String unsupported in unsupportedSteps) {
         if (step.containsKey(unsupported)) {
           throw UnsupportedSpecFeature('step $unsupported');
         }
@@ -1531,7 +1531,7 @@ class SpecClient implements RemoteStoreCallback {
 
   void _validateStepExpectations(List<dynamic>? stepExpectations) {
     if (stepExpectations == null) {
-      for (QueryEvent event in _events) {
+      for (final QueryEvent event in _events) {
         fail('Unexpected event: $event');
       }
       return;
@@ -1659,7 +1659,7 @@ class SpecClient implements RemoteStoreCallback {
         final Map<String, dynamic> activeTargets = expected['activeTargets'];
         final Iterable<String> keys = activeTargets.keys;
 
-        for (String targetIdString in keys) {
+        for (final String targetIdString in keys) {
           final int targetId = int.parse(targetIdString);
           final Map<String, dynamic> queryDataJson =
               activeTargets[targetIdString];
@@ -1752,12 +1752,12 @@ class SpecClient implements RemoteStoreCallback {
     // Validate that each limbo doc has an expected active target (as JS, only while the watch stream is open: an
     // offline client keeps its limbo resolutions without active targets).
     if (_datastore.isWatchStreamOpen) {
-      for (MapEntry<DocumentKey, int> limboDoc in actualLimboDocs.entries) {
+      for (final MapEntry<DocumentKey, int> limboDoc in actualLimboDocs.entries) {
         expect(_expectedActiveTargets.containsKey(limboDoc.value), isTrue);
       }
     }
 
-    for (DocumentKey expectedLimboDoc in _expectedLimboDocs) {
+    for (final DocumentKey expectedLimboDoc in _expectedLimboDocs) {
       expect(actualLimboDocs.containsKey(expectedLimboDoc), isTrue);
       actualLimboDocs.remove(expectedLimboDoc);
     }
@@ -1768,7 +1768,7 @@ class SpecClient implements RemoteStoreCallback {
     final Set<DocumentKey> actualLimboDocs =
         _syncEngine.getEnqueuedLimboDocumentResolutions().toSet();
 
-    for (DocumentKey key in actualLimboDocs) {
+    for (final DocumentKey key in actualLimboDocs) {
       expect(
         _expectedEnqueuedLimboDocs.contains(key),
         isTrue,
@@ -1777,7 +1777,7 @@ class SpecClient implements RemoteStoreCallback {
       );
     }
 
-    for (DocumentKey key in _expectedEnqueuedLimboDocs) {
+    for (final DocumentKey key in _expectedEnqueuedLimboDocs) {
       expect(
         actualLimboDocs.contains(key),
         isTrue,
@@ -1798,7 +1798,7 @@ class SpecClient implements RemoteStoreCallback {
     }
 
     final Map<int, QueryData> actualTargets = _datastore.activeTargets;
-    for (MapEntry<int, QueryData> expected in _expectedActiveTargets.entries) {
+    for (final MapEntry<int, QueryData> expected in _expectedActiveTargets.entries) {
       // The spec names SDK target ids; the datastore sees the remote target ids the remote store mapped them to.
       final int remoteTargetId = _remoteTargetId(expected.key);
       expect(actualTargets.containsKey(remoteTargetId), isTrue,

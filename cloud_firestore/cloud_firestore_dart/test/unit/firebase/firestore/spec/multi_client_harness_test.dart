@@ -23,7 +23,7 @@ Future<void> _run(
   int numClients = 2,
 }) {
   final SpecTestCase testCase = SpecTestCase(
-    (_, String persistenceName) => _sqlite(persistenceName),
+    (String persistenceName, {required bool useEagerGc}) => _sqlite(persistenceName),
     getSharedPersistence:
         (
           String persistenceName,

@@ -177,7 +177,7 @@ final class _Model {
         }
       },
       applyLocally: applyLocally,
-      onComplete: (_, _, _) => _done(id),
+      onComplete: (_, _, {required bool committed}) => _done(id),
     );
   }
 

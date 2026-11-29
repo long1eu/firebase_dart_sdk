@@ -348,7 +348,7 @@ void main() {
         final List<List<String>> results = <List<String>>[];
         for (final bool usePreviousResults in <bool>[true, false]) {
           final ImmutableSortedMap<DocumentKey, Document> docs =
-              (await localStore.executeQuery(q, usePreviousResults)).documents;
+              (await localStore.executeQuery(q, usePreviousResults: usePreviousResults)).documents;
           results.add(<String>[
             for (final MapEntry<DocumentKey, Document> entry in docs)
               entry.key.path.toString(),
@@ -589,7 +589,7 @@ void main() {
         // set creates.
         final ImmutableSortedMap<DocumentKey, Document> group =
             (await localStore.executeQuery(
-                    Query(path(''), collectionGroup: 'rooms'), true))
+                    Query(path(''), collectionGroup: 'rooms'), usePreviousResults: true))
                 .documents;
         expect(<String>[
           for (final MapEntry<DocumentKey, Document> entry in group)

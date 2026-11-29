@@ -138,11 +138,11 @@ class EventManager implements SyncEngineCallback {
   @override
   Future<void> onViewSnapshots(List<ViewSnapshot> snapshotList) async {
     bool raisedEvent = false;
-    for (ViewSnapshot viewSnapshot in snapshotList) {
+    for (final ViewSnapshot viewSnapshot in snapshotList) {
       final Query query = viewSnapshot.query;
       final _QueryListenersInfo? info = _queries[query];
       if (info != null) {
-        for (QueryStream listener in info.listeners.toList()) {
+        for (final QueryStream listener in info.listeners.toList()) {
           if (await listener.onViewSnapshot(viewSnapshot)) {
             raisedEvent = true;
           }
@@ -159,7 +159,7 @@ class EventManager implements SyncEngineCallback {
   void onError(Query query, GrpcError error) {
     final _QueryListenersInfo? info = _queries[query];
     if (info != null) {
-      for (QueryStream listener in info.listeners.toList()) {
+      for (final QueryStream listener in info.listeners.toList()) {
         listener.onError(exceptionFromStatus(error));
       }
     }
@@ -180,8 +180,8 @@ class EventManager implements SyncEngineCallback {
   void handleOnlineStateChange(OnlineState onlineState) {
     _onlineState = onlineState;
     bool raisedEvent = false;
-    for (_QueryListenersInfo info in _queries.values) {
-      for (QueryStream listener in info.listeners.toList()) {
+    for (final _QueryListenersInfo info in _queries.values) {
+      for (final QueryStream listener in info.listeners.toList()) {
         if (listener.onOnlineStateChanged(onlineState)) {
           raisedEvent = true;
         }
@@ -205,7 +205,7 @@ class EventManager implements SyncEngineCallback {
   }
 
   void _raiseSnapshotsInSyncEvent() {
-    for (void Function() listener in _snapshotsInSyncListeners.toList()) {
+    for (final void Function() listener in _snapshotsInSyncListeners.toList()) {
       listener();
     }
   }

@@ -90,7 +90,7 @@ void main() {
 
     LoadBundleTaskSnapshot? progress = bundleLoader.addElement(
         BundledDocumentMetadata(
-            key('coll/doc1'), createTime, true, const <String>[]),
+            key('coll/doc1'), createTime, exists: true, const <String>[]),
         1);
     expect(progress, isNull);
 
@@ -100,7 +100,7 @@ void main() {
 
     progress = bundleLoader.addElement(
         BundledDocumentMetadata(
-            key('coll/doc2'), createTime, true, const <String>[]),
+            key('coll/doc2'), createTime, exists: true, const <String>[]),
         1);
     expect(progress, isNull);
 
@@ -115,7 +115,7 @@ void main() {
 
     final LoadBundleTaskSnapshot? progress = bundleLoader.addElement(
         BundledDocumentMetadata(
-            key('coll/doc1'), createTime, false, const <String>[]),
+            key('coll/doc1'), createTime, exists: false, const <String>[]),
         10);
     assertProgress(progress, 1, 1, 10, 10);
   });
@@ -127,7 +127,7 @@ void main() {
     bundleLoader
       ..addElement(
           BundledDocumentMetadata(
-              key('coll/doc1'), createTime, true, const <String>[]),
+              key('coll/doc1'), createTime, exists: true, const <String>[]),
           1)
       ..addElement(BundleDocument(doc('coll/doc1', 1, <String, Object?>{})), 9);
 
@@ -143,7 +143,7 @@ void main() {
 
     bundleLoader.addElement(
         BundledDocumentMetadata(
-            key('coll/doc1'), createTime, false, const <String>[]),
+            key('coll/doc1'), createTime, exists: false, const <String>[]),
         10);
 
     await bundleLoader.applyChanges();
@@ -159,11 +159,11 @@ void main() {
     bundleLoader
       ..addElement(
           BundledDocumentMetadata(
-              key('coll/doc1'), createTime, false, const <String>['query-1']),
+              key('coll/doc1'), createTime, exists: false, const <String>['query-1']),
           2)
       ..addElement(
           BundledDocumentMetadata(
-              key('coll/doc2'), createTime, false, const <String>['query-2']),
+              key('coll/doc2'), createTime, exists: false, const <String>['query-2']),
           2)
       ..addElement(
           NamedQuery(
@@ -204,7 +204,7 @@ void main() {
         BundleLoader(bundleCallback, createMetadata(1));
     bundleLoader.addElement(
         BundledDocumentMetadata(
-            key('coll/doc1'), createTime, true, const <String>[]),
+            key('coll/doc1'), createTime, exists: true, const <String>[]),
         1);
 
     expect(
@@ -230,7 +230,7 @@ void main() {
 
     bundleLoader.addElement(
         BundledDocumentMetadata(
-            key('coll/doc1'), createTime, true, const <String>[]),
+            key('coll/doc1'), createTime, exists: true, const <String>[]),
         10);
 
     expect(
@@ -247,7 +247,7 @@ void main() {
 
     bundleLoader.addElement(
         BundledDocumentMetadata(
-            key('coll/doc1'), createTime, false, const <String>[]),
+            key('coll/doc1'), createTime, exists: false, const <String>[]),
         10);
 
     expect(

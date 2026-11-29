@@ -11,6 +11,9 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/field_path.dart';
+library;
+
 import 'dart:collection';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/aggregate_field.dart';

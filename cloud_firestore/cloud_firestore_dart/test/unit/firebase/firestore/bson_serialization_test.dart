@@ -380,7 +380,7 @@ void main() {
 
   test('DocumentSnapshot returns the public types', () {
     final DocumentSnapshot<dynamic> snapshot =
-        documentSnapshot('docs/1', allTypes, false);
+        documentSnapshot('docs/1', allTypes, isFromCache: false);
     expect(snapshot.data(), allTypes);
     expect(snapshot.get('minKey') as MinKey?, MinKey.instance);
     expect(snapshot.get('maxKey') as MaxKey?, MaxKey.instance);

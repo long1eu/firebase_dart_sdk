@@ -127,7 +127,7 @@ void main() {
     ];
     final CollectionReference collection = await testCollection();
     final List<Future<void>> tasks = <Future<void>>[];
-    for (MapEntry<String, Map<String, Object?>> entry in docs.entries) {
+    for (final MapEntry<String, Map<String, Object?>> entry in docs.entries) {
       tasks.add(collection.doc(entry.key).set(entry.value));
     }
 
@@ -154,7 +154,7 @@ void main() {
     ];
     final CollectionReference collection = await testCollection();
     final List<Future<void>> tasks = <Future<void>>[];
-    for (MapEntry<String, Map<String, Object?>> entry in docs.entries) {
+    for (final MapEntry<String, Map<String, Object?>> entry in docs.entries) {
       tasks.add(collection.doc(entry.key).set(entry.value));
     }
 
@@ -218,7 +218,7 @@ void main() {
     ];
     final CollectionReference collection = await testCollection();
     final List<Future<void>> tasks = <Future<void>>[];
-    for (MapEntry<String, Map<String, Object?>> entry in docs.entries) {
+    for (final MapEntry<String, Map<String, Object?>> entry in docs.entries) {
       tasks.add(collection.doc(entry.key).set(entry.value));
     }
 
@@ -246,7 +246,7 @@ void main() {
 
     final CollectionReference collection = await testCollection();
     final List<Future<void>> tasks = <Future<void>>[];
-    for (MapEntry<String, Map<String, Object?>> entry in docs.entries) {
+    for (final MapEntry<String, Map<String, Object?>> entry in docs.entries) {
       tasks.add(collection.doc(entry.key).set(entry.value));
     }
 

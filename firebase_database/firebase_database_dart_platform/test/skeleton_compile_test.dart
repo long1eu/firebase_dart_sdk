@@ -254,6 +254,8 @@ Future<DartTransactionResult> _runDartTransaction(
   DartReference r,
   TransactionHandler h,
 ) => runDartTransaction(r, h, applyLocally: true);
+// The published constructor of DartTransactionResult.
+// ignore: avoid_positional_boolean_parameters
 const DartTransactionResult Function(bool committed, DartDataSnapshot snapshot)
 _newResult = DartTransactionResult.new;
 DartDataSnapshot _resultSnapshot(DartTransactionResult r) => r.snapshot;

@@ -32,6 +32,8 @@ typedef InPagePresenterFactory =
 /// The result of `signInWithPhoneNumber` and `User.linkWithPhoneNumber`: the
 /// SMS was sent; [confirm] finishes with its code.
 class DartConfirmationResult extends ConfirmationResultPlatform {
+  /// The result of the SMS sent for `verificationId`, finished through the
+  /// client's confirmation.
   DartConfirmationResult(this._auth, super.verificationId, this._confirmation);
 
   final DartFirebaseAuth _auth;
@@ -151,7 +153,7 @@ class DartRecaptchaVerifierFactory extends RecaptchaVerifierFactoryPlatform {
 /// rendered by [presenter] with the site key of the project
 /// (`getRecaptchaSiteKey` of the app's client) and the language of the client.
 class DartInPageRecaptchaVerifier extends RecaptchaVerifierFactoryPlatform {
-  /// A verifier of [auth] (the instance of an app) that renders with
+  /// A verifier of `auth` (the instance of an app) that renders with
   /// [presenter] in [size] and [theme].
   DartInPageRecaptchaVerifier(
     this._auth,

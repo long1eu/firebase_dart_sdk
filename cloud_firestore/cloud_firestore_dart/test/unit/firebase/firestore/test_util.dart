@@ -30,7 +30,10 @@ DocumentReference documentReference(String path) {
 }
 
 DocumentSnapshot documentSnapshot(
-    String path, Map<String, Object>? data, bool isFromCache) {
+    String path,
+    Map<String, Object>? data, {
+    required bool isFromCache,
+  }) {
   if (data == null) {
     return DocumentSnapshotInternal.fromNoDocument(
       firestore,
@@ -66,12 +69,13 @@ Query query(String path) {
 QuerySnapshot querySnapshot(
     String path,
     Map<String, ObjectValue> oldDocs,
-    Map<String, ObjectValue> docsToAdd,
-    bool hasPendingWrites,
-    bool isFromCache) {
+    Map<String, ObjectValue> docsToAdd, {
+    required bool hasPendingWrites,
+    required bool isFromCache,
+  }) {
   DocumentSet oldDocuments = util.docSet(Document.keyComparator);
   ImmutableSortedSet<DocumentKey> mutatedKeys = DocumentKey.emptyKeySet;
-  for (MapEntry<String, ObjectValue> pair in oldDocs.entries) {
+  for (final MapEntry<String, ObjectValue> pair in oldDocs.entries) {
     final String docKey = '$path/${pair.key}';
     oldDocuments = oldDocuments.add(util.docForValue(
         docKey,
@@ -88,7 +92,7 @@ QuerySnapshot querySnapshot(
 
   DocumentSet newDocuments = util.docSet(Document.keyComparator);
   final List<DocumentViewChange> documentChanges = <DocumentViewChange>[];
-  for (MapEntry<String, ObjectValue> pair in docsToAdd.entries) {
+  for (final MapEntry<String, ObjectValue> pair in docsToAdd.entries) {
     final String docKey = '$path/${pair.key}';
     final Document docToAdd = util.docForValue(docKey, 1, pair.value,
         hasPendingWrites ? DocumentState.synced : DocumentState.localMutations);

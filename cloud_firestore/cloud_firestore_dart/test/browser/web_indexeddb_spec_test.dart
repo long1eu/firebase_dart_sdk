@@ -87,7 +87,7 @@ Future<void> main() async {
     files: files,
     variant: 'indexeddb',
     // The bundle specs carry documents of project 'test-project', which the persistence must be able to decode.
-    getPersistence: (_, String name) async {
+    getPersistence: (String name, {required bool useEagerGc}) async {
       final WebIndexedDbPersistence persistence =
           await newIndexedDbTestPersistence(
             persistenceKey: '$run-$name',

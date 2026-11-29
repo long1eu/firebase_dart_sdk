@@ -11,7 +11,7 @@ import 'spec_skip_list.dart';
 void main() {
   registerSpecTests(
     variant: 'memory',
-    getPersistence: (bool useEagerGc, _) => useEagerGc
+    getPersistence: (_, {required bool useEagerGc}) => useEagerGc
         ? createEagerGCMemoryPersistence()
         : createLRUMemoryPersistence(),
     excludedTags: memoryExcludedTags,

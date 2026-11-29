@@ -215,18 +215,19 @@ List<Mutation> mergedBaseMutations(
   Mutation merged,
 ) {
   final Set<FieldPath> previousPaths = <FieldPath>{
-    for (FieldTransform transform in replaced.mutations.single.fieldTransforms)
+    for (final FieldTransform transform
+        in replaced.mutations.single.fieldTransforms)
       transform.fieldPath,
   };
   ObjectValue? base;
-  for (FieldTransform transform in merged.fieldTransforms) {
+  for (final FieldTransform transform in merged.fieldTransforms) {
     if (transform.operation is! NumericIncrementTransformOperation) {
       continue;
     }
     final List<Mutation> source = previousPaths.contains(transform.fieldPath)
         ? replaced.baseMutations
         : nextBaseMutations;
-    for (Mutation mutation in source) {
+    for (final Mutation mutation in source) {
       final FieldValue? value =
           mutation is PatchMutation && mutation.key == merged.key
           ? mutation.value.get(transform.fieldPath)
@@ -260,7 +261,7 @@ _MergedTransforms? _mergeTransforms(
   // The transforms of [next] that are combined with one of [previous] (rule 3c).
   final Set<FieldTransform> combined = <FieldTransform>{};
 
-  for (FieldTransform transform in previous.fieldTransforms) {
+  for (final FieldTransform transform in previous.fieldTransforms) {
     final FieldPath path = transform.fieldPath;
     if (nextMask.any((FieldPath other) => other.isPrefixOf(path))) {
       continue;
@@ -269,7 +270,7 @@ _MergedTransforms? _mergeTransforms(
       return null;
     }
     final List<FieldTransform> overlapping = <FieldTransform>[
-      for (FieldTransform other in next.fieldTransforms)
+      for (final FieldTransform other in next.fieldTransforms)
         if (_overlap(path, other.fieldPath)) other,
     ];
     if (overlapping.isEmpty) {
@@ -295,7 +296,7 @@ _MergedTransforms? _mergeTransforms(
     combined.add(other);
   }
 
-  for (FieldTransform transform in next.fieldTransforms) {
+  for (final FieldTransform transform in next.fieldTransforms) {
     final FieldPath path = transform.fieldPath;
     final TransformOperation operation = transform.operation;
     if (combined.contains(transform)) {
@@ -354,7 +355,7 @@ FieldTransform? _combineArrayTransforms(
     return null;
   }
   final List<FieldValue> elements = <FieldValue>[];
-  for (FieldValue element in <FieldValue>[
+  for (final FieldValue element in <FieldValue>[
     ...(a as ArrayTransformOperation).elements,
     ...(b as ArrayTransformOperation).elements,
   ]) {
@@ -467,7 +468,7 @@ FieldMask _union(FieldMask a, FieldMask b) {
     ..sort();
   final Set<FieldPath> result = <FieldPath>{};
   FieldPath? kept;
-  for (FieldPath path in paths) {
+  for (final FieldPath path in paths) {
     // Sorted segment by segment, the paths under a prefix come right after it.
     if (kept != null && kept.isPrefixOf(path)) {
       continue;

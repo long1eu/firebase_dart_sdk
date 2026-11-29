@@ -14,7 +14,7 @@ class ArrayContainsAnyFilter extends FieldFilter {
     final ArrayValue arrayValue = value as ArrayValue;
     final FieldValue? other = doc.getField(field);
     if (other is ArrayValue) {
-      for (FieldValue val in other.internalValue) {
+      for (final FieldValue val in other.internalValue) {
         if (_containsForBackend(arrayValue.internalValue, val)) {
           return true;
         }

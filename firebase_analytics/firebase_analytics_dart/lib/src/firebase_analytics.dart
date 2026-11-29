@@ -533,6 +533,8 @@ class FirebaseAnalytics {
 
   /// Turns collection on or off, kept in the store. Turning it off drops the queued events and stops
   /// sending; events logged while it is off are dropped.
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   Future<void> setAnalyticsCollectionEnabled(bool enabled) {
     return _locked(() async {
       _stateUnreadable = false;
@@ -591,6 +593,8 @@ class FirebaseAnalytics {
   /// Tells the client whether the app is in use: in the foreground and focused. Engagement time counts only
   /// while it is, and going inactive sends the queue. Without calls the app counts as active, which suits a
   /// command-line tool or a server.
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   void setAppActive(bool active) {
     if (_closed || active == _active) {
       return;

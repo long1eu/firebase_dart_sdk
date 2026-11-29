@@ -1,0 +1,7 @@
+# The options of the repository, for the examples without options of their own. An example is not
+# published: its lib/ holds the program, not an API, so its public members need no doc comments.
+include: ../analysis_options.yaml
+
+linter:
+  rules:
+    public_member_api_docs: false

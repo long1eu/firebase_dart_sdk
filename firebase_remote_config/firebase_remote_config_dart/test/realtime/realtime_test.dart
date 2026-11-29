@@ -167,17 +167,17 @@ void main() {
     test('5.9 a hidden page keeps the stream closed (client constructor)', () {
       fakeAsync((FakeAsync async) {
         final DirectRealtime d = DirectRealtime(async);
-        d.visibility.setHidden(true);
+        d.visibility.setHidden(hidden: true);
         async.flushMicrotasks();
         d.listen();
         async.elapse(const Duration(minutes: 1));
         expect(d.server.connections, isEmpty);
 
-        d.visibility.setHidden(false);
+        d.visibility.setHidden(hidden: false);
         async.elapse(Duration.zero);
         expect(d.server.connections, hasLength(1));
 
-        d.visibility.setHidden(true);
+        d.visibility.setHidden(hidden: true);
         async.flushMicrotasks();
         expect(d.server.last.aborted, isTrue);
         d.dispose();

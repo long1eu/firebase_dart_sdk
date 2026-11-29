@@ -130,7 +130,7 @@ class MemoryMutationQueue implements MutationQueue {
     _queue.add(batch);
 
     // Track references by document key and index collection parents.
-    for (Mutation mutation in mutations) {
+    for (final Mutation mutation in mutations) {
       _batchesByDocumentKey = _batchesByDocumentKey.insert(
         DocumentReference(mutation.key, batchId),
       );
@@ -230,7 +230,7 @@ class MemoryMutationQueue implements MutationQueue {
       standardComparator<num>(),
     );
 
-    for (DocumentKey key in documentKeys) {
+    for (final DocumentKey key in documentKeys) {
       final DocumentReference start = DocumentReference(key, 0);
       final Iterator<DocumentReference> batchesIterator = _batchesByDocumentKey
           .iteratorFrom(start);
@@ -303,7 +303,7 @@ class MemoryMutationQueue implements MutationQueue {
     // Construct an array of matching batches, sorted by batchId to ensure that multiple mutations affecting the same
     // document key are applied in order.
     final List<MutationBatch> result = <MutationBatch>[];
-    for (int batchId in batchIds) {
+    for (final int batchId in batchIds) {
       final MutationBatch? batch = await lookupMutationBatch(batchId);
       if (batch != null) {
         result.add(batch);
@@ -335,7 +335,7 @@ class MemoryMutationQueue implements MutationQueue {
 
     // Remove entries from the index too.
     ImmutableSortedSet<DocumentReference> references = _batchesByDocumentKey;
-    for (Mutation mutation in batch.mutations) {
+    for (final Mutation mutation in batch.mutations) {
       final DocumentKey key = mutation.key;
       await persistence.referenceDelegate.removeMutationReference(key);
 
@@ -428,7 +428,7 @@ class MemoryMutationQueue implements MutationQueue {
 
   int getByteSize(LocalSerializer serializer) {
     int count = 0;
-    for (MutationBatch batch in _queue) {
+    for (final MutationBatch batch in _queue) {
       count += serializer.encodeMutationBatch(batch).writeToBuffer().length;
     }
     return count;

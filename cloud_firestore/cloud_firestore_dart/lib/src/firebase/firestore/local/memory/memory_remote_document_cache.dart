@@ -46,7 +46,7 @@ class MemoryRemoteDocumentCache implements RemoteDocumentCache {
 
   @override
   Future<void> removeAll(Iterable<DocumentKey> documentKeys) async {
-    for (DocumentKey key in documentKeys) {
+    for (final DocumentKey key in documentKeys) {
       await remove(key);
     }
   }
@@ -164,7 +164,7 @@ class MemoryRemoteDocumentCache implements RemoteDocumentCache {
 
   int getByteSize(LocalSerializer serializer) {
     int count = 0;
-    for (MapEntry<DocumentKey, MaybeDocument> entry in documents) {
+    for (final MapEntry<DocumentKey, MaybeDocument> entry in documents) {
       count += _getKeySize(entry.key);
       count += serializer
           .encodeMaybeDocument(entry.value)

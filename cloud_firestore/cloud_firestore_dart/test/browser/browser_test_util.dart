@@ -97,7 +97,7 @@ Future<void> shutDown(FirebaseFirestore firestore) async {
 String newCollectionName() =>
     'browser-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(0x7fffffff)}';
 
-/// Collects the events of [stream] and waits for one that matches.
+/// Collects the events of `stream` and waits for one that matches.
 class EventLog<T> {
   EventLog(Stream<T> stream) {
     _sub = stream.listen(

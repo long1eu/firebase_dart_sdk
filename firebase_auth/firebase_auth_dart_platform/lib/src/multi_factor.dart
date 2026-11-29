@@ -14,6 +14,7 @@ import 'firebase_auth.dart';
 /// The multi-factor API of the user [uid]. Each member throws
 /// `no-current-user` once another user (or nobody) is signed in.
 class DartMultiFactor extends MultiFactorPlatform {
+  /// The multi-factor API of the user [uid] of [auth].
   DartMultiFactor(DartFirebaseAuth super.auth, this.uid) : _auth = auth;
 
   final DartFirebaseAuth _auth;
@@ -122,6 +123,7 @@ class DartMultiFactor extends MultiFactorPlatform {
 /// for, and its [id] is that user's uid. The backend session (the
 /// `sessionInfo` of `mfaEnrollment:start`) lives in the [DartTotpSecret].
 class DartMultiFactorSession extends MultiFactorSession {
+  /// A session for the user of [multiFactor].
   DartMultiFactorSession(this.multiFactor) : super(multiFactor.uid);
 
   /// The multi-factor API of the user the session is for.
@@ -134,6 +136,7 @@ class DartMultiFactorSession extends MultiFactorSession {
 /// is opaque (`sign-in-<n>`, numbered in the order the sessions were made): it
 /// is not the pending credential, so printing or logging it shows no secret.
 class DartMultiFactorSignInSession extends MultiFactorSession {
+  /// A session over the resolver [source], with the next opaque id.
   DartMultiFactorSignInSession(this.source)
     : super('sign-in-${++_signInSessions}');
 
@@ -171,6 +174,8 @@ dart_auth.MultiFactorResolver _resolverOf(
 /// [resolveSignIn] finishes the sign-in (or the reauthentication) with a TOTP
 /// or SMS assertion through the client's resolver, [source].
 class DartMultiFactorResolver extends MultiFactorResolverPlatform {
+  /// A resolver of the factors [hints] and [session] that finishes through
+  /// [source] on [auth].
   DartMultiFactorResolver(
     super.hints,
     super.session, {
@@ -228,8 +233,10 @@ class DartPhoneMultiFactorGenerator extends PhoneMultiFactorGeneratorPlatform {
 /// What `MultiFactor.enroll` and `MultiFactorResolver.resolveSignIn` take for
 /// an SMS factor: the client's phone credential.
 class DartPhoneAssertion extends MultiFactorAssertionPlatform {
+  /// An assertion of the SMS code in [credential].
   DartPhoneAssertion(this.credential);
 
+  /// The phone credential of the client: verification id and SMS code.
   final dart_auth.PhoneAuthCredential credential;
 }
 
@@ -279,6 +286,8 @@ class DartTotpMultiFactorGenerator extends TotpMultiFactorGeneratorPlatform {
 /// The secret of a TOTP enrolment: the client's [source] with the fields of
 /// the interface (null where the backend gave none).
 class DartTotpSecret extends TotpSecretPlatform {
+  /// Wraps [source]; the second argument is the issuer of the QR code URL when
+  /// the caller gives none.
   DartTotpSecret(this.source, this._defaultIssuer)
     : super(
         source.codeIntervalSeconds > 0 ? source.codeIntervalSeconds : null,
@@ -319,17 +328,25 @@ class DartTotpSecret extends TotpSecretPlatform {
 
 /// What `MultiFactor.enroll` takes for a TOTP factor.
 class DartTotpEnrollmentAssertion extends MultiFactorAssertionPlatform {
+  /// An assertion that [oneTimePassword] was made from [secret].
   DartTotpEnrollmentAssertion(this.secret, this.oneTimePassword);
 
+  /// The secret being enrolled.
   final dart_auth.TotpSecret secret;
+
+  /// The code the authenticator app shows for [secret].
   final String oneTimePassword;
 }
 
 /// What `MultiFactorResolver.resolveSignIn` takes for a TOTP factor.
 class DartTotpSignInAssertion extends MultiFactorAssertionPlatform {
+  /// An assertion of [oneTimePassword] for the factor [enrollmentId].
   DartTotpSignInAssertion(this.enrollmentId, this.oneTimePassword);
 
+  /// The id of the enrolled TOTP factor the code is for.
   final String enrollmentId;
+
+  /// The code the authenticator app shows.
   final String oneTimePassword;
 }
 

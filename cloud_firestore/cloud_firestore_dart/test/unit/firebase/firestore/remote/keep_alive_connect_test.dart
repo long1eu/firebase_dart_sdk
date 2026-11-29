@@ -186,7 +186,7 @@ void main() {
           );
       final List<bool> reported = <bool>[];
       connection.onActiveStateChanged = reported.add;
-      transport.setActive(true);
+      transport.setActive(active: true);
       expect(reported, <bool>[true]);
 
       final Future<void> finished = connection.finish();
@@ -198,7 +198,7 @@ void main() {
 
       // The streams end: the bound starts now. gRPC is not told, it abandoned the connection.
       final Stopwatch stopwatch = Stopwatch()..start();
-      transport.setActive(false);
+      transport.setActive(active: false);
       await finished.timeout(
         gracefulFinishTimeout + const Duration(seconds: 2),
       );
@@ -278,11 +278,11 @@ void main() {
             );
         final List<bool> reported = <bool>[];
         connection.onActiveStateChanged = reported.add;
-        transport.setActive(true);
+        transport.setActive(active: true);
 
         socketDone.complete();
         await Future<void>.delayed(Duration.zero);
-        transport.setActive(false);
+        transport.setActive(active: false);
 
         expect(reported, <bool>[true]);
       },
@@ -323,7 +323,7 @@ void main() {
               destroySocket: () => destroyed = true,
             );
         connection.onActiveStateChanged = (bool _) {};
-        transport.setActive(true);
+        transport.setActive(active: true);
 
         // The fake's terminate never completes: the terminate bound (1 s) destroys the socket.
         final Stopwatch stopwatch = Stopwatch()..start();
@@ -803,7 +803,8 @@ class _ControllableTransport implements ClientTransportConnection {
   int pings = 0;
 
   /// Reports that streams started (true) or that the last one ended (false).
-  void setActive(bool active) => _onActiveStateChanged?.call(active);
+  void setActive({required bool active}) =>
+      _onActiveStateChanged?.call(active);
 
   @override
   set onActiveStateChanged(ActiveStateHandler callback) =>

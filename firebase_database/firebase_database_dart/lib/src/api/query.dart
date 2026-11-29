@@ -464,6 +464,8 @@ base class Query {
   /// ```dart
   /// await db.ref('scores').orderByValue().limitToLast(10).keepSynced(true);
   /// ```
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   Future<void> keepSynced(bool value) {
     if (spec.path.front == ChildKey.info) {
       throw ArgumentError("keepSynced() can't be called on .info paths.");

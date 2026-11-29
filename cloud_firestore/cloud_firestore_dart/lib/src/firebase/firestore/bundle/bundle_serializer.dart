@@ -103,7 +103,7 @@ class BundleSerializer {
         queries.add(query);
       }
     }
-    return BundledDocumentMetadata(key, readTime, exists, queries);
+    return BundledDocumentMetadata(key, readTime, exists: exists, queries);
   }
 
   BundleDocument decodeDocument(Map<String, dynamic> document) {

@@ -51,7 +51,7 @@ class ReferenceSet {
     ImmutableSortedSet<DocumentKey> keys,
     int targetOrBatchId,
   ) {
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       addReference(key, targetOrBatchId);
     }
   }
@@ -66,7 +66,7 @@ class ReferenceSet {
     ImmutableSortedSet<DocumentKey> keys,
     int targetOrBatchId,
   ) {
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       removeReference(key, targetOrBatchId);
     }
   }

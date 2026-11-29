@@ -276,7 +276,7 @@ class _Observable extends InMemoryAuthStorage implements ObservableAuthStorage {
 }
 
 /// One load of a tab on the web without `storageFor`, wired as `DartFirebaseAuth.forApp` and its
-/// `setPersistence` wire it: [app] is the storage of the app, [tab] its `sessionStorage`.
+/// `setPersistence` wire it: `app` is the storage of the app, `tab` its `sessionStorage`.
 class _Load {
   _Load(AuthStorage app, AuthStorage tab, String key)
     : _persistent = FallbackStorage(app),

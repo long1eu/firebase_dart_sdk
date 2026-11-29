@@ -130,7 +130,10 @@ void main() {
   ) {
     final bool Function() done = _start(() async {
       final DataSnapshot snapshot = await db.ref('users/ada').get();
-      if (snapshot.value case {'name': String name, 'age': num age}) {
+      if (snapshot.value case {
+        'name': final String name,
+        'age': final num age,
+      }) {
         print('$name is $age');
       }
     });

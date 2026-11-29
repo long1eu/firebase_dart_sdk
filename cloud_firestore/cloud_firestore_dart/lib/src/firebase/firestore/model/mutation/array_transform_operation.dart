@@ -86,7 +86,7 @@ class ArrayTransformOperationUnion extends ArrayTransformOperation {
   ArrayValue apply(FieldValue? previousValue) {
     final List<FieldValue> result =
         ArrayTransformOperation.coercedFieldValuesArray(previousValue);
-    for (FieldValue element in elements) {
+    for (final FieldValue element in elements) {
       if (!result.any((FieldValue value) => _sameElement(value, element))) {
         result.add(element);
       }

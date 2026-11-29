@@ -48,6 +48,8 @@ pb.Value integer(int value) => pb.Value()..integerValue = Int64(value);
 
 pb.Value dbl(double value) => pb.Value()..doubleValue = value;
 
+// The bool is the value it wraps, as in the other value helpers.
+// ignore: avoid_positional_boolean_parameters
 pb.Value boolean(bool value) => pb.Value()..booleanValue = value;
 
 pb.Value ref(String value) => pb.Value()..referenceValue = value;

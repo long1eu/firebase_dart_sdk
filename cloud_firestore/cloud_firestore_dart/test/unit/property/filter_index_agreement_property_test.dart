@@ -89,7 +89,7 @@ final List<Object? Function()> _special = <Object? Function()>[
 
 /// One generated case: the documents of a collection and a filter.
 class Case {
-  Case(this.collection, this.docs, this.filters, this.disjunction, this.kind);
+  Case(this.collection, this.docs, this.filters, this.kind, {required this.disjunction});
 
   final String collection;
 
@@ -221,7 +221,7 @@ Case _generate(Gen gen, int index) {
     <List<Object?>>[
       for (int i = disjunction ? 2 : 1; i > 0; i--) _filter(gen, docs, arrays),
     ],
-    disjunction,
+    disjunction: disjunction,
     arrays
         ? SegmentKind.contains
         : gen.pick(<SegmentKind>[

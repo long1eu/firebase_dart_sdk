@@ -185,7 +185,7 @@ const bool _red = true;
 const bool _black = false;
 
 final class _Node<K, V> {
-  _Node(this.key, this.value, this.color, this.left, this.right)
+  _Node(this.key, this.value, this.left, this.right, {required this.color})
     : size = (left?.size ?? 0) + 1 + (right?.size ?? 0);
 
   final K key;
@@ -196,13 +196,14 @@ final class _Node<K, V> {
   final int size;
 
   _Node<K, V> withLeft(_Node<K, V>? newLeft) =>
-      _Node<K, V>(key, value, color, newLeft, right);
+      _Node<K, V>(key, value, color: color, newLeft, right);
 
   _Node<K, V> withRight(_Node<K, V>? newRight) =>
-      _Node<K, V>(key, value, color, left, newRight);
+      _Node<K, V>(key, value, color: color, left, newRight);
 
-  _Node<K, V> withColor(bool newColor) =>
-      newColor == color ? this : _Node<K, V>(key, value, newColor, left, right);
+  _Node<K, V> withColor({required bool newColor}) => newColor == color
+      ? this
+      : _Node<K, V>(key, value, color: newColor, left, right);
 }
 
 bool _isRed(_Node<Object?, Object?>? node) => node != null && node.color;
@@ -214,7 +215,7 @@ _Node<K, V> _insert<K, V>(
   Comparator<K> comparator,
 ) {
   if (n == null) {
-    return _Node<K, V>(key, value, _red, null, null);
+    return _Node<K, V>(key, value, color: _red, null, null);
   }
   final int cmp = comparator(key, n.key);
   final _Node<K, V> result;
@@ -222,7 +223,7 @@ _Node<K, V> _insert<K, V>(
     result = n.withLeft(_insert(n.left, key, value, comparator));
   } else if (cmp == 0) {
     // JS keeps the existing key and replaces the value.
-    result = _Node<K, V>(n.key, value, n.color, n.left, n.right);
+    result = _Node<K, V>(n.key, value, color: n.color, n.left, n.right);
   } else {
     result = n.withRight(_insert(n.right, key, value, comparator));
   }
@@ -274,7 +275,7 @@ _Node<K, V>? _remove<K, V>(_Node<K, V>? node, K key, Comparator<K> comparator) {
         n = _Node<K, V>(
           smallest.key,
           smallest.value,
-          n.color,
+          color: n.color,
           n.left,
           _removeMin(n.right!),
         );
@@ -321,8 +322,14 @@ _Node<K, V> _moveRedRight<K, V>(_Node<K, V> node) {
 
 _Node<K, V> _rotateLeft<K, V>(_Node<K, V> n) {
   final _Node<K, V> r = n.right!;
-  final _Node<K, V> newLeft = _Node<K, V>(n.key, n.value, _red, n.left, r.left);
-  return _Node<K, V>(r.key, r.value, n.color, newLeft, r.right);
+  final _Node<K, V> newLeft = _Node<K, V>(
+    n.key,
+    n.value,
+    color: _red,
+    n.left,
+    r.left,
+  );
+  return _Node<K, V>(r.key, r.value, color: n.color, newLeft, r.right);
 }
 
 _Node<K, V> _rotateRight<K, V>(_Node<K, V> n) {
@@ -330,17 +337,17 @@ _Node<K, V> _rotateRight<K, V>(_Node<K, V> n) {
   final _Node<K, V> newRight = _Node<K, V>(
     n.key,
     n.value,
-    _red,
+    color: _red,
     l.right,
     n.right,
   );
-  return _Node<K, V>(l.key, l.value, n.color, l.left, newRight);
+  return _Node<K, V>(l.key, l.value, color: n.color, l.left, newRight);
 }
 
 _Node<K, V> _colorFlip<K, V>(_Node<K, V> n) {
-  final _Node<K, V>? left = n.left?.withColor(!n.left!.color);
-  final _Node<K, V>? right = n.right?.withColor(!n.right!.color);
-  return _Node<K, V>(n.key, n.value, !n.color, left, right);
+  final _Node<K, V>? left = n.left?.withColor(newColor: !n.left!.color);
+  final _Node<K, V>? right = n.right?.withColor(newColor: !n.right!.color);
+  return _Node<K, V>(n.key, n.value, color: !n.color, left, right);
 }
 
 bool _inOrder<K, V>(_Node<K, V>? n, bool Function(K key, V value) action) {
@@ -371,13 +378,13 @@ _Node<K, V>? _buildFromSorted<K, V>(List<MapEntry<K, V>> list) {
     }
     if (length == 1) {
       final MapEntry<K, V> e = list[low];
-      return _Node<K, V>(e.key, e.value, _black, null, null);
+      return _Node<K, V>(e.key, e.value, color: _black, null, null);
     }
     final int middle = length ~/ 2 + low;
     final _Node<K, V>? left = buildBalancedTree(low, middle);
     final _Node<K, V>? right = buildBalancedTree(middle + 1, high);
     final MapEntry<K, V> e = list[middle];
-    return _Node<K, V>(e.key, e.value, _black, left, right);
+    return _Node<K, V>(e.key, e.value, color: _black, left, right);
   }
 
   // Base12Num of JS: count = floor(log2(length + 1)), bits = (length + 1) & mask(count).
@@ -391,7 +398,7 @@ _Node<K, V>? _buildFromSorted<K, V>(List<MapEntry<K, V>> list) {
   final List<int> pennantLow = <int>[];
   final List<bool> pennantColor = <bool>[];
   final List<_Node<K, V>?> pennantRight = <_Node<K, V>?>[];
-  void buildPennant(int chunkSize, bool color) {
+  void buildPennant(int chunkSize, {required bool color}) {
     final int low = index - chunkSize;
     final int high = index;
     index -= chunkSize;
@@ -405,17 +412,23 @@ _Node<K, V>? _buildFromSorted<K, V>(List<MapEntry<K, V>> list) {
     current--;
     final int chunkSize = 1 << (count - (i + 1));
     if (isOne) {
-      buildPennant(chunkSize, _black);
+      buildPennant(chunkSize, color: _black);
     } else {
-      buildPennant(chunkSize, _black);
-      buildPennant(chunkSize, _red);
+      buildPennant(chunkSize, color: _black);
+      buildPennant(chunkSize, color: _red);
     }
   }
 
   _Node<K, V>? root;
   for (int i = pennantLow.length - 1; i >= 0; i--) {
     final MapEntry<K, V> e = list[pennantLow[i]];
-    root = _Node<K, V>(e.key, e.value, pennantColor[i], root, pennantRight[i]);
+    root = _Node<K, V>(
+      e.key,
+      e.value,
+      color: pennantColor[i],
+      root,
+      pennantRight[i],
+    );
   }
   return root;
 }
@@ -657,7 +670,7 @@ final class _LlrbSortedMap<K, V> implements SortedMap<K, V> {
   @override
   SortedMap<K, V> insert(K key, V value) => _LlrbSortedMap<K, V>(
     comparator,
-    _insert(_root, key, value, comparator).withColor(_black),
+    _insert(_root, key, value, comparator).withColor(newColor: _black),
   );
 
   @override
@@ -667,7 +680,7 @@ final class _LlrbSortedMap<K, V> implements SortedMap<K, V> {
     }
     return _LlrbSortedMap<K, V>(
       comparator,
-      _remove(_root, key, comparator)?.withColor(_black),
+      _remove(_root, key, comparator)?.withColor(newColor: _black),
     );
   }
 
@@ -785,20 +798,40 @@ final class _LlrbSortedMap<K, V> implements SortedMap<K, V> {
       _reverse(_root, action);
 
   @override
-  Iterable<MapEntry<K, V>> get entries =>
-      _EntryIterable<K, V>(_root, null, false, comparator, false);
+  Iterable<MapEntry<K, V>> get entries => _EntryIterable<K, V>(
+    _root,
+    null,
+    hasStart: false,
+    comparator,
+    reverse: false,
+  );
 
   @override
-  Iterable<MapEntry<K, V>> entriesFrom(K key) =>
-      _EntryIterable<K, V>(_root, key, true, comparator, false);
+  Iterable<MapEntry<K, V>> entriesFrom(K key) => _EntryIterable<K, V>(
+    _root,
+    key,
+    hasStart: true,
+    comparator,
+    reverse: false,
+  );
 
   @override
-  Iterable<MapEntry<K, V>> get reverseEntries =>
-      _EntryIterable<K, V>(_root, null, false, comparator, true);
+  Iterable<MapEntry<K, V>> get reverseEntries => _EntryIterable<K, V>(
+    _root,
+    null,
+    hasStart: false,
+    comparator,
+    reverse: true,
+  );
 
   @override
-  Iterable<MapEntry<K, V>> reverseEntriesFrom(K key) =>
-      _EntryIterable<K, V>(_root, key, true, comparator, true);
+  Iterable<MapEntry<K, V>> reverseEntriesFrom(K key) => _EntryIterable<K, V>(
+    _root,
+    key,
+    hasStart: true,
+    comparator,
+    reverse: true,
+  );
 
   @override
   String toString() {
@@ -821,10 +854,11 @@ final class _EntryIterable<K, V> extends Iterable<MapEntry<K, V>> {
   _EntryIterable(
     this._root,
     this._startKey,
-    this._hasStart,
-    this._comparator,
-    this._reverse,
-  );
+    this._comparator, {
+    required bool hasStart,
+    required bool reverse,
+  }) : _hasStart = hasStart,
+       _reverse = reverse;
 
   final _Node<K, V>? _root;
   final K? _startKey;
@@ -833,8 +867,13 @@ final class _EntryIterable<K, V> extends Iterable<MapEntry<K, V>> {
   final bool _reverse;
 
   @override
-  Iterator<MapEntry<K, V>> get iterator =>
-      _EntryIterator<K, V>(_root, _startKey, _hasStart, _comparator, _reverse);
+  Iterator<MapEntry<K, V>> get iterator => _EntryIterator<K, V>(
+    _root,
+    _startKey,
+    hasStart: _hasStart,
+    _comparator,
+    reverse: _reverse,
+  );
 
   @override
   int get length {
@@ -853,10 +892,10 @@ final class _EntryIterator<K, V> implements Iterator<MapEntry<K, V>> {
   _EntryIterator(
     _Node<K, V>? root,
     K? startKey,
-    bool hasStart,
-    Comparator<K> comparator,
-    this._reverse,
-  ) {
+    Comparator<K> comparator, {
+    required bool hasStart,
+    required bool reverse,
+  }) : _reverse = reverse {
     _Node<K, V>? node = root;
     while (node != null) {
       // Without a start key every node is "after" it in the iteration direction. JS computes

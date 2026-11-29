@@ -654,16 +654,18 @@ void main() {
       ViewSnapshot snapshot = view
           .applyChanges(
               view.computeDocChanges(util.docUpdates(<Document>[doc])),
-              null,
-              false,
-              util.version(2000))
+              targetChange: null,
+              targetIsPendingReset: false,
+              snapshotVersion: util.version(2000))
           .snapshot!;
       expect(snapshot.isFromCache, isTrue);
       expect(snapshot.readTime, SnapshotVersion.none);
 
       snapshot = view
           .applyChanges(view.computeDocChanges(util.docUpdates(<Document>[])),
-              util.ackTarget(<Document>[doc]), false, util.version(3000))
+              targetChange: util.ackTarget(<Document>[doc]),
+              targetIsPendingReset: false,
+              snapshotVersion: util.version(3000))
           .snapshot!;
       expect(snapshot.isFromCache, isFalse);
       expect(snapshot.readTime, util.version(3000));

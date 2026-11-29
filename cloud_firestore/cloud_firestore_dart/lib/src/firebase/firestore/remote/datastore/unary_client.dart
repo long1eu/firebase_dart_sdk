@@ -14,7 +14,7 @@
 
 part of 'datastore.dart';
 
-/// Creates a [Datastore] over [transport], for clients that only make unary
+/// Creates a [Datastore] over `transport`, for clients that only make unary
 /// calls (Firestore Lite).
 ///
 /// Unlike the [Datastore] factory this does not refer to the transport of the

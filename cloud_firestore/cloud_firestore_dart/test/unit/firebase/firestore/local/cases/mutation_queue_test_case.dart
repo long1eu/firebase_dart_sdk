@@ -74,13 +74,13 @@ class MutationQueueTestCase {
     final List<MutationBatch> removed = await _removeFirstBatches(3, batches);
 
     // After removing, a batch should not be found
-    for (MutationBatch batch in removed) {
+    for (final MutationBatch batch in removed) {
       notFound = await _mutationQueue.lookupMutationBatch(batch.batchId);
       expect(notFound, isNull);
     }
 
     // Remaining entries should still be found
-    for (MutationBatch batch in batches) {
+    for (final MutationBatch batch in batches) {
       final MutationBatch? found = await _mutationQueue.lookupMutationBatch(
         batch.batchId,
       );
@@ -142,7 +142,7 @@ class MutationQueueTestCase {
     // Store all the mutations.
     final List<MutationBatch> batches = <MutationBatch>[];
     await _persistence.runTransaction('New mutation batch', () async {
-      for (Mutation mutation in mutations) {
+      for (final Mutation mutation in mutations) {
         batches.add(
           await _mutationQueue.addMutationBatch(
             Timestamp.now(),
@@ -177,7 +177,7 @@ class MutationQueueTestCase {
     // Store all the mutations.
     final List<MutationBatch> batches = <MutationBatch>[];
     await _persistence.runTransaction('New mutation batch', () async {
-      for (Mutation mutation in mutations) {
+      for (final Mutation mutation in mutations) {
         batches.add(
           await _mutationQueue.addMutationBatch(
             Timestamp.now(),
@@ -215,7 +215,7 @@ class MutationQueueTestCase {
     }
     final List<MutationBatch> batches = <MutationBatch>[];
     await _persistence.runTransaction('New mutation batch', () async {
-      for (Mutation mutation in mutations) {
+      for (final Mutation mutation in mutations) {
         batches.add(
           await _mutationQueue.addMutationBatch(
             Timestamp.now(),
@@ -255,7 +255,7 @@ class MutationQueueTestCase {
     // Store all the mutations.
     final List<MutationBatch> batches = <MutationBatch>[];
     await _persistence.runTransaction('New mutation batch', () async {
-      for (Mutation mutation in mutations) {
+      for (final Mutation mutation in mutations) {
         batches.add(
           await _mutationQueue.addMutationBatch(
             Timestamp.now(),
@@ -411,7 +411,7 @@ class MutationQueueTestCase {
     );
   }
 
-  /// Creates a list of batches containing [number] dummy [MutationBatches]. Each has a different batchId.
+  /// Creates a list of batches containing [number] dummy `MutationBatches`. Each has a different batchId.
   Future<List<MutationBatch>> _createBatches(int number) async {
     final List<MutationBatch> batches = <MutationBatch>[];
     for (int i = 0; i < number; i++) {
@@ -423,7 +423,7 @@ class MutationQueueTestCase {
   /// Calls [_removeMutationBatches] on the mutation queue in a new transaction and commits.
   Future<void> _removeMutationBatches(List<MutationBatch> batches) async {
     await _persistence.runTransaction('Remove mutation batches', () async {
-      for (MutationBatch batch in batches) {
+      for (final MutationBatch batch in batches) {
         await _mutationQueue.removeMutationBatch(batch);
       }
     });

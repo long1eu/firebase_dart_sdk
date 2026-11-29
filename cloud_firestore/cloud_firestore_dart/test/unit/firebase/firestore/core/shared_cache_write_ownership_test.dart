@@ -128,10 +128,10 @@ class _Client {
       await localStore.start();
       await remoteStore.start();
       // As the client: the primary state is applied on the queue, after the task that changed it.
-      persistence.setPrimaryStateListener((bool isPrimary) {
+      persistence.setPrimaryStateListener(({required bool isPrimary}) {
         unawaited(
           remoteStore.enqueueRetryable(
-            () => syncEngine.applyPrimaryState(isPrimary),
+            () => syncEngine.applyPrimaryState(isPrimary: isPrimary),
           ),
         );
       });

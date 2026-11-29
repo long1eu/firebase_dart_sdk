@@ -130,14 +130,14 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
     // Group the keys by collection, so that each collection is read with one (long) query.
     final Map<ResourcePath, List<Object?>> documentIdsByCollection =
         <ResourcePath, List<Object?>>{};
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       documentIdsByCollection
           .putIfAbsent(key.path.popLast(), () => <Object?>[])
           .add(key.path.getLastSegment());
     }
 
     final Map<DocumentKey, Overlay> result = <DocumentKey, Overlay>{};
-    for (MapEntry<ResourcePath, List<Object?>> entry
+    for (final MapEntry<ResourcePath, List<Object?>> entry
         in documentIdsByCollection.entries) {
       final LongQuery longQuery = LongQuery(
         _db,
@@ -148,7 +148,7 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
         ')',
       );
       while (longQuery.hasMoreSubqueries) {
-        for (Map<String, dynamic> row
+        for (final Map<String, dynamic> row
             in await longQuery.performNextSubquery()) {
           final Overlay overlay = _decodeOverlay(row);
           result[overlay.key] = overlay;
@@ -191,7 +191,7 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
     int largestBatchId,
     Map<DocumentKey, Mutation> overlays,
   ) async {
-    for (MapEntry<DocumentKey, Mutation> entry in overlays.entries) {
+    for (final MapEntry<DocumentKey, Mutation> entry in overlays.entries) {
       await _saveOverlay(largestBatchId, entry.key, entry.value);
     }
   }
@@ -206,7 +206,7 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
 
   @override
   Future<void> removeOverlays(Iterable<DocumentKey> keys) async {
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       await _db.execute(
         'DELETE FROM document_overlays WHERE uid = ? AND collection_path = ? AND document_id = ?',
         <Object>[
@@ -322,7 +322,7 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
     if (rows.isEmpty) {
       return result;
     }
-    for (Map<String, dynamic> row in rows) {
+    for (final Map<String, dynamic> row in rows) {
       final Overlay overlay = _decodeOverlay(row);
       result[overlay.key] = overlay;
     }
@@ -341,7 +341,7 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
           last['document_id'],
           last['largest_batch_id'],
         ]);
-    for (Map<String, dynamic> row in remaining) {
+    for (final Map<String, dynamic> row in remaining) {
       final Overlay overlay = _decodeOverlay(row);
       result[overlay.key] = overlay;
     }

@@ -14,6 +14,10 @@
 ///
 /// The tokens are checked by a [CallerVerifier]: [AdminCallerVerifier] with `firebase_admin_dart`, or your own.
 /// The handler behind the middleware reads the caller with [callerOf] and the body with [bodyOf].
+///
+/// @docImport 'src/caller.dart';
+/// @docImport 'src/guard.dart';
+/// @docImport 'src/serve.dart';
 library;
 
 export 'src/caller.dart';

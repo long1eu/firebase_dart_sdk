@@ -14,6 +14,8 @@
 ///   runApp(const MyApp());
 /// }
 /// ```
+///
+/// @docImport 'src/secure_auth_storage.dart';
 library;
 
 export 'package:flutter_secure_storage/flutter_secure_storage.dart'

@@ -50,7 +50,7 @@ class LogicUtils {
   /// c==30).
   static bool _isDisjunctionOfFieldFiltersAndFlatConjunctions(Filter filter) {
     if (filter is CompositeFilter && filter.isDisjunction) {
-      for (Filter subfilter in filter.filters) {
+      for (final Filter subfilter in filter.filters) {
         if (!_isSingleFieldFilter(subfilter) &&
             !_isFlatConjunction(subfilter)) {
           return false;
@@ -121,7 +121,7 @@ class LogicUtils {
     // compositeSubfilter = (B | C | D)
     // Result: (A | B | C | D)
     final List<Filter> newSubfilters = <Filter>[];
-    for (Filter subfilter in updatedFilters) {
+    for (final Filter subfilter in updatedFilters) {
       if (subfilter is FieldFilter) {
         newSubfilters.add(subfilter);
       } else if (subfilter is CompositeFilter) {
@@ -197,7 +197,7 @@ class LogicUtils {
     } else {
       // Case 2
       final List<Filter> newFilters = <Filter>[
-        for (Filter subfilter in compositeFilter.filters)
+        for (final Filter subfilter in compositeFilter.filters)
           applyDistribution(fieldFilter, subfilter),
       ];
       return CompositeFilter(newFilters, CompositeFilterOperator.or);
@@ -231,7 +231,7 @@ class LogicUtils {
     final CompositeFilter disjunctionSide = lhs.isDisjunction ? lhs : rhs;
     final CompositeFilter otherSide = lhs.isDisjunction ? rhs : lhs;
     final List<Filter> results = <Filter>[
-      for (Filter subfilter in disjunctionSide.filters)
+      for (final Filter subfilter in disjunctionSide.filters)
         applyDistribution(subfilter, otherSide),
     ];
     return CompositeFilter(results, CompositeFilterOperator.or);
@@ -302,7 +302,7 @@ class LogicUtils {
         final List<FieldValue> values =
             (filter.value as ArrayValue).internalValue;
         return CompositeFilter(<Filter>[
-          for (FieldValue value in values)
+          for (final FieldValue value in values)
             FieldFilter(filter.field, FilterOperator.equal, value),
         ], CompositeFilterOperator.or);
       } else {

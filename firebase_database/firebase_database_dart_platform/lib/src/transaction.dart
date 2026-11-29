@@ -56,6 +56,8 @@ Future<DartTransactionResult> runDartTransaction(
 /// `TransactionResult.committed` and `.snapshot`.
 class DartTransactionResult extends TransactionResultPlatform {
   /// A result with [committed] and [snapshot].
+  // The positional committed of TransactionResultPlatform, the platform interface.
+  // ignore: avoid_positional_boolean_parameters
   DartTransactionResult(super.committed, this.snapshot);
 
   /// `TransactionResultPlatform.snapshot`: the snapshot of the location after

@@ -115,7 +115,7 @@ class SQLiteLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
         <Object>[startPath, orphanedSequenceNumbersPageSize],
       );
 
-      for (Map<String, dynamic> row in rows) {
+      for (final Map<String, dynamic> row in rows) {
         consumer(row['sequence_number']);
       }
       if (rows.length < orphanedSequenceNumbersPageSize) {
@@ -211,7 +211,7 @@ class SQLiteLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
       );
 
       final List<DocumentKey> docsToRemove = <DocumentKey>[];
-      for (Map<String, dynamic> row in rows) {
+      for (final Map<String, dynamic> row in rows) {
         final String encodedPath = row['path'];
         final ResourcePath path = EncodedPath.decodeResourcePath(encodedPath);
         final DocumentKey key = DocumentKey.fromPath(path);

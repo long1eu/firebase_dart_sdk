@@ -597,12 +597,12 @@ bool _isValidDataKey(String key, Map<String, Object?> parent) {
 /// Why [root] is not acceptable server data, or null (see [isValidServerData]); [checkKeys] off
 /// checks only the values (answers, query objects). Iterative: no recursion on server input.
 String? _dataProblem(Object? root, {required bool checkKeys}) =>
-    _DataWalk(checkKeys).run(root);
+    _DataWalk(checkKeys: checkKeys).run(root);
 
 /// One walk over server data. Leaves are checked where they are found; only lists and maps go on
 /// the stack, and map entries are visited with `forEach` (no `MapEntry` per entry, no lookup).
 final class _DataWalk {
-  _DataWalk(this._checkKeys);
+  _DataWalk({required bool checkKeys}) : _checkKeys = checkKeys;
 
   final bool _checkKeys;
   final List<Object> _containers = <Object>[];

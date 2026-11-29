@@ -482,7 +482,7 @@ class IntegrationTestUtil {
   }
 
   static Future<void> tearDown() async {
-    for (FirebaseFirestore firestore in firestoreStatus.keys) {
+    for (final FirebaseFirestore firestore in firestoreStatus.keys) {
       await firestore.terminate();
     }
     firestoreStatus.clear();
@@ -530,7 +530,7 @@ class IntegrationTestUtil {
     CollectionReference collection,
     Map<String, Map<String, Object?>> docs,
   ) async {
-    for (MapEntry<String, Map<String, Object?>> doc in docs.entries) {
+    for (final MapEntry<String, Map<String, Object?>> doc in docs.entries) {
       await collection.doc(doc.key).set(doc.value);
     }
   }
@@ -622,7 +622,7 @@ class IntegrationTestUtil {
     QuerySnapshot querySnapshot,
   ) {
     final List<Map<String, Object?>> res = <Map<String, Object?>>[];
-    for (DocumentSnapshot doc in querySnapshot) {
+    for (final DocumentSnapshot doc in querySnapshot) {
       res.add(doc.data()!);
     }
     return res;
@@ -630,7 +630,7 @@ class IntegrationTestUtil {
 
   static List<String> querySnapshotToIds(QuerySnapshot querySnapshot) {
     final List<String> res = <String>[];
-    for (DocumentSnapshot doc in querySnapshot) {
+    for (final DocumentSnapshot doc in querySnapshot) {
       res.add(doc.id);
     }
     return res;
@@ -658,7 +658,7 @@ class IntegrationTestUtil {
 
   static Map<String, Object?> toDataMap(QuerySnapshot qrySnap) {
     final Map<String, Object?> result = <String, Object>{};
-    for (DocumentSnapshot docSnap in qrySnap.docs) {
+    for (final DocumentSnapshot docSnap in qrySnap.docs) {
       result[docSnap.id] = docSnap.data();
     }
     return result;
@@ -684,8 +684,8 @@ const double precisionErrorTolerance = 1e-10;
 ///    required and not named.
 ///  * [inInclusiveRange], which matches if the argument is in a specified
 ///    range.
-///  * [rectMoreOrLessEquals] and [offsetMoreOrLessEquals], which do something
-///    similar but for [Rect]s and [Offset]s respectively.
+///  * `rectMoreOrLessEquals` and `offsetMoreOrLessEquals`, which do something
+///    similar but for `Rect`s and `Offset`s respectively.
 Matcher moreOrLessEquals(
   double value, {
   double epsilon = precisionErrorTolerance,

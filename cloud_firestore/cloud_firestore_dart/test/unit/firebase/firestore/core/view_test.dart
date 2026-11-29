@@ -59,7 +59,7 @@ void main() {
     final ViewDocumentChanges docViewChanges = view.computeDocChanges(updates);
     final TargetChange targetChange = ackTarget(<Document>[doc1, doc2, doc3]);
     final ViewSnapshot snapshot = view
-        .applyChanges(docViewChanges, targetChange)
+        .applyChanges(docViewChanges, targetChange: targetChange)
         .snapshot!;
     expect(snapshot.query, query);
     expect(snapshot.documents.toList(), <Document>[doc1, doc2]);
@@ -104,7 +104,7 @@ void main() {
               doc3,
             ]),
           ),
-          ackTarget(<Document>[doc1, doc3]),
+          targetChange: ackTarget(<Document>[doc1, doc3]),
         )
         .snapshot!;
 
@@ -291,7 +291,7 @@ void main() {
     final ViewSnapshot snapshot = view
         .applyChanges(
           view.computeDocChanges(docUpdates(<Document>[doc2])),
-          ackTarget(<Document>[doc1, doc2, doc3]),
+          targetChange: ackTarget(<Document>[doc1, doc2, doc3]),
         )
         .snapshot!;
     expect(snapshot.query, query);
@@ -345,7 +345,7 @@ void main() {
     final ViewSnapshot snapshot = view
         .applyChanges(
           viewDocChanges,
-          ackTarget(<Document>[doc1, doc2, doc3, doc4]),
+          targetChange: ackTarget(<Document>[doc1, doc2, doc3, doc4]),
         )
         .snapshot!;
 
@@ -371,7 +371,7 @@ void main() {
     expect(change.limboChanges.isEmpty, isTrue);
 
     ViewDocumentChanges viewDocChanges = view.computeDocChanges(docUpdates());
-    change = view.applyChanges(viewDocChanges, ackTarget());
+    change = view.applyChanges(viewDocChanges, targetChange: ackTarget());
     expect(change.limboChanges, <LimboDocumentChange>[
       LimboDocumentChange(LimboDocumentChangeType.added, doc1.key),
     ]);
@@ -379,7 +379,7 @@ void main() {
     viewDocChanges = view.computeDocChanges(docUpdates());
     change = view.applyChanges(
       viewDocChanges,
-      targetChange(
+      targetChange: targetChange(
         Uint8List.fromList(<int>[]),
         <Document>[doc1],
         null,
@@ -394,7 +394,7 @@ void main() {
     viewDocChanges = view.computeDocChanges(docUpdates(<Document>[doc2]));
     change = view.applyChanges(
       viewDocChanges,
-      targetChange(
+      targetChange: targetChange(
         Uint8List.fromList(<int>[]),
         <Document>[doc2],
         null,
@@ -436,7 +436,7 @@ void main() {
     );
     change = view.applyChanges(
       viewDocChanges,
-      targetChange(Uint8List(0), <Document>[doc2], null, null, current: true),
+      targetChange: targetChange(Uint8List(0), <Document>[doc2], null, null, current: true),
     );
     // We are CURRENT but doc1 is in limbo.
     expect(change.snapshot!.isFromCache, isTrue);
@@ -444,7 +444,7 @@ void main() {
     // Add doc1 to the backend's result set.
     change = view.applyChanges(
       viewDocChanges,
-      targetChange(Uint8List(0), <Document>[doc1], null, null, current: true),
+      targetChange: targetChange(Uint8List(0), <Document>[doc1], null, null, current: true),
     );
     expect(change.snapshot!.isFromCache, isFalse);
   });
@@ -460,7 +460,7 @@ void main() {
 
     final TargetChange markCurrent = ackTarget();
     final ViewDocumentChanges changes = view.computeDocChanges(docUpdates());
-    final ViewChange change = view.applyChanges(changes, markCurrent);
+    final ViewChange change = view.applyChanges(changes, targetChange: markCurrent);
     expect(change.limboChanges, isEmpty);
   });
 
@@ -473,8 +473,8 @@ void main() {
     final View view = View(query, DocumentKey.emptyKeySet);
     final ViewChange change = view.applyChanges(
       view.computeDocChanges(docUpdates(<Document>[doc1])),
-      ackTarget(),
-      true,
+      targetChange: ackTarget(),
+      targetIsPendingReset: true,
     );
 
     expect(change.limboChanges, isEmpty);
@@ -483,7 +483,7 @@ void main() {
     // Without the pending reset the same state does resolve doc1 as limbo.
     final ViewChange next = view.applyChanges(
       view.computeDocChanges(docUpdates()),
-      ackTarget(),
+      targetChange: ackTarget(),
     );
     expect(next.limboChanges, <LimboDocumentChange>[
       LimboDocumentChange(LimboDocumentChangeType.added, doc1.key),
@@ -950,7 +950,7 @@ void main() {
 
     final View view = View(query, DocumentKey.emptyKeySet);
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[synced])),
-        ackTarget(<Document>[synced]));
+        targetChange: ackTarget(<Document>[synced]));
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[local])));
 
     // The write is acknowledged; watch has not sent the document yet.
@@ -962,10 +962,10 @@ void main() {
     // Watch resets the target without the document.
     change = view.applyChanges(
         view.computeDocChanges(docUpdates()),
-        targetChange(Uint8List.fromList(<int>[]), null, null,
+        targetChange: targetChange(Uint8List.fromList(<int>[]), null, null,
             <Document>[synced], current: true),
-        false,
-        version(5));
+        targetIsPendingReset: false,
+        snapshotVersion: version(5));
     expect(change.limboChanges, <LimboDocumentChange>[
       LimboDocumentChange(LimboDocumentChangeType.added, synced.key)
     ]);
@@ -984,17 +984,17 @@ void main() {
 
     final View view = View(query, DocumentKey.emptyKeySet);
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[synced])),
-        ackTarget(<Document>[synced]));
+        targetChange: ackTarget(<Document>[synced]));
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[local])));
     // Watch resets the target without the document while the write is pending: the pending write explains it.
     ViewChange change = view.applyChanges(
         view.computeDocChanges(docUpdates()),
-        targetChange(Uint8List.fromList(<int>[]), null, null,
+        targetChange: targetChange(Uint8List.fromList(<int>[]), null, null,
             <Document>[synced], current: true));
     expect(change.limboChanges, isEmpty);
     // The write is acknowledged: nothing explains the document any more.
     change = view.applyChanges(
-        view.computeDocChanges(docUpdates(<Document>[committed])), ackTarget());
+        view.computeDocChanges(docUpdates(<Document>[committed])), targetChange: ackTarget());
     expect(change.limboChanges, <LimboDocumentChange>[
       LimboDocumentChange(LimboDocumentChangeType.added, synced.key)
     ]);
@@ -1013,11 +1013,14 @@ void main() {
 
     final View view = View(query, DocumentKey.emptyKeySet);
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[local])),
-        ackTarget(), false, version(1));
+        targetChange: ackTarget(), targetIsPendingReset: false, snapshotVersion: version(1));
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[committed])));
     final ViewChange change = view.applyChanges(
-        view.computeDocChanges(docUpdates()), ackTarget(), false, version(3),
-        /* targetCurrentInStream= */ true);
+        view.computeDocChanges(docUpdates()),
+        targetChange: ackTarget(),
+        targetIsPendingReset: false,
+        snapshotVersion: version(3),
+        targetCurrentInStream: true);
     expect(change.limboChanges, <LimboDocumentChange>[
       LimboDocumentChange(LimboDocumentChangeType.added, local.key)
     ]);
@@ -1036,11 +1039,17 @@ void main() {
 
     final View view = View(query, DocumentKey.emptyKeySet);
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[local])),
-        ackTarget(), false, version(1), true);
+        targetChange: ackTarget(),
+        targetIsPendingReset: false,
+        snapshotVersion: version(1),
+        targetCurrentInStream: true);
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[committed])));
     // A global snapshot after the commit while the target is not CURRENT on the new stream.
     final ViewChange change = view.applyChanges(
-        view.computeDocChanges(docUpdates()), null, false, version(3));
+        view.computeDocChanges(docUpdates()),
+        targetChange: null,
+        targetIsPendingReset: false,
+        snapshotVersion: version(3));
     expect(change.limboChanges, isEmpty);
     expect(view.limboDocuments, isEmpty);
   });
@@ -1056,11 +1065,14 @@ void main() {
 
     final View view = View(query, DocumentKey.emptyKeySet);
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[local])),
-        ackTarget(), false, version(1));
+        targetChange: ackTarget(), targetIsPendingReset: false, snapshotVersion: version(1));
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[committed])));
     // A snapshot of watch older than the commit: the document may still come.
     final ViewChange change = view.applyChanges(
-        view.computeDocChanges(docUpdates()), ackTarget(), false, version(2));
+        view.computeDocChanges(docUpdates()),
+        targetChange: ackTarget(),
+        targetIsPendingReset: false,
+        snapshotVersion: version(2));
     expect(change.limboChanges, isEmpty);
     expect(view.limboDocuments, isEmpty);
   });
@@ -1082,7 +1094,7 @@ void main() {
 
     final View view = View(query, DocumentKey.emptyKeySet);
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[synced])),
-        ackTarget(<Document>[synced]));
+        targetChange: ackTarget(<Document>[synced]));
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[local])));
 
     // The pending write is rejected: the cache only has the committed result of an earlier write, which watch did not
@@ -1095,10 +1107,10 @@ void main() {
     // Watch resets the target without the document.
     change = view.applyChanges(
         view.computeDocChanges(docUpdates()),
-        targetChange(Uint8List.fromList(<int>[]), null, null,
+        targetChange: targetChange(Uint8List.fromList(<int>[]), null, null,
             <Document>[synced], current: true),
-        false,
-        version(5));
+        targetIsPendingReset: false,
+        snapshotVersion: version(5));
     expect(change.limboChanges, <LimboDocumentChange>[
       LimboDocumentChange(LimboDocumentChangeType.added, synced.key)
     ]);
@@ -1116,10 +1128,11 @@ void main() {
 
     final View view = View(query, DocumentKey.emptyKeySet);
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[synced])),
-        ackTarget(<Document>[synced]));
+        targetChange: ackTarget(<Document>[synced]));
     view.applyChanges(view.computeDocChanges(docUpdates(<Document>[local])));
     final ViewChange change =
-        view.applyChanges(view.computeDocChanges(docUpdates(<Document>[committed])), ackTarget());
+        view.applyChanges(view.computeDocChanges(docUpdates(<Document>[committed])),
+            targetChange: ackTarget());
     expect(change.limboChanges, isEmpty);
     expect(view.limboDocuments, isEmpty);
   });
@@ -1142,7 +1155,7 @@ void main() {
       final ViewSnapshot snapshot = view
           .applyChanges(
             view.computeDocChanges(docUpdates(<Document>[doc1, doc2, doc3])),
-            ackTarget(<Document>[doc1, doc2, doc3]),
+            targetChange: ackTarget(<Document>[doc1, doc2, doc3]),
           )
           .snapshot!;
 
@@ -1332,7 +1345,7 @@ void main() {
 
       view.applyChanges(
         view.computeDocChanges(docUpdates(<Document>[doc1])),
-        ackTarget(<Document>[doc1]),
+        targetChange: ackTarget(<Document>[doc1]),
       );
       expect(view.syncState, ViewSnapshotSyncState.synced);
     });

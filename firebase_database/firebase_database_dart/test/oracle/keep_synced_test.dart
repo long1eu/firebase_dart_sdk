@@ -109,7 +109,7 @@ final class _Env {
   }
 
   /// Android `query.keepSynced(value)`; the server answers the listen it starts.
-  void keepSynced(Query query, bool value) {
+  void keepSynced(Query query, {required bool value}) {
     unawaited(query.keepSynced(value));
     serve();
   }
@@ -192,22 +192,22 @@ void runKeepSyncedOracle([OpenEngine? openEngine]) {
   group('KeepSyncedTest', () {
     oracle('keepSynced', (_Env env) {
       final DatabaseReference ref = env.randomNode();
-      env.keepSynced(ref, true);
+      env.keepSynced(ref, value: true);
       assertIsKeptSynced(env, ref);
 
-      env.keepSynced(ref, false);
+      env.keepSynced(ref, value: false);
       assertNotKeptSynced(env, ref);
     });
 
     // NOTE: This is not ideal behavior and should be fixed in a future release
     oracle('keepSyncedAffectsQueries', (_Env env) {
       final DatabaseReference ref = env.randomNode();
-      env.keepSynced(ref, true);
+      env.keepSynced(ref, value: true);
       final Query query = ref.limitToFirst(5);
-      env.keepSynced(query, true);
+      env.keepSynced(query, value: true);
       assertIsKeptSynced(env, ref);
 
-      env.keepSynced(ref, false);
+      env.keepSynced(ref, value: false);
       assertNotKeptSynced(env, ref);
       // currently, setting false on the default query affects all queries at that location
       assertNotKeptSynced(env, query);
@@ -216,22 +216,22 @@ void runKeepSyncedOracle([OpenEngine? openEngine]) {
     oracle('manyKeepSyncedCallsDontAccumulate', (_Env env) {
       final DatabaseReference ref = env.randomNode();
 
-      env.keepSynced(ref, true);
-      env.keepSynced(ref, true);
-      env.keepSynced(ref, true);
+      env.keepSynced(ref, value: true);
+      env.keepSynced(ref, value: true);
+      env.keepSynced(ref, value: true);
       assertIsKeptSynced(env, ref);
 
       // If it were balanced, this would not be enough
-      env.keepSynced(ref, false);
-      env.keepSynced(ref, false);
+      env.keepSynced(ref, value: false);
+      env.keepSynced(ref, value: false);
       assertNotKeptSynced(env, ref);
 
       // If it were balanced, this would not be enough
-      env.keepSynced(ref, true);
+      env.keepSynced(ref, value: true);
       assertIsKeptSynced(env, ref);
 
       // cleanup
-      env.keepSynced(ref, false);
+      env.keepSynced(ref, value: false);
     });
 
     // NOTE: No RemoveAllListenersDoesNotAffectKeepSynced test, since JVM client doesn't have
@@ -240,7 +240,7 @@ void runKeepSyncedOracle([OpenEngine? openEngine]) {
     oracle('removeSingleListenerDoesNotAffectKeepSynced', (_Env env) {
       final DatabaseReference ref = env.randomNode();
 
-      env.keepSynced(ref, true);
+      env.keepSynced(ref, value: true);
       assertIsKeptSynced(env, ref);
 
       // This will add and remove a listener.
@@ -249,13 +249,13 @@ void runKeepSyncedOracle([OpenEngine? openEngine]) {
       assertIsKeptSynced(env, ref);
 
       // cleanup
-      env.keepSynced(ref, false);
+      env.keepSynced(ref, value: false);
     });
 
     oracle('keepSyncedNoDoesNotAffectExistingListener', (_Env env) {
       final DatabaseReference ref = env.randomNode();
 
-      env.keepSynced(ref, true);
+      env.keepSynced(ref, value: true);
       assertIsKeptSynced(env, ref);
 
       final List<DatabaseEvent> events = <DatabaseEvent>[];
@@ -265,7 +265,7 @@ void runKeepSyncedOracle([OpenEngine? openEngine]) {
       env.serve();
 
       // cleanup
-      env.keepSynced(ref, false);
+      env.keepSynced(ref, value: false);
 
       // Should trigger our listener.
       unawaited(env.set(ref, 'done'));
@@ -280,19 +280,19 @@ void runKeepSyncedOracle([OpenEngine? openEngine]) {
       final Query query1 = ref.limitToFirst(1);
       final Query query2 = ref.limitToFirst(2);
 
-      env.keepSynced(query1, true);
+      env.keepSynced(query1, value: true);
       assertIsKeptSynced(env, query1);
       assertNotKeptSynced(env, query2);
 
-      env.keepSynced(query2, true);
+      env.keepSynced(query2, value: true);
       assertIsKeptSynced(env, query1);
       assertIsKeptSynced(env, query2);
 
-      env.keepSynced(query1, false);
+      env.keepSynced(query1, value: false);
       assertIsKeptSynced(env, query2);
       assertNotKeptSynced(env, query1);
 
-      env.keepSynced(query2, false);
+      env.keepSynced(query2, value: false);
       assertNotKeptSynced(env, query1);
       assertNotKeptSynced(env, query2);
     });
@@ -301,21 +301,21 @@ void runKeepSyncedOracle([OpenEngine? openEngine]) {
       final DatabaseReference ref = env.randomNode();
       final DatabaseReference child = ref.child('random-child');
 
-      env.keepSynced(ref, true);
+      env.keepSynced(ref, value: true);
       assertIsKeptSynced(env, child);
 
       // cleanup
-      env.keepSynced(ref, false);
+      env.keepSynced(ref, value: false);
     });
 
     oracle('rootIsKeptSynced', (_Env env) {
       final DatabaseReference ref = env.randomNode().root;
 
-      env.keepSynced(ref, true);
+      env.keepSynced(ref, value: true);
       assertIsKeptSynced(env, ref);
 
       // cleanup
-      env.keepSynced(ref, false);
+      env.keepSynced(ref, value: false);
     });
 
     // TODO[offline]: Cancel listens for keep synced....

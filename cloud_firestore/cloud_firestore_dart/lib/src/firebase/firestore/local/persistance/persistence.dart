@@ -22,7 +22,7 @@ import 'index_manager.dart';
 
 /// Called when a client becomes, or stops being, the primary client of its cache (see
 /// [Persistence.setPrimaryStateListener]).
-typedef PrimaryStateListener = void Function(bool isPrimary);
+typedef PrimaryStateListener = void Function({required bool isPrimary});
 
 /// The message of the error a primary-only transaction fails with when the client is not, and cannot become, the
 /// primary client (`PRIMARY_LEASE_LOST_ERROR_MSG` of the JS SDK, which speaks of browser tabs).
@@ -170,7 +170,7 @@ abstract class Persistence {
   /// The listener may be called while a transaction is running: it must not run a transaction itself before that one
   /// finished (it should schedule its work).
   void setPrimaryStateListener(PrimaryStateListener listener) {
-    listener(true);
+    listener(isPrimary: true);
   }
 
   /// The ids of the clients that use this cache and are alive (refreshed their metadata recently), this one included.

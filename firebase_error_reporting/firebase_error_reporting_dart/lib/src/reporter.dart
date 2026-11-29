@@ -392,6 +392,8 @@ class ErrorReporter {
 
   /// Turns recording and sending on or off. Off drops the queue. Saved in the store, and it outlasts
   /// `collectionEnabledByDefault`.
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   Future<void> setCollectionEnabled(bool enabled) async {
     await _ready;
     _enabledSetting = enabled;

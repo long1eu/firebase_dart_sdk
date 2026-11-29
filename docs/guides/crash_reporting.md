@@ -62,7 +62,9 @@ client for it in this repository, not published yet: it captures errors (`runGua
 hooks, other isolates), rewrites Dart frames into a format Error Reporting parses (without the library frames
 above the program's own code), queues reports on disk, and
 sends them through a relay (for apps; [`examples/error_reporting_relay`](../../examples/error_reporting_relay/)) or
-directly with a service account (for servers). Its README has the setup.
+directly with a service account (for servers). Its README has the setup, and
+[`examples/error_reporting_on_linux`](../../examples/error_reporting_on_linux/) is a Flutter Linux app that uses
+it.
 
 ### A Sentry-protocol tracker
 

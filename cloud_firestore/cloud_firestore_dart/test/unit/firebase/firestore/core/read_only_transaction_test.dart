@@ -162,7 +162,7 @@ void main() {
       final UserDataConverter converter =
           UserDataConverter(DatabaseId.forProject('project'));
       final Transaction tx = Transaction(client, readOnly: true);
-      Matcher invalid = throwsA(isA<FirestoreException>().having(
+      final Matcher invalid = throwsA(isA<FirestoreException>().having(
           (FirestoreException e) => e.errorCode,
           'code',
           FirestoreErrorCode.invalidArgument));
@@ -197,7 +197,7 @@ void main() {
       await tx.lookup(<DocumentKey>[docKey]);
       expect(client.calls, <String>['lookup in null']);
 
-      Matcher invalid = throwsA(isA<FirestoreException>()
+      final Matcher invalid = throwsA(isA<FirestoreException>()
           .having((FirestoreException e) => e.errorCode, 'code',
               FirestoreErrorCode.invalidArgument)
           .having((FirestoreException e) => e.message, 'message',

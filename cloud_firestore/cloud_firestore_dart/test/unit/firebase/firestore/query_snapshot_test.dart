@@ -29,43 +29,43 @@ void main() {
       'foo',
       util.map(),
       util.map(<dynamic>['a', firstValue]),
-      true,
-      false,
+      hasPendingWrites: true,
+      isFromCache: false,
     );
     final QuerySnapshot fooDup = querySnapshot(
       'foo',
       util.map(),
       util.map(<dynamic>['a', firstValue]),
-      true,
-      false,
+      hasPendingWrites: true,
+      isFromCache: false,
     );
     final QuerySnapshot differentPath = querySnapshot(
       'bar',
       util.map(),
       util.map(<dynamic>['a', firstValue]),
-      true,
-      false,
+      hasPendingWrites: true,
+      isFromCache: false,
     );
     final QuerySnapshot differentDoc = querySnapshot(
       'foo',
       util.map(),
       util.map(<dynamic>['a', secondValue]),
-      true,
-      false,
+      hasPendingWrites: true,
+      isFromCache: false,
     );
     final QuerySnapshot noPendingWrites = querySnapshot(
       'foo',
       util.map(),
       util.map(<dynamic>['a', firstValue]),
-      false,
-      false,
+      hasPendingWrites: false,
+      isFromCache: false,
     );
     final QuerySnapshot fromCache = querySnapshot(
       'foo',
       util.map(),
       util.map(<dynamic>['a', firstValue]),
-      true,
-      true,
+      hasPendingWrites: true,
+      isFromCache: true,
     );
 
     expect(fooDup, foo);
@@ -94,8 +94,8 @@ void main() {
       'foo',
       util.map(),
       util.map(<dynamic>['a', objectData]),
-      true,
-      false,
+      hasPendingWrites: true,
+      isFromCache: false,
     );
 
     List<Map<String, Object?>?> docs = <Map<String, Object?>?>[

@@ -280,7 +280,7 @@ class _MockWatchStream extends WatchStream {
     if (change is WatchChangeWatchTargetChange) {
       final GrpcError? cause = change.cause;
       if (cause != null && cause.code != StatusCode.ok) {
-        for (int targetId in change.targetIds) {
+        for (final int targetId in change.targetIds) {
           if (!_activeTargets.containsKey(targetId) &&
               !_datastore.allowUnlistedTargetRemoval) {
             // Technically removing an unknown target is valid (e.g. it could

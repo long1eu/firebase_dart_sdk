@@ -96,8 +96,8 @@ class ChaosProxy {
   /// While true, new connections are closed as soon as they are accepted.
   bool refuseConnections = false;
 
-  /// Called with every chunk the proxy receives ([delivered] false) and with every chunk it hands to the other side
-  /// ([delivered] true), with the number of the connection. For the failure output of a test: it changes nothing.
+  /// Called with every chunk the proxy receives (`delivered` false) and with every chunk it hands to the other side
+  /// (`delivered` true), with the number of the connection. For the failure output of a test: it changes nothing.
   void Function(int connection, ChaosDirection direction, Uint8List data,
       {required bool delivered})? tap;
 

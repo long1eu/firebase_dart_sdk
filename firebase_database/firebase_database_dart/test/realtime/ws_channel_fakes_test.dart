@@ -378,7 +378,7 @@ void main() {
     );
 
     test('autoHello and nextChannel', () async {
-      Duration now = const Duration(seconds: 2);
+      final Duration now = const Duration(seconds: 2);
       final FakeWsConnector connector = FakeWsConnector(
         autoHello: true,
         elapsed: () => now,

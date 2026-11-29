@@ -23,7 +23,7 @@ Future<int> closedPort() async {
 /// A Listen endpoint that either finishes the call right away (clean close with
 /// status OK) or keeps it open until the client goes away.
 class _ListenService extends Service {
-  _ListenService(this.closeImmediately) {
+  _ListenService({required this.closeImmediately}) {
     $addMethod(ServiceMethod<proto.ListenRequest, proto.ListenResponse>(
       'Listen',
       _listen,
@@ -48,9 +48,9 @@ class _ListenService extends Service {
   String get $name => 'google.firestore.v1.Firestore';
 }
 
-Future<(Server, Datastore, ClientChannel)> serve(bool closeImmediately) async {
+Future<(Server, Datastore, ClientChannel)> serve({required bool closeImmediately}) async {
   final Server server =
-      Server.create(services: <Service>[_ListenService(closeImmediately)]);
+      Server.create(services: <Service>[_ListenService(closeImmediately: closeImmediately)]);
   await server.serve(address: '127.0.0.1', port: 0);
   final ClientChannel channel = ClientChannel('127.0.0.1',
       port: server.port!,
@@ -70,7 +70,7 @@ Future<(Server, Datastore, ClientChannel)> serve(bool closeImmediately) async {
 void main() {
   test('a clean close by the server is reported as a stream close', () async {
     final (Server server, Datastore datastore, ClientChannel channel) =
-        await serve(true);
+        await serve(closeImmediately: true);
     try {
       final WatchStream stream = datastore.watchStream;
       final Future<StreamEvent> close =
@@ -90,7 +90,7 @@ void main() {
 
   test('start() while a stop() is still releasing the call is safe', () async {
     final (Server server, Datastore datastore, ClientChannel channel) =
-        await serve(false);
+        await serve(closeImmediately: false);
     try {
       final WatchStream stream = datastore.watchStream;
       final List<StreamEvent> events = <StreamEvent>[];

@@ -20,7 +20,7 @@ import '../../../../util/test_util.dart';
 /// dispatch), including the operators the port gained after the sync point
 /// (not-equal, not-in). Modelled on upstream QueryTest/FilterTest.
 void main() {
-  Document d(String path, [Object? a, bool hasA = true]) =>
+  Document d(String path, {Object? a, bool hasA = true}) =>
       doc(path, 0, hasA ? map<Object?>(<Object?>['a', a]) : map());
 
   group('factory dispatch', () {
@@ -60,11 +60,11 @@ void main() {
 
   group('matches', () {
     test('comparison operators only compare values of the same type', () {
-      final Document n = d('c/n', 5);
-      final Document dbl = d('c/dbl', 5.5);
-      final Document s = d('c/s', 'x');
-      final Document nl = d('c/nl', null);
-      final Document missing = d('c/m', null, false);
+      final Document n = d('c/n', a: 5);
+      final Document dbl = d('c/dbl', a: 5.5);
+      final Document s = d('c/s', a: 'x');
+      final Document nl = d('c/nl', a: null);
+      final Document missing = d('c/m', a: null, hasA: false);
 
       expect(filter('a', '<', 6).matches(n), isTrue);
       expect(filter('a', '<', 5).matches(n), isFalse);
@@ -81,49 +81,49 @@ void main() {
 
     test('not-equal matches other types but not null or missing fields', () {
       final FieldFilter f = filter('a', '!=', 5);
-      expect(f.matches(d('c/1', 4)), isTrue);
-      expect(f.matches(d('c/2', 5)), isFalse);
-      expect(f.matches(d('c/3', 'str')), isTrue);
-      expect(f.matches(d('c/4', true)), isTrue);
-      expect(f.matches(d('c/5', null)), isFalse);
-      expect(f.matches(d('c/6', null, false)), isFalse);
+      expect(f.matches(d('c/1', a: 4)), isTrue);
+      expect(f.matches(d('c/2', a: 5)), isFalse);
+      expect(f.matches(d('c/3', a: 'str')), isTrue);
+      expect(f.matches(d('c/4', a: true)), isTrue);
+      expect(f.matches(d('c/5', a: null)), isFalse);
+      expect(f.matches(d('c/6', a: null, hasA: false)), isFalse);
     });
 
     test('in matches any listed value', () {
       final Filter f = filter('a', 'in', <Object>[1, 'x']);
-      expect(f.matches(d('c/1', 1)), isTrue);
-      expect(f.matches(d('c/2', 'x')), isTrue);
-      expect(f.matches(d('c/3', 2)), isFalse);
-      expect(f.matches(d('c/4', null, false)), isFalse);
+      expect(f.matches(d('c/1', a: 1)), isTrue);
+      expect(f.matches(d('c/2', a: 'x')), isTrue);
+      expect(f.matches(d('c/3', a: 2)), isFalse);
+      expect(f.matches(d('c/4', a: null, hasA: false)), isFalse);
     });
 
     test('not-in excludes listed values, null and missing fields', () {
       final Filter f = filter('a', 'not-in', <Object>[1, 'x']);
-      expect(f.matches(d('c/1', 1)), isFalse);
-      expect(f.matches(d('c/2', 'x')), isFalse);
-      expect(f.matches(d('c/3', 2)), isTrue);
-      expect(f.matches(d('c/4', true)), isTrue);
-      expect(f.matches(d('c/5', null)), isFalse);
-      expect(f.matches(d('c/6', null, false)), isFalse);
+      expect(f.matches(d('c/1', a: 1)), isFalse);
+      expect(f.matches(d('c/2', a: 'x')), isFalse);
+      expect(f.matches(d('c/3', a: 2)), isTrue);
+      expect(f.matches(d('c/4', a: true)), isTrue);
+      expect(f.matches(d('c/5', a: null)), isFalse);
+      expect(f.matches(d('c/6', a: null, hasA: false)), isFalse);
     });
 
     test('not-in with null in the list matches nothing', () {
       final Filter f = filter('a', 'not-in', <Object?>[1, null]);
-      expect(f.matches(d('c/1', 2)), isFalse);
-      expect(f.matches(d('c/2', 'x')), isFalse);
-      expect(f.matches(d('c/3', null)), isFalse);
+      expect(f.matches(d('c/1', a: 2)), isFalse);
+      expect(f.matches(d('c/2', a: 'x')), isFalse);
+      expect(f.matches(d('c/3', a: null)), isFalse);
     });
 
     test('array-contains and array-contains-any', () {
       final Filter any = filter('a', 'array-contains-any', <Object>[1, 'x']);
       final Filter one = filter('a', 'array-contains', 2);
-      expect(one.matches(d('c/1', <int>[1, 2])), isTrue);
-      expect(one.matches(d('c/2', <int>[1])), isFalse);
-      expect(one.matches(d('c/3', 2)), isFalse);
-      expect(any.matches(d('c/1', <Object>[0, 'x'])), isTrue);
-      expect(any.matches(d('c/2', <Object>[0, 3])), isFalse);
-      expect(any.matches(d('c/3', 'x')), isFalse);
-      expect(any.matches(d('c/4', null, false)), isFalse);
+      expect(one.matches(d('c/1', a: <int>[1, 2])), isTrue);
+      expect(one.matches(d('c/2', a: <int>[1])), isFalse);
+      expect(one.matches(d('c/3', a: 2)), isFalse);
+      expect(any.matches(d('c/1', a: <Object>[0, 'x'])), isTrue);
+      expect(any.matches(d('c/2', a: <Object>[0, 3])), isFalse);
+      expect(any.matches(d('c/3', a: 'x')), isFalse);
+      expect(any.matches(d('c/4', a: null, hasA: false)), isFalse);
     });
 
     test('key field filters compare document keys', () {

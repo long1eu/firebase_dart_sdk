@@ -119,7 +119,7 @@ class PatchMutation extends Mutation {
   }
 
   ObjectValue patchObject(ObjectValue obj) {
-    for (FieldPath path in mask.mask) {
+    for (final FieldPath path in mask.mask) {
       if (path.isNotEmpty) {
         final FieldValue? newValue = value.get(path);
         if (newValue == null) {

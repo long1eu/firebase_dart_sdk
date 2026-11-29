@@ -43,7 +43,8 @@ void main() {
     () async {
       expect(a.isPrimary, isTrue);
       final List<bool> states = <bool>[];
-      a.clientMetadata.primaryStateListener = states.add;
+      a.clientMetadata.primaryStateListener =
+          ({required bool isPrimary}) => states.add(isPrimary);
 
       // Written through A's own connection, so A sees no foreign commit: only the lease row tells it.
       await a.execute(

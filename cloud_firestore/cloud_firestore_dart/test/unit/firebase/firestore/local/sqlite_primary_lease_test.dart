@@ -231,7 +231,8 @@ void main() {
     test('reports changes of its primary state', () async {
       final SQLitePersistence a = await start('A');
       final List<bool> states = <bool>[];
-      a.clientMetadata.primaryStateListener = states.add;
+      a.clientMetadata.primaryStateListener =
+          ({required bool isPrimary}) => states.add(isPrimary);
       final SQLitePersistence b = await start('B');
       clock.advance(validity + 1);
       await b.refreshClientMetadata();
@@ -305,14 +306,14 @@ void main() {
         final SQLitePersistence a = await start('A');
         final SQLitePersistence b = await start('B');
 
-        await a.setNetworkEnabled(false);
+        await a.setNetworkEnabled(enabled: false);
         expect(a.isPrimary, isFalse);
         expect(await lease(a), isNull);
         await b.refreshClientMetadata();
         expect(await expectExactlyOnePrimary(), same(b));
 
         // Without a better client a client without network keeps the lease.
-        await b.setNetworkEnabled(false);
+        await b.setNetworkEnabled(enabled: false);
         expect(b.isPrimary, isTrue);
         expect(await expectExactlyOnePrimary(), same(b));
       },
@@ -449,7 +450,9 @@ void main() {
         final SQLitePersistence a = await start('A');
         final SQLitePersistence b = await start('B');
         final List<bool> states = <bool>[];
-        b.setPrimaryStateListener(states.add);
+        b.setPrimaryStateListener(
+          ({required bool isPrimary}) => states.add(isPrimary),
+        );
         expect(states, <bool>[false], reason: 'called with the current state');
 
         bool ran = false;
@@ -471,7 +474,9 @@ void main() {
         mode: PrimaryLeaseMode.forceOwnership,
       );
       final List<bool> states = <bool>[];
-      a.setPrimaryStateListener(states.add);
+      a.setPrimaryStateListener(
+        ({required bool isPrimary}) => states.add(isPrimary),
+      );
       await start('B', mode: PrimaryLeaseMode.forceOwnership);
 
       await expectLater(
@@ -485,7 +490,9 @@ void main() {
       final SQLitePersistence a = await start('A');
       final SQLitePersistence b = await start('B');
       final List<bool> states = <bool>[];
-      b.setPrimaryStateListener(states.add);
+      b.setPrimaryStateListener(
+        ({required bool isPrimary}) => states.add(isPrimary),
+      );
 
       // A stopped refreshing and its lease expired.
       clock.advance(validity + 1);
@@ -501,7 +508,9 @@ void main() {
     test('the listener is not called once the client is shut down', () async {
       final SQLitePersistence a = await start('A');
       final List<bool> states = <bool>[];
-      a.setPrimaryStateListener(states.add);
+      a.setPrimaryStateListener(
+        ({required bool isPrimary}) => states.add(isPrimary),
+      );
       await a.shutdown();
       expect(states, <bool>[true]);
     });
@@ -713,7 +722,7 @@ void main() {
         <Object?>[7, clock.now, 0, 1],
       );
       // Well-formed rows of clients with network would take the lease from A now.
-      await a.setNetworkEnabled(false);
+      await a.setNetworkEnabled(enabled: false);
       expect(a.isPrimary, isTrue);
       // The client id column has TEXT affinity: 7 is stored as '7'.
       expect(await a.getActiveClients(), <String>['7', 'A', 'odd too']);

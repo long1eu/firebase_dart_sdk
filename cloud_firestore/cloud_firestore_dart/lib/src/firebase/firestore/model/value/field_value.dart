@@ -2,6 +2,7 @@
 // Lung Razvan <long1eu>
 // on 17/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/document_snapshot.dart';
 library;
 
 import 'dart:math';

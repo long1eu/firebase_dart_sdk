@@ -365,7 +365,7 @@ Map<String, Object?>? startingDocument(Gen gen) {
   };
 }
 
-/// A sequence of [count] offline writes to [documents] documents and the starting state of each document.
+/// A sequence of `count` offline writes to `documents` documents and the starting state of each document.
 final class OfflineSequence {
   OfflineSequence(this.start, this.writes);
 

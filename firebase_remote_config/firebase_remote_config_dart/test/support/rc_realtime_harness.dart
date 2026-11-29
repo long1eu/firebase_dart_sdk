@@ -139,7 +139,7 @@ final class DirectRealtime {
   late final RealtimeClient client;
 
   /// `onBackgroundChanged`.
-  final ReplayingBool background = ReplayingBool(false);
+  final ReplayingBool background = ReplayingBool(value: false);
 
   /// `onNetworkConnected`: a single-subscription stream, so the first event is the replayed seed.
   final StreamController<bool> network = StreamController<bool>();

@@ -12,6 +12,7 @@ import 'multi_factor.dart';
 /// operations act on the signed-in user, and throw `no-current-user` once
 /// another user (or nobody) is signed in, like the native implementations.
 class DartUser extends UserPlatform {
+  /// A snapshot of the client's user [source], signed in to [auth].
   DartUser(DartFirebaseAuth auth, this.source)
     : _auth = auth,
       super(auth, DartMultiFactor(auth, source.uid), userDetailsOf(source));
@@ -221,6 +222,7 @@ class DartUser extends UserPlatform {
 
 /// The result of a sign-in, a link or a reauthentication.
 class DartUserCredential extends UserCredentialPlatform {
+  /// A result for [auth], with what the backend returned.
   DartUserCredential({
     required super.auth,
     super.additionalUserInfo,

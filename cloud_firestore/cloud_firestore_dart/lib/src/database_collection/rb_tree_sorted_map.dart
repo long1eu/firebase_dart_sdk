@@ -130,22 +130,42 @@ class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
 
   @override
   Iterator<MapEntry<K, V>> get iterator {
-    return ImmutableSortedMapIterator<K, V>(_root, null, comparator, false);
+    return ImmutableSortedMapIterator<K, V>(
+      _root,
+      null,
+      comparator,
+      isReverse: false,
+    );
   }
 
   @override
   Iterator<MapEntry<K, V>> iteratorFrom(K key) {
-    return ImmutableSortedMapIterator<K, V>(_root, key, comparator, false);
+    return ImmutableSortedMapIterator<K, V>(
+      _root,
+      key,
+      comparator,
+      isReverse: false,
+    );
   }
 
   @override
   Iterator<MapEntry<K, V>> reverseIteratorFrom(K key) {
-    return ImmutableSortedMapIterator<K, V>(_root, key, comparator, true);
+    return ImmutableSortedMapIterator<K, V>(
+      _root,
+      key,
+      comparator,
+      isReverse: true,
+    );
   }
 
   @override
   Iterator<MapEntry<K, V>> get reverseIterator {
-    return ImmutableSortedMapIterator<K, V>(_root, null, comparator, true);
+    return ImmutableSortedMapIterator<K, V>(
+      _root,
+      null,
+      comparator,
+      isReverse: true,
+    );
   }
 
   @override

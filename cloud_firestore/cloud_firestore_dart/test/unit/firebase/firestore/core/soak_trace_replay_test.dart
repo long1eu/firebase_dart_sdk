@@ -89,7 +89,7 @@ class _Callback implements RemoteStoreCallback {
 
 /// One line of the log of the client: an operation of the user or something on the wire.
 class Step {
-  Step(this.ms, this.order, this.wire, this.text);
+  Step(this.ms, this.order, this.text, {required this.wire});
 
   final int ms;
   final int order;
@@ -131,7 +131,7 @@ List<Step> stepsOf(List<String> lines, String client) {
     final String who = match[2]!;
     final String text = match[3]!;
     if (who == client || (who == '---' && text == 'quiesce')) {
-      steps.add(Step(int.parse(match[1]!), steps.length, inWire, text));
+      steps.add(Step(int.parse(match[1]!), steps.length, wire: inWire, text));
     }
   }
   // By time; at the same millisecond the operations of the user come first.
@@ -213,7 +213,7 @@ int micros(String time) {
 
 /// A real client without a network, and the replay of a log on it.
 class Replay {
-  Replay(this.trace);
+  Replay({required this.trace});
 
   final bool trace;
 
@@ -699,7 +699,7 @@ Future<Replay> replayClient(
 }) async {
   final List<Step> steps = stepsOf(lines, client);
   expect(steps, isNotEmpty, reason: 'no steps of $client in the log');
-  final Replay replay = Replay(trace);
+  final Replay replay = Replay(trace: trace);
   await replay.start();
   final int clientId = int.parse(client.substring(1));
   try {

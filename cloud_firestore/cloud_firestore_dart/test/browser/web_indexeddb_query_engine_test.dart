@@ -85,7 +85,7 @@ class _ExpectingLocalDocumentsView extends LocalDocumentsView {
 Map<DocumentKey, MaybeDocument?> docMap(List<Document> docs) =>
     <DocumentKey, MaybeDocument?>{for (final Document d in docs) d.key: d};
 
-/// `IndexOffset.fromDocument` for a document that was added with its version as read time (as [addDocument] does).
+/// `IndexOffset.fromDocument` for a document that was added with its version as read time (as `addDocument` does).
 IndexOffset offsetOf(Document document) => IndexOffset(
   document.version,
   document.key,

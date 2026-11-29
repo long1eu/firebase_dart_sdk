@@ -49,9 +49,9 @@ class WatchStream
 
   /// Registers interest in the results of the given query.
   ///
-  /// If the query includes a [resumeToken] it will be included in the request.
+  /// If the query includes a `resumeToken` it will be included in the request.
   /// Results that affect the query will be streamed back as [WatchChange]
-  /// messages that reference the [targetId] included in query.
+  /// messages that reference the `targetId` included in query.
   void watchQuery(QueryData queryData) {
     hardAssert(isOpen, 'Watching queries requires an open stream');
 

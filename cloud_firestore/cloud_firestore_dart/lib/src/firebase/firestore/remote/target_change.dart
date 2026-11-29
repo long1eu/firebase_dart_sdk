@@ -19,9 +19,9 @@ class TargetChange {
   /// Creates a synthesized [TargetChange] that only carries the [current] flag and the [resumeToken] of a target
   /// that is already being listened to.
   factory TargetChange.createSynthesizedTargetChangeForCurrentChange(
-    bool isCurrent,
-    Uint8List resumeToken,
-  ) {
+    Uint8List resumeToken, {
+    required bool isCurrent,
+  }) {
     return TargetChange(
       resumeToken: resumeToken,
       current: isCurrent,

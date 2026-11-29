@@ -58,7 +58,7 @@ Future<ImportClient> client(String appName, {String? uid}) => openClient(
   uid: uid,
 );
 
-/// Sends what the client of [appName] has pending and checks that the backend holds what the JS SDK's own sending
+/// Sends what the client of `appName` has pending and checks that the backend holds what the JS SDK's own sending
 /// left.
 Future<void> sendAndCompare(ImportClient c, Json writes) async {
   await c.firestore.enableNetwork();

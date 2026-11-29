@@ -292,7 +292,7 @@ _LegacyData _legacyData() {
   return data;
 }
 
-/// Makes every statement fail once [shouldFail] returns true for one, as if the process was gone.
+/// Makes every statement fail once `shouldFail` returns true for one, as if the process was gone.
 class _DyingDatabase extends Database {
   _DyingDatabase(this._delegate, this._shouldFail);
 
@@ -416,7 +416,7 @@ void main() {
 
       for (final bool usePreviousResults in <bool>[true, false]) {
         final ImmutableSortedMap<DocumentKey, Document> rooms =
-            (await store.executeQuery(query('rooms'), usePreviousResults))
+            (await store.executeQuery(query('rooms'), usePreviousResults: usePreviousResults))
                 .documents;
         expect(<DocumentKey, Document>{
           for (final MapEntry<DocumentKey, Document> entry in rooms)
@@ -520,7 +520,7 @@ void main() {
       },
     ));
     await store.notifyLocalViewChanges(<LocalViewChanges>[
-      LocalViewChanges(target.targetId, /* fromCache= */ false,
+      LocalViewChanges(target.targetId, fromCache: false,
           DocumentKey.emptyKeySet, DocumentKey.emptyKeySet),
     ]);
     await store.releaseTarget(target.targetId);
@@ -582,7 +582,7 @@ void main() {
             'documents written by the old SDK have no read time, previous results cannot be trusted');
 
     final ImmutableSortedMap<DocumentKey, Document> result =
-        (await store.executeQuery(matching, /* usePreviousResults= */ true))
+        (await store.executeQuery(matching, usePreviousResults: true))
             .documents;
     expect(<DocumentKey, Document>{
       for (final MapEntry<DocumentKey, Document> entry in result)

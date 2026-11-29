@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 23/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/core/sync_engine.dart';
+library;
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -65,7 +68,7 @@ import 'lru_garbage_collector.dart';
 /// document cache to present a latency compensated view of stored data.
 ///
 /// The [LocalStore] is responsible for accepting mutations from the [SyncEngine]. Writes from the client are put into a
-/// queue as provisional [Mutations] until they are processed by the [RemoteStore] and confirmed as having been written
+/// queue as provisional `Mutations` until they are processed by the [RemoteStore] and confirmed as having been written
 /// to the server.
 ///
 /// The local store provides the local version of documents that have been modified locally.
@@ -349,12 +352,12 @@ class LocalStore implements BundleCallback {
 
     // Union the old/new changed keys.
     ImmutableSortedSet<DocumentKey> changedKeys = DocumentKey.emptyKeySet;
-    for (List<MutationBatch> batches in <List<MutationBatch>>[
+    for (final List<MutationBatch> batches in <List<MutationBatch>>[
       oldBatches,
       newBatches,
     ]) {
-      for (MutationBatch batch in batches) {
-        for (Mutation mutation in batch.mutations) {
+      for (final MutationBatch batch in batches) {
+        for (final Mutation mutation in batch.mutations) {
           changedKeys = changedKeys.insert(mutation.key);
         }
       }
@@ -368,7 +371,7 @@ class LocalStore implements BundleCallback {
     );
   }
 
-  /// Accepts locally generated [Mutations] and commits them to storage.
+  /// Accepts locally generated `Mutations` and commits them to storage.
   ///
   /// With [mergeUnsentWrites] and [mayMerge] (false when the sync engine shares the state of its batches with other
   /// clients), a write that [_findUnsentWriteMerge] can merge replaces the pending write of its document: the batch of
@@ -387,7 +390,8 @@ class LocalStore implements BundleCallback {
       final Map<DocumentKey, MaybeDocument?> remoteDocs = await _remoteDocuments
           .getAll(keys);
       final Set<DocumentKey> docsWithoutRemoteVersion = <DocumentKey>{
-        for (MapEntry<DocumentKey, MaybeDocument?> entry in remoteDocs.entries)
+        for (final MapEntry<DocumentKey, MaybeDocument?> entry
+            in remoteDocs.entries)
           if (entry.value == null) entry.key,
       };
 
@@ -402,7 +406,7 @@ class LocalStore implements BundleCallback {
       // used to guarantee consistent values and prevents flicker even if the
       // backend sends us an update that already includes our transform.
       final List<Mutation> baseMutations = <Mutation>[];
-      for (Mutation mutation in mutations) {
+      for (final Mutation mutation in mutations) {
         final ObjectValue? baseValue = mutation.extractTransformBaseValue(
           overlayedDocuments[mutation.key]!.document,
         );
@@ -457,7 +461,7 @@ class LocalStore implements BundleCallback {
       ImmutableSortedMap<DocumentKey, MaybeDocument> changedDocuments =
           DocumentCollections.emptyMaybeDocumentMap();
       final Map<DocumentKey, Mutation> overlays = <DocumentKey, Mutation>{};
-      for (DocumentKey key in keys) {
+      for (final DocumentKey key in keys) {
         final OverlayedDocument overlayed = overlayedDocuments[key]!;
         final (MaybeDocument? document, FieldMask? mutatedFields) = batch
             .applyToLocalViewWithMask(
@@ -871,7 +875,7 @@ class LocalStore implements BundleCallback {
   /// Sets the stream token for the current user without acknowledging any mutation batch. This is usually only useful
   /// after a stream handshake or in response to an error that requires clearing the stream token.
   ///
-  /// Use [WriteStream.emptyStreamToken] to clear the current value.
+  /// Use `WriteStream.emptyStreamToken` to clear the current value.
   Future<void> setLastStreamToken(Uint8List streamToken) async {
     await _persistence.runTransaction(
       'Set stream token',
@@ -917,7 +921,7 @@ class LocalStore implements BundleCallback {
   /// Updates the 'ground-state' (remote) documents. We assume that the remote event reflects any write batches that
   /// have been acknowledged or rejected (i.e. we do not re-apply local mutations to updates from this event).
   ///
-  /// [LocalDocuments] are re-calculated if there are remaining mutations in the queue.
+  /// `LocalDocuments` are re-calculated if there are remaining mutations in the queue.
   Future<ImmutableSortedMap<DocumentKey, MaybeDocument>> applyRemoteEvent(
     RemoteEvent remoteEvent,
   ) async {
@@ -947,7 +951,7 @@ class LocalStore implements BundleCallback {
           _persistence.referenceDelegate.currentSequenceNumber;
 
       final Map<int, TargetChange> targetChanges = remoteEvent.targetChanges;
-      for (MapEntry<int, TargetChange> entry in targetChanges.entries) {
+      for (final MapEntry<int, TargetChange> entry in targetChanges.entries) {
         final int targetId = entry.key;
         final TargetChange change = entry.value;
 
@@ -1010,7 +1014,7 @@ class LocalStore implements BundleCallback {
           await _remoteDocuments.getAll(documentUpdates.keys);
       final Set<DocumentKey> existenceChangedKeys = <DocumentKey>{};
       final List<DocumentKey> storedKeys = <DocumentKey>[];
-      for (MapEntry<DocumentKey, MaybeDocument> entry
+      for (final MapEntry<DocumentKey, MaybeDocument> entry
           in documentUpdates.entries) {
         final DocumentKey key = entry.key;
         final MaybeDocument doc = entry.value;
@@ -1186,7 +1190,7 @@ class LocalStore implements BundleCallback {
   }) async {
     final List<QueryData> toPersist = <QueryData>[];
     await _persistence.runTransaction('notifyLocalViewChanges', () async {
-      for (LocalViewChanges viewChange in viewChanges) {
+      for (final LocalViewChanges viewChange in viewChanges) {
         if (!_targetIds.containsKey(viewChange.targetId)) {
           // The target was released while the view change was in flight: pinning documents for it would never be
           // undone.
@@ -1197,7 +1201,7 @@ class LocalStore implements BundleCallback {
           viewChange.targetId,
         );
         final ImmutableSortedSet<DocumentKey> removed = viewChange.removed;
-        for (DocumentKey key in removed) {
+        for (final DocumentKey key in removed) {
           await _persistence.referenceDelegate.removeReference(key);
         }
         _localViewReferences.removeReferences(removed, viewChange.targetId);
@@ -1244,7 +1248,7 @@ class LocalStore implements BundleCallback {
     }
   }
 
-  /// Returns the mutation batch after the passed in [batchId] in the mutation queue or null if empty.
+  /// Returns the mutation batch after the passed in `batchId` in the mutation queue or null if empty.
   ///
   /// [afterBatchId] The batch to search after, or -1 for the first mutation in the queue.
   ///
@@ -1446,7 +1450,7 @@ class LocalStore implements BundleCallback {
     // target associations for these documents manually.
     final ImmutableSortedSet<DocumentKey> removedReferences =
         _localViewReferences.removeReferencesForId(queryData.targetId);
-    for (DocumentKey key in removedReferences) {
+    for (final DocumentKey key in removedReferences) {
       await _persistence.referenceDelegate.removeReference(key);
     }
     // Note: This also updates the query cache with the in-memory query data (resume token, last limbo free snapshot
@@ -1551,7 +1555,10 @@ class LocalStore implements BundleCallback {
   /// client returns only documents read after them. The documents of the port carry no read time and the query
   /// engine returns plain documents, so this is not done: the first [getNewDocumentChanges] of a collection group
   /// returns all of its cached documents. The views filter them, so the results are the same; only the work differs.
-  Future<QueryResult> executeQuery(Query query, bool usePreviousResults) async {
+  Future<QueryResult> executeQuery(
+    Query query, {
+    required bool usePreviousResults,
+  }) async {
     final QueryData? queryData = await getQueryData(query.toTarget());
     SnapshotVersion lastLimboFreeSnapshotVersion = SnapshotVersion.none;
     ImmutableSortedSet<DocumentKey> remoteKeys = DocumentKey.emptyKeySet;
@@ -1584,7 +1591,7 @@ class LocalStore implements BundleCallback {
   ) async {
     final MutationBatch batch = batchResult.batch;
     final Set<DocumentKey> docKeys = batch.keys;
-    for (DocumentKey docKey in docKeys) {
+    for (final DocumentKey docKey in docKeys) {
       final MaybeDocument? remoteDoc = await _remoteDocuments.get(docKey);
       MaybeDocument? doc = remoteDoc;
       final SnapshotVersion? ackVersion = batchResult.docVersions[docKey];

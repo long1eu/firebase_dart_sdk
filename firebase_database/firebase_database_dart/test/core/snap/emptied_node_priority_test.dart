@@ -106,7 +106,7 @@ void main() {
     });
 
     test('a write at the node, or at its parent, drops the hidden state', () {
-      Node p = _set(
+      final Node p = _set(
         _node(<String, Object?>{
           'n': <String, Object?>{'a': 1, '.priority': 5},
         }),

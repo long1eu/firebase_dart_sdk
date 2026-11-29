@@ -89,7 +89,7 @@ class _BlackholeProxy {
   }
 
   Future<void> close() async {
-    for (Socket socket in _sockets) {
+    for (final Socket socket in _sockets) {
       socket.destroy();
     }
     await _server.close();
@@ -192,7 +192,7 @@ void main() {
     }
 
     tearDown(() async {
-      for (StreamSubscription<int> subscription in subscriptions) {
+      for (final StreamSubscription<int> subscription in subscriptions) {
         await subscription.cancel();
       }
       subscriptions.clear();
@@ -300,7 +300,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 300));
         proxy.blackhole = true;
         await Future<void>.delayed(const Duration(seconds: 2));
-        for (StreamSubscription<int> subscription in subscriptions) {
+        for (final StreamSubscription<int> subscription in subscriptions) {
           await subscription.cancel();
         }
         await channel.terminate();

@@ -44,7 +44,7 @@ class IndexManagerTestCase {
     final List<ResourcePath> actualPaths =
         await _indexManager.getCollectionParents(collectionId);
     final List<String> actual = <String>[];
-    for (ResourcePath actualPath in actualPaths) {
+    for (final ResourcePath actualPath in actualPaths) {
       actual.add(actualPath.toString());
     }
     expected.sort();

@@ -424,7 +424,7 @@ class LocalClientState implements ClientState {
 /// [SharedClientStateStorage] that notifies the other clients of every change (the port of the JS
 /// `WebStorageSharedClientState`, with the same keys and values).
 ///
-/// The changes of the other clients are applied with [enqueue], which must run them one after the other on the queue
+/// The changes of the other clients are applied with `enqueue`, which must run them one after the other on the queue
 /// of the client (the JS `AsyncQueue.enqueueRetryable`).
 class StorageSharedClientState extends SharedClientState {
   @override

@@ -19,6 +19,8 @@ import 'test_util.dart';
 
 /// Creates a [Bound] from the given raw values. [inclusive] is true for
 /// `startAt` / `endAt` and false for `startAfter` / `endBefore`.
+// Test helper with 200+ call sites; positional reads like the Android tests.
+// ignore: avoid_positional_boolean_parameters
 Bound bound(bool inclusive, [List<Object?> values = const <Object?>[]]) {
   return Bound(
     position: values.map<FieldValue>(wrap).toList(),

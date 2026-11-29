@@ -276,7 +276,7 @@ void main() {
         PatchMutation(
           key('foo/bar'),
           ObjectValue.empty,
-          const FieldMask(<FieldPath>{}),
+          FieldMask.empty,
           Precondition(exists: true),
           twoTransforms,
         ),

@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 20/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/local_store.dart';
+library;
+
 import 'package:cloud_firestore_dart/src/database_collection/database_collection.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/document_view_change.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/sync_engine.dart';
@@ -15,10 +18,10 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.d
 class LocalViewChanges {
   const LocalViewChanges(
     this.targetId,
-    this.fromCache,
     this.added,
-    this.removed,
-  );
+    this.removed, {
+    required this.fromCache,
+  });
 
   factory LocalViewChanges.fromViewSnapshot(
     int targetId,
@@ -34,7 +37,7 @@ class LocalViewChanges {
           DocumentKey.comparator,
         );
 
-    for (DocumentViewChange docChange in snapshot.changes) {
+    for (final DocumentViewChange docChange in snapshot.changes) {
       if (docChange.type == DocumentViewChangeType.added) {
         addedKeys = addedKeys.insert(docChange.document.key);
       } else if (docChange.type == DocumentViewChangeType.removed) {
@@ -46,7 +49,7 @@ class LocalViewChanges {
 
     return LocalViewChanges(
       targetId,
-      snapshot.isFromCache,
+      fromCache: snapshot.isFromCache,
       addedKeys,
       removedKeys,
     );
