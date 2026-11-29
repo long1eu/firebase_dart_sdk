@@ -14,6 +14,7 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 
 /// A queue of mutations to apply to the remote store.
 abstract class MutationQueue {
+  /// The tag under which queue reads and writes are reported to the stats collector.
   static const String statsTag = 'mutations';
 
   /// Starts the mutation queue, performing any initial reads that might be

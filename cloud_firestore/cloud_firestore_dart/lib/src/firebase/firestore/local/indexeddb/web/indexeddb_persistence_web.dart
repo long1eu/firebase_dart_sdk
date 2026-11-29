@@ -136,6 +136,8 @@ const String _exclusiveErrorMessage =
 
 /// See [IndexedDbPersistence].
 class WebIndexedDbPersistence extends IndexedDbPersistence {
+  /// Creates the persistence of the database for [persistenceKey] and [databaseId], with the caches that read and write
+  /// it. [clientId] defaults to a new random id; [multiTab] lets several tabs share the database.
   WebIndexedDbPersistence({
     required String persistenceKey,
     required DatabaseId databaseId,
@@ -159,6 +161,7 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
     globalsCache = IndexedDbGlobalsCache._(this);
   }
 
+  /// The tag of the log lines of this persistence.
   static const String tag = 'IndexedDbPersistence';
 
   /// Whether this client shares the database with other tabs (`persistentMultipleTabManager` of the JS SDK,
@@ -180,6 +183,7 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
   @override
   final String clientId;
 
+  /// Converts model objects to and from the rows of the stores.
   final IndexedDbSerializer serializer;
 
   /// Counts the rows the mutation queue and the remote document cache read, write and delete (for tests).

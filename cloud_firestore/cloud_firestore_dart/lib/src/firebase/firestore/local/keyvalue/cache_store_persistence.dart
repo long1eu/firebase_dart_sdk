@@ -164,6 +164,8 @@ final Uint8List _empty = Uint8List(0);
 
 /// The persistence of a key-value cache over a [CacheStore].
 class CacheStorePersistence extends KeyValuePersistence {
+  /// Creates the persistence over [store] for the database [databaseId]. [lruParams] tune the garbage collector;
+  /// [schemaVersion] and [migrations] are overridable for tests.
   CacheStorePersistence(
     this.store, {
     required this.databaseId,
@@ -196,13 +198,19 @@ class CacheStorePersistence extends KeyValuePersistence {
         lruParams: lruParams,
       );
 
+  /// The tag of the log lines of this persistence.
   static const String tag = 'CacheStorePersistence';
 
   /// The stores that a started persistence uses: a store belongs to one instance at a time.
   static final Set<CacheStore> _storesInUse = Set<CacheStore>.identity();
 
+  /// The key-value store that holds all the cached data.
   final CacheStore store;
+
+  /// The project and database whose data the store holds.
   final DatabaseId databaseId;
+
+  /// Converts model objects to and from the stored values.
   final LocalSerializer serializer;
   final StatsCollector _statsCollector;
   final Semaphore _semaphore = LocalSemaphore(1);

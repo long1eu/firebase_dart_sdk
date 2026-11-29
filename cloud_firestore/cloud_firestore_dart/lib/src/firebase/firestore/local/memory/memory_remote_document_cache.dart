@@ -6,6 +6,7 @@ part of 'memory_persistence.dart';
 
 /// In-memory cache of remote documents.
 class MemoryRemoteDocumentCache implements RemoteDocumentCache {
+  /// Creates an empty cache of [persistence] that reports its reads and writes to [_statsCollector].
   MemoryRemoteDocumentCache(MemoryPersistence persistence, this._statsCollector)
     : documents = DocumentCollections.emptyMaybeDocumentMap(),
       _persistence = persistence;
@@ -162,6 +163,8 @@ class MemoryRemoteDocumentCache implements RemoteDocumentCache {
     return count;
   }
 
+  /// Returns the size in bytes of all the cached documents, counting each key at two bytes per character of its path
+  /// and each document once encoded by [serializer].
   int getByteSize(LocalSerializer serializer) {
     int count = 0;
     for (final MapEntry<DocumentKey, MaybeDocument> entry in documents) {

@@ -17,8 +17,11 @@ import 'local_store.dart';
 
 /// Implements the steps for LRU garbage collection.
 class LruGarbageCollector {
+  /// Creates a collector that reads and removes cache entries through [delegate] and is tuned by [_params].
   LruGarbageCollector(this.delegate, this._params);
 
+  /// The persistence-specific part of the collector: it counts and removes targets and documents by sequence number and
+  /// reports the cache size.
   final LruDelegate delegate;
   final LruGarbageCollectorParams _params;
 
@@ -62,6 +65,8 @@ class LruGarbageCollector {
     return delegate.removeOrphanedDocuments(upperBound);
   }
 
+  /// Runs one collection unless it is disabled or the cache is smaller than the minimum byte threshold, in which case
+  /// it returns [LruGarbageCollectorResults.didNotRun]. Targets in [activeTargetIds] are never removed.
   Future<LruGarbageCollectorResults> collect(Set<int> activeTargetIds) async {
     if (_params.minBytesThreshold ==
         LruGarbageCollectorParams._collectionDisabled) {
@@ -138,6 +143,7 @@ class LruGarbageCollector {
     );
   }
 
+  /// The current size of the cache in bytes, as the delegate measures it.
   Future<int> get byteSize => delegate.byteSize;
 }
 
@@ -169,13 +175,17 @@ class _RollingSequenceNumberBuffer {
   int get maxValue => queue.first;
 }
 
+/// The tuning of the LRU collector: when it starts, and how much of the cache one run may remove.
 class LruGarbageCollectorParams {
+  /// Creates params with the given limits, which default to a 100 MB threshold, the least recently used 10 percent of
+  /// the sequence numbers, and at most 1000 of them per run.
   const LruGarbageCollectorParams({
     this.minBytesThreshold = _defaultCacheSizeBytes,
     this.percentileToCollect = _defaultCollectionPercentile,
     this.maximumSequenceNumbersToCollect = _defaultMaxSequenceNumbersToCollect,
   });
 
+  /// Creates params that turn the collector off: [LruGarbageCollector.collect] then never runs.
   LruGarbageCollectorParams.disabled()
     : this(
         minBytesThreshold: _collectionDisabled,
@@ -183,11 +193,18 @@ class LruGarbageCollectorParams {
         maximumSequenceNumbersToCollect: 0,
       );
 
+  /// Creates the default params with [cacheSizeBytes] as the threshold, which may be [Settings.cacheSizeUnlimited] to
+  /// disable collection.
   LruGarbageCollectorParams.withCacheSizeBytes(int cacheSizeBytes)
     : this(minBytesThreshold: cacheSizeBytes);
 
+  /// The cache size in bytes below which no collection runs; [Settings.cacheSizeUnlimited] disables collection.
   final int minBytesThreshold;
+
+  /// The share, in percent, of the sequence numbers (oldest first) that one run collects.
   final int percentileToCollect;
+
+  /// The most sequence numbers one run collects, whatever [percentileToCollect] gives.
   final int maximumSequenceNumbersToCollect;
 
   static const int _collectionDisabled = Settings.cacheSizeUnlimited;
@@ -202,7 +219,9 @@ class LruGarbageCollectorParams {
   static const int _defaultMaxSequenceNumbersToCollect = 1000;
 }
 
+/// What one collection did.
 class LruGarbageCollectorResults {
+  /// Creates the result of a run.
   const LruGarbageCollectorResults({
     required this.hasRun,
     required this.sequenceNumbersCollected,
@@ -210,6 +229,7 @@ class LruGarbageCollectorResults {
     required this.documentsRemoved,
   });
 
+  /// The result of a call that skipped the collection (disabled, or the cache was under the threshold).
   static const LruGarbageCollectorResults didNotRun =
       LruGarbageCollectorResults(
         hasRun: false,
@@ -218,9 +238,16 @@ class LruGarbageCollectorResults {
         documentsRemoved: 0,
       );
 
+  /// Whether a collection was actually run.
   final bool hasRun;
+
+  /// How many of the oldest sequence numbers the run covered; the largest of them was the upper bound of the removal.
   final int sequenceNumbersCollected;
+
+  /// How many query targets the run removed.
   final int targetsRemoved;
+
+  /// How many orphaned documents the run removed.
   final int documentsRemoved;
 
   @override
@@ -237,6 +264,8 @@ class LruGarbageCollectorResults {
 /// This class is responsible for the scheduling of LRU garbage collection. It handles checking whether or not GC is
 /// enabled, as well as which delay to use before the next run.
 class LruGarbageCollectorScheduler {
+  /// Creates a scheduler that runs [_garbageCollector] against [_localStore] on [_scheduler]. It does nothing until
+  /// [start] is called.
   LruGarbageCollectorScheduler(
     this._garbageCollector,
     this._localStore,
@@ -277,6 +306,8 @@ class LruGarbageCollectorScheduler {
     }
   }
 
+  /// Cancels the scheduled run and keeps a run that is already in flight from scheduling another one. [start] can
+  /// resume it.
   void stop() {
     // A run that is already in flight must not reschedule itself afterwards.
     _stopped = true;

@@ -345,6 +345,7 @@ class IndexedDbReferenceDelegate implements ReferenceDelegate, LruDelegate {
 
   int _currentSequenceNumber = ListenSequence.invalid;
 
+  /// The documents that are in memory (referenced by active views) and so are never removed; set by the local store.
   @override
   ReferenceSet? inMemoryPins;
 

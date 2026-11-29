@@ -27,6 +27,7 @@ import 'package:meta/meta.dart';
 /// Builds the document overlays from the mutation queues of all users, once, after the schema migration that added
 /// the overlay table (port of the Android SDK's SQLiteOverlayMigrationManager, 2cba82f / 7926a0a).
 class SQLiteOverlayMigrationManager implements OverlayMigrationManager {
+  /// Creates the manager that builds the overlays in [_db] while the `data_migrations` entry for them is pending.
   const SQLiteOverlayMigrationManager(this._db);
 
   final SQLitePersistence _db;
@@ -78,6 +79,7 @@ class SQLiteOverlayMigrationManager implements OverlayMigrationManager {
     return rows.map((Map<String, dynamic> row) => row['uid'] as String).toSet();
   }
 
+  /// Returns whether the build-overlays migration is still recorded as pending in `data_migrations`.
   @visibleForTesting
   Future<bool> hasPendingOverlayMigration() async {
     final List<Map<String, dynamic>> rows = await _db.query(
