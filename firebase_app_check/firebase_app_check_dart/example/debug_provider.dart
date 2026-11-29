@@ -11,7 +11,6 @@
 
 import 'package:args/args.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
-import 'package:firebase_app_check_dart/io.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 import 'common.dart';
@@ -21,9 +20,9 @@ Future<void> main(List<String> arguments) async {
   final FirebaseApp app = exampleApp(parser, parser.parse(arguments));
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    // Throws a StateError that names the variable, never its value, when it
+    // Throws a FormatException that names the variable, never its value, when it
     // is unset or not a version 4 UUID.
-    provider: debugProviderFromEnvironment(),
+    provider: DebugAppCheckProvider.fromProcessEnvironment(),
     logger: exampleLogger,
     autoRefresh: false,
   );

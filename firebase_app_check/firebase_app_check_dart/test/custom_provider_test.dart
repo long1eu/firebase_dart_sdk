@@ -74,11 +74,11 @@ final class _Callback {
   /// Queues the answer of the next call.
   void then(Future<AppCheckToken> Function() answer) => _answers.add(answer);
 
-  Future<AppCheckToken> call({
-    required bool limitedUse,
-    required bool forceRefresh,
-  }) {
-    calls.add((limitedUse: limitedUse, forceRefresh: forceRefresh));
+  Future<AppCheckToken> call(AppCheckTokenRequest request) {
+    calls.add((
+      limitedUse: request.limitedUse,
+      forceRefresh: request.forceRefresh,
+    ));
     if (_answers.isEmpty) {
       throw StateError('No answer scripted for call ${calls.length}.');
     }
@@ -510,7 +510,7 @@ void main() {
       );
       // The refresher: 34 min after the issue of token 2 (35 min, less a lead of 1 min).
       async.elapse(const Duration(minutes: 34));
-      expect(rig.appCheck.isTokenAutoRefreshEnabled, isTrue);
+      expect(rig.appCheck.autoRefresh, isTrue);
 
       expect(callback.calls, <({bool limitedUse, bool forceRefresh})>[
         (limitedUse: false, forceRefresh: false),

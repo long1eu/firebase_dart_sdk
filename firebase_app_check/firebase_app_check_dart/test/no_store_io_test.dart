@@ -52,7 +52,7 @@ void main() {
             ScriptStep.respond(503),
             ScriptStep.token('fake-app-check-token-limited'),
           ]);
-          final FirebaseAppCheck appCheck = FirebaseAppCheck(
+          final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
             app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             httpClient: client,

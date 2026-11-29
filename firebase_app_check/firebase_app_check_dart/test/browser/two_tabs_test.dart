@@ -56,7 +56,7 @@ final class _Tabs {
     firstStore = IndexedDbKeyValueStore(databaseName: name);
     secondStore = IndexedDbKeyValueStore(databaseName: name);
     app = FirebaseApp.withOptions(fakeOptions(), name: uniqueAppName());
-    first = FirebaseAppCheck(
+    first = FirebaseAppCheck.test(
       app,
       provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
       store: firstStore,
@@ -66,7 +66,7 @@ final class _Tabs {
       elapsed: clocks.elapsedNow,
       random: fixedRandom(0.5),
     );
-    second = FirebaseAppCheck(
+    second = FirebaseAppCheck.test(
       app,
       provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
       store: secondStore,

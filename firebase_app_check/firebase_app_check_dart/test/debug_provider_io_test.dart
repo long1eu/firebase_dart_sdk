@@ -1,10 +1,13 @@
-// App Check specification v3, 5.2: debugProviderFromEnvironment names the variable and never
-// its value.
+// App Check specification v3, 5.2: DebugAppCheckProvider.fromProcessEnvironment names the
+// variable and never its value.
 @TestOn('vm')
 library;
 
+import 'dart:io';
+
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
-import 'package:firebase_app_check_dart/io.dart';
+import 'package:firebase_app_check_dart/src/provider.dart'
+    show debugProviderFromMap;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:test/test.dart';
 
@@ -14,11 +17,11 @@ import 'support/rig.dart';
 const String _variable = 'FIREBASE_APPCHECK_DEBUG_TOKEN';
 const String _valid = 'e7700000-0000-4000-9000-00000000beef';
 
-Matcher _stateError(String message, {String? notContaining}) =>
-    isA<StateError>()
-        .having((StateError e) => e.message, 'message', message)
+Matcher _formatError(String message, {String? notContaining}) =>
+    isA<FormatException>()
+        .having((FormatException e) => e.message, 'message', message)
         .having(
-          (StateError e) =>
+          (FormatException e) =>
               notContaining != null &&
               '$e'.toLowerCase().contains(notContaining.toLowerCase()),
           'holds the value',
@@ -26,28 +29,61 @@ Matcher _stateError(String message, {String? notContaining}) =>
         );
 
 void main() {
-  test('unset → StateError naming the variable', () {
+  test('fromProcessEnvironment reads the process environment', () {
     expect(
-      () => debugProviderFromEnvironment(environment: <String, String>{}),
-      throwsA(_stateError('The environment variable $_variable is not set.')),
+      () => DebugAppCheckProvider.fromProcessEnvironment(
+        name: 'FIREBASE_APPCHECK_TEST_VARIABLE_THAT_IS_NOT_SET',
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (FormatException e) => e.message,
+          'message',
+          'The environment variable '
+              'FIREBASE_APPCHECK_TEST_VARIABLE_THAT_IS_NOT_SET is not set.',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'fromProcessEnvironment reads FIREBASE_APPCHECK_DEBUG_TOKEN by default',
+    () {
+      expect(
+        DebugAppCheckProvider.fromProcessEnvironment,
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException e) => e.message,
+            'message',
+            contains('FIREBASE_APPCHECK_DEBUG_TOKEN '),
+          ),
+        ),
+      );
+    },
+    skip: Platform.environment.containsKey('FIREBASE_APPCHECK_DEBUG_TOKEN')
+        ? 'FIREBASE_APPCHECK_DEBUG_TOKEN is set here'
+        : false,
+  );
+
+  test('unset → FormatException naming the variable', () {
+    expect(
+      () => debugProviderFromMap(<String, String>{}, _variable),
+      throwsA(_formatError('The environment variable $_variable is not set.')),
     );
   });
 
   test('unset ignores the process environment when a map is given', () {
     expect(
-      () => debugProviderFromEnvironment(
-        environment: <String, String>{'OTHER_VARIABLE': _valid},
-      ),
-      throwsA(_stateError('The environment variable $_variable is not set.')),
+      () => debugProviderFromMap(<String, String>{
+        'OTHER_VARIABLE': _valid,
+      }, _variable),
+      throwsA(_formatError('The environment variable $_variable is not set.')),
     );
   });
 
-  test('empty → StateError naming the variable', () {
+  test('empty → FormatException naming the variable', () {
     expect(
-      () => debugProviderFromEnvironment(
-        environment: <String, String>{_variable: ''},
-      ),
-      throwsA(_stateError('The environment variable $_variable is empty.')),
+      () => debugProviderFromMap(<String, String>{_variable: ''}, _variable),
+      throwsA(_formatError('The environment variable $_variable is empty.')),
     );
   });
 
@@ -59,14 +95,14 @@ void main() {
   };
   malformed.forEach((String name, String value) {
     test(
-      'malformed ($name) → StateError naming the variable, not the value',
+      'malformed ($name) → FormatException naming the variable, not the value',
       () {
         expect(
-          () => debugProviderFromEnvironment(
-            environment: <String, String>{_variable: value},
-          ),
+          () => debugProviderFromMap(<String, String>{
+            _variable: value,
+          }, _variable),
           throwsA(
-            _stateError(
+            _formatError(
               'The environment variable $_variable does not hold a version 4 '
               'UUID.',
               notContaining: value.trim(),
@@ -79,19 +115,19 @@ void main() {
 
   test('another variable name is named in the error', () {
     expect(
-      () => debugProviderFromEnvironment(
-        name: 'MY_APP_CHECK_TOKEN',
-        environment: <String, String>{_variable: _valid},
-      ),
+      () => debugProviderFromMap(<String, String>{
+        _variable: _valid,
+      }, 'MY_APP_CHECK_TOKEN'),
       throwsA(
-        _stateError('The environment variable MY_APP_CHECK_TOKEN is not set.'),
+        _formatError('The environment variable MY_APP_CHECK_TOKEN is not set.'),
       ),
     );
   });
 
   test('valid → a provider that exchanges that token', () async {
-    final DebugAppCheckProvider provider = debugProviderFromEnvironment(
-      environment: <String, String>{_variable: _valid},
+    final DebugAppCheckProvider provider = debugProviderFromMap(
+      <String, String>{_variable: _valid},
+      _variable,
     );
     expect('$provider', 'DebugAppCheckProvider(<redacted>)');
 
@@ -121,9 +157,9 @@ void main() {
 
   test('valid under another name, in upper case', () async {
     final String upper = _valid.toUpperCase();
-    final DebugAppCheckProvider provider = debugProviderFromEnvironment(
-      name: 'MY_APP_CHECK_TOKEN',
-      environment: <String, String>{'MY_APP_CHECK_TOKEN': upper},
+    final DebugAppCheckProvider provider = debugProviderFromMap(
+      <String, String>{'MY_APP_CHECK_TOKEN': upper},
+      'MY_APP_CHECK_TOKEN',
     );
 
     final ScriptedClient client = ScriptedClient(<ScriptStep>[

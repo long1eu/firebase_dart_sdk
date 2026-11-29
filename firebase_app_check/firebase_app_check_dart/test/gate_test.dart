@@ -165,7 +165,7 @@ void _customCase(
       fakeTime: async,
       useStore: false,
       autoRefresh: false,
-      getToken: ({required bool limitedUse, required bool forceRefresh}) {
+      getToken: (AppCheckTokenRequest request) {
         calls++;
         return answer(rig.clocks);
       },

@@ -71,7 +71,6 @@ firebase_ai_dart|FirebaseAIException.withResponse|internal-annotation
 firebase_analytics_dart|AnalyticsDevice.toRequest|internal-annotation
 firebase_analytics_dart|AnalyticsUserLocation.toRequest|internal-annotation
 firebase_analytics_dart|FirebaseAnalytics.queuedEventCount|visible-for-testing
-firebase_app_check_dart|debugProviderFromEnvironment(environment)|visible-for-testing
 firebase_app_dart|FirebaseApp.clearInstancesForTest|visible-for-testing
 firebase_app_dart|FirebaseApp.isDefaultApp|visible-for-testing
 firebase_app_dart|InternalLogLevel.<=(other)|internal-type:InternalLogLevel

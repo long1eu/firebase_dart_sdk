@@ -99,7 +99,7 @@ void main() {
         final AppCheckRig rig = AppCheckRig.custom(
           fakeTime: async,
           useStore: false,
-          getToken: ({required bool limitedUse, required bool forceRefresh}) =>
+          getToken: (AppCheckTokenRequest request) =>
               Completer<AppCheckToken>().future,
         );
         expect(rig.logger.lines, isEmpty);
@@ -127,7 +127,7 @@ void main() {
             ScriptStep.token(fakeAppCheckToken),
             ScriptStep.respond(503),
           ]);
-          final FirebaseAppCheck appCheck = FirebaseAppCheck(
+          final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
             app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             store: store,
@@ -380,7 +380,7 @@ void main() {
             ScriptStep.respond(503),
           ]);
 
-          final FirebaseAppCheck appCheck = FirebaseAppCheck(
+          final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
             app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             store: store,
@@ -483,7 +483,7 @@ void main() {
           useStore: false,
           script: <ScriptStep>[ScriptStep.respond(503)],
         );
-        final FirebaseAppCheck asyncLogged = FirebaseAppCheck(
+        final FirebaseAppCheck asyncLogged = FirebaseAppCheck.test(
           rig.app,
           provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
           install: false,

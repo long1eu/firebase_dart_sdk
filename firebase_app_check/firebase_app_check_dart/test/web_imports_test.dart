@@ -19,8 +19,10 @@ void main() {
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
   });
 
-  test('the check sees the dart:io of io.dart', () {
-    final ProcessResult result = _check(<String>['lib/io.dart']);
+  test('the check sees the dart:io of the VM environment file', () {
+    final ProcessResult result = _check(<String>[
+      'lib/src/environment_io.dart',
+    ]);
     expect(result.exitCode, 1, reason: '${result.stderr}');
     expect(result.stdout, contains('dart:io is reached on the web through'));
   });

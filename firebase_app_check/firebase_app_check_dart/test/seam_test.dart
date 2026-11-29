@@ -103,9 +103,9 @@ typedef _CustomCall = ({bool forceRefresh, Completer<AppCheckToken> answer});
 (AppCheckRig, List<_CustomCall>) _customRig(FakeAsync async) {
   final List<_CustomCall> calls = <_CustomCall>[];
   final AppCheckRig rig = AppCheckRig.custom(
-    getToken: ({required bool limitedUse, required bool forceRefresh}) {
+    getToken: (AppCheckTokenRequest request) {
       final Completer<AppCheckToken> answer = Completer<AppCheckToken>();
-      calls.add((forceRefresh: forceRefresh, answer: answer));
+      calls.add((forceRefresh: request.forceRefresh, answer: answer));
       return answer.future;
     },
     fakeTime: async,
@@ -132,7 +132,7 @@ final class _Harness {
   }) : clocks = FakeClocks.following(async),
        client = ScriptedClient(script) {
     app = FirebaseApp.withOptions(fakeOptions(), name: uniqueAppName());
-    appCheck = FirebaseAppCheck(
+    appCheck = FirebaseAppCheck.test(
       app,
       provider: custom
           ? CustomAppCheckProvider(getToken: _callback)
@@ -162,12 +162,9 @@ final class _Harness {
 
   AppCheckTokenProvider get seam => appCheck.tokenProvider;
 
-  Future<AppCheckToken> _callback({
-    required bool limitedUse,
-    required bool forceRefresh,
-  }) {
+  Future<AppCheckToken> _callback(AppCheckTokenRequest request) {
     final Completer<AppCheckToken> answer = Completer<AppCheckToken>();
-    calls.add((forceRefresh: forceRefresh, answer: answer));
+    calls.add((forceRefresh: request.forceRefresh, answer: answer));
     return answer.future;
   }
 
@@ -251,10 +248,6 @@ void main() {
     fakeAsync((FakeAsync async) {
       final Map<String, AppCheckRig Function()> cases =
           <String, AppCheckRig Function()>{
-            'a missing projectId': () => AppCheckRig.debug(
-              fakeTime: async,
-              options: FirebaseOptions(apiKey: fakeApiKey, appId: fakeAppId),
-            ),
             'a 503': () => AppCheckRig.debug(
               fakeTime: async,
               script: <ScriptStep>[for (int i = 0; i < 4; i++) _unavailable()],
@@ -269,9 +262,8 @@ void main() {
               ],
             ),
             'a callback that throws synchronously': () => AppCheckRig.custom(
-              getToken:
-                  ({required bool limitedUse, required bool forceRefresh}) =>
-                      throw StateError('fake callback failure'),
+              getToken: (AppCheckTokenRequest request) =>
+                  throw StateError('fake callback failure'),
               fakeTime: async,
             ),
             'a store that throws an Error': () => AppCheckRig.debug(
@@ -688,7 +680,7 @@ void main() {
         // No seam call between the close and the next instance: the L5 flag is still unused.
         unawaited(harness.appCheck.close());
         final RecordingLogger logger = RecordingLogger();
-        final FirebaseAppCheck next = FirebaseAppCheck(
+        final FirebaseAppCheck next = FirebaseAppCheck.test(
           harness.app,
           provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
           httpClient: ScriptedClient(<ScriptStep>[ScriptStep.token(_tokenB)]),
@@ -788,7 +780,7 @@ void main() {
 
         final FakeClocks clocks = FakeClocks.following(async);
         // L1 throws inside the constructor.
-        final FirebaseAppCheck appCheck = FirebaseAppCheck(
+        final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
           app,
           provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
           store: store,
@@ -869,7 +861,7 @@ void main() {
           final ScriptedClient client = ScriptedClient(<ScriptStep>[
             ScriptStep.token(_tokenB),
           ]);
-          final FirebaseAppCheck second = FirebaseAppCheck(
+          final FirebaseAppCheck second = FirebaseAppCheck.test(
             installed.app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             install: false,
@@ -917,7 +909,7 @@ void main() {
           final ScriptedStore store = ScriptedStore();
 
           expect(
-            () => FirebaseAppCheck(
+            () => FirebaseAppCheck.test(
               rig.app,
               provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
               store: store,
@@ -942,7 +934,7 @@ void main() {
           // The failed constructor bound nothing: after a close, a new instance takes the seam.
           unawaited(rig.appCheck.close());
           async.flushMicrotasks();
-          final FirebaseAppCheck next = FirebaseAppCheck(
+          final FirebaseAppCheck next = FirebaseAppCheck.test(
             rig.app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             httpClient: client,
@@ -974,7 +966,7 @@ void main() {
         ]);
 
         expect(
-          () => FirebaseAppCheck(
+          () => FirebaseAppCheck.test(
             app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             httpClient: client,
@@ -1019,7 +1011,7 @@ void main() {
       ]);
 
       final RecordingLogger logger = RecordingLogger();
-      final FirebaseAppCheck next = FirebaseAppCheck(
+      final FirebaseAppCheck next = FirebaseAppCheck.test(
         rig.app,
         provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
         httpClient: ScriptedClient(<ScriptStep>[ScriptStep.token(_tokenB)]),

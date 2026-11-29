@@ -203,8 +203,7 @@ void main() {
       'a 9000-character token from a custom provider → provider-error',
       () async {
         final AppCheckRig rig = AppCheckRig.custom(
-          getToken: ({required bool limitedUse, required bool forceRefresh}) =>
-              _customToken('t' * 9000),
+          getToken: (AppCheckTokenRequest request) => _customToken('t' * 9000),
           useStore: false,
         );
         addTearDown(rig.tearDown);
@@ -243,9 +242,8 @@ void main() {
         <String, AppCheckProvider Function()>{
           'debug': () => DebugAppCheckProvider(debugToken: fakeDebugToken),
           'custom': () => CustomAppCheckProvider(
-            getToken:
-                ({required bool limitedUse, required bool forceRefresh}) =>
-                    _customToken(fakeAppCheckToken),
+            getToken: (AppCheckTokenRequest request) =>
+                _customToken(fakeAppCheckToken),
           ),
         };
     providers.forEach((String kind, AppCheckProvider Function() provider) {
@@ -259,7 +257,7 @@ void main() {
           final ScriptedClient client = ScriptedClient();
 
           expect(
-            () => FirebaseAppCheck(
+            () => FirebaseAppCheck.test(
               app,
               provider: provider(),
               httpClient: client,
