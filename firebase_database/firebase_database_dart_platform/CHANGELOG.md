@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Raised the floor of `firebase_app_dart` from `^0.2.0` to `^0.2.3` (the package it wraps, `firebase_database_dart`, requires it).
+
 - Deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on every platform,
   as the Firestore, Storage, Remote Config and Analytics platform packages do; before, only the Dart core of Linux
   deleted it. An app created again under the same name, also with the same options, gets a new `firebase_app_dart` app,

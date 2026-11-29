@@ -28,7 +28,7 @@ dependencies:
   crypto: ^3.0.3
   # Local development resolves this from ../../firebase_core/firebase_app_dart
   # through pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.0
+  firebase_app_dart: ^0.2.3
   meta: ^1.11.0
   web: ^1.1.0
 
