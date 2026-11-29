@@ -170,10 +170,10 @@ print(response.text);
 print(response.usageMetadata?.totalTokenCount);
 ```
 
-A `Content` is a role and a list of parts; the constructor has no default role, and the factories below set
-`user` (`Content.model` sets `model`). `Content.text`, `Content.multi`,
+A `Content` is a `ContentRole` and a list of parts; the constructor has no default role, and the factories below set
+`user` (`Content.model` sets `model`). The constructor copies the parts you give it. `Content.text`, `Content.multi`,
 `Content.model`, `Content.inlineData`, `Content.functionResponse` and `Content.functionResponses` build the common
-ones. Roles in a prompt are `user`, `model`, `function` or null; a `system` content is refused with a message that
+ones. Roles in a prompt are `user`, `model`, `function` or null; a `ContentRole.system` content is refused with a message that
 names `systemInstruction`, which is where it belongs.
 
 The model's settings are `safetySettings`, `generationConfig`, `tools`, `toolConfig` and `systemInstruction`, plus
@@ -188,13 +188,15 @@ final GenerativeModel concise = ai.generativeModel(
 );
 ```
 
-**Blocked and cut-off answers.** `generateContent` returns the response in every case. The four accessors
-(`text`, `thoughtSummary`, `inlineDataParts`, `functionCalls`) throw a `FirebaseAIException` with the code
+**Blocked and cut-off answers.** `generateContent` returns the response in every case. `text` throws a
+`FirebaseAIException` with the code
 `response-error` when the response has no candidate and `promptFeedback.blockReason` is set, or when the first
 candidate ends with one of these 16 finish reasons: `SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_CONTENT`,
 `SPII`, `MALFORMED_FUNCTION_CALL`, `IMAGE_SAFETY`, `IMAGE_PROHIBITED_CONTENT`, `IMAGE_OTHER`, `NO_IMAGE`,
 `IMAGE_RECITATION`, `LANGUAGE`, `UNEXPECTED_TOOL_CALL`, `TOO_MANY_TOOL_CALLS`, `MISSING_THOUGHT_SIGNATURE` and
-`MALFORMED_RESPONSE`. `MAX_TOKENS`, `OTHER`, `STOP` and a finish reason this version does not know never throw.
+`MALFORMED_RESPONSE`. `MAX_TOKENS`, `OTHER`, `STOP` and a finish reason this version does not know never throw. `thoughtSummary`,
+`inlineDataParts` and `functionCalls` never throw: for a blocked response they give `null` or an empty list, so they
+are safe to read in a debugger or a log line.
 An app that wants to treat other finish reasons as failures (Android and iOS throw on receipt for any reason but
 `STOP`) reads `response.candidates.firstOrNull?.finishReason` itself:
 
@@ -240,7 +242,9 @@ await for (final GenerateContentResponse chunk in chunks) {
 ```
 
 - The arguments are checked when you call the method (an `ArgumentError` is thrown before the stream is returned).
-  The request is sent when the stream is listened to. The stream is single-subscription.
+  The stream is lazy: the request, its deadline and its place among the instance's calls start when the stream is
+  listened to. Every listener starts its own request (the stream is built with `Stream.multi`), so listen once to pay
+  for one generation; a `StreamBuilder` that resubscribes asks again.
 - Every event that decodes is emitted, in order, including events that carry only `usageMetadata` or
   `promptFeedback`. A chunk without text has `text == null`. The last chunk usually has the finish reason and the
   usage.
@@ -279,11 +283,11 @@ print(chat.history.length); // 4
   parts or none.
 - **Sends are serialized.** A send starts after the previous one finished, whether it completed, failed, was cancelled
   or timed out. `sendMessageStream` takes its place in the queue when the stream is listened to, so a stream that is
-  never listened to blocks nothing; its deadline timer still runs from the call until the deadline or `close()`, which
-  can keep a VM program alive. A paused subscription keeps its place, and both idle timers stop while it is
+  never listened to blocks nothing and starts no timer. Unlike the stream of `generateContentStream`, it is
+  single-subscription: a second listen throws `StateError`, because it would send the message again. A paused subscription keeps its place, and both idle timers stop while it is
   paused: **cancel** a chat stream the app no longer reads instead of pausing it.
 - **Starting from a history.** `startChat(history: ...)` requires that the first content has the role `user`, that
-  every role is `user`, `model` or `function`, that no content is empty, and that user-side and model turns
+  no role is `system`, that no content is empty, and that user-side and model turns
   alternate; a failure is an `ArgumentError` naming the index. The `function` role is accepted so that histories saved
   by older SDKs load; this client sends function responses with the role `user`. There is no per-role check of part
   types.
@@ -439,12 +443,15 @@ final GenerativeModel careful = ai.generativeModel(
 
 - **Safety.** Ratings are in `candidate.safetyRatings` and `promptFeedback.safetyRatings`. On the Gemini Developer API a
   `SafetySetting` with a `method` is refused before sending (`unsupported`).
-- **Thinking.** `ThinkingConfig.withThinkingBudget` or `withThinkingLevel`. With `includeThoughts: true`, thought parts
+- **Thinking.** `ThinkingConfig.withThinkingBudget` or `withThinkingLevel` (the FlutterFire names). With `includeThoughts: true`, thought parts
   have `isThought == true` and `response.thoughtSummary` joins them. Thought signatures are kept on parts and written
   back by `toJson()`.
 - **Tools.** `Tool.googleSearch()`, `Tool.codeExecution()`, `Tool.urlContext()` and `Tool.googleMaps()` are passed
   through. Grounding data is in `candidate.groundingMetadata`, URL context in `candidate.urlContextMetadata`, code
-  execution in `ExecutableCodePart` and `CodeExecutionResultPart`.
+  execution in `ExecutableCodePart` (`language`, a `CodeLanguage`) and `CodeExecutionResultPart` (`outcome`, a
+  `CodeOutcome`). A part whose language or outcome this version does not know is an `UnknownPart`, which is sent back
+  unchanged. `Tool` and `Schema` are sealed: switch over `GoogleSearchTool`, `FunctionDeclarationsTool` and the other
+  subclasses, or over `ObjectSchema`, `ArraySchema` and the other schema subclasses, to read their fields.
 
 ## Timeouts and cancel
 
@@ -466,7 +473,8 @@ try {
 ```
 
 - **The call's deadline** is `requestTimeout` (180 seconds, set on `generativeModel`) or the call's `timeout`, which
-  replaces it for one call and, for a stream, `streamIdleTimeout` as well. It starts at the call and covers the wait
+  replaces it for one call and, for a stream, `streamIdleTimeout` as well. It starts at the call (for a stream, at
+  the listen) and covers the wait
   for tokens and, in a chat, the time spent waiting in the queue. A unary call's deadline lasts until the whole body
   is read; a stream's lasts until the response headers arrive, then the idle bounds apply. A negative `timeout` is an
   `ArgumentError`.
@@ -571,8 +579,11 @@ sites compile after a change of import. What an app meets:
 - `close()`;
 - `JsonSchema` instead of `JSONSchema`;
 - an exception on every 4xx and 5xx answer (a 3xx is never followed: `unavailable`), where FlutterFire decoded 4xx bodies as responses;
-- the accessors' wider throwing set: 16 finish reasons on four accessors, where FlutterFire's `text` throws for
-  `SAFETY` and `RECITATION` only;
+- `text` throws for 16 finish reasons, where FlutterFire's `text` throws for `SAFETY` and `RECITATION` only; the other
+  accessors never throw;
+- `Content.role` is a `ContentRole`, `ExecutableCodePart.language` a `CodeLanguage` and
+  `CodeExecutionResultPart.outcome` a `CodeOutcome`, where FlutterFire uses strings;
+- the test origin is `FirebaseAI.test(serverOrigin: ...)`, not a parameter of `googleAI`;
 - no default model name;
 - blocked replies are not added to the chat history;
 - a `timeout` and an `abortTrigger` on every call;

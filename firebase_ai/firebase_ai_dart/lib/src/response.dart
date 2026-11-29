@@ -260,33 +260,43 @@ final class GenerateContentResponse {
   ///
   /// Throws a [FirebaseAIException] with code `response-error` when the prompt was blocked (no
   /// candidate and a block reason), or when the first candidate ended with a blocking finish
-  /// reason. The same holds for [thoughtSummary], [inlineDataParts] and [functionCalls].
-  String? get text => _joinText(thoughts: false);
+  /// reason. Of the getters that read the parts, only this one throws: [thoughtSummary],
+  /// [inlineDataParts] and [functionCalls] give null or an empty list for a blocked response, so a
+  /// debugger or a log line can read them. Check [promptFeedback] and [candidates] for the reason.
+  String? get text => _joinText(thoughts: false, throwIfBlocked: true);
 
-  /// The thought text parts of the first candidate, joined with `''`; null when there are none.
-  String? get thoughtSummary => _joinText(thoughts: true);
+  /// The thought text parts of the first candidate, joined with `''`; null when there are none or
+  /// the response was blocked. Does not throw.
+  String? get thoughtSummary =>
+      _joinText(thoughts: true, throwIfBlocked: false);
 
-  /// The inline-data parts of the first candidate.
+  /// The inline-data parts of the first candidate; empty when there are none or the response was
+  /// blocked. Does not throw.
   List<InlineDataPart> get inlineDataParts => List<InlineDataPart>.unmodifiable(
-    _firstParts().whereType<InlineDataPart>(),
+    _firstParts(throwIfBlocked: false).whereType<InlineDataPart>(),
   );
 
-  /// The function-call parts of the first candidate.
-  List<FunctionCall> get functionCalls =>
-      List<FunctionCall>.unmodifiable(_firstParts().whereType<FunctionCall>());
+  /// The function-call parts of the first candidate; empty when there are none or the response was
+  /// blocked. Does not throw.
+  List<FunctionCall> get functionCalls => List<FunctionCall>.unmodifiable(
+    _firstParts(throwIfBlocked: false).whereType<FunctionCall>(),
+  );
 
-  String? _joinText({required bool thoughts}) {
+  String? _joinText({required bool thoughts, required bool throwIfBlocked}) {
     final List<String> texts = <String>[
-      for (final Part part in _firstParts())
+      for (final Part part in _firstParts(throwIfBlocked: throwIfBlocked))
         if (part is TextPart && part.isThought == thoughts) part.text,
     ];
     return texts.isEmpty ? null : texts.join();
   }
 
-  List<Part> _firstParts() {
+  List<Part> _firstParts({required bool throwIfBlocked}) {
     if (candidates.isEmpty) {
       final BlockReason? blockReason = promptFeedback?.blockReason;
       if (blockReason != null) {
+        if (!throwIfBlocked) {
+          return const <Part>[];
+        }
         throw FirebaseAIException(
           code: 'response-error',
           message:
@@ -300,6 +310,9 @@ final class GenerateContentResponse {
     final Candidate first = candidates.first;
     final FinishReason? finishReason = first.finishReason;
     if (isBlockingFinishReason(finishReason)) {
+      if (!throwIfBlocked) {
+        return const <Part>[];
+      }
       throw FirebaseAIException(
         code: 'response-error',
         message:
@@ -332,7 +345,7 @@ final class Candidate {
   /// The position of the candidate; its place in the list when the server left it out.
   final int index;
 
-  /// The content; `Content('model', [])` when the server sent none.
+  /// The content; `Content(ContentRole.model, [])` when the server sent none.
   final Content content;
 
   /// Why generation stopped, when it did.
@@ -819,7 +832,7 @@ Candidate _candidate(Map<String, Object?> json, int position) {
   return Candidate(
     index: _int(json['index']) ?? position,
     content: content == null
-        ? const Content('model', <Part>[])
+        ? Content(ContentRole.model, const <Part>[])
         : Content.fromJson(content),
     finishReason: _fromWireOrNull(
       FinishReason.values,

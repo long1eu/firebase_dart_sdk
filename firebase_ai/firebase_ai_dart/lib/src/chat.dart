@@ -70,9 +70,12 @@ final class ChatSession {
   /// Sends [message] after the history and returns the reply as a stream of chunks.
   ///
   /// The checks of [sendMessage] are made before this method returns, and their errors are thrown
-  /// synchronously. Nothing is sent, and no place in the queue is taken, until the stream is
-  /// listened to. The history is updated from the aggregate of the chunks once the stream ended
-  /// without error. The rest is as for `GenerativeModel.generateContentStream`.
+  /// synchronously. The stream is lazy: nothing is sent, no deadline runs and no place in the
+  /// queue is taken until it is listened to. Unlike the stream of
+  /// `GenerativeModel.generateContentStream`, it is single-subscription: a second listen throws
+  /// [StateError], because it would send the message again. The history is updated from the
+  /// aggregate of the chunks once the stream ended without error. The rest is as for
+  /// `GenerativeModel.generateContentStream`.
   Stream<GenerateContentResponse> sendMessageStream(
     Content message, {
     Duration? timeout,
@@ -81,13 +84,15 @@ final class ChatSession {
     abortTrigger?.ignore();
     final Content user = _checkedMessage(message);
     _core.checkProjectId();
-    final AiCall call = _core.startCall(timeout, abortTrigger);
-    return _ChatStream(this, user, call, timeout).stream;
+    checkTimeout(timeout, 'timeout');
+    return _ChatStream(this, user, timeout, abortTrigger).stream;
   }
 
   Content _checkedMessage(Content message) {
     checkMessage(message);
-    return message.role == null ? Content('user', message.parts) : message;
+    return message.role == null
+        ? Content(ContentRole.user, message.parts)
+        : message;
   }
 
   /// Takes the next place in the queue: it starts when every earlier place was released.
@@ -128,7 +133,7 @@ final class ChatSession {
     }
     _history
       ..add(user)
-      ..add(Content(reply.role ?? 'model', parts));
+      ..add(Content(reply.role ?? ContentRole.model, parts));
   }
 
   static bool _isEmptyTextPart(Part part) =>
@@ -163,7 +168,7 @@ final class _Slot {
 /// It takes its place in the queue when listened to, forwards the model's chunks, pause and
 /// cancel, and appends the turn from the aggregate when the model's stream ends without error.
 final class _ChatStream {
-  _ChatStream(this._chat, this._message, this._call, this._timeout) {
+  _ChatStream(this._chat, this._message, this._timeout, this._abortTrigger) {
     _controller = StreamController<GenerateContentResponse>(
       onListen: _onListen,
       onPause: () => _inner?.pause(),
@@ -175,8 +180,9 @@ final class _ChatStream {
 
   final ChatSession _chat;
   final Content _message;
-  final AiCall _call;
   final Duration? _timeout;
+  final Future<void>? _abortTrigger;
+  late final AiCall _call;
   late final StreamController<GenerateContentResponse> _controller;
   final List<GenerateContentResponse> _chunks = <GenerateContentResponse>[];
   StreamSubscription<GenerateContentResponse>? _inner;
@@ -186,6 +192,7 @@ final class _ChatStream {
   Stream<GenerateContentResponse> get stream => _controller.stream;
 
   Future<void> _onListen() async {
+    _call = _chat._core.startCall(_timeout, _abortTrigger);
     final _Slot slot = _chat._takeSlot();
     _slot = slot;
     try {

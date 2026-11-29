@@ -29,7 +29,7 @@ List<Object?> _roles(RecordedRequest request) => <Object?>[
 /// The text of each part of each content of [history], one list per content.
 List<String> _describe(List<Content> history) => <String>[
   for (final Content content in history)
-    '${content.role}:${content.parts.map(_part).join('|')}',
+    '${content.role?.name}:${content.parts.map(_part).join('|')}',
 ];
 
 String _part(Part part) => switch (part) {
@@ -79,7 +79,7 @@ void main() {
       expect(
         () => model.startChat(
           history: <Content>[
-            Content.model(<Part>[const TextPart('x')]),
+            Content.model(const <Part>[TextPart('x')]),
           ],
         ),
         throwsA(_argumentNaming('history[0].role')),
@@ -87,16 +87,19 @@ void main() {
       expect(
         () => model.startChat(
           history: <Content>[
-            Content.functionResponse('f', <String, Object?>{}),
-            Content.model(<Part>[const TextPart('x')]),
-          ].map((Content c) => Content('function', c.parts)).toList(),
+            Content.functionResponse('f', const <String, Object?>{}),
+            Content.model(const <Part>[TextPart('x')]),
+          ].map((Content c) => Content(ContentRole.function, c.parts)).toList(),
         ),
         throwsA(_argumentNaming('history[0].role')),
       );
     });
 
     test('every role is user, model or function, named by index', () {
-      for (final String? role in <String?>['system', 'assistant', '', null]) {
+      for (final ContentRole? role in <ContentRole?>[
+        ContentRole.system,
+        null,
+      ]) {
         expect(
           () => model.startChat(
             history: <Content>[
@@ -115,8 +118,8 @@ void main() {
         () => model.startChat(
           history: <Content>[
             Content.text('hi'),
-            Content.model(<Part>[const TextPart('a')]),
-            const Content('user', <Part>[]),
+            Content.model(const <Part>[TextPart('a')]),
+            Content(ContentRole.user, const <Part>[]),
           ],
         ),
         throwsA(_argumentNaming('history[2].parts')),
@@ -134,8 +137,8 @@ void main() {
         () => model.startChat(
           history: <Content>[
             Content.text('a'),
-            Content.model(<Part>[const TextPart('b')]),
-            Content.model(<Part>[const TextPart('c')]),
+            Content.model(const <Part>[TextPart('b')]),
+            Content.model(const <Part>[TextPart('c')]),
           ],
         ),
         throwsA(_argumentNaming('history[2].role')),
@@ -144,8 +147,8 @@ void main() {
         () => model.startChat(
           history: <Content>[
             Content.text('a'),
-            Content.model(<Part>[const FunctionCall('f', <String, Object?>{})]),
-            const Content('function', <Part>[
+            Content.model(const <Part>[FunctionCall('f', <String, Object?>{})]),
+            Content(ContentRole.function, const <Part>[
               FunctionResponse('f', <String, Object?>{}),
             ]),
             Content.text('b'),
@@ -164,7 +167,7 @@ void main() {
 
         final List<Content> initial = <Content>[
           Content.text('a'),
-          Content.model(<Part>[const TextPart('b')]),
+          Content.model(const <Part>[TextPart('b')]),
         ];
         final ChatSession chat = model.startChat(history: initial);
         initial.add(Content.text('c'));
@@ -187,11 +190,11 @@ void main() {
 
     final Map<String, (Content, String)> refused = <String, (Content, String)>{
       'role model': (
-        Content.model(<Part>[const TextPart('x')]),
+        Content.model(const <Part>[TextPart('x')]),
         'message.role',
       ),
       'role function': (
-        const Content('function', <Part>[
+        Content(ContentRole.function, const <Part>[
           FunctionResponse('f', <String, Object?>{}),
         ]),
         'message.role',
@@ -200,11 +203,11 @@ void main() {
         Content.system('x'),
         'systemInstruction',
       ),
-      'no part': (const Content('user', <Part>[]), 'message.parts'),
+      'no part': (Content(ContentRole.user, const <Part>[]), 'message.parts'),
       'a function response mixed with text': (
-        Content.multi(<Part>[
-          const TextPart('x'),
-          const FunctionResponse('f', <String, Object?>{}),
+        Content.multi(const <Part>[
+          TextPart('x'),
+          FunctionResponse('f', <String, Object?>{}),
         ]),
         'message.parts',
       ),
@@ -248,7 +251,7 @@ void main() {
 
     test('a null role is sent and kept as user', () async {
       env.server.enqueue(ScriptedAnswer.json(generateResponseJson(text: 'ok')));
-      await chat.sendMessage(const Content(null, <Part>[TextPart('hi')]));
+      await chat.sendMessage(Content(null, const <Part>[TextPart('hi')]));
 
       expect(_roles(env.server.requests.single), <String>['user']);
       expect(_describe(chat.history), <String>['user:hi', 'model:ok']);
@@ -259,15 +262,15 @@ void main() {
       final ChatSession chat = _model(env).startChat(
         history: <Content>[
           Content.text('weather?'),
-          Content.model(<Part>[
-            const FunctionCall('weather', <String, Object?>{}),
+          Content.model(const <Part>[
+            FunctionCall('weather', <String, Object?>{}),
           ]),
         ],
       );
       await chat.sendMessage(
-        Content.functionResponses(<FunctionResponse>[
-          const FunctionResponse('weather', <String, Object?>{'t': 20}),
-          const FunctionResponse('time', <String, Object?>{'h': 9}),
+        Content.functionResponses(const <FunctionResponse>[
+          FunctionResponse('weather', <String, Object?>{'t': 20}),
+          FunctionResponse('time', <String, Object?>{'h': 9}),
         ]),
       );
 
@@ -608,7 +611,7 @@ void main() {
     });
 
     test(
-      'a stream timeout counts from sendMessageStream, not from the listen',
+      'a stream timeout counts from the listen, not from sendMessageStream',
       () {
         fakeAsync((FakeAsync async) {
           final AiTestEnv env = AiTestEnv(autoTearDown: false);
@@ -624,7 +627,7 @@ void main() {
           async.elapse(const Duration(seconds: 2));
           final StreamRecorder<GenerateContentResponse> recorder =
               StreamRecorder(stream);
-          async.elapse(const Duration(milliseconds: 900));
+          async.elapse(const Duration(milliseconds: 2900));
           expect(recorder.errors, isEmpty);
           async.elapse(const Duration(milliseconds: 100));
 
@@ -1096,13 +1099,13 @@ void main() {
     final ChatSession chat = _model(env).startChat(
       history: <Content>[
         Content.text('weather?'),
-        Content.model(<Part>[
-          const FunctionCall('weather', <String, Object?>{'city': 'Cluj'}),
+        Content.model(const <Part>[
+          FunctionCall('weather', <String, Object?>{'city': 'Cluj'}),
         ]),
-        const Content('function', <Part>[
+        Content(ContentRole.function, const <Part>[
           FunctionResponse('weather', <String, Object?>{'t': 20}),
         ]),
-        Content.model(<Part>[const TextPart('20 degrees')]),
+        Content.model(const <Part>[TextPart('20 degrees')]),
       ],
     );
 

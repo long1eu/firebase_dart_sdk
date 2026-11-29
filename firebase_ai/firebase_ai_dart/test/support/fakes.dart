@@ -264,7 +264,7 @@ final class AiTestEnv {
     AILogger? logger,
     Uri? serverOrigin,
   }) => _keep(
-    FirebaseAI.googleAI(
+    FirebaseAI.test(
       app: app,
       useLimitedUseAppCheckTokens: useLimitedUseAppCheckTokens,
       httpClient: httpClient ?? server,
@@ -281,7 +281,7 @@ final class AiTestEnv {
     AILogger? logger,
     Uri? serverOrigin,
   }) => _keep(
-    FirebaseAI.agentPlatform(
+    FirebaseAI.test(
       app: app,
       location: location,
       useLimitedUseAppCheckTokens: useLimitedUseAppCheckTokens,

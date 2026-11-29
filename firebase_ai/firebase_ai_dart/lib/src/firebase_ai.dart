@@ -48,21 +48,19 @@ final class FirebaseAI {
   /// request (each chat send included); a provider that cannot mint one gives no App Check header.
   /// [httpClient] is closed by [close] only when this instance created it. [logger] receives
   /// messages that never contain a token, the API key, a request body, a prompt, a response text or
-  /// a function argument. [serverOrigin] replaces `https://firebasevertexai.googleapis.com` in
-  /// tests; it must be `https`, or `http` to a loopback host.
+  /// a function argument.
   FirebaseAI.googleAI({
     required FirebaseApp app,
     bool useLimitedUseAppCheckTokens = false,
     http.Client? httpClient,
     AILogger? logger,
-    @visibleForTesting Uri? serverOrigin,
   }) : this._(
          app: app,
          backend: const AIBackend.googleAI(),
          useLimitedUseAppCheckTokens: useLimitedUseAppCheckTokens,
          httpClient: httpClient,
          logger: logger,
-         serverOrigin: serverOrigin,
+         serverOrigin: null,
        );
 
   /// Agent Platform in [location]. Sends nothing.
@@ -76,10 +74,34 @@ final class FirebaseAI {
     bool useLimitedUseAppCheckTokens = false,
     http.Client? httpClient,
     AILogger? logger,
-    @visibleForTesting Uri? serverOrigin,
   }) : this._(
          app: app,
          backend: AIBackend.agentPlatform(_checkedLocation(location)),
+         useLimitedUseAppCheckTokens: useLimitedUseAppCheckTokens,
+         httpClient: httpClient,
+         logger: logger,
+         serverOrigin: null,
+       );
+
+  /// Like [FirebaseAI.googleAI], or like [FirebaseAI.agentPlatform] when [location] is given, with
+  /// [serverOrigin] in place of `https://firebasevertexai.googleapis.com`, for tests.
+  ///
+  /// [serverOrigin] must be `https`, or `http` to a loopback host, and carry no user info, query
+  /// or fragment; anything else throws [ArgumentError]. The other arguments and checks are those
+  /// of the constructor it stands for.
+  @visibleForTesting
+  FirebaseAI.test({
+    required FirebaseApp app,
+    required Uri serverOrigin,
+    String? location,
+    bool useLimitedUseAppCheckTokens = false,
+    http.Client? httpClient,
+    AILogger? logger,
+  }) : this._(
+         app: app,
+         backend: location == null
+             ? const AIBackend.googleAI()
+             : AIBackend.agentPlatform(_checkedLocation(location)),
          useLimitedUseAppCheckTokens: useLimitedUseAppCheckTokens,
          httpClient: httpClient,
          logger: logger,

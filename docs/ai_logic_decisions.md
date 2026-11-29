@@ -569,6 +569,7 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 | Blocked replies in history | not appended | JS's code, which appends them: the next send replays a blocked answer |
 | Stream liveness | two bounds from `streamIdleTimeout`: no bytes (shared helper), no event (this client) | (a) Bytes only: a keep-alive comment keeps a stuck stream open. (b) A separate total deadline: one more setting, and a long answer can legitimately run past any fixed total |
 | Chat stream queue slot | taken on listen | Taken at call time: a stream that is never listened to blocks every later send |
+| Stream laziness | the call (deadline, place among the instance's calls) starts at the listen; `generateContentStream` is a `Stream.multi`, a chat stream single-subscription | The call starts when the method is called: a stream that is never listened to keeps a timer that can hold a VM program open |
 | Per-call cancel | `abortTrigger` and `timeout` on every call | `close()` only: stopping one request kills every request of the instance |
 | 401 | `invalidate(TokenKind.auth)` when an Auth token was sent; no resend | One resend: could bill twice if the proxy answers 401 after generation (unknown; the production verification kit, check K10, asks); no SDK resends |
 | Retries | none; `retryAfter` exposed | Automatic retry: a retried generation is billed again |

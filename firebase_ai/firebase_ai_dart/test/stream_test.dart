@@ -456,7 +456,7 @@ void main() {
       });
     });
 
-    test('never listened to: close() releases its deadline timer', () {
+    test('never listened to: no deadline timer, no call, nothing sent', () {
       fakeAsync((FakeAsync async) {
         final AiTestEnv env = AiTestEnv(autoTearDown: false);
         final FirebaseAI ai = env.googleAI();
@@ -467,8 +467,8 @@ void main() {
         model.generateContentStream(_prompt);
         expect(
           async.pendingTimers.length,
-          before + 1,
-          reason: 'the call deadline starts at the call',
+          before,
+          reason: 'the call deadline starts at the listen',
         );
 
         unawaited(ai.close());
@@ -476,6 +476,61 @@ void main() {
 
         expect(async.pendingTimers.length, before);
         expect(env.server.requests, isEmpty);
+        env.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('built before close(), listened to after: ai-closed', () {
+      fakeAsync((FakeAsync async) {
+        final AiTestEnv env = AiTestEnv(autoTearDown: false);
+        final FirebaseAI ai = env.googleAI();
+        final Stream<GenerateContentResponse> stream = ai
+            .generativeModel(model: 'ok')
+            .generateContentStream(_prompt);
+        unawaited(ai.close());
+        async.flushMicrotasks();
+
+        final StreamRecorder<GenerateContentResponse> recorder = StreamRecorder(
+          stream,
+        );
+        async.flushMicrotasks();
+
+        expect(
+          (recorder.errors.single as FirebaseAIException).code,
+          'ai-closed',
+        );
+        expect(recorder.done, isTrue);
+        expect(env.server.requests, isEmpty);
+        env.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('every listen sends its own request, with its own deadline', () {
+      fakeAsync((FakeAsync async) {
+        final AiTestEnv env = AiTestEnv(autoTearDown: false);
+        env.server
+          ..enqueue(sseBody(<Object?>[generateResponseJson(text: 'one')]))
+          ..enqueue(sseBody(<Object?>[generateResponseJson(text: 'two')]));
+        final Stream<GenerateContentResponse> stream = env
+            .googleAI()
+            .generativeModel(model: 'ok')
+            .generateContentStream(_prompt);
+
+        final StreamRecorder<GenerateContentResponse> first = StreamRecorder(
+          stream,
+        );
+        async.flushMicrotasks();
+        final StreamRecorder<GenerateContentResponse> second = StreamRecorder(
+          stream,
+        );
+        async.flushMicrotasks();
+
+        expect(env.server.requests, hasLength(2));
+        expect(first.events.single.text, 'one');
+        expect(second.events.single.text, 'two');
+        expect(first.done && second.done, isTrue);
         env.dispose();
         async.flushMicrotasks();
       });

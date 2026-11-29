@@ -53,7 +53,7 @@ GenerativeModel _fullModel(FirebaseAI ai) => ai.generativeModel(
         'lookup',
         'Looks up a word.',
         parameters: Schema.object(
-          properties: <String, Schema>{'word': Schema.string()},
+          properties: const <String, Schema>{'word': Schema.string()},
         ),
       ),
     ]),
@@ -293,7 +293,7 @@ void main() {
   group('count bodies per backend', () {
     final List<Content> conversation = <Content>[
       Content.text('first'),
-      Content.model(<Part>[const TextPart('reply')]),
+      Content.model(const <Part>[TextPart('reply')]),
       Content.text('second'),
     ];
 
@@ -404,7 +404,7 @@ void main() {
                   'b': Schema.boolean(),
                   'l': Schema.array(items: Schema.string()),
                   'u': Schema.anyOf(
-                    schemas: <Schema>[Schema.string(), Schema.integer()],
+                    schemas: const <Schema>[Schema.string(), Schema.integer()],
                   ),
                 },
               ),
@@ -452,7 +452,7 @@ void main() {
           'unit': Schema.enumString(enumValues: const <String>['C', 'F']),
           'days': Schema.integer(),
           'where': Schema.object(
-            properties: <String, Schema>{
+            properties: const <String, Schema>{
               'lat': Schema.number(),
               'lng': Schema.number(),
             },
@@ -497,7 +497,7 @@ void main() {
     test('an optional name that is not a property is an ArgumentError', () {
       expect(
         () => Schema.object(
-          properties: <String, Schema>{'a': Schema.string()},
+          properties: const <String, Schema>{'a': Schema.string()},
           optionalProperties: const <String>['b'],
         ),
         throwsArgumentError,
@@ -1369,25 +1369,25 @@ void main() {
         InlineDataPart('image/png', bytes),
         const FileData('application/pdf', 'gs://bucket/doc.pdf'),
       ]),
-      Content.model(<Part>[
-        const FunctionCall(
+      Content.model(const <Part>[
+        FunctionCall(
           'lookup',
           <String, Object?>{'word': 'dart'},
           id: 'call-1',
           thoughtSignature: 'sig-1',
         ),
-        const ExecutableCodePart(language: 'PYTHON', code: 'print(1)'),
-        const CodeExecutionResultPart(outcome: 'OUTCOME_OK', output: '1'),
-        const TextPart('thinking', isThought: true),
+        ExecutableCodePart(language: CodeLanguage.python, code: 'print(1)'),
+        CodeExecutionResultPart(outcome: CodeOutcome.ok, output: '1'),
+        TextPart('thinking', isThought: true),
       ]),
-      Content.functionResponse('lookup', <String, Object?>{
+      Content.functionResponse('lookup', const <String, Object?>{
         'result': 'a language',
       }, id: 'call-1'),
-      const Content('function', <Part>[
+      Content(ContentRole.function, const <Part>[
         FunctionResponse('lookup', <String, Object?>{'ok': true, 'n': 2}),
       ]),
       Content.inlineData('audio/wav', bytes),
-      const Content(null, <Part>[
+      Content(null, const <Part>[
         UnknownPart(<String, Object?>{
           'videoMetadata': <String, Object?>{'startOffset': '1s'},
           'thoughtSignature': 'sig-2',
@@ -1538,18 +1538,16 @@ void main() {
             .startChat(
               history: <Content>[
                 Content.text('weather?'),
-                Content.model(<Part>[
-                  const FunctionCall('weather', <String, Object?>{
+                Content.model(const <Part>[
+                  FunctionCall('weather', <String, Object?>{
                     'city': 'Cluj',
                   }, id: 'w1'),
                 ]),
               ],
             );
         await chat.sendMessage(
-          Content.functionResponses(<FunctionResponse>[
-            const FunctionResponse('weather', <String, Object?>{
-              'temp': 3,
-            }, id: 'w1'),
+          Content.functionResponses(const <FunctionResponse>[
+            FunctionResponse('weather', <String, Object?>{'temp': 3}, id: 'w1'),
           ]),
         );
         final List<Object?> contents =
@@ -1590,10 +1588,10 @@ void main() {
         final AiTestEnv env = AiTestEnv(server: _okServer());
         await env.googleAI().generativeModel(model: 'ok').generateContent(
           <Content>[
-            Content.multi(<Part>[
-              const TextPart('a', isThought: false),
-              const TextPart('b', isThought: true, thoughtSignature: 's'),
-              const TextPart('c', thoughtSignature: 's2'),
+            Content.multi(const <Part>[
+              TextPart('a', isThought: false),
+              TextPart('b', isThought: true, thoughtSignature: 's'),
+              TextPart('c', thoughtSignature: 's2'),
             ]),
           ],
         );

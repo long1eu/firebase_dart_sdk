@@ -39,20 +39,13 @@ final class _Rig {
       );
     });
     final Uri origin = Uri.parse('http://127.0.0.1:1');
-    ai = agentPlatform
-        ? FirebaseAI.agentPlatform(
-            app: app,
-            location: location ?? 'global',
-            httpClient: client,
-            logger: logger,
-            serverOrigin: origin,
-          )
-        : FirebaseAI.googleAI(
-            app: app,
-            httpClient: client,
-            logger: logger,
-            serverOrigin: origin,
-          );
+    ai = FirebaseAI.test(
+      app: app,
+      location: agentPlatform ? (location ?? 'global') : null,
+      httpClient: client,
+      logger: logger,
+      serverOrigin: origin,
+    );
   }
 
   final bool agentPlatform;

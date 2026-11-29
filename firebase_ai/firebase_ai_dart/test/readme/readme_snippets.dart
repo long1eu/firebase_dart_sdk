@@ -106,8 +106,8 @@ Future<void> aiReadmeLine192() async {
   }
 }
 
-// README.md:212
-Future<void> aiReadmeLine212() async {
+// README.md:213
+Future<void> aiReadmeLine213() async {
   final ChatSession chat = model.startChat();
   final GenerateContentResponse first = await chat.sendMessage(
     Content.text('My favourite number is 42.'),
@@ -121,8 +121,8 @@ Future<void> aiReadmeLine212() async {
   print(chat.history.length); // 4: two entries per successful turn
 }
 
-// README.md:251
-Future<void> aiReadmeLine251() async {
+// README.md:252
+Future<void> aiReadmeLine252() async {
   final Uint8List png = Uint8List.fromList(<int>[/* the bytes of an image */]);
   final GenerateContentResponse described = await model.generateContent(<Content>[
     Content.multi(<Part>[
@@ -133,8 +133,8 @@ Future<void> aiReadmeLine251() async {
   print(described.text);
 }
 
-// README.md:271
-Future<void> aiReadmeLine271() async {
+// README.md:272
+Future<void> aiReadmeLine272() async {
   final GenerativeModel withTools = ai.generativeModel(
     model: '<a model name>',
     tools: <Tool>[
@@ -166,8 +166,8 @@ Future<void> aiReadmeLine271() async {
   }
 }
 
-// README.md:310
-Future<void> aiReadmeLine310() async {
+// README.md:311
+Future<void> aiReadmeLine311() async {
   final GenerativeModel json = ai.generativeModel(
     model: '<a model name>',
     generationConfig: GenerationConfig(
@@ -182,8 +182,8 @@ Future<void> aiReadmeLine310() async {
   );
 }
 
-// README.md:330
-Future<void> aiReadmeLine330() async {
+// README.md:331
+Future<void> aiReadmeLine331() async {
   final GenerativeModel careful = ai.generativeModel(
     model: '<a model name>',
     safetySettings: <SafetySetting>[
@@ -196,8 +196,8 @@ Future<void> aiReadmeLine330() async {
   );
 }
 
-// README.md:357
-Future<void> aiReadmeLine357() async {
+// README.md:358
+Future<void> aiReadmeLine358() async {
   final Completer<void> stop = Completer<void>();
   final Future<GenerateContentResponse> pending = model.generateContent(
     <Content>[Content.text('Write a long essay.')],
@@ -251,8 +251,8 @@ Future<void> aiGuideLine183() async {
   );
 }
 
-// ../../docs/guides/ai_logic.md:201
-Future<void> aiGuideLine201() async {
+// ../../docs/guides/ai_logic.md:203
+Future<void> aiGuideLine203() async {
   final GenerateContentResponse response = await model.generateContent(
     <Content>[Content.text('Summarize the plot of Hamlet.')],
   );
@@ -262,16 +262,16 @@ Future<void> aiGuideLine201() async {
   }
 }
 
-// ../../docs/guides/ai_logic.md:221
-Future<void> aiGuideLine221() async {
+// ../../docs/guides/ai_logic.md:223
+Future<void> aiGuideLine223() async {
   final CountTokensResponse count = await model.countTokens(
     <Content>[Content.text('How many tokens is this?')],
   );
   print(count.totalTokens);
 }
 
-// ../../docs/guides/ai_logic.md:233
-Future<void> aiGuideLine233() async {
+// ../../docs/guides/ai_logic.md:235
+Future<void> aiGuideLine235() async {
   final Stream<GenerateContentResponse> chunks = model.generateContentStream(
     <Content>[Content.text('Tell me a short story.')],
   );
@@ -280,8 +280,8 @@ Future<void> aiGuideLine233() async {
   }
 }
 
-// ../../docs/guides/ai_logic.md:258
-Future<void> aiGuideLine258() async {
+// ../../docs/guides/ai_logic.md:262
+Future<void> aiGuideLine262() async {
   final ChatSession chat = model.startChat();
   final GenerateContentResponse first = await chat.sendMessage(
     Content.text('My favourite number is 42.'),
@@ -295,8 +295,8 @@ Future<void> aiGuideLine258() async {
   print(chat.history.length); // 4
 }
 
-// ../../docs/guides/ai_logic.md:307
-Future<void> aiGuideLine307() async {
+// ../../docs/guides/ai_logic.md:311
+Future<void> aiGuideLine311() async {
   final List<Content> turns = chat.history;
   if (turns.length > 6) {
     final int used = (await model.countTokens(turns)).totalTokens;
@@ -309,8 +309,8 @@ Future<void> aiGuideLine307() async {
   }
 }
 
-// ../../docs/guides/ai_logic.md:322
-Future<void> aiGuideLine322() async {
+// ../../docs/guides/ai_logic.md:326
+Future<void> aiGuideLine326() async {
   final Uint8List png = Uint8List.fromList(<int>[/* the bytes of an image */]);
   final GenerateContentResponse described = await model.generateContent(<Content>[
     Content.multi(<Part>[
@@ -321,8 +321,8 @@ Future<void> aiGuideLine322() async {
   print(described.text);
 }
 
-// ../../docs/guides/ai_logic.md:356
-Future<void> aiGuideLine356() async {
+// ../../docs/guides/ai_logic.md:360
+Future<void> aiGuideLine360() async {
   final GenerativeModel withTools = ai.generativeModel(
     model: '<a model name>',
     tools: <Tool>[
@@ -356,8 +356,8 @@ Future<void> aiGuideLine356() async {
   print(step.text);
 }
 
-// ../../docs/guides/ai_logic.md:398
-Future<void> aiGuideLine398() async {
+// ../../docs/guides/ai_logic.md:402
+Future<void> aiGuideLine402() async {
   final GenerativeModel json = ai.generativeModel(
     model: '<a model name>',
     generationConfig: GenerationConfig(
@@ -378,8 +378,8 @@ Future<void> aiGuideLine398() async {
   print(answer.text);
 }
 
-// ../../docs/guides/ai_logic.md:427
-Future<void> aiGuideLine427() async {
+// ../../docs/guides/ai_logic.md:431
+Future<void> aiGuideLine431() async {
   final GenerativeModel careful = ai.generativeModel(
     model: '<a model name>',
     safetySettings: <SafetySetting>[
@@ -392,8 +392,8 @@ Future<void> aiGuideLine427() async {
   );
 }
 
-// ../../docs/guides/ai_logic.md:451
-Future<void> aiGuideLine451() async {
+// ../../docs/guides/ai_logic.md:458
+Future<void> aiGuideLine458() async {
   final Completer<void> stop = Completer<void>();
   final Future<GenerateContentResponse> pending = model.generateContent(
     <Content>[Content.text('Write a long essay.')],
@@ -408,8 +408,8 @@ Future<void> aiGuideLine451() async {
   }
 }
 
-// ../../docs/guides/ai_logic.md:493
-Future<void> aiGuideLine493() async {
+// ../../docs/guides/ai_logic.md:501
+Future<void> aiGuideLine501() async {
   try {
     await model.generateContent(<Content>[Content.text('Hello')]);
   } on FirebaseAIException catch (e) {

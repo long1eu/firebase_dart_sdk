@@ -23,7 +23,11 @@ final RegExp _projectId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$');
 
 const String _modelsPrefix = 'models/';
 
-const Set<String> _promptRoles = <String>{'user', 'model', 'function'};
+const Set<ContentRole> _promptRoles = <ContentRole>{
+  ContentRole.user,
+  ContentRole.model,
+  ContentRole.function,
+};
 
 /// The finish reasons for which the response accessors throw (JS `badFinishReasons`).
 const Set<FinishReason> blockingFinishReasons = <FinishReason>{
@@ -153,7 +157,7 @@ void checkTimeout(Duration? value, String name) {
 }
 
 /// Returns [prompt] as a list after checking that it is not empty, that every content has a part,
-/// that every role is `user`, `model`, `function` or null, and that every part can be encoded.
+/// that no role is `system`, and that every part can be encoded.
 ///
 /// [name] is the argument named in the error: `prompt` or `contents`.
 List<Content> checkPrompt(Iterable<Content> prompt, {String name = 'prompt'}) {
@@ -163,19 +167,11 @@ List<Content> checkPrompt(Iterable<Content> prompt, {String name = 'prompt'}) {
   }
   for (int i = 0; i < contents.length; i++) {
     final Content content = contents[i];
-    final String? role = content.role;
-    if (role == 'system') {
+    if (content.role == ContentRole.system) {
       throw ArgumentError.value(
-        role,
+        content.role,
         '$name[$i].role',
         'A system content belongs in systemInstruction, not in the $name',
-      );
-    }
-    if (role != null && !_promptRoles.contains(role)) {
-      throw ArgumentError.value(
-        role,
-        '$name[$i].role',
-        'Expected user, model, function or null',
       );
     }
     if (content.parts.isEmpty) {
@@ -241,7 +237,7 @@ void checkRequestOptions({
 /// (`user` or `function`) and `model` contents alternate.
 List<Content> checkHistory(Iterable<Content> history) {
   final List<Content> contents = List<Content>.of(history);
-  if (contents.isNotEmpty && contents.first.role != 'user') {
+  if (contents.isNotEmpty && contents.first.role != ContentRole.user) {
     throw ArgumentError.value(
       contents.first.role,
       'history[0].role',
@@ -267,8 +263,8 @@ List<Content> checkHistory(Iterable<Content> history) {
     _checkEncodableParts(content, 'history[$i]');
   }
   for (int i = 1; i < contents.length; i++) {
-    final bool previousIsModel = contents[i - 1].role == 'model';
-    final bool currentIsModel = contents[i].role == 'model';
+    final bool previousIsModel = contents[i - 1].role == ContentRole.model;
+    final bool currentIsModel = contents[i].role == ContentRole.model;
     if (previousIsModel == currentIsModel) {
       throw ArgumentError.value(
         contents[i].role,
@@ -285,12 +281,12 @@ List<Content> checkHistory(Iterable<Content> history) {
 /// Checks a chat message: role `user` or null, at least one part, either only function-response
 /// parts or none, and parts that can be encoded.
 void checkMessage(Content message) {
-  final String? role = message.role;
-  if (role != null && role != 'user') {
+  final ContentRole? role = message.role;
+  if (role != null && role != ContentRole.user) {
     throw ArgumentError.value(
       role,
       'message.role',
-      role == 'system'
+      role == ContentRole.system
           ? 'A system content belongs in systemInstruction'
           : 'A chat message must have role user or null',
     );
@@ -402,29 +398,32 @@ void _checkSpeakers(List<SpeakerVoiceConfig> speakers) {
 }
 
 void _checkSchema(Schema schema, String name) {
-  final num? minimum = schema.minimum;
+  switch (schema) {
+    case IntegerSchema(:final int? minimum, :final int? maximum):
+      _checkBounds(minimum, maximum, name);
+    case NumberSchema(:final double? minimum, :final double? maximum):
+      _checkBounds(minimum, maximum, name);
+    case ArraySchema(:final Schema items):
+      _checkSchema(items, '$name.items');
+    case ObjectSchema(:final Map<String, Schema> properties):
+      for (final MapEntry<String, Schema> entry in properties.entries) {
+        _checkSchema(entry.value, '$name.properties[${entry.key}]');
+      }
+    case AnyOfSchema(:final List<Schema> anyOf):
+      for (int i = 0; i < anyOf.length; i++) {
+        _checkSchema(anyOf[i], '$name.anyOf[$i]');
+      }
+    case StringSchema() || EnumSchema() || BooleanSchema():
+      break;
+  }
+}
+
+void _checkBounds(num? minimum, num? maximum, String name) {
   if (minimum != null) {
     _checkFinite(minimum, '$name.minimum');
   }
-  final num? maximum = schema.maximum;
   if (maximum != null) {
     _checkFinite(maximum, '$name.maximum');
-  }
-  final Schema? items = schema.items;
-  if (items != null) {
-    _checkSchema(items, '$name.items');
-  }
-  final Map<String, Schema>? properties = schema.properties;
-  if (properties != null) {
-    for (final MapEntry<String, Schema> entry in properties.entries) {
-      _checkSchema(entry.value, '$name.properties[${entry.key}]');
-    }
-  }
-  final List<Schema>? anyOf = schema.anyOf;
-  if (anyOf != null) {
-    for (int i = 0; i < anyOf.length; i++) {
-      _checkSchema(anyOf[i], '$name.anyOf[$i]');
-    }
   }
 }
 

@@ -26,10 +26,10 @@ final List<Content> _prompt = <Content>[Content.text('Say hi')];
 /// A prompt that carries the marker in a text, a function argument and a function response.
 final List<Content> _markedPrompt = <Content>[
   Content.text('prompt $_marker'),
-  Content.model(<Part>[
-    const FunctionCall('lookup', <String, Object?>{'q': 'argument $_marker'}),
+  Content.model(const <Part>[
+    FunctionCall('lookup', <String, Object?>{'q': 'argument $_marker'}),
   ]),
-  Content.functionResponse('lookup', <String, Object?>{
+  Content.functionResponse('lookup', const <String, Object?>{
     'result': 'result $_marker',
   }),
 ];

@@ -38,17 +38,12 @@ final class _Rig {
       );
     });
     final Uri origin = Uri.parse('http://127.0.0.1:1');
-    ai = agentPlatform
-        ? FirebaseAI.agentPlatform(
-            app: app,
-            httpClient: client,
-            serverOrigin: origin,
-          )
-        : FirebaseAI.googleAI(
-            app: app,
-            httpClient: client,
-            serverOrigin: origin,
-          );
+    ai = FirebaseAI.test(
+      app: app,
+      httpClient: client,
+      serverOrigin: origin,
+      location: agentPlatform ? 'global' : null,
+    );
     this.app = app;
   }
 
@@ -96,7 +91,7 @@ Matcher _argumentErrorAt(Object path, {bool noMarker = true}) =>
 List<Content> _text([String text = 'Hello']) => <Content>[Content.text(text)];
 
 List<Content> _withArgs(Map<String, Object?> args) => <Content>[
-  Content('user', <Part>[FunctionCall('f', args)]),
+  Content(ContentRole.user, <Part>[FunctionCall('f', args)]),
 ];
 
 void main() {
@@ -125,12 +120,15 @@ void main() {
     refusesPrompt('an empty prompt', () => <Content>[], isA<ArgumentError>());
     refusesPrompt(
       'a content without parts',
-      () => <Content>[const Content('user', <Part>[])],
+      () => <Content>[Content(ContentRole.user, const <Part>[])],
       isA<ArgumentError>(),
     );
     refusesPrompt(
       'the second content without parts',
-      () => <Content>[Content.text('a'), const Content('model', <Part>[])],
+      () => <Content>[
+        Content.text('a'),
+        Content(ContentRole.model, const <Part>[]),
+      ],
       isA<ArgumentError>(),
     );
     refusesPrompt(
@@ -142,17 +140,12 @@ void main() {
         contains('systemInstruction'),
       ),
     );
-    for (final String role in <String>['assistant', 'USER', '', 'tool']) {
-      refusesPrompt(
-        'the role "$role" is outside the set',
-        () => <Content>[
-          Content(role, const <Part>[TextPart('x')]),
-        ],
-        isA<ArgumentError>(),
-      );
-    }
-
-    for (final String? role in <String?>['user', 'model', 'function', null]) {
+    for (final ContentRole? role in <ContentRole?>[
+      ContentRole.user,
+      ContentRole.model,
+      ContentRole.function,
+      null,
+    ]) {
       test('the role $role is accepted', () async {
         await rig.model().generateContent(<Content>[
           Content(role, const <Part>[TextPart('x')]),
@@ -162,7 +155,7 @@ void main() {
             jsonDecode(rig.requests.single.body) as Map<String, Object?>;
         final Map<String, Object?> content =
             (body['contents'] as List<Object?>).single as Map<String, Object?>;
-        expect(content['role'], role);
+        expect(content['role'], role?.toJson());
       });
     }
 
@@ -203,7 +196,7 @@ void main() {
       () {
         // Each call gets its own trigger: a shared one is marked handled by the first call.
         Future<void> trigger() => Future<void>.error(StateError('trigger'));
-        const Content empty = Content('user', <Part>[]);
+        final Content empty = Content(ContentRole.user, const <Part>[]);
 
         test('generateContent', () async {
           await expectLater(
@@ -311,8 +304,8 @@ void main() {
           m.generateContent(
             _text(),
             tools: <Tool>[
-              Tool.functionDeclarations(<FunctionDeclaration>[
-                const FunctionDeclaration('f', ''),
+              Tool.functionDeclarations(const <FunctionDeclaration>[
+                FunctionDeclaration('f', ''),
               ]),
             ],
           ),
@@ -412,7 +405,7 @@ void main() {
           'a property of an object schema': (
             GenerationConfig(
               responseSchema: Schema.object(
-                properties: <String, Schema>{
+                properties: const <String, Schema>{
                   'n': Schema.number(maximum: double.infinity),
                 },
               ),
@@ -430,7 +423,7 @@ void main() {
           'an anyOf schema': (
             GenerationConfig(
               responseSchema: Schema.anyOf(
-                schemas: <Schema>[Schema.number(minimum: double.nan)],
+                schemas: const <Schema>[Schema.number(minimum: double.nan)],
               ),
             ),
             'generationConfig.responseSchema.anyOf[0].minimum',
@@ -474,7 +467,7 @@ void main() {
 
     test('a schema of a function declaration', () async {
       final List<Tool> tools = <Tool>[
-        Tool.functionDeclarations(<FunctionDeclaration>[
+        Tool.functionDeclarations(const <FunctionDeclaration>[
           FunctionDeclaration(
             'f',
             'd',
@@ -588,7 +581,7 @@ void main() {
       );
       await expectLater(
         model.generateContent(<Content>[
-          Content('user', <Part>[
+          Content(ContentRole.user, <Part>[
             UnknownPart(<String, Object?>{'k': _Unencodable()}),
           ]),
         ]),
@@ -614,7 +607,7 @@ void main() {
       expect(
         () => rig.ai.generativeModel(
           model: 'gemini-test',
-          systemInstruction: const Content('system', <Part>[
+          systemInstruction: Content(ContentRole.system, const <Part>[
             FunctionCall('f', <String, Object?>{'a': double.nan}),
           ]),
         ),
@@ -628,7 +621,7 @@ void main() {
       expect(
         () => rig.model().startChat(
           history: <Content>[
-            Content('user', <Part>[
+            Content(ContentRole.user, <Part>[
               FunctionCall('f', <String, Object?>{'k': _Unencodable()}),
             ]),
           ],

@@ -29,7 +29,7 @@ Future<void> main(List<String> arguments) async {
             'current_weather',
             'The current weather in a city.',
             parameters: Schema.object(
-              properties: <String, Schema>{
+              properties: const <String, Schema>{
                 'city': Schema.string(description: 'The name of the city.'),
               },
             ),

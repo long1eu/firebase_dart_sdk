@@ -474,7 +474,7 @@ void main() {
       });
     });
 
-    test('the deadline counts from the call, not from the listen', () {
+    test('the deadline counts from the listen, not from the call', () {
       _fake((FakeAsync async, AiTestEnv env) {
         env.server.enqueue(
           ScriptedAnswer.live(headers: sseHeaders, holdHeaders: true),
@@ -491,7 +491,7 @@ void main() {
           stream,
         );
 
-        async.elapse(const Duration(milliseconds: 900));
+        async.elapse(const Duration(milliseconds: 2900));
         expect(recorder.errors, isEmpty);
         async.elapse(const Duration(milliseconds: 100));
         _expectDeadline(_streamError(recorder));
