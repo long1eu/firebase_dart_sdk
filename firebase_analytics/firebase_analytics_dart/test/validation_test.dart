@@ -227,6 +227,30 @@ void main() {
       expect(params['double'], 1.5);
     });
 
+    test(
+      'a bool in an item or a default parameter is sent as 1 or 0',
+      () async {
+        await analytics.setDefaultEventParameters(<String, Object?>{
+          'flag': true,
+        });
+        await analytics.logEvent(
+          name: 'e',
+          parameters: <String, Object?>{
+            'items': <Map<String, Object?>>[
+              <String, Object?>{'item_id': 'a', 'on_sale': false},
+            ],
+          },
+        );
+        final Map<String, Object?> params = paramsOf(
+          (await sentEvents()).single,
+        );
+        expect(params['flag'], 1);
+        expect(params['items'], <Object?>[
+          <String, Object?>{'item_id': 'a', 'on_sale': 0},
+        ]);
+      },
+    );
+
     test('numbers that are not finite are refused', () async {
       for (final double value in <double>[
         double.infinity,

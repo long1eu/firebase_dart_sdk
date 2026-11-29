@@ -19,6 +19,7 @@ class AnalyticsState {
     this.collectionEnabled,
     this.sessionId,
     this.lastEventMicros,
+    this.sessionCount = 0,
   }) : userProperties = userProperties ?? <String, String>{},
        defaultParameters = defaultParameters ?? <String, Object>{};
 
@@ -37,6 +38,11 @@ class AnalyticsState {
   /// The time of the last event logged, in Unix microseconds.
   int? lastEventMicros;
 
+  /// The number of sessions this client started: 0 for a client that never logged an event, 1 during its
+  /// first session. A state written before the field existed reads as 1 when it holds a session, 0
+  /// otherwise, so an existing installation is never taken for a new one.
+  int sessionCount;
+
   String encode() => jsonEncode(<String, Object>{
     'v': 1,
     'clientId': ?clientId,
@@ -47,6 +53,7 @@ class AnalyticsState {
     'collectionEnabled': ?collectionEnabled,
     'sessionId': ?sessionId,
     'lastEventMicros': ?lastEventMicros,
+    if (sessionCount > 0) 'sessionCount': sessionCount,
   });
 
   /// Reads a stored state, or returns null when it cannot be read at all, or when the collection switch or
@@ -131,6 +138,16 @@ class AnalyticsState {
     } else if (sessionId != null || last != null) {
       warn(const StoredStateRepaired(StoredStateField.session));
     }
+    final Object? count = json['sessionCount'];
+    if (isStoredCount(count, maxSessionCount)) {
+      state.sessionCount = count! as int;
+    } else {
+      if (count != null) {
+        warn(const StoredStateRepaired(StoredStateField.session));
+      }
+      // Missing in a state written before the field existed: a stored session means the client is not new.
+      state.sessionCount = sessionId != null ? 1 : 0;
+    }
     return state;
   }
 }
@@ -143,16 +160,24 @@ class EventContext {
     this.userId,
     this.userProperties = const <String, String>{},
     this.consent,
+    this.adStorage,
   });
 
   final String? userId;
   final Map<String, String> userProperties;
+
+  /// The `consent` field of a Measurement Protocol request (`ad_user_data`, `ad_personalization`).
   final Map<String, String>? consent;
+
+  /// The `ad_storage` consent when the event was logged; null when never set. The Measurement Protocol
+  /// has no field for it; the gtag encoding sends it in `gcs`.
+  final ConsentStatus? adStorage;
 
   Map<String, Object> toJson() => <String, Object>{
     'u': ?userId,
     if (userProperties.isNotEmpty) 'p': userProperties,
     'c': ?consent,
+    if (adStorage != null) 'a': adStorage == ConsentStatus.granted,
   };
 
   static EventContext? fromJson(Object? json) {
@@ -162,7 +187,11 @@ class EventContext {
     final Object? userId = json['u'];
     final Object? properties = json['p'] ?? const <String, String>{};
     final Object? consent = json['c'];
+    final Object? adStorage = json['a'];
     if (userId != null && userId is! String) {
+      return null;
+    }
+    if (adStorage != null && adStorage is! bool) {
       return null;
     }
     if (properties is! Map || (consent != null && consent is! Map)) {
@@ -196,6 +225,11 @@ class EventContext {
         userId: userId,
         userProperties: checked,
         consent: checkedConsent,
+        adStorage: switch (adStorage) {
+          true => ConsentStatus.granted,
+          false => ConsentStatus.denied,
+          _ => null,
+        },
       );
     } on Object {
       return null;
@@ -207,7 +241,8 @@ class EventContext {
       other is EventContext &&
       other.userId == userId &&
       _mapEquals(other.userProperties, userProperties) &&
-      _mapEquals(other.consent, consent);
+      _mapEquals(other.consent, consent) &&
+      other.adStorage == adStorage;
 
   @override
   int get hashCode => Object.hash(
@@ -224,6 +259,7 @@ class EventContext {
               (MapEntry<String, String> e) => '${e.key}=${e.value}',
             ),
           ),
+    adStorage,
   );
 }
 
@@ -251,6 +287,7 @@ class QueuedEvent {
     required this.parameters,
     required this.timestampMicros,
     required this.context,
+    this.session = const SessionFacts(),
   });
 
   final String name;
@@ -262,10 +299,16 @@ class QueuedEvent {
   final int timestampMicros;
   final EventContext context;
 
-  /// The event as it appears in the `events` array of a request.
+  /// Where the event stands in its session, as the client counted when it was logged.
+  final SessionFacts session;
+
+  /// The event as it appears in the `events` array of a Measurement Protocol request.
   Map<String, Object> toRequest() => <String, Object>{
     'name': name,
-    'params': parameters,
+    'params': <String, Object>{
+      for (final MapEntry<String, Object> e in parameters.entries)
+        e.key: measurementProtocolValue(e.value),
+    },
     'timestamp_micros': timestampMicros,
   };
 
@@ -274,6 +317,7 @@ class QueuedEvent {
     'p': parameters,
     't': timestampMicros,
     'x': context.toJson(),
+    if (!session.isUnknown) 's': session.toJson(),
   };
 
   /// Reads a stored event, or returns null when it does not pass the checks of `logEvent`, or when its
@@ -286,11 +330,13 @@ class QueuedEvent {
     final Object? parameters = json['p'];
     final Object? timestamp = json['t'];
     final EventContext? context = EventContext.fromJson(json['x']);
+    final SessionFacts? facts = SessionFacts.fromJson(json['s']);
     final int latestMicros = now.add(_clockSlack).microsecondsSinceEpoch;
     if (name is! String ||
         parameters is! Map ||
         !isStoredCount(timestamp, latestMicros) ||
-        context == null) {
+        context == null ||
+        facts == null) {
       return null;
     }
     try {
@@ -322,12 +368,71 @@ class QueuedEvent {
         parameters: <String, Object>{...checked, ...session},
         timestampMicros: timestamp! as int,
         context: context,
+        session: facts,
       );
     } on Object {
       return null;
     }
   }
 }
+
+/// Where an event stands in its session: what gtag.js marks with `sct`, `seg`, `_ss`, `_nsi` and `_fv`.
+/// The Measurement Protocol has no fields for these and does not send them.
+@internal
+@immutable
+class SessionFacts {
+  const SessionFacts({
+    this.number,
+    this.sessionStart = false,
+    this.firstVisit = false,
+  });
+
+  /// The number of the session for this client, from 1; null for an event queued before the client counted
+  /// sessions.
+  final int? number;
+
+  /// Whether the event is the first of its session.
+  final bool sessionStart;
+
+  /// Whether the event is the first the client ever logged.
+  final bool firstVisit;
+
+  /// Whether nothing is known: an event queued before the client counted sessions.
+  bool get isUnknown => number == null && !sessionStart && !firstVisit;
+
+  Map<String, Object> toJson() => <String, Object>{
+    'n': ?number,
+    if (sessionStart) 's': true,
+    if (firstVisit) 'f': true,
+  };
+
+  /// Reads the stored form; absent is [isUnknown], and null means it cannot be trusted.
+  static SessionFacts? fromJson(Object? json) {
+    if (json == null) {
+      return const SessionFacts();
+    }
+    if (json is! Map) {
+      return null;
+    }
+    final Object? number = json['n'];
+    final Object? start = json['s'] ?? false;
+    final Object? first = json['f'] ?? false;
+    if ((number != null && !isStoredCount(number, maxSessionCount)) ||
+        start is! bool ||
+        first is! bool) {
+      return null;
+    }
+    return SessionFacts(
+      number: number as int?,
+      sessionStart: start,
+      firstVisit: first,
+    );
+  }
+}
+
+/// The largest session count read back from a store: far beyond any real one, and exact on every platform.
+@internal
+const int maxSessionCount = 0x7fffffff;
 
 /// How far ahead of the clock a stored time may be: clocks are corrected, and a time further ahead was not
 /// written by this client.

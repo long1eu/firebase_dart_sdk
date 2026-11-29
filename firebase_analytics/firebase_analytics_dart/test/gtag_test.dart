@@ -1,0 +1,861 @@
+// The gtag transport: the encoder against the capture of docs/analytics_gtag.md (section 3), and the client
+// sending over it. The expected strings below are taken from test/fixtures/gtag_capture.json, which
+// gtag_fixture_test.dart reads on the VM; the browser cannot read the file.
+import 'dart:async';
+import 'dart:math';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:firebase_analytics_dart/firebase_analytics_dart.dart';
+import 'package:firebase_analytics_dart/src/gtag_encoder.dart';
+import 'package:firebase_analytics_dart/src/state.dart';
+import 'package:firebase_analytics_dart/src/transport.dart'
+    show OutgoingRequest;
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:test/test.dart';
+
+int _appCount = 0;
+
+const String _measurementId = 'G-TEST000000';
+const String _clientId = '1000000001.1700000000';
+
+FirebaseApp _newApp() => FirebaseApp.withOptions(
+  const FirebaseOptions(
+    apiKey: 'key',
+    appId: '1:123:dart:abc',
+    projectId: 'demo-test',
+  ),
+  name: 'analytics-gtag-${_appCount++}',
+);
+
+final DateTime _start = DateTime.utc(2026, 3, 1, 12);
+final int _startSeconds = _start.millisecondsSinceEpoch ~/ 1000;
+
+QueuedEvent _event(
+  String name, {
+  Map<String, Object> parameters = const <String, Object>{},
+  EventContext context = const EventContext(),
+  SessionFacts session = const SessionFacts(number: 1),
+  int sessionId = 1700000000,
+  int engagement = 1,
+}) => QueuedEvent(
+  name: name,
+  parameters: <String, Object>{
+    ...parameters,
+    'session_id': sessionId,
+    'engagement_time_msec': engagement,
+  },
+  timestampMicros: 1700000000000000,
+  context: context,
+  session: session,
+);
+
+GtagEncoder _encoder({AnalyticsDevice? device, int seed = 1}) => GtagEncoder(
+  measurementId: _measurementId,
+  device: device,
+  random: Random(seed),
+);
+
+/// The lines of a body, as sent.
+List<String> _lines(OutgoingRequest request) =>
+    String.fromCharCodes(request.body).split('\r\n');
+
+/// A line without `_et`, whose value is a time.
+String _withoutEt(String line) => line.replaceAll(RegExp(r'&_et=\d+'), '');
+
+/// One request the mock client received.
+class _Sent {
+  _Sent(this.request, this.status);
+
+  final http.Request request;
+  final int? status;
+
+  Map<String, String> get query => request.url.queryParameters;
+
+  List<Map<String, String>> get lines => request.body.isEmpty
+      ? <Map<String, String>>[]
+      : <Map<String, String>>[
+          for (final String line in request.body.split('\r\n'))
+            Uri.splitQueryString(line),
+        ];
+
+  /// The parameters of each event: the query for one event, the lines for several.
+  List<Map<String, String>> get events =>
+      lines.isEmpty ? <Map<String, String>>[query] : lines;
+
+  List<String> get names => <String>[
+    for (final Map<String, String> e in events) e['en']!,
+  ];
+}
+
+class _Env {
+  _Env(this.fa, this.app);
+
+  final FakeAsync fa;
+  final FirebaseApp app;
+  final List<_Sent> sent = <_Sent>[];
+  final List<AnalyticsWarning> warnings = <AnalyticsWarning>[];
+  int? status = 204;
+
+  late final MockClient client = MockClient((http.Request request) async {
+    final int? answer = status;
+    sent.add(_Sent(request, answer));
+    if (answer == null) {
+      throw http.ClientException('network down');
+    }
+    return http.Response('', answer);
+  });
+
+  DateTime now() => _start.add(fa.elapsed);
+
+  List<_Sent> get delivered => <_Sent>[
+    for (final _Sent s in sent)
+      if (s.status != null && s.status! >= 200 && s.status! < 300) s,
+  ];
+
+  FirebaseAnalytics create({
+    AnalyticsStore? store,
+    AnalyticsRegion region = AnalyticsRegion.global,
+    AnalyticsDevice? device,
+    int seed = 7,
+  }) => FirebaseAnalytics.test(
+    app,
+    transport: AnalyticsTransport.gtag(
+      measurementId: _measurementId,
+      region: region,
+    ),
+    store: store ?? AnalyticsStore.memory(),
+    device: device,
+    onWarning: warnings.add,
+    httpClient: client,
+    clock: now,
+    random: Random(seed),
+  );
+
+  T wait<T>(Future<T> future) {
+    bool done = false;
+    late T value;
+    Object? error;
+    StackTrace? stack;
+    future.then(
+      (T v) {
+        value = v;
+        done = true;
+      },
+      onError: (Object e, StackTrace s) {
+        error = e;
+        stack = s;
+        done = true;
+      },
+    );
+    fa.flushMicrotasks();
+    if (!done) {
+      fail('The future did not complete.');
+    }
+    if (error != null) {
+      Error.throwWithStackTrace(error!, stack!);
+    }
+    return value;
+  }
+}
+
+void main() {
+  group('encoder', () {
+    test('one event: everything in the query, an empty body and no content '
+        'type', () {
+      final GtagEncoder encoder = _encoder(
+        device: const AnalyticsDevice(
+          language: 'en-US',
+          screenResolution: '2560x1440',
+        ),
+      );
+      final List<OutgoingRequest> requests = encoder
+          .encode(_clientId, <QueuedEvent>[
+            _event(
+              'page_view',
+              session: const SessionFacts(
+                number: 1,
+                sessionStart: true,
+                firstVisit: true,
+              ),
+            ),
+          ]);
+      final OutgoingRequest request = requests.single;
+      expect(request.body, isEmpty);
+      expect(request.contentType, isNull);
+      final Uri url = encoder.url('region1.google-analytics.com', request);
+      expect(url.scheme, 'https');
+      expect(url.host, 'region1.google-analytics.com');
+      expect(url.path, '/g/collect');
+      final Map<String, String> query = url.queryParameters;
+      expect(query, <String, String>{
+        'v': '2',
+        'tid': _measurementId,
+        '_p': encoder.pageLoadId,
+        '_s': '1',
+        'gcs': 'G111',
+        'npa': '0',
+        'cid': _clientId,
+        'ul': 'en-us',
+        'sr': '2560x1440',
+        'sid': '1700000000',
+        'sct': '1',
+        'seg': '0',
+        'en': 'page_view',
+        '_fv': '1',
+        '_nsi': '1',
+        '_ss': '1',
+        '_et': '1',
+      });
+      expect(encoder.pageLoadId, matches(RegExp(r'^[1-9]\d{12}$')));
+    });
+
+    test('several events: the shared query without en, and one line per event '
+        'joined by CRLF', () {
+      final GtagEncoder encoder = _encoder();
+      final List<OutgoingRequest> requests = encoder.encode(
+        _clientId,
+        <QueuedEvent>[
+          _event(
+            'capture_event',
+            parameters: <String, Object>{
+              'capture_text': 'hello',
+              'capture_number': 42,
+            },
+          ),
+          for (int i = 0; i < 5; i++)
+            _event(
+              'capture_batch',
+              parameters: <String, Object>{'capture_index': i},
+            ),
+        ],
+      );
+      final OutgoingRequest request = requests.single;
+      expect(request.contentType, 'text/plain;charset=UTF-8');
+      expect(request.query.containsKey('en'), isFalse);
+      expect(request.query['seg'], '1');
+      expect(String.fromCharCodes(request.body), contains('\r\n'));
+      // The capture's lines, without `_ee` (not sent) and `_et` (a time).
+      expect(_lines(request).map(_withoutEt), <String>[
+        'en=capture_event&ep.capture_text=hello&epn.capture_number=42',
+        'en=capture_batch&epn.capture_index=0',
+        'en=capture_batch&epn.capture_index=1',
+        'en=capture_batch&epn.capture_index=2',
+        'en=capture_batch&epn.capture_index=3',
+        'en=capture_batch&epn.capture_index=4',
+      ]);
+    });
+
+    test('UTF-8 is percent-encoded and a 150-character value is sent whole', () {
+      final GtagEncoder encoder = _encoder();
+      final List<OutgoingRequest> requests = encoder.encode(
+        _clientId,
+        <QueuedEvent>[
+          _event(
+            'capture_debug',
+            parameters: <String, Object>{'debug_mode': true},
+          ),
+          _event(
+            'capture_long',
+            parameters: <String, Object>{
+              'capture_long': 'a' * 150,
+              'capture_text': 'ăîșț € 日本',
+            },
+          ),
+        ],
+      );
+      expect(_lines(requests.single).map(_withoutEt), <String>[
+        'en=capture_debug&ep.debug_mode=true',
+        'en=capture_long&ep.capture_long=${'a' * 150}'
+            '&ep.capture_text=%C4%83%C3%AE%C8%99%C8%9B%20%E2%82%AC%20%E6%97%A5%E6%9C%AC',
+      ]);
+    });
+
+    test('the purchase of the capture: items, transaction id, value and '
+        'currency', () {
+      final GtagEncoder encoder = _encoder();
+      final OutgoingRequest request = encoder.encode(_clientId, <QueuedEvent>[
+        _event(
+          'purchase',
+          parameters: <String, Object>{
+            'transaction_id': 'capture-t1',
+            'value': 30,
+            'currency': 'EUR',
+            'items': <Map<String, Object>>[
+              <String, Object>{
+                'item_id': 'sku-1',
+                'item_name': 'First',
+                'price': 10,
+                'quantity': 1,
+              },
+              <String, Object>{
+                'item_id': 'sku-2',
+                'item_name': 'Second',
+                'price': 20,
+                'quantity': 1,
+                'capture_custom': 'x',
+              },
+            ],
+          },
+          context: const EventContext(userId: 'capture-user-1'),
+        ),
+      ]).single;
+      expect(request.query, containsPair('cu', 'EUR'));
+      expect(request.query, containsPair('uid', 'capture-user-1'));
+      expect(request.query, containsPair('pr1', 'idsku-1~nmFirst~pr10~qt1'));
+      expect(
+        request.query,
+        containsPair('pr2', 'idsku-2~nmSecond~pr20~qt1~k0capture_custom~v0x'),
+      );
+      expect(request.query, containsPair('ep.transaction_id', 'capture-t1'));
+      expect(request.query, containsPair('epn.value', '30'));
+      expect(request.query.containsKey('ep.currency'), isFalse);
+      expect(request.query.containsKey('ep.items'), isFalse);
+    });
+
+    test('other item fields go as numbered pairs, counted per item', () {
+      final OutgoingRequest request = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[
+          _event(
+            'view_item',
+            parameters: <String, Object>{
+              'items': <Map<String, Object>>[
+                <String, Object>{
+                  'item_id': 'a',
+                  'item_brand': 'B',
+                  'discount': 1.5,
+                  'on_sale': true,
+                  'note': 'x~y',
+                },
+                <String, Object>{'item_name': 'n', 'price': 2.0, 'coupon': 'c'},
+              ],
+            },
+          ),
+        ],
+      ).single;
+      expect(
+        request.query['pr1'],
+        'ida~k0item_brand~v0B~k1discount~v11.5~k2on_sale~v2true~k3note~v3xy',
+      );
+      expect(request.query['pr2'], 'nmn~pr2~k0coupon~v0c');
+    });
+
+    test('numbers, booleans and strings', () {
+      final OutgoingRequest request = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[
+          _event(
+            'e',
+            parameters: <String, Object>{
+              'i': 3,
+              'd': 1.5,
+              'whole': 2.0,
+              'yes': true,
+              'no': false,
+              's': 'a b&c=d+e',
+            },
+            engagement: 2637,
+          ),
+        ],
+      ).single;
+      final Uri url = _encoder().url('www.google-analytics.com', request);
+      expect(url.query, contains('ep.s=a%20b%26c%3Dd%2Be'));
+      final Map<String, String> query = url.queryParameters;
+      expect(query['epn.i'], '3');
+      expect(query['epn.d'], '1.5');
+      expect(query['epn.whole'], '2');
+      expect(query['ep.yes'], 'true');
+      expect(query['ep.no'], 'false');
+      expect(query['ep.s'], 'a b&c=d+e');
+      expect(query['_et'], '2637');
+      expect(query.containsKey('ep.session_id'), isFalse);
+      expect(query.containsKey('epn.engagement_time_msec'), isFalse);
+    });
+
+    test('events go together only when their query is the same', () {
+      final List<OutgoingRequest> requests = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[
+          _event(
+            'first',
+            session: const SessionFacts(number: 1, sessionStart: true),
+          ),
+          _event('a'),
+          _event('b'),
+          _event('buy', parameters: <String, Object>{'currency': 'EUR'}),
+          _event('c'),
+          _event(
+            'next_session',
+            sessionId: 1700009999,
+            session: const SessionFacts(number: 2, sessionStart: true),
+          ),
+          _event(
+            'd',
+            sessionId: 1700009999,
+            session: const SessionFacts(number: 2),
+          ),
+        ],
+      );
+      expect(
+        <List<String>>[
+          for (final OutgoingRequest r in requests)
+            <String>[for (final QueuedEvent e in r.events) e.name],
+        ],
+        <List<String>>[
+          <String>['first'],
+          <String>['a', 'b'],
+          <String>['buy'],
+          <String>['c'],
+          <String>['next_session'],
+          <String>['d'],
+        ],
+      );
+      expect(requests[0].query['seg'], '0');
+      expect(requests[1].query['seg'], '1');
+      expect(requests[2].query['cu'], 'EUR');
+      expect(requests[4].query['sct'], '2');
+      expect(requests[4].query['sid'], '1700009999');
+    });
+
+    test('at most 25 events in a request', () {
+      final List<OutgoingRequest> requests = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[for (int i = 0; i < 26; i++) _event('e$i')],
+      );
+      expect(requests.map((OutgoingRequest r) => r.events.length), <int>[
+        25,
+        1,
+      ]);
+    });
+
+    test('a body stays below 130,000 bytes', () {
+      // Each value is 100 characters of 日, 900 once percent-encoded: about 20 kB a line.
+      final Map<String, Object> big = <String, Object>{
+        for (int i = 0; i < 23; i++) 'p$i': '日' * 100,
+      };
+      final List<OutgoingRequest> requests = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[
+          for (int i = 0; i < 10; i++) _event('e$i', parameters: big),
+        ],
+      );
+      expect(requests.length, greaterThan(1));
+      for (final OutgoingRequest r in requests) {
+        expect(r.body.length, lessThan(130000));
+      }
+      expect(requests.expand((OutgoingRequest r) => r.events).length, 10);
+    });
+
+    test('user properties go on the first event of every request', () {
+      const EventContext context = EventContext(
+        userId: 'capture-user-1',
+        userProperties: <String, String>{
+          'capture_plan': 'pro',
+          'capture_level': '3',
+        },
+      );
+      final List<OutgoingRequest> requests = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[
+          for (int i = 0; i < 27; i++) _event('e$i', context: context),
+        ],
+      );
+      expect(requests, hasLength(2));
+      final List<String> lines = _lines(requests[0]);
+      expect(lines.first, contains('up.capture_plan=pro&up.capture_level=3'));
+      expect(lines.skip(1).where((String l) => l.contains('up.')), isEmpty);
+      // The second request has two events: its first line carries them again.
+      expect(_lines(requests[1]).first, contains('up.capture_plan=pro'));
+    });
+
+    test('consent: gcs from ad_storage, npa from ad_personalization', () {
+      Map<String, String> query(EventContext context) => _encoder()
+          .encode(_clientId, <QueuedEvent>[_event('e', context: context)])
+          .single
+          .query;
+
+      expect(query(const EventContext())['gcs'], 'G111');
+      expect(query(const EventContext())['npa'], '0');
+      final Map<String, String> denied = query(
+        const EventContext(
+          consent: <String, String>{
+            'ad_user_data': 'DENIED',
+            'ad_personalization': 'DENIED',
+          },
+          adStorage: ConsentStatus.denied,
+        ),
+      );
+      expect(denied['gcs'], 'G101');
+      expect(denied['npa'], '1');
+      final Map<String, String> granted = query(
+        const EventContext(
+          consent: <String, String>{'ad_personalization': 'GRANTED'},
+          adStorage: ConsentStatus.granted,
+        ),
+      );
+      expect(granted['gcs'], 'G111');
+      expect(granted['npa'], '0');
+      for (final String key in <String>['gcd', 'dma', 'dma_cps', '_eu']) {
+        expect(denied.containsKey(key), isFalse, reason: key);
+      }
+    });
+
+    test('_s counts the requests of the run, and _p stays', () {
+      final GtagEncoder encoder = _encoder();
+      final OutgoingRequest request = encoder.encode(_clientId, <QueuedEvent>[
+        _event('e'),
+      ]).single;
+      final Uri first = encoder.url('www.google-analytics.com', request);
+      final Uri second = encoder.url('www.google-analytics.com', request);
+      expect(first.queryParameters['_s'], '1');
+      expect(second.queryParameters['_s'], '2');
+      expect(second.queryParameters['_p'], first.queryParameters['_p']);
+      expect(_encoder(seed: 2).pageLoadId, isNot(encoder.pageLoadId));
+    });
+
+    test('nothing the browser alone knows is sent', () {
+      final OutgoingRequest request = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[_event('e')],
+      ).single;
+      for (final String key in <String>[
+        'gtm',
+        'tag_exp',
+        'rcb',
+        'frm',
+        'tfd',
+        'ngs',
+        'pscdl',
+        'dl',
+        'dt',
+        'dr',
+        'uaa',
+        'uab',
+        'uafvl',
+        'uam',
+        'uamb',
+        'uap',
+        'uapv',
+        'uaw',
+      ]) {
+        expect(request.query.containsKey(key), isFalse, reason: key);
+      }
+    });
+  });
+
+  group('client', () {
+    late FirebaseApp app;
+
+    setUp(() => app = _newApp());
+    tearDown(() => app.delete());
+
+    void fakeTest(String name, void Function(_Env env) body) {
+      test(name, () {
+        fakeAsync((FakeAsync fa) => body(_Env(fa, app)));
+      });
+    }
+
+    fakeTest('posts to /g/collect with no secret and no token', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'level_up'));
+      env.wait(analytics.flush());
+      final http.Request request = env.sent.single.request;
+      expect(request.method, 'POST');
+      expect(
+        request.url.toString(),
+        startsWith('https://www.google-analytics.com/g/collect?'),
+      );
+      expect(request.url.queryParameters['tid'], _measurementId);
+      expect(request.url.queryParameters['en'], 'level_up');
+      expect(request.body, isEmpty);
+      expect(request.headers.containsKey('content-type'), isFalse);
+      for (final String key in request.headers.keys) {
+        expect(
+          key.toLowerCase(),
+          isNot(
+            anyOf('authorization', 'x-firebase-appcheck', 'x-firebase-gmpid'),
+          ),
+        );
+      }
+      final String everything =
+          '${request.url}\n${request.headers}\n${request.body}';
+      expect(everything, isNot(contains('api_secret')));
+      expect(everything, isNot(contains('measurement_id')));
+    });
+
+    fakeTest('the EU region goes to region1', (_Env env) {
+      final FirebaseAnalytics analytics = env.create(
+        region: AnalyticsRegion.eu,
+      );
+      env.wait(analytics.logEvent(name: 'e'));
+      env.wait(analytics.flush());
+      expect(env.sent.single.request.url.host, 'region1.google-analytics.com');
+    });
+
+    fakeTest('a new client, its later events, a new session and a reload', (
+      _Env env,
+    ) {
+      final AnalyticsStore store = AnalyticsStore.memory();
+      final FirebaseAnalytics first = env.create(store: store);
+      env.wait(first.setUserProperty(name: 'plan', value: 'pro'));
+      env.wait(first.logEvent(name: 'a'));
+      env.fa.elapse(const Duration(seconds: 1));
+      env.wait(first.logEvent(name: 'b'));
+      env.wait(first.logEvent(name: 'c'));
+      env.wait(first.flush());
+      expect(env.sent, hasLength(2));
+      final _Sent opening = env.sent[0];
+      expect(opening.names, <String>['a']);
+      expect(opening.query, containsPair('_fv', '1'));
+      expect(opening.query, containsPair('_ss', '1'));
+      expect(opening.query, containsPair('_nsi', '1'));
+      expect(opening.query, containsPair('seg', '0'));
+      expect(opening.query, containsPair('sct', '1'));
+      expect(opening.query, containsPair('sid', '$_startSeconds'));
+      expect(opening.query, containsPair('_s', '1'));
+      expect(opening.query, containsPair('up.plan', 'pro'));
+      final _Sent rest = env.sent[1];
+      expect(rest.names, <String>['b', 'c']);
+      expect(rest.request.headers['content-type'], 'text/plain;charset=UTF-8');
+      expect(rest.query, containsPair('seg', '1'));
+      expect(rest.query, containsPair('_s', '2'));
+      expect(rest.query['_p'], opening.query['_p']);
+      for (final Map<String, String> line in rest.lines) {
+        expect(line.keys, isNot(contains('_fv')));
+        expect(line.keys, isNot(contains('_ss')));
+      }
+      expect(rest.lines.first, containsPair('up.plan', 'pro'));
+
+      // A new session, after the timeout.
+      env.fa.elapse(const Duration(minutes: 31));
+      env.wait(first.logEvent(name: 'd'));
+      env.wait(first.close());
+      final _Sent second = env.sent.last;
+      expect(second.query, containsPair('_ss', '1'));
+      expect(second.query, containsPair('_nsi', '1'));
+      expect(second.query.containsKey('_fv'), isFalse);
+      expect(second.query, containsPair('sct', '2'));
+      expect(second.query, containsPair('seg', '0'));
+      final String sessionId = second.query['sid']!;
+      expect(sessionId, isNot('$_startSeconds'));
+
+      // A reload: a new run on the same store, within the session.
+      env.fa.elapse(const Duration(minutes: 1));
+      final FirebaseAnalytics reloaded = env.create(store: store, seed: 99);
+      env.wait(reloaded.logEvent(name: 'e'));
+      env.wait(reloaded.close());
+      final _Sent after = env.sent.last;
+      expect(after.query, containsPair('_s', '1'));
+      expect(after.query['_p'], isNot(opening.query['_p']));
+      expect(after.query, containsPair('sid', sessionId));
+      expect(after.query, containsPair('sct', '2'));
+      expect(after.query, containsPair('seg', '1'));
+      expect(after.query.containsKey('_ss'), isFalse);
+      expect(after.query.containsKey('_fv'), isFalse);
+      expect(after.query['cid'], opening.query['cid']);
+    });
+
+    fakeTest('an event queued in one run keeps its session marks in the '
+        'next', (_Env env) {
+      final AnalyticsStore store = AnalyticsStore.memory();
+      env.status = 503;
+      final FirebaseAnalytics first = env.create(store: store);
+      env.wait(first.logEvent(name: 'a'));
+      env.wait(first.close());
+      env.status = 204;
+      final FirebaseAnalytics second = env.create(store: store, seed: 8);
+      env.wait(second.flush());
+      final Map<String, String> query = env.delivered.single.query;
+      expect(query['en'], 'a');
+      expect(query['_fv'], '1');
+      expect(query['_ss'], '1');
+      expect(query['sct'], '1');
+      expect(query['_s'], '1');
+      env.wait(second.close());
+    });
+
+    fakeTest('a state stored before sessions were counted is not a new '
+        'client', (_Env env) {
+      final AnalyticsStore store = AnalyticsStore.memory();
+      final int last = _start.microsecondsSinceEpoch;
+      env.wait(
+        store.write(
+          '${env.app.name}/$_measurementId/state',
+          '{"v":1,"clientId":"$_clientId","consent":{},'
+              '"sessionId":$_startSeconds,"lastEventMicros":$last}',
+        ),
+      );
+      env.fa.elapse(const Duration(hours: 1));
+      final FirebaseAnalytics analytics = env.create(store: store);
+      env.wait(analytics.logEvent(name: 'e'));
+      env.wait(analytics.close());
+      final Map<String, String> query = env.sent.single.query;
+      expect(query['cid'], _clientId);
+      expect(query.containsKey('_fv'), isFalse);
+      expect(query['_ss'], '1');
+      expect(query['sct'], '2');
+    });
+
+    fakeTest('a reset starts a new client', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      env.wait(analytics.resetAnalyticsData());
+      env.wait(analytics.logEvent(name: 'b'));
+      env.wait(analytics.close());
+      final Map<String, String> query = env.sent.single.query;
+      expect(query['en'], 'b');
+      expect(query['_fv'], '1');
+      expect(query['sct'], '1');
+    });
+
+    fakeTest('consent goes in gcs and npa; analytics storage denied sends '
+        'nothing', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(
+        analytics.setConsent(
+          adStorage: ConsentStatus.denied,
+          adPersonalization: ConsentStatus.denied,
+        ),
+      );
+      env.wait(analytics.logEvent(name: 'a'));
+      env.wait(analytics.flush());
+      expect(env.sent.single.query['gcs'], 'G101');
+      expect(env.sent.single.query['npa'], '1');
+
+      env.wait(analytics.setConsent(analyticsStorage: ConsentStatus.denied));
+      env.wait(analytics.logEvent(name: 'b'));
+      env.wait(analytics.close());
+      expect(env.sent, hasLength(1));
+    });
+
+    fakeTest('a bool parameter is sent as true or false text', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(
+        analytics.logEvent(
+          name: 'e',
+          parameters: <String, Object?>{'debug_mode': true, 'off': false},
+        ),
+      );
+      env.wait(analytics.close());
+      expect(env.sent.single.query['ep.debug_mode'], 'true');
+      expect(env.sent.single.query['ep.off'], 'false');
+    });
+
+    fakeTest('a screen view keeps its page parameters as event parameters', (
+      _Env env,
+    ) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logScreenView(screenName: 'home'));
+      env.wait(analytics.close());
+      final Map<String, String> query = env.sent.single.query;
+      expect(query['en'], 'page_view');
+      expect(query['ep.page_title'], 'home');
+      expect(query['ep.page_location'], 'app://1:123:dart:abc/home');
+      expect(query.containsKey('dl'), isFalse);
+      expect(query.containsKey('dt'), isFalse);
+    });
+
+    for (final int status in <int>[401, 403, 408, 429, 500, 503]) {
+      fakeTest('$status keeps the events and retries', (_Env env) {
+        env.status = status;
+        final FirebaseAnalytics analytics = env.create();
+        env.wait(analytics.logEvent(name: 'e'));
+        env.wait(analytics.flush());
+        expect(env.wait(analytics.queuedEventCount), 1);
+        env.status = 204;
+        env.fa.elapse(const Duration(seconds: 3));
+        expect(env.delivered.single.names, <String>['e']);
+        expect(env.wait(analytics.queuedEventCount), 0);
+        // A retry is a new request of the run.
+        expect(env.sent.map((_Sent s) => s.query['_s']), <String>['1', '2']);
+        env.wait(analytics.close());
+      });
+    }
+
+    for (final int status in <int>[400, 404, 413]) {
+      fakeTest('$status drops the request', (_Env env) {
+        env.status = status;
+        final FirebaseAnalytics analytics = env.create();
+        env.wait(analytics.logEvent(name: 'e'));
+        env.wait(analytics.flush());
+        expect(env.wait(analytics.queuedEventCount), 0);
+        expect(env.warnings.whereType<RequestRejected>(), hasLength(1));
+        env.wait(analytics.close());
+      });
+    }
+
+    fakeTest('a network error keeps the events', (_Env env) {
+      env.status = null;
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'e'));
+      env.wait(analytics.flush());
+      expect(env.wait(analytics.queuedEventCount), 1);
+      env.status = 204;
+      env.wait(analytics.close());
+      expect(env.delivered.single.names, <String>['e']);
+    });
+
+    fakeTest('when one request of a batch fails, the delivered ones leave the '
+        'queue and the rest stay', (_Env env) {
+      // The first request of the batch is answered 204, the second 503.
+      final List<int> answers = <int>[204, 503];
+      int answered = 0;
+      final MockClient client = MockClient((http.Request request) async {
+        final int answer = answers[answered++];
+        env.sent.add(_Sent(request, answer));
+        return http.Response('', answer);
+      });
+      final FirebaseAnalytics analytics = FirebaseAnalytics.test(
+        env.app,
+        transport: AnalyticsTransport.gtag(measurementId: _measurementId),
+        onWarning: env.warnings.add,
+        httpClient: client,
+        clock: env.now,
+        random: Random(3),
+      );
+      env.wait(analytics.logEvent(name: 'a'));
+      env.wait(analytics.logEvent(name: 'b'));
+      env.wait(analytics.logEvent(name: 'c'));
+      env.wait(analytics.flush());
+      expect(answered, 2);
+      expect(env.sent[0].names, <String>['a']);
+      expect(env.sent[1].names, <String>['b', 'c']);
+      expect(env.wait(analytics.queuedEventCount), 2);
+      answers.add(204);
+      env.wait(analytics.close());
+      expect(env.sent.last.names, <String>['b', 'c']);
+      expect(answered, 3);
+    });
+
+    test('the transport checks its measurement id, and the client checks it '
+        'against its own', () async {
+      expect(
+        () => AnalyticsTransport.gtag(measurementId: 'UA-1'),
+        throwsArgumentError,
+      );
+      final FirebaseApp app = _newApp();
+      addTearDown(app.delete);
+      expect(
+        () => FirebaseAnalytics(
+          app,
+          measurementId: 'G-OTHER1234',
+          transport: AnalyticsTransport.gtag(measurementId: _measurementId),
+        ),
+        throwsArgumentError,
+      );
+      final FirebaseAnalytics analytics = FirebaseAnalytics(
+        app,
+        transport: AnalyticsTransport.gtag(measurementId: _measurementId),
+        httpClient: MockClient((_) async => http.Response('', 204)),
+      );
+      expect(analytics.measurementId, _measurementId);
+      expect(
+        analytics.transport.toString(),
+        'AnalyticsTransport.gtag(measurementId: $_measurementId, region: global)',
+      );
+      await analytics.close();
+    });
+  });
+}

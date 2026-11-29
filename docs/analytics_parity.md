@@ -64,8 +64,8 @@ binary, and it reports to an app stream through a channel this package cannot us
 | Global script names | `settings({gtagName, dataLayerName})` J:58 | none | none | none | none | n/a | Names of the page's gtag globals. |
 | Is supported | `isSupported()` J:127: not a browser extension, cookies enabled, IndexedDB present | none | none | none | none in the client; the adapter answers `true` | first release (adapter) | The client works wherever `package:http` works. |
 | Measurement target | Firebase config's `measurementId` | `google-services.json` | `GoogleService-Info.plist` | app options | `measurementId:` (a web stream, `G-…`) | first release | Web streams only (protocol §5). |
-| API secret | none | none | none | none | `AnalyticsTransport.direct(apiSecret:)` or a relay | first release | A Measurement Protocol requirement with no SDK counterpart (spec section 2). |
-| EU collection | gtag setting | none | none | none | `AnalyticsTransport.direct(region: AnalyticsRegion.eu)` | first release | `region1.google-analytics.com` (protocol §1). |
+| API secret | none | none | none | none | `AnalyticsTransport.direct(apiSecret:)` or a relay; none with the experimental `AnalyticsTransport.gtag(measurementId:)` | first release | A Measurement Protocol requirement with no SDK counterpart (spec section 2). The gtag transport speaks gtag.js's undocumented protocol instead ([analytics_gtag.md](analytics_gtag.md)). |
+| EU collection | gtag setting | none | none | none | `AnalyticsTransport.direct(region: AnalyticsRegion.eu)`, also on `AnalyticsTransport.gtag` | first release | `region1.google-analytics.com` (protocol §1). |
 | Shut down | `deleteApp` | none | none | `Terminate()`; `NotifyAppLifecycleChange(kTermination)` on Windows | `close()`, which flushes; it also runs when the app is deleted | first release | `close()` is the counterpart of the Windows termination call. |
 | Upload now | none | none | none | Windows termination only | `flush()` | first release | |
 | Log callback | none | none | none | `SetLogCallback` (Windows) | `package:logging` logger | first release | The same logger as the other packages. |

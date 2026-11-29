@@ -45,8 +45,9 @@ void checkEventName(String name) {
   }
 }
 
-/// Checks the parameters of an event or the default parameters and returns them in the form they are sent:
-/// null values dropped, `bool` as `1` or `0`, `items` as a list of maps.
+/// Checks the parameters of an event or the default parameters and returns them in the form they are kept:
+/// null values dropped, `items` as a list of maps. A `bool` stays a `bool`; each transport's encoding says
+/// how it is sent (the Measurement Protocol as `1` or `0`, see [measurementProtocolValue]).
 Map<String, Object> normalizeParameters(Map<String, Object?> parameters) {
   final Map<String, Object> out = <String, Object>{};
   parameters.forEach((String name, Object? value) {
@@ -107,7 +108,7 @@ Object _normalizeValue(String name, Object value, {String what = 'Parameter'}) {
     return value;
   }
   if (value is bool) {
-    return value ? 1 : 0;
+    return value;
   }
   if (value is num) {
     return checkNumber(name, value, what: what);
@@ -294,6 +295,27 @@ void checkUserId(String? id) {
       'form; pass null to clear it.',
     );
   }
+}
+
+/// A kept parameter value as the Measurement Protocol sends it: a `bool` as `1` or `0`, `items` with their
+/// own values converted, anything else as it is.
+Object measurementProtocolValue(Object value) {
+  if (value is bool) {
+    return value ? 1 : 0;
+  }
+  if (value is List) {
+    return <Object>[
+      for (final Object? item in value)
+        if (item is Map)
+          <String, Object>{
+            for (final MapEntry<Object?, Object?> e in item.entries)
+              e.key! as String: measurementProtocolValue(e.value!),
+          }
+        else
+          item!,
+    ];
+  }
+  return value;
 }
 
 /// The number of UTF-8 bytes of [json] encoded.

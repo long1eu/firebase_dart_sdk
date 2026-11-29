@@ -19,8 +19,6 @@ import 'transport.dart';
 import 'validation.dart';
 import 'warning.dart';
 
-final RegExp _measurementIdPattern = RegExp(r'^G-[A-Z0-9]{4,20}$');
-
 /// Google Analytics for Firebase over the GA4 Measurement Protocol.
 ///
 /// The client records events, user properties and the user id the way Firebase Analytics does, queues them
@@ -50,7 +48,8 @@ final RegExp _measurementIdPattern = RegExp(r'^G-[A-Z0-9]{4,20}$');
 class FirebaseAnalytics {
   /// Creates a client for [app] that sends to the web stream [measurementId] over [transport].
   ///
-  /// - [measurementId]: the `G-…` id of a GA4 web data stream; defaults to `app.options.measurementId`.
+  /// - [measurementId]: the `G-…` id of a GA4 web data stream; defaults to the id of an
+  ///   [AnalyticsTransport.gtag], then to `app.options.measurementId`.
   /// - [store]: where the state and the queue are kept; [AnalyticsStore.memory] by default.
   /// - [options]: sessions, batching and the size of the queue; see [AnalyticsOptions]. It is fixed for the
   ///   life of the client.
@@ -66,8 +65,8 @@ class FirebaseAnalytics {
   ///
   /// The collection endpoint of a direct transport is a setting of [AnalyticsTransport.direct].
   ///
-  /// Throws an [ArgumentError] when [measurementId] is missing or not a `G-` id, or [options] is out of
-  /// range.
+  /// Throws an [ArgumentError] when [measurementId] is missing, not a `G-` id or not the id of an
+  /// [AnalyticsTransport.gtag], or [options] is out of range.
   FirebaseAnalytics(
     FirebaseApp app, {
     String? measurementId,
@@ -131,7 +130,7 @@ class FirebaseAnalytics {
     http.Client? httpClient,
     DateTime Function()? clock,
     Random? random,
-  }) : measurementId = _resolveMeasurementId(app, measurementId),
+  }) : measurementId = _resolveMeasurementId(app, measurementId, transport),
        store = store ?? AnalyticsStore.memory(),
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure(),
@@ -143,6 +142,8 @@ class FirebaseAnalytics {
       measurementId: this.measurementId,
       warn: _warn,
       httpClient: httpClient,
+      device: device,
+      random: _random,
     );
     _activeSince = _clock();
     // A deleted app's name throws, so a deleted app is refused here: its onDeleteApp would never fire.
@@ -150,12 +151,27 @@ class FirebaseAnalytics {
     _appDeleted = app.onDeleteApp.listen((String _) => _closeQuietly());
   }
 
-  static String _resolveMeasurementId(FirebaseApp app, String? given) {
-    final String? id = given ?? app.options.measurementId;
+  static String _resolveMeasurementId(
+    FirebaseApp app,
+    String? given,
+    AnalyticsTransport transport,
+  ) {
+    final String? bound = switch (transport) {
+      GtagTransport(:final String measurementId) => measurementId,
+      _ => null,
+    };
+    final String? id = given ?? bound ?? app.options.measurementId;
     if (id == null) {
       throw ArgumentError.notNull('measurementId');
     }
-    if (!_measurementIdPattern.hasMatch(id)) {
+    if (bound != null && bound != id) {
+      throw ArgumentError.value(
+        id,
+        'measurementId',
+        'Differs from the measurement id of the transport ($bound)',
+      );
+    }
+    if (!measurementIdPattern.hasMatch(id)) {
       throw ArgumentError.value(
         id,
         'measurementId',
@@ -278,6 +294,10 @@ class FirebaseAnalytics {
       final int sessionId = newSession
           ? max(now.millisecondsSinceEpoch ~/ 1000, (_state.sessionId ?? 0) + 1)
           : _state.sessionId!;
+      final int previousCount = _state.sessionCount;
+      final int sessionCount = newSession
+          ? min(previousCount + 1, maxSessionCount)
+          : max(previousCount, 1);
       final QueuedEvent event = QueuedEvent(
         name: name,
         parameters: <String, Object>{
@@ -287,6 +307,11 @@ class FirebaseAnalytics {
         },
         timestampMicros: nowMicros,
         context: _context(),
+        session: SessionFacts(
+          number: sessionCount,
+          sessionStart: newSession,
+          firstVisit: newSession && previousCount == 0,
+        ),
       );
       final String clientId = await _clientId();
       if (encodedSize(_requestBody(clientId, <QueuedEvent>[event])) >=
@@ -299,7 +324,8 @@ class FirebaseAnalytics {
       _engagementMs(now, peek: false);
       _state
         ..sessionId = sessionId
-        ..lastEventMicros = nowMicros;
+        ..lastEventMicros = nowMicros
+        ..sessionCount = sessionCount;
       _enqueue(event);
       await _saveState();
       _scheduleSend();
@@ -508,7 +534,8 @@ class FirebaseAnalytics {
         ..userId = null
         ..userProperties = <String, String>{}
         ..sessionId = null
-        ..lastEventMicros = null;
+        ..lastEventMicros = null
+        ..sessionCount = 0;
       _stateUnreadable = false;
       // The queue first: after a crash between the two writes, the old user's events must not go out
       // under the new client id.
@@ -739,6 +766,7 @@ class FirebaseAnalytics {
     userId: _state.userId,
     userProperties: Map<String, String>.unmodifiable(_state.userProperties),
     consent: _state.consent.toRequest(),
+    adStorage: _state.consent.adStorage,
   );
 
   /// The engagement since the previous event, in milliseconds: the time the app was active, at least 1 and
@@ -868,38 +896,46 @@ class FirebaseAnalytics {
         if (batch == null) {
           break;
         }
-        final SendOutcome outcome = await _sender.send(
-          batch.body,
-          // Asked just before the request leaves, after the tokens were read: a switch turned off, a
-          // consent denied, a queue dropped or a close meanwhile stops it.
-          stillWanted: () => _locked(
-            () async =>
-                !_closed && _collecting && batch.generation == _queueGeneration,
-            allowClosed: true,
-          ),
-        );
-        final bool keepGoing = await _locked(() async {
-          if (outcome == SendOutcome.skipped) {
-            return false;
-          }
-          if (outcome == SendOutcome.retry) {
-            _failures++;
-            if (!_closed) {
-              _scheduleRetry();
+        // The transport may need more than one request for a batch; each request's events leave the queue
+        // once it is delivered, and the first that fails stops the rest.
+        for (final OutgoingRequest request in _sender.requests(
+          batch.outgoing,
+        )) {
+          final SendOutcome outcome = await _sender.send(
+            request,
+            // Asked just before the request leaves, after the tokens were read: a switch turned off, a
+            // consent denied, a queue dropped or a close meanwhile stops it.
+            stillWanted: () => _locked(
+              () async =>
+                  !_closed &&
+                  _collecting &&
+                  batch.generation == _queueGeneration,
+              allowClosed: true,
+            ),
+          );
+          final bool keepGoing = await _locked(() async {
+            if (outcome == SendOutcome.skipped) {
+              return false;
             }
-            return false;
-          }
-          _failures = 0;
-          if (batch.generation == _queueGeneration) {
-            for (final QueuedEvent event in batch.events) {
-              _queue.remove(event);
+            if (outcome == SendOutcome.retry) {
+              _failures++;
+              if (!_closed) {
+                _scheduleRetry();
+              }
+              return false;
             }
-            _markQueueDirty();
+            _failures = 0;
+            if (batch.generation == _queueGeneration) {
+              for (final QueuedEvent event in request.events) {
+                _queue.remove(event);
+              }
+              _markQueueDirty();
+            }
+            return true;
+          }, allowClosed: true);
+          if (!keepGoing) {
+            return;
           }
-          return true;
-        }, allowClosed: true);
-        if (!keepGoing) {
-          return;
         }
       }
     } while (_sendAgain);
@@ -972,7 +1008,10 @@ class FirebaseAnalytics {
     final List<int> body = utf8.encode(
       jsonEncode(_requestBody(clientId, events, context)),
     );
-    return _Batch(events, body, _queueGeneration);
+    return _Batch(
+      OutgoingBatch(clientId: clientId, events: events, json: body),
+      _queueGeneration,
+    );
   }
 
   Map<String, Object> _requestBody(
@@ -1003,9 +1042,8 @@ class FirebaseAnalytics {
 }
 
 class _Batch {
-  _Batch(this.events, this.body, this.generation);
+  _Batch(this.outgoing, this.generation);
 
-  final List<QueuedEvent> events;
-  final List<int> body;
+  final OutgoingBatch outgoing;
   final int generation;
 }
