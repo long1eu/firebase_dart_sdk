@@ -14,6 +14,18 @@ import Foundation
 ///
 /// Nothing here logs: no print, NSLog or os_log, so no token, code, nonce or name reaches the
 /// system log. The channel's calls and the controller's delegate run on the main thread.
+///
+/// Known limits, none of which can deliver a credential to the wrong sign-in:
+///
+/// - No cancel when the Dart side goes away. A hot restart keeps the engine and this plugin, and
+///   tells the plugin nothing; the plugin does not implement `detachFromEngine` either (iOS only,
+///   and not called on a hot restart). `active` then stays set and its sheet stays up: every new
+///   sign-in is `busy` until the person closes the sheet. Its answer goes to a reply nobody reads.
+/// - A `cancel` may never be answered. On iOS 16 and macOS 13 and later the reply waits for the
+///   delegate to fire after `controller.cancel()`. If Apple never fires it, the `FlutterResult` is
+///   never called and `active` stays set until the app restarts. No timer answers it instead: a
+///   freed slot could start a second controller beside a sheet that is still on screen. The Dart
+///   side stops waiting after `ProviderAppChannel.cancelWait`.
 public class SecureFlowFlutterPlugin: NSObject, FlutterPlugin {
   /// The request whose controller may still be on screen. Kept until its delegate fires, even
   /// after its answer went (a cancel), so that no second controller starts alongside it.
@@ -95,6 +107,11 @@ public class SecureFlowFlutterPlugin: NSObject, FlutterPlugin {
       case .failure(let failure): result(Self.error(failure))
       }
     }
+    // `active` is the only strong reference to the request, and this closure runs from inside
+    // the request's `finish()`: clearing `active` here may release the request while `finish()` is
+    // still on the stack. That holds only by convention: `finish()` must not touch `self` after it
+    // calls `onFinished` (see the note there). `unowned` is safe for the same reason: the request
+    // is alive whenever it calls this.
     request.onFinished = { [weak self, unowned request] in
       if self?.active === request {
         self?.active = nil

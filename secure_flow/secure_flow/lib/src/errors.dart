@@ -48,9 +48,22 @@ final class SecureFlowCancelled extends SecureFlowException {
 /// view for OAuth, which RFC 8252 forbids), or the flow cannot drive it (a provider app for another
 /// provider). The caller decides what to do; nothing falls
 /// back on its own.
+///
+/// Also what a run on the loopback server ends with when something else took part in it (see
+/// `SecureFlow.run`), and when it requires the check of the account and the system cannot make
+/// it ([accountCheckUnavailable]).
 final class SecureFlowRefused extends SecureFlowException {
   /// A refusal.
-  const SecureFlowRefused(super.message);
+  const SecureFlowRefused(
+    super.message, {
+    this.accountCheckUnavailable = false,
+  });
+
+  /// True when the run was started with `SecureFlowAccountCheck.runWithAccountCheck` on a system
+  /// that cannot tell which account a connection to the loopback server belongs to. The run
+  /// ended before anything was shown, and it ends the same way every time on this system:
+  /// running it again does not help. False for every other refusal.
+  final bool accountCheckUnavailable;
 }
 
 /// No presenter of the environment fits the flow (see `SecureFlow.choosePresenter`): pass one.

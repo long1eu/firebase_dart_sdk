@@ -24,7 +24,8 @@ interface FacebookLoginDriver {
  * The channel logic of the Android plugin, without Flutter's or Facebook's runtime: one login at a
  * time, its generation, its cancel, and its outcome. JVM tests drive it with a fake driver.
  *
- * A `cancel` answers the pending sign-in with `canceled` at once. The login stays active (busy)
+ * A `cancel` answers the pending sign-in with `appCanceled` at once (the code of a cancel by the
+ * app; `canceled` is the person's). The login stays active (busy)
  * until its outcome returns (Facebook's screen covers the app until then), and that late outcome
  * is dropped: a result of one login never answers another.
  */
@@ -89,7 +90,7 @@ class FacebookSignIn(private val driver: FacebookLoginDriver) {
     private fun cancel(generation: Any?) {
         val current = login ?: return
         if (current.generation == generation) {
-            current.result?.let { sendError(it, FacebookSignInFailure("canceled")) }
+            current.result?.let { sendError(it, FacebookSignInFailure("appCanceled")) }
             current.result = null
         }
     }

@@ -6,6 +6,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:secure_flow/secure_flow.dart';
+import 'package:secure_flow/src/loopback_settings.dart';
+
+/// Runs [body] so that the loopback server of every run that starts inside it takes an answer at
+/// once. The simulated browser answers at once, where a person needs seconds: without this,
+/// every run would hold its answer for the three seconds after the launch (`defaultLaunchHold`).
+/// The setting is in the zone of [body] only. `at_once.dart` has a `test` that does this for
+/// every test of a file; `launch_test.dart` tests the hold itself.
+R answeringAtOnce<R>(R Function() body) =>
+    const LoopbackSettings(launchHold: Duration.zero).run(body);
 
 /// What the simulated browser got back.
 class Answer {
@@ -30,6 +39,8 @@ Future<Answer> send(
   try {
     final Uri target = address == null ? url : url.replace(host: address);
     final HttpClientRequest request = await client.openUrl(method, target);
+    // A redirect is returned, not followed: the launch address answers with one.
+    request.followRedirects = false;
     request.headers.set(
       HttpHeaders.hostHeader,
       hostHeader ?? '${url.host}:${url.port}',
@@ -47,6 +58,16 @@ Future<Answer> send(
   } finally {
     client.close(force: true);
   }
+}
+
+/// What the person's browser does first with the launch address [shown] to a presenter: one GET.
+/// Returns the URL of the flow, which the answer redirects to.
+Future<Uri> launch(Uri shown) async {
+  final Answer answer = await send('GET', shown);
+  if (answer.status != HttpStatus.found) {
+    throw StateError('The launch address answered ${answer.status}.');
+  }
+  return Uri.parse(answer.headers.value(HttpHeaders.locationHeader)!);
 }
 
 /// Posts a form to the path of [url] (without its query), as the form of a page would.

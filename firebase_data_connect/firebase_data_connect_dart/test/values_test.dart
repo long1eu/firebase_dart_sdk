@@ -323,11 +323,13 @@ void main() {
           <String, Object?>{},
           <String, Object?>{'count': _overSafe},
         ],
-      }, 'variables.items[3].count');
+      }, 'variables.<key>[3].<key>');
     }, skip: _numberTypeSkip);
 
     test('-(2^53 + 1) throws', () async {
-      await expectRefused(<String, Object?>{'n': -_overSafe}, 'variables.n');
+      await expectRefused(<String, Object?>{
+        'n': -_overSafe,
+      }, 'variables.<key>');
     }, skip: _numberTypeSkip);
 
     test('1e20 decoded from JSON is a finite double and is sent, on every '
@@ -366,28 +368,56 @@ void main() {
     });
 
     test('NaN throws', () async {
-      await expectRefused(<String, Object?>{'x': double.nan}, 'variables.x');
+      await expectRefused(<String, Object?>{
+        'x': double.nan,
+      }, 'variables.<key>');
     });
 
     test('Infinity throws', () async {
       await expectRefused(<String, Object?>{
         'l': <Object?>[double.infinity],
-      }, 'variables.l[0]');
+      }, 'variables.<key>[0]');
       await expectRefused(<String, Object?>{
         'x': double.negativeInfinity,
-      }, 'variables.x');
+      }, 'variables.<key>');
     });
 
     test('non-string keys throw, naming the map', () async {
       await expectRefused(<String, Object?>{
         'm': <Object?, Object?>{1: 'one'},
-      }, 'variables.m');
+      }, 'variables.<key>');
+    });
+
+    test('the error names no key: a map may be keyed by user data', () async {
+      const String key = 'alice@example.com';
+      final Map<String, Object?> variables = <String, Object?>{
+        'byEmail': <String, Object?>{
+          key: <Object?>[double.nan],
+        },
+      };
+      await expectRefused(variables, 'variables.<key>.<key>[0]');
+      for (final Future<Object?> Function() call
+          in <Future<Object?> Function()>[
+            () => dataConnect.executeQuery('Op', variables: variables),
+            () => dataConnect.executeMutation('Op', variables: variables),
+          ]) {
+        await expectLater(
+          call(),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.toString(),
+              'toString()',
+              allOf(isNot(contains(key)), isNot(contains('byEmail'))),
+            ),
+          ),
+        );
+      }
     });
 
     test('another type throws, naming the path', () async {
       await expectRefused(<String, Object?>{
         'when': DateTime.utc(2024),
-      }, 'variables.when');
+      }, 'variables.<key>');
     });
 
     test('depth 100 is sent', () async {
@@ -404,7 +434,7 @@ void main() {
           isA<ArgumentError>().having(
             (ArgumentError e) => e.name,
             'name',
-            startsWith('variables.a.a'),
+            startsWith('variables.<key>.<key>'),
           ),
         ),
       );
@@ -508,7 +538,7 @@ void main() {
           'Op',
           variables: <String, Object?>{'n': _overSafe},
         ),
-        throwsA(_argumentErrorAt('variables.n')),
+        throwsA(_argumentErrorAt('variables.<key>')),
       );
       expect(client.requests, isEmpty);
     }, skip: _numberTypeSkip);

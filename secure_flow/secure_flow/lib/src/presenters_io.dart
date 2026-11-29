@@ -5,56 +5,59 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:secure_flow/src/browser_command.dart';
+import 'package:secure_flow/src/browser_open_io.dart';
 import 'package:secure_flow/src/device_code.dart';
 import 'package:secure_flow/src/flow.dart';
 import 'package:secure_flow/src/presenter.dart';
 
-/// Opens [url] in the default browser of the desktop: `open` on macOS, `xdg-open` on Linux,
-/// `rundll32 url.dll,FileProtocolHandler` on Windows. The URL is passed as one argument, without a
-/// shell. It only opens the URL; `SystemBrowserPresenter` runs a whole flow.
+/// Opens [url] in the default browser of the desktop: `/usr/bin/open` on macOS, `xdg-open` on
+/// Linux, `rundll32.exe url.dll,FileProtocolHandler` of the Windows system folder on Windows. The
+/// opener is started by its absolute path (on Linux where `xdg-open` is found in `/usr/bin`,
+/// `/bin`, `/usr/local/bin` or an absolute folder of `PATH`), never by its bare name and never
+/// from the current folder. The URL is passed as one argument, without a shell. It only opens
+/// the URL; `SystemBrowserPresenter` runs a whole flow.
+///
+/// [url] must be an `http` or `https` URL with a host; anything else (`file:`, an app's scheme)
+/// throws an [ArgumentError], as the opener would hand it to whatever program is registered for it.
+///
+/// The URL is in the arguments of the opener, and of a browser that was not running yet. Other
+/// accounts of the machine can read them on Linux (`/proc/<pid>/cmdline`) and on macOS (`ps`).
+/// A flow of this package therefore never passes its real URL here, only its launch address
+/// ([SecureFlow.run]); do not pass a URL that holds a secret yourself.
 ///
 /// Throws an [UnsupportedError] on other systems (Android, iOS, Fuchsia) and on the web, and a
-/// [StateError] when the command fails. The message does not contain the URL.
-Future<void> openInSystemBrowser(Uri url) async {
-  final ({String executable, List<String> arguments})? command = browserCommand(
-    Platform.operatingSystem,
-    url,
-  );
-  if (command == null) {
-    throw UnsupportedError(
-      'openInSystemBrowser works on macOS, Linux and Windows, not on '
-      '${Platform.operatingSystem}: pass a presenter that can show a URL there.',
-    );
-  }
-  final ProcessResult result;
-  try {
-    result = await Process.run(command.executable, command.arguments);
-  } on ProcessException catch (e) {
-    throw StateError(
-      'Could not open the browser with ${command.executable}: ${e.message}',
-    );
-  }
-  if (result.exitCode != 0) {
-    throw StateError(
-      'Could not open the browser: ${command.executable} exited with ${result.exitCode}.',
-    );
-  }
-}
+/// [StateError] when the command fails or, on Linux, when no `xdg-open` is found in those
+/// folders. No message contains the URL.
+Future<void> openInSystemBrowser(Uri url) => openWithBrowserCommand(
+  url,
+  operatingSystem: Platform.operatingSystem,
+  environment: Platform.environment,
+  exists: (String path) => File(path).existsSync(),
+);
 
-/// Shows a flow in the system browser: opens its URL with [open] ([openInSystemBrowser] by
-/// default); the answer comes back over the loopback server. Kind
+/// Shows a flow in the system browser: opens its launch address with [open]
+/// ([openInSystemBrowser] by default); the answer comes back over the loopback server. Kind
 /// [SecurePresenterKind.systemBrowser]; in the environment when there is a display.
 ///
 /// What it protects against: the answer is taken only from the loopback interface, on the flow's
 /// path, with the flow's `Host` (no DNS rebinding), with the state of this run (compared in
-/// constant time, good once), before the timeout; nothing of the flow is logged. What it does not
-/// protect against: other local programs, and on Linux other local users. The URL is in the
-/// arguments of the opener (`xdg-open`, `open`, `rundll32`) and, when the browser was not running
-/// yet, of the browser for as long as it runs; on Linux `/proc/<pid>/cmdline` shows them to every
-/// local account by default. Any local account can reach the loopback port, and a program of the
-/// same user can drive the browser. Nor does it protect against a browser that is not the
-/// person's.
+/// constant time, good once), before the timeout; nothing of the flow is logged.
+///
+/// Other accounts of the machine: the arguments of the opener (`xdg-open`, `open`, `rundll32`)
+/// and, when the browser was not running yet, of the browser for as long as it runs, are readable
+/// by every local account on Linux (`/proc/<pid>/cmdline`) and macOS (`ps`). They hold only the
+/// launch address of the run, which is good for one request; the URL of the flow (its state, and
+/// the PKCE challenge and nonce of an OAuth request) goes to the browser in the answer to that
+/// request ([SecureFlow.run] describes the launch). On Linux and macOS the launch address and the
+/// answer are taken only from a connection of this program's own account (or of root), so
+/// another account that reads the launch address can end the run but not answer it. An answer
+/// waits until 3 seconds have passed since the launch address was fetched, and 15 seconds where
+/// the system cannot tell the account, for a second request to the launch address, which ends
+/// the run.
+///
+/// What it does not protect against: programs of the same account, which can read the browser's
+/// memory, drive the browser, or read this program's; an administrator; and a browser that is
+/// not the person's.
 final class SystemBrowserPresenter extends LoopbackPresenter {
   /// A presenter that opens URLs with [open]; replace it only in tests.
   const SystemBrowserPresenter({this.open = openInSystemBrowser});
@@ -72,11 +75,11 @@ final class SystemBrowserPresenter extends LoopbackPresenter {
 /// A terminal. Kind [SecurePresenterKind.console]; in the environment when stdin and stderr are
 /// terminals.
 ///
-/// * As a [LoopbackPresenter] it writes the URL of a flow, and nothing else, as one line to the
-///   sink (stderr by default), for the person to open in a browser on the same machine. It is
-///   only a URL on a terminal: anyone who sees the terminal sees it (it carries the state of the
-///   run), and the answer can only come from a browser that reaches this machine's loopback
-///   interface. Over SSH that needs a port forward (`ssh -L <port>:<host>:<port>`, while the flow
+/// * As a [LoopbackPresenter] it writes the launch address of a flow, and nothing else, as one
+///   line to the sink (stderr by default), for the person to open in a browser on the same
+///   machine. It is only a URL on a terminal: anyone who sees the terminal sees it. It is good
+///   for one request (opening it twice ends the run), and the answer can only come from a browser
+///   that reaches this machine's loopback interface, as the same account on Linux and macOS. Over SSH that needs a port forward (`ssh -L <port>:<host>:<port>`, while the flow
 ///   waits); without it the run ends with a [SecureFlowTimeout] whose message says so.
 /// * As a [PromptPresenter] (a `CodeEntryFlow`) it writes the prompt to the sink and reads one line
 ///   from the input (stdin by default): no browser at all. What is typed is visible on the

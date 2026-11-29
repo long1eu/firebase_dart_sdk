@@ -11,8 +11,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:secure_flow/secure_flow.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'browser.dart';
 
 /// The state format of the relay (README, "Sign in with Apple through a relay").
@@ -100,7 +101,7 @@ Future<T> _run<T>(
   Future<void>? browsing;
   try {
     return await CallbackPresenter((Uri url) {
-      browsing = browser(url);
+      browsing = launch(url).then(browser);
     }).run(flow, timeout: timeout);
   } finally {
     await browsing;
@@ -425,11 +426,65 @@ void main() {
       );
       expect(error, isA<StateError>());
     });
+
+    test('also after a run that sent a browser to Apple and then timed '
+        'out', () async {
+      final AppleWebFlow flow = _flow();
+      expect(
+        await _errorOf(
+          _run(flow, (Uri url) async {}, timeout: const Duration(seconds: 1)),
+        ),
+        isA<SecureFlowTimeout>(),
+      );
+      expect(
+        await _errorOf(
+          _run(flow, (Uri url) async => fail('a second run showed $url')),
+        ),
+        isA<StateError>(),
+      );
+    });
+
+    test('a run that gave nothing away does not use the flow up: a presenter '
+        'that fails, a launch address nobody fetched', () async {
+      final AppleWebFlow flow = _flow();
+      expect(
+        await _errorOf(
+          CallbackPresenter(
+            (Uri url) => throw StateError('no browser'),
+          ).run(flow),
+        ),
+        isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          'no browser',
+        ),
+      );
+      expect(
+        await _errorOf(
+          CallbackPresenter(
+            (Uri url) {},
+          ).run(flow, timeout: const Duration(milliseconds: 200)),
+        ),
+        isA<SecureFlowTimeout>(),
+      );
+      final AppleWebResult result = await _run(
+        flow,
+        (Uri url) => relayForward(appleAnswer(url)),
+      );
+      expect(result.idToken, isNotEmpty);
+      expect(
+        await _errorOf(
+          _run(flow, (Uri url) async => fail('a second run showed $url')),
+        ),
+        isA<StateError>(),
+      );
+    });
   });
 
   group('what the listener refuses without ending the wait', () {
     test(
-      'another origin, an opaque origin, http, a wrong state, path or host',
+      'another origin, an opaque origin, http, a wrong state or host, a path or a secret that '
+      'only starts right',
       () async {
         final List<int> statuses = <int>[];
         final List<String?> refusals = <String?>[];
@@ -459,12 +514,6 @@ void main() {
           note(
             await postForm(target, <String, String>{
               'state': 'x' * 43,
-              'id_token': answer['id_token']!,
-            }, origin: relayOrigin),
-          );
-          note(
-            await postForm(target.replace(path: '/other'), <String, String>{
-              'state': match[3]!,
               'id_token': answer['id_token']!,
             }, origin: relayOrigin),
           );
@@ -520,10 +569,9 @@ void main() {
           400,
           400,
           404,
-          404,
           400,
           400,
-          404,
+          400,
           400,
         ]);
         // Which check refused each: never a value of the request or of the run.
@@ -536,10 +584,10 @@ void main() {
           'origin',
           'state',
           null,
-          null,
           'state',
           'host',
-          null,
+          // A GET without the state: refused before the flow is asked for a page.
+          'state',
           'content-type',
         ]);
         expect(result.idToken, isNotEmpty);
@@ -734,6 +782,11 @@ void main() {
         'apple-relay.example.com/r',
         // Not ASCII: the browser's Origin would be the xn-- form and never match.
         'https://b\u00fccher.example/r',
+        // An underscore where no registered domain has one.
+        'https://apple_relay.com/r',
+        'https://relay.apple_relay.com/r',
+        'https://relay.example.c_m/r',
+        'https://relay.example_.com/r',
       ]) {
         expect(
           () => AppleRelay(servicesId: servicesId, returnUrl: Uri.parse(url)),
@@ -755,6 +808,14 @@ void main() {
         );
       }
       expect(relay.origin, relayOrigin);
+      // In a subdomain a real host can have an underscore.
+      expect(
+        AppleRelay(
+          servicesId: servicesId,
+          returnUrl: Uri.parse('https://my_app.a_b.pages.example/r'),
+        ).origin,
+        'https://my_app.a_b.pages.example',
+      );
     });
 
     test(

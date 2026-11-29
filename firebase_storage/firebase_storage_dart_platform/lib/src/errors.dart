@@ -11,7 +11,10 @@ const String storagePlugin = 'firebase_storage';
 /// `firebase_storage` and the code of the JS SDK without its `storage/` prefix
 /// (`object-not-found`, `unauthorized`, ...), as the official plugin reports
 /// them. Apps catch the `FirebaseException` of `firebase_core`, a different
-/// class, so the fields are copied over. Anything else is returned unchanged.
+/// class, so the fields are copied over. That includes the `core/app-deleted`
+/// `AppDeletedException` of a request in flight when its `firebase_app_dart`
+/// app is deleted (it is also a [StateError], the copy is not). Anything else
+/// is returned unchanged.
 Object convertError(Object error, [StackTrace? stackTrace]) {
   if (error is dart_app.FirebaseException) {
     return FirebaseException(

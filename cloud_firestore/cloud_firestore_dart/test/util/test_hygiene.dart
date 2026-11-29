@@ -8,12 +8,13 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/firestore_multi_db_c
 import 'package:test/test.dart';
 
 /// The instances created with `Firestore.instanceFor` that are still running,
-/// as `app/database` keys.
+/// as `app/database` names (the registry's own keys stay internal).
 List<String> runningFirestoreInstances() {
   return <String>[
-    for (final MapEntry<String, FirebaseFirestore> entry
-        in FirestoreMultiDbComponent.instances.entries)
-      if (!entry.value.client.isTerminated) entry.key
+    for (final FirebaseFirestore firestore
+        in FirestoreMultiDbComponent.instances.values)
+      if (!firestore.client.isTerminated)
+        '${firestore.app.name}/${firestore.databaseId}',
   ];
 }
 

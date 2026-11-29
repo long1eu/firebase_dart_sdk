@@ -1,5 +1,5 @@
 name: firebase_core_dart
-description: Dart implementation of firebase_core using firebase_core_vm
+description: Dart implementation of firebase_core using firebase_core_vm, a pure-Dart Firebase Core SDK for Flutter apps.
 version: 0.0.1
 homepage: https://github.com/fluttercommunity/firebase_dart_sdk/tree/develop/firebase_core/firebase_core_dart
 

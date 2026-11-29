@@ -1,6 +1,7 @@
 // Tests through the official firebase_storage API, against a fake backend:
 // instances and settings, the mapping of each operation, and the errors.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -124,6 +125,43 @@ void main() {
       expect(() => FirebaseStorageDart.clientFor(app), throwsA(noApp));
       expect(dartAppNamed(app.name), isFalse);
       expect(backend.requests, isEmpty);
+    });
+
+    test('a request in flight when the app is deleted fails with '
+        "firebase_core's app-deleted, not a StateError", () async {
+      // What the Firestore shim's hook does when the FlutterFire app is
+      // deleted: the shared firebase_app_dart app goes with it, while an
+      // upload waits between two chunks.
+      final FirebaseApp app = await newApp();
+      final fs.FirebaseStorage client = FirebaseStorageDart.clientFor(app);
+      final Completer<void> gate = backend.chunkGate = Completer<void>();
+      final UploadTask task = FirebaseStorage.instanceFor(
+        app: app,
+      ).ref('big').putData(Uint8List(700 * 1024));
+      await pumpEventQueue();
+      await app.delete();
+      await client.app.delete();
+      gate.complete();
+
+      await expectLater(
+        task,
+        throwsA(
+          isA<FirebaseException>()
+              .having((FirebaseException e) => e.plugin, 'plugin', 'core')
+              .having((FirebaseException e) => e.code, 'code', 'app-deleted')
+              .having(
+                (FirebaseException e) => e,
+                'not the client exception',
+                isNot(isA<dart_app.FirebaseException>()),
+              )
+              .having(
+                (FirebaseException e) => e,
+                'not a StateError',
+                isNot(isA<StateError>()),
+              ),
+        ),
+      );
+      expect(task.snapshot.state, TaskState.error);
     });
   });
 

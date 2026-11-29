@@ -165,9 +165,11 @@ _Outcome _start(
 FacebookDeviceFlow _flow(
   _FakeGraph graph, {
   List<String> scopes = const <String>['public_profile'],
+  String? appName,
 }) => FacebookDeviceFlow(
   clientAccessToken: _clientAccessToken,
   scopes: scopes,
+  appName: appName,
   post: graph.post,
 );
 
@@ -258,7 +260,8 @@ void main() {
           );
           expect(
             code.toString(),
-            'Open https://www.facebook.com/device on any device and enter the code $_userCode.',
+            'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+            '${DeviceCode.caution}',
           );
         });
       },
@@ -899,41 +902,165 @@ void main() {
       });
     });
 
-    test(
-      'a device/login answer the flow cannot trust: response, nothing shown',
-      () {
-        final List<_Responder> answers = <_Responder>[
-          _login(verificationUri: 'http://www.facebook.com/device'),
-          _login(verificationUri: 'javascript:alert(1)'),
-          _login(verificationUri: 'https://user@www.facebook.com/device'),
-          _login(userCode: 'A1\u001b[2JNWZ9'),
-          _login(userCode: ''),
-          _login(expiresIn: 0),
-          _login(interval: '5'),
-          _login(interval: 61),
-          _login(expiresIn: 3601),
-          (_Request _) => _json(200, <String, Object?>{
-            'user_code': _userCode,
-            'verification_uri': 'https://www.facebook.com/device',
-            'expires_in': 420,
-          }),
-        ];
-        for (final _Responder answer in answers) {
-          fakeAsync((FakeAsync async) {
-            final _FakeGraph graph = _FakeGraph(async, login: answer);
-            final _Presenter presenter = _Presenter();
-            final _Outcome outcome = _start(_flow(graph), presenter);
-            async.elapse(const Duration(minutes: 1));
-            expect(
-              outcome.error,
-              _failure(FacebookDeviceFailureReason.response),
-            );
-            expect(presenter.shown, isEmpty);
-            expect(graph.polls, isEmpty);
-          });
-        }
-      },
-    );
+    test('a device/login answer the flow cannot trust: response, nothing shown', () {
+      final List<_Responder> answers = <_Responder>[
+        _login(verificationUri: 'http://www.facebook.com/device'),
+        _login(verificationUri: 'javascript:alert(1)'),
+        _login(verificationUri: 'https://user@www.facebook.com/device'),
+        // A page that is not Facebook's: the person would type the code, and sign in, there.
+        _login(verificationUri: 'https://evil.example/device'),
+        _login(verificationUri: 'https://www.facebook.com.evil.example/device'),
+        _login(verificationUri: 'https://evilfacebook.com/device'),
+        // A host with a percent-encoded character stays as it is in a parsed Uri and ends with
+        // .facebook.com; whatever decodes it opens evil.example.
+        _login(verificationUri: 'https://evil.example%2F.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%2f.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%23.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%3F@facebook.com/'),
+        _login(verificationUri: 'https://www_x.facebook.com/device'),
+        _login(verificationUri: 'https://[::1].facebook.com/device'),
+        _login(verificationUri: r'https://evil.example\.facebook.com/device'),
+        _login(verificationUri: 'https://facebook.com.:443@evil.example/'),
+        _login(verificationUri: 'https://www.facebook.com:8443/device'),
+        _login(verificationUri: 'https:///device'),
+        // Control characters, a space or a letter outside ASCII: nothing of it is shown.
+        _login(verificationUri: 'https://www.facebook.com/device\u001b[2J'),
+        _login(verificationUri: 'https://www.facebook.com/device\r\nOpen x'),
+        _login(verificationUri: 'https://www.facebook.com/\u0000device'),
+        _login(verificationUri: 'https://www.facebook.com/device now'),
+        _login(verificationUri: 'https://www.f\u0430cebook.com/device'),
+        _login(verificationUri: 'https://www.facebook.com/\u202edevice'),
+        _login(userCode: 'A1\u001b[2JNWZ9'),
+        _login(userCode: ''),
+        _login(expiresIn: 0),
+        _login(interval: '5'),
+        _login(interval: 61),
+        _login(expiresIn: 3601),
+        (_Request _) => _json(200, <String, Object?>{
+          'user_code': _userCode,
+          'verification_uri': 'https://www.facebook.com/device',
+          'expires_in': 420,
+        }),
+      ];
+      for (final _Responder answer in answers) {
+        fakeAsync((FakeAsync async) {
+          final _FakeGraph graph = _FakeGraph(async, login: answer);
+          final _Presenter presenter = _Presenter();
+          final _Outcome outcome = _start(_flow(graph), presenter);
+          async.elapse(const Duration(minutes: 1));
+          expect(outcome.error, _failure(FacebookDeviceFailureReason.response));
+          expect(presenter.shown, isEmpty);
+          expect(graph.polls, isEmpty);
+        });
+      }
+    });
+  });
+
+  test('a verification URL on facebook.com or a subdomain of it is shown', () {
+    for (final (String answered, String shown) in <(String, String)>[
+      ('https://facebook.com/device', 'https://facebook.com/device'),
+      ('https://m.facebook.com/device', 'https://m.facebook.com/device'),
+      ('HTTPS://WWW.FACEBOOK.COM/device', 'https://www.facebook.com/device'),
+      (
+        'https://www.facebook.com:443/device?x=1',
+        'https://www.facebook.com/device?x=1',
+      ),
+    ]) {
+      fakeAsync((FakeAsync async) {
+        final _FakeGraph graph = _FakeGraph(
+          async,
+          login: _login(verificationUri: answered),
+        );
+        final _Presenter presenter = _Presenter();
+        final _Outcome outcome = _start(_flow(graph), presenter);
+        async.elapse(const Duration(seconds: 6));
+        expect(outcome.token, isNotNull, reason: answered);
+        expect('${presenter.shown.single.verificationUri}', shown);
+      });
+    }
+  });
+
+  group('the app name', () {
+    test('is on the code and in its text, with the caution', () {
+      fakeAsync((FakeAsync async) {
+        final _FakeGraph graph = _FakeGraph(async);
+        final _Presenter presenter = _Presenter();
+        final StringBuffer sink = StringBuffer();
+        _start(_flow(graph, appName: 'Example Notes'), presenter);
+        _start(
+          _flow(graph, appName: 'Example Notes'),
+          ConsolePresenter(sink: sink),
+        );
+        async.elapse(const Duration(seconds: 6));
+        expect(presenter.shown.single.appName, 'Example Notes');
+        expect(
+          sink.toString(),
+          'Open https://www.facebook.com/device on any device and enter the code $_userCode '
+          'to sign in to Example Notes. ${DeviceCode.caution}\n',
+        );
+        expect(DeviceCode.caution, contains('only if you asked for it'));
+      });
+    });
+
+    test('without one the code has none, and its text still has the caution', () {
+      fakeAsync((FakeAsync async) {
+        final _FakeGraph graph = _FakeGraph(async);
+        final _Presenter presenter = _Presenter();
+        _start(_flow(graph), presenter);
+        async.elapse(const Duration(seconds: 6));
+        expect(presenter.shown.single.appName, isNull);
+        expect(
+          '${presenter.shown.single}',
+          'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+              '${DeviceCode.caution}',
+        );
+      });
+    });
+
+    test('a name that could not be shown safely is refused, not echoed', () {
+      for (final String name in <String>[
+        '',
+        '   ',
+        'Example\u001b[2JNotes',
+        'Example\nNotes',
+        'Example\u0085Notes',
+        'Example\u2028Notes',
+        'Example\u202eNotes',
+        'N' * 65,
+      ]) {
+        expect(
+          () => FacebookDeviceFlow(
+            clientAccessToken: _clientAccessToken,
+            appName: name,
+          ),
+          throwsA(
+            isA<ArgumentError>()
+                .having((ArgumentError e) => e.name, 'name', 'appName')
+                .having(
+                  (ArgumentError e) =>
+                      name.trim().isEmpty || !'$e'.contains(name),
+                  'does not echo the value',
+                  isTrue,
+                ),
+          ),
+          reason: name.runes.toList().toString(),
+        );
+      }
+      expect(
+        FacebookDeviceFlow(
+          clientAccessToken: _clientAccessToken,
+          appName: 'N' * 64,
+        ).appName,
+        'N' * 64,
+      );
+      expect(
+        FacebookDeviceFlow(
+          clientAccessToken: _clientAccessToken,
+          appName: 'Caf\u00e9 \u65e5\u672c',
+        ).appName,
+        'Caf\u00e9 \u65e5\u672c',
+      );
+    });
   });
 
   group('presenters', () {
@@ -949,7 +1076,8 @@ void main() {
         expect(outcome.token, isNotNull);
         expect(
           sink.toString(),
-          'Open https://www.facebook.com/device on any device and enter the code $_userCode.\n',
+          'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+          '${DeviceCode.caution}\n',
         );
       });
     });
@@ -1063,6 +1191,27 @@ void main() {
       }
     });
 
+    test('a bad scope is not echoed (a token pasted there by mistake)', () {
+      for (final String pasted in <String>[_accessToken, _clientAccessToken]) {
+        expect(
+          () => FacebookDeviceFlow(
+            clientAccessToken: _clientAccessToken,
+            scopes: <String>['public_profile', pasted],
+          ),
+          throwsA(
+            isA<ArgumentError>()
+                .having((ArgumentError e) => e.name, 'name', 'scopes')
+                .having((ArgumentError e) => e.invalidValue, 'value', isNull)
+                .having(
+                  (ArgumentError e) => '$e',
+                  'text',
+                  allOf(isNot(contains(pasted)), isNot(contains(_clientToken))),
+                ),
+          ),
+        );
+      }
+    });
+
     test(
       'no API of secure_flow takes a secret, and the flow takes one token string',
       () {
@@ -1125,7 +1274,8 @@ void main() {
           isEmpty,
         );
 
-        // The constructor of the flow takes exactly one string: the client access token.
+        // The constructor of the flow takes exactly two strings: the client access token and the
+        // app's name for the person (shown next to the code, not a credential).
         final MethodMirror constructor =
             reflectClass(FacebookDeviceFlow).declarations[#FacebookDeviceFlow]!
                 as MethodMirror;
@@ -1135,7 +1285,7 @@ void main() {
               if (p.type.reflectedType == String)
                 MirrorSystem.getName(p.simpleName),
           ],
-          <String>['clientAccessToken'],
+          <String>['clientAccessToken', 'appName'],
         );
       },
     );

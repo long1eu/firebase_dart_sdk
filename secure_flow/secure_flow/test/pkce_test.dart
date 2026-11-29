@@ -240,18 +240,25 @@ void main() {
       },
     );
 
-    test('each run of one flow gets a pair of its own', () async {
-      final OAuthFlow flow = _flow();
-      final OAuthFlow first = await _prepared(flow);
-      final OAuthFlow second = await _prepared(flow);
+    test('the pair is made for the run, not with the object, and a flow is prepared '
+        'once', () async {
+      final OAuthFlow first = _flow();
+      final OAuthFlow second = _flow();
+      final OAuthFlow firstRun = await _prepared(first);
+      final OAuthFlow secondRun = await _prepared(second);
+      // The flow that was made holds no pair, also after its run was prepared.
+      expect(firstRun, isNot(same(first)));
+      expect(() => first.start(_session()), throwsStateError);
       String challengeOf(OAuthFlow run) =>
           run.start(_session()).queryParameters['code_challenge']!;
       String verifierOf(OAuthFlow run) =>
           run.parse(<String, String>{'code': 'c'}, _session()).codeVerifier!;
-      expect(challengeOf(first), isNot(challengeOf(second)));
-      expect(verifierOf(first), isNot(verifierOf(second)));
-      expect(Pkce.challengeOf(verifierOf(first)), challengeOf(first));
-      expect(Pkce.challengeOf(verifierOf(second)), challengeOf(second));
+      expect(challengeOf(firstRun), isNot(challengeOf(secondRun)));
+      expect(verifierOf(firstRun), isNot(verifierOf(secondRun)));
+      expect(Pkce.challengeOf(verifierOf(firstRun)), challengeOf(firstRun));
+      expect(Pkce.challengeOf(verifierOf(secondRun)), challengeOf(secondRun));
+      // A second run of the same object is refused: its state is fixed (see launch_test.dart).
+      await expectLater(_prepared(first), throwsStateError);
     });
 
     test('a flow that was not prepared for a run has no pair to use', () {

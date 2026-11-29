@@ -10,6 +10,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/database_id.da
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/rpc_error.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/web_http_client.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/grpc_status.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/util/redact_tokens.dart';
 
 /// Calls the REST endpoints of the Firestore service.
 class RestClient {
@@ -166,7 +167,11 @@ class RestClient {
       if (timedOut) {
         throw const GrpcError.deadlineExceeded('Request time out');
       }
-      throw GrpcError.unavailable('Request failed with error: $e');
+      // The error of the HTTP layer may quote a header value (a token with a character that is not valid in a
+      // header, in some browsers).
+      throw GrpcError.unavailable(
+        'Request failed with error: ${redactTokens('$e')}',
+      );
     } finally {
       timer.cancel();
     }

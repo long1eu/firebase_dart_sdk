@@ -157,12 +157,15 @@ internal class FacebookSignInTest {
         assertTrue(first.answers.isEmpty())
 
         assertEquals(listOf<Any?>(null), call(signIn, "cancel", mapOf("generation" to 7)).answers)
-        assertEquals("canceled", first.errorCode)
+        assertEquals("appCanceled", first.errorCode)
         assertTrue(signIn.isLoginActive)
         assertEquals("busy", call(signIn, "signIn", valid(8)).errorCode)
 
-        // The late outcome of the cancelled login answers nothing and frees the plugin.
+        // The late outcome of the cancelled login answers nothing and frees the plugin. Nobody
+        // gets its token, and the SDK must not keep it either: it is logged out all the same.
+        assertEquals(0, driver.logOuts)
         signIn.onSuccess("EAAB-late")
+        assertEquals(1, driver.logOuts)
         assertEquals(1, first.answers.size)
         assertFalse(signIn.isLoginActive)
         val next = call(signIn, "signIn", valid(9))

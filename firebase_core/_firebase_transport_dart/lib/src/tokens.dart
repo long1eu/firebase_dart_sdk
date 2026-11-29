@@ -121,6 +121,21 @@ final class RequestTokens {
     }
   }
 
+  /// These tokens without the Auth token, for the same [origin] and with the same App Check
+  /// token: for an attempt that must go out for no user although the Auth provider answered for
+  /// one who signed in meanwhile. This object counts as used.
+  ///
+  /// Throws a [StateError] when these tokens were used before.
+  RequestTokens withoutAuth() {
+    if (_used) {
+      throw StateError(
+        'These tokens were used before; each attempt fetches its own.',
+      );
+    }
+    _used = true;
+    return RequestTokens._(origin, null, _appCheckToken, appCheck);
+  }
+
   /// Whether [other] holds the same two token values. May be called after [takeHeaders].
   bool sameTokensAs(RequestTokens other) {
     return other._authToken == _authToken &&

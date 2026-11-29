@@ -83,6 +83,21 @@ QueryRef<Map<String, Object?>, Map<String, Object?>> _ref(
   variables: variables,
 );
 
+/// An Auth provider without a user id whose `onTokenChanged` is the stream it was given.
+final class _StreamAuth extends AuthTokenProvider {
+  _StreamAuth(this.onTokenChanged);
+
+  @override
+  final Stream<AuthTokenChange> onTokenChanged;
+
+  @override
+  String? get uid => null;
+
+  @override
+  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      GetTokenResult(fakeAuthToken);
+}
+
 TypeMatcher<DataConnectException> _code(String code) =>
     isA<DataConnectException>().having(
       (DataConnectException e) => e.code,
@@ -704,6 +719,211 @@ void main() {
       unawaited(_ref(dc).execute());
       async.flushMicrotasks();
       expect(joiner.events, hasLength(2));
+    });
+  });
+
+  // What a group keeps for later listeners was fetched with one token. The user id alone cannot
+  // tell two identities apart: service accounts have none, and a user's claims change.
+  group('stored data and the identity it was fetched for', () {
+    test('a token change of the same user blocks replay', () {
+      fakeAsync((FakeAsync async) {
+        final FirebaseApp app = newTestApp();
+        final FakeAuthProvider auth = FakeAuthProvider(fakeAuthToken, 'user-1');
+        installAuth(app, auth);
+        final FakeTransport transport = FakeTransport()
+          ..respond(_items(1))
+          ..respond(_items(2));
+        final DataConnect dc = DataConnect.test(
+          app,
+          connector: _connector,
+          transportFactory: transport.create,
+          elapsed: () => async.elapsed,
+        );
+        final _Recorder<Map<String, Object?>> first =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(first.events, <Object?>[_items(1)]);
+        // The same user with new claims.
+        auth.changeUser('user-1', 'FAKE-DC-AUTH-FEWER-CLAIMS');
+        final _Recorder<Map<String, Object?>> joiner =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(
+          joiner.events,
+          isEmpty,
+          reason: 'fetched with the token before the change',
+        );
+        expect(transport.calls, hasLength(1));
+        unawaited(_ref(dc).execute());
+        async.flushMicrotasks();
+        expect(joiner.events, <Object?>[_items(2)]);
+        expect(first.events, <Object?>[_items(1), _items(2)]);
+        final _Recorder<Map<String, Object?>> third =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(third.events, <Object?>[_items(2)]);
+        unawaited(dc.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a token-change error blocks replay', () {
+      fakeAsync((FakeAsync async) {
+        final FirebaseApp app = newTestApp();
+        final StreamController<AuthTokenChange> changes =
+            StreamController<AuthTokenChange>.broadcast(sync: true);
+        app.authProvider = _StreamAuth(changes.stream);
+        final FakeTransport transport = FakeTransport()..respond(_items(1));
+        final DataConnect dc = DataConnect.test(
+          app,
+          connector: _connector,
+          transportFactory: transport.create,
+          elapsed: () => async.elapsed,
+        );
+        _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        changes.addError(StateError('FAKE-DC-STREAM-ERROR'));
+        final _Recorder<Map<String, Object?>> joiner =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(joiner.events, isEmpty);
+        unawaited(dc.close());
+        unawaited(changes.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a replaced provider without a user id blocks replay', () {
+      fakeAsync((FakeAsync async) {
+        final FirebaseApp app = newTestApp();
+        // Two service accounts: neither has a uid.
+        installAuth(app, FakeAuthProvider('FAKE-DC-ACCOUNT-X'));
+        final FakeTransport transport = FakeTransport()
+          ..respond(_items(1))
+          ..respond(_items(2));
+        final DataConnect dc = DataConnect.test(
+          app,
+          connector: _connector,
+          transportFactory: transport.create,
+          elapsed: () => async.elapsed,
+        );
+        final _Recorder<Map<String, Object?>> first =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(first.events, <Object?>[_items(1)]);
+        // A stream obtained under X and listened to under Y joins as Y.
+        final Stream<QueryResult<Map<String, Object?>, Map<String, Object?>>>
+        obtainedBefore = _ref(dc).subscribe();
+        installAuth(app, FakeAuthProvider('FAKE-DC-ACCOUNT-Y'));
+        final _Recorder<Map<String, Object?>> joiner =
+            _Recorder<Map<String, Object?>>(obtainedBefore);
+        async.flushMicrotasks();
+        expect(joiner.events, isEmpty, reason: 'stored for account X');
+        expect(transport.calls, hasLength(1));
+        unawaited(_ref(dc).execute());
+        async.flushMicrotasks();
+        expect(transport.calls[1].authToken, 'FAKE-DC-ACCOUNT-Y');
+        expect(joiner.events, <Object?>[_items(2)]);
+        unawaited(dc.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('the response to a request of a replaced provider is not published', () {
+      fakeAsync((FakeAsync async) {
+        final FirebaseApp app = newTestApp();
+        installAuth(app, FakeAuthProvider('FAKE-DC-ACCOUNT-X'));
+        final FakeTransport transport = FakeTransport()
+          ..hold()
+          ..respond(_items(2));
+        final DataConnect dc = DataConnect.test(
+          app,
+          connector: _connector,
+          transportFactory: transport.create,
+          elapsed: () => async.elapsed,
+        );
+        final _Recorder<Map<String, Object?>> first =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(transport.calls.single.authToken, 'FAKE-DC-ACCOUNT-X');
+        installAuth(app, FakeAuthProvider('FAKE-DC-ACCOUNT-Y'));
+        // Nothing was called since the replacement: the publish itself must notice it.
+        transport.held.single.complete(
+          WireResponse(data: _items(1), errors: const <GraphqlError>[]),
+        );
+        async.flushMicrotasks();
+        expect(first.events, isEmpty, reason: 'fetched as account X');
+        final _Recorder<Map<String, Object?>> joiner =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(joiner.events, isEmpty, reason: 'nothing of X was kept');
+        // Account Y's own request reaches both.
+        unawaited(_ref(dc).execute());
+        async.flushMicrotasks();
+        expect(first.events, <Object?>[_items(2)]);
+        expect(joiner.events, <Object?>[_items(2)]);
+        unawaited(dc.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a token refreshed by the Auth retry of the first fetch still '
+        'reaches the listener', () {
+      fakeAsync((FakeAsync async) {
+        final FirebaseApp app = newTestApp();
+        final FakeAuthProvider auth = FakeAuthProvider(fakeAuthToken, 'user-1');
+        installAuth(app, auth);
+        auth.answer = (bool force) async {
+          if (force) {
+            // A real provider announces the token it refreshed.
+            auth.changeUser('user-1', 'FAKE-DC-AUTH-REFRESHED');
+            return GetTokenResult('FAKE-DC-AUTH-REFRESHED');
+          }
+          return GetTokenResult(fakeAuthToken);
+        };
+        final FakeTransport transport = FakeTransport()
+          ..fail(RpcStatus.unauthenticated)
+          ..respond(_items(1));
+        final DataConnect dc = DataConnect.test(
+          app,
+          connector: _connector,
+          transportFactory: transport.create,
+          elapsed: () => async.elapsed,
+        );
+        final _Recorder<Map<String, Object?>> first =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(transport.calls, hasLength(2));
+        expect(first.events, <Object?>[_items(1)]);
+        unawaited(dc.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a provider that cannot be listened to ends the stream', () {
+      fakeAsync((FakeAsync async) {
+        final FirebaseApp app = newTestApp();
+        final StreamController<AuthTokenChange> taken =
+            StreamController<AuthTokenChange>();
+        taken.stream.listen((AuthTokenChange _) {});
+        app.authProvider = _StreamAuth(taken.stream);
+        final FakeTransport transport = FakeTransport();
+        final DataConnect dc = DataConnect.test(
+          app,
+          connector: _connector,
+          transportFactory: transport.create,
+          elapsed: () => async.elapsed,
+        );
+        final _Recorder<Map<String, Object?>> recorder =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(recorder.events, <Object?>[isStateError]);
+        expect(recorder.done, isTrue);
+        expect(transport.calls, isEmpty);
+        unawaited(dc.close());
+        unawaited(taken.close());
+        async.flushMicrotasks();
+      });
     });
   });
 

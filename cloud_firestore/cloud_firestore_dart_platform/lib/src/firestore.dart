@@ -49,8 +49,11 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   /// The configuration read when an instance starts.
   static DartFirestoreConfig config = const DartFirestoreConfig();
 
-  static final Map<String, DartFirebaseFirestore> _instances =
-      <String, DartFirebaseFirestore>{};
+  // By app name and database id, as a pair: the two joined into one string
+  // would be the same for the app `a` with the database `b|c` and the app
+  // `a|b` with the database `c`.
+  static final Map<(String, String), DartFirebaseFirestore> _instances =
+      <(String, String), DartFirebaseFirestore>{};
   static final Map<fs.FirebaseFirestore, DartFirebaseFirestore> _byDelegate =
       <fs.FirebaseFirestore, DartFirebaseFirestore>{};
 
@@ -156,8 +159,9 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   ///
   /// Throws an [ArgumentError] for a port that is not 1 to 65535, a host with
   /// a port inside it (`localhost:8080:8080`, `[::1]:8080` given as the host
-  /// of `useFirestoreEmulator`), whitespace, `/`, `@`, `?`, `#`, `\` or a
-  /// leading `+` (the rule of `Settings` in `cloud_firestore_dart`), and
+  /// of `useFirestoreEmulator`), whitespace, a control character (NUL
+  /// included), `/`, `@`, `?`, `#`, `\` or a leading `+` (the rule of
+  /// `Settings` in `cloud_firestore_dart`), and
   /// anything else that is not one of the forms above. Its message does not
   /// repeat the text, which may hold a password.
   @visibleForTesting
@@ -235,9 +239,14 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   static const String _badHost =
       'Firestore host: expected a host name, an IPv4 address or an IPv6 '
       'address (in brackets or not), with an optional :port of 1 to 65535, '
-      'and without whitespace, /, @, ?, #, \\, a leading + or a second port';
+      'and without whitespace, control characters, /, @, ?, #, \\, a leading + '
+      'or a second port';
 
-  static final RegExp _notHostCharacters = RegExp(r'[/@?#\\\s]');
+  // The class of `Settings._checkHost` in cloud_firestore_dart: with NUL and
+  // the other control characters (C0, DEL, C1).
+  static final RegExp _notHostCharacters = RegExp(
+    r'[/@?#\\\s\x00-\x1f\x7f-\x9f]',
+  );
   static final RegExp _ipv6Text = RegExp(r'^[0-9A-Fa-f:.]+$');
   static final RegExp _zoneText = RegExp(r'^[A-Za-z0-9._~-]+$');
   static final RegExp _encodedZone = RegExp(r'^25[^0-9]');
@@ -305,8 +314,9 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
     required FirebaseApp app,
     required String databaseId,
   }) {
+    final (String, String) key = (app.name, databaseId);
     return _instances.putIfAbsent(
-      '${app.name}|$databaseId',
+      key,
       () => DartFirebaseFirestore(app: app, databaseId: databaseId),
     );
   }

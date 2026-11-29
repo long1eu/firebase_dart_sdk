@@ -39,7 +39,14 @@ enum DataConnectExceptionCode {
   /// The system is not in the state the call needs.
   failedPrecondition('failed-precondition'),
 
-  /// The call was aborted, for example by a conflict.
+  /// The call was aborted: by the service (its `ABORTED` status, for example a conflict), or by
+  /// this client before anything was sent, because the signed-in user or the app's Auth provider
+  /// changed while the call waited for its tokens or before its one retry.
+  ///
+  /// The two cannot be told apart by the code; the client's own has no
+  /// [DataConnectException.serverMessage], but so has a service status without a message. Do not
+  /// retry on this code automatically: a retry of a call that was made for one user runs as the
+  /// user who is signed in now. Call again only where that is what the application means.
   aborted('aborted'),
 
   /// A value is outside the range the service accepts.
