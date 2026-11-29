@@ -4,15 +4,21 @@
 
 part of 'field_value.dart';
 
+/// A map of field names to values, sorted by key (in UTF-8 byte order).
+///
+/// It is immutable: changing a field returns a new value.
 class ObjectValue extends FieldValue {
+  /// Wraps an already sorted map; [_keyOrder] records the proto key order when it is known.
   const ObjectValue(this._value, [this._keyOrder]);
 
+  /// Sorts [value] by key (UTF-8 order) into a new value; an empty map gives the shared [empty].
   factory ObjectValue.fromMap(Map<String, FieldValue> value) {
     return ObjectValue.fromImmutableMap(
       ImmutableSortedMap<String, FieldValue>.fromMap(value, compareUtf8Strings),
     );
   }
 
+  /// Wraps an already sorted map and keeps [keyOrder] when given; an empty map gives the shared [empty].
   factory ObjectValue.fromImmutableMap(
     ImmutableSortedMap<String, FieldValue> value, {
     List<String>? keyOrder,
@@ -24,6 +30,7 @@ class ObjectValue extends FieldValue {
     }
   }
 
+  /// The shared value with no fields; also what a document without data decodes to.
   static final ObjectValue empty = ObjectValue(
     ImmutableSortedMap<String, FieldValue>.emptyMap(compareUtf8Strings),
   );
@@ -92,6 +99,7 @@ class ObjectValue extends FieldValue {
     return res;
   }
 
+  /// The sorted map of the fields as model values, without converting them (unlike [value]).
   ImmutableSortedMap<String, FieldValue> get internalValue => _value;
 
   @override

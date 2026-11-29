@@ -12,6 +12,7 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 /// (increment) transforms. Converts all field values to ints or doubles and
 /// resolves overflows to [IntegerValue.max]/[IntegerValue.min].
 class NumericIncrementTransformOperation extends NumericTransformOperation {
+  /// Adds [operand] to the current value; a missing or non-numeric field counts as the integer 0.
   NumericIncrementTransformOperation(super.operand);
 
   @override

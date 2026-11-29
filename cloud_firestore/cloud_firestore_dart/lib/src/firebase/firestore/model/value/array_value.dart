@@ -6,8 +6,10 @@ part of 'field_value.dart';
 
 /// A wrapper for Array values in Firestore
 class ArrayValue extends FieldValue {
+  /// Wraps the model values as they are, without copying the list.
   const ArrayValue(this._value);
 
+  /// Wraps [list] without copying it; the caller must not change the list afterwards.
   factory ArrayValue.fromList(List<FieldValue> list) => ArrayValue(list);
 
   final List<FieldValue> _value;
@@ -20,6 +22,7 @@ class ArrayValue extends FieldValue {
     return _value.map((FieldValue it) => it.value).toList(growable: false);
   }
 
+  /// The elements as model values, without converting them (unlike [value]).
   List<FieldValue> get internalValue => _value;
 
   @override

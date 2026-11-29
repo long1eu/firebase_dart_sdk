@@ -59,6 +59,7 @@ class TargetIndexMatcher {
       filter.operator == FilterOperator.arrayContains ||
       filter.operator == FilterOperator.arrayContainsAny;
 
+  /// => Whether inequality filters on more than one field are present; a single index cannot serve such a target.
   bool get hasMultipleInequality => _inequalityFilters.length > 1;
 
   /// Returns whether the index can be used to serve the TargetIndexMatcher's

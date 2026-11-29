@@ -6,8 +6,10 @@ part of 'field_value.dart';
 
 /// A wrapper for blob values in Firestore.
 class BlobValue extends FieldValue {
+  /// Wraps the [Blob]; two values are equal when their blobs are.
   const BlobValue(this._value);
 
+  /// Same as the constructor; named to mirror the other value classes.
   factory BlobValue.valueOf(Blob blob) => BlobValue(blob);
 
   final Blob _value;

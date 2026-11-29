@@ -14,7 +14,9 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/snapshot_versi
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';
 import 'package:firebase_app_dart/internal.dart';
 
+/// The outcome of a batch of mutations that the backend acknowledged.
 class MutationBatchResult {
+  /// Plain constructor; [docVersions] must match [mutationResults], which [MutationBatchResult.create] guarantees.
   const MutationBatchResult(
     this.batch,
     this.commitVersion,
@@ -58,10 +60,19 @@ class MutationBatchResult {
     );
   }
 
+  /// The batch the backend acknowledged.
   final MutationBatch batch;
+
+  /// The time the backend committed the whole batch (`commitTime` of the write response).
   final SnapshotVersion commitVersion;
+
+  /// One result per mutation of [batch], in the same order as [MutationBatch.mutations].
   final List<MutationResult> mutationResults;
+
+  /// The token the write stream returned with this acknowledgement; the stream resumes from it after a reconnect.
   final Uint8List streamToken;
+
+  /// The version the batch gave to each document it wrote, taken from the result of the mutation for that key.
   final ImmutableSortedMap<DocumentKey, SnapshotVersion> docVersions;
 
   @override
