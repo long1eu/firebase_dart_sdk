@@ -9,6 +9,7 @@ import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
+import 'package:firebase_data_connect_dart/src/api/subscriptions.dart';
 import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:test/test.dart';
 
@@ -247,7 +248,7 @@ void main() {
       expect(recorder.events, <Object?>[_items(1)]);
     });
 
-    _fakeTest('results arrive in completion order', (
+    _fakeTest('an older request answering last is not emitted', (
       FakeAsync async,
       FakeTransport transport,
       DataConnect dc,
@@ -273,7 +274,7 @@ void main() {
       async.flushMicrotasks();
       unawaited(_ref(dc).execute());
       async.elapse(const Duration(seconds: 3));
-      expect(recorder.events, <Object?>[_items(1), _items(3), _items(2)]);
+      expect(recorder.events, <Object?>[_items(1), _items(3)]);
     });
 
     _fakeTest('a failed execute is not emitted; its caller gets the error', (
@@ -298,6 +299,185 @@ void main() {
       async.flushMicrotasks();
       expect(errors, <Object>[_code('unavailable'), _code('partial-error')]);
       expect(recorder.events, <Object?>[_items(1)]);
+    });
+  });
+
+  group('request order', () {
+    /// Starts two executes of the default ref that do not share a request (a mutation in between),
+    /// both held; returns their completers, the older first.
+    (Completer<WireResult>, Completer<WireResult>) startTwo(
+      FakeAsync async,
+      FakeTransport transport,
+      DataConnect dc,
+    ) {
+      transport
+        ..hold()
+        ..respond(<String, Object?>{})
+        ..hold();
+      unawaited(_ref(dc).execute());
+      async.flushMicrotasks();
+      unawaited(dc.executeMutation('Touch'));
+      async.flushMicrotasks();
+      unawaited(_ref(dc).execute());
+      async.flushMicrotasks();
+      return (transport.held[transport.held.length - 2], transport.held.last);
+    }
+
+    WireResponse dataOf(int count) =>
+        WireResponse(data: _items(count), errors: const <GraphqlError>[]);
+
+    _fakeTest('an older response after a newer one is dropped', (
+      FakeAsync async,
+      FakeTransport transport,
+      DataConnect dc,
+    ) {
+      transport.respond(_items(1));
+      final _Recorder<Map<String, Object?>> recorder =
+          _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+      async.flushMicrotasks();
+      final (Completer<WireResult> older, Completer<WireResult> newer) =
+          startTwo(async, transport, dc);
+      newer.complete(dataOf(3));
+      async.flushMicrotasks();
+      older.complete(dataOf(2));
+      async.flushMicrotasks();
+      expect(recorder.events, <Object?>[_items(1), _items(3)]);
+    });
+
+    _fakeTest(
+      'a listener joining after the dropped response gets the newer data',
+      (FakeAsync async, FakeTransport transport, DataConnect dc) {
+        transport.respond(_items(1));
+        _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        final (Completer<WireResult> older, Completer<WireResult> newer) =
+            startTwo(async, transport, dc);
+        newer.complete(dataOf(3));
+        async.flushMicrotasks();
+        older.complete(dataOf(2));
+        async.flushMicrotasks();
+        final _Recorder<Map<String, Object?>> joiner =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(joiner.events, <Object?>[_items(3)]);
+      },
+    );
+
+    _fakeTest('responses in request order all arrive', (
+      FakeAsync async,
+      FakeTransport transport,
+      DataConnect dc,
+    ) {
+      transport.respond(_items(1));
+      final _Recorder<Map<String, Object?>> recorder =
+          _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+      async.flushMicrotasks();
+      final (Completer<WireResult> older, Completer<WireResult> newer) =
+          startTwo(async, transport, dc);
+      older.complete(dataOf(2));
+      async.flushMicrotasks();
+      newer.complete(dataOf(2));
+      async.flushMicrotasks();
+      expect(
+        recorder.events,
+        <Object?>[_items(1), _items(2), _items(2)],
+        reason: 'a newer request with equal data is still delivered',
+      );
+    });
+
+    test('the same sequence number is delivered again', () {
+      final SubscriptionHub hub = SubscriptionHub(uid: () => null);
+      final FakeTransport transport = FakeTransport()..hold();
+      fakeAsync((FakeAsync async) {
+        final DataConnect dc = DataConnect(
+          newTestApp(),
+          connector: _connector,
+          transportFactory: transport.create,
+          elapsed: () => async.elapsed,
+        );
+        final QueryRef<Map<String, Object?>, Map<String, Object?>> ref = _ref(
+          dc,
+        );
+        final _Recorder<Map<String, Object?>> recorder =
+            _Recorder<Map<String, Object?>>(hub.subscribe(ref));
+        async.flushMicrotasks();
+        final DateTime at = DateTime.utc(2026);
+        final int sequence = hub.nextSequence();
+        hub
+          ..publish(
+            ref.operationId,
+            _items(1),
+            at,
+            uid: null,
+            sequence: sequence,
+          )
+          ..publish(
+            ref.operationId,
+            _items(2),
+            at,
+            uid: null,
+            sequence: sequence,
+          )
+          ..publish(
+            ref.operationId,
+            _items(3),
+            at,
+            uid: null,
+            sequence: sequence - 1,
+          );
+        async.flushMicrotasks();
+        expect(recorder.events, <Object?>[_items(1), _items(2)]);
+        unawaited(hub.close());
+        unawaited(dc.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('holds across a user switch and back', () {
+      fakeAsync((FakeAsync async) {
+        final FirebaseApp app = newTestApp();
+        final FakeAuthProvider auth = FakeAuthProvider(fakeAuthToken, 'user-1');
+        installAuth(app, auth);
+        final FakeTransport transport = FakeTransport()
+          ..respond(_items(1))
+          ..hold()
+          ..hold();
+        final DataConnect dc = DataConnect(
+          app,
+          connector: _connector,
+          transportFactory: transport.create,
+          elapsed: () => async.elapsed,
+        );
+        final _Recorder<Map<String, Object?>> recorder =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        unawaited(_ref(dc).execute());
+        async.flushMicrotasks();
+        final Completer<WireResult> user1Older = transport.held[0];
+        auth.changeUser('user-2');
+        async.flushMicrotasks();
+        unawaited(_ref(dc).execute());
+        async.flushMicrotasks();
+        final Completer<WireResult> user2Newer = transport.held[1];
+        user2Newer.complete(dataOf(5));
+        async.flushMicrotasks();
+        expect(recorder.events, <Object?>[_items(1), _items(5)]);
+        auth.changeUser('user-1');
+        async.flushMicrotasks();
+        user1Older.complete(dataOf(2));
+        async.flushMicrotasks();
+        expect(
+          recorder.events,
+          <Object?>[_items(1), _items(5)],
+          reason: 'user-1 is signed in again, but its request is older',
+        );
+        final _Recorder<Map<String, Object?>> joiner =
+            _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
+        async.flushMicrotasks();
+        expect(joiner.events, isEmpty, reason: 'stored for user-2');
+        unawaited(dc.close());
+        async.flushMicrotasks();
+      });
     });
   });
 
