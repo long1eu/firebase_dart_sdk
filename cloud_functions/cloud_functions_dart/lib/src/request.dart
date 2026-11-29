@@ -22,7 +22,8 @@ enum AbortReason {
   /// The call's timeout ran out: during the token wait, the request or a silence of a stream.
   deadline,
 
-  /// The caller's `abortTrigger` completed, or the subscription of a stream was cancelled.
+  /// The `abortTrigger` of `callAbortable` completed, or the subscription of a stream was
+  /// cancelled.
   cancelled,
 
   /// `FirebaseFunctions.close()` was called, or the app was deleted.
@@ -32,7 +33,7 @@ enum AbortReason {
 /// The state one call or one stream keeps while it is in flight: its abort signal, the reason it
 /// was stopped for and its start time.
 ///
-/// `FirebaseFunctions.startCall` creates it and keeps it until [settle], so that `close()` can
+/// `CallEngine.startCall` creates it and keeps it until [settle], so that `close()` can
 /// abort it and wait for it.
 final class InFlightCall {
   /// A call that starts now on the clock [elapsed]. [onSettled] runs once, at [settle].

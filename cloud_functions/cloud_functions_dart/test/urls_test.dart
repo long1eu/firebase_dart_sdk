@@ -41,8 +41,8 @@ Matcher _argumentErrorWith(String text) => isA<ArgumentError>().having(
 );
 
 /// Hybrid code (run on the VM by `spawnHybridCode`): prints
-/// `FirebaseFunctions.emulatorFromEnvironment` from child processes with several
-/// environments and sends back what each printed.
+/// the URL of a callable of `FirebaseFunctions.emulatorFromEnvironment` (or null) from child
+/// processes with several environments and sends back what each printed.
 const String _environmentProbe = r'''
 import 'dart:io';
 
@@ -50,7 +50,14 @@ import 'package:stream_channel/stream_channel.dart';
 
 const String script =
     "import 'package:cloud_functions_dart/cloud_functions_dart.dart';\n"
-    'void main() => print(FirebaseFunctions.emulatorFromEnvironment);\n';
+    "import 'package:firebase_app_dart/firebase_app_dart.dart';\n"
+    'Future<void> main() async {\n'
+    '  final FirebaseFunctions? functions = FirebaseFunctions.emulatorFromEnvironment(\n'
+    "    FirebaseApp.withOptions(const FirebaseOptions(apiKey: 'k', appId: '1:1:web:1', projectId: 'p')),\n"
+    '  );\n'
+    "  print(functions?.httpsCallable('f').url);\n"
+    '  await functions?.close();\n'
+    '}\n';
 
 const String variable = 'FIREBASE_FUNCTIONS_EMULATOR_HOST';
 
@@ -185,7 +192,6 @@ void main() {
         _urlOf(functions, 'f'),
         Uri.parse('http://127.0.0.1:5001/demo-functions/us-central1/f'),
       );
-      expect(functions.emulatorAddress, (host: '127.0.0.1', port: 5001));
     });
 
     test('emulator on an IPv6 host', () {
@@ -675,8 +681,8 @@ void main() {
         final Map<String, Object?> seen =
             (await answers.first)! as Map<String, Object?>;
         expect(seen, <String, Object?>{
-          'set': '(host: 127.0.0.1, port: 9999)',
-          'trimmed': '(host: localhost, port: 5001)',
+          'set': 'http://127.0.0.1:9999/p/us-central1/f',
+          'trimmed': 'http://localhost:5001/p/us-central1/f',
           'empty': 'null',
           'other variable only': 'null',
         });

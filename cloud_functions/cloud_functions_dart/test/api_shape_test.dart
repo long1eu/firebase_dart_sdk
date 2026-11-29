@@ -1,5 +1,6 @@
 // The shape of the public API: the typed result, `data` on every stream event, the emulator
-// constructor, the public constructor without test seams, `isClosed` and the named `abortTrigger`.
+// constructor, the public constructor without test seams, `isClosed`, the positional `data` and
+// `callAbortable`.
 @TestOn('vm')
 library;
 
@@ -92,27 +93,51 @@ void main() {
     expect(events.last, isA<CallableResult>());
   });
 
-  test('abortTrigger is named on call and stream', () async {
-    final FirebaseFunctions functions = _on(FakeServer());
-    final Completer<void> abort = Completer<void>()..complete();
-    await expectLater(
-      functions.httpsCallable('f').call(abortTrigger: abort.future),
-      throwsA(
-        isA<FirebaseFunctionsException>().having(
-          (FirebaseFunctionsException e) => e.code,
-          'code',
-          'cancelled',
-        ),
-      ),
-    );
-    await expectLater(
-      functions.httpsCallable('f').stream(abortTrigger: abort.future),
-      emitsError(isA<FirebaseFunctionsException>()),
+  test('data is positional, and callable(data) is call(data)', () async {
+    final FakeServer server = FakeServer(answer: ScriptedAnswer.result('done'));
+    final HttpsCallable callable = _on(server).httpsCallable('f');
+    await callable.call(<String, Object?>{'a': 1});
+    await callable(<String, Object?>{'b': 2});
+    await callable.stream(<String, Object?>{'c': 3}).drain<void>();
+    expect(
+      server.requests.map((RecordedRequest request) => request.json),
+      <Object?>[
+        <String, Object?>{
+          'data': <String, Object?>{'a': 1},
+        },
+        <String, Object?>{
+          'data': <String, Object?>{'b': 2},
+        },
+        <String, Object?>{
+          'data': <String, Object?>{'c': 3},
+        },
+      ],
     );
   });
 
+  test(
+    'callAbortable: a completed trigger is cancelled, nothing sent',
+    () async {
+      final FakeServer server = FakeServer();
+      final Completer<void> abort = Completer<void>()..complete();
+      await expectLater(
+        _on(
+          server,
+        ).httpsCallable('f').callAbortable(null, abortTrigger: abort.future),
+        throwsA(
+          isA<FirebaseFunctionsException>().having(
+            (FirebaseFunctionsException e) => e.code,
+            'code',
+            'cancelled',
+          ),
+        ),
+      );
+      expect(server.requests, isEmpty);
+    },
+  );
+
   group('FirebaseFunctions.emulator', () {
-    test('calls go to the emulator, and the address reads back', () async {
+    test('calls go to the emulator', () async {
       final FirebaseFunctions functions = FirebaseFunctions.emulator(
         testApp(),
         host: '127.0.0.1',
@@ -120,7 +145,6 @@ void main() {
         httpClient: FakeServer(),
       );
       addTearDown(functions.close);
-      expect(functions.emulatorAddress, (host: '127.0.0.1', port: 9501));
       expect(
         functions.httpsCallable('f').url,
         Uri.parse('http://127.0.0.1:9501/$demoProjectId/us-central1/f'),
@@ -128,13 +152,17 @@ void main() {
       expect(functions.customDomain, isNull);
     });
 
-    test('the defaults are 127.0.0.1:5001', () {
+    test('the host defaults to localhost', () {
       final FirebaseFunctions functions = FirebaseFunctions.emulator(
         testApp(),
+        port: 5001,
         httpClient: FakeServer(),
       );
       addTearDown(functions.close);
-      expect(functions.emulatorAddress, (host: '127.0.0.1', port: 5001));
+      expect(
+        functions.httpsCallable('f').url,
+        Uri.parse('http://localhost:5001/$demoProjectId/us-central1/f'),
+      );
     });
 
     test('a bad host or port is an ArgumentError', () {
@@ -164,7 +192,7 @@ void main() {
         httpClient: FakeServer(),
       );
       addTearDown(functions.close);
-      expect(functions.emulatorAddress, isNull);
+      expect(functions.httpsCallable('f').url.scheme, 'https');
     });
   });
 

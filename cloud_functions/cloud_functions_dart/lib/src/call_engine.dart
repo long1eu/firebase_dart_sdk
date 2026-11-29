@@ -92,13 +92,14 @@ final class CallEngine {
     return false;
   }
 
-  /// Registers a call or a stream that is about to start and watches [abortTrigger] for it.
+  /// Registers a call or a stream that is about to start and watches [abortTrigger], given only
+  /// by `HttpsCallable.callAbortable`, for it.
   ///
   /// The caller must call [InFlightCall.settle] exactly when the call ended, whatever its outcome:
   /// [close] waits for it.
   ///
   /// Throws a [StateError] after [close].
-  InFlightCall startCall(Future<void>? abortTrigger) {
+  InFlightCall startCall([Future<void>? abortTrigger]) {
     throwIfClosed();
     final InFlightCall call = InFlightCall(
       elapsed: _elapsed,

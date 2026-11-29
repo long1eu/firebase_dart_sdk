@@ -24,15 +24,13 @@ Future<void> main(List<String> arguments) async {
 
 Future<void> _values(FirebaseFunctions functions) async {
   final HttpsCallable echo = functions.httpsCallable('echo');
-  final HttpsCallableResult result = await echo.call(
-    data: <String, Object?>{
-      'text': 'héllo',
-      'count': 3,
-      'ratio': 0.5,
-      'flags': <bool>[true, false],
-      'nested': <String, Object?>{'none': null},
-    },
-  );
+  final HttpsCallableResult result = await echo.call(<String, Object?>{
+    'text': 'héllo',
+    'count': 3,
+    'ratio': 0.5,
+    'flags': <bool>[true, false],
+    'nested': <String, Object?>{'none': null},
+  });
   // The result is Object?: decoded maps are Map<String, Object?>, numbers are
   // num. Read what you need and convert.
   final Map<String, Object?> map = result.data! as Map<String, Object?>;
@@ -43,20 +41,18 @@ Future<void> _values(FirebaseFunctions functions) async {
 Future<void> _errors(FirebaseFunctions functions) async {
   final HttpsCallable fail = functions.httpsCallable('fail');
   try {
-    await fail.call(
-      data: <String, Object?>{
-        'code': 'already-exists',
-        'message': 'that name is taken',
-        'details': <String, Object?>{'name': 'x'},
-      },
-    );
+    await fail.call(<String, Object?>{
+      'code': 'already-exists',
+      'message': 'that name is taken',
+      'details': <String, Object?>{'name': 'x'},
+    });
   } on FirebaseFunctionsException catch (e) {
     // The code comes from the body of the answer; httpStatus is 409 for both
     // already-exists and aborted.
     print('${e.code}: ${e.message} (HTTP ${e.httpStatus}) ${e.details}');
   }
   try {
-    unawaited(functions.httpsCallable('echo').call(data: DateTime.now()));
+    unawaited(functions.httpsCallable('echo').call(DateTime.now()));
   } on ArgumentError catch (e) {
     // A value that is not JSON is a programmer error, thrown before sending.
     print('refused: ${e.message}');
@@ -78,7 +74,7 @@ Future<void> _timeoutAndCancel(FirebaseFunctions functions) async {
   final Completer<void> cancel = Completer<void>();
   final Future<HttpsCallableResult> pending = functions
       .httpsCallable('slow')
-      .call(data: null, abortTrigger: cancel.future);
+      .callAbortable(null, abortTrigger: cancel.future);
   Timer(const Duration(milliseconds: 200), cancel.complete);
   try {
     await pending;

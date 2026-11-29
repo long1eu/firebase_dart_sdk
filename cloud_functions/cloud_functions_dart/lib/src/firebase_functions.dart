@@ -67,7 +67,8 @@ final class FirebaseFunctions {
          elapsed: _stopwatchClock(),
        );
 
-  /// The functions of [app]'s project, served by the Functions emulator at [host] and [port].
+  /// The functions of [app]'s project, served by the Functions emulator at [host] and [port]
+  /// (`firebase emulators:start` uses 5001 unless `firebase.json` says otherwise).
   ///
   /// Calls by name go to the emulator over `http`. [host] is a name or an IP address (an IPv6
   /// address without brackets); a production host of Google is refused, and so is a port outside
@@ -79,8 +80,8 @@ final class FirebaseFunctions {
   /// rules.
   FirebaseFunctions.emulator(
     FirebaseApp app, {
-    String host = '127.0.0.1',
-    int port = 5001,
+    String host = 'localhost',
+    required int port,
     String region = 'us-central1',
     Duration timeout = const Duration(seconds: 70),
     http.Client? httpClient,
@@ -154,19 +155,37 @@ final class FirebaseFunctions {
          ),
        );
 
-  /// The address of the Functions emulator from the `FIREBASE_FUNCTIONS_EMULATOR_HOST`
-  /// environment variable (`host:port`), or null when it is not set (always null on the web).
+  /// A [FirebaseFunctions.emulator] for the `host:port` in the `FIREBASE_FUNCTIONS_EMULATOR_HOST`
+  /// environment variable (an IPv6 host in brackets), or null when it is not set (always null on
+  /// the web).
   ///
-  /// The instance never reads it by itself: pass it to [FirebaseFunctions.emulator]. The Firebase
-  /// CLI does not set this variable. Throws an [ArgumentError] when the variable is set to
-  /// something that is not an emulator's `host:port`.
-  static ({String host, int port})? get emulatorFromEnvironment {
+  /// The other constructors never read the variable, and the Firebase CLI does not set it:
+  /// `FirebaseFunctions.emulatorFromEnvironment(app) ?? FirebaseFunctions(app)` uses it when you
+  /// export it. The parameters are those of [FirebaseFunctions.emulator].
+  ///
+  /// Throws an [ArgumentError] when the variable is set to something that is not an emulator's
+  /// `host:port`, and for a [region] or [timeout] that the constructor refuses.
+  static FirebaseFunctions? emulatorFromEnvironment(
+    FirebaseApp app, {
+    String region = 'us-central1',
+    Duration timeout = const Duration(seconds: 70),
+    http.Client? httpClient,
+    void Function(String message)? onWarning,
+  }) {
     final String? value = environmentVariable(_emulatorHostVariable);
     if (value == null) {
       return null;
     }
-    final EmulatorHost parsed = EmulatorHost.parse(value);
-    return (host: parsed.host, port: parsed.port);
+    final EmulatorHost emulator = EmulatorHost.parse(value);
+    return FirebaseFunctions.emulator(
+      app,
+      host: emulator.host,
+      port: emulator.port,
+      region: region,
+      timeout: timeout,
+      httpClient: httpClient,
+      onWarning: onWarning,
+    );
   }
 
   /// The app whose project and tokens the calls use.
@@ -184,14 +203,6 @@ final class FirebaseFunctions {
   final EmulatorHost? _emulator;
   final String? _projectId;
   final CallEngine _engine;
-
-  /// The host and port of the emulator the calls go to; null when this instance is not set up
-  /// for one (see [FirebaseFunctions.emulator]). An IPv6 host is in canonical form, without
-  /// brackets.
-  ({String host, int port})? get emulatorAddress {
-    final EmulatorHost? emulator = _emulator;
-    return emulator == null ? null : (host: emulator.host, port: emulator.port);
-  }
 
   /// Whether [close] was called, or the app was deleted.
   ///

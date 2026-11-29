@@ -20,9 +20,9 @@ Future<void> main() async {
     'echo',
     options: const HttpsCallableOptions(limitedUseAppCheckTokens: true),
   );
-  final HttpsCallableResult result = await callable.call(
-    data: <String, Object?>{'hello': 'world'},
-  );
+  final HttpsCallableResult result = await callable.call(<String, Object?>{
+    'hello': 'world',
+  });
   // ignore: avoid_print
   print(<Object?>[
     result.data,

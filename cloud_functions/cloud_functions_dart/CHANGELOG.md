@@ -7,15 +7,19 @@ The package has never been published, so these change the 0.1.0 API in place.
 - `HttpsCallableResult<T>` and `call<T>()`: `data` is a `T`. A response of another type fails the call with
   `internal` instead of a `TypeError` at the caller's cast. Migration: `call<Map<String, Object?>>()` replaces
   `result.data! as Map<String, Object?>`; without `T` the type is `dynamic`.
-- `HttpsCallable.call` and `.stream` take `data` and `abortTrigger` as named parameters (an optional positional and a
-  named parameter cannot be mixed). Migration: `call(x, trigger)` becomes `call(data: x, abortTrigger: trigger)`,
-  `call()` and `stream()` are unchanged.
+- `HttpsCallable.call` keeps FlutterFire's positional `call<T>([Object? data])` and loses its trigger; a call that
+  can be cancelled is `callAbortable<T>(Object? data, {required Future<void> abortTrigger})`. `stream([Object? data])`
+  has no trigger: cancel its subscription. Migration: `call(x, trigger)` becomes
+  `callAbortable(x, abortTrigger: trigger)`; `stream(x, trigger)` becomes `stream(x)` with a
+  `subscription.cancel()` where the trigger completed.
 - `CallableStreamEvent.data` is declared once on the sealed base, so a payload is read without a `switch`.
-- `FirebaseFunctions.emulator(app, host:, port:, ...)` replaces the `emulatorHost: 'host:port'` string of the main
-  constructor, which is removed; the emulator has no custom domain there. `emulatorHost` (the field) becomes
-  `emulatorAddress`, a `(host:, port:)` record, and `emulatorHostFromEnvironment` becomes `emulatorFromEnvironment`,
-  a `(host:, port:)` record that throws an `ArgumentError` for a malformed variable. Migration:
-  `FirebaseFunctions(app, emulatorHost: '127.0.0.1:5001')` becomes `FirebaseFunctions.emulator(app)`.
+- `FirebaseFunctions.emulator(app, {host = 'localhost', required port, ...})` replaces the
+  `emulatorHost: 'host:port'` string of the main constructor, which is removed; the emulator has no custom domain
+  there. The `emulatorHost` field is removed (`httpsCallable(name).url` shows where calls go), and
+  `emulatorHostFromEnvironment` becomes the static method `emulatorFromEnvironment(app, ...)`, which returns a
+  `FirebaseFunctions.emulator` for `FIREBASE_FUNCTIONS_EMULATOR_HOST`, null when it is not set, and throws an
+  `ArgumentError` for a malformed variable. Migration: `FirebaseFunctions(app, emulatorHost: '127.0.0.1:5001')`
+  becomes `FirebaseFunctions.emulator(app, host: '127.0.0.1', port: 5001)`.
 - `FirebaseFunctions.isClosed` is public (it was `@internal`). A use after `close()` is a `StateError` everywhere: a
   stream made before `close()` and listened to afterwards now emits it as an error event instead of `cancelled`; a
   call in flight when the instance closes still ends `cancelled`.

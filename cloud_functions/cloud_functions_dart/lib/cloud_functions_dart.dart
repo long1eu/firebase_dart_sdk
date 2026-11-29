@@ -20,7 +20,7 @@
 ///   final FirebaseFunctions functions = FirebaseFunctions(app);
 ///   final HttpsCallableResult result = await functions
 ///       .httpsCallable('echo')
-///       .call(data: <String, Object?>{'hello': 'world'});
+///       .call(<String, Object?>{'hello': 'world'});
 ///   print(result.data);
 ///   await functions.close();
 /// }

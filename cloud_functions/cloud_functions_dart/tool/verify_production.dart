@@ -385,7 +385,7 @@ Future<CheckResult> _echo(Kit kit) async {
   final HttpsCallable echo = kit.functions.httpsCallable('echo');
   final List<String> wrong = <String>[];
   for (final MapEntry<String, Object?> entry in values.entries) {
-    final HttpsCallableResult result = await echo.call(data: entry.value);
+    final HttpsCallableResult result = await echo.call(entry.value);
     if (!_same(result.data, entry.value)) {
       wrong.add(entry.key);
     }
@@ -430,7 +430,7 @@ Future<CheckResult> _conflictCodes(Kit kit) async {
   bool ok = true;
   for (final String code in <String>['already-exists', 'aborted']) {
     final FirebaseFunctionsException? error = await _errorOf(
-      () => fail.call(data: <String, Object?>{'code': code}),
+      () => fail.call(<String, Object?>{'code': code}),
     );
     seen.add(error == null ? 'no error' : _describe(error));
     ok = ok && error != null && error.code == code && error.httpStatus == 409;

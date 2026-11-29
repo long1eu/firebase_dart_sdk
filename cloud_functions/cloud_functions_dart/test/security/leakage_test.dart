@@ -381,7 +381,7 @@ void main() {
           answer: ScriptedAnswer.result('ok'),
         );
         final Object error = await _errorOf(
-          _functions(server, auth: auth).httpsCallable('f').call(data: _data()),
+          _functions(server, auth: auth).httpsCallable('f').call(_data()),
         );
         expect(error, isA<FirebaseFunctionsException>());
         expect(
@@ -406,7 +406,7 @@ void main() {
           _functions(
             server,
             auth: FakeAuthProvider(token),
-          ).httpsCallable('f').call(data: _data()),
+          ).httpsCallable('f').call(_data()),
         );
         expect(error, isA<FirebaseFunctionsException>());
         _expectClean('auth token ${token.length}', error);
@@ -424,7 +424,7 @@ void main() {
             auth: auth,
             elapsed: () => async.elapsed,
             fake: true,
-          ).httpsCallable('f').call(data: _data()),
+          ).httpsCallable('f').call(_data()),
         );
         async.elapse(const Duration(seconds: 10));
         expect((probe.error as FirebaseFunctionsException).code, 'unavailable');
@@ -443,7 +443,7 @@ void main() {
             timeout: const Duration(seconds: 2),
             elapsed: () => async.elapsed,
             fake: true,
-          ).httpsCallable('f').call(data: _data()),
+          ).httpsCallable('f').call(_data()),
         );
         async.elapse(const Duration(seconds: 2));
         expect(
@@ -480,7 +480,7 @@ void main() {
         await _functions(
           server,
           appCheck: appCheck,
-        ).httpsCallable('f').call(data: _data());
+        ).httpsCallable('f').call(_data());
         expect(_warnings, hasLength(1), reason: label);
         if (label != 'not token text') {
           expect(_warnings.single, contains('_LeakyError'), reason: label);
@@ -502,7 +502,7 @@ void main() {
             appCheck: appCheck,
             elapsed: () => async.elapsed,
             fake: true,
-          ).httpsCallable('f').call(data: _data()),
+          ).httpsCallable('f').call(_data()),
         );
         async.elapse(const Duration(seconds: 10));
         expect(probe.value.data, 1);
@@ -528,7 +528,7 @@ void main() {
                 limitedUseAppCheckTokens: true,
               ),
             )
-            .call(data: _data()),
+            .call(_data()),
       );
       expect(
         server.requests.single.header('X-Firebase-AppCheck'),
@@ -548,7 +548,7 @@ void main() {
                 limitedUseAppCheckTokens: true,
               ),
             )
-            .call(data: _data());
+            .call(_data());
         expect(_warnings, hasLength(1));
         _expectClean('limited-use unsupported', null);
       },
@@ -559,7 +559,7 @@ void main() {
       await _functions(
         server,
         emulatorHost: '10.0.0.5:5001',
-      ).httpsCallable('f').call(data: _data());
+      ).httpsCallable('f').call(_data());
       expect(_warnings, hasLength(1));
       _expectSentinelsSent(server.requests.single);
       _expectClean('remote emulator', null);
@@ -576,7 +576,7 @@ void main() {
           fake: true,
         );
         final Probe<HttpsCallableResult> probe = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(data: _data()),
+          functions.httpsCallable('f').call(_data()),
         );
         async.flushMicrotasks();
         unawaited(functions.app.delete());
@@ -587,7 +587,7 @@ void main() {
         _expectClean('deleted app', probe.error);
         _expectClean(
           'call after delete',
-          _thrownBy(() => functions.httpsCallable('f').call(data: _data())),
+          _thrownBy(() => functions.httpsCallable('f').call(_data())),
         );
       });
     });
@@ -602,7 +602,7 @@ void main() {
           options: const HttpsCallableOptions(),
           timeout: const Duration(seconds: 70),
           originChosenByApplication: false,
-        ).call(data: _data()),
+        ).call(_data()),
       );
       expect((error as FirebaseFunctionsException).code, 'failed-precondition');
       _expectClean('refused destination', error);
@@ -615,7 +615,7 @@ void main() {
       test(label, () async {
         final FakeServer server = FakeServer(answer: answer());
         final Object error = await _errorOf(
-          _functions(server).httpsCallable('f').call(data: _data()),
+          _functions(server).httpsCallable('f').call(_data()),
         );
         expect(error, isA<FirebaseFunctionsException>());
         _expectSentinelsSent(server.requests.single);
@@ -639,7 +639,7 @@ void main() {
           final Probe<HttpsCallableResult> probe = Probe<HttpsCallableResult>(
             functions
                 .httpsCallable('f')
-                .call(data: _data(), abortTrigger: trigger.future),
+                .callAbortable(_data(), abortTrigger: trigger.future),
           );
           async.flushMicrotasks();
           _expectSentinelsSent(server.requests.single);
@@ -663,7 +663,7 @@ void main() {
       test('stream: $label', () async {
         final FakeServer server = FakeServer(answer: answer());
         final Object error = await _streamErrorOf(
-          _functions(server).httpsCallable('f').stream(data: _data()),
+          _functions(server).httpsCallable('f').stream(_data()),
         );
         expect(error, isA<FirebaseFunctionsException>());
         _expectSentinelsSent(server.requests.single);
@@ -671,12 +671,11 @@ void main() {
       });
     }
 
-    test('stream: headers deadline, idle timeout, cancel and close', () {
+    test('stream: headers deadline, idle timeout and close', () {
       fakeAsync((FakeAsync async) {
         for (final String how in <String>[
           'headers deadline',
           'idle timeout',
-          'trigger',
           'close',
         ]) {
           final FakeServer server = FakeServer(
@@ -691,20 +690,14 @@ void main() {
             elapsed: () => async.elapsed,
             fake: true,
           );
-          final Completer<void> trigger = Completer<void>();
           final StreamRecorder<CallableStreamEvent> recorder =
               StreamRecorder<CallableStreamEvent>(
-                functions
-                    .httpsCallable('f')
-                    .stream(data: _data(), abortTrigger: trigger.future),
+                functions.httpsCallable('f').stream(_data()),
               );
           async.flushMicrotasks();
           _expectSentinelsSent(server.requests.single);
-          switch (how) {
-            case 'trigger':
-              trigger.complete();
-            case 'close':
-              unawaited(functions.close());
+          if (how == 'close') {
+            unawaited(functions.close());
           }
           async.elapse(const Duration(seconds: 5));
           expect(recorder.errors, hasLength(1), reason: how);
@@ -746,10 +739,10 @@ void main() {
         ),
         ('too deep', <String, Object?>{'v': _nested(513, _dataValue)}),
       ]) {
-        final Object error = _thrownBy(() => callable.call(data: data));
+        final Object error = _thrownBy(() => callable.call(data));
         expect(error, isA<ArgumentError>(), reason: label);
         _expectClean(label, error);
-        final Object streamError = _thrownBy(() => callable.stream(data: data));
+        final Object streamError = _thrownBy(() => callable.stream(data));
         expect(streamError, isA<ArgumentError>(), reason: label);
         _expectClean('$label (stream)', streamError);
       }
@@ -850,8 +843,8 @@ void main() {
         expect('${client.exception.uri}', contains(_marker));
         final HttpsCallable callable = _functions(client).httpsCallable('f');
         final Object error = stream
-            ? await _streamErrorOf(callable.stream(data: _data()))
-            : await _errorOf(callable.call(data: _data()));
+            ? await _streamErrorOf(callable.stream(_data()))
+            : await _errorOf(callable.call(_data()));
         expect(client.sends, 1);
         expect(error, isA<FirebaseFunctionsException>());
         final FirebaseFunctionsException exception =

@@ -108,7 +108,7 @@ void main() {
     await _callableOn(
       server,
       app: app,
-    ).call(data: <String, Object?>{'a': 1, 's': 'é'});
+    ).call(<String, Object?>{'a': 1, 's': 'é'});
 
     final RecordedRequest request = server.requests.single;
     expect(request.method, 'POST');

@@ -44,7 +44,7 @@ HttpsCallable _unreachable() => _callableOn(FakeServer());
 /// The body a call with [data] sends.
 Future<String> _sentBody(Object? data) async {
   final FakeServer server = FakeServer(answer: ScriptedAnswer.result(null));
-  await _callableOn(server).call(data: data);
+  await _callableOn(server).call(data);
   return server.requests.single.body;
 }
 
@@ -171,7 +171,7 @@ void main() {
         double.negativeInfinity,
       ]) {
         expect(
-          () => _unreachable().call(data: value),
+          () => _unreachable().call(value),
           throwsA(_argumentError('Cannot encode a non-finite number at data.')),
           reason: '$value',
         );
@@ -234,15 +234,13 @@ void main() {
 
     test('a non-String key', () {
       expect(
-        () => _unreachable().call(data: <Object?, Object?>{1: 'a'}),
+        () => _unreachable().call(<Object?, Object?>{1: 'a'}),
         throwsA(_argumentError('Map keys must be strings at data.')),
       );
       expect(
-        () => _unreachable().call(
-          data: <String, Object?>{
-            'm': <Object?, Object?>{'ok': 1, null: 2},
-          },
-        ),
+        () => _unreachable().call(<String, Object?>{
+          'm': <Object?, Object?>{'ok': 1, null: 2},
+        }),
         throwsA(_argumentError('Map keys must be strings at data.m.')),
       );
     });
@@ -258,7 +256,7 @@ void main() {
       };
       for (final MapEntry<String, Object> other in others.entries) {
         expect(
-          () => _unreachable().call(data: <String, Object?>{'x': other.value}),
+          () => _unreachable().call(<String, Object?>{'x': other.value}),
           throwsA(
             _argumentError(
               'Cannot encode a ${other.value.runtimeType} at data.x; $_jsonTypes',
@@ -271,7 +269,7 @@ void main() {
 
     test('nesting deeper than 512 containers', () {
       expect(
-        () => _unreachable().call(data: _nestedLists(513)),
+        () => _unreachable().call(_nestedLists(513)),
         throwsA(_argumentError('Data is nested more than 512 levels deep.')),
       );
     });
@@ -335,28 +333,24 @@ void main() {
   test('NaN and infinities are refused, also double.infinity nested', () {
     // On dart2js double.infinity passes `is int`; the check comes first.
     expect(
-      () => _unreachable().call(
-        data: <String, Object?>{
-          'a': <Object?>[1, double.infinity],
-        },
-      ),
+      () => _unreachable().call(<String, Object?>{
+        'a': <Object?>[1, double.infinity],
+      }),
       throwsA(
         _argumentError('Cannot encode a non-finite number at data.a[1].'),
       ),
     );
     expect(
-      () => _unreachable().call(
-        data: <Object?>[
-          0,
-          <String, Object?>{'n': double.nan},
-        ],
-      ),
+      () => _unreachable().call(<Object?>[
+        0,
+        <String, Object?>{'n': double.nan},
+      ]),
       throwsA(
         _argumentError('Cannot encode a non-finite number at data[1].n.'),
       ),
     );
     expect(
-      () => _unreachable().call(data: double.negativeInfinity),
+      () => _unreachable().call(double.negativeInfinity),
       throwsA(_argumentError('Cannot encode a non-finite number at data.')),
     );
   });
@@ -364,16 +358,14 @@ void main() {
   test('DateTime refused', () {
     final DateTime value = DateTime.utc(2024, 5, 6);
     expect(
-      () => _unreachable().call(
-        data: <String, Object?>{
-          'items': <Object?>[
-            0,
-            1,
-            2,
-            <String, Object?>{'when': value},
-          ],
-        },
-      ),
+      () => _unreachable().call(<String, Object?>{
+        'items': <Object?>[
+          0,
+          1,
+          2,
+          <String, Object?>{'when': value},
+        ],
+      }),
       throwsA(
         _argumentError(
           'Cannot encode a ${value.runtimeType} at data.items[3].when; $_jsonTypes',
@@ -386,7 +378,7 @@ void main() {
     final Set<String> set = <String>{'a'};
     final BigInt big = BigInt.parse('123456789012345678901234567890');
     expect(
-      () => _unreachable().call(data: <Object?>[set]),
+      () => _unreachable().call(<Object?>[set]),
       throwsA(
         _argumentError(
           'Cannot encode a ${set.runtimeType} at data[0]; $_jsonTypes',
@@ -394,7 +386,7 @@ void main() {
       ),
     );
     expect(
-      () => _unreachable().call(data: <String, Object?>{'n': big}),
+      () => _unreachable().call(<String, Object?>{'n': big}),
       throwsA(
         _argumentError(
           'Cannot encode a ${big.runtimeType} at data.n; $_jsonTypes',
@@ -402,7 +394,7 @@ void main() {
       ),
     );
     expect(
-      () => _unreachable().call(data: set),
+      () => _unreachable().call(set),
       throwsA(
         _argumentError(
           'Cannot encode a ${set.runtimeType} at data; $_jsonTypes',
@@ -421,7 +413,7 @@ void main() {
       'tab\t',
     ]) {
       expect(
-        () => _unreachable().call(data: <String, Object?>{key: value}),
+        () => _unreachable().call(<String, Object?>{key: value}),
         throwsA(
           _argumentError(
             'Cannot encode a ${value.runtimeType} at data.<key>; $_jsonTypes',
@@ -431,7 +423,7 @@ void main() {
       );
     }
     expect(
-      () => _unreachable().call(data: <String, Object?>{'k' * 40: value}),
+      () => _unreachable().call(<String, Object?>{'k' * 40: value}),
       throwsA(
         _argumentError(
           'Cannot encode a ${value.runtimeType} at data.${'k' * 40}; $_jsonTypes',
@@ -442,15 +434,13 @@ void main() {
 
   test('non-string key', () {
     expect(
-      () => _unreachable().call(data: <Object?, Object?>{1.5: 'a'}),
+      () => _unreachable().call(<Object?, Object?>{1.5: 'a'}),
       throwsA(_argumentError('Map keys must be strings at data.')),
     );
     expect(
-      () => _unreachable().call(
-        data: <Object?>[
-          <Object?, Object?>{true: 1},
-        ],
-      ),
+      () => _unreachable().call(<Object?>[
+        <Object?, Object?>{true: 1},
+      ]),
       throwsA(_argumentError('Map keys must be strings at data[0].')),
     );
   });
@@ -463,11 +453,11 @@ void main() {
     }
     expect(await _sentValue(maps), '${'{"m":' * 512}1${'}' * 512}');
     expect(
-      () => _unreachable().call(data: _nestedLists(513)),
+      () => _unreachable().call(_nestedLists(513)),
       throwsA(_argumentError('Data is nested more than 512 levels deep.')),
     );
     expect(
-      () => _unreachable().call(data: <String, Object?>{'m': maps}),
+      () => _unreachable().call(<String, Object?>{'m': maps}),
       throwsA(_argumentError('Data is nested more than 512 levels deep.')),
     );
   });
@@ -534,13 +524,13 @@ void main() {
     final List<Object?> cycle = <Object?>[];
     cycle.add(cycle);
     expect(
-      () => _unreachable().call(data: cycle),
+      () => _unreachable().call(cycle),
       throwsA(_argumentError('Data is nested more than 512 levels deep.')),
     );
     final Map<String, Object?> map = <String, Object?>{};
     map['self'] = map;
     expect(
-      () => _unreachable().call(data: map),
+      () => _unreachable().call(map),
       throwsA(_argumentError('Data is nested more than 512 levels deep.')),
     );
   });

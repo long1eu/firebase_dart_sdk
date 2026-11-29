@@ -30,14 +30,10 @@ const String _endedEarlyMessage =
 /// stops while the listener is paused; a cancel aborts the request. It has no timer of its own.
 @internal
 final class CallableStream {
-  /// A stream that sends [_request] when listened to, aborted by [abortTrigger].
-  CallableStream(this._request, Future<void>? abortTrigger)
-    : _abortTrigger = abortTrigger {
-    _watchTrigger(abortTrigger);
-  }
+  /// A stream that sends [_request] when listened to.
+  CallableStream(this._request);
 
   final CallRequest _request;
-  final Future<void>? _abortTrigger;
   late final StreamController<CallableStreamEvent> _controller =
       StreamController<CallableStreamEvent>(
         onListen: _onListen,
@@ -47,7 +43,6 @@ final class CallableStream {
       );
   InFlightCall? _call;
   StreamSubscription<List<int>>? _bodySubscription;
-  bool _triggered = false;
   bool _finished = false;
   int _statusCode = 0;
 
@@ -60,32 +55,10 @@ final class CallableStream {
   String get _idleMessage =>
       'The stream sent nothing for ${describeDuration(_request.timeout)}.';
 
-  /// Notes a trigger that completes before the listen, so the listen sends nothing (§5.3). After
-  /// the listen, the in-flight call watches the trigger itself.
-  void _watchTrigger(Future<void>? trigger) {
-    if (trigger == null) {
-      return;
-    }
-    void fire() {
-      _triggered = true;
-    }
-
-    unawaited(
-      trigger.then<void>(
-        (_) => fire(),
-        onError: (Object _, StackTrace _) => fire(),
-      ),
-    );
-  }
-
   void _onListen() {
-    if (_triggered) {
-      _finish(error: cancelledError(closed: false));
-      return;
-    }
     final InFlightCall call;
     try {
-      call = _request.engine.startCall(_abortTrigger);
+      call = _request.engine.startCall();
     } on StateError catch (error, stackTrace) {
       // Listening to a stream after close is a use after close, as `stream()` itself is.
       _finish(error: error, stackTrace: stackTrace);

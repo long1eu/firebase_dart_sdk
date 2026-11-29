@@ -28,14 +28,14 @@ Future<void> functionsReadmeLine53() async {
 
 // README.md:88
 Future<void> functionsReadmeLine88() async {
-  final FirebaseFunctions emulated = FirebaseFunctions.emulator(app, host: '127.0.0.1', port: 5001);
+  final FirebaseFunctions emulated = FirebaseFunctions.emulator(app, port: 5001);
 }
 
-// README.md:102
-Future<void> functionsReadmeLine102() async {
+// README.md:103
+Future<void> functionsReadmeLine103() async {
   final HttpsCallable echo = functions.httpsCallable('echo');
-  final HttpsCallableResult<Map<String, Object?>> result = await echo.call<Map<String, Object?>>(
-    data: <String, Object?>{
+  final HttpsCallableResult<Map<String, Object?>> result = await echo.call(
+    <String, Object?>{
       'hello': 'world',
       'numbers': <int>[1, 2, 3],
     },
@@ -43,8 +43,8 @@ Future<void> functionsReadmeLine102() async {
   print(result.data);
 }
 
-// README.md:121
-Future<void> functionsReadmeLine121() async {
+// README.md:124
+Future<void> functionsReadmeLine124() async {
   final HttpsCallable slow = functions.httpsCallable(
     'report',
     options: const HttpsCallableOptions(timeout: Duration(minutes: 5)),
@@ -52,21 +52,21 @@ Future<void> functionsReadmeLine121() async {
   print('${slow.url} ${slow.timeout}');
 }
 
-// README.md:158
-Future<void> functionsReadmeLine158() async {
+// README.md:161
+Future<void> functionsReadmeLine161() async {
   try {
-    await functions.httpsCallable('fail').call(data: <String, Object?>{'code': 'aborted'});
+    await functions.httpsCallable('fail').call(<String, Object?>{'code': 'aborted'});
   } on FirebaseFunctionsException catch (error) {
     print('${error.code}: ${error.message} (${error.httpStatus}) ${error.details}');
   }
 }
 
-// README.md:194
-Future<void> functionsReadmeLine194() async {
+// README.md:197
+Future<void> functionsReadmeLine197() async {
   final Completer<void> cancel = Completer<void>();
   final Future<HttpsCallableResult<Object?>> pending = functions
       .httpsCallable('slow')
-      .call<Object?>(abortTrigger: cancel.future);
+      .callAbortable<Object?>(null, abortTrigger: cancel.future);
   cancel.complete();
   try {
     await pending;
@@ -75,8 +75,8 @@ Future<void> functionsReadmeLine194() async {
   }
 }
 
-// README.md:225
-Future<void> functionsReadmeLine225() async {
+// README.md:228
+Future<void> functionsReadmeLine228() async {
   final Stream<CallableStreamEvent> events = functions.httpsCallable('stream').stream();
   await for (final CallableStreamEvent event in events) {
     switch (event) {
@@ -107,14 +107,14 @@ Future<void> functionsGuideLine54() async {
 // ../../docs/guides/functions.md:86
 Future<void> functionsGuideLine86() async {
   final HttpsCallable echo = functions.httpsCallable('echo');
-  final HttpsCallableResult<Map<String, Object?>> result = await echo.call<Map<String, Object?>>(
-    data: <String, Object?>{'name': 'Ada'},
+  final HttpsCallableResult<Map<String, Object?>> result = await echo.call(
+    <String, Object?>{'name': 'Ada'},
   );
   print(result.data);
 }
 
-// ../../docs/guides/functions.md:102
-Future<void> functionsGuideLine102() async {
+// ../../docs/guides/functions.md:104
+Future<void> functionsGuideLine104() async {
   final HttpsCallable report = functions.httpsCallable(
     'report',
     options: const HttpsCallableOptions(
@@ -125,8 +125,8 @@ Future<void> functionsGuideLine102() async {
   print(report.timeout);
 }
 
-// ../../docs/guides/functions.md:127
-Future<void> functionsGuideLine127() async {
+// ../../docs/guides/functions.md:129
+Future<void> functionsGuideLine129() async {
   final HttpsCallableResult<Map<String, Object?>> result = await functions
       .httpsCallable('profile')
       .call<Map<String, Object?>>();
@@ -135,10 +135,10 @@ Future<void> functionsGuideLine127() async {
   print('${profile['name']} visited $visits times');
 }
 
-// ../../docs/guides/functions.md:148
-Future<void> functionsGuideLine148() async {
+// ../../docs/guides/functions.md:150
+Future<void> functionsGuideLine150() async {
   try {
-    await functions.httpsCallable('createItem').call(data: <String, Object?>{'id': 7});
+    await functions.httpsCallable('createItem').call(<String, Object?>{'id': 7});
   } on FirebaseFunctionsException catch (error) {
     switch (error.code) {
       case 'already-exists':
@@ -154,12 +154,12 @@ Future<void> functionsGuideLine148() async {
   }
 }
 
-// ../../docs/guides/functions.md:203
-Future<void> functionsGuideLine203() async {
+// ../../docs/guides/functions.md:205
+Future<void> functionsGuideLine205() async {
   final Completer<void> cancel = Completer<void>();
   final Future<HttpsCallableResult<Object?>> pending = functions
       .httpsCallable('slow')
-      .call<Object?>(abortTrigger: cancel.future);
+      .callAbortable<Object?>(null, abortTrigger: cancel.future);
   Timer(const Duration(seconds: 2), cancel.complete);
   try {
     await pending;
@@ -168,11 +168,11 @@ Future<void> functionsGuideLine203() async {
   }
 }
 
-// ../../docs/guides/functions.md:228
-Future<void> functionsGuideLine228() async {
+// ../../docs/guides/functions.md:231
+Future<void> functionsGuideLine231() async {
   final Stream<CallableStreamEvent> events = functions
       .httpsCallable('summarize')
-      .stream(data: <String, Object?>{'text': 'long text'});
+      .stream(<String, Object?>{'text': 'long text'});
   final StreamSubscription<CallableStreamEvent> subscription = events.listen(
     (CallableStreamEvent event) {
       switch (event) {
@@ -188,16 +188,15 @@ Future<void> functionsGuideLine228() async {
   await subscription.cancel();
 }
 
-// ../../docs/guides/functions.md:273
-Future<void> functionsGuideLine273() async {
-  final ({String host, int port})? address = FirebaseFunctions.emulatorFromEnvironment;
-  final FirebaseFunctions emulated = address == null
-      ? FirebaseFunctions.emulator(app)
-      : FirebaseFunctions.emulator(app, host: address.host, port: address.port);
+// ../../docs/guides/functions.md:276
+Future<void> functionsGuideLine276() async {
+  final FirebaseFunctions emulated =
+      FirebaseFunctions.emulatorFromEnvironment(app) ??
+      FirebaseFunctions.emulator(app, port: 5001);
 }
 
-// ../../docs/guides/functions.md:300
-Future<void> functionsGuideLine300() async {
+// ../../docs/guides/functions.md:303
+Future<void> functionsGuideLine303() async {
   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
   await auth.signInWithEmailAndPassword(
     email: 'user@example.com',

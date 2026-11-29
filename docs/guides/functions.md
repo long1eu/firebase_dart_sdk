@@ -85,14 +85,16 @@ cannot form a host label (`example.com:project`) works with the emulator, `custo
 
 ```dart
 final HttpsCallable echo = functions.httpsCallable('echo');
-final HttpsCallableResult<Map<String, Object?>> result = await echo.call<Map<String, Object?>>(
-  data: <String, Object?>{'name': 'Ada'},
+final HttpsCallableResult<Map<String, Object?>> result = await echo.call(
+  <String, Object?>{'name': 'Ada'},
 );
 print(result.data);
 ```
 
-`data` and `abortTrigger` are named parameters. `call<T>` returns an `HttpsCallableResult<T>`; a response that is
-not a `T` fails the call with `internal`, so `result.data` needs no cast. Without `T` it is `dynamic`.
+`data` is positional, as in FlutterFire, and `echo(data)` is `echo.call(data)`. `call<T>` returns an
+`HttpsCallableResult<T>` (here `T` is inferred from the variable); a response that is not a `T` fails the call with
+`internal`, so `result.data` needs no cast. Without `T` it is `dynamic`. Decoded lists are `List<Object?>`: ask
+for that, not `List<String>`.
 `httpsCallableFromUrl(Uri)` takes the URL as given (the emulator setting does not rewrite it); it must have no query,
 fragment or user info, and `http` only for loopback or the configured emulator. A call with no argument sends
 `{"data": null}`.
@@ -147,7 +149,7 @@ on the calling isolate; a Flutter app that expects megabytes decodes them in a b
 
 ```dart
 try {
-  await functions.httpsCallable('createItem').call(data: <String, Object?>{'id': 7});
+  await functions.httpsCallable('createItem').call(<String, Object?>{'id': 7});
 } on FirebaseFunctionsException catch (error) {
   switch (error.code) {
     case 'already-exists':
@@ -180,7 +182,7 @@ Where a code comes from:
 | an unknown status name in the body | `internal` |
 | socket, DNS, TLS or a broken body, a redirect | `unavailable` (on the web also a response without CORS headers) |
 | the timeout | `deadline-exceeded`; on a stream a timeout during the token wait or the headers says "No response arrived within <t>.", one while reading a non-2xx or JSON answer "The call did not finish within <t>." |
-| `abortTrigger`, or `close()` (also when the app is deleted during the call: "This FirebaseFunctions was closed.") | `cancelled` |
+| the `abortTrigger` of `callAbortable`, or `close()` (also when the app is deleted during the call: "This FirebaseFunctions was closed.") | `cancelled` |
 | an Auth provider error | `unauthenticated`; an Auth provider that did not answer in 10 s: `unavailable`; an ID token over 8192 characters: `failed-precondition` |
 | a response that is not what the protocol says | `internal` |
 
@@ -206,7 +208,7 @@ import 'dart:async';
 final Completer<void> cancel = Completer<void>();
 final Future<HttpsCallableResult<Object?>> pending = functions
     .httpsCallable('slow')
-    .call<Object?>(abortTrigger: cancel.future);
+    .callAbortable<Object?>(null, abortTrigger: cancel.future);
 Timer(const Duration(seconds: 2), cancel.complete);
 try {
   await pending;
@@ -215,8 +217,9 @@ try {
 }
 ```
 
-Completing `abortTrigger` (with a value or an error) aborts the request and the call fails with `cancelled`; if it
-completes before the call sends, nothing is sent. `close()` does the same for every call and stream of the instance
+`callAbortable(data, abortTrigger: ...)` is `call` with a trigger: completing it (with a value or an error) aborts
+the request and the call fails with `cancelled`; if it completes before the call sends, nothing is sent. A stream
+has no trigger: cancel its subscription. `close()` does the same for every call and stream of the instance
 and waits until they settled; it does not wait for a token provider that is still answering.
 
 ## Streaming
@@ -228,7 +231,7 @@ as the last event, or an error.
 ```dart
 final Stream<CallableStreamEvent> events = functions
     .httpsCallable('summarize')
-    .stream(data: <String, Object?>{'text': 'long text'});
+    .stream(<String, Object?>{'text': 'long text'});
 final StreamSubscription<CallableStreamEvent> subscription = events.listen(
   (CallableStreamEvent event) {
     switch (event) {
@@ -244,8 +247,8 @@ await Future<void>.delayed(const Duration(seconds: 5));
 await subscription.cancel();
 ```
 
-The request is sent when the stream is listened to. Cancelling the subscription, completing `abortTrigger` or
-closing the instance aborts it; a cancelled subscription gets no error. After the result or an error nothing more
+The request is sent when the stream is listened to. Cancelling the subscription or closing the instance aborts
+it; a cancelled subscription gets no error. After the result or an error nothing more
 is emitted. Pausing the subscription pauses the reading of the response.
 
 - **Timeouts.** `timeout` bounds the wait for the response headers (the token wait included) and then each silence
@@ -271,15 +274,15 @@ export FIREBASE_FUNCTIONS_EMULATOR_HOST=127.0.0.1:9501
 ```
 
 ```dart
-final ({String host, int port})? address = FirebaseFunctions.emulatorFromEnvironment;
-final FirebaseFunctions emulated = address == null
-    ? FirebaseFunctions.emulator(app)
-    : FirebaseFunctions.emulator(app, host: address.host, port: address.port);
+final FirebaseFunctions emulated =
+    FirebaseFunctions.emulatorFromEnvironment(app) ??
+    FirebaseFunctions.emulator(app, port: 5001);
 ```
 
-`FirebaseFunctions.emulator` takes `host` and `port` (127.0.0.1 and 5001 by default), no custom domain. The
-Firebase CLI does not export a variable for the Functions emulator, so `emulatorFromEnvironment` reads
-`FIREBASE_FUNCTIONS_EMULATOR_HOST`, which you set (always null on the web). A host that is not loopback works but
+`FirebaseFunctions.emulator` takes `host` (`localhost` by default) and the required `port`
+(`firebase emulators:start` uses 5001), no custom domain. The Firebase CLI does not export a variable for the Functions
+emulator, so `FirebaseFunctions.emulatorFromEnvironment(app)` reads `FIREBASE_FUNCTIONS_EMULATOR_HOST`, which you
+set, and returns an emulator instance, or null when the variable is not set (always on the web). A host that is not loopback works but
 logs a warning once, because the user's tokens then travel over plain `http`.
 
 The emulator does not verify ID tokens: it decodes any JWT, an unsigned one included, and shows the user to the

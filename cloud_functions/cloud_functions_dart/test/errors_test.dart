@@ -415,7 +415,7 @@ void main() {
       final Completer<void> trigger = Completer<void>();
       final Future<HttpsCallableResult> call = _functionsOn(
         waiting,
-      ).httpsCallable('f').call(data: null, abortTrigger: trigger.future);
+      ).httpsCallable('f').callAbortable(null, abortTrigger: trigger.future);
       await _until(() => waiting.requests.isNotEmpty);
       trigger.complete();
       await expectLater(
@@ -432,7 +432,7 @@ void main() {
       final Completer<void> later = Completer<void>();
       final Future<HttpsCallableResult> second = _functionsOn(
         reading,
-      ).httpsCallable('f').call(data: null, abortTrigger: later.future);
+      ).httpsCallable('f').callAbortable(null, abortTrigger: later.future);
       await _until(
         () =>
             reading.exchanges.isNotEmpty &&

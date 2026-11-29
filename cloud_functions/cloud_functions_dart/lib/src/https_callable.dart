@@ -55,12 +55,14 @@ final class HttpsCallable {
   /// The effective timeout: `options.timeout`, or the instance's timeout, clamped to 2147483647 ms.
   final Duration timeout;
 
-  /// Calls the function with [data] and returns its result.
+  /// Calls the function with [data] and returns its result; `callable(data)` does the same.
   ///
   /// [T] is the type the caller expects `result.data` to have, for example
   /// `call<Map<String, Object?>>(...)`; without it [T] is `dynamic`. A result of another type
   /// fails the call with a [FirebaseFunctionsException] whose code is `internal`; the decoded
-  /// types are listed at [HttpsCallableResult.data].
+  /// types are listed at [HttpsCallableResult.data]. Decoded lists and maps are `List<Object?>`
+  /// and `Map<String, Object?>`, so `call<List<String>>()` always fails: ask for `List<Object?>`
+  /// and cast the items.
   ///
   /// [data] is encoded synchronously: a value that is not JSON (null, bool, finite num, String,
   /// List, Map with String keys, at most 512 levels deep) throws an [ArgumentError] at once.
@@ -69,22 +71,26 @@ final class HttpsCallable {
   /// closed ([FirebaseFunctions.isClosed]). A call that is in flight when it is closed fails with
   /// the code `cancelled` instead.
   ///
-  /// When [abortTrigger] completes, with a value or an error, the request is aborted and the
-  /// future fails with a [FirebaseFunctionsException] whose code is `cancelled`; completing it
-  /// after the call ended has no effect.
-  ///
   /// Fails with a [FirebaseFunctionsException] for an error the function threw, a network
   /// failure, the timeout (which covers the token wait) and an invalid response. The function may
   /// still run to its end on the server after a timeout or a cancel.
-  Future<HttpsCallableResult<T>> call<T>({
-    Object? data,
-    Future<void>? abortTrigger,
+  ///
+  /// To cancel the call from outside, use [callAbortable].
+  Future<HttpsCallableResult<T>> call<T>([Object? data]) =>
+      _call<T>(data, null);
+
+  /// [call] with an [abortTrigger]: when it completes, with a value or an error, the request is
+  /// aborted and the future fails with a [FirebaseFunctionsException] whose code is `cancelled`.
+  ///
+  /// A trigger that completed before the call sends nothing. Completing it after the call ended
+  /// has no effect. Everything else is as in [call].
+  Future<HttpsCallableResult<T>> callAbortable<T>(
+    Object? data, {
+    required Future<void> abortTrigger,
   }) {
     // Handled before anything can throw, so a trigger that fails later is never unhandled.
-    abortTrigger?.ignore();
-    final CallRequest request = _request(data);
-    final InFlightCall inFlight = _engine.startCall(abortTrigger);
-    return request.send(inFlight).then(_typed<T>);
+    abortTrigger.ignore();
+    return _call<T>(data, abortTrigger);
   }
 
   /// Calls a streaming function with [data]; emits each chunk as a [CallableMessage] and the
@@ -92,20 +98,22 @@ final class HttpsCallable {
   ///
   /// [data] is encoded synchronously, as in [call], and the same [StateError] is thrown at once
   /// after [FirebaseFunctions.close]. The stream is single-subscription and the request is sent
-  /// when it is listened to. Cancelling the subscription, or completing [abortTrigger], aborts the
-  /// request; after a cancel nothing is emitted, after the trigger a `cancelled` error. If
-  /// [abortTrigger] completed before the listen, listening emits `cancelled` and sends nothing.
+  /// when it is listened to. Cancelling the subscription aborts the request; nothing is emitted
+  /// after it.
   ///
   /// [timeout] bounds the wait for the response headers (token wait included) and each silence in
   /// the body, not the stream's total time: keep it above the function's `heartbeatSeconds`.
   /// Errors are [FirebaseFunctionsException]s, each followed by done.
-  Stream<CallableStreamEvent> stream({
+  Stream<CallableStreamEvent> stream([Object? data]) =>
+      CallableStream(_request(data)).stream;
+
+  Future<HttpsCallableResult<T>> _call<T>(
     Object? data,
     Future<void>? abortTrigger,
-  }) {
-    // Handled before anything can throw, so a trigger that fails later is never unhandled.
-    abortTrigger?.ignore();
-    return CallableStream(_request(data), abortTrigger).stream;
+  ) {
+    final CallRequest request = _request(data);
+    final InFlightCall inFlight = _engine.startCall(abortTrigger);
+    return request.send(inFlight).then(_typed<T>);
   }
 
   /// The closed check comes before the encoding.
@@ -146,7 +154,7 @@ final class HttpsCallableResult<T> {
 /// Read the payload with [data], or match the kind of event:
 ///
 /// ```dart
-/// await for (final CallableStreamEvent event in callable.stream(data: input)) {
+/// await for (final CallableStreamEvent event in callable.stream(input)) {
 ///   switch (event) {
 ///     case CallableMessage(:final Object? data):
 ///       print('chunk: $data');
@@ -155,6 +163,8 @@ final class HttpsCallableResult<T> {
 ///   }
 /// }
 /// ```
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 sealed class CallableStreamEvent {
   /// Subclasses only.
   const CallableStreamEvent(this.data);

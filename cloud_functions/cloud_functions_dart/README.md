@@ -86,14 +86,15 @@ callables made before; a stream made before and listened to afterwards reports i
 ### The emulator
 
 ```dart
-final FirebaseFunctions emulated = FirebaseFunctions.emulator(app, host: '127.0.0.1', port: 5001);
+final FirebaseFunctions emulated = FirebaseFunctions.emulator(app, port: 5001);
 ```
 
-`FirebaseFunctions.emulator` takes the `host` and `port` of the emulator (127.0.0.1 and 5001 by default), the
-`region`, `timeout`, `httpClient` and `onWarning` of the main constructor, and no custom domain. A scheme or a
-Google host is an `ArgumentError`. `emulatorFromEnvironment` reads `FIREBASE_FUNCTIONS_EMULATOR_HOST` (always null
-on the web) as a `(host:, port:)` record. The Firebase CLI does not set it for other processes: export it
-yourself, or pass the address as above. The repository has a fixture
+`FirebaseFunctions.emulator` takes the `host` (`localhost` by default) and the required `port` of the emulator
+(`firebase emulators:start` uses 5001), the `region`, `timeout`, `httpClient` and `onWarning` of the main
+constructor, and no custom domain. A scheme or a Google host is an `ArgumentError`.
+`FirebaseFunctions.emulatorFromEnvironment(app)` returns such an instance for the `host:port` in
+`FIREBASE_FUNCTIONS_EMULATOR_HOST`, or null when it is not set (always on the web). The Firebase CLI does not set
+it for other processes: export it yourself, or pass the address as above. The repository has a fixture
 and a script for tests: `tool/start_functions_emulator.sh` (see `tool/README.md`). The emulator does not verify
 ID tokens; it accepts an unsigned JWT, which an `AuthTokenProvider` of your own can hand out (`example/emulator.dart`).
 
@@ -101,8 +102,8 @@ ID tokens; it accepts an unsigned JWT, which an `AuthTokenProvider` of your own 
 
 ```dart
 final HttpsCallable echo = functions.httpsCallable('echo');
-final HttpsCallableResult<Map<String, Object?>> result = await echo.call<Map<String, Object?>>(
-  data: <String, Object?>{
+final HttpsCallableResult<Map<String, Object?>> result = await echo.call(
+  <String, Object?>{
     'hello': 'world',
     'numbers': <int>[1, 2, 3],
   },
@@ -110,8 +111,10 @@ final HttpsCallableResult<Map<String, Object?>> result = await echo.call<Map<Str
 print(result.data);
 ```
 
-`call<T>` returns an `HttpsCallableResult<T>`: `T` is the type you expect `data` to have, and a response of another
-type fails the call with `internal`. Without `T` it is `dynamic`. `data` and `abortTrigger` are named parameters.
+`call<T>` returns an `HttpsCallableResult<T>`: `T` is the type you expect `data` to have (here inferred from the
+variable), and a response of another type fails the call with `internal`. Without `T` it is `dynamic`. Decoded
+lists are `List<Object?>`, so ask for that, not `List<String>`. As in FlutterFire, `data` is positional:
+`echo(data)` is `echo.call(data)`.
 `httpsCallableFromUrl(Uri)` calls a function by its URL (a Cloud Run service, or a function of another project);
 the emulator setting does not rewrite it. A URL must not have a query, a fragment or user info, and an `http` URL
 must point to a loopback host or the configured emulator.
@@ -157,7 +160,7 @@ with a `code`, a `message`, `details` (decoded, or null) and the `httpStatus` of
 
 ```dart
 try {
-  await functions.httpsCallable('fail').call(data: <String, Object?>{'code': 'aborted'});
+  await functions.httpsCallable('fail').call(<String, Object?>{'code': 'aborted'});
 } on FirebaseFunctionsException catch (error) {
   print('${error.code}: ${error.message} (${error.httpStatus}) ${error.details}');
 }
@@ -175,7 +178,7 @@ branch, since new codes may come in a minor release): `cancelled`, `unknown`, `i
 | An answer without a callable body (an HTML page, a proxy) | from the HTTP status: 400 `invalid-argument`, 404 `not-found`, ... |
 | The request did not reach the server, the connection broke, a redirect (on the web also a response without CORS headers) | `unavailable` |
 | The timeout ran out (token wait, headers, whole call, or silence on a stream) | `deadline-exceeded`; on a stream the message is "No response arrived within <t>." for the token wait and the headers, "The call did not finish within <t>." while reading a non-2xx or JSON answer, "The stream sent nothing for <t>." for silence |
-| `abortTrigger` completed, or the instance was closed or its app deleted during the call ("This FirebaseFunctions was closed.") | `cancelled` |
+| The `abortTrigger` of `callAbortable` completed, or the instance was closed or its app deleted during the call ("This FirebaseFunctions was closed.") | `cancelled` |
 | The Auth provider failed | `unauthenticated` |
 | The Auth provider did not answer in 10 seconds | `unavailable` |
 | The ID token is longer than 8192 characters, or tokens may not go to the URL | `failed-precondition` |
@@ -197,7 +200,7 @@ import 'dart:async';
 final Completer<void> cancel = Completer<void>();
 final Future<HttpsCallableResult<Object?>> pending = functions
     .httpsCallable('slow')
-    .call<Object?>(abortTrigger: cancel.future);
+    .callAbortable<Object?>(null, abortTrigger: cancel.future);
 cancel.complete();
 try {
   await pending;
@@ -235,7 +238,7 @@ await for (final CallableStreamEvent event in events) {
 ```
 
 A stream is single-subscription, sends its request when it is listened to, emits `CallableMessage`s and ends with
-one `CallableResult` or an error. Cancelling the subscription or completing the `abortTrigger` argument of `stream` aborts the request. Every event
+one `CallableResult` or an error. Cancelling the subscription aborts the request. Every event
 has the payload as `data`; match `CallableMessage` and `CallableResult` to tell them apart.
 
 - `timeout` is the wait for the response headers and the longest silence in the body, not the stream's total time.
@@ -265,9 +268,9 @@ CORS headers, a network failure and a crashed backend look alike to a page: all 
 - No global instance: create `FirebaseFunctions(app)` and close it; `region` and `customDomain` are separate
   parameters.
 - The default timeout is 70 seconds (FlutterFire's is 60), and the timeout aborts the request.
-- A call can be cancelled with `abortTrigger` on every platform; a stream's result is its last event.
-- `DateTime` is refused instead of encoded. `call` takes `data` and `abortTrigger` as named parameters (FlutterFire's
-  takes the data positionally), and `call<T>` checks the type of the result.
+- A call can be cancelled on every platform with `callAbortable(data, abortTrigger: ...)`, a stream by cancelling
+  its subscription; a stream's result is its last event.
+- `DateTime` is refused instead of encoded, and `call<T>` checks the type of the result.
 - An Auth provider error fails the call instead of being ignored.
 - No FCM token header, no Cloud Workstations emulator, no typed (Codable) layer.
 

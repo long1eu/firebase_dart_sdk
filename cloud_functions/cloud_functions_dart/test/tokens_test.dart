@@ -1090,14 +1090,20 @@ void main() {
               arrival.answerToken();
               afterHops(hop, () {
                 expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
-                arrival.trigger.complete();
+                arrival.abort();
               });
               async.elapse(Duration.zero);
-              _expectClientError(
-                arrival.error as FirebaseFunctionsException,
-                code: 'cancelled',
-                message: 'The call was cancelled.',
-              );
+              if (stream) {
+                // A cancelled subscription receives nothing more.
+                expect(arrival.recorder!.errors, isEmpty, reason: 'hop: $hop');
+                expect(arrival.recorder!.events, isEmpty, reason: 'hop: $hop');
+              } else {
+                _expectClientError(
+                  arrival.error as FirebaseFunctionsException,
+                  code: 'cancelled',
+                  message: 'The call was cancelled.',
+                );
+              }
               async.elapse(const Duration(seconds: 1));
               expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
               _endAndCheckTimers(async, arrival.functions, arrival.app);

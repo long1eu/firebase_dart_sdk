@@ -34,9 +34,6 @@ final Matcher _cancelled = _functionsError('cancelled', _cancelledMessage);
 
 final Matcher _closed = _functionsError('cancelled', _closedMessage);
 
-Matcher _resultOf(Object? data) =>
-    isA<CallableResult>().having((CallableResult e) => e.data, 'data', data);
-
 /// An instance on [server] whose clock is the fake one.
 FirebaseFunctions _functions(
   FakeAsync async,
@@ -154,7 +151,7 @@ void main() {
           timeout: const Duration(seconds: 3),
         );
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(data: <String, Object?>{'a': 1}),
+          functions.httpsCallable('f').call(<String, Object?>{'a': 1}),
         );
         async.flushMicrotasks();
         expect(server.requests.single.aborted, isFalse);
@@ -424,7 +421,7 @@ void main() {
     });
   });
 
-  group('abortTrigger', () {
+  group('abortTrigger of callAbortable', () {
     test('abortTrigger → cancelled (call)', () {
       fakeAsync((FakeAsync async) {
         final FirebaseApp app = newTestApp();
@@ -441,7 +438,7 @@ void main() {
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
           functions
               .httpsCallable('f')
-              .call(data: null, abortTrigger: trigger.future),
+              .callAbortable(null, abortTrigger: trigger.future),
         );
         async.flushMicrotasks();
         expect(server.requests, hasLength(1));
@@ -450,40 +447,6 @@ void main() {
         trigger.complete();
         async.flushMicrotasks();
         expect(call.error, _cancelled);
-        expect(server.requests.single.aborted, isTrue);
-        _end(async, app);
-      });
-    });
-
-    test('abortTrigger → cancelled (stream)', () {
-      fakeAsync((FakeAsync async) {
-        final FirebaseApp app = newTestApp();
-        final FakeServer server = FakeServer(
-          answer: ScriptedAnswer.live(headers: sseHeaders),
-        );
-        final FirebaseFunctions functions = _functions(
-          async,
-          app,
-          server,
-          timeout: const Duration(seconds: 70),
-        );
-        final Completer<void> trigger = Completer<void>();
-        final StreamRecorder<CallableStreamEvent> stream =
-            StreamRecorder<CallableStreamEvent>(
-              functions
-                  .httpsCallable('f')
-                  .stream(data: null, abortTrigger: trigger.future),
-            );
-        async.flushMicrotasks();
-        server.exchanges.single.body.addText(sseMessage(1));
-        async.flushMicrotasks();
-        expect(stream.events, hasLength(1));
-
-        trigger.complete();
-        async.flushMicrotasks();
-        expect(stream.errors, <Matcher>[_cancelled]);
-        expect(stream.done, isTrue);
-        expect(stream.events, hasLength(1));
         expect(server.requests.single.aborted, isTrue);
         _end(async, app);
       });
@@ -508,7 +471,7 @@ void main() {
           final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
             functions
                 .httpsCallable('f')
-                .call(data: null, abortTrigger: trigger.future),
+                .callAbortable(null, abortTrigger: trigger.future),
           );
           async.flushMicrotasks();
           expect(call.value.data, 'done');
@@ -522,41 +485,6 @@ void main() {
           async.elapse(const Duration(seconds: 1));
           expect(call.value.data, 'done');
           expect(server.aborts, abortsBefore);
-          _end(async, app);
-        });
-      });
-
-      test('trigger after completion no effect (stream, $how)', () {
-        fakeAsync((FakeAsync async) {
-          final FirebaseApp app = newTestApp();
-          final FakeServer server = FakeServer(
-            answer: ScriptedAnswer.sse(sseResult('done')),
-          );
-          final FirebaseFunctions functions = _functions(
-            async,
-            app,
-            server,
-            timeout: const Duration(seconds: 70),
-          );
-          final Completer<void> trigger = Completer<void>();
-          final StreamRecorder<CallableStreamEvent> stream =
-              StreamRecorder<CallableStreamEvent>(
-                functions
-                    .httpsCallable('f')
-                    .stream(data: null, abortTrigger: trigger.future),
-              );
-          async.flushMicrotasks();
-          expect(stream.events, <Matcher>[_resultOf('done')]);
-          expect(stream.done, isTrue);
-
-          if (withError) {
-            trigger.completeError(StateError('FAKE-TRIGGER-ERROR'));
-          } else {
-            trigger.complete();
-          }
-          async.elapse(const Duration(seconds: 1));
-          expect(stream.events, hasLength(1));
-          expect(stream.errors, isEmpty);
           _end(async, app);
         });
       });
@@ -579,44 +507,13 @@ void main() {
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
           functions
               .httpsCallable('f')
-              .call(data: null, abortTrigger: trigger.future),
+              .callAbortable(null, abortTrigger: trigger.future),
         );
         async.flushMicrotasks();
 
         trigger.completeError(StateError('FAKE-TRIGGER-ERROR'));
         async.flushMicrotasks();
         expect(call.error, _cancelled);
-        expect(server.requests.single.aborted, isTrue);
-        _end(async, app);
-      });
-    });
-
-    test('trigger completing with an error → cancelled and no unhandled error '
-        '(stream)', () {
-      fakeAsync((FakeAsync async) {
-        final FirebaseApp app = newTestApp();
-        final FakeServer server = FakeServer(
-          answer: ScriptedAnswer.live(headers: sseHeaders, holdHeaders: true),
-        );
-        final FirebaseFunctions functions = _functions(
-          async,
-          app,
-          server,
-          timeout: const Duration(seconds: 70),
-        );
-        final Completer<void> trigger = Completer<void>();
-        final StreamRecorder<CallableStreamEvent> stream =
-            StreamRecorder<CallableStreamEvent>(
-              functions
-                  .httpsCallable('f')
-                  .stream(data: null, abortTrigger: trigger.future),
-            );
-        async.flushMicrotasks();
-
-        trigger.completeError(StateError('FAKE-TRIGGER-ERROR'));
-        async.flushMicrotasks();
-        expect(stream.errors, <Matcher>[_cancelled]);
-        expect(stream.done, isTrue);
         expect(server.requests.single.aborted, isTrue);
         _end(async, app);
       });
@@ -642,7 +539,7 @@ void main() {
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
           functions
               .httpsCallable('f')
-              .call(data: null, abortTrigger: trigger.future),
+              .callAbortable(null, abortTrigger: trigger.future),
         );
         async.flushMicrotasks();
         expect(auth.waiting, hasLength(1));
@@ -654,43 +551,6 @@ void main() {
         auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
         async.elapse(const Duration(seconds: 1));
         expect(server.requests, isEmpty);
-        _end(async, app);
-      });
-    });
-
-    test('abortTrigger completed during the token wait → cancelled and the '
-        'fake records no request (stream)', () {
-      fakeAsync((FakeAsync async) {
-        final FirebaseApp app = newTestApp();
-        final FakeAuthProvider auth = _heldAuth(app);
-        final FakeServer server = FakeServer(
-          answer: ScriptedAnswer.sse(sseResult('unused')),
-        );
-        final FirebaseFunctions functions = _functions(
-          async,
-          app,
-          server,
-          timeout: const Duration(seconds: 70),
-        );
-        final Completer<void> trigger = Completer<void>();
-        final StreamRecorder<CallableStreamEvent> stream =
-            StreamRecorder<CallableStreamEvent>(
-              functions
-                  .httpsCallable('f')
-                  .stream(data: null, abortTrigger: trigger.future),
-            );
-        async.flushMicrotasks();
-        expect(auth.waiting, hasLength(1));
-
-        trigger.complete();
-        async.flushMicrotasks();
-        expect(stream.errors, <Matcher>[_cancelled]);
-        expect(stream.done, isTrue);
-
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-        async.elapse(const Duration(seconds: 1));
-        expect(server.requests, isEmpty);
-        expect(stream.events, isEmpty);
         _end(async, app);
       });
     });
@@ -715,7 +575,7 @@ void main() {
           final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
             functions
                 .httpsCallable('f')
-                .call(data: null, abortTrigger: trigger.future),
+                .callAbortable(null, abortTrigger: trigger.future),
           );
           async.flushMicrotasks();
 
@@ -729,76 +589,39 @@ void main() {
       },
     );
 
-    test(
-      'abortTrigger completed just before the token, in one step → nothing sent '
-      '(stream)',
-      () {
-        fakeAsync((FakeAsync async) {
-          final FirebaseApp app = newTestApp();
-          final FakeAuthProvider auth = _heldAuth(app);
-          final FakeServer server = FakeServer(
-            answer: ScriptedAnswer.sse(sseResult('unused')),
-          );
-          final FirebaseFunctions functions = _functions(
-            async,
-            app,
-            server,
-            timeout: const Duration(seconds: 70),
-          );
-          final Completer<void> trigger = Completer<void>();
-          final StreamRecorder<CallableStreamEvent> stream =
-              StreamRecorder<CallableStreamEvent>(
-                functions
-                    .httpsCallable('f')
-                    .stream(data: null, abortTrigger: trigger.future),
-              );
-          async.flushMicrotasks();
-
-          trigger.complete();
-          auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
-          async.elapse(const Duration(seconds: 1));
-          expect(stream.errors, <Matcher>[_cancelled]);
-          expect(stream.events, isEmpty);
-          expect(server.requests, isEmpty);
-          _end(async, app);
-        });
-      },
-    );
-
     for (final bool stream in <bool>[false, true]) {
       final String kind = stream ? 'stream' : 'call';
 
       // The trigger completes after the token arrived, on the last two hops before the request
       // would reach the server: only the checks made after the token wait can stop the send.
-      test(
-        'abortTrigger completed after the token, on the last hops before the send → '
-        'nothing sent ($kind)',
-        () {
-          final int sendHop = TokenArrival.sendHop(stream: stream);
-          expect(sendHop, greaterThanOrEqualTo(2));
-          for (final int hop in <int>[sendHop - 1, sendHop - 2]) {
-            fakeAsync((FakeAsync async) {
-              final TokenArrival arrival = TokenArrival(async, stream: stream);
-              bool landed = false;
-              arrival.answerToken();
-              afterHops(hop, () {
-                expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
-                arrival.trigger.complete();
-                landed = true;
-              });
-              async.elapse(const Duration(seconds: 1));
-              expect(landed, isTrue, reason: 'hop: $hop');
-              expect(arrival.error, _cancelled, reason: 'hop: $hop');
+      test('an abort after the token, on the last hops before the send → '
+          'nothing sent ($kind)', () {
+        final int sendHop = TokenArrival.sendHop(stream: stream);
+        expect(sendHop, greaterThanOrEqualTo(2));
+        for (final int hop in <int>[sendHop - 1, sendHop - 2]) {
+          fakeAsync((FakeAsync async) {
+            final TokenArrival arrival = TokenArrival(async, stream: stream);
+            bool landed = false;
+            arrival.answerToken();
+            afterHops(hop, () {
               expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
-              if (stream) {
-                expect(arrival.recorder!.events, isEmpty, reason: 'hop: $hop');
-                expect(arrival.recorder!.done, isTrue, reason: 'hop: $hop');
-              }
-              arrival.dispose();
+              arrival.abort();
+              landed = true;
             });
-          }
-        },
-      );
+            async.elapse(const Duration(seconds: 1));
+            expect(landed, isTrue, reason: 'hop: $hop');
+            expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
+            if (stream) {
+              // A cancelled subscription receives nothing more.
+              expect(arrival.recorder!.events, isEmpty, reason: 'hop: $hop');
+              expect(arrival.recorder!.errors, isEmpty, reason: 'hop: $hop');
+            } else {
+              expect(arrival.error, _cancelled, reason: 'hop: $hop');
+            }
+            arrival.dispose();
+          });
+        }
+      });
     }
 
     test('close() during the token wait → cancelled, no request, and close() '

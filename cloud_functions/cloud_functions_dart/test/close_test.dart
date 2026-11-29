@@ -298,11 +298,11 @@ void main() {
           expect(_syncError(callable.stream), _closedStateError);
           // Data that cannot be encoded: the closed check comes first.
           expect(
-            _syncError(() => callable.call(data: DateTime.utc(2026))),
+            _syncError(() => callable.call(DateTime.utc(2026))),
             _closedStateError,
           );
           expect(
-            _syncError(() => callable.stream(data: <Object?>{1})),
+            _syncError(() => callable.stream(<Object?>{1})),
             _closedStateError,
           );
         }

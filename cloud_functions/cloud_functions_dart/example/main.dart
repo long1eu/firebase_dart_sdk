@@ -26,7 +26,7 @@ Future<void> main(List<String> arguments) async {
   try {
     final HttpsCallableResult result = await functions
         .httpsCallable('echo')
-        .call(data: <String, Object?>{'hello': 'world'});
+        .call(<String, Object?>{'hello': 'world'});
     print('echo answered: ${result.data}');
   } on FirebaseFunctionsException catch (e) {
     print('Failed: ${e.code}: ${e.message}');
