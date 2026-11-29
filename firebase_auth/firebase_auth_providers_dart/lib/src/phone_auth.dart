@@ -2,6 +2,7 @@
 // upper case.
 // ignore_for_file: constant_identifier_names
 
+import 'package:firebase_auth_providers_dart/src/auth_constants.dart';
 import 'package:firebase_auth_providers_dart/src/auth_credential.dart';
 import 'package:firebase_auth_providers_dart/src/auth_exception.dart';
 import 'package:firebase_auth_providers_dart/src/firebase_user_auth.dart';
@@ -27,9 +28,11 @@ import 'package:firebase_auth_providers_dart/src/firebase_user_auth.dart';
 /// ```
 abstract final class PhoneAuthProvider {
   /// The provider id: `phone`.
+  @Deprecated('Use ProviderId.phone')
   static const String PROVIDER_ID = 'phone';
 
   /// The sign-in method of a phone number: `phone`.
+  @Deprecated('Use SignInMethod.phone')
   static const String PHONE_SIGN_IN_METHOD = 'phone';
 
   /// The credential of [verificationId] (what [FirebaseUserAuth.verifyPhoneNumber] returned) and
@@ -64,10 +67,7 @@ class PhoneAuthCredential extends AuthCredential {
     this.verificationCode,
     this.temporaryProof,
     this.phoneNumber,
-  }) : super(
-         providerId: PhoneAuthProvider.PROVIDER_ID,
-         signInMethod: PhoneAuthProvider.PHONE_SIGN_IN_METHOD,
-       );
+  }) : super(providerId: ProviderId.phone, signInMethod: SignInMethod.phone);
 
   /// The verification id of [FirebaseUserAuth.verifyPhoneNumber] (the `sessionInfo` of the REST
   /// API); null for a temporary proof. Not part of [toString].

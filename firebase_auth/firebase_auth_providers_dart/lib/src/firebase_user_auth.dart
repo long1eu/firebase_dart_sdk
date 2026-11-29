@@ -574,11 +574,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Emits the user after every sign-in and sign-out (null when signed out), and after a change of the data of the
   /// signed-in user ([updateProfile], [updateEmail], [reload], ...). It does not emit the current user when it is
   /// listened to: read [currentUser] for that.
+  ///
+  /// A broadcast stream that does not replay: a listener hears only the changes after it listened, and several
+  /// listeners are allowed. Events are delivered asynchronously.
   Stream<AuthUser?> userChanges() => _userChanges.stream;
 
   /// Emits the ID token after a sign-in, after every refresh, and an empty token after a sign-out. [updateCurrentUser]
   /// with a user whose session has no ID token yet (one from [restore]) emits an empty token too: read [uid] for the
   /// user, the token comes with the first refresh.
+  ///
+  /// A broadcast stream that does not replay. Unlike the other streams of this class it is synchronous: a listener
+  /// runs before the call that caused the change returns, so do not call back into this instance from it without
+  /// care.
   @override
   Stream<AuthTokenChange> get onTokenChanged => _tokenChanges.stream;
 
@@ -586,6 +593,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// finished, and then the user after every sign-in of another user and after a sign-out (FlutterFire's
   /// `authStateChanges()`, the JS SDK's `onAuthStateChanged`). A sign-in of the user who is already signed in, a
   /// token refresh or a change of the user's data does not emit: see [idTokenChanges] and [userChanges].
+  ///
+  /// Every call returns a new stream that can be listened to once, and each listener starts with the current user:
+  /// the stream replays the current state, then continues with the changes. Events are delivered asynchronously.
   ///
   /// ```dart
   /// auth.authStateChanges().listen((AuthUser? user) {
@@ -597,6 +607,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// Like [authStateChanges], and also after every new ID token of the signed-in user: a token refresh, a
   /// password change, a link (FlutterFire's `idTokenChanges()`, the JS SDK's `onIdTokenChanged`).
+  ///
+  /// Replays the current user on listen, like [authStateChanges]; every call returns a new stream, and events are
+  /// delivered asynchronously.
   Stream<AuthUser?> idTokenChanges() =>
       _startingWithCurrentUser(_idTokenChanges.stream);
 
@@ -2277,7 +2290,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   }) {
     switch (credential) {
       case EmailAuthCredential(
-        signInMethod: EmailAuthProvider.EMAIL_PASSWORD_SIGN_IN_METHOD,
+        signInMethod: SignInMethod.emailPassword,
         :final String email,
         :final String password?,
       ):
@@ -2305,7 +2318,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
           recaptcha: RecaptchaAction.signInWithPassword,
         );
       case EmailAuthCredential(
-        signInMethod: EmailAuthProvider.EMAIL_LINK_SIGN_IN_METHOD,
+        signInMethod: SignInMethod.emailLink,
         :final String email,
         :final String emailLink?,
       ):

@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 import 'auth_credential.dart';
+import 'auth_error_kind.dart';
 import 'firebase_user_auth.dart';
 import 'multi_factor.dart';
 import 'user_record.dart' show credentialFromResponse;
@@ -91,6 +92,9 @@ class FirebaseAuthException extends FirebaseException {
     this.serverResponse,
     this.cause,
   }) : super(plugin: 'firebase_auth', code: code, message: message);
+
+  /// [code] as an enum, for an exhaustive `switch`: [AuthErrorKind.unknown] for a code the enum does not list.
+  AuthErrorKind get errorCode => AuthErrorKind.fromCode(code);
 
   /// Maps the error message of the Identity Toolkit or Secure Token API ([serverMessage], for example
   /// `EMAIL_EXISTS` or `WEAK_PASSWORD : Password should be at least 6 characters`) to an exception.

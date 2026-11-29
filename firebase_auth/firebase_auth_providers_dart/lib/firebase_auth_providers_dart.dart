@@ -102,6 +102,7 @@ export 'src/apple_sign_in.dart';
 export 'src/auth_constants.dart';
 export 'src/auth_credential.dart' hide credentialJsonMap;
 export 'src/auth_emulator_config.dart';
+export 'src/auth_error_kind.dart';
 export 'src/auth_exception.dart';
 export 'src/auth_storage.dart';
 export 'src/auth_user.dart';

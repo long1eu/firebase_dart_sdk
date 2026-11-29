@@ -67,6 +67,9 @@ abstract interface class ObservableAuthStorage implements AuthStorage {
   /// Emits after the value under [key] was changed by someone else; the event carries no value:
   /// read it. It may also emit when the value was written again unchanged. The storage watches
   /// [key] only while the stream is listened to, and may end the stream when it is closed.
+  ///
+  /// Whether the stream is broadcast depends on the storage; it does not replay, so a change that happened before
+  /// the listen is not reported.
   Stream<void> changes(String key);
 }
 

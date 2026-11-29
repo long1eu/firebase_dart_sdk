@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
+import 'auth_constants.dart';
 import 'auth_credential.dart';
 import 'auth_user.dart';
 import 'multi_factor.dart';
@@ -272,14 +273,14 @@ OAuthCredential? credentialFromResponse(Map<String, Object?>? response) {
     return null;
   }
   switch (providerId) {
-    case TwitterAuthProvider.PROVIDER_ID:
+    case ProviderId.twitter:
       return accessToken == null || secret == null
           ? null
           : TwitterAuthProvider.credential(
               accessToken: accessToken,
               secret: secret,
             );
-    case FacebookAuthProvider.PROVIDER_ID || GithubAuthProvider.PROVIDER_ID:
+    case ProviderId.facebook || ProviderId.github:
       return accessToken == null
           ? null
           : OAuthCredential(
@@ -287,7 +288,7 @@ OAuthCredential? credentialFromResponse(Map<String, Object?>? response) {
               signInMethod: providerId,
               accessToken: accessToken,
             );
-    case GoogleAuthProvider.PROVIDER_ID:
+    case ProviderId.google:
       return idToken == null && accessToken == null
           ? null
           : GoogleAuthProvider.credential(
