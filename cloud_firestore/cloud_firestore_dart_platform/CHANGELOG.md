@@ -1,5 +1,22 @@
 ## (unreleased)
 
+- Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
+  this package created for it, which shuts down its `cloud_firestore_dart` instances, on every platform; before, only
+  the Dart core of Linux did. Only an app this package created is deleted: when the Storage, Realtime Database, Remote
+  Config or Analytics adapter created the shared `firebase_app_dart` app first, it has no such hook, and outside
+  Linux it stays (with its token provider) after the FlutterFire app is deleted. When this package created it, a
+  FlutterFire app created again under the same name with the same options gets a new `firebase_app_dart` app, and
+  `tokenProviderFor` is asked again. Before, the earlier app and its token
+  provider stayed in use: with `FlutterFireAuthTokenProvider(FirebaseAuth.instanceFor(app: app))` that is the
+  `FirebaseAuth` of the deleted app, which `firebase_auth` has disposed. A `firebase_app_dart` app that another
+  package set up is not deleted, and neither is that of the default app outside the web, whose `delete()` always
+  fails.
+- A host with NUL or another control character (U+0000 to U+001F, U+007F to U+009F) is refused with an
+  `ArgumentError` that does not repeat it, by `useFirestoreEmulator` and the `settings` setter, as by `Settings` of
+  `cloud_firestore_dart`.
+- The instances are kept by the pair of app name and database id, no longer by the two joined with `|`, which was
+  the same text for the app `a` with the database `b|c` and the app `a|b` with the database `c`. `cloud_firestore`
+  itself still keys its `FirebaseFirestore` objects by the joined text.
 - A deleted `firebase_app_dart` app is no longer created again for a deleted FlutterFire app. When another package
   deletes the `firebase_app_dart` app (which shuts down its `cloud_firestore_dart` instance), the next operation starts
   a new instance on a new `firebase_app_dart` app while the FlutterFire app exists (with the `settings` set in

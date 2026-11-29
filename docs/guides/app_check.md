@@ -158,6 +158,11 @@ The rules of the callback:
   different one. A callback that returns the token it was asked to replace gets a `provider-error`:
   a direct `getToken(forceRefresh: true)` throws it, while a service that reads the token through
   the app's provider keeps using the cached token as long as it is usable.
+- A callback that answers a limited-use request with the session token (it ignored
+  `request.limitedUse`) gets a `provider-error` too: a backend that consumes the token would
+  otherwise use up the one every later request sends. The same holds the other way round: a session
+  request answered with a limited-use token this instance handed out (one of the last 16 that have
+  not expired) is a `provider-error`, and that token is not cached.
 - It has **7 seconds** to answer. A callback that does not answer in time causes a
   `provider-timeout`. Its late answer to a session request is not wasted: when it is a valid token
   it becomes the session token and is announced. A late answer to a limited-use request is dropped,
@@ -173,7 +178,10 @@ The rules of the callback:
 For tests, and for apps that talk only to the emulators, a callback that returns a fixed string is
 enough. It answers a forced refresh with the same token, which is a `provider-error` by the rule
 above: a direct forced `getToken` throws it, and a service that reads the token through the app's
-provider keeps using the cached token as long as it is usable.
+provider keeps using the cached token as long as it is usable. For the same reason
+`getLimitedUseToken()` is a `provider-error` once that string is the session token, and
+`getToken()` is one when `getLimitedUseToken()` got the string first. A callback that serves both
+kinds returns a different string for `request.limitedUse`.
 
 ## Limited-use tokens
 
@@ -304,7 +312,7 @@ minor release.
 | `fetch-status-error` | The server answered with a status other than 200. `httpStatus`, `serverStatus` and `serverMessage` (with control and invisible characters removed, then a verbatim echo of the debug token replaced by `<redacted>`; an encoded or split echo is not caught) say more. | 400 or 403: check the app id, the API key and its restrictions (an unrestricted key works from a desktop; a restricted one may refuse it), and that the debug token is registered for this app and not deleted. 404: check the project id and app id. |
 | `fetch-parse-error` | A 200 whose body is oversized, not JSON, has no valid token, or has an invalid `ttl` (under 60 seconds is refused). | Report it; the server did not answer as documented. |
 | `throttled` | A gate refused the call: an exchange failed recently and the window is not over. `retryAfter` says when it is expected to end (it can be null on the `fetch-*` and `provider-*` codes when an older exchange's failure was ignored). | Wait, or fix the cause. After repeated refusals the window grows up to 4 hours, also after the cause was fixed on the server; closing the instance and creating a new one starts open. |
-| `provider-error` | The custom callback threw, returned an invalid token, returned a token that expires within 60 seconds, or returned the token it was asked to replace. The thrown object is `cause`. | Fix the callback or your server. |
+| `provider-error` | The custom callback threw, returned an invalid token, returned a token that expires within 60 seconds, returned the token it was asked to replace, or returned the session token for a limited-use request. The thrown object is `cause`. | Fix the callback or your server. |
 | `provider-timeout` | The custom callback did not answer in 7 seconds. | Make your server faster, or answer from a cache; a late answer to a session request is still kept. |
 | `app-check-closed` | A call that was still waiting when `close()` ran. | Create a new `FirebaseAppCheck`. |
 

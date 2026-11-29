@@ -22,6 +22,8 @@ The package was never published, so these changes have no deprecation path; the 
   in a source file now has to be added to the barrel.
 
 - `SseEvent` gets `==`, `hashCode` and `toString` (the data is left out of the text).
+- `RequestTokens.withoutAuth()`: the same tokens without the Auth token, for an attempt that must go out for no user;
+  the original counts as used.
 
 ## 0.1.0
 

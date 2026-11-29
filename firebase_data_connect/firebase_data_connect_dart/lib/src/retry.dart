@@ -21,48 +21,80 @@ import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 ///
 /// The App Check token is never invalidated: no refusal of the service that names App Check is
 /// known. Queries and mutations follow the same rule.
+///
+/// A call is bound to the caller it was made for: the Auth provider of the app and its signed-in
+/// user, read when the call starts. An Auth provider answers a token request for whoever is signed
+/// in when its refresh ends, so the caller is read again after every token wait. When it differs,
+/// the attempt is not sent and the call ends `aborted`: a call made for one user is never sent
+/// with the token of another, or without a token after a sign-out. The same holds before the
+/// retry, so the token of the new user is not refreshed for a refusal the old one got. A call
+/// made for a user also ends `aborted` when its tokens hold no Auth token although the same user
+/// is signed in after the wait: the user signed out and in again while another token (App Check)
+/// was still awaited, and the provider answered in between.
+///
+/// A call made with no user is bound to "no user", and is not aborted: a query sent when the
+/// application starts, while Auth still restores its user, must not fail. When a user signs in
+/// during its token wait, the attempt goes out without an Auth token, as it was made (the App
+/// Check token stays), also when the provider answered with the token of the new user. A caller
+/// without a user id whose first tokens hold an Auth token is not "no user" (a service account):
+/// its call aborts when the provider is replaced.
 final class OperationRunner {
   /// A runner that takes tokens from [tokenSource] and gives each attempt [requestTimeout],
   /// measured with the monotonic clock [elapsed].
   ///
   /// [isClosed] is asked after every wait; once it answers true the call ends with
-  /// [clientClosedException] and nothing more is sent.
+  /// [clientClosedException] and nothing more is sent. [caller] reads who is signed in now; it is
+  /// asked when a call starts and after every wait, never on a closed instance.
   OperationRunner({
     required TokenSource tokenSource,
     required Duration requestTimeout,
     required Duration Function() elapsed,
     required bool Function() isClosed,
+    required Caller Function() caller,
   }) : _tokenSource = tokenSource,
        _requestTimeout = requestTimeout,
        _elapsed = elapsed,
-       _isClosed = isClosed;
+       _isClosed = isClosed,
+       _caller = caller;
 
   final TokenSource _tokenSource;
   final Duration _requestTimeout;
   final Duration Function() _elapsed;
   final bool Function() _isClosed;
+  final Caller Function() _caller;
 
   /// Sends the operation [operationName] of [kind] over [transport] and gives what the last
   /// attempt returned: a response, or the failure of the transport.
   ///
   /// Throws a [DataConnectException] when an attempt could not be sent: `client-closed`,
   /// `deadline-exceeded` when its budget ran out during the token wait, or the code of a token
-  /// failure (`unauthenticated`, `unavailable`, `failed-precondition`). Such a failure is not
-  /// retried, and its `cause` is null.
+  /// failure (`unauthenticated`, `unavailable`, `failed-precondition`), or `aborted` when the
+  /// signed-in user or the Auth provider changed since the call started, or a call made for a
+  /// user got no Auth token (a sign-in during a call made with no user is not such a change; see
+  /// the class). Such a failure is not retried, and
+  /// its `cause` is null.
   Future<WireResult> run(
     OperationTransport transport,
     OperationKind kind,
     String operationName,
     Map<String, Object?>? variables,
   ) async {
-    final _Call call = _Call(transport, kind, operationName, variables);
-    final _Attempt first = await _prepare(call);
+    final _Call call = _Call(
+      transport,
+      kind,
+      operationName,
+      variables,
+      _caller(),
+    );
+    final _Attempt first = await _prepare(call, first: true);
     final WireResult result = await _send(call, first);
     if (!_isAuthRefusal(result) || !first.tokens.hasAuthToken) {
       return result;
     }
+    // The refusal is the old caller's: it must not force a refresh of the new one's token.
+    _checkCaller(call);
     _tokenSource.invalidate(TokenKind.auth);
-    final _Attempt second = await _prepare(call);
+    final _Attempt second = await _prepare(call, first: false);
     if (second.tokens.sameTokensAs(first.tokens)) {
       return result;
     }
@@ -70,7 +102,10 @@ final class OperationRunner {
   }
 
   /// Starts the budget of an attempt and fetches its tokens.
-  Future<_Attempt> _prepare(_Call call) async {
+  ///
+  /// The first attempt of a call made with no user goes out without an Auth token when a user
+  /// signed in during the wait; in every other case a changed caller ends the call `aborted`.
+  Future<_Attempt> _prepare(_Call call, {required bool first}) async {
     if (_isClosed()) {
       throw clientClosedException();
     }
@@ -101,7 +136,47 @@ final class OperationRunner {
     if (_isClosed()) {
       throw clientClosedException();
     }
+    // The tokens are those of whoever was signed in when the provider answered.
+    final Caller now = _caller();
+    if (first && call.caller.uid == null && _differs(now, call.caller)) {
+      // The first tokens were asked from the provider the call started with.
+      if (!tokens.hasAuthToken) {
+        // Made with no user and no token came back: it goes out as it was made.
+        return _Attempt(tokens, startedAt);
+      }
+      if (identical(now.provider, call.caller.provider)) {
+        // The provider answered for the user who signed in meanwhile.
+        return _Attempt(tokens.withoutAuth(), startedAt);
+      }
+      // A provider that gave a token without a user id (a service account) was replaced.
+    }
+    _checkCaller(call);
+    if (call.caller.uid != null && !tokens.hasAuthToken) {
+      // The same user is signed in again (the check above passed), but the provider answered
+      // while nobody was: a call made for a user is not sent anonymously.
+      throw DataConnectException(
+        DataConnectExceptionCode.aborted,
+        message:
+            'The user signed out while the call waited for its tokens; it was '
+            'not sent without an Auth token.',
+      );
+    }
     return _Attempt(tokens, startedAt);
+  }
+
+  static bool _differs(Caller a, Caller b) =>
+      !identical(a.provider, b.provider) || a.uid != b.uid;
+
+  /// Throws `aborted` when the caller is no longer the one [call] was made for.
+  void _checkCaller(_Call call) {
+    if (_differs(_caller(), call.caller)) {
+      throw DataConnectException(
+        DataConnectExceptionCode.aborted,
+        message:
+            'The signed-in user changed during the call; it was not sent for '
+            'the new user.',
+      );
+    }
   }
 
   /// Sends [attempt] within what its token wait left of the budget.
@@ -125,14 +200,27 @@ final class OperationRunner {
   }
 }
 
-/// What every attempt of one call sends.
+/// Who a call is made for: the Auth provider of the app (the app itself when it has none) and the
+/// id of its signed-in user, null without one.
+typedef Caller = ({Object provider, String? uid});
+
+/// What every attempt of one call sends, and the caller it is sent for.
 final class _Call {
-  const _Call(this.transport, this.kind, this.operationName, this.variables);
+  const _Call(
+    this.transport,
+    this.kind,
+    this.operationName,
+    this.variables,
+    this.caller,
+  );
 
   final OperationTransport transport;
   final OperationKind kind;
   final String operationName;
   final Map<String, Object?>? variables;
+
+  /// The caller when the call started.
+  final Caller caller;
 }
 
 /// An attempt that has its tokens and was not sent yet.

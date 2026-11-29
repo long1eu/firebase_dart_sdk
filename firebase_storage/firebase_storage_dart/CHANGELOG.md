@@ -1,5 +1,7 @@
 ## Unreleased
 
+- New: `example/main.dart`, a short upload and download that points to the other examples, so that pub.dev shows an
+  example.
 - `errorCode` is a new member on `FirebaseStorageException`; a class that implements it must add it.
 - New: `StorageErrorCode` and `FirebaseStorageException.errorCode`, a typed view of `code` to `switch` on. A code this
   version does not know maps to `StorageErrorCode.unknown`; `code` is unchanged.

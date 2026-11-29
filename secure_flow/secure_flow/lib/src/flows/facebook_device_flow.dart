@@ -90,7 +90,8 @@ enum FacebookDeviceFailureReason {
   status,
 
   /// The answer is not a JSON object, is larger than [maxFacebookDeviceResponseBytes], or lacks a
-  /// field the flow needs (a code, an access token, an `https` verification URL).
+  /// field the flow needs (a code, an access token, a verification URL that is an `https` page of
+  /// `facebook.com`).
   response,
 
   /// Facebook answered "Invalid API method" (error code 3): Login from Devices is off. Turn on
@@ -191,9 +192,22 @@ final class FacebookDeviceToken {
 /// The client token is not a secret. Facebook's access token guide says so: "Because client tokens
 /// are embedded in apps, they are not secret." Facebook's SDKs embed it in every app
 /// (`FacebookClientToken` in the iOS `Info.plist`, `com.facebook.sdk.ClientToken` on Android): it
-/// identifies the app, and here it can do no more than start a sign-in that the person must
-/// approve. Find it in the Meta app dashboard under App settings, Advanced, Security, Client
-/// token.
+/// identifies the app, and here it starts a sign-in that a person must approve. Find it in the
+/// Meta app dashboard under App settings, Advanced, Security, Client token.
+///
+/// **Device-code phishing.** Because the client token is public, anyone can start a device
+/// sign-in for your Meta app and send the code to one of your users with Facebook's real device
+/// page ("enter this code to verify your account"). A user who approves it there hands the sender
+/// an access token for your app, and with it their account in whatever accepts that token (their
+/// Firebase session, for example). This is inherent to the device grant (RFC 8628, section 5.4)
+/// and no client can prevent it:
+///
+/// * turn on "Login from Devices" only for a Meta app that needs it: the setting exposes every
+///   Facebook user of that app, not only the people who use the device sign-in;
+/// * show the app's name next to the code, and tell the person to enter only a code they asked
+///   for themselves (the text of a [DeviceCode] always ends with [DeviceCode.caution]; `appName:`
+///   puts the name in it and in [DeviceCode.appName]);
+/// * after the sign-in, show which account signed in.
 ///
 /// The **app secret** is a secret. No API of this flow has a secret parameter, and the value must
 /// be the *client* token: `<app id>|<client token>`. A value without exactly one `|` is refused,
@@ -209,10 +223,17 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
   /// permissions asked for (`public_profile` by default). [post] replaces the HTTP layer (tests,
   /// or the web, which has no default).
   ///
+  /// [appName] is the name the person knows the app by, as the Meta app shows it on Facebook's
+  /// device page. When given, it is on the [DeviceCode] ([DeviceCode.appName]) and in its text
+  /// (which ends with [DeviceCode.caution] in either case), so that the person can compare the
+  /// name with the one Facebook shows before approving. At most 64 characters, none of them a control or a text
+  /// direction character.
+  ///
   /// Throws an [ArgumentError] for a malformed value; the message never repeats it.
   FacebookDeviceFlow({
     required String clientAccessToken,
     List<String> scopes = const <String>['public_profile'],
+    this.appName,
     DeviceHttpPost? post,
   }) : _clientAccessToken = clientAccessToken,
        scopes = List<String>.unmodifiable(scopes),
@@ -220,12 +241,20 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
     _checkClientAccessToken(clientAccessToken);
     for (final String scope in scopes) {
       if (!_scopePattern.hasMatch(scope)) {
-        throw ArgumentError.value(
-          scope,
-          'scopes',
+        // Not ArgumentError.value: a token pasted here by mistake must not reach an error text.
+        throw ArgumentError(
           'each permission is a name such as public_profile or email',
+          'scopes',
         );
       }
+    }
+    final String? name = appName;
+    if (name != null &&
+        (name.trim().isEmpty || !_appNamePattern.hasMatch(name))) {
+      throw ArgumentError(
+        'must be 1 to 64 characters, without control or text direction characters',
+        'appName',
+      );
     }
   }
 
@@ -235,6 +264,37 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
 
   /// What a user code may hold: it is written to a terminal, so no control characters.
   static final RegExp _userCodePattern = RegExp(r'^[A-Za-z0-9-]{1,64}$');
+
+  /// What an app name may hold: it is written to a terminal next to the code, so no control
+  /// characters (C0, C1), no line or paragraph separators and no text direction overrides.
+  static final RegExp _appNamePattern = RegExp(
+    r'^[^\x00-\x1f\x7f-\x9f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]{1,64}$',
+  );
+
+  /// What a verification URL may hold before it is parsed: printable ASCII only, so that no
+  /// control character, space or look-alike letter reaches a terminal or a dialog.
+  static final RegExp _verificationUriPattern = RegExp(
+    r'^[\x21-\x7e]{1,2048}$',
+  );
+
+  /// What the host of a verification URL may hold, in lower case: letters, digits, dots and
+  /// hyphens. A percent-encoded character stays in the host of a parsed [Uri] as it is
+  /// (`evil.example%2F.facebook.com` ends with `.facebook.com`), and a program that decodes it
+  /// would open another site.
+  static final RegExp _hostPattern = RegExp(r'^[a-z0-9.-]+$');
+
+  /// Whether [uri] is a page of Facebook: `https`, the default port, no user info, and the host
+  /// `facebook.com` or a subdomain of it, made of the characters of a host name only
+  /// ([_hostPattern]). The person types the code there and signs in, so a page of anyone else
+  /// is never shown, whatever the answer says.
+  static bool _isFacebookPage(Uri uri) {
+    final String host = uri.host.toLowerCase();
+    return uri.isScheme('https') &&
+        uri.userInfo.isEmpty &&
+        uri.port == 443 &&
+        _hostPattern.hasMatch(host) &&
+        (host == 'facebook.com' || host.endsWith('.facebook.com'));
+  }
 
   static void _checkClientAccessToken(String value) {
     final List<String> parts = value.split('|');
@@ -264,6 +324,9 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
 
   /// The permissions asked for.
   final List<String> scopes;
+
+  /// The app's name for the person, or null: see the constructor.
+  final String? appName;
 
   @override
   SecureFlowPurpose get purpose => SecureFlowPurpose.deviceCode;
@@ -347,7 +410,7 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
           'scope': scopes.join(','),
         },
       );
-      final _DeviceLogin started = _DeviceLogin.parse(login);
+      final _DeviceLogin started = _DeviceLogin.parse(login, appName);
       poll.expireAfter(started.code.expiresIn);
       // Not awaited: a presenter may return only when the sign-in is over (a dialog that closes
       // then). Its error ends the run.
@@ -459,7 +522,7 @@ int? _int(Object? value) => value is int ? value : null;
 final class _DeviceLogin {
   const _DeviceLogin(this.deviceCode, this.code, this.interval);
 
-  factory _DeviceLogin.parse(_Reply reply) {
+  factory _DeviceLogin.parse(_Reply reply, String? appName) {
     final Map<String, Object?>? json = reply.json;
     if (reply.statusCode != 200 || json == null || json['error'] != null) {
       throw reply.failure('device login request');
@@ -467,7 +530,9 @@ final class _DeviceLogin {
     final Object? deviceCode = json['code'];
     final Object? userCode = json['user_code'];
     final Uri? verificationUri = switch (json['verification_uri']) {
-      final String value => Uri.tryParse(value),
+      final String value
+          when FacebookDeviceFlow._verificationUriPattern.hasMatch(value) =>
+        Uri.tryParse(value),
       _ => null,
     };
     final int? expiresIn = _int(json['expires_in']);
@@ -479,9 +544,7 @@ final class _DeviceLogin {
         userCode is String &&
         FacebookDeviceFlow._userCodePattern.hasMatch(userCode) &&
         verificationUri != null &&
-        verificationUri.isScheme('https') &&
-        verificationUri.host.isNotEmpty &&
-        verificationUri.userInfo.isEmpty &&
+        FacebookDeviceFlow._isFacebookPage(verificationUri) &&
         expiresIn != null &&
         expiresIn > 0 &&
         expiresIn <= facebookMaximumCodeLifetime.inSeconds &&
@@ -499,6 +562,7 @@ final class _DeviceLogin {
         userCode: userCode,
         verificationUri: verificationUri,
         expiresIn: Duration(seconds: expiresIn),
+        appName: appName,
       ),
       asked < facebookMinimumPollInterval ? facebookMinimumPollInterval : asked,
     );

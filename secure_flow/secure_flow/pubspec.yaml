@@ -1,9 +1,7 @@
 name: secure_flow
 description: >-
   Pure-Dart browser round trips for desktop apps and command line tools: OAuth
-  redirects, reCAPTCHA (v2 and Enterprise) and code entry answered over a
-  hardened one-shot loopback server, reCAPTCHA in the page of a web app, and
-  Facebook Login for Devices.
+  redirects, reCAPTCHA and code entry over a hardened one-shot loopback server.
 version: 0.4.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/secure_flow/secure_flow

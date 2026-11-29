@@ -356,29 +356,73 @@ final class FirebaseAppCheckAdmin {
   }
 
   /// Gets the key set, reading at most [_maxKeysBytes] of the answer.
+  ///
+  /// After [_fetchTimeout] the request is given up for good, so that a stalled key endpoint does not leave
+  /// one open connection per attempt: the request is aborted (a client that knows `http.AbortableRequest`
+  /// closes its connection), and the answer's stream is cancelled, also when its headers come later. The
+  /// `timeout` of [_fetchKeys] still ends the wait with a client that does neither.
   Future<(int, Uint8List)> _get() async {
-    final http.StreamedResponse response = await app.httpClient.send(
-      http.Request('GET', _jwksUri)..followRedirects = false,
-    );
-    final int? declared = response.contentLength;
-    if (declared != null && declared > _maxKeysBytes) {
-      unawaited(response.stream.listen(null, onError: (Object _) {}).cancel());
-      throw AppCheckKeysUnavailableException(
-        message: '$_fetchFailure The answer is too large.',
-        httpStatus: response.statusCode,
+    final Completer<void> givenUp = Completer<void>();
+    final Timer deadline = Timer(_fetchTimeout, givenUp.complete);
+    try {
+      final http.StreamedResponse response = await app.httpClient.send(
+        http.AbortableRequest('GET', _jwksUri, abortTrigger: givenUp.future)
+          ..followRedirects = false,
       );
-    }
-    final BytesBuilder builder = BytesBuilder(copy: false);
-    await for (final List<int> chunk in response.stream) {
-      builder.add(chunk);
-      if (builder.length > _maxKeysBytes) {
+      final int? declared = response.contentLength;
+      if (declared != null && declared > _maxKeysBytes) {
+        unawaited(
+          response.stream.listen(null, onError: (Object _) {}).cancel(),
+        );
         throw AppCheckKeysUnavailableException(
           message: '$_fetchFailure The answer is too large.',
           httpStatus: response.statusCode,
         );
       }
+      final BytesBuilder builder = BytesBuilder(copy: false);
+      final Completer<void> read = Completer<void>();
+      void fail(Object error, [StackTrace? stackTrace]) {
+        if (!read.isCompleted) {
+          read.completeError(error, stackTrace);
+        }
+      }
+
+      late final StreamSubscription<List<int>> chunks;
+      chunks = response.stream.listen(
+        (List<int> chunk) {
+          builder.add(chunk);
+          if (builder.length > _maxKeysBytes) {
+            unawaited(chunks.cancel());
+            fail(
+              AppCheckKeysUnavailableException(
+                message: '$_fetchFailure The answer is too large.',
+                httpStatus: response.statusCode,
+              ),
+            );
+          }
+        },
+        onError: fail,
+        onDone: () {
+          if (!read.isCompleted) {
+            read.complete();
+          }
+        },
+        cancelOnError: true,
+      );
+      // Also for headers that came after the timeout: [givenUp] is complete then, and this runs at once.
+      unawaited(
+        givenUp.future.then((_) {
+          if (!read.isCompleted) {
+            unawaited(chunks.cancel());
+            fail(TimeoutException(_fetchFailure, _fetchTimeout));
+          }
+        }),
+      );
+      await read.future;
+      return (response.statusCode, builder.takeBytes());
+    } finally {
+      deadline.cancel();
     }
-    return (response.statusCode, builder.takeBytes());
   }
 
   /// The RS256 signing key of [jwk], or null for a key of another kind, algorithm or use, or with parameters

@@ -11,9 +11,11 @@ import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show FileAuthStorage, InMemoryAuthStorage;
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide test;
 import 'package:http/http.dart' as http;
 
+import 'at_once.dart';
+import '../../firebase_auth_providers_dart/test/launch.dart';
 import '../../firebase_auth_providers_dart/test/phone_platform.dart';
 import 'fake_backend.dart';
 import 'real_project/cleanup.dart';
@@ -371,7 +373,9 @@ class _Codes implements CodeSource {
 /// once, with a code and the state it was sent.
 final List<Uri> _presented = <Uri>[];
 
-Future<void> _followRedirect(Uri url) async {
+Future<void> _followRedirect(Uri shown) async {
+  // The presenter is shown the launch address; its one GET redirects to the provider.
+  final Uri url = await followLaunch(shown);
   _presented.add(url);
   final Map<String, String> query = url.queryParameters;
   final Uri redirect = Uri.parse(query['redirect_uri']!).replace(

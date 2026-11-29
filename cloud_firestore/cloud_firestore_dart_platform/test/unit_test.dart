@@ -66,6 +66,38 @@ void main() {
     });
   });
 
+  group('instances', () {
+    test('app and database names that join to the same text are different '
+        'instances', () async {
+      // 'a' + 'b|c' and 'a|b' + 'c': with the key 'app|database' the second
+      // call returned the instance of the first app.
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'join',
+        options: _options,
+      );
+      final FirebaseApp other = await Firebase.initializeApp(
+        name: 'join|b',
+        options: _options,
+      );
+      // delegateFor is what cloud_firestore calls for each app and database.
+      FirebaseFirestorePlatform instanceOf(FirebaseApp app, String database) =>
+          // ignore: invalid_use_of_protected_member
+          FirebaseFirestorePlatform.instance.delegateFor(
+            app: app,
+            databaseId: database,
+          );
+      final FirebaseFirestorePlatform first = instanceOf(app, 'b|c');
+      final FirebaseFirestorePlatform second = instanceOf(other, 'c');
+      expect(second, isNot(same(first)));
+      expect((first.app.name, first.databaseId), ('join', 'b|c'));
+      expect((second.app.name, second.databaseId), ('join|b', 'c'));
+      expect(instanceOf(app, 'b|c'), same(first));
+      expect(instanceOf(other, 'c'), same(second));
+      await app.delete();
+      await other.delete();
+    });
+  });
+
   group('DartFirebaseCore', () {
     test(
       'initializeApp needs options and refuses other options for a name',
@@ -440,6 +472,45 @@ void main() {
         ),
         throwsArgumentError,
       );
+    });
+
+    test('NUL and the other control characters are refused, as by Settings of '
+        'cloud_firestore_dart', () {
+      for (final String host in <String>[
+        'firestore.googleapis.com\x00x',
+        '\x00localhost',
+        'local\x01host',
+        'localhost\x1b[0m',
+        'localhost\x1f',
+        'localhost\x7f',
+        'localhost\x80',
+        'localhost\x9f',
+        '[::1\x00]',
+        'fe80::1%en\x000',
+      ]) {
+        for (final void Function() use in <void Function()>[
+          () => parse(host),
+          () => parse('$host:8080'),
+          () => DartFirebaseFirestore.hostAndPortOf(host, web: true),
+          () => DartFirebaseFirestore().useEmulator(host, 8080),
+          () => DartFirebaseFirestore().settings = Settings(host: host),
+          () => DartFirebaseFirestore.dartSettingsOf(
+            Settings(host: '$host:8080', sslEnabled: false),
+          ),
+        ]) {
+          try {
+            use();
+            fail('accepted: ${host.codeUnits}');
+          } on ArgumentError catch (e) {
+            expect(e.invalidValue, isNull, reason: '${host.codeUnits}');
+            expect(e.toString(), isNot(contains(host)));
+            expect(e.toString(), isNot(contains('googleapis')));
+          }
+        }
+        // The same answer as the rule it mirrors.
+        expect(() => fs.Settings(host: host), throwsArgumentError);
+      }
+      expect(parse('local~host:8080'), ('local~host', 8080));
     });
 
     test('a port inside the host is refused', () {

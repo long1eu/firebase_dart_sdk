@@ -14,6 +14,27 @@ Unreleased.
 - A `subscribe()` stream drops the response of a request that started before the one it last got, so
   a slow older request, for example one sent before a mutation, cannot replace newer data, live or on
   replay.
+- A call is bound to the user it was made for. When the signed-in user changes or signs out, or the app's Auth
+  provider is replaced, while a call waits for its tokens or before its one retry after an Auth refusal, the call
+  fails with `aborted` and is not sent: a mutation or query made for one user is never sent with another user's
+  token, or without one, and callers sharing that query get the same error. `aborted` rather than
+  `unauthenticated`: nobody's token was refused, and code that signs the user out on `unauthenticated` would sign
+  out the new user. A call made with no user is bound to "no user" and does not fail: when a user signs in while
+  it waits for its tokens, it is sent without an Auth token, as it was made, with its App Check token, so a public
+  query sent while Auth restores its user at startup still runs. Its data is not given to the new user's
+  `subscribe()` listeners. A call made for a user also fails with `aborted` when its tokens came back without an
+  Auth token although the same user is signed in again (a sign-out and sign-in while App Check was awaited).
+  This `aborted` cannot be told from the service's own `ABORTED` status, so do not retry on the code
+  automatically: the retry runs as whoever is signed in now.
+- A `subscribe()` listener that joins later gets no data fetched before the Auth provider announced a new token
+  (the same user with other claims) or before the app's Auth provider was replaced (two service accounts, which
+  both have no user id); the response to a request of a replaced provider reaches no stream.
+- An Auth provider whose `onTokenChanged` cannot be listened to fails every query and ends every `subscribe()`
+  stream with its error, not only the first: no query runs without the token-change watch.
+- Without a `logger`, warnings go to the `dart:developer` log under the name `firebase_data_connect_dart`, so the
+  warning that tokens travel in clear text to an emulator on another machine is no longer dropped.
+- The `ArgumentError` of variables that break the value rules names the path by the kind of each step
+  (`variables.<key>[3].<key>`) and no longer repeats map keys, which may be user data.
 - `package:firebase_data_connect_dart/flutterfire.dart`: the symbols code from `firebase dataconnect:sdk:generate`
   uses, and `dart run firebase_data_connect_dart:rewrite_generated <directory>`, which points generated code at it
   so that it runs on the VM without Flutter.

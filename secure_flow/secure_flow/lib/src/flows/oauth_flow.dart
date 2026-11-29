@@ -5,6 +5,7 @@ import 'package:secure_flow/src/discovery.dart';
 import 'package:secure_flow/src/flow.dart';
 import 'package:secure_flow/src/pkce.dart';
 import 'package:secure_flow/src/presenter.dart';
+import 'package:secure_flow/src/run_once.dart';
 import 'package:secure_flow/src/secrets.dart';
 
 /// Builds the authorization URL of an OAuth request from the redirect URI of this run
@@ -38,14 +39,25 @@ typedef DiscoveryAuthorizationUrlBuilder =
 ///   path: `http://127.0.0.1:<port>`, the form Google's Desktop clients and GitHub OAuth Apps
 ///   (callback `http://127.0.0.1`) accept.
 ///
-/// With `pkce: true` each [run] makes a new [Pkce] pair (RFC 7636, `S256`), also when the same
-/// flow object is run again: it adds `code_challenge` and `code_challenge_method` to the
-/// authorization URL the caller builds and returns the secret verifier on
-/// [OAuthRedirect.codeVerifier], for the code exchange. A code issued for one run is therefore
-/// refused by the provider when it is exchanged with the verifier of another. The pair is made by
-/// [prepare], on the flow it returns; [start] and [parse] of a flow that was not prepared throw a
-/// [StateError]. The verifier never goes into a URL, a page, an error or [toString]. A provider
-/// app runs its own protocol and never sees the challenge, so its [OAuthRedirect] has no verifier.
+/// A flow runs once. Its [state] and its nonces are the caller's and fixed in the object, so a
+/// second run would take the answer of the first one: once a run has given them away (a browser
+/// was sent to the authorization URL, or a provider app got the request), a second [run] of the
+/// same object throws a [StateError] before anything is fetched, bound or shown, also when that
+/// run failed or timed out afterwards. Make a new flow, with a new state, for each sign-in. A run
+/// that ended before it gave anything away leaves the flow usable: one that was refused, whose
+/// discovery document could not be fetched, whose port was taken, whose URL could not be built,
+/// whose presenter failed before a browser fetched the launch address, or whose launch address
+/// nobody fetched. While a run that has built its URL goes on, a second run of the same object
+/// throws the [StateError] too.
+///
+/// With `pkce: true` the flow makes a new [Pkce] pair for its run (RFC 7636, `S256`): it adds
+/// `code_challenge` and `code_challenge_method` to the authorization URL the caller builds and
+/// returns the secret verifier on [OAuthRedirect.codeVerifier], for the code exchange. A code
+/// issued for one run is therefore refused by the provider when it is exchanged with the verifier
+/// of another. The pair is made by [prepare], on the flow it returns, never when the object is
+/// made; [start] and [parse] of a flow that was not prepared throw a [StateError]. The verifier
+/// never goes into a URL, a page, an error or [toString]. A provider app runs its own protocol and
+/// never sees the challenge, so its [OAuthRedirect] has no verifier.
 ///
 /// Otherwise the flow only carries the request out and the result back. The code exchange, the
 /// check of the nonce in the ID token, and the meaning of `code` and `error` belong to the caller;
@@ -60,7 +72,7 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   /// on [redirectPath] (it starts with `/`) of a server on [port] (0: any free port). [scopes],
   /// [rawNonce] and [hashedNonce] go to a provider app (an SDK binds its ID token to the nonce).
   /// [donePage] is what the browser gets once the result is taken (and once [map] finished, if
-  /// used). With [pkce] the flow adds a PKCE challenge, new for each run, to the end of the URL's
+  /// used). With [pkce] the flow adds a PKCE challenge, made for its run, to the end of the URL's
   /// query (see [OAuthFlow]); the rest of the URL is sent as [authorizationUrl] built it.
   /// [authorizationUrl] must then not set `code_challenge` or `code_challenge_method` itself (in
   /// any letter case), or the run fails with an [ArgumentError] before anything is shown.
@@ -84,7 +96,8 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
        _pkce = null,
        _state = state,
        _port = port,
-       _donePage = donePage {
+       _donePage = donePage,
+       _once = RunOnce(_ranMessage) {
     _check();
   }
 
@@ -127,7 +140,8 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
        _pkce = null,
        _state = state,
        _port = port,
-       _donePage = donePage {
+       _donePage = donePage,
+       _once = RunOnce(_ranMessage) {
     checkIssuer(issuer!);
     _check();
   }
@@ -146,7 +160,8 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
       _usesPkce = flow._usesPkce,
       _state = flow._state,
       _port = flow._port,
-      _donePage = flow._donePage;
+      _donePage = flow._donePage,
+      _once = flow._once;
 
   void _check() {
     if (providerId.isEmpty) {
@@ -202,13 +217,22 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   final int _port;
   final SecurePage? _donePage;
 
-  /// The flow of one run: with the discovery document of an [OAuthFlow.discovery], fetched here
-  /// (see [OidcDiscovery.fetch]), and with a new [Pkce] pair when the flow was made with
-  /// `pkce: true`. Returns this flow when it needs neither.
+  static const String _ranMessage =
+      'This OAuthFlow has run already: make a new one for each sign-in.';
+
+  /// Whether this flow was used: its state and its nonces are good for one request. Shared with
+  /// the flow that [prepare] returns.
+  final RunOnce _once;
+
+  /// Throws a [StateError] for a flow that was used (before anything is fetched or bound) and
+  /// returns the flow of this run: with the discovery document of an [OAuthFlow.discovery],
+  /// fetched here (see [OidcDiscovery.fetch]), and with a new [Pkce] pair when the flow was made
+  /// with `pkce: true`. Returns this flow when it needs neither. The flow is not used yet.
   @override
   Future<SecureFlow<OAuthResult>> prepare({
     required Future<void> cancel,
   }) async {
+    _once.check();
     final OidcDiscovery? discovery = _discovery;
     if (discovery == null && !_usesPkce) {
       return this;
@@ -279,6 +303,7 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
     ProviderAppPresenter presenter,
     Future<void>? abandoned,
   ) async {
+    _once.give();
     final OAuthResult result = await presenter.signIn(
       OAuthAppRequest(
         providerId: providerId,
@@ -322,11 +347,15 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
 
   /// The authorization URL for [session]. On an [OAuthFlow.discovery], or a flow with
   /// `pkce: true`, that [prepare] has not prepared it throws a [StateError].
+  ///
+  /// A flow that was used throws a [StateError] (see [OAuthFlow]). From this call on a new run
+  /// of the flow is refused; the loopback server marks the flow as used when it gives this URL to
+  /// a browser, and makes it usable again when its run ends before that.
   @override
   Uri start(SecureFlowSession session) {
     final AuthorizationUrlBuilder? build = _authorizationUrl;
     if (build != null) {
-      return _withChallenge(build(session.address));
+      return _once.pending(_withChallenge(build(session.address)));
     }
     final OidcConfiguration? discovered = configuration;
     if (discovered == null) {
@@ -334,7 +363,9 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
         'The discovery document of this flow was not fetched: run the flow.',
       );
     }
-    return _withChallenge(_discoveryUrl!(discovered, session.address));
+    return _once.pending(
+      _withChallenge(_discoveryUrl!(discovered, session.address)),
+    );
   }
 
   /// The pair of this run, or null without `pkce: true`.

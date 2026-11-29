@@ -1,3 +1,8 @@
+## Unreleased
+
+- The package description is shorter (180 characters at most), as pub.dev scores it.
+- New: `example/main.dart`, the typical use of `SecureAuthStorage` with a fallback file.
+
 ## 0.1.0
 
 - First version: `SecureAuthStorage`, an `AuthStorage` of `firebase_auth_providers_dart` for command line tools and
