@@ -19,7 +19,9 @@
   `FirebaseDatabase.emulatorFromEnvironment(app) ?? FirebaseDatabase(app)`.
 - New: `Query.startKeepingSynced()` and `Query.stopKeepingSynced()`. Deprecated: `Query.keepSynced(bool)`, which still
   works. Migrate `keepSynced(true)` to `startKeepingSynced()` and `keepSynced(false)` to `stopKeepingSynced()`.
-- New: `FirebaseDatabase.isClosed`, true once `close()` was called or the app was deleted.
+- New: `FirebaseDatabase.isClosed`, true once `close()` was called or the app was deleted. Only an app that was in
+  the `Firebase` registry when the database was created counts as deleted; an app outside it, such as a test double
+  that implements `FirebaseApp`, works as before.
 - A call made after `app.delete()` is called, before the close that the deletion starts has run, finds the instance
   closed: a Future fails with `database-closed` and sends nothing, a stream ends with done, and `goOnline` and
   `goOffline` do nothing. Before, such a call was sent and failed only at the close.

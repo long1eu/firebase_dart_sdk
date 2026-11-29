@@ -66,12 +66,16 @@ void main() {
       await FirebaseDatabase.instanceFor(app: first).goOnline();
       final fs.FirebaseDatabase client = FirebaseDatabaseDart.clientFor(first);
 
+      final dart_app.FirebaseApp dartApp = client.app;
+
       await first.delete();
 
       expect(
         dart_app.Firebase.apps.map((dart_app.FirebaseApp app) => app.name),
-        contains(name),
-        reason: 'this core leaves the firebase_app_dart app alone',
+        isNot(contains(name)),
+        reason:
+            'this core leaves the firebase_app_dart app alone; the adapter '
+            'deletes the one it created',
       );
       await expectLater(
         client.ref('a').get(),
@@ -96,6 +100,11 @@ void main() {
       await write;
 
       expect(createdClients, hasLength(2));
+      expect(
+        FirebaseDatabaseDart.clientFor(again).app,
+        isNot(same(dartApp)),
+        reason: 'a new firebase_app_dart app for the new FlutterFire app',
+      );
     },
   );
 }

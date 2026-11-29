@@ -329,6 +329,10 @@ final class FirebaseDatabase {
 
   /// The name of [app], read at construction: [FirebaseApp.name] throws once the app is deleted.
   late final String _appName;
+
+  /// Whether [app] was in the `Firebase` registry at construction. Only such an app counts as
+  /// deleted when the registry no longer holds it; an app outside it (a test double) never does.
+  late final bool _appRegistered;
   late final ServerActionsFactory _connectionFactory;
   late final PushIdGenerator _pushIds;
   DatabasePersistence? _persistence;
@@ -361,6 +365,7 @@ final class FirebaseDatabase {
   }) {
     _target = target;
     _appName = app.name;
+    _appRegistered = _registryHolds(app);
     final String? warning = target.namespaceWarning;
     _connectionFactory = warning == null
         ? connectionFactory
@@ -720,11 +725,13 @@ final class FirebaseDatabase {
 
   /// Whether [app] was deleted; its close runs one event later, through `onDeleteApp`. One map
   /// lookup while the app lives; an app made again with the same name is another object.
-  bool get _appDeleted {
+  bool get _appDeleted => _appRegistered && !_registryHolds(app);
+
+  bool _registryHolds(FirebaseApp app) {
     try {
-      return !identical(Firebase.app(_appName), app);
+      return identical(Firebase.app(_appName), app);
     } on FirebaseException {
-      return true;
+      return false;
     }
   }
 

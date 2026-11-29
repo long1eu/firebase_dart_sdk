@@ -124,9 +124,9 @@ Called again before that, it replaces the whole configuration: `tokenProviderFor
 `persistenceFor` left out of the later call are unset, not kept from the earlier one (a Dart core already installed
 stays). The provider factories are called when a client is created and the `firebase_app_dart` app of the FlutterFire
 app has no provider of that kind yet: while a factory returns null, for every client created (each database, each new
-client after a delete); once it returned a provider, not again for that app. The Dart core of Linux deletes the
-`firebase_app_dart` app with the FlutterFire app, so a delete and create calls the factories again; the native and web
-cores keep that app and its providers.
+client after a delete); once it returned a provider, not again for that app. A `firebase_app_dart` app that this
+package created is deleted with the FlutterFire app on every core, so a delete and create calls the factories again;
+one that another package set up is kept with its providers, and so is that of the default app outside the web.
 `FirebaseDatabaseDart.clientFor(app)` returns the client behind an instance, for what the official API does not
 have: `onConnected`, `isConnected`, `serverTimeOffset`, `onChildEvents`, `close`.
 
