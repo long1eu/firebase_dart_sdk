@@ -147,17 +147,17 @@ class FieldPath
   static get documentId: FieldPath
   toString(): String
 abstract class FieldValue
-  new FieldValue.arrayRemove(List<Object> elements)
-  new FieldValue.arrayUnion(List<Object> elements)
+  new FieldValue.arrayRemove(Iterable<Object> elements)
+  new FieldValue.arrayUnion(Iterable<Object> elements)
   new FieldValue.delete()
   new FieldValue.increment(num value)
   new FieldValue.maximum(num value)
   new FieldValue.minimum(num value)
   new FieldValue.serverTimestamp()
-class Filter
+abstract class Filter
   new Filter(Object field, {Object isEqualTo, Object isNotEqualTo, Object isLessThan, Object isLessThanOrEqualTo, Object isGreaterThan, Object isGreaterThanOrEqualTo, Object arrayContains, Iterable<Object> arrayContainsAny, Iterable<Object> whereIn, Iterable<Object> whereNotIn, bool isNull})
-  static and(List<Filter> filters): Filter
-  static or(List<Filter> filters): Filter
+  static and(Iterable<Filter> filters): Filter
+  static or(Iterable<Filter> filters): Filter
 class FirebaseFirestore
   batch(): WriteBatch
   clearPersistence(): Future<void>
@@ -177,12 +177,14 @@ class FirebaseFirestore
   loadBundleStream(Stream<List<int>> bundleData): LoadBundleTask
   namedQuery(String name): Future<Query<Map<String, Object>>>
   namedQueryGet(String name, {GetOptions options}): Future<QuerySnapshot<Map<String, Object>>>
+  pendingWriteCount(): Future<int>
   pendingWriteCounts(): Stream<int>
   querySnapshotsFromJson(Map<String, Object> json, {bool includeMetadataChanges, ListenSource source, FirestoreDataConverter<dynamic> converter}): Stream<QuerySnapshot<dynamic>>
   runBatch((.WriteBatch) -> dart.async.Future batchFunction): Future<void>
   runTransaction((.Transaction) -> dart.async.Future updateFunction, {Duration timeout, int maxAttempts, bool readOnly, Timestamp readTime}): Future<dynamic>
   set settings=(Settings settings)
   setIndexConfigurationFromJSON(String json): Future<void> @deprecated
+  setIndexConfigurationFromJson(String json): Future<void> @deprecated
   snapshotsInSync(): Stream<void>
   static get instance: FirebaseFirestore
   static instanceFor({FirebaseApp app, String databaseId, (dart.core.String, {onConfigure: dart.core.(.Database) -> dart.async.Future, onCreate: dart.core.(.Database, dart.core.int) -> dart.async.Future, onDowngrade: dart.core.(.Database, dart.core.int, dart.core.int) -> dart.async.Future, onOpen: dart.core.(.Database) -> dart.async.Future, onUpgrade: dart.core.(.Database, dart.core.int, dart.core.int) -> dart.async.Future, version: dart.core.int}) -> dart.async.Future openDatabase, Settings settings}): FirebaseFirestore
@@ -219,6 +221,7 @@ enum FirestoreErrorCode
   static final unimplemented: FirestoreErrorCode
   static final unknown: FirestoreErrorCode
   static final values: List<FirestoreErrorCode>
+  static fromCode(String code): FirestoreErrorCode
   toString(): String
 class FirestoreException extends FirebaseException
   final cause: Object
@@ -433,7 +436,7 @@ class QuerySnapshot extends Iterable<QueryDocumentSnapshot<C1X0>>
   get isEmpty: bool
   get iterator: Iterator<QueryDocumentSnapshot<C1X0>>
   get length: int
-  get size: int
+  get size: int @deprecated
   new QuerySnapshot.fromJson(FirebaseFirestore firestore, Map<String, Object> json, {FirestoreDataConverter<dynamic> converter})
   static final jsonType: String
   toJson(): Map<String, Object>
@@ -457,6 +460,8 @@ class SetOptions
   get merge: bool
   get mergeFields: List<FieldPath>
   new SetOptions({bool merge, List<Object> mergeFields})
+  new SetOptions.merge()
+  new SetOptions.mergeFields(List<Object> fields)
   toString(): String
 class Settings
   ==(Object other): bool

@@ -40,7 +40,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/field_path.dart';
 /// aggregate fields are equal when they have the same operator and field, so
 /// you can pass a new `AggregateField.sum('total')` to read a result.
 /// These are the JS SDK's `count()`, `sum()` and `average()`.
-abstract class AggregateField {
+sealed class AggregateField {
   AggregateField._(this._fieldPath, this.operator)
     : _alias = _fieldPath == null ? operator : '${operator}_$_fieldPath';
 

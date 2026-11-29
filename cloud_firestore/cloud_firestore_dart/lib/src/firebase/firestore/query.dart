@@ -663,7 +663,8 @@ class Query<T extends dynamic> {
   /// [QuerySnapshot.docChanges] lists those documents too. With [ListenSource.cache] as [source] the events come
   /// from the local cache only (local writes, cache updates) and the backend is not contacted for this listener.
   ///
-  /// This is the JS SDK `onSnapshot`.
+  /// The stream does not replay: it starts with the current results, and a new call starts again from the current
+  /// results.
   ///
   /// ```dart
   /// final StreamSubscription<QuerySnapshot<Map<String, Object?>>> subscription =

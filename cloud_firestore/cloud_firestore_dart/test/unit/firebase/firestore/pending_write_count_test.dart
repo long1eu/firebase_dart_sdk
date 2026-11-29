@@ -67,6 +67,14 @@ void main() {
             : sqlite(newDatabase(), auth: auth);
       });
 
+      test('pendingWriteCount is the same as getPendingWriteCount', () async {
+        auth.signIn('alice');
+        await pumpEventQueue();
+        firestore.doc('rooms/a1').set(<String, Object?>{'n': 1}).ignore();
+        expect(await firestore.pendingWriteCount(), 1);
+        expect(await firestore.getPendingWriteCount(), 1);
+      });
+
       test('counts the queue of the current user only', () async {
         auth.signIn('alice');
         await pumpEventQueue();

@@ -23,7 +23,7 @@
 ///     .collection('cities')
 ///     .snapshots(source: ListenSource.cache)
 ///     .listen((QuerySnapshot<Map<String, Object?>> snapshot) {
-///       print(snapshot.size);
+///       print(snapshot.length);
 ///     });
 /// ```
 enum ListenSource {

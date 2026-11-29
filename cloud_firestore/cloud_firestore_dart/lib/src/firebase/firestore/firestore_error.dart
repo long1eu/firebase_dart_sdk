@@ -188,6 +188,17 @@ enum FirestoreErrorCode {
 
   const FirestoreErrorCode(this.value, this.code);
 
+  /// The code with the string [code] (for example `'permission-denied'`), or [unknown] for a string that is no
+  /// Firestore code.
+  static FirestoreErrorCode fromCode(String code) {
+    for (final FirestoreErrorCode candidate in values) {
+      if (candidate.code == code) {
+        return candidate;
+      }
+    }
+    return unknown;
+  }
+
   /// The numeric gRPC status code, for example 7 for [permissionDenied]. [values] is in the order
   /// of these numbers.
   final int value;
@@ -222,11 +233,15 @@ extension FirestoreErrorCodeInternal on FirestoreErrorCode {
 /// [FirestoreException].
 ///
 /// Note that [code] is a `String`: compare [errorCode] with the
-/// [FirestoreErrorCode] values.
+/// [FirestoreErrorCode] values; [errorCode] is the way to branch on a failure.
+///
+/// Every failure the client reports is a [FirestoreException]: a transaction
+/// that runs past its `timeout` fails with [FirestoreErrorCode.deadlineExceeded],
+/// and a bundle that cannot be loaded with [FirestoreErrorCode.invalidArgument].
 ///
 /// ```dart
 /// firestore.collection('cities').snapshots().listen(
-///   (QuerySnapshot<Map<String, Object?>> snapshot) => print(snapshot.size),
+///   (QuerySnapshot<Map<String, Object?>> snapshot) => print(snapshot.length),
 ///   onError: (Object error) {
 ///     if (error is FirestoreException &&
 ///         error.errorCode == FirestoreErrorCode.permissionDenied) {
