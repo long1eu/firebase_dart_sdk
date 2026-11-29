@@ -12,6 +12,7 @@ import 'package:firebase_data_connect_dart/src/errors.dart';
 import 'package:firebase_data_connect_dart/src/retry.dart';
 import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:firebase_data_connect_dart/src/transport/transport_factory.dart';
+import 'package:firebase_data_connect_dart/src/value/canonical_json.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
@@ -29,6 +30,15 @@ const String _emulatorHostVariable = 'FIREBASE_DATA_CONNECT_EMULATOR_HOST';
 /// `app.appCheckProvider`, when the app has them. When the service refuses a call that carried an
 /// Auth token as `unauthenticated`, the token is refreshed (at most once per minute) and the call
 /// is sent once more if a token changed. That holds for mutations too.
+///
+/// Identical queries in flight at the same time share one request: same operation name, equal
+/// variables (in any key order) and the same signed-in user. A later identical query joins the
+/// request until its response arrives, and every caller gets that response or that error. No
+/// query joins a request that was started before the last event of `authProvider.onTokenChanged`
+/// (a sign-in, sign-out, user switch or new token) or before a mutation was sent; the callers
+/// that already wait get what the request returns, as a single call would. A mutation is never
+/// shared. This holds for every fetch policy: `serverOnly` may join a request that started
+/// before it was called.
 final class DataConnect {
   /// An instance for the [connector] of the project of [app].
   ///
@@ -42,7 +52,7 @@ final class DataConnect {
   ///
   /// [callerSdkType] is for generated code and changes only a client header. [httpClient] is used
   /// on the web only, and [close] does not close it. [logger] receives warnings: fixed text and
-  /// type names, never a token or a URL. [elapsed] and [transportFactory] are for tests.
+  /// type names, never a token or a URL. [elapsed], [now] and [transportFactory] are for tests.
   ///
   /// Throws an [ArgumentError] when:
   /// - the project id of [app] is missing, has a `/`, is `.` or `..`, or is not printable ASCII;
@@ -65,6 +75,7 @@ final class DataConnect {
     http.Client? httpClient,
     void Function(String message)? logger,
     @visibleForTesting Duration Function()? elapsed,
+    @visibleForTesting DateTime Function()? now,
     @visibleForTesting
     OperationTransport Function(TransportConfig config)? transportFactory,
   }) {
@@ -118,6 +129,7 @@ final class DataConnect {
       tokenSource: tokenSource,
       requestTimeout: requestTimeout,
       elapsed: elapsed ?? _stopwatchClock(),
+      now: now ?? _utcNow,
       transportFactory: transportFactory ?? createTransport,
       logger: logger,
     );
@@ -130,6 +142,7 @@ final class DataConnect {
     required TokenSource tokenSource,
     required Duration requestTimeout,
     required Duration Function() elapsed,
+    required this.now,
     required OperationTransport Function(TransportConfig config)
     transportFactory,
     required void Function(String message)? logger,
@@ -163,6 +176,20 @@ final class DataConnect {
   final void Function(String message)? _logger;
   late final OperationRunner _runner;
   late final StreamSubscription<String> _deleteSubscription;
+
+  /// The clock of `fetchTime`: read when a response arrives.
+  @internal
+  final DateTime Function() now;
+
+  /// The query requests in flight that an identical query may still join, by signed-in user and
+  /// `operationId`. An entry leaves when its request ends, and every entry leaves when a mutation
+  /// is sent or the Auth provider announces a token change.
+  final Map<(String?, String), Future<FetchedResponse>> _sharedQueries =
+      <(String?, String), Future<FetchedResponse>>{};
+
+  /// The Auth provider whose `onTokenChanged` clears [_sharedQueries], and that subscription.
+  AuthTokenProvider? _watchedAuth;
+  StreamSubscription<AuthTokenChange>? _authSubscription;
 
   /// The streams of `QueryRef.subscribe()` on this instance; [close] closes them.
   @internal
@@ -292,6 +319,11 @@ final class DataConnect {
     if (isClosed) {
       throw clientClosedException();
     }
+    if (kind == OperationKind.mutation) {
+      // A query that starts after this mutation must not get a response the service produced
+      // before it.
+      _sharedQueries.clear();
+    }
     _checkOptionsPresent();
     final OperationTransport transport = _transport ??= _transportFactory(
       _config,
@@ -310,6 +342,83 @@ final class DataConnect {
     }
   }
 
+  /// Sends the query [operationName] with [variables], or joins the request of an identical
+  /// query in flight: same [variables] by `operationIdOf` and same signed-in user. Every caller
+  /// of one request gets the same response and arrival time, or the same error of [send].
+  ///
+  /// A response without GraphQL errors and with data also reaches the `subscribe()` streams of
+  /// its id, once per request, when the user who sent it is still signed in. A caller that stops
+  /// waiting does not stop the request: it ends when its `requestTimeout` does, or with the Auth
+  /// retry of [OperationRunner] after up to about twice that.
+  ///
+  /// After [close] it fails with `client-closed` at once and joins nothing.
+  @internal
+  Future<FetchedResponse> sendQuery(
+    String operationName,
+    Map<String, Object?>? variables,
+  ) {
+    if (isClosed) {
+      return Future<FetchedResponse>.error(clientClosedException());
+    }
+    _watchAuth();
+    final String operationId = operationIdOf(operationName, variables);
+    final (String?, String) key = (_uid(), operationId);
+    final Future<FetchedResponse>? shared = _sharedQueries[key];
+    if (shared != null) {
+      return shared;
+    }
+    final Future<FetchedResponse> request = _sendQuery(
+      key.$1,
+      operationId,
+      operationName,
+      variables,
+    );
+    _sharedQueries[key] = request;
+    void leave() {
+      if (identical(_sharedQueries[key], request)) {
+        _sharedQueries.remove(key);
+      }
+    }
+
+    request.then<void>((_) => leave(), onError: (Object _) => leave());
+    return request;
+  }
+
+  /// Listens to `onTokenChanged` of the current Auth provider, which the app may have replaced
+  /// since the last call; a replaced provider also ends every share.
+  void _watchAuth() {
+    final AuthTokenProvider provider = app.authProvider;
+    if (identical(provider, _watchedAuth)) {
+      return;
+    }
+    _sharedQueries.clear();
+    unawaited(_authSubscription?.cancel());
+    _watchedAuth = provider;
+    _authSubscription = provider.onTokenChanged.listen(
+      (AuthTokenChange _) => _sharedQueries.clear(),
+      onError: (Object _) => _sharedQueries.clear(),
+    );
+  }
+
+  Future<FetchedResponse> _sendQuery(
+    String? uid,
+    String operationId,
+    String operationName,
+    Map<String, Object?>? variables,
+  ) async {
+    final WireResponse response = await send(
+      OperationKind.query,
+      operationName,
+      variables,
+    );
+    final DateTime fetchTime = now();
+    final Map<String, Object?>? data = response.data;
+    if (response.errors.isEmpty && data != null) {
+      subscriptions.publish(operationId, data, fetchTime, uid: uid);
+    }
+    return (response: response, fetchTime: fetchTime);
+  }
+
   /// Closes the connection.
   ///
   /// Calls in flight and later calls throw a [DataConnectException] with the code
@@ -325,6 +434,8 @@ final class DataConnect {
 
   Future<void> _close() async {
     unawaited(_deleteSubscription.cancel());
+    unawaited(_authSubscription?.cancel());
+    _sharedQueries.clear();
     // Not awaited: the hub tells its streams before it returns.
     unawaited(subscriptions.close());
     await _transport?.close();
@@ -405,6 +516,8 @@ final class DataConnect {
     return value;
   }
 
+  static DateTime _utcNow() => DateTime.now().toUtc();
+
   static Duration Function() _stopwatchClock() {
     final Stopwatch stopwatch = Stopwatch()..start();
     return () => stopwatch.elapsed;
@@ -412,3 +525,7 @@ final class DataConnect {
 }
 
 Map<String, Object?> _sameMap(Map<String, Object?> map) => map;
+
+/// A response of the service and the time it arrived.
+@internal
+typedef FetchedResponse = ({WireResponse response, DateTime fetchTime});

@@ -178,6 +178,35 @@ Future<void> main() async {
       skip: skip,
     );
 
+    test(
+      'concurrent identical queries share one response and its fetch time',
+      () async {
+        final DataConnect dataConnect = client();
+        final String name = uniqueName('shared');
+        await createItem(dataConnect, name);
+        final DateTime before = DateTime.now();
+
+        final List<QueryResult<Map<String, Object?>, void>> results =
+            await Future.wait(<Future<QueryResult<Map<String, Object?>, void>>>[
+              for (int i = 0; i < 3; i++)
+                dataConnect
+                    .query<Map<String, Object?>, void>(
+                      'ListItems',
+                      decode: (Map<String, Object?> data) => data,
+                    )
+                    .execute(),
+            ]);
+
+        for (final QueryResult<Map<String, Object?>, void> result in results) {
+          expect(result.data, results.first.data);
+          expect(result.fetchTime, results.first.fetchTime);
+        }
+        expect(results.first.fetchTime.isUtc, isTrue);
+        expect(results.first.fetchTime.isBefore(before), isFalse);
+      },
+      skip: skip,
+    );
+
     test('an unknown operation is not-found', () async {
       final DataConnect dataConnect = client();
       await expectLater(

@@ -87,25 +87,27 @@ sealed class OperationRef<Data, Variables> {
     return checkVariables(encoded);
   }
 
-  /// Sends the operation and returns its data: a fresh map the caller owns.
+  /// The data of [response]. It may be shared with other callers of the same request: read it,
+  /// or copy it, but do not change it.
   ///
   /// Throws a [DataConnectOperationException] when the response has GraphQL errors (with `decode`
   /// applied to its data, null when that throws), and `invalid-response` when it has neither errors
   /// nor data.
-  Future<Map<String, Object?>> _fetch(
-    OperationKind kind,
-    Map<String, Object?>? variables,
-  ) async {
-    final WireResponse response = await dataConnect.send(
-      kind,
-      operationName,
-      variables,
-    );
+  Map<String, Object?> _dataOf(WireResponse response) {
     final Map<String, Object?>? data = response.data;
     if (response.errors.isNotEmpty) {
+      // The response may be shared by several callers: each exception gets its own copies.
       throw DataConnectOperationException<Data>(
-        errors: response.errors,
-        rawData: data,
+        errors: <GraphqlError>[
+          for (final GraphqlError error in response.errors)
+            GraphqlError(
+              message: error.message,
+              path: error.path,
+              locations: error.locations,
+              extensions: copyJsonObject(error.extensions),
+            ),
+        ],
+        rawData: data == null ? null : copyJsonObject(data),
         data: data == null ? null : _decodeOrNull(data),
       );
     }
@@ -161,6 +163,13 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
   /// With [QueryFetchPolicy.cacheOnly] it throws `cache-miss`; the other fetch policies ask the
   /// server (this version has no cache). A successful result also reaches the streams of
   /// [subscribe] for this [operationId].
+  ///
+  /// While an identical query of this instance is in flight (same [operationId] and signed-in
+  /// user) this call joins its request instead of sending one: every caller gets the same
+  /// response, with the same [QueryResult.fetchTime], or the same error. That holds for
+  /// [QueryFetchPolicy.serverOnly] too, which may so get a response to a request sent before it
+  /// was called. No call joins a request started before the last Auth token change or before a
+  /// mutation of this instance was sent.
   Future<QueryResult<Data, Variables>> execute({
     QueryFetchPolicy fetchPolicy = QueryFetchPolicy.preferCache,
   }) async {
@@ -170,7 +179,8 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
         message: 'This version has no cache, so cacheOnly never has a result.',
       );
     }
-    return resultOf(await fetchForSubscription());
+    final FetchedData fetched = await fetchForSubscription();
+    return resultOf(fetched.data, fetched.fetchTime);
   }
 
   /// A stream of this query's results: on the first listener of this [operationId] on the instance,
@@ -181,30 +191,31 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
   Stream<QueryResult<Data, Variables>> subscribe() =>
       dataConnect.subscriptions.subscribe(this);
 
-  /// Runs the query on the server, hands its data to the subscription streams of its id (each
-  /// gets its own copy), and returns it without decoding it.
+  /// Runs the query on the server, or joins an identical request in flight, and returns its data
+  /// without decoding it, with the time it arrived. The subscription streams of its id get the
+  /// data once per request (each its own copy). The returned map may be shared with the other
+  /// callers of the request: it must not be changed.
   @internal
-  Future<Map<String, Object?>> fetchForSubscription() async {
-    final Map<String, Object?>? variables = _checkedVariables();
-    final Map<String, Object?> data = await _fetch(
-      OperationKind.query,
-      variables,
+  Future<FetchedData> fetchForSubscription() async {
+    final FetchedResponse fetched = await dataConnect.sendQuery(
+      operationName,
+      _checkedVariables(),
     );
-    dataConnect.subscriptions.publish(
-      operationIdOf(operationName, variables),
-      data,
-    );
-    return data;
+    return (data: _dataOf(fetched.response), fetchTime: fetched.fetchTime);
   }
 
-  /// The result of [data], a fresh map, read by `decode`; throws `codec-failed` when it throws.
+  /// The result of [data] fetched at [fetchTime], read by `decode` from its own copy; throws
+  /// `codec-failed` when it throws.
   @internal
-  QueryResult<Data, Variables> resultOf(Map<String, Object?> data) =>
-      QueryResult<Data, Variables>(
-        data: _decodeData(data),
-        source: DataSource.server,
-        ref: this,
-      );
+  QueryResult<Data, Variables> resultOf(
+    Map<String, Object?> data,
+    DateTime fetchTime,
+  ) => QueryResult<Data, Variables>(
+    data: _decodeData(data),
+    source: DataSource.server,
+    fetchTime: fetchTime,
+    ref: this,
+  );
 }
 
 /// A mutation of a connector.
@@ -223,23 +234,35 @@ final class MutationRef<Data, Variables> extends OperationRef<Data, Variables> {
   /// Runs the mutation and returns its result.
   ///
   /// A mutation that ends with GraphQL errors may still have written: the
-  /// [DataConnectOperationException] carries what the server returned.
+  /// [DataConnectOperationException] carries what the server returned. A mutation is never shared
+  /// with another call: each call sends its own request.
   Future<MutationResult<Data, Variables>> execute() async {
-    final Map<String, Object?> data = await _fetch(
+    final WireResponse response = await dataConnect.send(
       OperationKind.mutation,
+      operationName,
       _checkedVariables(),
     );
-    return MutationResult<Data, Variables>(data: _decodeData(data), ref: this);
+    final DateTime fetchTime = dataConnect.now();
+    return MutationResult<Data, Variables>(
+      data: _decodeData(_dataOf(response)),
+      fetchTime: fetchTime,
+      ref: this,
+    );
   }
 }
+
+/// Data from the server and the time it arrived.
+@internal
+typedef FetchedData = ({Map<String, Object?> data, DateTime fetchTime});
 
 /// The result of a query.
 @immutable
 final class QueryResult<Data, Variables> {
-  /// A result with [data] from [source] for [ref].
+  /// A result with [data] from [source], fetched at [fetchTime], for [ref].
   const QueryResult({
     required this.data,
     required this.source,
+    required this.fetchTime,
     required this.ref,
   });
 
@@ -249,6 +272,11 @@ final class QueryResult<Data, Variables> {
   /// Where the data came from; always [DataSource.server] in this version.
   final DataSource source;
 
+  /// When the response arrived, by this device's clock, in UTC. Callers that shared one request,
+  /// and the `subscribe()` streams it reached, get the same time; a stream that joins later gets
+  /// the time of the data it is given.
+  final DateTime fetchTime;
+
   /// The query that produced it.
   final QueryRef<Data, Variables> ref;
 }
@@ -256,11 +284,18 @@ final class QueryResult<Data, Variables> {
 /// The result of a mutation.
 @immutable
 final class MutationResult<Data, Variables> {
-  /// A result with [data] for [ref].
-  const MutationResult({required this.data, required this.ref});
+  /// A result with [data], fetched at [fetchTime], for [ref].
+  const MutationResult({
+    required this.data,
+    required this.fetchTime,
+    required this.ref,
+  });
 
   /// The data, as the reference's `decode` read it.
   final Data data;
+
+  /// When the response arrived, by this device's clock, in UTC.
+  final DateTime fetchTime;
 
   /// The mutation that produced it.
   final MutationRef<Data, Variables> ref;
