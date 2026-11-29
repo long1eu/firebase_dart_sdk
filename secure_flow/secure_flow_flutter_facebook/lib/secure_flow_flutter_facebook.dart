@@ -14,6 +14,9 @@
 library;
 
 export 'package:secure_flow_flutter/secure_flow_flutter.dart'
-    show ProviderAppFailureReason, ProviderAppSignInException;
+    show
+        ProviderAppAvailability,
+        ProviderAppFailureReason,
+        ProviderAppSignInException;
 export 'package:secure_flow_flutter_facebook/src/facebook_sign_in_presenter.dart'
-    show FacebookLoginKind, FacebookSignInPresenter;
+    show FacebookSignInPresenter, FacebookTokenKind;

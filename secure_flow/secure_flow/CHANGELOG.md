@@ -2,6 +2,8 @@
 
 Not published yet.
 
+- `OAuthTokens` is a `base class` instead of a `final class`, so that a presenter can return a subclass with the
+  provider's extra data (`AppleOAuthTokens` of `secure_flow_flutter`). Nothing changes for code that uses it.
 - PKCE (RFC 7636, `S256`) is built in: `OAuthFlow.authorization` and `OAuthFlow.discovery` take
   `pkce: true` (off by default). The flow makes a verifier of 32 secure random bytes (base64url,
   43 characters), adds `code_challenge` and `code_challenge_method=S256` to the authorization URL

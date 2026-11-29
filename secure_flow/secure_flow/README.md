@@ -348,7 +348,7 @@ A flow runs once (a second `run` throws a `StateError`). The `user` JSON comes t
 longer than 256 characters or with control characters is dropped. The code is single use and valid five minutes:
 pass it right away to whatever revokes it (`FirebaseUserAuth.revokeToken(code, redirectUri: result.redirectUri)`
 after a fresh sign-in, before deleting an account), and never store it. On macOS and iOS the native sheet's code is
-read with `AppleSignInPresenter.detailsOf(tokens)` and revoked without a `redirectUri`; store that one neither.
+read with `AppleOAuthTokens.details` of `AppleSignInPresenter` and revoked without a `redirectUri`; store that one neither.
 
 ### The relay's rules
 

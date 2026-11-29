@@ -386,16 +386,19 @@ void main() {
       );
     });
 
-    test('the tokens of the sheet are in the result, for detailsOf', () async {
-      final AppleSignInResult result = await authorizeWithApple(
-        presenter: _FakeSheet(
-          (OAuthAppRequest r) => _appleToken(nonce: r.hashedNonce),
-        ),
-      );
-      expect(result.providerAppTokens, isNotNull);
-      expect(result.authorizationCode, isNull);
-      expect(result.redirectUri, isNull);
-    });
+    test(
+      'the tokens of the sheet are in the result, for AppleOAuthTokens.details',
+      () async {
+        final AppleSignInResult result = await authorizeWithApple(
+          presenter: _FakeSheet(
+            (OAuthAppRequest r) => _appleToken(nonce: r.hashedNonce),
+          ),
+        );
+        expect(result.providerAppTokens, isNotNull);
+        expect(result.authorizationCode, isNull);
+        expect(result.redirectUri, isNull);
+      },
+    );
   });
 
   test('discover refuses apple.com before it fetches anything', () async {

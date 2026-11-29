@@ -884,7 +884,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// [redirectUri] is the redirect URI the code was issued for, sent as `redirectUri` (Identity Platform wants it
   /// for a code issued with one): the relay's return URL for a code of `authorizeWithApple` through an
   /// [AppleRelay] (`AppleSignInResult.redirectUri`). Leave it out for a code of the native sheet on iOS and macOS
-  /// (`AppleSignInPresenter.detailsOf(tokens).authorizationCode` of `secure_flow_flutter`), which has none; the
+  /// (`AppleOAuthTokens.details.authorizationCode` of `secure_flow_flutter`), which has none; the
   /// app's bundle ID must then be among the bundle IDs of the Apple provider in Firebase.
   ///
   /// The code is valid for five minutes and once: reauthenticate with Apple (`reauthenticateWithApple`) right

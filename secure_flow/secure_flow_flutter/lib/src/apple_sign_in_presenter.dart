@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:secure_flow/secure_flow.dart';
 
+import 'provider_app_availability.dart';
 import 'provider_app_channel.dart';
 import 'provider_app_exception.dart';
+import 'provider_app_messages.dart';
 
 // The method channel of the Apple presenter. Each provider of this package has its own channel
 // (`secure_flow_flutter/<provider>`), so that a new one changes nothing here.
@@ -41,11 +43,12 @@ const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 /// * asks for the scopes of the request: `email` is `.email`, `name` (Apple's web name) or
 ///   `fullName` is `.fullName`, `openid` is implied and dropped; any other scope fails with
 ///   [ProviderAppFailureReason.invalidRequest].
-/// * returns `OAuthTokens(idToken:)` with Apple's identity token once it has checked that the
+/// * returns an [AppleOAuthTokens] with Apple's identity token once it has checked that the
 ///   token's `nonce` claim is the hashed nonce ([ProviderAppFailureReason.nonceMismatch]
 ///   otherwise). Firebase checks the signature and the raw nonce. What `OAuthTokens` has no field
-///   for (the authorization code, the user identifier, the email and the name) comes from
-///   [detailsOf].
+///   for (the authorization code, the user identifier, the email and the name) is in
+///   [AppleOAuthTokens.details]; [OAuthFlow.run] gives an [OAuthResult], so match it:
+///   `if (result case AppleOAuthTokens(:final details))`.
 /// * turns a cancel of the sheet into a [SecureFlowCancelled], and other errors into a
 ///   [ProviderAppSignInException] whose message never holds a token or a nonce.
 ///
@@ -61,24 +64,25 @@ const MethodChannel _channel = MethodChannel('secure_flow_flutter/apple');
 /// call, which [SecureFlow.run] no longer listens to: it can never complete a newer sign-in. The
 /// generation of each sign-in keeps a cancel from closing a newer sign-in's sheet.
 final class AppleSignInPresenter implements ProviderAppPresenter {
-  AppleSignInPresenter._(this.isAvailable);
+  AppleSignInPresenter._(this.availability);
 
   /// The Firebase provider id of Sign in with Apple.
   static const String providerId = 'apple.com';
 
   /// Asks the native side whether Sign in with Apple is available and returns a presenter that knows
-  /// the answer ([isAvailable]). On a platform other than iOS and macOS the native side is not asked
-  /// and the presenter is unavailable; so it is when the native side is missing.
+  /// the answer ([availability]). On a platform other than iOS and macOS the native side is not asked
+  /// and the presenter is [ProviderAppAvailability.unsupportedPlatform]; when the native side is
+  /// missing it is [ProviderAppAvailability.pluginMissing].
   ///
   /// Calls [WidgetsFlutterBinding.ensureInitialized], so it may run before `runApp`.
   static Future<AppleSignInPresenter> create() async {
     WidgetsFlutterBinding.ensureInitialized();
-    return AppleSignInPresenter._(await _available());
+    return AppleSignInPresenter._(await _probe());
   }
 
-  static Future<bool> _available() async {
+  static Future<ProviderAppAvailability> _probe() async {
     if (kIsWeb) {
-      return false;
+      return ProviderAppAvailability.unsupportedPlatform;
     }
     final String expected;
     final List<int> minimum;
@@ -93,65 +97,71 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
       case TargetPlatform.fuchsia:
       case TargetPlatform.linux:
       case TargetPlatform.windows:
-        return false;
+        return ProviderAppAvailability.unsupportedPlatform;
     }
     final Map<Object?, Object?>? answer;
     try {
       answer = await _channel.invokeMapMethod<Object?, Object?>('availability');
     } on MissingPluginException {
-      return false;
+      return ProviderAppAvailability.pluginMissing;
     } on PlatformException {
-      return false;
+      return ProviderAppAvailability.pluginMissing;
     }
     if (answer == null || answer['platform'] != expected) {
-      return false;
+      return ProviderAppAvailability.pluginMissing;
     }
     final Object? major = answer['major'];
     final Object? minor = answer['minor'];
     if (major is! int || minor is! int) {
-      return false;
+      return ProviderAppAvailability.pluginMissing;
     }
     final bool recentEnough =
         major > minimum[0] || (major == minimum[0] && minor >= minimum[1]);
-    return recentEnough && answer['available'] == true;
+    if (!recentEnough) {
+      return ProviderAppAvailability.unsupportedVersion;
+    }
+    // The native side answers true on every version it reports as recent enough: any other value
+    // is a malformed answer.
+    return answer['available'] == true
+        ? ProviderAppAvailability.available
+        : ProviderAppAvailability.pluginMissing;
   }
 
-  /// Whether Sign in with Apple is available here, as the native side reported it to [create].
-  final bool isAvailable;
-
-  final Expando<AppleSignInDetails> _details = Expando<AppleSignInDetails>(
-    'AppleSignInDetails',
-  );
+  /// Whether Sign in with Apple can run here, as the native side reported it to [create]; the
+  /// reason when it cannot.
+  final ProviderAppAvailability availability;
 
   final ProviderAppChannel _native = ProviderAppChannel(
     providerId,
     _channel,
-    cancelledMessage: 'The person cancelled Sign in with Apple.',
-    unavailableMessage: 'Sign in with Apple is not available on this device.',
-    appCancelledMessage: 'The app cancelled Sign in with Apple.',
+    messages: const ProviderAppMessages(
+      cancelled: 'The person cancelled Sign in with Apple.',
+      unavailable: 'Sign in with Apple is not available on this device.',
+      appCancelled: 'The app cancelled Sign in with Apple.',
+    ),
   );
 
   @override
   SecurePresenterKind get kind => SecurePresenterKind.providerApp;
 
-  /// True for `apple.com` only, and only when [isAvailable].
+  /// True for `apple.com` only, and only when [availability] is
+  /// [ProviderAppAvailability.available].
   @override
   bool canSignIn(String providerId) =>
-      providerId == AppleSignInPresenter.providerId && isAvailable;
+      providerId == AppleSignInPresenter.providerId &&
+      availability == ProviderAppAvailability.available;
 
-  /// What Apple returned next to the ID token of [tokens], when [tokens] came from a sign-in of this
-  /// presenter; null otherwise. The details belong to that result object, so a late result of an
-  /// earlier run that timed out can never be mistaken for the current one.
-  AppleSignInDetails? detailsOf(OAuthTokens tokens) => _details[tokens];
-
+  /// The result is an [AppleOAuthTokens]: Apple's ID token and the [AppleSignInDetails] of this
+  /// sign-in, in one object, so that a late result of an earlier run that timed out can never be
+  /// mistaken for the current one.
   @override
-  Future<OAuthResult> signIn(OAuthAppRequest request) async {
+  Future<AppleOAuthTokens> signIn(OAuthAppRequest request) async {
     if (!canSignIn(request.providerId)) {
       throw SecureFlowRefused(
         'Sign in with Apple cannot sign in with ${request.providerId} here.',
       );
     }
-    final String hashedNonce = checkedHashedNonce(providerId, request);
+    final String hashedNonce = _native.checkedHashedNonce(request);
     final List<String> scopes = appleScopes(request.scopes);
     final Map<Object?, Object?>? answer = await _native.signIn(
       request,
@@ -169,25 +179,26 @@ final class AppleSignInPresenter implements ProviderAppPresenter {
   /// timeout or cancel ends the run.
   Future<void> cancelPending() => _native.cancelPending();
 
-  OAuthTokens _tokens(Map<Object?, Object?>? answer, String hashedNonce) {
-    final String idToken = checkedIdToken(
-      providerId,
+  AppleOAuthTokens _tokens(Map<Object?, Object?>? answer, String hashedNonce) {
+    final String idToken = _native.checkedIdToken(
       answer?['identityToken'],
       hashedNonce,
     );
-    final OAuthTokens tokens = OAuthTokens(idToken: idToken);
-    _details[tokens] = AppleSignInDetails(
-      user: _string(answer!['user']),
-      authorizationCode: _string(answer['authorizationCode']),
-      email: _string(answer['email']),
-      fullName: AppleFullName._fromMap(answer['fullName']),
+    return AppleOAuthTokens(
+      idToken: idToken,
+      details: AppleSignInDetails(
+        user: _string(answer!['user']),
+        authorizationCode: _string(answer['authorizationCode']),
+        email: _string(answer['email']),
+        fullName: AppleFullName._fromMap(answer['fullName']),
+      ),
     );
-    return tokens;
   }
 
   /// Leaves out everything but the availability.
   @override
-  String toString() => 'AppleSignInPresenter(available: $isAvailable)';
+  String toString() =>
+      'AppleSignInPresenter(availability: ${availability.name})';
 }
 
 /// The native scopes (`email`, `fullName`) for the OAuth [scopes] of a request, without duplicates:
@@ -219,7 +230,36 @@ List<String> appleScopes(List<String> scopes) {
 String? _string(Object? value) =>
     value is String && value.isNotEmpty ? value : null;
 
-/// What Sign in with Apple returned next to the ID token ([AppleSignInPresenter.detailsOf]).
+/// The result of [AppleSignInPresenter.signIn]: Apple's ID token, as `OAuthTokens(idToken:)`, with
+/// what Apple returned next to it in [details].
+///
+/// Match it on the result of an `OAuthFlow`:
+///
+/// ```dart
+/// if (result case AppleOAuthTokens(:final details)) {
+///   final AppleFullName? name = details.fullName;
+/// }
+/// ```
+final class AppleOAuthTokens extends OAuthTokens {
+  /// Tokens with Apple's [idToken] and the [details] of the same sign-in; made by the presenter,
+  /// public for tests.
+  AppleOAuthTokens({required String idToken, required this.details})
+    : super(idToken: idToken);
+
+  /// What Apple returned next to the ID token. See [AppleSignInDetails.authorizationCode] for the
+  /// one use of the code.
+  final AppleSignInDetails details;
+
+  /// Apple's ID token; never null.
+  @override
+  String get idToken => super.idToken!;
+
+  /// Leaves out the tokens and every field of [details], the authorization code included.
+  @override
+  String toString() => 'AppleOAuthTokens(idToken: present, details: $details)';
+}
+
+/// What Sign in with Apple returned next to the ID token ([AppleOAuthTokens.details]).
 final class AppleSignInDetails {
   /// Details; made by the presenter, public for tests.
   const AppleSignInDetails({

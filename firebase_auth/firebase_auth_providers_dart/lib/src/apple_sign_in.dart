@@ -70,7 +70,7 @@ final class AppleSignInResult {
   final String rawNonce;
 
   /// Apple's authorization code from the relay, or null (none sent, or the native sheet: read that
-  /// one with `AppleSignInPresenter.detailsOf(providerAppTokens!)` of `secure_flow_flutter`). For
+  /// one with `AppleOAuthTokens.details` of `providerAppTokens` in `secure_flow_flutter`). For
   /// `FirebaseUserAuth.revokeToken(code, redirectUri: redirectUri)` right after a fresh sign-in;
   /// never store it. Secret.
   final String? authorizationCode;
@@ -82,8 +82,9 @@ final class AppleSignInResult {
   /// The name and email Apple sent through the relay on a first authorization, or null.
   final AppleWebUser? user;
 
-  /// The tokens of the provider app (the native sheet), or null for the relay: pass them to the
-  /// presenter's `detailsOf` for the authorization code, the name and the email it returned.
+  /// The tokens of the provider app (the native sheet), or null for the relay: from the presenter of
+  /// `secure_flow_flutter` they are an `AppleOAuthTokens`, whose `details` hold the authorization code, the
+  /// name and the email it returned.
   final OAuthTokens? providerAppTokens;
 
   @override

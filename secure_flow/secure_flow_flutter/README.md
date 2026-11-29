@@ -58,18 +58,19 @@ Future<void> signInWithApple(FirebaseUserAuth auth) async {
   );
   final String hashedNonce = sha256.convert(utf8.encode(rawNonce)).toString();
 
-  final OAuthTokens tokens = await OAuthFlow.authorization(
+  final OAuthResult result = await OAuthFlow.authorization(
     providerId: AppleSignInPresenter.providerId,
     authorizationUrl: (String _) => throw UnsupportedError('native only'),
     state: base64Url.encode(List<int>.generate(16, (_) => Random.secure().nextInt(256))),
     scopes: const <String>['email', 'name'],
     rawNonce: rawNonce,
     hashedNonce: hashedNonce,
-  ).run(presenter: apple) as OAuthTokens;
+  ).run(presenter: apple);
+  final AppleOAuthTokens tokens = result as AppleOAuthTokens;
 
-  final AppleFullName? name = apple.detailsOf(tokens)?.fullName;
+  final AppleFullName? name = tokens.details.fullName;
   await auth.signInWithCredential(
-    AppleAuthProvider.credentialWithIDToken(tokens.idToken!, rawNonce),
+    AppleAuthProvider.credentialWithIDToken(tokens.idToken, rawNonce),
   );
   // Only on the first sign-in, and never again: keep it now.
   if (name?.displayName != null && (auth.currentUser?.displayName ?? '').isEmpty) {
@@ -90,10 +91,14 @@ also be registered (`SecureEnvironment.current(registered: [apple])`), and `OAut
   `nonceMismatch`. Firebase then checks the signature and that the raw nonce hashes to that claim.
 - **Scopes.** `email` asks for `.email`; `name` (Apple's web scope) or `fullName` asks for `.fullName`; `openid`
   is dropped. Any other scope fails the request (`invalidRequest`).
-- **Result.** `OAuthTokens(idToken:)`, Apple's identity token. `OAuthTokens` has no field for the rest, so
-  `apple.detailsOf(tokens)` returns an `AppleSignInDetails`: the stable user identifier, the authorization code,
-  and, on the first sign-in only, the email and the name. The details belong to that one result object, so a late
-  answer of an earlier run cannot be mistaken for the current one.
+- **Result.** An `AppleOAuthTokens`, a subclass of `OAuthTokens(idToken:)` with Apple's identity token. `OAuthTokens`
+  has no field for the rest, so `tokens.details` is an `AppleSignInDetails`: the stable user identifier, the
+  authorization code, and, on the first sign-in only, the email and the name. `OAuthFlow.run` returns an
+  `OAuthResult`: match it with `if (result case AppleOAuthTokens(:final details))`. The details are part of that one
+  result object, so a late answer of an earlier run cannot be mistaken for the current one.
+- **Availability.** `apple.availability` is a `ProviderAppAvailability`: `available`, or why not
+  (`unsupportedPlatform`, `unsupportedVersion`, `pluginMissing`); `canSignIn('apple.com')` is true only for
+  `available`.
 - **Window.** The sheet opens on the window of the Flutter view, when it is in a foreground-active scene (iOS) or
   visible (macOS); otherwise on the key window of a foreground-active scene (iOS) or the main or key window
   (macOS). With none, the sign-in fails with `noWindow` rather than present on a window that may not show.
@@ -129,7 +134,7 @@ the same on demand.
 
 What stops a late answer: each method call has its own reply, so the answer of an abandoned sign-in goes to that
 call, which `run` no longer listens to; it can never complete a newer sign-in. What the generation number of each
-sign-in (in Dart and in Swift, one counter per engine) stops is a cancel closing the wrong sheet. A cancel by
+sign-in (in Dart one counter per presenter, started at a random value, and in Swift one per engine) stops is a cancel closing the wrong sheet. A cancel by
 `cancelPending()` that arrives after Apple's answer keeps the credential: the sign-in returns it. A run's own
 timeout or cancel is different: once `run` has thrown, a result that comes later is dropped.
 
@@ -146,13 +151,13 @@ The email may be a private relay address (`...@privaterelay.appleid.com`).
 ### Account deletion
 
 Apple requires apps that offer Sign in with Apple and account creation to revoke the tokens when the person deletes
-their account. That is the only use of the authorization code (`detailsOf(tokens).authorizationCode`): a credential,
+their account. That is the only use of the authorization code (`tokens.details.authorizationCode`): a credential,
 single-use, that expires in about five minutes, so never store it. At account deletion, reauthenticate with Apple (the
 two-step path: run the `OAuthFlow` with `AppleSignInPresenter` again, then `reauthenticateWithCredential` with the
 new ID token and raw nonce) to get a fresh code, call `FirebaseUserAuth.revokeToken(code)` of
 `firebase_auth_providers_dart` at once, then delete the user. For a code from iOS or macOS, the app's bundle ID must
 be among the bundle IDs of the Apple provider in Firebase (Authentication, Sign-in method, Apple). Do not log or send
-the code elsewhere. `AppleSignInDetails.toString()`, `OAuthTokens.toString()`
+the code elsewhere. `AppleSignInDetails.toString()`, `AppleOAuthTokens.toString()`
 and every error of this package leave out the code and the identity token.
 
 ## Setup
@@ -258,7 +263,7 @@ Without `FIREBASE_API_KEY` the app stops after the Apple step and says whether a
   per platform and version; the hashed nonce sent and the raw nonce never; the nonce pairing and the nonce check
   of the returned token; the scope mapping; the error mapping (the person's and the app's cancel, refusal, every
   reason, the coarse kind); no token, code or native text in any error; the busy guard; the native cancel of a
-  timed-out or cancelled run, and `cancelPending`; one generation per sign-in, unique across presenters, and a
+  timed-out or cancelled run, and `cancelPending`; one generation per sign-in, random per presenter, and a
   cancel naming the right one; a cancel after the result; an abandon signal after the answer; a late native answer
   that must not free a newer sign-in's slot; a new sign-in waiting for the previous cancel, and opening no sheet
   when it is cancelled during that wait; a native cancel never answered, released after two seconds; a hot

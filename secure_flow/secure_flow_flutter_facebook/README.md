@@ -21,11 +21,15 @@ and the SDK's automatic logging are off unless the app opts in (see
 
 ## What it supports
 
-| Platform | Login | What comes back | Firebase credential |
+| Platform | Login (`tokenKind`) | What comes back | Firebase credential |
 |---|---|---|---|
-| iOS 15 or later | Limited Login | an OpenID Connect ID token whose `nonce` claim is the hashed nonce | `OAuthProvider('facebook.com').credential(idToken:, rawNonce:)` |
-| Android (API 24 or later) | classic login, **only with `acceptAccessTokenOnly: true`** | a Graph API access token | `FacebookAuthProvider.credential(accessToken)` |
+| iOS 15 or later | Limited Login (`FacebookTokenKind.idToken`) | an OpenID Connect ID token whose `nonce` claim is the hashed nonce | `OAuthProvider('facebook.com').credential(idToken:, rawNonce:)` |
+| Android (API 24 or later) | classic login (`FacebookTokenKind.accessToken`), **only with `acceptAccessTokenOnly: true`** | a Graph API access token | `FacebookAuthProvider.credential(accessToken)` |
 | macOS, web, Windows, Linux | none: `canSignIn` is false | | |
+
+`presenter.availability` is a `ProviderAppAvailability`: `available`, or why not (`unsupportedPlatform`,
+`pluginMissing`, `notConfigured`); `canSignIn('facebook.com')` is true only for `available` and, on Android, with
+`acceptAccessTokenOnly`.
 
 Facebook SDK 19 on both platforms: on iOS 19.0.1 or later from Swift Package Manager (`facebook-ios-sdk`) and
 19.0.0 or later from CocoaPods (`FBSDKLoginKit`; Meta published 19.0.1 to Swift Package Manager only), and on Android
@@ -175,9 +179,10 @@ app. The SDK cannot close Facebook's login screen from the app, so on both platf
 the SDK reports that login over (the person closes the screen or comes back to the app; Facebook's screen covers the
 app until then), drops that late result, and is free again. A result of one login never answers another.
 
-One sign-in runs at a time: the native side has one slot per Flutter engine, and every `FacebookSignInPresenter` of
-an isolate shares one busy guard and one generation counter, so a second sign-in fails with `busy` whichever presenter
-starts it, and one presenter's cancel names the right sign-in.
+One sign-in runs at a time: the native side has one slot per Flutter engine and answers `busy` to a second sign-in
+whichever presenter starts it. Each `FacebookSignInPresenter` (like `AppleSignInPresenter`) has its own channel object
+with its own busy guard and its own generation counter, which starts at a random value, so one presenter's cancel
+names its own sign-in.
 
 ### What the SDK does besides logging in
 
