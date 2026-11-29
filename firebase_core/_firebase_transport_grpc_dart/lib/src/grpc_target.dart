@@ -35,6 +35,17 @@ final class GrpcTarget {
   Uri get origin =>
       Uri(scheme: secure ? 'https' : 'http', host: host, port: port);
 
+  /// Two targets are equal when host, port and TLS flag are equal.
+  @override
+  bool operator ==(Object other) =>
+      other is GrpcTarget &&
+      other.host == host &&
+      other.port == port &&
+      other.secure == secure;
+
+  @override
+  int get hashCode => Object.hash(host, port, secure);
+
   /// `GrpcTarget(<host>:<port>, secure: <secure>)`.
   @override
   String toString() => 'GrpcTarget($host:$port, secure: $secure)';

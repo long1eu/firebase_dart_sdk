@@ -29,7 +29,7 @@ const int http2MaxWindowSize = 0x7fffffff;
 /// Gives an HTTP/2 client connection of package:http2 a receive window of [windowSize] bytes, for the connection as
 /// a whole and not only per stream.
 ///
-/// The Android and JS SDKs set the flow-control window of their gRPC channel to 256 KiB (`grpcFlowControlWindow`).
+/// The other Firebase SDKs set the flow-control window of their gRPC channel to 256 KiB.
 /// The window bounds how much the server may send before the client acknowledges it, so with the HTTP/2 default of
 /// 64 KiB a large response is read at no more than 64 KiB per round trip. package:http2 (2.3.1, also 3.1.0) can only
 /// announce the window of the streams (`ClientSettings.streamWindowSize`); the window of the connection, which all the
