@@ -15,7 +15,7 @@ dependencies:
   firebase_storage: ^14.1.0
   # Implements firebase_storage (and firebase_core) on Linux. Flutter registers
   # it before main() through its dartPluginClass; the app does not import it.
-  firebase_storage_dart_platform: ^0.1.0
+  firebase_storage_dart_platform: ^0.2.1
   flutter:
     sdk: flutter
 

@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'find_up.dart';
+
 /// What a child VM printed, how it exited, and how long it ran after it printed a marker line.
 class ChildProbeResult {
   ChildProbeResult(this.exitCode, this.output, this.afterMarker);
@@ -33,9 +35,7 @@ Future<ChildProbeResult> runChildProbe(
   try {
     final File probe = File('${temp.path}/probe.dart')
       ..writeAsStringSync(source);
-    final String packages = File(
-      '.dart_tool/package_config.json',
-    ).absolute.path;
+    final String packages = findUp('.dart_tool/package_config.json').path;
     final Process process = await Process.start(
       Platform.resolvedExecutable,
       <String>['--packages=$packages', probe.path, ...args],

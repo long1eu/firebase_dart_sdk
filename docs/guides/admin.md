@@ -5,8 +5,7 @@ tool, a CI job, or an integration test that needs users on demand. After reading
 which package to use and how the usual loop works: mint a token, sign in, verify, delete.
 
 Use Google's official [`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk) (Dart ^3.9).
-This repository's own `firebase_admin_dart` is discontinued; its
-[README](../../firebase_admin/firebase_admin_dart/README.md) has a migration table, and the relays in
+This repository's own `firebase_admin_dart` was discontinued and removed (its published versions stay on pub.dev); the relays in
 [`examples/`](../../examples/) moved to `firebase_admin_sdk`.
 
 **Admin credentials bypass security rules and can act as any user.** Keep them on machines you

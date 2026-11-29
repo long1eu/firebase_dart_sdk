@@ -2,7 +2,8 @@
 // rejects those imports (the code fails at run time), so a web compile does not catch them.
 //
 // It follows the import and export directives from each entry library through the package and its
-// dependencies (resolved with the package's .dart_tool/package_config.json, so run `dart pub get` first). For
+// dependencies (resolved with the .dart_tool/package_config.json of the package, or of the pub workspace it is in,
+// so run `dart pub get` first). For
 // a conditional import it takes the branch the web uses: the first `if (dart.library.js_interop)`,
 // `if (dart.library.html)` or `if (dart.library.js)` branch, else the default URI.
 //
@@ -52,10 +53,11 @@ List<String> webDirectives(String source) {
 
 /// Maps the package names of [packageDir] to the directories their `package:` URIs resolve to.
 Map<String, Uri> packageRoots(Directory packageDir) {
-  final File config = File('${packageDir.path}/.dart_tool/package_config.json');
-  if (!config.existsSync()) {
+  final File? config = packageConfigOf(packageDir);
+  if (config == null) {
     throw StateError(
-      '${config.path} not found: run `dart pub get` in ${packageDir.path} first.',
+      'No .dart_tool/package_config.json in ${packageDir.path} or above: run `dart pub get` in '
+      '${packageDir.path} first.',
     );
   }
   final Map<String, Object?> json =
@@ -233,4 +235,21 @@ void main(List<String> args) {
     }
   }
   exit(1);
+}
+
+/// The package config of [packageDir]: its own, or the one at the root of the pub workspace it is
+/// in (the closest parent that has one).
+File? packageConfigOf(Directory packageDir) {
+  Directory dir = packageDir.absolute;
+  while (true) {
+    final File config = File('${dir.path}/.dart_tool/package_config.json');
+    if (config.existsSync()) {
+      return config;
+    }
+    final Directory parent = dir.parent;
+    if (parent.path == dir.path) {
+      return null;
+    }
+    dir = parent;
+  }
 }
