@@ -1,5 +1,16 @@
 ## Unreleased
 
+### Breaking (unreleased API)
+
+The package was never published, so these changes have no deprecation path; the callers in this repository are updated.
+
+- **`GrpcChannelOptions`** is a new const value with the channel settings. `createGrpcChannel(target, options)` takes it
+  instead of five named parameters, and `GrpcCaller(target, options: ...)` takes it instead of `maxInboundMessageBytes`.
+  The four `default*` constants are removed: the defaults are those of the constructor. Migration:
+  `GrpcCaller(target, options: const GrpcChannelOptions(maxInboundMessageBytes: n))`.
+- **`GrpcCaller(channel:)` is `GrpcCaller.test(target, channel)`**, a `@visibleForTesting` constructor.
+- Follows `_firebase_transport_dart`: `RequestTokens.takeHeaders` replaces `headersFor`, and tests use `fakeRequestTokens`.
+
 - `GrpcTarget` and `InboundLimitExceeded` get `==` and `hashCode`.
 - Docs: no longer cite the Android and JS SDKs as provenance.
 

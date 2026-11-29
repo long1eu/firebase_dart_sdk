@@ -1,9 +1,10 @@
 // Shared specification v3, 5.10: header names, the token text and header value checks, the
-// X-Goog-Api-Client value, and RequestTokens.forTesting.
+// X-Goog-Api-Client value, and fakeRequestTokens.
 //
 // The "refusal names the header only" case of 11.4 is dropped by ruling M8 of code review 1: the
 // package has no function that refuses a header; products and GrpcCaller test their own.
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/testing.dart';
 import 'package:test/test.dart';
 
 final RegExp _clientPart = RegExp(r'^[A-Za-z0-9._/-]+$');
@@ -222,7 +223,7 @@ void _apiClientTests() {
 void _forTestingTests() {
   final Uri origin = Uri.parse('https://api.example.test');
 
-  test('RequestTokens.forTesting refuses a value that is not token text', () {
+  test('fakeRequestTokens refuses a value that is not token text', () {
     final List<String> bad = <String>[
       '',
       'a b',
@@ -235,17 +236,17 @@ void _forTestingTests() {
     ];
     for (final String value in bad) {
       expect(
-        () => RequestTokens.forTesting(origin: origin, authToken: value),
+        () => fakeRequestTokens(origin: origin, authToken: value),
         throwsArgumentError,
         reason: 'authToken "$value"',
       );
       expect(
-        () => RequestTokens.forTesting(origin: origin, appCheckToken: value),
+        () => fakeRequestTokens(origin: origin, appCheckToken: value),
         throwsArgumentError,
         reason: 'appCheckToken "$value"',
       );
       expect(
-        () => RequestTokens.forTesting(
+        () => fakeRequestTokens(
           origin: origin,
           authToken: 'FAKE-AUTH-TOKEN',
           appCheckToken: value,
@@ -259,78 +260,69 @@ void _forTestingTests() {
   test('the forTesting error does not repeat the value', () {
     const String marker = 'ZZQQXX';
     final String forAuth = _errorTextOf(
-      () => RequestTokens.forTesting(origin: origin, authToken: '$marker bad'),
+      () => fakeRequestTokens(origin: origin, authToken: '$marker bad'),
     );
     expect(forAuth, isNot(contains(marker)));
     final String forAppCheck = _errorTextOf(
-      () => RequestTokens.forTesting(
-        origin: origin,
-        appCheckToken: '$marker\nbad',
-      ),
+      () => fakeRequestTokens(origin: origin, appCheckToken: '$marker\nbad'),
     );
     expect(forAppCheck, isNot(contains(marker)));
   });
 
-  test(
-    'RequestTokens.forTesting gives tokens that behave like fetched ones',
-    () {
-      final RequestTokens tokens = RequestTokens.forTesting(
-        origin: origin,
-        authToken: 'a' * 8192,
-        appCheckToken: 'FAKE-APPCHECK-TOKEN',
-        appCheck: AppCheckOutcome.sent,
-      );
-      expect(tokens.hasAuthToken, isTrue);
-      expect(tokens.appCheck, AppCheckOutcome.sent);
-      expect(
-        '$tokens',
-        'RequestTokens(origin: https://api.example.test, auth: present, '
-            'appCheck: sent)',
-      );
-      final Uri url = Uri.parse('https://api.example.test/v1/call');
-      expect(
-        tokens.headersFor(url, auth: AuthHeaderStyle.firebaseAuthToken),
-        <String, String>{
-          'X-Firebase-Auth-Token': 'a' * 8192,
-          'X-Firebase-AppCheck': 'FAKE-APPCHECK-TOKEN',
-        },
-      );
-      expect(
-        () => tokens.headersFor(url, auth: AuthHeaderStyle.firebaseAuthToken),
-        throwsStateError,
-      );
+  test('fakeRequestTokens gives tokens that behave like fetched ones', () {
+    final RequestTokens tokens = fakeRequestTokens(
+      origin: origin,
+      authToken: 'a' * 8192,
+      appCheckToken: 'FAKE-APPCHECK-TOKEN',
+      appCheck: AppCheckOutcome.sent,
+    );
+    expect(tokens.hasAuthToken, isTrue);
+    expect(tokens.appCheck, AppCheckOutcome.sent);
+    expect(
+      '$tokens',
+      'RequestTokens(origin: https://api.example.test, auth: present, '
+          'appCheck: sent)',
+    );
+    final Uri url = Uri.parse('https://api.example.test/v1/call');
+    expect(
+      tokens.takeHeaders(url, auth: AuthHeaderStyle.firebaseAuthToken),
+      <String, String>{
+        'X-Firebase-Auth-Token': 'a' * 8192,
+        'X-Firebase-AppCheck': 'FAKE-APPCHECK-TOKEN',
+      },
+    );
+    expect(
+      () => tokens.takeHeaders(url, auth: AuthHeaderStyle.firebaseAuthToken),
+      throwsStateError,
+    );
 
-      final RequestTokens none = RequestTokens.forTesting(origin: origin);
-      expect(none.hasAuthToken, isFalse);
-      expect(none.appCheck, AppCheckOutcome.none);
-      expect(none.headersFor(url, auth: AuthHeaderStyle.bearer), isEmpty);
-      expect(
-        none.sameTokensAs(RequestTokens.forTesting(origin: origin)),
-        isTrue,
-      );
-      expect(none.sameTokensAs(tokens), isFalse);
-    },
-  );
+    final RequestTokens none = fakeRequestTokens(origin: origin);
+    expect(none.hasAuthToken, isFalse);
+    expect(none.appCheck, AppCheckOutcome.none);
+    expect(none.takeHeaders(url, auth: AuthHeaderStyle.bearer), isEmpty);
+    expect(none.sameTokensAs(fakeRequestTokens(origin: origin)), isTrue);
+    expect(none.sameTokensAs(tokens), isFalse);
+  });
 
   test('reading 11: forTesting normalises origin through tokenOrigin', () {
-    final RequestTokens fromSocket = RequestTokens.forTesting(
+    final RequestTokens fromSocket = fakeRequestTokens(
       origin: Uri.parse('wss://API.example.test:443/socket?x=1'),
       authToken: 'FAKE-AUTH-TOKEN',
     );
     expect('${fromSocket.origin}', 'https://api.example.test');
     expect(
-      fromSocket.headersFor(
+      fromSocket.takeHeaders(
         Uri.parse('https://api.example.test/v1/call'),
         auth: AuthHeaderStyle.bearer,
       ),
       <String, String>{'Authorization': 'Bearer FAKE-AUTH-TOKEN'},
     );
     expect(
-      '${RequestTokens.forTesting(origin: Uri.parse('ws://localhost:9000/s')).origin}',
+      '${fakeRequestTokens(origin: Uri.parse('ws://localhost:9000/s')).origin}',
       'http://localhost:9000',
     );
     expect(
-      () => RequestTokens.forTesting(origin: Uri.parse('wss://h.test/socket')),
+      () => fakeRequestTokens(origin: Uri.parse('wss://h.test/socket')),
       throwsArgumentError,
     );
   });

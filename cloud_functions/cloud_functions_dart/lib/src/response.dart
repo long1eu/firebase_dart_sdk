@@ -137,7 +137,7 @@ Object? _failureValue(int statusCode, DecodedBody decoded) {
   }
   final RpcStatus status = RpcStatus.fromHttpStatus(statusCode);
   throw FirebaseFunctionsException(
-    code: status.kebab,
+    code: status.firebaseCode,
     message:
         'The server answered HTTP $statusCode without a callable error body.',
     httpStatus: statusCode,
@@ -215,9 +215,9 @@ FirebaseFunctionsException envelopeError(
   final Object? details = fields.containsKey('details')
       ? decodeOrThrow(fields['details'], statusCode)
       : null;
-  final String fallback = rawStatus is String ? rawStatus : status.kebab;
+  final String fallback = rawStatus is String ? rawStatus : status.firebaseCode;
   return FirebaseFunctionsException(
-    code: status.kebab,
+    code: status.firebaseCode,
     message:
         rpcErrorBodyOf(holder)?.message ?? 'Backend error status: $fallback.',
     details: details,

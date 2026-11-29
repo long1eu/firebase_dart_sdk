@@ -43,7 +43,9 @@ final class GrpcTransport implements OperationTransport {
               port: _config.port,
               secure: _config.secure,
             ),
-            maxInboundMessageBytes: maxResponseBytes,
+            options: const GrpcChannelOptions(
+              maxInboundMessageBytes: maxResponseBytes,
+            ),
           );
 
   final TransportConfig _config;

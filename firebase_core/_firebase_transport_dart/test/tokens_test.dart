@@ -1391,7 +1391,7 @@ void _requestTokensTests() {
     for (final Uri other in others) {
       for (final AuthHeaderStyle style in AuthHeaderStyle.values) {
         expect(
-          () => tokens.headersFor(other, auth: style),
+          () => tokens.takeHeaders(other, auth: style),
           throwsStateError,
           reason: '$other',
         );
@@ -1409,7 +1409,7 @@ void _requestTokensTests() {
     expect(headersOf(tokens), _both());
     expect(() => headersOf(tokens), throwsStateError);
     expect(
-      () => tokens.headersFor(apiUrl, auth: AuthHeaderStyle.firebase),
+      () => tokens.takeHeaders(apiUrl, auth: AuthHeaderStyle.firebase),
       throwsStateError,
     );
 
@@ -1469,7 +1469,7 @@ void _requestTokensTests() {
       appCheck: FakeAppCheckProvider(),
     );
     Map<String, String> headers(AuthHeaderStyle style) =>
-        rig.ask().value.headersFor(apiUrl, auth: style);
+        rig.ask().value.takeHeaders(apiUrl, auth: style);
     expect(headers(AuthHeaderStyle.bearer), <String, String>{
       'Authorization': 'Bearer $fakeAuthToken',
       'X-Firebase-AppCheck': fakeAppCheckToken,
@@ -1490,7 +1490,7 @@ void _requestTokensTests() {
     );
     for (final AuthHeaderStyle style in AuthHeaderStyle.values) {
       expect(
-        signedOut.ask().value.headersFor(apiUrl, auth: style),
+        signedOut.ask().value.takeHeaders(apiUrl, auth: style),
         <String, String>{'X-Firebase-AppCheck': fakeAppCheckToken},
       );
     }

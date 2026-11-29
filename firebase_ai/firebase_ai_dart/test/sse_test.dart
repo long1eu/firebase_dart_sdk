@@ -1,5 +1,5 @@
-// This client's layer over the shared SseDecoder (spec §5.9 rule 6): how the decoder's items
-// become chunks and exceptions. The decoder's own parsing contract is tested in
+// This client's layer over the shared SseDecoder (spec §5.9 rule 6): how the decoder's events and
+// errors become chunks and exceptions. The decoder's own parsing contract is tested in
 // _firebase_transport_dart. Runs on the VM and in Chrome (tool/test_browser_ai.sh).
 library;
 

@@ -41,21 +41,16 @@ final RegExp _metadataName = RegExp(r'^[a-z0-9][a-z0-9_.-]*$');
 
 /// Starts gRPC calls on one channel, with the tokens of each call as its metadata.
 final class GrpcCaller {
-  /// Creates the channel for [target] with [createGrpcChannel] and its defaults, or uses
-  /// [channel] in tests.
+  /// Creates the channel for [target] with [createGrpcChannel] and [options].
   ///
-  /// [maxInboundMessageBytes] is the largest response message a call may receive (see
-  /// [InboundLimitExceeded]); it applies only to a channel this caller creates, not to [channel].
-  GrpcCaller(
-    this.target, {
-    required int maxInboundMessageBytes,
-    @visibleForTesting ClientChannelBase? channel,
-  }) : _channel =
-           channel ??
-           createGrpcChannel(
-             target,
-             maxInboundMessageBytes: maxInboundMessageBytes,
-           );
+  /// `options.maxInboundMessageBytes` is the largest response message a call may receive (see
+  /// [InboundLimitExceeded]). Throws what [createGrpcChannel] throws.
+  GrpcCaller(this.target, {required GrpcChannelOptions options})
+    : _channel = createGrpcChannel(target, options);
+
+  /// A caller over [channel], for tests of the call path; `options` do not apply to it.
+  @visibleForTesting
+  GrpcCaller.test(this.target, ClientChannelBase channel) : _channel = channel;
 
   /// Where the channel connects; the token headers of every call are checked against its
   /// [GrpcTarget.origin].
@@ -68,7 +63,7 @@ final class GrpcCaller {
 
   /// Starts a call of [method] that sends [requests].
   ///
-  /// The metadata is `tokens.headersFor(target.origin, auth: auth)` plus [headers], all names in
+  /// The metadata is `tokens.takeHeaders(target.origin, auth: auth)` plus [headers], all names in
   /// lowercase; so tokens fetched for another origin, or used before, throw a [StateError] and
   /// nothing is sent. Throws an [ArgumentError] for a name or value of [headers] that the rules
   /// refuse, before the tokens are used: a name, after lowercasing, must match
@@ -90,7 +85,7 @@ final class GrpcCaller {
   }) {
     final Map<String, String> extra = _checkedHeaders(headers);
     final Map<String, String> metadata = <String, String>{};
-    tokens.headersFor(target.origin, auth: auth).forEach((
+    tokens.takeHeaders(target.origin, auth: auth).forEach((
       String name,
       String value,
     ) {

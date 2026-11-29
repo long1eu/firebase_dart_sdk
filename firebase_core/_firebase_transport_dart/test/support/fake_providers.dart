@@ -314,4 +314,4 @@ final class TokenRig {
 /// The headers of [tokens] for [url] (default: [apiUrl]) in the `bearer` style. Spends the single
 /// use of [tokens].
 Map<String, String> headersOf(RequestTokens tokens, [Uri? url]) =>
-    tokens.headersFor(url ?? apiUrl, auth: AuthHeaderStyle.bearer);
+    tokens.takeHeaders(url ?? apiUrl, auth: AuthHeaderStyle.bearer);

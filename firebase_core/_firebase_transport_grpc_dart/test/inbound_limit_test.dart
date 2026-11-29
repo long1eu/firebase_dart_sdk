@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/testing.dart';
 import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
 import 'package:grpc/grpc.dart';
 import 'package:protobuf/well_known_types/google/protobuf/wrappers.pb.dart';
@@ -31,7 +32,7 @@ void main() {
     server = await RawH2Server.start(respond);
     caller = GrpcCaller(
       GrpcTarget(host: '127.0.0.1', port: server.port, secure: false),
-      maxInboundMessageBytes: limit,
+      options: GrpcChannelOptions(maxInboundMessageBytes: limit),
     );
   }
 
@@ -57,7 +58,7 @@ void main() {
     return caller.startCall(
       method,
       Stream<BytesValue>.value(BytesValue()),
-      tokens: RequestTokens.forTesting(origin: caller.target.origin),
+      tokens: fakeRequestTokens(origin: caller.target.origin),
       auth: AuthHeaderStyle.firebaseAuthToken,
       timeout: callTimeout,
     );

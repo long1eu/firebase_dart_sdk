@@ -4,8 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
-    show RequestTokens;
+import 'package:_firebase_transport_dart/testing.dart';
 import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
@@ -616,9 +615,7 @@ void main() {
           OperationKind.query,
           'ok',
           null,
-          RequestTokens.forTesting(
-            origin: Uri.parse('https://other.example.test'),
-          ),
+          fakeRequestTokens(origin: Uri.parse('https://other.example.test')),
           timeout: const Duration(seconds: 5),
         ),
         throwsStateError,
@@ -663,14 +660,15 @@ void main() {
       );
       return GrpcTransport(
         config,
-        caller: GrpcCaller(
+        caller: GrpcCaller.test(
           target,
-          maxInboundMessageBytes: maxResponseBytes,
-          channel: createGrpcChannel(
+          createGrpcChannel(
             target,
-            maxInboundMessageBytes: maxResponseBytes,
-            keepAlivePingInterval: pingInterval,
-            keepAliveTimeout: pingTimeout,
+            GrpcChannelOptions(
+              maxInboundMessageBytes: maxResponseBytes,
+              keepAlivePingInterval: pingInterval,
+              keepAliveTimeout: pingTimeout,
+            ),
           ),
         ),
       );

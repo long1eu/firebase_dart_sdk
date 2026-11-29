@@ -1,68 +1,74 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/src/errors.dart';
 import 'package:_firebase_transport_dart/src/http_rules.dart';
 import 'package:_firebase_transport_dart/src/json_guard.dart';
-import 'package:_firebase_transport_dart/src/tokens.dart';
 import 'package:http/http.dart' as http;
 
 /// The gRPC status codes, in order: `RpcStatus.values[n]` is code n.
+///
+/// [code] is the number on the gRPC wire, [firebaseCode] the code of a `FirebaseException`.
 enum RpcStatus {
   /// Code 0.
-  ok('ok', 'OK'),
+  ok(0, 'ok', 'OK'),
 
   /// Code 1.
-  cancelled('cancelled', 'CANCELLED'),
+  cancelled(1, 'cancelled', 'CANCELLED'),
 
   /// Code 2.
-  unknown('unknown', 'UNKNOWN'),
+  unknown(2, 'unknown', 'UNKNOWN'),
 
   /// Code 3.
-  invalidArgument('invalid-argument', 'INVALID_ARGUMENT'),
+  invalidArgument(3, 'invalid-argument', 'INVALID_ARGUMENT'),
 
   /// Code 4.
-  deadlineExceeded('deadline-exceeded', 'DEADLINE_EXCEEDED'),
+  deadlineExceeded(4, 'deadline-exceeded', 'DEADLINE_EXCEEDED'),
 
   /// Code 5.
-  notFound('not-found', 'NOT_FOUND'),
+  notFound(5, 'not-found', 'NOT_FOUND'),
 
   /// Code 6.
-  alreadyExists('already-exists', 'ALREADY_EXISTS'),
+  alreadyExists(6, 'already-exists', 'ALREADY_EXISTS'),
 
   /// Code 7.
-  permissionDenied('permission-denied', 'PERMISSION_DENIED'),
+  permissionDenied(7, 'permission-denied', 'PERMISSION_DENIED'),
 
   /// Code 8.
-  resourceExhausted('resource-exhausted', 'RESOURCE_EXHAUSTED'),
+  resourceExhausted(8, 'resource-exhausted', 'RESOURCE_EXHAUSTED'),
 
   /// Code 9.
-  failedPrecondition('failed-precondition', 'FAILED_PRECONDITION'),
+  failedPrecondition(9, 'failed-precondition', 'FAILED_PRECONDITION'),
 
   /// Code 10.
-  aborted('aborted', 'ABORTED'),
+  aborted(10, 'aborted', 'ABORTED'),
 
   /// Code 11.
-  outOfRange('out-of-range', 'OUT_OF_RANGE'),
+  outOfRange(11, 'out-of-range', 'OUT_OF_RANGE'),
 
   /// Code 12.
-  unimplemented('unimplemented', 'UNIMPLEMENTED'),
+  unimplemented(12, 'unimplemented', 'UNIMPLEMENTED'),
 
   /// Code 13.
-  internal('internal', 'INTERNAL'),
+  internal(13, 'internal', 'INTERNAL'),
 
   /// Code 14.
-  unavailable('unavailable', 'UNAVAILABLE'),
+  unavailable(14, 'unavailable', 'UNAVAILABLE'),
 
   /// Code 15.
-  dataLoss('data-loss', 'DATA_LOSS'),
+  dataLoss(15, 'data-loss', 'DATA_LOSS'),
 
   /// Code 16.
-  unauthenticated('unauthenticated', 'UNAUTHENTICATED');
+  unauthenticated(16, 'unauthenticated', 'UNAUTHENTICATED');
 
-  const RpcStatus(this.kebab, this._wireName);
+  const RpcStatus(this.code, this.firebaseCode, this._wireName);
+
+  /// The gRPC code, 0 to 16: 0 for [ok], 3 for [invalidArgument], 4 for [deadlineExceeded] and so
+  /// on; `RpcStatus.fromCode(status.code)` gives the status back.
+  final int code;
 
   /// The `FirebaseException` code: `ok`, `invalid-argument`, `deadline-exceeded` and so on.
-  final String kebab;
+  final String firebaseCode;
 
   /// The name on the wire: `OK`, `INVALID_ARGUMENT`, `DEADLINE_EXCEEDED` and so on.
   final String _wireName;
@@ -197,20 +203,27 @@ int? _httpCodeOf(Object? code) {
 /// [RpcStatus.failedPrecondition]. [TimeoutException] is [RpcStatus.deadlineExceeded].
 /// [TransportException] by its failure: `cancelled` is [RpcStatus.cancelled]; `network` and
 /// `redirected` are [RpcStatus.unavailable]. A raw `http.ClientException` is
-/// [RpcStatus.unavailable]. [CapExceededException] is [RpcStatus.internal]. Anything else is
-/// [RpcStatus.unknown].
+/// [RpcStatus.unavailable]. [CapExceededException] and an [SseException] are [RpcStatus.internal].
+/// Anything else is [RpcStatus.unknown].
 RpcStatus rpcStatusOfFailure(Object error) {
+  return switch (error) {
+    TransportError() => _ofTransportError(error),
+    TimeoutException() => RpcStatus.deadlineExceeded,
+    http.ClientException() => RpcStatus.unavailable,
+    _ => RpcStatus.unknown,
+  };
+}
+
+RpcStatus _ofTransportError(TransportError error) {
   return switch (error) {
     TokenFetchException(:final TokenFailure failure) => _ofTokenFailure(
       failure,
     ),
-    TimeoutException() => RpcStatus.deadlineExceeded,
     TransportException(:final TransportFailure failure) => _ofTransportFailure(
       failure,
     ),
-    http.ClientException() => RpcStatus.unavailable,
     CapExceededException() => RpcStatus.internal,
-    _ => RpcStatus.unknown,
+    SseException() => RpcStatus.internal,
   };
 }
 

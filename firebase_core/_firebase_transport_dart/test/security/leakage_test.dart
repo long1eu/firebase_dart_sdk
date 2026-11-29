@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/testing.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
@@ -101,7 +102,7 @@ void main() {
       }
       _appCheckUnsupported(async);
       _destinationRefused(async);
-      _headersForMisuse(async);
+      _takeHeadersMisuse(async);
       _rejectedInputs();
       _formatExceptionFromClient(async);
     });
@@ -328,7 +329,7 @@ void _destinationRefused(FakeAsync async) {
   }
 }
 
-void _headersForMisuse(FakeAsync async) {
+void _takeHeadersMisuse(FakeAsync async) {
   final TokenRig rig = _rig(async);
   final RequestTokens tokens = rig.ask().value;
   final Object anotherOrigin = _thrownBy(
@@ -361,7 +362,7 @@ void _headersForMisuse(FakeAsync async) {
   });
   final Object secondUse = _thrownBy(() => headersOf(tokens));
   expect(secondUse, isStateError);
-  _expectClean('headersFor with another origin and on second use', <Object?>[
+  _expectClean('takeHeaders with another origin and on second use', <Object?>[
     tokens,
     anotherOrigin,
     userInfo,
@@ -398,13 +399,13 @@ void _rejectedInputs() {
     ),
     _thrownBy(() => TokenSource(app, origins: <Uri>[leakyOrigin])),
     _thrownBy(
-      () => RequestTokens.forTesting(
+      () => fakeRequestTokens(
         origin: apiOrigin,
         authToken: '$_authToken not token text',
       ),
     ),
     _thrownBy(
-      () => RequestTokens.forTesting(
+      () => fakeRequestTokens(
         origin: apiOrigin,
         appCheckToken: '$_appCheckToken\r\nX-Injected: $_marker',
       ),
@@ -425,7 +426,7 @@ void _rejectedInputs() {
 
 /// The request of the transport cases: both sentinel tokens as headers.
 http.BaseRequest Function(Future<void> abort) _requestWithTokens() {
-  final RequestTokens tokens = RequestTokens.forTesting(
+  final RequestTokens tokens = fakeRequestTokens(
     origin: apiOrigin,
     authToken: _authToken,
     appCheckToken: _appCheckToken,

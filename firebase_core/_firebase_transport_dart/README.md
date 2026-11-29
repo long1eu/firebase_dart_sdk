@@ -12,11 +12,19 @@ The package works on every platform, in the browser too. It is not published on 
 - **Hosts.** The rules for loopback hosts, emulator hosts and the URLs that may carry tokens.
 - **Tokens.** One source of Auth and App Check tokens per attempt, bound to the origin they were fetched for.
 - **Headers.** The names of the Firebase request headers and checks of header values.
-- **Status mapping.** The gRPC status codes, their Firebase exception codes and the mapping from HTTP statuses and
-  error bodies.
+- **Failures.** One sealed family, `TransportError`: `TransportException`, `CapExceededException`,
+  `TokenFetchException` and the `SseException`s. A `switch` over it is exhaustive.
+- **Status mapping.** The gRPC status codes (`RpcStatus.code`), their Firebase exception codes
+  (`RpcStatus.firebaseCode`) and the mapping from HTTP statuses, failures and error bodies.
 - **Capped send and read.** Sending a request and reading a response with a limit on the bytes read.
 - **Bounded numbers, a JSON depth guard and a one-time log.**
-- **Server-sent events.** A decoder with limits on event and stream size.
+- **Server-sent events.** `SseDecoder`, a `StreamTransformer` from the body's bytes to `SseEvent`s with limits on event
+  and stream size; a malformed or too large body ends the stream with an `SseException` as its error.
+- **Tests.** `package:_firebase_transport_dart/testing.dart` has `fakeRequestTokens`; the main library has no test hooks
+  of its own for tokens.
+
+The main library lists its exports by owner (failures, hosts, tokens and headers, capped send and read, guarded values,
+the runtime), each with an explicit `show`.
 
 ## Rules
 

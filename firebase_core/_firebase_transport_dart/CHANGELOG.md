@@ -1,5 +1,26 @@
 ## Unreleased
 
+### Breaking (unreleased API)
+
+The package was never published, so these changes have no deprecation path; the callers in this repository are updated.
+
+- **`TransportError`** is a new sealed family. `TransportException`, `CapExceededException` and `TokenFetchException`
+  extend it (same names, same members), and so does the new sealed `SseException`. Migration: catch `TransportError` for
+  "any failure of the package", and `switch` over it without a default.
+- **`SseDecoder` is a `StreamTransformer<List<int>, SseEvent>`** (`response.stream.transform(SseDecoder(...))`) instead of
+  a push parser with `add` and `close`. `SseItem` is gone. `SseMalformed`, `SseEventTooLarge` and `SseStreamTooLarge` are
+  now `SseException`s that end the stream as its error, after the events before them; `SseMalformed.truncated` tells a
+  body that ended inside an event from invalid bytes (it replaces the `close()` call). Migration: listen to the
+  transformed stream, and handle `SseException` in `onError`.
+- **`RequestTokens.headersFor` is `takeHeaders`** (it still works once; the name says it consumes the tokens).
+- **`RequestTokens.forTesting` is removed.** Tests use `fakeRequestTokens(...)` from
+  `package:_firebase_transport_dart/testing.dart`; the main library no longer carries a test factory.
+- **`RpcStatus.kebab` is `firebaseCode`**, and `RpcStatus.code` is the gRPC number (0 to 16), so
+  `RpcStatus.fromCode(status.code)` round-trips.
+- **`rpcStatusOfFailure`** maps `SseException` to `RpcStatus.internal` (it was `unknown` when these were not exceptions).
+- **The main library lists its exports by owner with explicit `show` lists.** Nothing public is dropped; a new public name
+  in a source file now has to be added to the barrel.
+
 - `SseEvent` gets `==`, `hashCode` and `toString` (the data is left out of the text).
 
 ## 0.1.0

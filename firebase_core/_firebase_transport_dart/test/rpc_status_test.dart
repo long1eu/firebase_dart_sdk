@@ -61,13 +61,16 @@ void main() {
     ]);
     for (int code = 0; code < 17; code++) {
       expect(RpcStatus.values[code].index, code);
+      expect(RpcStatus.values[code].code, code);
       expect(RpcStatus.fromCode(code), RpcStatus.values[code]);
     }
   });
 
-  test('kebab names', () {
+  test('firebaseCode is the kebab-case Firebase exception code', () {
     expect(
-      <String>[for (final RpcStatus status in RpcStatus.values) status.kebab],
+      <String>[
+        for (final RpcStatus status in RpcStatus.values) status.firebaseCode,
+      ],
       <String>[
         for (final ({String kebab, String wire}) code in _codes) code.kebab,
       ],

@@ -1,11 +1,9 @@
-/// One result of [SseDecoder].
-sealed class SseItem {
-  /// Subclasses only.
-  const SseItem();
-}
+import 'dart:async';
+
+import 'package:_firebase_transport_dart/src/errors.dart';
 
 /// One dispatched event: the joined `data` lines, without the final line feed.
-final class SseEvent extends SseItem {
+final class SseEvent {
   /// An event with [data].
   const SseEvent(this.data);
 
@@ -24,36 +22,20 @@ final class SseEvent extends SseItem {
   String toString() => 'SseEvent(${data.length} chars)';
 }
 
-/// From [SseDecoder.add]: invalid UTF-8, or a chunk value outside 0 to 255 (not a byte). From
-/// [SseDecoder.close]: the body ended inside a line or inside an event.
-final class SseMalformed extends SseItem {
-  /// The body is malformed.
-  const SseMalformed();
-}
-
-/// From [SseDecoder.add]: the bytes of the current line plus the event's accumulated data passed
-/// `maxEventBytes`.
-///
-/// The line counts every byte of its text, field name and colon included (`data: x` is 7 bytes),
-/// without its line end; the accumulated data counts each value with its line feed (`x` gives 2
-/// bytes). Comment lines count while they are read.
-final class SseEventTooLarge extends SseItem {
-  /// The event is too large.
-  const SseEventTooLarge();
-}
-
-/// From [SseDecoder.add]: the bytes given to [SseDecoder.add] so far passed `maxStreamBytes`.
-final class SseStreamTooLarge extends SseItem {
-  /// The stream is too large.
-  const SseStreamTooLarge();
-}
-
 const int _lineFeed = 0x0a;
 const int _carriageReturn = 0x0d;
 const int _colon = 0x3a;
 const int _byteOrderMark = 0xfeff;
 
-/// Decodes a server-sent events body, chunk by chunk, with caps.
+/// Decodes a server-sent events body into [SseEvent]s, with caps.
+///
+/// Use it with `Stream.transform`; it is a [StreamTransformer] of the body's byte chunks:
+///
+/// ```dart
+/// final Stream<SseEvent> events = response.stream.transform(
+///   SseDecoder(maxEventBytes: 1 << 20, maxStreamBytes: 1 << 30),
+/// );
+/// ```
 ///
 /// Bytes are strict UTF-8 (a sequence may be split across chunks; a leading byte-order mark is
 /// ignored). A line ends at CR LF, LF or a lone CR, also when the CR and the LF are in two chunks.
@@ -61,14 +43,19 @@ const int _byteOrderMark = 0xfeff;
 /// (the whole line if there is none) and the value the rest, with one leading space removed; a
 /// `data` field appends its value and a line feed to the event's data, and every other field is
 /// ignored. An empty line dispatches the event when its data is not empty, without the final line
-/// feed. [SseMalformed], [SseEventTooLarge] and [SseStreamTooLarge] end the decoding: each is
-/// returned once, after the events completed before it, and every later [add] and [close] returns
-/// an empty list.
-final class SseDecoder {
+/// feed.
+///
+/// The stream it returns is single-subscription; pausing and cancelling its subscription pause and
+/// cancel the body's. A body that cannot go on ends the stream with one [SseException] as its error,
+/// after the events completed before it, and the body's subscription is cancelled: [SseMalformed]
+/// for invalid UTF-8, a chunk value that is not a byte, or a body that ended inside a line or an
+/// event (`truncated`); [SseEventTooLarge] past `maxEventBytes`; [SseStreamTooLarge] past
+/// `maxStreamBytes`. An error of the body itself is passed on as it is.
+final class SseDecoder extends StreamTransformerBase<List<int>, SseEvent> {
   /// Throws [ArgumentError] unless both caps are greater than 0.
-  SseDecoder({required int maxEventBytes, required int maxStreamBytes})
-    : _maxEventBytes = maxEventBytes,
-      _maxStreamBytes = maxStreamBytes {
+  ///
+  /// [maxEventBytes] bounds one event, [maxStreamBytes] the whole body.
+  SseDecoder({required this.maxEventBytes, required this.maxStreamBytes}) {
     if (maxEventBytes <= 0) {
       throw ArgumentError.value(
         maxEventBytes,
@@ -85,6 +72,62 @@ final class SseDecoder {
     }
   }
 
+  /// The largest event, counted as [SseEventTooLarge] describes.
+  final int maxEventBytes;
+
+  /// The largest body in bytes; the byte that passes it is not decoded.
+  final int maxStreamBytes;
+
+  /// The events of [stream], as a single-subscription stream.
+  ///
+  /// Listening to the result listens to [stream]; pausing, resuming and cancelling its
+  /// subscription pause, resume and cancel the subscription to [stream] at once.
+  @override
+  Stream<SseEvent> bind(Stream<List<int>> stream) {
+    final _SseParser parser = _SseParser(maxEventBytes, maxStreamBytes);
+    StreamSubscription<List<int>>? body;
+    late final StreamController<SseEvent> controller;
+
+    // Gives the items to the listener; true when one of them ended the decoding.
+    bool deliver(List<Object> items) {
+      for (final Object item in items) {
+        if (item is SseEvent) {
+          controller.add(item);
+        } else {
+          controller.addError(item);
+          unawaited(body?.cancel());
+          unawaited(controller.close());
+          return true;
+        }
+      }
+      return false;
+    }
+
+    controller = StreamController<SseEvent>(
+      onListen: () {
+        body = stream.listen(
+          (List<int> chunk) => deliver(parser.add(chunk)),
+          onError: controller.addError,
+          onDone: () {
+            if (!deliver(parser.close())) {
+              unawaited(controller.close());
+            }
+          },
+        );
+      },
+      onPause: () => body?.pause(),
+      onResume: () => body?.resume(),
+      onCancel: () => body?.cancel(),
+    );
+    return controller.stream;
+  }
+}
+
+/// The push parser behind [SseDecoder]: [add] and [close] return [SseEvent]s and, once, the
+/// [SseException] that ends the decoding.
+final class _SseParser {
+  _SseParser(this._maxEventBytes, this._maxStreamBytes);
+
   final int _maxEventBytes;
   final int _maxStreamBytes;
   final _Utf8Reader _utf8 = _Utf8Reader();
@@ -97,12 +140,11 @@ final class SseDecoder {
   bool _afterCarriageReturn = false;
   bool _finished = false;
 
-  /// Takes the next bytes of the body and returns the items they complete, in order.
-  ///
-  /// The byte that takes the total past `maxStreamBytes` gives [SseStreamTooLarge] and is not
-  /// decoded, even when it would complete an event.
-  List<SseItem> add(List<int> chunk) {
-    final List<SseItem> items = <SseItem>[];
+  /// The items the next bytes complete, in order. The byte that takes the total past
+  /// `maxStreamBytes` gives [SseStreamTooLarge] and is not decoded, even when it would complete an
+  /// event.
+  List<Object> add(List<int> chunk) {
+    final List<Object> items = <Object>[];
     for (final int byte in chunk) {
       if (_finished) {
         break;
@@ -117,21 +159,19 @@ final class SseDecoder {
     return items;
   }
 
-  /// Tells the decoder that the body ended.
-  ///
-  /// Returns one [SseMalformed] when a line or an event is unfinished, otherwise an empty list.
-  List<SseItem> close() {
+  /// The end of the body: one truncated [SseMalformed] when a line or an event is unfinished.
+  List<Object> close() {
     if (_finished) {
-      return <SseItem>[];
+      return <Object>[];
     }
     _finished = true;
     if (_utf8.inSequence || _lineBytes > 0 || _dataBytes > 0) {
-      return <SseItem>[const SseMalformed()];
+      return <Object>[const SseMalformed(truncated: true)];
     }
-    return <SseItem>[];
+    return <Object>[];
   }
 
-  void _addByte(int byte, List<SseItem> items) {
+  void _addByte(int byte, List<Object> items) {
     final int codePoint = _utf8.feed(byte);
     if (codePoint == _Utf8Reader.invalid) {
       _end(items, const SseMalformed());
@@ -140,7 +180,7 @@ final class SseDecoder {
     }
   }
 
-  void _addCodePoint(int codePoint, List<SseItem> items) {
+  void _addCodePoint(int codePoint, List<Object> items) {
     if (!_started) {
       _started = true;
       if (codePoint == _byteOrderMark) {
@@ -167,7 +207,7 @@ final class SseDecoder {
     }
   }
 
-  void _endLine(List<SseItem> items) {
+  void _endLine(List<Object> items) {
     final String line = _line.toString();
     _line.clear();
     _lineBytes = 0;
@@ -193,7 +233,7 @@ final class SseDecoder {
     _dataBytes += _utf8LengthOf(value) + 1;
   }
 
-  void _dispatch(List<SseItem> items) {
+  void _dispatch(List<Object> items) {
     if (_dataBytes == 0) {
       return;
     }
@@ -203,7 +243,7 @@ final class SseDecoder {
     items.add(SseEvent(data.substring(0, data.length - 1)));
   }
 
-  void _end(List<SseItem> items, SseItem item) {
+  void _end(List<Object> items, Object item) {
     _finished = true;
     items.add(item);
   }

@@ -97,9 +97,9 @@ final class GraphqlError {
         ? (raw >= 1 && raw <= 16 ? RpcStatus.fromCode(raw.toInt()) : null)
         : RpcStatus.fromWireName(raw);
     if (status == null || status == RpcStatus.ok) {
-      return RpcStatus.internal.kebab;
+      return RpcStatus.internal.firebaseCode;
     }
-    return status.kebab;
+    return status.firebaseCode;
   }
 
   @override
@@ -143,8 +143,8 @@ DataConnectException exceptionOfFailure(WireFailure failure) {
       ? RpcStatus.unknown
       : failure.status;
   return DataConnectException(
-    status.kebab,
-    message: 'The call failed with status ${status.kebab}.',
+    status.firebaseCode,
+    message: 'The call failed with status ${status.firebaseCode}.',
     serverMessage: failure.serverMessage,
   );
 }
@@ -158,7 +158,7 @@ DataConnectException exceptionOfTokenFailure(TokenFetchException error) {
       ? ''
       : ' (the provider threw $causeType)';
   return DataConnectException(
-    rpcStatusOfFailure(error).kebab,
+    rpcStatusOfFailure(error).firebaseCode,
     message:
         'The tokens of the call could not be fetched: ${error.failure.name}$thrown.',
   );

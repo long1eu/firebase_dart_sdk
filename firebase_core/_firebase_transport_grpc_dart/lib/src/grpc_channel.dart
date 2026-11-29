@@ -26,43 +26,82 @@ import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart'
     show ClientChannelBase, ClientConnection;
 
-/// The HTTP/2 flow-control window of a channel, for the connection and for each call: 256 KiB, the
-/// size the other Firebase SDKs use.
-const int defaultFlowControlWindow = 262144;
+/// How a channel is built: the limit on a response message, the connect timeout, the keepalive
+/// pings and the HTTP/2 flow-control window.
+///
+/// The defaults are those of Firestore's channel, except the flow-control window, which is the size
+/// the other Firebase SDKs use. No codec registry is set, so a compressed response message is
+/// refused by `package:grpc`.
+final class GrpcChannelOptions {
+  /// Options with [maxInboundMessageBytes] and the defaults of the rest.
+  ///
+  /// The values are checked by [createGrpcChannel], which throws an [ArgumentError] when
+  /// [maxInboundMessageBytes] or [flowControlWindow] is not positive, or when [flowControlWindow]
+  /// is above 2^31 - 1.
+  const GrpcChannelOptions({
+    required this.maxInboundMessageBytes,
+    this.connectTimeout = const Duration(seconds: 15),
+    this.keepAlivePingInterval = const Duration(seconds: 30),
+    this.keepAliveTimeout = const Duration(seconds: 20),
+    this.flowControlWindow = 262144,
+  });
 
-/// How long one connection attempt of a channel may take by default: 15 s, as Firestore's.
-const Duration defaultConnectTimeout = Duration(seconds: 15);
+  /// The largest response message a call may receive. A larger one ends the call before anything
+  /// of it is allocated (see [InboundLimitExceeded]). Must be positive.
+  final int maxInboundMessageBytes;
 
-/// How often a channel pings by default while there are active calls: 30 s, as Firestore's.
-const Duration defaultKeepAlivePingInterval = Duration(seconds: 30);
+  /// How long one connection attempt may take, in total: the TCP connection, the TLS handshake and
+  /// the HTTP/2 settings. 15 s by default, as Firestore's.
+  final Duration connectTimeout;
 
-/// How long a channel waits by default for any frame after a ping: 20 s, as Firestore's.
-const Duration defaultKeepAliveTimeout = Duration(seconds: 20);
+  /// How often a ping is sent while there are active calls. 30 s by default, as Firestore's.
+  final Duration keepAlivePingInterval;
+
+  /// How long to wait for any frame after a ping before the connection is terminated. 20 s by
+  /// default, as Firestore's.
+  final Duration keepAliveTimeout;
+
+  /// The HTTP/2 flow-control window of a channel in bytes, for the connection and for each call.
+  /// 256 KiB by default, the size the other Firebase SDKs use.
+  final int flowControlWindow;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GrpcChannelOptions &&
+      other.maxInboundMessageBytes == maxInboundMessageBytes &&
+      other.connectTimeout == connectTimeout &&
+      other.keepAlivePingInterval == keepAlivePingInterval &&
+      other.keepAliveTimeout == keepAliveTimeout &&
+      other.flowControlWindow == flowControlWindow;
+
+  @override
+  int get hashCode => Object.hash(
+    maxInboundMessageBytes,
+    connectTimeout,
+    keepAlivePingInterval,
+    keepAliveTimeout,
+    flowControlWindow,
+  );
+
+  @override
+  String toString() =>
+      'GrpcChannelOptions(maxInboundMessageBytes: $maxInboundMessageBytes, '
+      'connectTimeout: $connectTimeout, '
+      'keepAlivePingInterval: $keepAlivePingInterval, '
+      'keepAliveTimeout: $keepAliveTimeout, flowControlWindow: $flowControlWindow)';
+}
 
 /// Creates a gRPC channel to [target], with keepalive pings, a limit on the size of each response
-/// message, and an HTTP/2 flow-control window of [flowControlWindow] bytes.
+/// message and an HTTP/2 flow-control window, all from [options].
 ///
-/// - [maxInboundMessageBytes]: the largest response message a call may receive. A larger one ends
-///   the call before anything of it is allocated (see [InboundLimitExceeded]). Must be positive.
-/// - [connectTimeout]: how long one connection attempt may take, in total: the TCP connection,
-///   the TLS handshake and the HTTP/2 settings.
-/// - [keepAlivePingInterval]: how often a ping is sent while there are active calls.
-/// - [keepAliveTimeout]: how long to wait for any frame after a ping before the connection is
-///   terminated.
-///
-/// The defaults are those of Firestore's channel. No codec registry is set, so a compressed
-/// response message is refused by `package:grpc`.
-///
-/// Throws an [ArgumentError] when [maxInboundMessageBytes] or [flowControlWindow] is not positive,
-/// or when [flowControlWindow] is above 2^31 - 1.
+/// Throws an [ArgumentError] when `options.maxInboundMessageBytes` or `options.flowControlWindow`
+/// is not positive, or when `options.flowControlWindow` is above 2^31 - 1.
 ClientChannelBase createGrpcChannel(
-  GrpcTarget target, {
-  required int maxInboundMessageBytes,
-  Duration connectTimeout = defaultConnectTimeout,
-  Duration keepAlivePingInterval = defaultKeepAlivePingInterval,
-  Duration keepAliveTimeout = defaultKeepAliveTimeout,
-  int flowControlWindow = defaultFlowControlWindow,
-}) {
+  GrpcTarget target,
+  GrpcChannelOptions options,
+) {
+  final int maxInboundMessageBytes = options.maxInboundMessageBytes;
+  final int flowControlWindow = options.flowControlWindow;
   if (maxInboundMessageBytes < 1) {
     throw ArgumentError.value(
       maxInboundMessageBytes,
@@ -77,24 +116,24 @@ ClientChannelBase createGrpcChannel(
       'must be 1 to 2^31 - 1',
     );
   }
-  final ChannelOptions options = ChannelOptions(
+  final ChannelOptions channelOptions = ChannelOptions(
     credentials: target.secure
         ? const ChannelCredentials.secure()
         : const ChannelCredentials.insecure(),
-    connectTimeout: connectTimeout,
+    connectTimeout: options.connectTimeout,
   );
   return _UntracedChannel(
     KeepAliveTransportConnector(
       host: target.host,
       port: target.port,
-      credentials: options.credentials,
-      pingInterval: keepAlivePingInterval,
-      pingTimeout: keepAliveTimeout,
+      credentials: channelOptions.credentials,
+      pingInterval: options.keepAlivePingInterval,
+      pingTimeout: options.keepAliveTimeout,
       maxInboundMessageBytes: maxInboundMessageBytes,
-      connectTimeout: connectTimeout,
+      connectTimeout: options.connectTimeout,
       flowControlWindow: flowControlWindow,
     ),
-    options: options,
+    options: channelOptions,
   );
 }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/src/errors.dart';
 import 'package:_firebase_transport_dart/src/hosts.dart' show canonicalHost;
 import 'package:http/http.dart' as http;
 
@@ -30,56 +31,6 @@ final class CappedResponse {
 
   /// True for a 2xx status.
   bool get isSuccess => statusCode >= 200 && statusCode < 300;
-}
-
-/// Why a request failed below HTTP.
-enum TransportFailure {
-  /// The client failed to send the request or to read its response.
-  network,
-
-  /// The request was aborted: its `cancel` future completed, or the client reported an abort.
-  cancelled,
-
-  /// The server answered with a redirect, which is never followed or returned.
-  redirected,
-}
-
-/// A failure of the transport, with nothing of the request's URL in it.
-///
-/// The client's exception object and its stack trace are not kept: only its type name in
-/// [causeType] and, for an `http.ClientException`, its message in [detail] with the request URL,
-/// its query, its query values and its header values redacted.
-final class TransportException implements Exception {
-  /// A failure of kind [failure].
-  const TransportException(this.failure, {this.causeType, this.detail});
-
-  /// What failed.
-  final TransportFailure failure;
-
-  /// The runtime type name of the client's exception. Under dart2js it may be a minified name.
-  final String? causeType;
-
-  /// An `http.ClientException`'s message, redacted and sanitized; null for any other cause.
-  ///
-  /// It can still name the host (a failed lookup) or quote text the server sent, such as a
-  /// response header value in a browser's message.
-  final String? detail;
-
-  @override
-  String toString() => 'TransportException: ${failure.name}';
-}
-
-/// A 2xx body longer than its cap.
-final class CapExceededException implements Exception {
-  /// The body was longer than [cap] bytes.
-  const CapExceededException(this.cap);
-
-  /// The cap in bytes.
-  final int cap;
-
-  @override
-  String toString() =>
-      'CapExceededException: the body is longer than $cap bytes';
 }
 
 /// Sends the request [build] makes and reads its body with caps.

@@ -21,4 +21,32 @@ void main() {
     );
     expect(a, isNot(const InboundLimitExceeded(limit: 1, announced: 3)));
   });
+
+  test('GrpcChannelOptions compares by every field', () {
+    const GrpcChannelOptions a = GrpcChannelOptions(maxInboundMessageBytes: 1);
+    expect(a, const GrpcChannelOptions(maxInboundMessageBytes: 1));
+    expect(
+      a.hashCode,
+      const GrpcChannelOptions(maxInboundMessageBytes: 1).hashCode,
+    );
+    expect(a, isNot(const GrpcChannelOptions(maxInboundMessageBytes: 2)));
+    expect(
+      a,
+      isNot(
+        const GrpcChannelOptions(
+          maxInboundMessageBytes: 1,
+          connectTimeout: Duration(seconds: 1),
+        ),
+      ),
+    );
+    expect(
+      a,
+      isNot(
+        const GrpcChannelOptions(
+          maxInboundMessageBytes: 1,
+          flowControlWindow: 2,
+        ),
+      ),
+    );
+  });
 }
