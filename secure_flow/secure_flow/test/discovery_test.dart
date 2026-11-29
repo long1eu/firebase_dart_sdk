@@ -924,25 +924,63 @@ void main() {
     });
 
     test('a reader never sees a partial file while writes go on', () async {
-      final FileOidcConfigurationCache store = FileOidcConfigurationCache(path);
+      final String file = path;
+      final FileOidcConfigurationCache store = FileOidcConfigurationCache(file);
       await store.write(entry(_issuer));
       bool writing = true;
+      int failedWrites = 0;
       final Future<void> writes = () async {
-        for (int i = 0; i < 40; i++) {
-          await store.write(
-            entry(_issuer, token: 'https://t.example/${'x' * 20000}$i'),
-          );
+        try {
+          for (int i = 0; i < 40; i++) {
+            try {
+              await store.write(
+                entry(_issuer, token: 'https://t.example/${'x' * 20000}$i'),
+              );
+            } on FileSystemException {
+              // Windows refuses to rename over a file that is open, and the reader below keeps it
+              // open almost all the time: after its retries such a write fails, as discovery
+              // expects a cache write may (it ignores the failure).
+              if (!Platform.isWindows) {
+                rethrow;
+              }
+              failedWrites++;
+            }
+          }
+        } finally {
+          writing = false;
         }
-        writing = false;
       }();
       int reads = 0;
       while (writing) {
-        final String text = await File(path).readAsString();
+        final String text;
+        try {
+          text = await File(file).readAsString();
+        } on FileSystemException catch (e) {
+          // On Windows an open that comes while the rename runs is refused (a sharing violation, or
+          // access denied): the reader learns nothing then, and tries again. A missing file, or any
+          // other failure, fails the test.
+          if (!Platform.isWindows ||
+              !const <int>{5, 32}.contains(e.osError?.errorCode)) {
+            rethrow;
+          }
+          continue;
+        }
         expect(() => jsonDecode(text), returnsNormally);
         reads++;
       }
       await writes;
       expect(reads, greaterThan(0));
+      if (!Platform.isWindows) {
+        expect(failedWrites, 0);
+      }
+      // A failed write leaves the last complete file and no temporary file.
+      expect(await store.read(_issuer), isNotNull);
+      expect(
+        directory.listSync().map(
+          (FileSystemEntity e) => e.uri.pathSegments.last,
+        ),
+        <String>['oidc.json'],
+      );
     });
 
     test('concurrent writes of one store keep every issuer', () async {

@@ -1,3 +1,16 @@
+## 0.4.2 (unreleased)
+
+- **`FileOidcConfigurationCache` writes on Windows while the file is being read.** Windows refuses to rename a
+  file over one that another handle has open, so a write that met a reader (of this program or another, a virus
+  scanner) failed with `Access is denied`. The rename is now tried again for up to 250 ms when Windows answers
+  `ERROR_ACCESS_DENIED` or `ERROR_SHARING_VIOLATION`; it stays a single atomic rename, so a reader still sees the
+  old file or the new one, never a part. A write that still fails throws as before and leaves the old file and no
+  temporary file; `OidcDiscovery` ignores a failed cache write, so the sign-in goes on. Linux and macOS try the
+  rename once, as before. A read that comes while the rename runs is refused by Windows (a sharing violation)
+  and is a miss, as an unreadable file always was.
+- Tests: the check that no API takes a secret reads the identifiers of `lib/` instead of using `dart:mirrors`,
+  which Dart 3.14 deprecates.
+
 ## 0.4.1
 
 Fixes from independent reviews of 0.4.0.

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:secure_flow/src/discovery.dart';
+import 'package:secure_flow/src/replace_file_io.dart';
 import 'package:secure_flow/src/secrets.dart';
 
 /// The largest cache file read: 1 MiB. A larger one is a miss.
@@ -14,7 +15,9 @@ const int _maxFileBytes = 1024 * 1024;
 /// * A file that is missing, unreadable, larger than 1 MiB or not in this format is a miss, and
 ///   the next write replaces it.
 /// * Writes go to a new file next to [path] that is then renamed over it, so a reader sees the old
-///   file or the new one, never a part. Writes of one object run one after the other; with
+///   file or the new one, never a part. On Windows, which refuses to replace a file while it is
+///   open, the rename is tried again for up to 250 ms; a write that still fails throws, as every
+///   failed write does, and leaves the old file. Writes of one object run one after the other; with
 ///   several processes, the last write wins.
 /// * Whoever can write the file chooses the endpoints (see [OidcConfigurationCache]): put it in a
 ///   directory only this user can write.
@@ -90,7 +93,7 @@ final class FileOidcConfigurationCache implements OidcConfigurationCache {
     );
     try {
       await temporary.writeAsString(contents, flush: true);
-      await temporary.rename(path);
+      await replaceFile(temporary, path);
     } on Object {
       try {
         await temporary.delete();
