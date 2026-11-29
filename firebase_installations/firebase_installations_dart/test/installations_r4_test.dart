@@ -531,7 +531,7 @@ void main() {
       final (:Directory dir, :File file, :DateTime mtime) = withOldTemporary(
         'kept',
       );
-      final FileKeyValueStore store = FileKeyValueStore(
+      final FileKeyValueStore store = FileKeyValueStore.test(
         dir.path,
         clock: () => mtime.add(const Duration(minutes: 30)),
       );
@@ -546,7 +546,7 @@ void main() {
       final (:Directory dir, :File file, :DateTime mtime) = withOldTemporary(
         'deleted',
       );
-      final FileKeyValueStore store = FileKeyValueStore(
+      final FileKeyValueStore store = FileKeyValueStore.test(
         dir.path,
         clock: () => mtime.add(const Duration(minutes: 61)),
       );

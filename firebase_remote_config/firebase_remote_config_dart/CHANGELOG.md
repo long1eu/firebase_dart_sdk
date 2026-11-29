@@ -1,5 +1,12 @@
 ## Unreleased
 
+- `RemoteConfigErrorCode` and `FirebaseRemoteConfigException.errorCode`: the codes as an enum, with `unknown`
+  for a code the package does not know. `firebaseRemoteConfigExceptionCodes` is deprecated.
+- `FirebaseRemoteConfig.test(...)` takes the origin, clock, random and delay seams for tests; the same
+  parameters of the main constructor are deprecated.
+- Documentation: section numbers and provenance notes are gone from the public doc comments; every stream
+  says whether it is broadcast and whether it replays; `RemoteConfigValue` explains why `as*` return null
+  where the typed getters of `FirebaseRemoteConfig` fall back to a default.
 - `reset()` clears the fetched and active templates, the fetch state and the throttle, in memory and in the
   store; defaults, custom signals and the realtime backoff stay.
 - `onActivated`: a broadcast stream that emits after each `activate()` that returned true.

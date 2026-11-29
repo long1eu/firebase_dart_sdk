@@ -48,7 +48,7 @@ final class FirebaseFunctions {
   /// they go to `dart:developer`'s `log` under the name `cloud_functions_dart`; pass `print` to
   /// see them on the console.
   ///
-  /// [elapsed] is a monotonic clock for tests.
+  /// [elapsed] is deprecated: use [FirebaseFunctions.test].
   ///
   /// Throws an [ArgumentError] for a [region], [customDomain], [emulatorHost] or [timeout] that
   /// breaks these rules.
@@ -60,7 +60,7 @@ final class FirebaseFunctions {
     Duration timeout = const Duration(seconds: 70),
     http.Client? httpClient,
     void Function(String message)? onWarning,
-    @visibleForTesting Duration Function()? elapsed,
+    @Deprecated('Use FirebaseFunctions.test') Duration Function()? elapsed,
   }) : this._(
          app,
          region: checkRegion(region),
@@ -75,6 +75,29 @@ final class FirebaseFunctions {
          httpClient: httpClient,
          onWarning: onWarning ?? _logWarning,
          elapsed: elapsed ?? _stopwatchClock(),
+       );
+
+  /// Like the main constructor, with [elapsed], a monotonic clock, for tests.
+  @visibleForTesting
+  FirebaseFunctions.test(
+    FirebaseApp app, {
+    String region = 'us-central1',
+    Uri? customDomain,
+    String? emulatorHost,
+    Duration timeout = const Duration(seconds: 70),
+    http.Client? httpClient,
+    void Function(String message)? onWarning,
+    Duration Function()? elapsed,
+  }) : this(
+         app,
+         region: region,
+         customDomain: customDomain,
+         emulatorHost: emulatorHost,
+         timeout: timeout,
+         httpClient: httpClient,
+         onWarning: onWarning,
+         // ignore: deprecated_member_use_from_same_package
+         elapsed: elapsed,
        );
 
   FirebaseFunctions._(

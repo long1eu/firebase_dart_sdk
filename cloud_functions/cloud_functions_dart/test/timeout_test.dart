@@ -43,7 +43,7 @@ FirebaseFunctions _functions(
   FirebaseApp app,
   FakeServer server, {
   required Duration timeout,
-}) => FirebaseFunctions(
+}) => FirebaseFunctions.test(
   app,
   httpClient: server,
   timeout: timeout,
@@ -75,7 +75,7 @@ void main() {
         final FakeServer server = FakeServer(
           answer: ScriptedAnswer.live(holdHeaders: true),
         );
-        final FirebaseFunctions functions = FirebaseFunctions(
+        final FirebaseFunctions functions = FirebaseFunctions.test(
           app,
           httpClient: server,
           elapsed: () => async.elapsed,

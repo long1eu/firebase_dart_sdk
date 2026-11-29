@@ -1,4 +1,4 @@
-/// The platform pieces of the client: the default language (5.6) and page visibility (5.9).
+/// The platform pieces of the client: the default language and page visibility.
 ///
 /// One conditional import picks `platform_io.dart` on the VM and `platform_web.dart` in browsers.
 library;
@@ -15,7 +15,7 @@ abstract interface class Visibility {
   Stream<bool> get changes;
 }
 
-/// Reduces a locale name to a BCP 47 tag (5.6): the part before `.` or `@`, `_` replaced by `-`
+/// Reduces a locale name to a BCP 47 tag: the part before `.` or `@`, `_` replaced by `-`
 /// (`en_US.UTF-8` becomes `en-US`); an empty result becomes `en`.
 String normalizeLanguageTag(String locale) {
   int end = locale.length;

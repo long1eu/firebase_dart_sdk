@@ -342,7 +342,7 @@ FirebaseInstallations fisSecInstallations(
   Map<String, String> headers = const <String, String>{},
   Future<void> Function(Duration duration)? delay,
 }) {
-  final FirebaseInstallations installations = FirebaseInstallations(
+  final FirebaseInstallations installations = FirebaseInstallations.test(
     app,
     store: store,
     httpClient: client,

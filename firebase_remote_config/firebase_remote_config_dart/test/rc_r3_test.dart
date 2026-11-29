@@ -512,7 +512,7 @@ void main() {
             now,
             app: app,
           );
-          final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig(
+          final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig.test(
             app,
             installations: installations,
             languageCode: 'en',

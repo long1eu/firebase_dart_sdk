@@ -320,7 +320,7 @@ final class Review198Rig {
     Duration fetchTimeout = const Duration(seconds: 60),
     Map<String, Object> defaults = const <String, Object>{},
   }) {
-    final FirebaseRemoteConfig rc = FirebaseRemoteConfig(
+    final FirebaseRemoteConfig rc = FirebaseRemoteConfig.test(
       app,
       installations: installations,
       defaults: defaults,
@@ -389,7 +389,7 @@ final class Review198Rig {
 /// A second Remote Config instance on the app, Installations and store of [h], built like the
 /// harness's own, without waiting for its load.
 FirebaseRemoteConfig review198BackoffInstance(BackoffHarness h) =>
-    FirebaseRemoteConfig(
+    FirebaseRemoteConfig.test(
       h.app,
       installations: h.installations,
       defaults: const <String, Object>{'welcome': 'default'},

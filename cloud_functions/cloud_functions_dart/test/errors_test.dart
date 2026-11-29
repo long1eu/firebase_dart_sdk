@@ -379,7 +379,7 @@ void main() {
       installAuth(app, auth);
       auth.holdCalls();
       final FakeServer server = FakeServer(answer: ScriptedAnswer.result(1));
-      final FirebaseFunctions functions = FirebaseFunctions(
+      final FirebaseFunctions functions = FirebaseFunctions.test(
         app,
         httpClient: server,
         elapsed: () => async.elapsed,

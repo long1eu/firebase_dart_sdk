@@ -69,7 +69,7 @@ void main() {
         () {
           final FisSecClient client = FisSecClient(fisSecHappyHandler());
           expect(
-            () => FirebaseInstallations(
+            () => FirebaseInstallations.test(
               fisSecApp(),
               store: MemoryKeyValueStore(),
               httpClient: client,
@@ -86,7 +86,7 @@ void main() {
       '5.11 rule 1: the default origin is https://firebaseinstallations.googleapis.com',
       () async {
         final FisSecClient client = FisSecClient(fisSecHappyHandler());
-        final FirebaseInstallations installations = FirebaseInstallations(
+        final FirebaseInstallations installations = FirebaseInstallations.test(
           fisSecApp(),
           store: MemoryKeyValueStore(),
           httpClient: client,
@@ -701,7 +701,7 @@ void main() {
           }
           await request.response.close();
         });
-        final FirebaseInstallations installations = FirebaseInstallations(
+        final FirebaseInstallations installations = FirebaseInstallations.test(
           fisSecApp(),
           store: MemoryKeyValueStore(),
           serverOrigin: server.origin,

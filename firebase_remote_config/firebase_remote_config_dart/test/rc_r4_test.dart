@@ -162,7 +162,7 @@ FirebaseRemoteConfig _direct(
   FirebaseInstallations installations,
   RealtimeServer server,
   DateTime Function() now,
-) => FirebaseRemoteConfig(
+) => FirebaseRemoteConfig.test(
   app,
   installations: installations,
   languageCode: 'en',

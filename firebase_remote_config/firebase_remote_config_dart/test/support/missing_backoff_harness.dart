@@ -175,7 +175,7 @@ final class BackoffHarness {
     async.flushMicrotasks();
   }
 
-  FirebaseRemoteConfig _create() => FirebaseRemoteConfig(
+  FirebaseRemoteConfig _create() => FirebaseRemoteConfig.test(
     app,
     installations: installations,
     defaults: const <String, Object>{'welcome': 'default'},

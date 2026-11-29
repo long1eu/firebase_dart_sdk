@@ -1,9 +1,9 @@
 /// Firebase Remote Config for pure Dart: fetch, activate and realtime updates on the VM and the web.
 ///
-/// Create a store and a [FirebaseInstallations] for the app (see `package:firebase_installations_dart`),
-/// then a [FirebaseRemoteConfig] with your defaults. Reads are synchronous; [FirebaseRemoteConfig.fetch]
-/// and [FirebaseRemoteConfig.activate] change what they return. Errors are
-/// [FirebaseRemoteConfigException]s.
+/// Create a store and a `FirebaseInstallations` for the app (see `package:firebase_installations_dart`),
+/// then a `FirebaseRemoteConfig` with your defaults. Reads are synchronous; `FirebaseRemoteConfig.fetch`
+/// and `FirebaseRemoteConfig.activate` change what they return. Errors are
+/// `FirebaseRemoteConfigException`s.
 ///
 /// ```dart
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -30,12 +30,7 @@
 ///   await installations.close();
 /// }
 /// ```
-library firebase_remote_config_dart;
-
-// Imported for the references in the documentation above.
-import 'package:firebase_installations_dart/firebase_installations_dart.dart';
-import 'package:firebase_remote_config_dart/src/exception.dart';
-import 'package:firebase_remote_config_dart/src/firebase_remote_config.dart';
+library;
 
 export 'package:firebase_installations_dart/firebase_installations_dart.dart'
     show
@@ -44,7 +39,10 @@ export 'package:firebase_installations_dart/firebase_installations_dart.dart'
         KeyValueStore,
         MemoryKeyValueStore;
 export 'package:firebase_remote_config_dart/src/exception.dart'
-    show FirebaseRemoteConfigException, firebaseRemoteConfigExceptionCodes;
+    show
+        FirebaseRemoteConfigException,
+        RemoteConfigErrorCode,
+        firebaseRemoteConfigExceptionCodes;
 export 'package:firebase_remote_config_dart/src/experiments.dart'
     show RemoteConfigAnalytics;
 export 'package:firebase_remote_config_dart/src/firebase_remote_config.dart'

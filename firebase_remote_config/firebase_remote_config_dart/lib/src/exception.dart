@@ -1,11 +1,73 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:meta/meta.dart';
 
+/// The codes of a [FirebaseRemoteConfigException], as returned by
+/// [FirebaseRemoteConfigException.errorCode].
+enum RemoteConfigErrorCode {
+  /// The app options lack `projectId`, `apiKey` or `appId`.
+  invalidAppConfig('invalid-app-config'),
+
+  /// Getting the installation id or its token failed.
+  installationsError('installations-error'),
+
+  /// The request did not reach the server or its answer did not arrive.
+  fetchClientNetwork('fetch-client-network'),
+
+  /// The call took longer than its timeout.
+  fetchTimeout('fetch-timeout'),
+
+  /// Inside a throttle window, or the server answered 429.
+  fetchThrottle('fetch-throttle'),
+
+  /// The answer is not the JSON the client expects, or is too large.
+  fetchClientParse('fetch-client-parse'),
+
+  /// Another HTTP status.
+  fetchStatus('fetch-status'),
+
+  /// The store refused to start, or a write that must persist failed.
+  storageError('storage-error'),
+
+  /// Realtime: repeated failures, a status that will not change by retrying, or a configuration
+  /// error.
+  streamError('stream-error'),
+
+  /// The server disabled realtime for this app.
+  realtimeUnavailable('realtime-unavailable'),
+
+  /// A realtime message could not be read.
+  updateMessageInvalid('update-message-invalid'),
+
+  /// The fetch after a realtime update failed or did not get the new template.
+  updateNotFetched('update-not-fetched'),
+
+  /// The instance was closed.
+  remoteConfigClosed('remote-config-closed'),
+
+  /// A code this version does not know.
+  unknown('unknown');
+
+  const RemoteConfigErrorCode(this.code);
+
+  /// The string of [FirebaseRemoteConfigException.code].
+  final String code;
+
+  /// The value for [code], or [unknown] when it is none of the known codes.
+  static RemoteConfigErrorCode fromCode(String code) {
+    for (final RemoteConfigErrorCode value in values) {
+      if (value.code == code) {
+        return value;
+      }
+    }
+    return unknown;
+  }
+}
+
 /// Thrown when a Remote Config operation fails, and added to `onConfigUpdated` for realtime errors.
 ///
 /// It extends [FirebaseException] with the [plugin] `firebase_remote_config`, so `on FirebaseException
-/// catch (e)` catches it too. Branch on [code]; [message] is for people. The codes are in
-/// [firebaseRemoteConfigExceptionCodes]:
+/// catch (e)` catches it too. Branch on [errorCode] (or on the string [code]); [message] is for people.
+/// The codes are:
 ///
 /// | Code | When |
 /// | --- | --- |
@@ -72,6 +134,10 @@ final class FirebaseRemoteConfigException extends FirebaseException {
     );
   }
 
+  /// The [code] as a [RemoteConfigErrorCode]; [RemoteConfigErrorCode.unknown] for a code that is not
+  /// one of the package's.
+  RemoteConfigErrorCode get errorCode => RemoteConfigErrorCode.fromCode(code);
+
   @override
   String toString() {
     final String status = httpStatus == null ? '' : ' (HTTP $httpStatus)';
@@ -84,6 +150,7 @@ final class FirebaseRemoteConfigException extends FirebaseException {
 }
 
 /// Every [FirebaseRemoteConfigException.code] the package uses.
+@Deprecated('Use RemoteConfigErrorCode')
 const List<String> firebaseRemoteConfigExceptionCodes = <String>[
   'invalid-app-config',
   'installations-error',

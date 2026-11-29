@@ -1,3 +1,11 @@
+## Unreleased
+
+- `FunctionsErrorCode` and `FirebaseFunctionsException.errorCode`: the 16 canonical codes as an enum, with
+  `unknown` for a code the package does not know. `firebaseFunctionsExceptionCodes` is deprecated.
+- `FirebaseFunctions.test(...)` takes the clock for tests; the `elapsed` parameter of the main constructor is
+  deprecated.
+- `HttpsCallableResult.data` documents that `Int64Value` and `UInt64Value` arrive as `int`.
+
 ## 0.1.0
 
 - `FirebaseFunctions` for a `FirebaseApp`: `httpsCallable(name)` and `httpsCallableFromUrl(url)`, with a region

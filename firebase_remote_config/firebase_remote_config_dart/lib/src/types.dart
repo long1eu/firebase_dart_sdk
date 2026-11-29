@@ -94,8 +94,7 @@ final class RemoteConfigUpdate {
   String toString() => 'RemoteConfigUpdate(${updatedKeys.length} keys)';
 }
 
-/// One rollout assigned to this installation in the active template, as Android's `RolloutAssignment`
-/// gives it to Crashlytics. Events of `FirebaseRemoteConfig.onRolloutsStateChanged` hold a set of them.
+/// One rollout assigned to this installation in the active template. Events of `FirebaseRemoteConfig.onRolloutsStateChanged` hold a set of them.
 @immutable
 final class RolloutAssignment {
   /// Creates an assignment; the package creates them.

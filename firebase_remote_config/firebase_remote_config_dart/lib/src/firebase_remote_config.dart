@@ -49,8 +49,8 @@ class FirebaseRemoteConfig {
   /// finite double, a negative interval or timeout, or a bad origin.
   ///
   /// [httpClient] is closed by [close] only when this instance created it. [languageCode] overrides the
-  /// language of the process (5.6); an empty or blank one sends `en`. [logger] receives messages without values or tokens.
-  /// [analytics] receives the experiments of each template [activate] makes active (A42); without it
+  /// language of the process; an empty or blank one sends `en`. [logger] receives messages without values or tokens.
+  /// [analytics] receives the experiments of each template [activate] makes active; without it
   /// the A/B testing hand-off is skipped with one warning.
   FirebaseRemoteConfig(
     this.app, {
@@ -62,11 +62,12 @@ class FirebaseRemoteConfig {
     http.Client? httpClient,
     RemoteConfigLogger? logger,
     RemoteConfigAnalytics? analytics,
-    @visibleForTesting Uri? serverOrigin,
-    @visibleForTesting Uri? realtimeOrigin,
-    @visibleForTesting DateTime Function()? clock,
-    @visibleForTesting double Function()? random,
-    @visibleForTesting Future<void> Function(Duration duration)? delay,
+    @Deprecated('Use FirebaseRemoteConfig.test') Uri? serverOrigin,
+    @Deprecated('Use FirebaseRemoteConfig.test') Uri? realtimeOrigin,
+    @Deprecated('Use FirebaseRemoteConfig.test') DateTime Function()? clock,
+    @Deprecated('Use FirebaseRemoteConfig.test') double Function()? random,
+    @Deprecated('Use FirebaseRemoteConfig.test')
+    Future<void> Function(Duration duration)? delay,
   }) : defaults = _checkDefaults(defaults),
        _ownsClient = httpClient == null,
        _client = httpClient ?? http.Client(),
@@ -127,6 +128,47 @@ class FirebaseRemoteConfig {
       app.onDeleteApp.listen((String _) => unawaited(close())),
     );
   }
+
+  /// Like the main constructor, with the seams of the tests: [serverOrigin] and [realtimeOrigin]
+  /// replace the servers, [clock] the time, [random] the jitter of the backoff in `[0, 1)` and
+  /// [delay] the waits.
+  @visibleForTesting
+  FirebaseRemoteConfig.test(
+    FirebaseApp app, {
+    required FirebaseInstallations installations,
+    Map<String, Object> defaults = const <String, Object>{},
+    Duration minimumFetchInterval = const Duration(hours: 12),
+    Duration fetchTimeout = const Duration(seconds: 60),
+    String? languageCode,
+    http.Client? httpClient,
+    RemoteConfigLogger? logger,
+    RemoteConfigAnalytics? analytics,
+    Uri? serverOrigin,
+    Uri? realtimeOrigin,
+    DateTime Function()? clock,
+    double Function()? random,
+    Future<void> Function(Duration duration)? delay,
+  }) : this(
+         app,
+         installations: installations,
+         defaults: defaults,
+         minimumFetchInterval: minimumFetchInterval,
+         fetchTimeout: fetchTimeout,
+         languageCode: languageCode,
+         httpClient: httpClient,
+         logger: logger,
+         analytics: analytics,
+         // ignore: deprecated_member_use_from_same_package
+         serverOrigin: serverOrigin,
+         // ignore: deprecated_member_use_from_same_package
+         realtimeOrigin: realtimeOrigin,
+         // ignore: deprecated_member_use_from_same_package
+         clock: clock,
+         // ignore: deprecated_member_use_from_same_package
+         random: random,
+         // ignore: deprecated_member_use_from_same_package
+         delay: delay,
+       );
 
   /// The app whose project this instance fetches for.
   final FirebaseApp app;
@@ -192,7 +234,7 @@ class FirebaseRemoteConfig {
   /// True once the stored records are loaded.
   bool get isInitialized => _initialized;
 
-  /// Fetches the template of this installation and stores it as the fetched record (5.5).
+  /// Fetches the template of this installation and stores it as the fetched record.
   ///
   /// Answers [FetchResult.cached] without a request while the last successful fetch is younger than
   /// [minimumFetchInterval] (this call's, else the constructor's), unless custom signals or the
@@ -214,7 +256,7 @@ class FirebaseRemoteConfig {
     );
   }
 
-  /// Makes the fetched record the active one (5.5). Returns true when it did; false when there is no
+  /// Makes the fetched record the active one. Returns true when it did; false when there is no
   /// fetched record, it is already active (the same fetch time), or the active record is kept: both
   /// have a template version, the active one's is higher, its fetch time is not in the future, and it
   /// was fetched at most 24 h before the fetched record. Otherwise the fetched record replaces it; a
@@ -227,13 +269,13 @@ class FirebaseRemoteConfig {
   /// different version, or the stored one has none). Memory with the same version is that stored
   /// record, clamped to now when it was loaded.
   ///
-  /// A [reset] that starts while this call runs wins (A38): the call returns true only when its record
+  /// A [reset] that starts while this call runs wins: the call returns true only when its record
   /// is active in the store and in memory when it returns, and [onActivated] emits only then. A call
   /// whose record the reset removed returns false; one whose record survived a failed reset returns
   /// true.
   ///
   /// When it returns true, it first hands the experiments of the new active template to the
-  /// `analytics` constructor argument (A42): one `setUserProperties` call with `firebase<experimentId>`
+  /// `analytics` constructor argument: one `setUserProperties` call with `firebase<experimentId>`
   /// set to the variant id for each experiment and to null for each experiment handed over before that
   /// is gone, then `logEvent('set_firebase_experiment_state')`; nothing when that map is empty. A
   /// failure of the hand-off, including the two calls not completing within [fetchTimeout] of the
@@ -352,7 +394,7 @@ class FirebaseRemoteConfig {
   }
 
   /// Clears the fetched and the active template, the fetch state ([info]) and the throttle, in memory
-  /// and in the store (Android's `reset`, `A:FirebaseRemoteConfig.java:549-561`). The [defaults], the
+  /// and in the store. The [defaults], the
   /// custom signals and the realtime backoff stay.
   ///
   /// It waits for a fetch in flight to settle; fetches, activates and other resets called meanwhile
@@ -364,7 +406,7 @@ class FirebaseRemoteConfig {
   /// the server's current template is fetched (not activated). [onActivated] does not emit;
   /// [onRolloutsStateChanged] emits an empty set when rollouts were active.
   ///
-  /// It also clears the experiments handed to `analytics` (A42): after a hand-off of an [activate] in
+  /// It also clears the experiments handed to `analytics`: after a hand-off of an [activate] in
   /// progress, it sends `firebase<experimentId>` = null for each of them and logs
   /// `set_firebase_experiment_state`, then removes the stored set. When that hand-off fails, the set
   /// stays stored, so the next [activate] clears what is gone.
@@ -416,17 +458,18 @@ class FirebaseRemoteConfig {
     }
   }
 
-  /// Emits after each [activate] that returned true (iOS's `FIRRemoteConfigActivateNotification`,
-  /// `I:FIRRemoteConfig.m:482-493`). A broadcast stream; it ends at [close].
+  /// Emits after each [activate] that returned true.
+  ///
+  /// A broadcast stream that does not replay: a listener sees only the activations after it
+  /// subscribed. It ends at [close].
   Stream<void> get onActivated => _activated.stream;
 
-  /// The rollouts assigned to this installation in the active template (Android's
-  /// `RolloutsStateSubscriptionsHandler`, `AI:rollouts/RolloutsStateSubscriptionsHandler.java:53-95`).
+  /// The rollouts assigned to this installation in the active template.
   ///
   /// Each listener first gets the current set once the stored records are loaded (an empty set when
   /// nothing is active, nothing when the load fails), then a new set after each [activate] or [reset]
   /// that changes it. One [RolloutAssignment] per rollout, for its first affected parameter. A broadcast
-  /// stream; it ends at [close].
+  /// stream that replays the current set to each new listener; it ends at [close].
   Stream<Set<RolloutAssignment>> get onRolloutsStateChanged =>
       Stream<Set<RolloutAssignment>>.multi(
         _onRolloutsListen,
@@ -447,7 +490,7 @@ class FirebaseRemoteConfig {
   RemoteConfigValue getValue(String key) =>
       _remote(key) ?? defaults[key] ?? staticValue;
 
-  /// The value of [key] from one [source] only (iOS's `configValueForKey:source:`): the active
+  /// The value of [key] from one [source] only: the active
   /// template's for [ValueSource.valueRemote], the default for [ValueSource.valueDefault]. When that
   /// source has no [key], and always for [ValueSource.valueStatic], the static value (`''`).
   RemoteConfigValue getValueFrom(String key, ValueSource source) {
@@ -460,7 +503,7 @@ class FirebaseRemoteConfig {
   }
 
   /// The keys of the active template and the defaults that start with [prefix], without duplicates and
-  /// sorted by UTF-16 code units (Android's `getKeysByPrefix`). An empty [prefix] gives every key.
+  /// sorted by UTF-16 code units. An empty [prefix] gives every key.
   /// Unmodifiable.
   List<String> getKeysByPrefix(String prefix) {
     final List<String> keys = <String>[
@@ -511,7 +554,7 @@ class FirebaseRemoteConfig {
     fetchedTemplateVersion: _fetched?.templateVersion,
   );
 
-  /// Merges [signals] into the stored custom signals (5.8); a null value removes its key. Values are
+  /// Merges [signals] into the stored custom signals; a null value removes its key. Values are
   /// `String`, `int` or finite `double`, sent as text on every fetch.
   ///
   /// Throws an [ArgumentError] naming the limit and the entry's position when a key is not 1-250
@@ -555,9 +598,11 @@ class FirebaseRemoteConfig {
   Map<String, String> get customSignals =>
       Map<String, String>.unmodifiable(_signals);
 
-  /// Realtime updates (5.9): while it has a listener, the instance is open and the app is in the
+  /// Realtime updates: while it has a listener, the instance is open and the app is in the
   /// foreground, a stream to the server announces newer templates; each is fetched (not activated) and
   /// an event names the keys that differ from the active template.
+  ///
+  /// A broadcast stream that does not replay: a listener sees only the updates after it subscribed.
   ///
   /// Errors on the stream are [FirebaseRemoteConfigException]s (`stream-error`, `realtime-unavailable`,
   /// `update-message-invalid`, `update-not-fetched`). Only `realtime-unavailable` ends it; do not use
@@ -1079,7 +1124,7 @@ class FirebaseRemoteConfig {
     return result;
   }
 
-  /// The A/B testing hand-off of an [activate] that made [active] the active record (A42). It never
+  /// The A/B testing hand-off of an [activate] that made [active] the active record. It never
   /// throws: a store or connector failure is logged. After a connector failure the stored set is the
   /// union of the current and the previous ids, so the next activate sends every current variant again
   /// and clears every id that is gone by then, and a connector that always fails (an id Analytics
@@ -1577,7 +1622,7 @@ class FirebaseRemoteConfig {
     }
   }
 
-  /// The `language_code` to send (5.6): [given] when set, else the language of the process; an empty
+  /// The `language_code` to send: [given] when set, else the language of the process; an empty
   /// result is `en`.
   static String _language(String? given) {
     if (given == null) {
@@ -1628,7 +1673,7 @@ class FirebaseRemoteConfig {
   }
 }
 
-/// The request in flight, shared by the calls made meanwhile (5.5).
+/// The request in flight, shared by the calls made meanwhile.
 final class _InFlight {
   _InFlight(this.generation, {required this.etagAllowed});
 
@@ -1639,6 +1684,6 @@ final class _InFlight {
   late final Future<FetchResult> future;
 
   /// The stale generation the request is built with: first the one its cache check used, then null
-  /// while it waits for Installations, then the one it read afterwards (A8).
+  /// while it waits for Installations, then the one it read afterwards.
   int? generation;
 }

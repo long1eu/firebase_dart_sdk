@@ -384,7 +384,7 @@ void main() {
 
   group('5.11 rule 7 gzip through a loopback HttpServer', () {
     Future<FirebaseInstallations> installationsFor(FisSecServer server) async {
-      final FirebaseInstallations installations = FirebaseInstallations(
+      final FirebaseInstallations installations = FirebaseInstallations.test(
         fisSecApp(),
         store: MemoryKeyValueStore(),
         serverOrigin: server.origin,
