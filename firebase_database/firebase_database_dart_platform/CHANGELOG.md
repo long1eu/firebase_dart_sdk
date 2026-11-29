@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on every platform,
+  as the Firestore, Storage, Remote Config and Analytics platform packages do; before, only the Dart core of Linux
+  deleted it. An app created again under the same name, also with the same options, gets a new `firebase_app_dart` app,
+  and `tokenProviderFor` and `appCheckProviderFor` are asked again. An app that another package set up is not deleted,
+  and neither is that of the default app outside the web. A token provider that another package installed on the shared app is
+  kept as it is, not wrapped in a `TokenOnChangeProvider`: the connection fetches the token after each change event.
 - The adapter creates its client with `FirebaseDatabase.emulator` after `useDatabaseEmulator`, and maps `keepSynced`
   to `Query.startKeepingSynced` and `stopKeepingSynced`, in place of the members `firebase_database_dart` deprecates.
   The dependency on `firebase_database_dart` is raised to `^0.1.2`, the release that adds those members.

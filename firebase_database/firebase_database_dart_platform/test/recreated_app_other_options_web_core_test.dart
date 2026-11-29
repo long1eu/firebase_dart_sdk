@@ -1,7 +1,7 @@
 // An app deleted and created again under the same name, on a core like firebase_core_web, which builds a new app object on every
-// read and knows nothing of the firebase_app_dart app, so that app survives the
-// delete. One core per file: firebase_core keeps the
-// core it reads first.
+// read and knows nothing of the firebase_app_dart app: only the dispose hook of
+// dartAppFor deletes it, and a client created while the delete runs keeps its
+// app. One core per file: firebase_core keeps the core it reads first.
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
