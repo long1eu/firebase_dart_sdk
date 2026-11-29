@@ -96,6 +96,7 @@ from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migratio
 | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) | 0.4.1 | Apps with signed-in users, and servers with a service account or Application Default Credentials |
 | [`secure_flow`](secure_flow/secure_flow/) | 0.2.0 | Desktop apps and command line tools with a browser step (OAuth sign-in, reCAPTCHA, a typed code); used by `firebase_auth_providers_dart` |
 | [`secure_flow_flutter`](secure_flow/secure_flow_flutter/) | 0.1.0-dev.1, not released | Flutter apps on iOS and macOS that sign in with Apple natively through `secure_flow`'s `OAuthFlow` |
+| [`google_sign_in_dartio`](google_sign_in/google_sign_in_dartio/) | 0.3.0 | Flutter desktop apps that use the `google_sign_in` API: Google Sign-In in Dart, through the browser and a loopback redirect |
 | [`secure_flow_flutter_facebook`](secure_flow/secure_flow_flutter_facebook/) | 0.1.0-dev.1, not released | Flutter apps on iOS and Android that sign in with Facebook through Meta's SDK and `secure_flow`'s `OAuthFlow` (Limited Login on iOS; the Android access token only on opt-in) |
 | [`cloud_firestore_dart_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) | 0.1.3 | Anyone who wants the offline cache on disk instead of in memory |
 | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) | 0.1.2 | Flutter apps written against the official `cloud_firestore` API, on Linux or by choice elsewhere |
@@ -294,7 +295,7 @@ native attestation provider, and is in development and not released ([guide](doc
 connector with typed references and GraphQL errors that carry the partial data, over gRPC on the Dart VM and REST on the web,
 with a compatibility library for the code `firebase dataconnect:sdk:generate` writes. It has no realtime push and no entity
 cache, has not run against a production service, and is at 0.1.0, not released ([guide](docs/guides/data_connect.md),
-[parity](docs/data_connect_parity.md), [decisions](docs/data_connect_decisions.md)). The other directories under `firebase_auth`, and `google_sign_in_dart`, are
+[parity](docs/data_connect_parity.md), [decisions](docs/data_connect_decisions.md)). The other directories under `firebase_auth` are
 older code from the original project and are not part of the migrated, tested set.
 `cloud_functions/cloud_functions_dart` calls Firebase callable functions, streaming ones included, from the Dart VM and the web ([guide](docs/guides/functions.md), [parity](docs/functions_parity.md)); it is at 0.1.0, not released.
 

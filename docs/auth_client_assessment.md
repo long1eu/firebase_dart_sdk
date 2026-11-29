@@ -158,6 +158,10 @@ Gaps inside what exists:
 | `firebase_auth/firebase_auth_dart` 0.0.1 | old `firebase_auth_platform_interface` 1.x bridge for Flutter desktop | 451 lines, Flutter, platform interface 1.x (current is 9.1.2) |
 | `google_sign_in_dart` 0.0.8 | Google Sign-In for desktop: loopback HTTP server on 127.0.0.1, PKCE S256, token and code-exchange flows | 988 lines, pre-null-safety, `google_sign_in` 4.x; a newer copy is published from `long1eu/google_sign_in_dart` |
 
+Since this assessment, the legacy `google_sign_in_dart` folder is gone: `long1eu/google_sign_in_dart`
+(`google_sign_in_dartio` 0.3.0, null-safe) was imported with its history into
+`google_sign_in/google_sign_in_dartio`, without the example's keystore and Firebase configuration files.
+
 Salvage: no code, three ideas. (1) The loopback-plus-PKCE desktop flow of `google_sign_in_dart` is the right
 shape for a desktop OAuth helper. (2) The legacy reCAPTCHA trick (`firebase_auth_vm/lib/src/util/http_server.dart`:
 serve a page on localhost that loads the JS SDK, solve reCAPTCHA in the system browser, post the token back) is
