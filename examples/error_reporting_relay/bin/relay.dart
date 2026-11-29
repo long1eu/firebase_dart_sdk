@@ -18,7 +18,7 @@
 import 'dart:io';
 
 import 'package:error_reporting_relay/error_reporting_relay.dart';
-import 'package:firebase_admin_dart/firebase_admin_dart.dart';
+import 'package:firebase_admin_sdk/firebase_admin_sdk.dart';
 import 'package:firebase_auth_providers_dart/adc.dart';
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
@@ -71,9 +71,8 @@ Future<void> main() async {
     scopes: const <String>['https://www.googleapis.com/auth/cloud-platform'],
   );
   // Token checks need no credential; the admin app only names the project.
-  final FirebaseAdminApp admin = FirebaseAdminApp(
-    projectId: projectId,
-    credential: AdminCredential.iam(credentials),
+  final FirebaseApp admin = FirebaseApp.initializeApp(
+    options: AppOptions(projectId: projectId),
   );
   // Throws at start for a PROJECT_NUMBER that is not a number.
   final AdminCallerVerifier verifier = AdminCallerVerifier(

@@ -1,5 +1,29 @@
 # firebase_admin_dart
 
+> **Discontinued.** This package is no longer developed. Use Google's official
+> [`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk) (Dart ^3.9): it covers every call
+> below and much more (session cookies, user lookups, email action links, tenants, Firestore, Messaging,
+> Storage). The examples of this repository moved to it.
+>
+> | `firebase_admin_dart` | `firebase_admin_sdk` |
+> | --- | --- |
+> | `FirebaseAdminApp(projectId: ..., credential: AdminCredential.serviceAccount(keyJson))` | `FirebaseApp.initializeApp(options: AppOptions(projectId: ..., credential: Credential.fromServiceAccountParams(...)))`, or `Credential.fromServiceAccount(File(...))` |
+> | `applicationDefaultCredential()` (`adc.dart`), `AdminCredential.iam(...)` | `Credential.fromApplicationDefaultCredentials(serviceAccountId: ...)`; custom tokens are signed by IAM `signBlob` without a key |
+> | `FirebaseAdminApp.emulator(projectId: ..., authEmulatorHost: ...)` | the environment variable `FIREBASE_AUTH_EMULATOR_HOST` (read by the whole process: never set it in production, ID token signatures are then skipped) |
+> | `auth().createCustomToken(uid, claims: ...)` | `auth().createCustomToken(uid, developerClaims: ...)` |
+> | `auth().createUser(email: ..., customClaims: ...)` | `auth().createUser(CreateRequest(email: ...))`, then `setCustomUserClaims` |
+> | `auth().getUser(uid)`, `findUserByEmail(email)` (null when absent) | `getUser(uid)`, `getUserByEmail(email)` (throws `auth/user-not-found` when absent) |
+> | `auth().updateUser(uid, ...)` | `updateUser(uid, UpdateRequest(...))` |
+> | `auth().deleteUser(uid)`, `deleteUsers(uids)` | `deleteUser(uid)`, `deleteUsers(uids)` |
+> | `auth().setCustomUserClaims(uid, claims)` | `setCustomUserClaims(uid, customUserClaims: claims)` |
+> | `auth().revokeRefreshTokens(uid)` | `revokeRefreshTokens(uid)` |
+> | `auth().verifyIdToken(token, checkRevoked: ...)` → `VerifiedIdToken` | `verifyIdToken(token, checkRevoked: ...)` → `DecodedIdToken` |
+> | `appCheck().verifyToken(token, projectNumber: ...)` → `VerifiedAppCheckToken` | `appCheck().verifyToken(token)` → `VerifyAppCheckTokenResponse` (no `projectNumber`: compare `token.iss` and `token.aud` yourself) |
+> | `FirebaseAuthAdminException.code` (`id-token-expired`) | `FirebaseAuthAdminException.errorCode` (`AuthClientErrorCode.idTokenExpired`); `code` is prefixed (`auth/id-token-expired`) |
+>
+> `firebase_admin_sdk` needs `dart:io` and `dart:ffi`, so it does not run on the web. The rest of this README
+> describes the last release, 0.1.2.
+
 Unofficial, light, pure-Dart Firebase admin calls for servers, command line tools, CI jobs and
 integration tests. The first library is Firebase Auth: mint custom tokens, create, read, update and
 delete users, set custom claims, revoke sessions and verify ID tokens. It is not affiliated with or

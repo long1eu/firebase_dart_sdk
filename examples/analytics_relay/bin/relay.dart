@@ -23,8 +23,7 @@
 import 'dart:io';
 
 import 'package:analytics_relay/analytics_relay.dart';
-import 'package:firebase_admin_dart/firebase_admin_dart.dart';
-import 'package:firebase_auth_providers_dart/adc.dart';
+import 'package:firebase_admin_sdk/firebase_admin_sdk.dart';
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
 
@@ -85,13 +84,10 @@ Future<void> main() async {
     );
   }
 
-  // FirebaseAdminApp needs a credential, but checking tokens never uses it: the keys are public. Application
-  // Default Credentials are looked up only if something asks for a token.
-  final FirebaseAdminApp admin = FirebaseAdminApp(
-    projectId: projectId,
-    credential: AdminCredential.iam(
-      applicationDefaultCredentials(scopes: AdminCredential.scopes),
-    ),
+  // Checking tokens needs no credential: the keys are public. Without one in the options, Application Default
+  // Credentials would be looked up only if something asked for an access token.
+  final FirebaseApp admin = FirebaseApp.initializeApp(
+    options: AppOptions(projectId: projectId),
   );
   // Throws at start for a PROJECT_NUMBER that is not a number.
   final AdminCallerVerifier verifier = AdminCallerVerifier(

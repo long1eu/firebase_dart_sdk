@@ -35,7 +35,8 @@
 # The example programs in examples/ are analyzed only (their tests need an emulator), except those with a
 # .test_without_emulator file, whose tests run too; select
 # them alone with the name "examples", or one with "examples/<name>". An example whose `sdk:` floor is
-# above the running SDK is skipped (on Dart 3.8.0, apple_relay_firebase). The web builds of the
+# above the running SDK is skipped (on Dart 3.8.0, apple_relay_firebase and the three relay examples,
+# which need 3.9 for firebase_admin_sdk). The web builds of the
 # gallery and their smoke test are not run here: tool/build_gallery.sh, tool/check_gallery.sh and
 # tool/smoke_gallery.mjs (the CI job "gallery").
 # The Flutter packages (cloud_firestore_dart_flutterfire, cloud_firestore_dart_platform,
@@ -176,7 +177,8 @@ for pubspec in "$ROOT"/examples/*/pubspec.yaml; do
     tool=flutter
   fi
   # An example may need a newer SDK than the floor of the packages (apple_relay_firebase needs 3.11 for
-  # package:firebase_functions): on an older SDK it is skipped, and the stable leg of CI runs it.
+  # package:firebase_functions, relay_guard and the relays 3.9 for package:firebase_admin_sdk): on an older SDK
+  # it is skipped, and the stable leg of CI runs it.
   floor="$(sed -nE 's/^[[:space:]]+sdk:[[:space:]]*["'\'']?\^([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$pubspec" | head -1)"
   if [ "$tool" = dart ] && [ -n "$floor" ]; then
     current="$(dart --version 2>&1 | sed -nE 's/.*Dart SDK version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')"

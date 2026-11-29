@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:firebase_admin_dart/firebase_admin_dart.dart';
+import 'package:firebase_admin_sdk/firebase_admin_sdk.dart';
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
@@ -452,11 +452,10 @@ void main() {
     'AdminCallerVerifier refuses malformed tokens without a request',
     () async {
       final AdminCallerVerifier admin = AdminCallerVerifier(
-        FirebaseAdminApp.emulator(
-          projectId: 'demo-test',
-          authEmulatorHost: '127.0.0.1:1',
+        FirebaseApp.initializeApp(
+          options: const AppOptions(projectId: 'demo-test'),
+          name: 'malformed',
         ),
-        allowEmulator: true,
       );
       await expectLater(
         admin.appIdOf('not.a.jwt'),
@@ -470,19 +469,25 @@ void main() {
   );
 
   test(
-    'AdminCallerVerifier refuses an emulator app unless allowed, and a malformed project number',
+    'AdminCallerVerifier refuses the Auth emulator unless allowed, and a malformed project number',
     () {
-      final FirebaseAdminApp emulator = FirebaseAdminApp.emulator(
-        projectId: 'demo-test',
-        authEmulatorHost: '127.0.0.1:1',
+      final FirebaseApp app = FirebaseApp.initializeApp(
+        options: const AppOptions(projectId: 'demo-test'),
+        name: 'emulator',
       );
-      expect(() => AdminCallerVerifier(emulator), throwsArgumentError);
+      const Map<String, String> emulator = <String, String>{
+        'FIREBASE_AUTH_EMULATOR_HOST': '127.0.0.1:1',
+      };
       expect(
-        () => AdminCallerVerifier(
-          emulator,
-          allowEmulator: true,
-          projectNumber: '',
-        ),
+        () => AdminCallerVerifier(app, environment: emulator),
+        throwsArgumentError,
+      );
+      expect(
+        AdminCallerVerifier(app, environment: emulator, allowEmulator: true),
+        isA<AdminCallerVerifier>(),
+      );
+      expect(
+        () => AdminCallerVerifier(app, projectNumber: ''),
         throwsArgumentError,
       );
     },

@@ -124,7 +124,7 @@ final class _KitAppCheck extends AppCheckTokenProvider {
 }
 
 /// Accepts only the one App Check token the kit made up for its in-process relay: the relay check proves the
-/// forwarding, not App Check (which `firebase_admin_dart`'s own production checks cover).
+/// forwarding, not App Check (which `firebase_admin_sdk` covers).
 final class _KitVerifier implements CallerVerifier {
   _KitVerifier(this.token);
 

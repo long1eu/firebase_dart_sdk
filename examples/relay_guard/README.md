@@ -29,14 +29,18 @@ Serve it with `serveGuarded(handler, address, port)` instead of `shelf_io.serve`
 hold the connection forever (`dart:io` reads the body before it writes any answer). On Cloud Run also set
 `--timeout=30` and choose `--concurrency` and `--max-instances`.
 
-Tokens are checked by a `CallerVerifier`. `AdminCallerVerifier(FirebaseAdminApp app)` uses
-`firebase_admin_dart`: `app.appCheck().verifyToken` and `app.auth().verifyIdToken`. Checking needs no
-credential, only the project id; pass `projectNumber` to make the App Check check exact. Only verdicts about
-the token or the user become `CallerRejected` (401); anything else (keys that cannot be fetched, the permission
-of the credential with `checkRevoked`) reaches the guard as an error (503). An app made with
-`FirebaseAdminApp.emulator` is refused unless `allowEmulator: true`: it accepts unsigned ID tokens for any uid.
-ID tokens of every tenant of the project are accepted, and without `checkRevoked` a disabled user's token
-passes until it expires (at most an hour). Implement `CallerVerifier` yourself to use another library.
+Tokens are checked by a `CallerVerifier`. `AdminCallerVerifier(FirebaseApp app)` uses Google's
+[`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk): `app.appCheck().verifyToken` and
+`app.auth().verifyIdToken`. Checking needs no credential, only the project id
+(`FirebaseApp.initializeApp(options: AppOptions(projectId: ...))`); pass `projectNumber` to make the App Check
+check exact (the verifier then also checks the issuer and audience against the number, which
+`firebase_admin_sdk` does not). Each check is bounded by `timeout` (10 s), since `firebase_admin_sdk` fetches
+the keys without a time limit. Only verdicts about the token or the user become `CallerRejected` (401);
+anything else (keys that cannot be fetched, a timeout, the permission of the credential with `checkRevoked`)
+reaches the guard as an error (503). `firebase_admin_sdk` skips the signature of ID tokens whenever
+`FIREBASE_AUTH_EMULATOR_HOST` is set, so the verifier refuses to start with it set unless
+`allowEmulator: true`. ID tokens of every tenant of the project are accepted, and without `checkRevoked` a
+disabled user's token passes until it expires (at most an hour). Implement `CallerVerifier` yourself to use another library.
 
 ```
 dart test        # no emulator needed

@@ -1,5 +1,8 @@
-import 'package:firebase_admin_dart/app_check.dart';
-import 'package:firebase_admin_dart/auth.dart';
+import 'dart:io';
+
+import 'package:firebase_admin_sdk/app_check.dart';
+import 'package:firebase_admin_sdk/auth.dart';
+import 'package:firebase_admin_sdk/firebase_admin_sdk.dart';
 
 /// Who sent a request, as far as its tokens prove.
 final class Caller {
@@ -38,28 +41,37 @@ abstract interface class CallerVerifier {
   Future<String> uidOf(String token);
 }
 
-/// A [CallerVerifier] on `firebase_admin_dart`: `verifyToken` of `FirebaseAppCheckAdmin` and `verifyIdToken` of
-/// `FirebaseAuthAdmin`.
+/// A [CallerVerifier] on Google's `firebase_admin_sdk`: `verifyToken` of `AppCheck` and `verifyIdToken` of
+/// `Auth`.
 ///
-/// Checking tokens needs no credential: the keys are public. A `FirebaseAdminApp` made with any credential (or
-/// [FirebaseAdminApp.emulator] for the Auth emulator) works; only `projectId` matters. [projectNumber] makes the
-/// App Check check exact (see `FirebaseAppCheckAdmin.verifyToken`). With [checkRevoked] the ID token check also
-/// looks the user up, which needs a credential with access to Firebase Auth.
+/// Checking tokens needs no credential: the keys are public. A `FirebaseApp` with only a `projectId` in its
+/// `AppOptions` works. [projectNumber] makes the App Check check exact: the issuer must be that project number
+/// and the audience must hold `projects/<projectNumber>` (`firebase_admin_sdk` checks only the project id).
+/// With [checkRevoked] the ID token check also looks the user up, which needs a credential with access to
+/// Firebase Auth.
+///
+/// Each check is bounded by [timeout] (10 seconds): `firebase_admin_sdk` fetches the public keys without a
+/// time limit, and a check that runs out of time is the relay's failure (503), not the caller's.
 final class AdminCallerVerifier implements CallerVerifier {
   /// A verifier for the project of [app].
   ///
-  /// An app made with `FirebaseAdminApp.emulator` accepts unsigned ID tokens for any uid, which would let anyone
-  /// choose the user of a report: it throws an [ArgumentError] unless [allowEmulator] is set (for tests against
-  /// the Auth emulator). A [projectNumber] that is not a number throws too.
+  /// `firebase_admin_sdk` skips the signature of ID tokens whenever `FIREBASE_AUTH_EMULATOR_HOST` is set in
+  /// the environment, which would let anyone choose the user of a request: with it set, this throws an
+  /// [ArgumentError] unless [allowEmulator] is set (for tests against the Auth emulator). [environment] stands
+  /// for `Platform.environment` in tests. A [projectNumber] that is not a number throws too.
   AdminCallerVerifier(
     this.app, {
     this.projectNumber,
     this.checkRevoked = false,
+    this.timeout = const Duration(seconds: 10),
     bool allowEmulator = false,
+    Map<String, String>? environment,
   }) {
-    if (app.isEmulator && !allowEmulator) {
+    if ((environment ?? Platform.environment)[_emulatorVariable] != null &&
+        !allowEmulator) {
       throw ArgumentError(
-        'An emulator app accepts unsigned ID tokens; pass allowEmulator: true only in tests.',
+        '$_emulatorVariable is set: firebase_admin_sdk then accepts unsigned ID tokens; pass '
+        'allowEmulator: true only in tests.',
       );
     }
     final String? number = projectNumber;
@@ -73,7 +85,7 @@ final class AdminCallerVerifier implements CallerVerifier {
   }
 
   /// The app whose project the tokens must belong to.
-  final FirebaseAdminApp app;
+  final FirebaseApp app;
 
   /// The project number, when known.
   final String? projectNumber;
@@ -81,45 +93,67 @@ final class AdminCallerVerifier implements CallerVerifier {
   /// Whether ID tokens of revoked sessions and disabled users are refused (one more request per check).
   final bool checkRevoked;
 
+  /// How long one token check may take, the fetch of the keys included.
+  final Duration timeout;
+
+  static const String _emulatorVariable = 'FIREBASE_AUTH_EMULATOR_HOST';
+
   @override
   Future<String> appIdOf(String token) async {
+    final VerifyAppCheckTokenResponse response;
     try {
-      return (await app.appCheck().verifyToken(
-        token,
-        projectNumber: projectNumber,
-      )).appId;
-    } on FirebaseAppCheckAdminException catch (e) {
-      switch (e) {
-        case AppCheckKeysUnavailableException():
-          rethrow;
-        case InvalidAppCheckTokenException() || ExpiredAppCheckTokenException():
-          throw CallerRejected('App Check: ${e.code}');
+      response = await app.appCheck().verifyToken(token).timeout(timeout);
+    } on FirebaseAppCheckException catch (e) {
+      // The token's own faults; anything else (keys that cannot be fetched, a timeout) is the relay's: 503.
+      // `code` is prefixed with the service: `app-check/invalid-argument`.
+      if (_appCheckVerdicts.contains(
+        e.code.substring(e.code.indexOf('/') + 1),
+      )) {
+        throw CallerRejected('App Check: ${e.code}');
       }
+      rethrow;
     }
+    final String? number = projectNumber;
+    if (number != null &&
+        (response.token.iss != '$_appCheckIssuer$number' ||
+            !response.token.aud.contains('projects/$number'))) {
+      throw const CallerRejected('App Check: wrong project number');
+    }
+    return response.appId;
   }
 
   @override
   Future<String> uidOf(String token) async {
     try {
-      return (await app.auth().verifyIdToken(
-        token,
-        checkRevoked: checkRevoked,
-      )).uid;
+      return (await app
+              .auth()
+              .verifyIdToken(token, checkRevoked: checkRevoked)
+              .timeout(timeout))
+          .uid;
     } on FirebaseAuthAdminException catch (e) {
       // Only verdicts about the token or the user are the caller's fault; anything else (keys, quota, the
       // permission of the relay's credential with checkRevoked) is the relay's, and becomes 503.
-      if (_verdicts.contains(e.code)) {
+      if (_idTokenVerdicts.contains(e.errorCode)) {
         throw CallerRejected('ID token: ${e.code}');
       }
       rethrow;
     }
   }
 
-  static const Set<String> _verdicts = <String>{
-    'argument-error',
-    'id-token-expired',
-    'id-token-revoked',
-    'user-disabled',
-    'user-not-found',
+  static const String _appCheckIssuer =
+      'https://firebaseappcheck.googleapis.com/';
+
+  static final Set<String> _appCheckVerdicts = <String>{
+    AppCheckErrorCode.invalidArgument.code,
+    AppCheckErrorCode.appCheckTokenExpired.code,
   };
+
+  static const Set<AuthClientErrorCode> _idTokenVerdicts =
+      <AuthClientErrorCode>{
+        AuthClientErrorCode.invalidArgument,
+        AuthClientErrorCode.idTokenExpired,
+        AuthClientErrorCode.idTokenRevoked,
+        AuthClientErrorCode.userDisabled,
+        AuthClientErrorCode.userNotFound,
+      };
 }
