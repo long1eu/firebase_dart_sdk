@@ -77,8 +77,19 @@ Behaviour is ported in Dart, not copied. Where the port deliberately differs fro
   (`.github/workflows/release.yml`, which validates and never publishes).
 - Publishing to pub.dev is done by the `Publish to pub.dev` workflow (`.github/workflows/publish.yml`),
   one package per tag `<package>-v<version>`. It stores no secret: pub.dev trusts a short-lived
-  token that GitHub issues to that one job, and each run waits for the maintainer's approval. The
+  token that GitHub issues to that one job. The gate is the tag: only repository admins may create a `*-v*` tag
+  (a tag ruleset), and only such tags may use the `pub.dev` environment, which asks for no further approval. The
   first version of a new package is published by hand.
+- Only a package with changes gets a tag. Before tagging, `dart tool/release_plan/bin/release_plan.dart --ref
+  origin/main` (after `git fetch --tags`) lists, for every published package, the published files changed since its
+  version on pub.dev and the next version its CHANGELOG suggests by the rules below. Per package with changes: set the
+  version in `pubspec.yaml` and in its version constants in `lib/`, turn the unreleased CHANGELOG heading into
+  `## <version>`, and merge. Once CI has passed on main, `dart tool/release_plan/bin/release_round.dart` (`--dry-run`
+  first) checks every prepared package, shows the order computed from the pubspecs (dev dependencies included), asks
+  once, and pushes the tags `<package>-v<version>` one at a time at that one commit, each after the one before it is on
+  pub.dev. It stops at the first failure and says how to resume (tool/README.md). `publish.yml` runs release_plan's
+  `--check-tag` on every tag and stops one whose package has nothing to release (`CHANGELOG.md` and the version line
+  alone are not a change).
 - Each package has a `CHANGELOG.md` with a heading for every version.
 - Versions follow [semantic versioning](https://semver.org/) as pub applies it before
   1.0: while the version is 0.x, a breaking change increments the minor version (0.1.x to

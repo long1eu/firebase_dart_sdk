@@ -48,13 +48,22 @@ final class ViewProcessor {
   ///
   /// The changes end with a value change when the new event cache is complete and anything
   /// changed (JS `viewProcessorMaybeAddValueEvent`); a partial event cache never gets one.
+  ///
+  /// Without [trackChildChanges] the result holds at most the value change: the filters report
+  /// to a summary accumulator ([ChildChangeAccumulator.summary]), which tells whether a child
+  /// changed without the walk of a whole-node change. For a view whose registrations hear no
+  /// child event and whose changes nobody else reads (no JS or Android counterpart: they always
+  /// build them); the value event is the one they raise.
   ProcessorResult applyOperation(
     ViewCache oldViewCache,
     Operation operation,
     WriteTreeRef writesCache,
-    Node? optCompleteCache,
-  ) {
-    final ChildChangeAccumulator accumulator = ChildChangeAccumulator();
+    Node? optCompleteCache, {
+    bool trackChildChanges = true,
+  }) {
+    final ChildChangeAccumulator accumulator = trackChildChanges
+        ? ChildChangeAccumulator()
+        : ChildChangeAccumulator.summary();
     final ViewCache newViewCache;
     switch (operation) {
       case Overwrite():
@@ -133,17 +142,26 @@ final class ViewProcessor {
           accumulator,
         );
     }
-    final List<Change> changes = accumulator.changes;
-    _maybeAddValueEvent(oldViewCache, newViewCache, changes);
+    final List<Change> changes = trackChildChanges
+        ? accumulator.changes
+        : <Change>[];
+    _maybeAddValueEvent(
+      oldViewCache,
+      newViewCache,
+      changes,
+      childChanged: accumulator.isNotEmpty,
+    );
     return ProcessorResult(newViewCache, changes);
   }
 
-  /// JS `viewProcessorMaybeAddValueEvent`.
+  /// JS `viewProcessorMaybeAddValueEvent`; [childChanged] is whether the operation changed a
+  /// child (JS: the changes are not empty).
   static void _maybeAddValueEvent(
     ViewCache oldViewCache,
     ViewCache newViewCache,
-    List<Change> changes,
-  ) {
+    List<Change> changes, {
+    required bool childChanged,
+  }) {
     final CacheNode eventSnap = newViewCache.eventCache;
     if (!eventSnap.fullyInitialized) {
       return;
@@ -151,10 +169,10 @@ final class ViewProcessor {
     final Node node = eventSnap.node;
     final bool isLeafOrEmpty = node.isLeafNode || node.isEmpty;
     final Node? oldCompleteSnap = oldViewCache.completeEventSnap;
-    if (changes.isNotEmpty ||
-        oldCompleteSnap == null ||
+    if (oldCompleteSnap == null ||
         (isLeafOrEmpty && node != oldCompleteSnap) ||
-        node.priority != oldCompleteSnap.priority) {
+        node.priority != oldCompleteSnap.priority ||
+        childChanged) {
       changes.add(Change.value(node));
     }
   }

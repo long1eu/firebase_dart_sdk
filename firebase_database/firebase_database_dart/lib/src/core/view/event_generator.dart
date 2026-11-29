@@ -73,6 +73,10 @@ final class EventGenerator {
     return events;
   }
 
+  /// Adds the events of [eventType]. Returns at once when none of [registrations] responds to
+  /// [eventType], so a get() or a value-only listener pays for no sort or predecessor lookup.
+  /// Deviation: Android and JS always sort; Android looks up the predecessor only for a
+  /// registration that responds, JS always.
   void _generateEventsForType(
     List<DataEvent> events,
     EventType eventType,
@@ -80,6 +84,13 @@ final class EventGenerator {
     List<EventRegistration> registrations,
     Node eventCache,
   ) {
+    final List<EventRegistration> listeners = <EventRegistration>[
+      for (final EventRegistration registration in registrations)
+        if (registration.respondsTo(eventType)) registration,
+    ];
+    if (listeners.isEmpty) {
+      return;
+    }
     final List<Change> filteredChanges = <Change>[
       for (final Change change in changes)
         if (change.eventType == eventType) change,
@@ -95,10 +106,8 @@ final class EventGenerator {
     }
     for (final Change change in filteredChanges) {
       final Change materialized = _materializeSingleChange(change, eventCache);
-      for (final EventRegistration registration in registrations) {
-        if (registration.respondsTo(eventType)) {
-          events.add(registration.createEvent(materialized, query));
-        }
+      for (final EventRegistration registration in listeners) {
+        events.add(registration.createEvent(materialized, query));
       }
     }
   }

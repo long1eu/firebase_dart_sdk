@@ -144,6 +144,49 @@ void main() {
     expect(events.first.previousName, k('a'));
   });
 
+  test('value-only and child-less registrations get only the value event', () {
+    final Node eventCache = n(<String, Object?>{'a': 1, 'b': 2});
+    final List<DataEvent> events = EventGenerator(query)
+        .generateEventsForChanges(
+          <Change>[
+            Change.childAdded(k('b'), n(2)),
+            Change.childAdded(k('a'), n(1)),
+            Change.childRemoved(k('z'), n(9)),
+            Change.childChanged(k('a'), n(1), n(0)),
+            Change.value(eventCache),
+          ],
+          eventCache,
+          <EventRegistration>[valueReg],
+        );
+    expect(
+      events.map((DataEvent e) => describeEvent(e, names)).toList(),
+      <String>['value value /q prev=null'],
+    );
+  });
+
+  test('a child registration next to a value-only one gets every child '
+      'event', () {
+    final Node eventCache = n(<String, Object?>{'a': 1, 'b': 2});
+    final List<DataEvent> events = EventGenerator(query)
+        .generateEventsForChanges(
+          <Change>[
+            Change.childAdded(k('b'), n(2)),
+            Change.childAdded(k('a'), n(1)),
+            Change.value(eventCache),
+          ],
+          eventCache,
+          <EventRegistration>[valueReg, childReg],
+        );
+    expect(
+      events.map((DataEvent e) => describeEvent(e, names)).toList(),
+      <String>[
+        'child childAdded /q/a prev=null',
+        'child childAdded /q/b prev=a',
+        'value value /q prev=null',
+      ],
+    );
+  });
+
   test('no registration, no events', () {
     expect(
       EventGenerator(query).generateEventsForChanges(

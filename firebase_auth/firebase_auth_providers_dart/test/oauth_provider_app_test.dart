@@ -42,6 +42,29 @@ String _jwt(Map<String, Object?> claims) {
   return '${part(<String, String>{'alg': 'none'})}.${part(claims)}.sig';
 }
 
+/// [token] with its payload padded with `=`, as base64 (not base64url of a JWT) writes it. The
+/// claims are the same ones; a `pad` claim makes the length need padding.
+String _padded(String token) {
+  final List<String> parts = token.split('.');
+  final Map<String, Object?> claims =
+      jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))))
+          as Map<String, Object?>;
+  for (int i = 0; ; i++) {
+    final String payload = base64Url.encode(
+      utf8.encode(jsonEncode(<String, Object?>{...claims, 'pad': 'x' * i})),
+    );
+    if (payload.endsWith('=')) {
+      return '${parts[0]}.$payload.${parts[2]}';
+    }
+  }
+}
+
+/// [token] with a header that is JSON but not an object.
+String _withStringHeader(String token) {
+  final List<String> parts = token.split('.');
+  return '${base64Url.encode(utf8.encode(jsonEncode('RS256'))).replaceAll('=', '')}.${parts[1]}.${parts[2]}';
+}
+
 String _sha256Hex(String value) =>
     sha256.convert(utf8.encode(value)).toString();
 
@@ -742,6 +765,30 @@ void main() {
       expect(backend.methods, isNot(contains('accounts:signInWithIdp')));
     },
   );
+
+  // The nonce is the right one in both: only the strict reading of
+  // package:secure_flow/crypto.dart refuses them.
+  test('an ID token of a provider app that cannot be read (padded base64, or '
+      'a header that is no JSON object) is refused although it carries the '
+      'nonce', () async {
+    for (final String Function(String token) spoil in <String Function(String)>[
+      _padded,
+      _withStringHeader,
+    ]) {
+      await expectLater(
+        authorizeWithOAuthLoopback(
+          OAuthLoopbackProvider.google(clientId: 'id', clientSecret: 'secret'),
+          presenter: _FakeProviderApp(
+            <String>{'google.com'},
+            (OAuthAppRequest r) => OAuthTokens(
+              idToken: spoil(_jwt(<String, Object?>{'nonce': r.hashedNonce})),
+            ),
+          ),
+        ),
+        throwsA(_authError('missing-or-invalid-nonce')),
+      );
+    }
+  });
 
   test(
     'authorizeWithOAuthLoopback returns the tokens and a Google credential without the nonce',

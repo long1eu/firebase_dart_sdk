@@ -1,3 +1,26 @@
+## 0.2.2 (unreleased)
+
+- Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
+  this package created for it, on every platform, as the Firestore platform package does; before, only the Dart core
+  of Linux did. A FlutterFire app created again under the same name then gets a new `firebase_app_dart` app, and
+  `tokenProviderFor` and `appCheckProviderFor` are asked again, instead of the earlier app keeping the providers of
+  the deleted app. An app that another package set up is not deleted, and neither is that of the default app outside
+  the web, whose `delete()` always fails.
+- A `firebase_app_dart` app that another package set up without a token provider (for example the Firestore platform
+  package without `tokenProviderFor`) gets the one of `tokenProviderFor`. Before, Storage requests on that app went
+  without a user, so the result depended on which package set up the app first.
+- While `FirebaseApp.delete()` runs, a Storage call that needs the `firebase_app_dart` app throws `firebase_core`'s
+  `no-app`, as it does once the delete is done, and creates nothing: `firebase_core` has disposed the services of the
+  app by then, and an app created in that time would not be deleted with the FlutterFire app. Two limits: a package's
+  first call for the app that comes while the delete runs still creates one when there is none of the name, which the
+  FlutterFire app created again takes over: that package's next call for the name uses it and deletes it with that app,
+  and it keeps its first providers; and after a delete of another app than the default one failed, the calls throw
+  `no-app` until a delete succeeds.
+- `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
+  which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
+- The constraints on `firebase_app_dart` and `firebase_storage_dart` are `^0.2.3` and `^0.2.1` instead of `^0.2.0`,
+  the versions this package is developed and tested with.
+
 ## 0.2.1
 
 - A deleted `firebase_app_dart` app is no longer created again for a deleted FlutterFire app. When another package

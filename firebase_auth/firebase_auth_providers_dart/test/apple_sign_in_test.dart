@@ -39,6 +39,29 @@ String _appleToken({required Object? nonce, Object? aud = _servicesId}) {
       '${_b64(<String, Object?>{'iss': 'https://appleid.apple.com', 'aud': aud, 'sub': 'apple-user', 'exp': now + 600, 'nonce': nonce})}.c2ln';
 }
 
+/// [token] with its payload padded with `=`, as base64 (not base64url of a JWT) writes it. The
+/// claims are the same ones; a `pad` claim makes the length need padding.
+String _padded(String token) {
+  final List<String> parts = token.split('.');
+  final Map<String, Object?> claims =
+      jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))))
+          as Map<String, Object?>;
+  for (int i = 0; ; i++) {
+    final String payload = base64Url.encode(
+      utf8.encode(jsonEncode(<String, Object?>{...claims, 'pad': 'x' * i})),
+    );
+    if (payload.endsWith('=')) {
+      return '${parts[0]}.$payload.${parts[2]}';
+    }
+  }
+}
+
+/// [token] with a header that is JSON but not an object.
+String _withStringHeader(String token) {
+  final List<String> parts = token.split('.');
+  return '${_b64('RS256')}.${parts[1]}.${parts[2]}';
+}
+
 /// A browser that plays Apple and the relay: reads the authorization URL and posts [fields] (by
 /// default a good ID token and a code) to the loopback listener with the relay's Origin.
 CallbackPresenter _browser({
@@ -512,6 +535,23 @@ void main() {
         ),
         throwsA(_authError('missing-or-invalid-nonce')),
       );
+    });
+
+    // The nonce is the right one in both: only the strict reading of
+    // package:secure_flow/crypto.dart refuses them.
+    test('a token that cannot be read (padded base64, or a header that is no '
+        'JSON object) is refused although it carries the nonce', () async {
+      for (final String Function(String token) spoil
+          in <String Function(String)>[_padded, _withStringHeader]) {
+        await expectLater(
+          authorizeWithApple(
+            presenter: _FakeSheet(
+              (OAuthAppRequest r) => spoil(_appleToken(nonce: r.hashedNonce)),
+            ),
+          ),
+          throwsA(_authError('missing-or-invalid-nonce')),
+        );
+      }
     });
 
     test(

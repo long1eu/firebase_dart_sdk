@@ -31,7 +31,8 @@ Future<String> _withSetting(
 /// before the delete finished (the service dispose has dropped its client,
 /// the core still has the app); the app created again with [then]; then
 /// `clientFor(again)`, `instanceFor(app: again, databaseURL: url)` and with
-/// `url/`, and the cached object.
+/// `url/`, and the cached object. The use before the delete finished is
+/// refused with no-app (see `dartAppFor`).
 Future<String> useDuringDelete(
   String name,
   FirebaseOptions then,
@@ -126,11 +127,12 @@ Future<String> earlierOptionsAgain(String name) async {
       '$viaClientFor, clientFor(old) $viaOld; ${hosts()}';
 }
 
-/// The tests of this file. [dartCore]: the core deletes the
-/// firebase_app_dart app with the FlutterFire app (the Dart core); the
-/// native-like and web-like cores do not, so a client made during the
-/// delete stays open there.
-void defineDeleteWindowTests({required bool dartCore}) {
+/// The tests of this file. The outcomes are the same on every core: while
+/// the delete runs, `dartAppFor` refuses with `firebase_core`'s no-app, so no
+/// client is made in that time, on a core that deletes the
+/// firebase_app_dart app with the FlutterFire app (the Dart core) and on
+/// those that do not (the native-like and web-like cores).
+void defineDeleteWindowTests() {
   const String emu = 'null|localhost:9000|memory';
   const String mem = 'null|null|memory';
   String clients(BeforeDelete s, int n) =>
@@ -138,35 +140,32 @@ void defineDeleteWindowTests({required bool dartCore}) {
 
   group('a use during the delete', () {
     for (final BeforeDelete s in BeforeDelete.values) {
-      test('S1 same options, ${s.name}: every path works, every client keeps '
-          'the setting', () async {
+      test('S1 same options, ${s.name}: no-app during the delete; every later '
+          'path works, every client keeps the setting', () async {
         expect(
           await useDuringDelete('s1-${s.name}', options, s),
-          'during delete ok; clientFor(again) ok; instanceFor(url) set '
-          'pending; instanceFor(url/) set pending; cached goOnline ok; '
-          '${clients(s, dartCore ? 3 : 2)}',
+          'during delete core/no-app; clientFor(again) ok; instanceFor(url) '
+          'set pending; instanceFor(url/) set pending; cached goOnline ok; '
+          '${clients(s, 2)}',
         );
       });
 
-      test(
-        'S2 other options, ${s.name}: the new paths throw; '
-        '${dartCore ? 'the cached object throws' : 'the cached object reuses the client made during the delete'}',
-        () async {
-          final String name = 's2-${s.name}';
-          final String got = await useDuringDelete(name, otherKey, s);
-          expect(
-            got.replaceAll(
-              RegExp(
-                'StateError: The Firebase app "$name" was deleted and created[^;]*',
-              ),
-              'E',
+      test('S2 other options, ${s.name}: no-app during the delete; the new '
+          'paths throw, and so does the cached object', () async {
+        final String name = 's2-${s.name}';
+        final String got = await useDuringDelete(name, otherKey, s);
+        expect(
+          got.replaceAll(
+            RegExp(
+              'StateError: The Firebase app "$name" was deleted and created[^;]*',
             ),
-            'during delete ok; clientFor(again) E; instanceFor(url) set E; '
-            'instanceFor(url/) set E; cached goOnline ${dartCore ? 'E' : 'ok'}; '
-            '${clients(s, 2)}',
-          );
-        },
-      );
+            'E',
+          ),
+          'during delete core/no-app; clientFor(again) E; instanceFor(url) '
+          'set E; instanceFor(url/) set E; cached goOnline E; '
+          '${clients(s, 1)}',
+        );
+      });
     }
   });
 

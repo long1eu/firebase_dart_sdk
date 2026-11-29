@@ -115,8 +115,8 @@ await auth.signInWithEmailAndPassword(email: email, password: password);
 ```
 
 If a `firebase_app_dart` app with the same name as the FlutterFire app already exists (for example one that
-`FlutterFireBridge.firestore()` set up), it is used as it is, with its own token providers, and `tokenProviderFor`
-is not called. Both packages map the FlutterFire options the same way, so they agree on that app.
+`FlutterFireBridge.firestore()` set up), it is used with its own token provider, and `tokenProviderFor` is called
+only when that app has none. Both packages map the FlutterFire options the same way, so they agree on that app.
 
 ## How to enforce it in a project
 

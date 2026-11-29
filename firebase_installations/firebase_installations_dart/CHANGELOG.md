@@ -1,5 +1,19 @@
 ## Unreleased
 
+- Depends on the internal `_firebase_transport_dart` for bounded numbers, server text, the one-time log and
+  the capped send, in place of copies of them.
+- An answer from another origin (a client that followed a redirect) is `invalid-response` with its status,
+  without a retry, and with the transport's `redirected` refusal as its `cause`. Whatever its status, it
+  counts as a recoverable failure in the backoff: a foreign 400 or 403 does not block for 24 h, a foreign
+  401 or 404 on generate does not reset the backoff, and a foreign 409 on create does not remove the
+  record or make a new FID. A `network-error` cause is the transport's failure, with the request's URL and
+  header values redacted from its text. An `Error` thrown by the HTTP client (`StateError`, `TypeError`,
+  `ArgumentError` and the like) is now a `network-error` after the one retry, instead of escaping
+  unchanged.
+- The FID is redacted from a `network-error` cause's text too, also where the client's message quotes only the
+  path segment or the body field that carries it.
+- A server origin over `http` must be a loopback host by the shared rule: an IPv4 part with a leading zero
+  (`127.0.0.01`) is refused, and every spelling of `::1` is accepted and kept as `[::1]`.
 - `InstallationsErrorCode` and `FirebaseInstallationsException.errorCode`: the codes as an enum, with `unknown`
   for a code the package does not know.
 - `FirebaseInstallations.test(...)` and `FileKeyValueStore.test(...)` take the clock, random, delay and

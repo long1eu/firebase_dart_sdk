@@ -1,4 +1,5 @@
-import 'package:firebase_remote_config_dart/src/bounded.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show decodeGuardedText, maxSafeInteger, parseBoundedInt;
 import 'package:firebase_remote_config_dart/src/json_guard.dart';
 
 /// The longest text after a `{` without its `}`, in characters.

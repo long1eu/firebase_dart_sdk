@@ -1,6 +1,7 @@
 // The merge table of JS `core/view/ChildChangeAccumulator.ts` (Android
 // `ChildChangeAccumulator.java`): every pair of child change types for one child.
 import 'package:firebase_database_dart/src/core/snap/child_key.dart';
+import 'package:firebase_database_dart/src/core/snap/node.dart';
 import 'package:firebase_database_dart/src/core/view/change.dart';
 import 'package:firebase_database_dart/src/core/view/filter/child_change_accumulator.dart';
 import 'package:test/test.dart';
@@ -104,5 +105,153 @@ void main() {
       'childAdded z 3',
       'childRemoved b 2',
     ]);
+  });
+
+  group('a summary accumulator', () {
+    // Each sequence on a full accumulator and a summary one: the summary is not empty exactly
+    // when the full one holds a change. A step is a whole-node change (old, new) or a child
+    // change. Each entry pins the expected answer next to its steps.
+    final Map<String, (bool, List<Object>)> sequences =
+        <String, (bool, List<Object>)>{
+          'nothing': (false, <Object>[]),
+          'equal children': (
+            false,
+            <Object>[
+              (n(<String, Object?>{'a': 1}), n(<String, Object?>{'a': 1})),
+            ],
+          ),
+          'only the priority differs': (
+            false,
+            <Object>[
+              (
+                n(<String, Object?>{'a': 1}),
+                n(<String, Object?>{'a': 1, '.priority': 3}),
+              ),
+            ],
+          ),
+          'a child added': (
+            true,
+            <Object>[
+              (n(null), n(<String, Object?>{'a': 1})),
+            ],
+          ),
+          'a child removed': (
+            true,
+            <Object>[
+              (
+                n(<String, Object?>{'a': 1, 'b': 2}),
+                n(<String, Object?>{'a': 1}),
+              ),
+            ],
+          ),
+          'a child changed': (
+            true,
+            <Object>[
+              (n(<String, Object?>{'a': 1}), n(<String, Object?>{'a': 2})),
+            ],
+          ),
+          'same count, other key': (
+            true,
+            <Object>[
+              (n(<String, Object?>{'a': 1}), n(<String, Object?>{'b': 1})),
+            ],
+          ),
+          'leaf to leaf': (false, <Object>[(n('x'), n('y'))]),
+          'leaf to empty': (false, <Object>[(n('x'), n(null))]),
+          'leaf to children': (
+            true,
+            <Object>[
+              (n('x'), n(<String, Object?>{'a': 1})),
+            ],
+          ),
+          'children to leaf': (
+            true,
+            <Object>[
+              (n(<String, Object?>{'a': 1}), n('x')),
+            ],
+          ),
+          'a whole-node add, then the child removed': (
+            false,
+            <Object>[
+              (n(null), n(<String, Object?>{'a': 1})),
+              removed(1),
+            ],
+          ),
+          'a child added, then a whole-node change removing it': (
+            false,
+            <Object>[
+              added(1),
+              (n(<String, Object?>{'a': 1}), n(null)),
+            ],
+          ),
+          'two whole-node changes that cancel out': (
+            false,
+            <Object>[
+              (n(null), n(<String, Object?>{'a': 1})),
+              (n(<String, Object?>{'a': 1}), n(null)),
+            ],
+          ),
+          'two whole-node changes that do not': (
+            true,
+            <Object>[
+              (n(<String, Object?>{'a': 1}), n(<String, Object?>{'a': 1})),
+              (n(<String, Object?>{'a': 1}), n(<String, Object?>{'a': 2})),
+            ],
+          ),
+          'a whole-node add, then a whole-node change without child changes': (
+            true,
+            <Object>[
+              (n(null), n(<String, Object?>{'a': 1})),
+              (n(<String, Object?>{'b': 1}), n(<String, Object?>{'b': 1})),
+            ],
+          ),
+          'a whole-node add, then a whole-node change of another child': (
+            true,
+            <Object>[
+              (n(null), n(<String, Object?>{'a': 1})),
+              (n(<String, Object?>{'b': 1}), n(<String, Object?>{'b': 2})),
+            ],
+          ),
+          'a whole-node add, then a whole-node change removing it': (
+            false,
+            <Object>[
+              (n(null), n(<String, Object?>{'a': 1})),
+              (n(<String, Object?>{'a': 1}), n(null)),
+            ],
+          ),
+        };
+
+    void apply(ChildChangeAccumulator acc, List<Object> steps) {
+      for (final Object step in steps) {
+        if (step is (Node, Node)) {
+          acc.trackFullNodeChange(step.$1, step.$2);
+        } else {
+          acc.trackChildChange(step as Change);
+        }
+      }
+    }
+
+    sequences.forEach((String name, (bool, List<Object>) sequence) {
+      final (bool expected, List<Object> steps) = sequence;
+      test('answers as the full one: $name', () {
+        final ChildChangeAccumulator full = ChildChangeAccumulator();
+        final ChildChangeAccumulator summary = ChildChangeAccumulator.summary();
+        apply(full, steps);
+        apply(summary, steps);
+        expect(full.changes.isNotEmpty, expected);
+        expect(full.isNotEmpty, expected);
+        expect(summary.isNotEmpty, expected);
+        // Reading its changes walks what is pending: the same changes as the full one.
+        expect(describeAll(summary.changes), describeAll(full.changes));
+      });
+    });
+
+    test('the sequences cover both answers', () {
+      final Set<bool> expected = <bool>{
+        for (final (bool, List<Object>) sequence in sequences.values)
+          sequence.$1,
+      };
+      expect(expected, <bool>{true, false});
+    });
   });
 }

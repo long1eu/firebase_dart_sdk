@@ -27,6 +27,19 @@ PKG="$ROOT/cloud_firestore/cloud_firestore_dart"
 
 (cd "$PKG" && dart pub get >/dev/null) || exit 1
 
+# find_up <dir> <path>: <dir>/<path>, or <path> in the closest parent of <dir> that has it. pub
+# writes pubspec.lock and .dart_tool/package_config.json in the package, or only at the root of
+# the pub workspace the package is in.
+find_up() {
+  local dir="$1"
+  until [ -e "$dir/$2" ]; do
+    [ "$dir" = / ] && return 1
+    dir="$(dirname "$dir")"
+  done
+  echo "$dir/$2"
+}
+LOCK="$(find_up "$PKG" pubspec.lock)" || { echo "No pubspec.lock in $PKG or above"; exit 1; }
+
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
   else shasum -a 256 "$1" | cut -d' ' -f1; fi
@@ -57,7 +70,7 @@ sqlite3_wasm_sha256() {
 SQLITE_PKG="$ROOT/cloud_firestore/cloud_firestore_dart_sqlite"
 
 WASM="$PKG/test/browser/sqlite3.wasm"
-SQLITE3_VERSION=$(awk '/^  sqlite3:/{f=1} f && /version:/{gsub(/"/,"",$2); print $2; exit}' "$PKG/pubspec.lock")
+SQLITE3_VERSION=$(awk '/^  sqlite3:/{f=1} f && /version:/{gsub(/"/,"",$2); print $2; exit}' "$LOCK")
 SQLITE3_WASM_SHA256=$(sqlite3_wasm_sha256 "$SQLITE3_VERSION")
 if [ -n "${SQLITE3_WASM:-}" ]; then
   # A file the caller chose: used as it is.
@@ -93,7 +106,7 @@ fi
 # (cloud_firestore_dart_sqlite) or the resolved dependencies changed.
 WORKER="$PKG/test/browser/crash/crash_worker.js"
 if up_to_date "$WORKER" "$PKG/test/browser/crash/crash_worker.dart" "$PKG/lib" "$SQLITE_PKG/lib" \
-  "$PKG/pubspec.lock" "$ROOT/firebase_core/firebase_app_dart/lib"; then
+  "$LOCK" "$ROOT/firebase_core/firebase_app_dart/lib"; then
   :
 else
   echo "Compiling test/browser/crash/crash_worker.js"
@@ -111,7 +124,7 @@ fi
 # The worker of the OPFS storage of cloud_firestore_dart_sqlite, compiled the way its README
 # tells apps to (`dart run cloud_firestore_dart_sqlite:setup_web <web dir>`, dart2js -O2).
 OPFS_WORKER="$PKG/test/browser/opfs/sqlite_opfs_worker.js"
-if up_to_date "$OPFS_WORKER" "$SQLITE_PKG/lib" "$SQLITE_PKG/bin" "$PKG/pubspec.lock"; then
+if up_to_date "$OPFS_WORKER" "$SQLITE_PKG/lib" "$SQLITE_PKG/bin" "$LOCK"; then
   :
 else
   echo "Compiling test/browser/opfs/sqlite_opfs_worker.js"
@@ -129,7 +142,7 @@ fi
 # The OPFS worker with a file system that fails on command (web_persistence_opfs_test.dart).
 FAULTY_WORKER="$PKG/test/browser/opfs/faulty_opfs_worker.js"
 if up_to_date "$FAULTY_WORKER" "$PKG/test/browser/opfs/faulty_opfs_worker.dart" \
-  "$SQLITE_PKG/lib" "$PKG/pubspec.lock"; then
+  "$SQLITE_PKG/lib" "$LOCK"; then
   :
 else
   echo "Compiling test/browser/opfs/faulty_opfs_worker.js"

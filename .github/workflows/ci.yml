@@ -78,6 +78,8 @@ jobs:
       dataconnect: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.dataconnect == 'true' }}
       # Whether the change touches the code or the pubspec of a package, or the public API scanner.
       publicapi: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.publicapi == 'true' }}
+      # Whether the change touches the release planning tool or the workflow that runs it.
+      releaseplan: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.releaseplan == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,6 +156,8 @@ jobs:
               - 'firebase_remote_config/**'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              - 'firebase_core/_firebase_transport_dart/lib/**'
+              - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
               - 'tool/test_browser_remote_config.sh'
               - 'tool/remote_config_fake_server.dart'
               - '.github/workflows/ci.yml'
@@ -267,6 +271,10 @@ jobs:
               - 'tool/public_api_allowlist.txt'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
+            releaseplan:
+              - 'tool/release_plan/**'
+              - '.github/workflows/publish.yml'
+              - '.github/workflows/ci.yml'
 
   # The unit suite (tool/test_all.sh) runs in two parallel legs per SDK: cloud_firestore_dart
   # alone (its tests take about 9 of the 11 minutes) and every other package with the examples.
@@ -292,7 +300,7 @@ jobs:
             packages: >-
               secure_flow firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
               cloud_firestore_dart_sqlite
-              firebase_admin_dart firebase_storage_dart firebase_auth_secure_storage_dart
+              firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
@@ -469,7 +477,7 @@ jobs:
             packages: >-
               secure_flow firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
               cloud_firestore_dart_sqlite
-              firebase_admin_dart firebase_storage_dart firebase_auth_secure_storage_dart
+              firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
@@ -573,6 +581,30 @@ jobs:
           dart test
       - name: Scan the exported API
         run: dart tool/public_api/bin/check_public_api.dart
+
+  # The release planning tool (tool/release_plan) that publish.yml runs on every package tag: its
+  # analysis, format and unit tests (fakes for git and pub.dev, no network). Waits only for the
+  # path filter.
+  release-plan:
+    name: Release planning tool (Dart stable)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.releaseplan == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Test the tool
+        working-directory: tool/release_plan
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test
 
   # Required: the suite passed on Linux in Debian containers (arm64, and x64 under emulation;
   # tool/linux/run_in_container.sh) and in five stress runs on macOS, where one test failed once

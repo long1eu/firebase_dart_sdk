@@ -22,7 +22,6 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.2, Dart `^3.8.0`):
 | `firebase_auth_dart_platform` (0.2.0, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
 | `firebase_storage_dart` (0.2.0) | `firebase_storage/firebase_storage_dart` |
 | `firebase_storage_dart_platform` (0.2.0, Flutter) | `firebase_storage/firebase_storage_dart_platform` |
-| `firebase_admin_dart` (0.1.2; discontinued, use Google's `firebase_admin_sdk`; trusted code only, never ship a service account key) | `firebase_admin/firebase_admin_dart` |
 | `firebase_database_dart` (0.1.1) | `firebase_database/firebase_database_dart` |
 | `firebase_database_dart_sqlite` (0.1.1) | `firebase_database/firebase_database_dart_sqlite` |
 | `firebase_database_dart_platform` (0.1.0, Flutter) | `firebase_database/firebase_database_dart_platform` |
@@ -97,7 +96,11 @@ In `cloud_firestore/cloud_firestore_dart`:
 - **No credentials in the repository.** Do not commit key files; samples use placeholders such
   as `my-project` and `demo-` project ids.
 - **Publishing is the maintainer's manual step.** `release.yml` validates a tag and never
-  publishes; CI has no pub.dev credentials.
+  publishes; CI has no pub.dev credentials. To see which packages have changes to release, run
+  `dart tool/release_plan/bin/release_plan.dart --ref origin/main`; `publish.yml` refuses a tag
+  whose package has none (`--check-tag`). The maintainer publishes a round with
+  `dart tool/release_plan/bin/release_round.dart`. An agent may run it with `--dry-run` only: never
+  without it, never with `--yes`, and never push a `*-v*` or `v*` tag itself.
 - Do not weaken or remove assertions to make a test pass; report flaky tests instead.
 - Where the port deliberately differs from upstream, `docs/ARCHITECTURE.md` (Firestore) or the
   product's decisions document (`docs/<product>_decisions.md`) lists the deviation and the test

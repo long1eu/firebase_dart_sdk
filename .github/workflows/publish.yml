@@ -6,8 +6,10 @@ name: Publish to pub.dev
 #
 # The tag must point at a commit in which the package's pubspec.yaml is at <version> and its
 # CHANGELOG.md has a `## <version>` heading; the job checks both, then runs a dry run, then
-# publishes. Push the tags in dependency order and wait for each run, because a package cannot be
-# published before the versions it depends on are on pub.dev:
+# publishes. The tags of a round are pushed by `tool/release_plan/bin/release_round.dart`, which
+# computes the dependency order from the pubspecs (dev dependencies included) and waits for each run
+# and for pub.dev before the next tag, because a package cannot be published before the versions it
+# depends on are on pub.dev. The order of the last rounds, for reference:
 #
 #   secure_flow (needed by firebase_auth_providers_dart from its next release on),
 #   firebase_app_dart, firebase_auth_providers_dart, cloud_firestore_dart, then
@@ -16,7 +18,7 @@ name: Publish to pub.dev
 #   firebase_auth_dart_platform, so release it first),
 #   firebase_auth_dart_platform (needs firebase_auth_providers_dart 0.4.0 and
 #   firebase_auth_secure_storage_flutter 0.1.1, so release those first),
-#   firebase_admin_dart, firebase_storage_dart, firebase_storage_dart_platform,
+#   firebase_storage_dart, firebase_storage_dart_platform,
 #   firebase_database_dart, firebase_database_dart_sqlite, firebase_database_dart_platform (needs
 #   cloud_firestore_dart_flutterfire and firebase_auth_dart_platform, so release those first)
 #
@@ -24,10 +26,20 @@ name: Publish to pub.dev
 # - pub.dev trusts a short-lived OpenID Connect token that GitHub issues to this job. For that,
 #   each package's admin page on pub.dev has "Automated publishing" enabled for this repository,
 #   with the tag pattern `<package>-v{{version}}` and the environment `pub.dev` required.
-# - The job runs in the GitHub environment `pub.dev`. Give that environment a required reviewer
-#   (Settings > Environments), so that every publish waits for the maintainer's approval.
+# - The job runs in the GitHub environment `pub.dev`, which only tags matching `*-v*` may use and
+#   which has no required reviewer: the gate is the tag push, which a tag ruleset limits to the
+#   repository admins ("Owner setup, once" in tool/README.md).
+# - The round script checks that a package's folder is in the `for candidate in` list below, so a
+#   package added to the repository must be added there too.
 # - pub.dev only allows automated publishing for a package that already exists, so the FIRST
 #   version of a new package is published by hand (`dart pub publish` in its folder).
+#
+# Before any of that, the job `check` (no environment, no token) runs
+# `tool/release_plan/bin/release_plan.dart --check-tag <tag>`: it fails when the tag's version is not
+# the version in the package's pubspec.yaml, or when nothing the package publishes changed since its
+# latest version on pub.dev (CHANGELOG.md and the version line alone are not a change). So a tag for
+# an unchanged package stops there, before the publish job. To see which packages
+# have changes, run `dart tool/release_plan/bin/release_plan.dart` (tool/README.md).
 #
 # The repository-wide tag `v<version>` publishes nothing: `release.yml` only validates it.
 on:
@@ -43,8 +55,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Fails a tag whose package has nothing to release. It needs the whole history and the tags: the
+  # release it compares against is the `<package>-v<version>` tag of the version on pub.dev, or the
+  # commit that set that version.
+  check:
+    name: Check ${{ github.ref_name }} has changes to release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+
+      - name: Check the tag against the last release
+        env:
+          TAG: ${{ github.ref_name }}
+        # No `pub get`: the tool uses dart:io and dart:convert only.
+        run: dart tool/release_plan/bin/release_plan.dart --check-tag "$TAG"
+
   publish:
     name: Publish ${{ github.ref_name }}
+    needs: check
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: pub.dev
@@ -65,6 +103,7 @@ jobs:
           version="${TAG##*-v}"
           dir=""
           # Only the maintained packages can be published from here.
+          # (firebase_admin_dart is discontinued, use Google's firebase_admin_sdk; existing tags still point to it.)
           for candidate in \
             secure_flow/secure_flow \
             firebase_core/firebase_app_dart \
@@ -76,7 +115,6 @@ jobs:
             firebase_auth/firebase_auth_secure_storage_dart \
             firebase_auth/firebase_auth_secure_storage_flutter \
             firebase_auth/firebase_auth_dart_platform \
-            firebase_admin/firebase_admin_dart \
             firebase_storage/firebase_storage_dart \
             firebase_storage/firebase_storage_dart_platform \
             firebase_database/firebase_database_dart \
@@ -123,15 +161,24 @@ jobs:
         working-directory: ${{ steps.package.outputs.dir }}
         env:
           FLUTTER: ${{ steps.package.outputs.flutter }}
+        # `pub publish` refuses a checked-in file that is modified, and `pub get` may modify some:
+        # the Flutter tool's analysis_options migration adds `analyzer: exclude:` (build/** and the
+        # platform folders) to the analysis_options.yaml of every Flutter project it resolves,
+        # examples included, when the excludes are missing. The fix is to commit what it adds; the
+        # check below names the files, so a new case is plain. Lock files are left out: they are
+        # not published, and pub ignores them.
         run: |
           set -eu
-          if [ "$FLUTTER" = true ]; then
-            flutter pub get
-            flutter pub publish --dry-run
-          else
-            dart pub get
-            dart pub publish --dry-run
+          if [ "$FLUTTER" = true ]; then pub="flutter pub"; else pub="dart pub"; fi
+          $pub get
+          modified="$(git status --porcelain | grep -Ev '(^| |/)pubspec\.lock$' || true)"
+          if [ -n "$modified" ]; then
+            echo "::error::'$pub get' modified checked-in files, so the dry run would fail. Commit what it changed (for analysis_options.yaml, the excludes the Flutter tool adds):"
+            echo "$modified"
+            git diff -- ':(top)' ':(top,exclude)*pubspec.lock'
+            exit 1
           fi
+          $pub publish --dry-run
 
       # Asks GitHub for the OpenID Connect token and hands it to pub. It is done last, right
       # before publishing, because the token is short-lived.

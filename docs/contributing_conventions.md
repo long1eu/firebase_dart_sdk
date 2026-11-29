@@ -135,7 +135,6 @@ final FirebaseFunctions functions =
 ```
 
 - `cloud_functions/cloud_functions_dart/lib/src/firebase_functions.dart`
-- `firebase_admin/firebase_admin_dart/lib/src/app.dart` (`FirebaseAdminApp.emulator`)
 
 ## Lifecycle
 
@@ -294,6 +293,7 @@ an API changes; unpublished ones in a follow-up. Do not copy these shapes into n
 | Rule | Package or symbol | What it does instead | Tracked |
 |---|---|---|---|
 | Lifecycle | `firebase_storage_dart`: `FirebaseStorage` | `void close()`, no public `isClosed` | batch C |
+| Lifecycle | `firebase_database_dart`: `FirebaseDatabase` and its references and queries | after `close()` an async call fails with `FirebaseDatabaseException` `database-closed`, not `StateError`: released so in 0.1.0, and the Flutter adapter hands the code on to FlutterFire's `FirebaseException`, which callers match on | next breaking release |
 | Lifecycle | `firebase_analytics_dart`: `FirebaseAnalytics.flush`, `setAppActive` | do nothing after `close()` (documented), no `StateError`: the app-lifecycle hooks of the Flutter adapter call them | follow-up |
 | Emulators | `firebase_storage_dart`: `FirebaseStorage` | `emulatorHost: 'host:port'` and `emulatorHostFromEnvironment` | batch C |
 | Emulators | `firebase_auth_providers_dart`: `FirebaseUserAuth` | the same | batch C |

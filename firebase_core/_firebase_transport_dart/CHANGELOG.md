@@ -24,6 +24,17 @@ The package was never published, so these changes have no deprecation path; the 
 - `SseEvent` gets `==`, `hashCode` and `toString` (the data is left out of the text).
 - `RequestTokens.withoutAuth()`: the same tokens without the Auth token, for an attempt that must go out for no user;
   the original counts as used.
+- `TransportException.statusCode`: the HTTP status of a `redirected` refusal (null for the other failures). A
+  `sendCapped(acceptNotModified: true)` caller gets a 304 Not Modified from the request's origin as a `CappedResponse`
+  with an empty body; every other 3xx is still refused. `sendStreaming`'s `headersDeadline` and `readCapped`'s
+  `deadline` are `required Duration?`: an explicit null means no deadline, for a caller with its own watchdog, and then
+  a `cancel` future is required (without one the call throws `ArgumentError` before it sends or reads). `readCapped`
+  takes an optional `cancel` future, which ends the read with `TransportFailure.cancelled`. An accepted 304 also
+  completes the request's abort future, so its connection is released whatever the client does with the body.
+- `sendCapped`, `sendStreaming` and `readCapped` take `redact`: values the request carries outside its URL query and
+  headers (an id in a path segment, a field of the body) that are redacted from a client error's detail too, as
+  written and percent-decoded, when they have four characters or more. Before, a message that quoted only such a value
+  kept it.
 
 ## 0.1.0
 
