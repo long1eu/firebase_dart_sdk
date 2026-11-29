@@ -11,6 +11,7 @@ import 'model.dart';
 import 'options.dart';
 import 'store.dart';
 import 'transport.dart';
+import 'wire.dart' show sentUrl;
 
 /// Decides what happens to an event before it is queued: return it, a changed copy (see
 /// [ErrorEvent.copyWith]), or null to drop it.
@@ -162,7 +163,8 @@ class ErrorReporter {
   /// The longest `context.user` kept, in characters.
   static const int _maxUserLength = 256;
 
-  /// The longest field of an [HttpRequestContext] kept, in characters.
+  /// The longest text field of an [HttpRequestContext] kept, in characters. The URLs are not cut: one longer than
+  /// 2,048 characters once stripped of its secrets is left out.
   static const int _maxRequestFieldLength = 2048;
 
   /// The longest fingerprint kept for the rate limit, in characters.
@@ -204,10 +206,6 @@ class ErrorReporter {
 
   /// The number of events waiting to be sent.
   int get pendingCount => _queue.length;
-
-  /// The number of error kinds the rate limit keeps track of. For tests.
-  @visibleForTesting
-  int get trackedKinds => _recentByKind.length + _droppedByKind.length;
 
   /// Completes when the saved state is loaded.
   Future<void> get ready => _ready;
@@ -656,7 +654,8 @@ class ErrorReporter {
           ErrorReportingState(
             user: _user,
             collectionEnabled: _enabledSetting,
-            queue: List<ErrorEvent>.unmodifiable(_queue),
+            // ErrorReportingState copies it.
+            queue: _queue,
           ),
         );
       } on Object catch (error) {
@@ -680,17 +679,23 @@ class ErrorReporter {
     HttpRequestContext r,
   ) => HttpRequestContext(
     method: r.method == null ? null : _cut(r.method!, _maxRequestFieldLength),
-    // The URLs are stripped of their secrets and capped when the event is sent, wherever it came from.
-    url: r.url,
+    // Stripped and capped here, so neither beforeSend nor the store sees a secret; the serializers do it again for
+    // an event a beforeSend changed or an older version stored.
+    url: _sentUri(r.url),
     userAgent: r.userAgent == null
         ? null
         : _cut(r.userAgent!, _maxRequestFieldLength),
-    referrer: r.referrer,
+    referrer: _sentUri(r.referrer),
     responseStatusCode: r.responseStatusCode,
     remoteIp: r.remoteIp == null
         ? null
         : _cut(r.remoteIp!, _maxRequestFieldLength),
   );
+
+  static Uri? _sentUri(Uri? uri) {
+    final String? text = sentUrl(uri);
+    return text == null ? null : Uri.parse(text);
+  }
 
   /// [text] cut to [max] UTF-16 units, without splitting a surrogate pair.
   static String _cut(String text, int max) => cutText(text, max);
@@ -727,3 +732,8 @@ Duration backoffFor(int attempt, double jitter) {
   final int base = math.min(2000 * (1 << exponent), 5 * 60 * 1000);
   return Duration(milliseconds: (base * (0.5 + jitter / 2)).round());
 }
+
+/// The number of error kinds the rate limit of [reporter] keeps track of. For tests; not exported.
+@visibleForTesting
+int trackedKindsOf(ErrorReporter reporter) =>
+    reporter._recentByKind.length + reporter._droppedByKind.length;

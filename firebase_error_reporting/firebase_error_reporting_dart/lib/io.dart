@@ -13,7 +13,8 @@ export 'src/io/file_store.dart' show FileErrorReportingStore;
 extension IsolateErrorReporting on ErrorReporter {
   /// Records the uncaught errors of [isolate] (by default the current one) until the returned subscription is
   /// cancelled. Cancelling it stops listening to the isolate and closes the port. The subscription carries no
-  /// events, and pausing it does not pause the recording.
+  /// events and never ends by itself, so its `onDone` and `asFuture` do not complete; pausing it does not pause the
+  /// recording.
   ///
   /// An isolate's error listener receives the error and its stack as text, so the header uses the error's
   /// text with the type `IsolateError`. An uncaught error ends the isolate unless it was spawned with

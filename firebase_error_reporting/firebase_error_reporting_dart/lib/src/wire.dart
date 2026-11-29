@@ -37,7 +37,7 @@ Map<String, Object?> reportJson(
 }) {
   final Map<String, Object?> context = <String, Object?>{
     'user': ?event.user,
-    'httpRequest': ?_requestJson(event.httpRequest, forReport: true),
+    'httpRequest': ?_requestJson(event.httpRequest),
     'reportLocation': ?_locationJson(event.reportLocation),
   };
   return <String, Object?>{
@@ -57,7 +57,7 @@ Map<String, Object?> storeJson(ErrorEvent event) => <String, Object?>{
   'message': event.message,
   'reportLocation': ?_locationJson(event.reportLocation),
   'user': ?event.user,
-  'httpRequest': ?_requestJson(event.httpRequest, forReport: false),
+  'httpRequest': ?_requestJson(event.httpRequest),
   if (event.fatal) 'fatal': true,
   'trace': ?_traceJson(event.trace),
 };
@@ -102,22 +102,17 @@ SourceLocation _locationFromJson(Map<String, Object?> json) => SourceLocation(
   functionName: json['functionName'] as String? ?? '',
 );
 
-/// The JSON of [request]; for the API ([forReport]) with the URLs stripped, for a store as they are (the store is
-/// on the device, and the strip happens when the event is sent).
-Map<String, Object?>? _requestJson(
-  HttpRequestContext? request, {
-  required bool forReport,
-}) {
+/// The JSON of [request], with the URLs stripped of their secrets and capped: for the API and for a store alike,
+/// so that neither a `localStorage` any script of the origin reads nor a file holds a token.
+Map<String, Object?>? _requestJson(HttpRequestContext? request) {
   if (request == null) {
     return null;
   }
   final Map<String, Object?> json = <String, Object?>{
     'method': ?request.method,
-    'url': ?(forReport ? sentUrl(request.url) : request.url?.toString()),
+    'url': ?sentUrl(request.url),
     'userAgent': ?request.userAgent,
-    'referrer': ?(forReport
-        ? sentUrl(request.referrer)
-        : request.referrer?.toString()),
+    'referrer': ?sentUrl(request.referrer),
     'responseStatusCode': ?request.responseStatusCode,
     'remoteIp': ?request.remoteIp,
   };

@@ -16,6 +16,50 @@ void _failLater(Object? _) {
 }
 
 void main() {
+  test(
+    'the file of a FileErrorReportingStore holds no query, fragment or user info',
+    () async {
+      final Directory directory = await Directory.systemTemp.createTemp(
+        'er_secrets',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final FileErrorReportingStore store = FileErrorReportingStore(directory);
+      final ErrorReporter reporter = ErrorReporter(
+        newApp(),
+        service: 'notes',
+        transport: ErrorReportingTransport.relay(
+          Uri.parse('http://127.0.0.1:9/errors'),
+        ),
+        store: store,
+        // A send would fail anyway; this keeps the events in the file.
+        options: const ErrorReporterOptions(sendDelay: Duration(hours: 1)),
+        onDiagnostic: (_) {},
+      );
+      await reporter.recordError(
+        StateError('x'),
+        StackTrace.current,
+        httpRequest: HttpRequestContext(
+          url: Uri.parse(
+            'https://u:p@api.example.com/a?token=secret#access_token=x',
+          ),
+        ),
+      );
+      await reporter.ready;
+      final String text = File(
+        '${directory.path}/firebase_error_reporting.json',
+      ).readAsStringSync();
+      expect(text, contains('https://api.example.com/a'));
+      for (final String secret in <String>[
+        'token',
+        'secret',
+        'access_token',
+        'u:p@',
+      ]) {
+        expect(text, isNot(contains(secret)), reason: secret);
+      }
+    },
+  );
+
   late Directory directory;
   setUp(
     () => directory = Directory.systemTemp.createTempSync('error_reporting_'),

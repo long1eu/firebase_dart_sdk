@@ -1,6 +1,8 @@
 // The shape of the public API: a transport a program writes itself, the options value, the typed diagnostics and
 // the URLs sent without their secrets.
 
+import 'dart:convert';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart';
 import 'package:test/test.dart';
@@ -212,6 +214,65 @@ void main() {
     });
   });
 
+  test(
+    'the store never holds a query, fragment or user info, whatever set the URL',
+    () {
+      fakeAsync((FakeAsync async) {
+        final ErrorReportingStore store = ErrorReportingStore.memory();
+        final ErrorReporter reporter = ErrorReporter.test(
+          newApp(),
+          service: 'notes',
+          // Never delivers, so the events stay in the store.
+          transport: _ListTransport(<SendResult>[const RetryLater('down')]),
+          store: store,
+          clock: () => DateTime.utc(2026, 11, 29).add(async.elapsed),
+          onDiagnostic: (_) {},
+          beforeSend: (ErrorEvent event) => event.message.contains('put back')
+              ? event.copyWith(
+                  httpRequest: HttpRequestContext(
+                    url: Uri.parse('https://api.example.com/b?token=back#t'),
+                  ),
+                )
+              : event,
+        );
+        reporter.recordError(
+          StateError('recorded'),
+          appStack,
+          httpRequest: HttpRequestContext(
+            url: Uri.parse(
+              'https://u:p@api.example.com/a?token=secret#access_token=x',
+            ),
+            referrer: Uri.parse('https://app.example.com/r?session=s'),
+          ),
+        );
+        reporter.recordError(StateError('put back'), appStack);
+        async.flushMicrotasks();
+        ErrorReportingState? saved;
+        store.load().then((ErrorReportingState s) => saved = s);
+        async.flushMicrotasks();
+        final String json = jsonEncode(saved!.toJson());
+        expect(saved!.queue, hasLength(2));
+        for (final String secret in <String>[
+          'token',
+          'secret',
+          'access_token',
+          'session',
+          'u:p@',
+          '#',
+        ]) {
+          expect(json, isNot(contains(secret)), reason: secret);
+        }
+        // What beforeSend saw was already stripped.
+        expect(
+          saved!.queue.first.httpRequest!.url.toString(),
+          'https://api.example.com/a',
+        );
+        reporter.close();
+        async.flushMicrotasks();
+      });
+    },
+  );
+
   test('a URL longer than 2,048 characters once stripped is left out', () {
     final ErrorEvent event = ErrorEvent(
       eventTime: DateTime.utc(2026),
@@ -244,6 +305,10 @@ void main() {
     expect(
       HttpRequestContext(method: 'GET').copyWith(responseStatusCode: 500),
       HttpRequestContext(method: 'GET', responseStatusCode: 500),
+    );
+    expect(
+      HttpRequestContext(method: 'GET', remoteIp: '10.0.0.1').withoutRemoteIp(),
+      HttpRequestContext(method: 'GET'),
     );
   });
 

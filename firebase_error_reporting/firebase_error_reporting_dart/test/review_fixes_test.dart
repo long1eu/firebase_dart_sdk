@@ -7,9 +7,11 @@ import 'dart:math';
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart';
-import 'package:firebase_error_reporting_dart/src/wire.dart';
 import 'package:firebase_error_reporting_dart/src/format.dart';
+import 'package:firebase_error_reporting_dart/src/reporter.dart'
+    show trackedKindsOf;
 import 'package:firebase_error_reporting_dart/src/transport.dart';
+import 'package:firebase_error_reporting_dart/src/wire.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -370,11 +372,11 @@ void main() {
         reporter.recordError(StateError('e$i'), _stackAt(i + 1));
       }
       async.flushMicrotasks();
-      expect(reporter.trackedKinds, 25);
+      expect(trackedKindsOf(reporter), 25);
       async.elapse(const Duration(minutes: 2));
       reporter.recordError(StateError('later'), _stackAt(999));
       async.flushMicrotasks();
-      expect(reporter.trackedKinds, 1);
+      expect(trackedKindsOf(reporter), 1);
     });
   });
 

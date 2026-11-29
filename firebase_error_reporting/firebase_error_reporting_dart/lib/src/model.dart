@@ -68,7 +68,17 @@ final class HttpRequestContext {
   /// The IP address of the client. It is personal data in many places: send it only when you may.
   final String? remoteIp;
 
-  /// A copy with the given fields replaced; a field passed as null keeps its value.
+  /// A copy without the client's IP address, which is personal data in many places.
+  HttpRequestContext withoutRemoteIp() => HttpRequestContext(
+    method: method,
+    url: url,
+    userAgent: userAgent,
+    referrer: referrer,
+    responseStatusCode: responseStatusCode,
+  );
+
+  /// A copy with the given fields replaced; a field passed as null keeps its value. To remove the IP address, use
+  /// [withoutRemoteIp].
   HttpRequestContext copyWith({
     String? method,
     Uri? url,
