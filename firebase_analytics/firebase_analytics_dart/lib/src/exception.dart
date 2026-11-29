@@ -4,6 +4,9 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 ///
 /// [FirebaseAnalyticsException.errorCode] gives the one of an exception; [unknown] stands for a code this
 /// version does not know.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum AnalyticsErrorCode {
   /// The event name is empty, too long, or has characters or a start that the protocol does not allow.
   invalidEventName('invalid-event-name'),

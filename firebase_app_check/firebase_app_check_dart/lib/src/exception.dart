@@ -5,6 +5,9 @@ import 'package:meta/meta.dart';
 ///
 /// [FirebaseAppCheckException.errorCode] gives the one of an exception; [unknown] stands for a
 /// code this version does not know.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum AppCheckErrorCode {
   /// The token request could not be sent or its answer could not be read.
   fetchNetworkError('fetch-network-error'),

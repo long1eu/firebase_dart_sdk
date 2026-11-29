@@ -1,6 +1,7 @@
 ## Unreleased
 
 - Added `AnalyticsErrorCode` and `FirebaseAnalyticsException.errorCode`, the typed form of `code`.
+- `errorCode` is a new member of `FirebaseAnalyticsException`; a class that implements it must add it.
 - Added `FirebaseAnalytics.test` for the HTTP client, clock and random hooks. The same parameters on the main constructor are deprecated.
 - Added `copyWith` to `AnalyticsDevice` and `AnalyticsUserLocation`.
 
