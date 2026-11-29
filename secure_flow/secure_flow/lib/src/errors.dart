@@ -60,10 +60,8 @@ final class SecureFlowNoPresenter extends SecureFlowException {
 }
 
 /// What kind of [ProviderAppException] happened, coarsely, for callers that map it to their own
-/// errors without knowing the presenter.
-///
-/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
-/// wildcard) branch.
+/// errors without knowing the presenter. Callers may switch on it exhaustively: a new kind comes
+/// only in a breaking version.
 enum ProviderAppExceptionKind {
   /// The ID token does not carry the nonce of the request (or carries none).
   nonceMismatch,

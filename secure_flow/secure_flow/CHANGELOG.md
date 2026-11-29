@@ -7,9 +7,6 @@
   failure of a flow: `FacebookDeviceFailure`, `AppleWebFailure`, `ProviderAppException`, `RecaptchaFailure`,
   `OidcDiscoveryException` and the errors of a flow's parser are exceptions of their own. Adding a subtype to the
   sealed `SecureFlowException` is a breaking change and ships only in a major release.
-- Docs: `ProviderAppExceptionKind` follows the repository's rule for enums of kinds: new values may be added in any
-  minor release, so a `switch` over it needs a `default` (or wildcard) branch. 0.4.0 said a new kind would come only
-  in a breaking version; no kind has been added.
 
 ## 0.4.0
 

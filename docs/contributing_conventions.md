@@ -52,6 +52,9 @@ fields. Its doc says:
 A switch over another package's enum keeps a wildcard branch, as
 `firebase_auth/firebase_auth_providers_dart/lib/src/secure_flow_errors.dart` does for `ProviderAppExceptionKind`.
 
+A promise made in a published release (for example "a new kind comes only in a breaking version" on
+`ProviderAppExceptionKind` in `secure_flow` 0.4.0) stands over this default rule until a major release.
+
 - enum: `cloud_functions/cloud_functions_dart/lib/src/exception.dart` (`FunctionsErrorCode`)
 - sealed: `firebase_app_check/firebase_app_check_dart/lib/src/provider.dart` (`AppCheckProvider`),
   `firebase_installations/firebase_installations_dart/lib/src/exception.dart`
