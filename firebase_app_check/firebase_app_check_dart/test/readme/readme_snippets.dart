@@ -29,13 +29,10 @@ Future<void> appCheckReadmeLine66() async {
     final FirebaseAppCheck appCheck = FirebaseAppCheck(
       app,
       provider: DebugAppCheckProvider.fromEnvironment(),
-      logger: (AppCheckLogLevel level, String message) =>
-          print('[${level.name}] $message'),
+      logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
     );
     final AppCheckToken token = await appCheck.getToken();
-    print(
-      'token of ${token.token.length} characters, expires ${token.expireTime}',
-    );
+    print('token of ${token.token.length} characters, expires ${token.expireTime}');
     await appCheck.close();
   }
 }
@@ -56,9 +53,7 @@ Future<void> appCheckReadmeLine125() async {
     app,
     provider: CustomAppCheckProvider(
       getToken: (AppCheckTokenRequest request) async {
-        final String token = await mintTokenOnMyServer(
-          limitedUse: request.limitedUse,
-        );
+        final String token = await mintTokenOnMyServer(limitedUse: request.limitedUse);
         return AppCheckToken(
           token: token,
           expireTime: DateTime.now().toUtc().add(const Duration(hours: 1)),
@@ -77,9 +72,7 @@ Future<void> appCheckReadmeLine163() async {
 Future<void> appCheckGuideLine53() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    provider: DebugAppCheckProvider(
-      debugToken: '00000000-0000-4000-8000-000000000000',
-    ),
+    provider: DebugAppCheckProvider(debugToken: '00000000-0000-4000-8000-000000000000'),
   );
 }
 
@@ -93,13 +86,10 @@ Future<void> appCheckGuideLine89() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: DebugAppCheckProvider.fromEnvironment(),
-    logger: (AppCheckLogLevel level, String message) =>
-        print('[${level.name}] $message'),
+    logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
   );
   final AppCheckToken token = await appCheck.getToken();
-  print(
-    'token of ${token.token.length} characters, expires ${token.expireTime}',
-  );
+  print('token of ${token.token.length} characters, expires ${token.expireTime}');
 }
 
 // ../../docs/guides/app_check.md:123
@@ -114,8 +104,7 @@ Future<void> appCheckGuideLine123() async {
             if (request.forceRefresh) 'forceRefresh': 'true',
           }),
         );
-        final Map<String, Object?> body =
-            jsonDecode(response.body) as Map<String, Object?>;
+        final Map<String, Object?> body = jsonDecode(response.body) as Map<String, Object?>;
         return AppCheckToken(
           token: body['token']! as String,
           expireTime: DateTime.fromMillisecondsSinceEpoch(
@@ -135,11 +124,9 @@ Future<void> appCheckGuideLine186() async {
 
 // ../../docs/guides/app_check.md:210
 Future<void> appCheckGuideLine210() async {
-  final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChanged
-      .listen(
-        (AppCheckToken token) =>
-            print('new token, expires ${token.expireTime}'),
-      );
+  final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChanged.listen(
+    (AppCheckToken token) => print('new token, expires ${token.expireTime}'),
+  );
   await subscription.cancel();
 }
 
@@ -171,9 +158,7 @@ Future<void> appCheckGuideLine262() async {
   final KeyValueStore store = MemoryKeyValueStore();
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    provider: DebugAppCheckProvider(
-      debugToken: '00000000-0000-4000-8000-000000000000',
-    ),
+    provider: DebugAppCheckProvider(debugToken: '00000000-0000-4000-8000-000000000000'),
     store: store,
   );
 }
