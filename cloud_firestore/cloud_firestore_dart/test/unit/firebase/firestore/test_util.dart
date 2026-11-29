@@ -71,7 +71,7 @@ QuerySnapshot querySnapshot(
     bool isFromCache) {
   DocumentSet oldDocuments = util.docSet(Document.keyComparator);
   ImmutableSortedSet<DocumentKey> mutatedKeys = DocumentKey.emptyKeySet;
-  for (MapEntry<String, ObjectValue> pair in oldDocs.entries) {
+  for (final MapEntry<String, ObjectValue> pair in oldDocs.entries) {
     final String docKey = '$path/${pair.key}';
     oldDocuments = oldDocuments.add(util.docForValue(
         docKey,
@@ -88,7 +88,7 @@ QuerySnapshot querySnapshot(
 
   DocumentSet newDocuments = util.docSet(Document.keyComparator);
   final List<DocumentViewChange> documentChanges = <DocumentViewChange>[];
-  for (MapEntry<String, ObjectValue> pair in docsToAdd.entries) {
+  for (final MapEntry<String, ObjectValue> pair in docsToAdd.entries) {
     final String docKey = '$path/${pair.key}';
     final Document docToAdd = util.docForValue(docKey, 1, pair.value,
         hasPendingWrites ? DocumentState.synced : DocumentState.localMutations);

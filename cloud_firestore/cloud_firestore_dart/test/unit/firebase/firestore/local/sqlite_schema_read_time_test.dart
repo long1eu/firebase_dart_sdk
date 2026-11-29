@@ -124,7 +124,7 @@ void main() {
 
     final List<proto.Target> targets = await _readTargets(db);
     expect(targets, hasLength(3));
-    for (proto.Target target in targets) {
+    for (final proto.Target target in targets) {
       expect(target.hasLastLimboFreeSnapshotVersion(), isFalse);
     }
   });

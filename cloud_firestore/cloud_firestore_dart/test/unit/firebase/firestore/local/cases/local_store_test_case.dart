@@ -3635,7 +3635,7 @@ class LocalStoreTestCase {
       setMutation('coll/n', map(<dynamic>['key', MaxKey.instance])),
     );
     await _backfillIndexes();
-    Query qry = query('coll').orderBy(orderBy('key', 'desc'));
+    final Query qry = query('coll').orderBy(orderBy('key', 'desc'));
     await _executeQuery(qry);
     _expectOverlaysReadByEngine(byKey: 14, byCollection: 0);
     _expectOverlayTypes(<String, OverlayType>{
@@ -3688,7 +3688,7 @@ class LocalStoreTestCase {
     expect(_lastQueryResult, isNotNull);
     final ImmutableSortedMap<DocumentKey, Document> documents =
         _lastQueryResult!.documents;
-    for (String k in keys) {
+    for (final String k in keys) {
       expect(
         documents.containsKey(key(k)),
         isTrue,
@@ -3986,7 +3986,7 @@ class LocalStoreTestCase {
     );
     addWatchTargets(aggregator, <List<int>>[updatedInTargets]);
     SnapshotVersion snapshotVersion = SnapshotVersion.none;
-    for (MaybeDocument doc in docs) {
+    for (final MaybeDocument doc in docs) {
       aggregator.handleDocumentChange(
         WatchChangeDocumentChange(updatedInTargets, <int>[], doc.key, doc),
       );
@@ -4005,7 +4005,7 @@ class LocalStoreTestCase {
     expect(actual.length, keyPaths.length);
 
     int i = 0;
-    for (MapEntry<DocumentKey, MaybeDocument> actualEntry in actual) {
+    for (final MapEntry<DocumentKey, MaybeDocument> actualEntry in actual) {
       expect(actualEntry.key, key(keyPaths[i++]));
       expect(actualEntry.value, const TypeMatcher<NoDocument>());
     }
@@ -4143,7 +4143,7 @@ class LocalStoreTestCase {
     List<FieldIndex> fieldIndexes = _localStore.getFieldIndexes();
     expect(fieldIndexes, unorderedEquals(<FieldIndex>[indexA]));
 
-    Query qry = query('coll').filter(filter('a', '==', 1));
+    final Query qry = query('coll').filter(filter('a', '==', 1));
     final int targetId = await _allocateQuery(qry);
     await _applyRemoteEvent(
       addedRemoteEvent(doc('coll/a', 10, map(<dynamic>['a', 1])), <int>[
@@ -4178,7 +4178,7 @@ class LocalStoreTestCase {
     );
     await _configureFieldIndexes(<FieldIndex>[index]);
 
-    Query qry = query('coll').filter(filter('matches', '==', true));
+    final Query qry = query('coll').filter(filter('matches', '==', true));
     final int targetId = await _allocateQuery(qry);
 
     await _applyRemoteEvent(
@@ -4216,7 +4216,7 @@ class LocalStoreTestCase {
     );
     await _configureFieldIndexes(<FieldIndex>[index]);
 
-    Query qry = query('coll').filter(filter('matches', '==', true));
+    final Query qry = query('coll').filter(filter('matches', '==', true));
     final int targetId = await _allocateQuery(qry);
 
     await _applyRemoteEvent(
@@ -4244,7 +4244,7 @@ class LocalStoreTestCase {
     );
     await _configureFieldIndexes(<FieldIndex>[index]);
 
-    Query qry = query('coll').filter(filter('matches', '==', true));
+    final Query qry = query('coll').filter(filter('matches', '==', true));
     final int targetId = await _allocateQuery(qry);
 
     await _applyRemoteEvent(
@@ -4288,7 +4288,7 @@ class LocalStoreTestCase {
       setMutation('coll/b', map(<dynamic>['matches', true])),
     );
 
-    Query qry = query('coll').filter(filter('matches', '==', true));
+    final Query qry = query('coll').filter(filter('matches', '==', true));
     await _executeQuery(qry);
     _expectOverlaysReadByEngine(byKey: 1, byCollection: 1);
     _expectOverlayTypes(<String, OverlayType>{
@@ -4308,7 +4308,7 @@ class LocalStoreTestCase {
     );
     await _configureFieldIndexes(<FieldIndex>[index]);
 
-    Query qry = query('coll').orderBy(orderBy('count')).limitToFirst(2);
+    final Query qry = query('coll').orderBy(orderBy('count')).limitToFirst(2);
     final int targetId = await _allocateQuery(qry);
 
     await _applyRemoteEvent(
@@ -4347,7 +4347,7 @@ class LocalStoreTestCase {
     );
     await _configureFieldIndexes(<FieldIndex>[index]);
 
-    Query qry = query('coll').orderBy(orderBy('count')).limitToFirst(2);
+    final Query qry = query('coll').orderBy(orderBy('count')).limitToFirst(2);
     final int targetId = await _allocateQuery(qry);
 
     await _applyRemoteEvent(
@@ -5570,7 +5570,7 @@ class LocalStoreTestCase {
 
     await _backfillIndexes();
 
-    Query qry = query('coll').orderBy(orderBy('key', 'desc'));
+    final Query qry = query('coll').orderBy(orderBy('key', 'desc'));
     await _executeQuery(qry);
     _expectOverlaysReadByEngine(byKey: 14, byCollection: 0);
     _expectOverlayTypes(<String, OverlayType>{
@@ -5711,7 +5711,7 @@ class LocalStoreTestCase {
 
     await _backfillIndexes();
 
-    Query qry = query('coll').orderBy(orderBy('key', 'asc'));
+    final Query qry = query('coll').orderBy(orderBy('key', 'asc'));
     await _executeQuery(qry);
     _expectOverlaysReadByEngine(byKey: 21, byCollection: 0);
     _expectOverlayTypes(<String, OverlayType>{
@@ -5781,7 +5781,7 @@ class LocalStoreTestCase {
     );
     await _backfillIndexes();
 
-    Query qry = query('coll').orderBy(orderBy('time', 'asc'));
+    final Query qry = query('coll').orderBy(orderBy('time', 'asc'));
     await _executeQuery(qry);
     _expectOverlaysReadByEngine(byKey: 1, byCollection: 0);
     _expectOverlayTypes(<String, OverlayType>{'coll/a': OverlayType.set});
@@ -5792,7 +5792,7 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testCanAutoCreateIndexes() async {
-    Query qry = query('coll').filter(filter('matches', '==', true));
+    final Query qry = query('coll').filter(filter('matches', '==', true));
     final int targetId = await _allocateQuery(qry);
 
     _localStore.indexAutoCreationEnabled = true;
@@ -5859,7 +5859,7 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testCanAutoCreateIndexesWorksWithOrQuery() async {
-    Query qry = query('coll').filter(
+    final Query qry = query('coll').filter(
       orFilters(<Filter>[filter('a', '==', 3), filter('b', '==', true)]),
     );
     final int targetId = await _allocateQuery(qry);
@@ -5922,7 +5922,7 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testDoesNotAutoCreateIndexesForSmallCollections() async {
-    Query qry = query(
+    final Query qry = query(
       'coll',
     ).filter(filter('foo', '==', 9)).filter(filter('count', '>=', 3));
     final int targetId = await _allocateQuery(qry);
@@ -5986,7 +5986,7 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testDoesNotAutoCreateIndexesWhenIndexLookUpIsExpensive() async {
-    Query qry = query(
+    final Query qry = query(
       'coll',
     ).filter(filter('array', 'array-contains-any', <Object?>[0, 7]));
     final int targetId = await _allocateQuery(qry);
@@ -6088,7 +6088,7 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testIndexAutoCreationWorksWhenBackfillerRunsHalfway() async {
-    Query qry = query(
+    final Query qry = query(
       'coll',
     ).filter(filter('matches', '==', 'foo')).filter(filter('count', '>', 10));
     final int targetId = await _allocateQuery(qry);
@@ -6159,7 +6159,7 @@ class LocalStoreTestCase {
   @testMethod
   Future<void>
   testIndexCreatedByIndexAutoCreationExistsAfterTurnOffAutoCreation() async {
-    Query qry = query('coll').filter(filter('value', 'not-in', <Object?>[3]));
+    final Query qry = query('coll').filter(filter('value', 'not-in', <Object?>[3]));
     final int targetId = await _allocateQuery(qry);
 
     _localStore.indexAutoCreationEnabled = true;
@@ -6216,8 +6216,8 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testDisableIndexAutoCreationWorks() async {
-    Query query1 = query('coll').filter(filter('value', 'in', <Object?>[0, 1]));
-    int targetId1 = await _allocateQuery(query1);
+    final Query query1 = query('coll').filter(filter('value', 'in', <Object?>[0, 1]));
+    final int targetId1 = await _allocateQuery(query1);
 
     _localStore.indexAutoCreationEnabled = true;
     _defaultEngine.indexAutoCreationMinCollectionSize = 0;
@@ -6266,8 +6266,8 @@ class LocalStoreTestCase {
     _expectRemoteDocumentsReadByEngine(byKey: 2, byQuery: 0);
     _expectQueryReturned(<String>['coll/a', 'coll/e']);
 
-    Query query2 = query('foo').filter(filter('value', '!=', double.nan));
-    int targetId2 = await _allocateQuery(query2);
+    final Query query2 = query('foo').filter(filter('value', '!=', double.nan));
+    final int targetId2 = await _allocateQuery(query2);
 
     await _applyRemoteEvent(
       addedRemoteEvent(doc('foo/a', 10, map(<dynamic>['value', 5])), <int>[
@@ -6317,7 +6317,7 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testDeleteAllIndexesWorksWithIndexAutoCreation() async {
-    Query qry = query('coll').filter(filter('value', '==', 'match'));
+    final Query qry = query('coll').filter(filter('value', '==', 'match'));
     final int targetId = await _allocateQuery(qry);
 
     _localStore.indexAutoCreationEnabled = true;
@@ -6395,7 +6395,7 @@ class LocalStoreTestCase {
     );
     await _configureFieldIndexes(<FieldIndex>[index]);
 
-    Query qry = query('coll').filter(filter('matches', '==', true));
+    final Query qry = query('coll').filter(filter('matches', '==', true));
     final int targetId = await _allocateQuery(qry);
 
     await _applyRemoteEvent(
@@ -6421,7 +6421,7 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testIndexAutoCreationWorksWithMutation() async {
-    Query qry = query(
+    final Query qry = query(
       'coll',
     ).filter(filter('value', 'array-contains-any', <Object?>[8, 1, 'string']));
     final int targetId = await _allocateQuery(qry);
@@ -6522,7 +6522,7 @@ class LocalStoreTestCase {
 
   @testMethod
   Future<void> testIndexAutoCreationDoesnotWorkWithMultipleInequality() async {
-    Query qry = query(
+    final Query qry = query(
       'coll',
     ).filter(filter('field1', '<', 5)).filter(filter('field2', '<', 5));
     final int targetId = await _allocateQuery(qry);

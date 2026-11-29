@@ -59,7 +59,7 @@ void main() {
 
     final List<int> targetIds = <int>[];
 
-    for (MapEntry<int, QueryData> entry in targetMap.entries) {
+    for (final MapEntry<int, QueryData> entry in targetMap.entries) {
       targetIds.add(entry.key);
       targetMetadataProvider.setSyncedKeys(entry.value, existingKeys);
     }
@@ -68,13 +68,13 @@ void main() {
     // `outstandingResponses` targets into the 'pending' state.
     util.addWatchTargets(aggregator, <List<int>>[targetIds]);
 
-    for (MapEntry<int, int> entry in outstandingResponses.entries) {
+    for (final MapEntry<int, int> entry in outstandingResponses.entries) {
       for (int i = 0; i < entry.value; ++i) {
         aggregator.recordPendingTargetRequest(entry.key);
       }
     }
 
-    for (WatchChange watchChange in watchChanges) {
+    for (final WatchChange watchChange in watchChanges) {
       if (watchChange is WatchChangeDocumentChange) {
         aggregator.handleDocumentChange(watchChange);
       } else if (watchChange is WatchChangeWatchTargetChange) {

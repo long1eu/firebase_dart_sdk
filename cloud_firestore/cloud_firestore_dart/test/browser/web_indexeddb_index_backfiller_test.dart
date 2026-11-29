@@ -186,7 +186,7 @@ void main() {
     await addDoc('coll2/docA', version(10), 'bar', 1);
     await addDoc('coll2/docB', version(10), 'car', 1);
 
-    int documentsProcessed = await backfiller.backfill();
+    final int documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 4);
   });
 
@@ -255,7 +255,7 @@ void main() {
     String? collectionGroup = indexManager.getNextCollectionGroupToUpdate();
     expect(collectionGroup, 'coll1');
 
-    int documentsProcessed = await backfiller.backfill();
+    final int documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 2);
 
     // Check that coll1 was backfilled and that coll2 is next
@@ -291,7 +291,7 @@ void main() {
     // Check that coll3 is the next collection ID the backfiller should update
     expect(indexManager.getNextCollectionGroupToUpdate(), 'coll3');
 
-    int documentsProcessed = await backfiller.backfill();
+    final int documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 1);
 
     await verifyQueryResults(query('coll3').orderBy(orderBy('foo')), <String>[
@@ -308,7 +308,7 @@ void main() {
     await addDoc('coll2/docA', version(30), 'foo', 1);
     await addDoc('coll2/docA', version(40), 'foo', 1);
 
-    int documentsProcessed = await backfiller.backfill();
+    final int documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 3);
 
     await verifyQueryResults(query('coll1').orderBy(orderBy('foo')), <String>[
@@ -405,7 +405,7 @@ void main() {
       ]);
       await addSetMutationsToOverlay(3, <String>['coll1/docE']);
 
-      int documentsProcessed = await backfiller.backfill();
+      final int documentsProcessed = await backfiller.backfill();
       expect(documentsProcessed, 4);
       await verifyQueryResults(query('coll1').orderBy(orderBy('foo')), <String>[
         'coll1/docA',
@@ -436,12 +436,12 @@ void main() {
   });
 
   test('testBackfillUpdatesExistingDocToNewValue', () async {
-    Query queryA = query('coll').filter(filter('foo', '==', 2));
+    final Query queryA = query('coll').filter(filter('foo', '==', 2));
     await addFieldIndex('coll', 'foo');
 
     await addDoc('coll/doc', version(10), 'foo', 1);
 
-    int documentsProcessed = await backfiller.backfill();
+    final int documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 1);
     await verifyQueryResults(queryA, <String>[]);
 
@@ -453,7 +453,7 @@ void main() {
   });
 
   test('testBackfillUpdatesDocsThatNoLongerMatch', () async {
-    Query queryA = query('coll').filter(filter('foo', '>', 0));
+    final Query queryA = query('coll').filter(filter('foo', '>', 0));
     await addFieldIndex('coll', 'foo');
     await addDoc('coll/doc', version(10), 'foo', 1);
 
@@ -474,10 +474,10 @@ void main() {
     await addDoc('coll/doc', version(5), 'foo', 1);
     await addSetMutationsToOverlay(1, <String>['coll/doc']);
 
-    int documentsProcessed = await backfiller.backfill();
+    final int documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 1);
 
-    FieldIndex fieldIndex = indexManager.getFieldIndexes('coll').first;
+    final FieldIndex fieldIndex = indexManager.getFieldIndexes('coll').first;
     expect(fieldIndex.indexState.offset.readTime, version(5));
     expect(fieldIndex.indexState.offset.largestBatchId, 1);
   });
@@ -489,7 +489,7 @@ void main() {
     int documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 1);
 
-    Mutation patch = patchMutation('coll/doc', map(<dynamic>['foo', 1]));
+    final Mutation patch = patchMutation('coll/doc', map(<dynamic>['foo', 1]));
     await addMutationToOverlay('coll/doc', patch);
     documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 1);
@@ -500,8 +500,8 @@ void main() {
   });
 
   test('testBackfillAppliesPatchToRemoteDoc', () async {
-    Query queryA = query('coll').orderBy(orderBy('a'));
-    Query queryB = query('coll').orderBy(orderBy('b'));
+    final Query queryA = query('coll').orderBy(orderBy('a'));
+    final Query queryB = query('coll').orderBy(orderBy('b'));
 
     await addFieldIndex('coll', 'a');
     await addFieldIndex('coll', 'b');
@@ -513,7 +513,7 @@ void main() {
     await verifyQueryResults(queryA, <String>['coll/doc']);
     await verifyQueryResults(queryB, <String>[]);
 
-    Mutation patch = patchMutation('coll/doc', map(<dynamic>['b', 1]));
+    final Mutation patch = patchMutation('coll/doc', map(<dynamic>['b', 1]));
     await addMutationToOverlay('coll/doc', patch);
     documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 1);
@@ -529,20 +529,20 @@ void main() {
     int documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 1);
 
-    Mutation deleteM = deleteMutation('coll/doc');
+    final Mutation deleteM = deleteMutation('coll/doc');
     await addMutationToOverlay('coll/doc', deleteM);
     documentsProcessed = await backfiller.backfill();
     expect(documentsProcessed, 1);
 
-    Target target = query('coll').filter(filter('foo', '==', 2)).toTarget();
+    final Target target = query('coll').filter(filter('foo', '==', 2)).toTarget();
     final List<DocumentKey>? matching = await indexManager
         .getDocumentsMatchingTarget(target);
     expect(matching!.isEmpty, isTrue);
   });
 
   test('testReindexesDocumentsWhenNewIndexIsAdded', () async {
-    Query queryA = query('coll').orderBy(orderBy('a'));
-    Query queryB = query('coll').orderBy(orderBy('b'));
+    final Query queryA = query('coll').orderBy(orderBy('a'));
+    final Query queryB = query('coll').orderBy(orderBy('b'));
 
     await addFieldIndex('coll', 'a');
     await addDoc('coll/doc1', version(1), 'a', 1);

@@ -1,5 +1,5 @@
-# The options of the repository, plus the documentation lints. Not published
-# (see .pubignore): it includes a file outside the package.
+# The options of the repository. Not published (see .pubignore): it includes
+# a file outside the package.
 include: ../../analysis_options.yaml
 
 analyzer:
@@ -12,5 +12,3 @@ analyzer:
 linter:
   rules:
     - always_use_package_imports
-    - comment_references
-    - public_member_api_docs

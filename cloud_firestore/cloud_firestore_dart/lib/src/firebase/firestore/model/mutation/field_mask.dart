@@ -27,7 +27,7 @@ class FieldMask {
   ///
   /// This is an O(n) operation, where 'n' is the size of the field mask.
   bool covers(FieldPath fieldPath) {
-    for (FieldPath fieldMaskPath in mask) {
+    for (final FieldPath fieldMaskPath in mask) {
       if (fieldMaskPath.isPrefixOf(fieldPath)) {
         return true;
       }

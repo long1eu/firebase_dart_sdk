@@ -65,7 +65,7 @@ void main() {
   });
 
   test('retries ALREADY_EXISTS and FAILED_PRECONDITION', () async {
-    for (FirestoreErrorCode code in <FirestoreErrorCode>[
+    for (final FirestoreErrorCode code in <FirestoreErrorCode>[
       FirestoreErrorCode.alreadyExists,
       FirestoreErrorCode.failedPrecondition,
     ]) {

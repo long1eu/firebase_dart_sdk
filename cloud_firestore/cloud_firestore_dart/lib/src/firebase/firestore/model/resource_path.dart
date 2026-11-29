@@ -27,7 +27,7 @@ class ResourcePath extends BasePath<ResourcePath> {
     // slash (which we allow).
     final List<String> rawSegments = path.split('/');
     final List<String> segments = <String>[];
-    for (String segment in rawSegments) {
+    for (final String segment in rawSegments) {
       if (segment.isNotEmpty) {
         segments.add(segment);
       }

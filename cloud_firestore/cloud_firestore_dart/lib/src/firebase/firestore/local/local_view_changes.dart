@@ -34,7 +34,7 @@ class LocalViewChanges {
           DocumentKey.comparator,
         );
 
-    for (DocumentViewChange docChange in snapshot.changes) {
+    for (final DocumentViewChange docChange in snapshot.changes) {
       if (docChange.type == DocumentViewChangeType.added) {
         addedKeys = addedKeys.insert(docChange.document.key);
       } else if (docChange.type == DocumentViewChangeType.removed) {

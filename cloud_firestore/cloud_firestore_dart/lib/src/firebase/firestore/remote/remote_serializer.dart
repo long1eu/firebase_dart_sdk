@@ -362,7 +362,7 @@ class RemoteSerializer {
     final List<FieldValue> internalValue = value.internalValue;
 
     final proto.ArrayValue arrayBuilder = proto.ArrayValue.create();
-    for (FieldValue subValue in internalValue) {
+    for (final FieldValue subValue in internalValue) {
       arrayBuilder.values.add(encodeValue(subValue));
     }
 
@@ -378,7 +378,7 @@ class RemoteSerializer {
 
   proto.MapValue _encodeMapValue(ObjectValue value) {
     final proto.MapValue builder = proto.MapValue.create();
-    for (MapEntry<String, FieldValue> entry in value.internalValue) {
+    for (final MapEntry<String, FieldValue> entry in value.internalValue) {
       builder.fields[entry.key] = encodeValue(entry.value);
     }
     return builder..freeze();
@@ -555,7 +555,7 @@ class RemoteSerializer {
   // involve creating a temporary map.
   ObjectValue decodeMapFields(Map<String, proto_v1.Value> fields) {
     ObjectValue result = ObjectValue.empty;
-    for (MapEntry<String, proto_v1.Value> entry in fields.entries) {
+    for (final MapEntry<String, proto_v1.Value> entry in fields.entries) {
       final FieldPath path = FieldPath.fromSingleSegment(entry.key);
       final FieldValue value = decodeValue(entry.value);
       result = result.set(path, value);
@@ -569,7 +569,7 @@ class RemoteSerializer {
 
   ObjectValue decodeDocumentFields(Map<String, proto_v1.Value> fields) {
     ObjectValue result = ObjectValue.empty;
-    for (MapEntry<String, proto_v1.Value> entry in fields.entries) {
+    for (final MapEntry<String, proto_v1.Value> entry in fields.entries) {
       final FieldPath path = FieldPath.fromSingleSegment(entry.key);
       final FieldValue value = decodeValue(entry.value);
       result = result.set(path, value);
@@ -583,7 +583,7 @@ class RemoteSerializer {
     final proto.Document builder = proto.Document.create()
       ..name = encodeKey(key);
 
-    for (MapEntry<String, FieldValue> entry in value.internalValue) {
+    for (final MapEntry<String, FieldValue> entry in value.internalValue) {
       builder.fields[entry.key] = encodeValue(entry.value);
     }
     return builder..freeze();
@@ -652,7 +652,7 @@ class RemoteSerializer {
       throw fail('unknown mutation type ${mutation.runtimeType}');
     }
 
-    for (FieldTransform fieldTransform in mutation.fieldTransforms) {
+    for (final FieldTransform fieldTransform in mutation.fieldTransforms) {
       builder.updateTransforms.add(_encodeFieldTransform(fieldTransform));
     }
 
@@ -728,7 +728,7 @@ class RemoteSerializer {
 
   proto.DocumentMask _encodeDocumentMask(FieldMask mask) {
     final proto.DocumentMask builder = proto.DocumentMask.create();
-    for (FieldPath path in mask.mask) {
+    for (final FieldPath path in mask.mask) {
       builder.fieldPaths.add(path.canonicalString);
     }
     return builder..freeze();
@@ -785,7 +785,7 @@ class RemoteSerializer {
 
   proto.ArrayValue _encodeArrayTransformElements(List<FieldValue> elements) {
     final proto.ArrayValue arrayBuilder = proto.ArrayValue.create();
-    for (FieldValue subValue in elements) {
+    for (final FieldValue subValue in elements) {
       arrayBuilder.values.add(encodeValue(subValue));
     }
     return arrayBuilder..freeze();
@@ -992,7 +992,7 @@ class RemoteSerializer {
     }
 
     // Encode the orders.
-    for (OrderBy orderBy in target.orderBy) {
+    for (final OrderBy orderBy in target.orderBy) {
       structuredQueryBuilder.orderBy.add(_encodeOrderBy(orderBy));
     }
 
@@ -1347,7 +1347,7 @@ class RemoteSerializer {
   proto.Cursor _encodeBound(Bound bound, {required bool isStart}) {
     final proto.Cursor builder = proto.Cursor.create()
       ..before = isStart ? bound.inclusive : !bound.inclusive;
-    for (FieldValue component in bound.position) {
+    for (final FieldValue component in bound.position) {
       builder.values.add(encodeValue(component));
     }
     return builder..freeze();

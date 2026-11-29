@@ -141,8 +141,8 @@ class Query {
   /// The list is sorted by field path (segment by segment).
   List<FieldPath> get inequalityFilterFields {
     final SplayTreeSet<FieldPath> result = SplayTreeSet<FieldPath>();
-    for (Filter filter in filters) {
-      for (FieldFilter subFilter in filter.flattenedFilters) {
+    for (final Filter filter in filters) {
+      for (final FieldFilter subFilter in filter.flattenedFilters) {
         if (subFilter.isInequality) {
           result.add(subFilter.field);
         }
@@ -228,7 +228,7 @@ class Query {
     final Set<String> fieldsNormalized = <String>{};
 
     // Any explicit order by fields should be added as is.
-    for (OrderBy explicit in explicitSortOrder) {
+    for (final OrderBy explicit in explicitSortOrder) {
       res.add(explicit);
       fieldsNormalized.add(explicit.field.canonicalString);
     }
@@ -243,7 +243,7 @@ class Query {
     // ordered in a lexicographical order. When there are multiple inequality
     // filters on the same field, the field is added only once. The key field
     // sorts first in the set of fields, but it has to be ordered last.
-    for (FieldPath field in inequalityFilterFields) {
+    for (final FieldPath field in inequalityFilterFields) {
       if (!fieldsNormalized.contains(field.canonicalString) &&
           !field.isKeyField) {
         res.add(OrderBy.getInstance(lastDirection, field));
@@ -278,7 +278,7 @@ class Query {
   }
 
   bool _matchesFilters(Document doc) {
-    for (Filter filter in filters) {
+    for (final Filter filter in filters) {
       if (!filter.matches(doc)) {
         return false;
       }
@@ -291,7 +291,7 @@ class Query {
     // The implicit orderBys must be taken into account, too: for an OR query
     // such as "a > 1 || b == 1" there is an implicit "orderBy a", so a
     // document with only {b: 1} matches the filter but not the orderBy.
-    for (OrderBy order in orderByConstraints) {
+    for (final OrderBy order in orderByConstraints) {
       // order by key always matches
       if (order.field != FieldPath.keyPath &&
           doc.getField(order.field) == null) {
@@ -362,7 +362,7 @@ class Query {
     } else {
       // Flip the orderBy directions since we want the last results.
       final List<OrderBy> newOrderBy = <OrderBy>[];
-      for (OrderBy orderBy in orderBys) {
+      for (final OrderBy orderBy in orderBys) {
         final OrderByDirection dir =
             orderBy.direction == OrderByDirection.descending
             ? OrderByDirection.ascending
@@ -439,7 +439,7 @@ class Query {
 class QueryComparator {
   factory QueryComparator(List<OrderBy> order) {
     bool hasKeyOrdering = false;
-    for (OrderBy orderBy in order) {
+    for (final OrderBy orderBy in order) {
       hasKeyOrdering = hasKeyOrdering || orderBy.field == FieldPath.keyPath;
     }
     if (!hasKeyOrdering) {
@@ -455,7 +455,7 @@ class QueryComparator {
 
   Comparator<Document> get comparator {
     return (Document doc1, Document doc2) {
-      for (OrderBy order in sortOrder) {
+      for (final OrderBy order in sortOrder) {
         final int comp = order.compare(doc1, doc2);
         if (comp != 0) {
           return comp;

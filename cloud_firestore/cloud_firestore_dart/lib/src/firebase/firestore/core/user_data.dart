@@ -281,13 +281,13 @@ class UserDataParseAccumulator {
 
   /// Returns true if the given [fieldPath] was encountered in the current document.
   bool contains(FieldPath fieldPath) {
-    for (FieldPath field in _fieldMask) {
+    for (final FieldPath field in _fieldMask) {
       if (fieldPath.isPrefixOf(field)) {
         return true;
       }
     }
 
-    for (FieldTransform fieldTransform in fieldTransforms) {
+    for (final FieldTransform fieldTransform in fieldTransforms) {
       if (fieldPath.isPrefixOf(fieldTransform.fieldPath)) {
         return true;
       }
@@ -333,7 +333,7 @@ class UserDataParseAccumulator {
 
     final List<FieldTransform> coveredFieldTransforms = <FieldTransform>[];
 
-    for (FieldTransform parsedTransform in fieldTransforms) {
+    for (final FieldTransform parsedTransform in fieldTransforms) {
       if (userFieldMask.covers(parsedTransform.fieldPath)) {
         coveredFieldTransforms.add(parsedTransform);
       }

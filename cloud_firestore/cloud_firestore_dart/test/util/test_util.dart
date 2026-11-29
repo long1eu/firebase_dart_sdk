@@ -182,7 +182,7 @@ UnknownDocument unknownDoc(String theKey, int theVersion) {
 DocumentSet docSet(Comparator<Document> comparator,
     [List<Document> documents = const <Document>[]]) {
   DocumentSet set = DocumentSet.emptySet(comparator);
-  for (Document document in documents) {
+  for (final Document document in documents) {
     set = set.add(document);
   }
   return set;
@@ -191,7 +191,7 @@ DocumentSet docSet(Comparator<Document> comparator,
 ImmutableSortedSet<DocumentKey> keySet(
     [List<DocumentKey> keys = const <DocumentKey>[]]) {
   ImmutableSortedSet<DocumentKey> keySet = DocumentKey.emptyKeySet;
-  for (DocumentKey key in keys) {
+  for (final DocumentKey key in keys) {
     keySet = keySet.insert(key);
   }
   return keySet;
@@ -250,9 +250,9 @@ OrderBy orderBy(String key, [String dir = 'asc']) {
 void testEquality(List<List<int>> equalityGroups) {
   for (int i = 0; i < equalityGroups.length; i++) {
     final List<dynamic> group = equalityGroups[i];
-    for (Object value in group) {
-      for (List<dynamic> otherGroup in equalityGroups) {
-        for (Object otherValue in otherGroup) {
+    for (final Object value in group) {
+      for (final List<dynamic> otherGroup in equalityGroups) {
+        for (final Object otherValue in otherGroup) {
           if (const DeepCollectionEquality().equals(otherGroup, group)) {
             expect(otherValue, value);
           } else {
@@ -273,7 +273,7 @@ ImmutableSortedMap<DocumentKey, T> docUpdates<T extends MaybeDocument>(
     [List<MaybeDocument> docs = const <MaybeDocument>[]]) {
   ImmutableSortedMap<DocumentKey, T> res =
       ImmutableSortedMap<DocumentKey, T>.emptyMap(DocumentKey.comparator);
-  for (MaybeDocument doc in docs) {
+  for (final MaybeDocument doc in docs) {
     res = res.insert(doc.key, doc as T);
   }
   return res;
@@ -291,19 +291,19 @@ TargetChange targetChange<T extends MaybeDocument>(
   ImmutableSortedSet<DocumentKey> removedDocumentKeys = DocumentKey.emptyKeySet;
 
   if (addedDocuments != null) {
-    for (Document document in addedDocuments) {
+    for (final Document document in addedDocuments) {
       addedDocumentKeys = addedDocumentKeys.insert(document.key);
     }
   }
 
   if (modifiedDocuments != null) {
-    for (Document document in modifiedDocuments) {
+    for (final Document document in modifiedDocuments) {
       modifiedDocumentKeys = modifiedDocumentKeys.insert(document.key);
     }
   }
 
   if (removedDocuments != null) {
-    for (MaybeDocument document in removedDocuments) {
+    for (final MaybeDocument document in removedDocuments) {
       removedDocumentKeys = removedDocumentKeys.insert(document.key);
     }
   }
@@ -326,7 +326,7 @@ TargetChange ackTarget([List<Document>? docs]) {
 Map<int, QueryData> activeQueries([List<int> targets = const <int>[]]) {
   final Query theQuery = query('foo');
   final Map<int, QueryData> listenMap = <int, QueryData>{};
-  for (int targetId in targets) {
+  for (final int targetId in targets) {
     final QueryData queryData = QueryData(theQuery.toTarget(), targetId,
         arbitrarySequenceNumber, QueryPurpose.listen);
     listenMap[targetId] = queryData;
@@ -337,7 +337,7 @@ Map<int, QueryData> activeQueries([List<int> targets = const <int>[]]) {
 Map<int, QueryData> activeLimboQueries(String docKey, Iterable<int> targets) {
   final Query theQuery = query(docKey);
   final Map<int, QueryData> listenMap = <int, QueryData>{};
-  for (int targetId in targets) {
+  for (final int targetId in targets) {
     final QueryData queryData = QueryData(theQuery.toTarget(), targetId,
         arbitrarySequenceNumber, QueryPurpose.limboResolution);
     listenMap[targetId] = queryData;
@@ -436,7 +436,7 @@ PatchMutation patchMutation(String path, Map<String, Object?> values,
     [List<FieldPath>? updateMask]) {
   ObjectValue objectValue = ObjectValue.empty;
   final List<FieldPath> objectMask = <FieldPath>[];
-  for (MapEntry<String, Object?> entry in values.entries) {
+  for (final MapEntry<String, Object?> entry in values.entries) {
     final FieldPath fieldPath = field(entry.key);
     objectMask.add(fieldPath);
     if (entry.value != deleteSentinel) {
@@ -487,11 +487,11 @@ MutationResult mutationResult(int theVersion) {
 LocalViewChanges viewChanges(int targetId, bool fromCache,
     List<String> addedKeys, List<String> removedKeys) {
   ImmutableSortedSet<DocumentKey> added = DocumentKey.emptyKeySet;
-  for (String keyPath in addedKeys) {
+  for (final String keyPath in addedKeys) {
     added = added.insert(key(keyPath));
   }
   ImmutableSortedSet<DocumentKey> removed = DocumentKey.emptyKeySet;
-  for (String keyPath in removedKeys) {
+  for (final String keyPath in removedKeys) {
     removed = removed.insert(key(keyPath));
   }
   return LocalViewChanges(targetId, fromCache, added, removed);
@@ -534,7 +534,7 @@ Map<String, Object> fromSingleQuotedString(String json) {
 /// Converts the values of an ImmutableSortedMap into a list, preserving key order.
 List<T> values<T>(ImmutableSortedMap<dynamic, T> map) {
   final List<T> result = <T>[];
-  for (MapEntry<dynamic, T> entry in map) {
+  for (final MapEntry<dynamic, T> entry in map) {
     result.add(entry.value);
   }
   return result;

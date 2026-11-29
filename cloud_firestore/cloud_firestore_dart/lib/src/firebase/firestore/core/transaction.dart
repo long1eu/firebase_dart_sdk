@@ -209,11 +209,11 @@ class Transaction {
 
     final Set<DocumentKey> unwritten = Set<DocumentKey>.from(readVersions.keys);
     // For each mutation, note that the doc was written.
-    for (Mutation mutation in mutations) {
+    for (final Mutation mutation in mutations) {
       unwritten.remove(mutation.key);
     }
     // For each document that was read but not written, verify that its version is unchanged.
-    for (DocumentKey key in unwritten) {
+    for (final DocumentKey key in unwritten) {
       mutations.add(VerifyMutation(key, _precondition(key)));
     }
     committed = true;

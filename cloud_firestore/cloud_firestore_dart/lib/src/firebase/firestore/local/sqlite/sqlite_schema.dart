@@ -267,7 +267,7 @@ class SQLiteSchema {
       'SELECT uid, last_acknowledged_batch_id FROM mutation_queues',
     );
 
-    for (Map<String, dynamic> row in data) {
+    for (final Map<String, dynamic> row in data) {
       final String uid = row['uid'];
       final int lastAcknowledgedBatchId =
           (row['last_acknowledged_batch_id'] as int?) ?? 0;
@@ -277,7 +277,7 @@ class SQLiteSchema {
         <dynamic>[uid, lastAcknowledgedBatchId],
       );
 
-      for (Map<String, dynamic> row in rows) {
+      for (final Map<String, dynamic> row in rows) {
         await _removeMutationBatch(uid, row['batch_id']);
       }
     }
@@ -476,7 +476,7 @@ class SQLiteSchema {
       // @formatter:on
     );
 
-    for (Map<String, dynamic> row in untaggedDocumentsQuery) {
+    for (final Map<String, dynamic> row in untaggedDocumentsQuery) {
       await db.execute(
         // @formatter:off
         '''
@@ -543,7 +543,7 @@ class SQLiteSchema {
       // @formatter:on
     );
 
-    for (Map<String, dynamic> row in remoteDocumentsQuery) {
+    for (final Map<String, dynamic> row in remoteDocumentsQuery) {
       final ResourcePath path = EncodedPath.decodeResourcePath(row['path']);
       await addEntry(path.popLast());
     }
@@ -558,7 +558,7 @@ class SQLiteSchema {
       // @formatter:on
     );
 
-    for (Map<String, dynamic> row in documentMutationsQuery) {
+    for (final Map<String, dynamic> row in documentMutationsQuery) {
       final ResourcePath path = EncodedPath.decodeResourcePath(row['path']);
       await addEntry(path.popLast());
     }
@@ -856,7 +856,7 @@ class SQLiteSchema {
     final List<Map<String, dynamic>> rows = await db.query(
       'SELECT target_id, target_proto FROM targets',
     );
-    for (Map<String, dynamic> row in rows) {
+    for (final Map<String, dynamic> row in rows) {
       final int targetId = row['target_id'];
       final Uint8List targetProtoBytes = row['target_proto'];
       final proto.Target targetProto;

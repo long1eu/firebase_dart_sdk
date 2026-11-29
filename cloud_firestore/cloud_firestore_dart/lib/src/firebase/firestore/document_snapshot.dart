@@ -338,7 +338,8 @@ class DocumentSnapshot<T extends dynamic> {
     _FieldValueOptions options,
   ) {
     final Map<String, Object?> result = <String, Object?>{};
-    for (MapEntry<String, FieldValue> entry in objectValue.internalValue) {
+    for (final MapEntry<String, FieldValue> entry
+        in objectValue.internalValue) {
       result[entry.key] = _convertValue(entry.value, options);
     }
     return result;

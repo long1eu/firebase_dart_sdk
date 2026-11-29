@@ -349,12 +349,12 @@ class LocalStore implements BundleCallback {
 
     // Union the old/new changed keys.
     ImmutableSortedSet<DocumentKey> changedKeys = DocumentKey.emptyKeySet;
-    for (List<MutationBatch> batches in <List<MutationBatch>>[
+    for (final List<MutationBatch> batches in <List<MutationBatch>>[
       oldBatches,
       newBatches,
     ]) {
-      for (MutationBatch batch in batches) {
-        for (Mutation mutation in batch.mutations) {
+      for (final MutationBatch batch in batches) {
+        for (final Mutation mutation in batch.mutations) {
           changedKeys = changedKeys.insert(mutation.key);
         }
       }
@@ -387,7 +387,8 @@ class LocalStore implements BundleCallback {
       final Map<DocumentKey, MaybeDocument?> remoteDocs = await _remoteDocuments
           .getAll(keys);
       final Set<DocumentKey> docsWithoutRemoteVersion = <DocumentKey>{
-        for (MapEntry<DocumentKey, MaybeDocument?> entry in remoteDocs.entries)
+        for (final MapEntry<DocumentKey, MaybeDocument?> entry
+            in remoteDocs.entries)
           if (entry.value == null) entry.key,
       };
 
@@ -402,7 +403,7 @@ class LocalStore implements BundleCallback {
       // used to guarantee consistent values and prevents flicker even if the
       // backend sends us an update that already includes our transform.
       final List<Mutation> baseMutations = <Mutation>[];
-      for (Mutation mutation in mutations) {
+      for (final Mutation mutation in mutations) {
         final ObjectValue? baseValue = mutation.extractTransformBaseValue(
           overlayedDocuments[mutation.key]!.document,
         );
@@ -457,7 +458,7 @@ class LocalStore implements BundleCallback {
       ImmutableSortedMap<DocumentKey, MaybeDocument> changedDocuments =
           DocumentCollections.emptyMaybeDocumentMap();
       final Map<DocumentKey, Mutation> overlays = <DocumentKey, Mutation>{};
-      for (DocumentKey key in keys) {
+      for (final DocumentKey key in keys) {
         final OverlayedDocument overlayed = overlayedDocuments[key]!;
         final (MaybeDocument? document, FieldMask? mutatedFields) = batch
             .applyToLocalViewWithMask(
@@ -947,7 +948,7 @@ class LocalStore implements BundleCallback {
           _persistence.referenceDelegate.currentSequenceNumber;
 
       final Map<int, TargetChange> targetChanges = remoteEvent.targetChanges;
-      for (MapEntry<int, TargetChange> entry in targetChanges.entries) {
+      for (final MapEntry<int, TargetChange> entry in targetChanges.entries) {
         final int targetId = entry.key;
         final TargetChange change = entry.value;
 
@@ -1010,7 +1011,7 @@ class LocalStore implements BundleCallback {
           await _remoteDocuments.getAll(documentUpdates.keys);
       final Set<DocumentKey> existenceChangedKeys = <DocumentKey>{};
       final List<DocumentKey> storedKeys = <DocumentKey>[];
-      for (MapEntry<DocumentKey, MaybeDocument> entry
+      for (final MapEntry<DocumentKey, MaybeDocument> entry
           in documentUpdates.entries) {
         final DocumentKey key = entry.key;
         final MaybeDocument doc = entry.value;
@@ -1186,7 +1187,7 @@ class LocalStore implements BundleCallback {
   }) async {
     final List<QueryData> toPersist = <QueryData>[];
     await _persistence.runTransaction('notifyLocalViewChanges', () async {
-      for (LocalViewChanges viewChange in viewChanges) {
+      for (final LocalViewChanges viewChange in viewChanges) {
         if (!_targetIds.containsKey(viewChange.targetId)) {
           // The target was released while the view change was in flight: pinning documents for it would never be
           // undone.
@@ -1197,7 +1198,7 @@ class LocalStore implements BundleCallback {
           viewChange.targetId,
         );
         final ImmutableSortedSet<DocumentKey> removed = viewChange.removed;
-        for (DocumentKey key in removed) {
+        for (final DocumentKey key in removed) {
           await _persistence.referenceDelegate.removeReference(key);
         }
         _localViewReferences.removeReferences(removed, viewChange.targetId);
@@ -1446,7 +1447,7 @@ class LocalStore implements BundleCallback {
     // target associations for these documents manually.
     final ImmutableSortedSet<DocumentKey> removedReferences =
         _localViewReferences.removeReferencesForId(queryData.targetId);
-    for (DocumentKey key in removedReferences) {
+    for (final DocumentKey key in removedReferences) {
       await _persistence.referenceDelegate.removeReference(key);
     }
     // Note: This also updates the query cache with the in-memory query data (resume token, last limbo free snapshot
@@ -1584,7 +1585,7 @@ class LocalStore implements BundleCallback {
   ) async {
     final MutationBatch batch = batchResult.batch;
     final Set<DocumentKey> docKeys = batch.keys;
-    for (DocumentKey docKey in docKeys) {
+    for (final DocumentKey docKey in docKeys) {
       final MaybeDocument? remoteDoc = await _remoteDocuments.get(docKey);
       MaybeDocument? doc = remoteDoc;
       final SnapshotVersion? ackVersion = batchResult.docVersions[docKey];

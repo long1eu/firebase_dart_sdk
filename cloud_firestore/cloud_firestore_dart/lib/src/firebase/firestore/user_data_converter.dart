@@ -79,7 +79,7 @@ class UserDataConverter {
 
     if (fieldMask != null) {
       // Verify that all elements specified in the field mask are part of the parsed context.
-      for (FieldPath field in fieldMask.mask) {
+      for (final FieldPath field in fieldMask.mask) {
         if (!accumulator.contains(field)) {
           throw ArgumentError(
             "Field '$field' is specified in your field mask but missing from "
@@ -109,7 +109,7 @@ class UserDataConverter {
     final UserDataParseContext context = accumulator.rootContext;
 
     ObjectValue updateData = ObjectValue.empty;
-    for (MapEntry<String, Object?> entry in data.entries) {
+    for (final MapEntry<String, Object?> entry in data.entries) {
       final FieldPath fieldPath = _updateFieldPath(
         entry.key,
         methodName,
@@ -322,7 +322,7 @@ class UserDataConverter {
 
       return ObjectValue.empty;
     } else {
-      for (MapEntry<String, V> entry in map.entries) {
+      for (final MapEntry<String, V> entry in map.entries) {
         final String key = entry.key;
         final FieldValue? parsedValue = _parseData(
           entry.value,
@@ -342,7 +342,7 @@ class UserDataConverter {
   ) {
     final List<FieldValue> result = <FieldValue>[];
     int entryIndex = 0;
-    for (T entry in list) {
+    for (final T entry in list) {
       final FieldValue? parsedEntry = _parseData(
         entry,
         context.childContextForArrayIndex(entryIndex),

@@ -40,7 +40,7 @@ void main() {
   ) {
     MaybeDocument? currentDoc = doc('collection/key', 0, baseData);
 
-    for (Map<String, Object> transformData in transforms) {
+    for (final Map<String, Object> transformData in transforms) {
       final Mutation transform =
           transformMutation('collection/key', transformData);
       currentDoc =

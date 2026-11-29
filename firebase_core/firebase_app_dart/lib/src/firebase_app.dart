@@ -370,7 +370,7 @@ class FirebaseApp with _PlatformDependenciesMixin {
 
   static List<String> _getAllAppNames() {
     final List<String> allAppNames = <String>[];
-    for (FirebaseApp app in _instances.values) {
+    for (final FirebaseApp app in _instances.values) {
       allAppNames.add(app.name);
     }
 

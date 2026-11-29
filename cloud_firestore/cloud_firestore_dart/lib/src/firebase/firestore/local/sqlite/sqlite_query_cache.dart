@@ -68,7 +68,7 @@ class SQLiteQueryCache implements QueryCache {
       // @formatter:on
     );
 
-    for (Map<String, dynamic> row in result) {
+    for (final Map<String, dynamic> row in result) {
       final Uint8List targetProto = row['target_proto'];
       final QueryData queryData = _decodeQueryData(targetProto);
       consumer(queryData);
@@ -216,7 +216,7 @@ class SQLiteQueryCache implements QueryCache {
       <int>[upperBound],
     );
 
-    for (Map<String, dynamic> row in result) {
+    for (final Map<String, dynamic> row in result) {
       final int targetId = row['target_id'];
       if (!activeTargetIds.contains(targetId)) {
         await _removeTarget(targetId);
@@ -246,7 +246,7 @@ class SQLiteQueryCache implements QueryCache {
     );
 
     QueryData? data;
-    for (Map<String, dynamic> row in result) {
+    for (final Map<String, dynamic> row in result) {
       // TODO(long1eu): break out early if found.
       final QueryData found = _decodeQueryData(row['target_proto']);
 
@@ -289,7 +289,7 @@ class SQLiteQueryCache implements QueryCache {
     ;
 
     final ReferenceDelegate delegate = _db.referenceDelegate;
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       final String path = EncodedPath.encode(key.path);
       await _db.execute(statement, <dynamic>[targetId, path]);
       await delegate.addReference(key);
@@ -313,7 +313,7 @@ class SQLiteQueryCache implements QueryCache {
     // @formatter:on
 
     final ReferenceDelegate delegate = _db.referenceDelegate;
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       final String path = EncodedPath.encode(key.path);
       await _db.execute(statement, <dynamic>[targetId, path]);
       await delegate.removeReference(key);
@@ -355,7 +355,7 @@ class SQLiteQueryCache implements QueryCache {
 
     // Build the set in one go: inserting the keys one by one is several times slower for large targets.
     return ImmutableSortedSet<DocumentKey>(<DocumentKey>[
-      for (Map<String, dynamic> row in result)
+      for (final Map<String, dynamic> row in result)
         DocumentKey.fromPath(EncodedPath.decodeResourcePath(row['path'])),
     ], DocumentKey.comparator);
   }

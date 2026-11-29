@@ -724,7 +724,7 @@ void main() {
 
   test('testSupportsNullAndNaNInFilters', () {
     final Query query = Query(ResourcePath.fromString('collection'));
-    for (String op in <String>['<', '<=', '>', '>=', '==', '!=']) {
+    for (final String op in <String>['<', '<=', '>', '>=', '==', '!=']) {
       expect(() => query.filter(filter('sort', op, null)), returnsNormally);
       expect(
         () => query.filter(filter('sort', op, double.nan)),
@@ -865,11 +865,11 @@ void main() {
       filter('tags', '==', <dynamic>['foo', true, 1]),
     ];
 
-    for (Filter filter in matchingFilters) {
+    for (final Filter filter in matchingFilters) {
       expect(baseQuery.filter(filter).matches(doc1), isTrue);
     }
 
-    for (Filter filter in nonMatchingFilters) {
+    for (final Filter filter in nonMatchingFilters) {
       expect(baseQuery.filter(filter).matches(doc1), isFalse);
     }
   });
@@ -935,11 +935,11 @@ void main() {
       ),
     ];
 
-    for (Filter filter in matchingFilters) {
+    for (final Filter filter in matchingFilters) {
       expect(baseQuery.filter(filter).matches(doc1), isTrue);
     }
 
-    for (Filter filter in nonMatchingFilters) {
+    for (final Filter filter in nonMatchingFilters) {
       expect(baseQuery.filter(filter).matches(doc1), isFalse);
     }
   });
@@ -1847,10 +1847,10 @@ void main() {
       List<Document> matching,
       List<Document> nonMatching,
     ) {
-      for (Document d in matching) {
+      for (final Document d in matching) {
         expect(query.matches(d), isTrue, reason: '${d.key} should match');
       }
-      for (Document d in nonMatching) {
+      for (final Document d in nonMatching) {
         expect(query.matches(d), isFalse, reason: '${d.key} should not match');
       }
     }

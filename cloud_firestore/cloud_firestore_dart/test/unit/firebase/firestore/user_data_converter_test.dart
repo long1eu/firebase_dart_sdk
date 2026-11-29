@@ -60,7 +60,7 @@ void main() {
 
   test('testConvertsBooleanValue', () {
     final List<bool> testCases = <bool>[true, false];
-    for (bool b in testCases) {
+    for (final bool b in testCases) {
       final FieldValue value = wrap(b);
 
       expect(value, isA<BoolValue>());
@@ -70,7 +70,7 @@ void main() {
 
   test('testConvertsIntegerValue', () {
     final List<int> testCases = <int>[_int32Min, -1, 0, 1, _int32Max];
-    for (int i in testCases) {
+    for (final int i in testCases) {
       final FieldValue value = wrap(i);
 
       expect(value, isA<IntegerValue>());
@@ -88,7 +88,7 @@ void main() {
       _int32Max,
       IntegerValue.max,
     ];
-    for (int l in testCases) {
+    for (final int l in testCases) {
       final FieldValue value = wrap(l);
 
       expect(value, isA<IntegerValue>());
@@ -111,7 +111,7 @@ void main() {
       IntegerValue.max * 1.0,
       _floatMax,
     ];
-    for (double f in testCases) {
+    for (final double f in testCases) {
       final FieldValue value = wrap(f);
 
       expect(value, isA<DoubleValue>());
@@ -136,7 +136,7 @@ void main() {
       double.infinity,
       double.nan,
     ];
-    for (double d in testCases) {
+    for (final double d in testCases) {
       final FieldValue value = wrap(d);
 
       expect(value, isA<DoubleValue>());
@@ -155,7 +155,7 @@ void main() {
       DateTime.fromMillisecondsSinceEpoch(1356048000000),
     ];
 
-    for (DateTime d in testCases) {
+    for (final DateTime d in testCases) {
       final FieldValue value = wrap(d);
       final Timestamp timestamp = value.value! as Timestamp;
 
@@ -170,7 +170,7 @@ void main() {
       Timestamp(1356048000, 0),
     ];
 
-    for (Timestamp d in testCases) {
+    for (final Timestamp d in testCases) {
       final FieldValue value = wrap(d);
 
       expect(value, isA<TimestampValue>());
@@ -181,7 +181,7 @@ void main() {
 
   test('testConvertsStringValue', () {
     final List<String> testCases = <String>['', 'foo'];
-    for (String s in testCases) {
+    for (final String s in testCases) {
       final FieldValue value = wrap(s);
 
       expect(value, isA<StringValue>());
@@ -194,7 +194,7 @@ void main() {
       blob(<int>[1, 2, 3]),
       blob(<int>[1, 2]),
     ];
-    for (Blob b in testCases) {
+    for (final Blob b in testCases) {
       final FieldValue value = wrap(b);
 
       expect(value, isA<BlobValue>());
@@ -208,7 +208,7 @@ void main() {
       ref('foo/bar'),
       ref('foo/baz'),
     ];
-    for (DocumentReference docRef in testCases) {
+    for (final DocumentReference docRef in testCases) {
       final FieldValue value = wrap(docRef);
       final ReferenceValue ref = value as ReferenceValue;
 
@@ -223,7 +223,7 @@ void main() {
       GeoPoint(1.24, 4.56),
       GeoPoint(-20, 100),
     ];
-    for (GeoPoint p in testCases) {
+    for (final GeoPoint p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value, isA<GeoPointValue>());
@@ -236,7 +236,7 @@ void main() {
       const BsonObjectId('foo'),
       const BsonObjectId('bar'),
     ];
-    for (BsonObjectId p in testCases) {
+    for (final BsonObjectId p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value.value, p);
@@ -248,7 +248,7 @@ void main() {
       BsonTimestamp(1, 2),
       BsonTimestamp(3, 4),
     ];
-    for (BsonTimestamp p in testCases) {
+    for (final BsonTimestamp p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value.value, p);
@@ -262,7 +262,7 @@ void main() {
       Blob.bsonBinary(128, Uint8List.fromList(<int>[1, 2, 3])),
       Blob.bsonBinary(255, Uint8List.fromList(<int>[255, 254])),
     ];
-    for (Blob p in testCases) {
+    for (final Blob p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value.value, p);
@@ -302,7 +302,7 @@ void main() {
       RegexValue('^foo', 'i'),
       RegexValue('^bar', 'g'),
     ];
-    for (RegexValue p in testCases) {
+    for (final RegexValue p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value.value, p);
@@ -316,7 +316,7 @@ void main() {
       Int32Value(0),
       Int32Value(123),
     ];
-    for (Int32Value p in testCases) {
+    for (final Int32Value p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value.value, p);
@@ -335,7 +335,7 @@ void main() {
       Decimal128Value('-4.2e-3'),
       Decimal128Value('-0'),
     ];
-    for (Decimal128Value p in testCases) {
+    for (final Decimal128Value p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value.value, p);
@@ -344,7 +344,7 @@ void main() {
 
   test('testConvertsMinKey', () {
     final List<MinKey> testCases = <MinKey>[MinKey.instance, MinKey.instance];
-    for (MinKey p in testCases) {
+    for (final MinKey p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value.value, p);
@@ -353,7 +353,7 @@ void main() {
 
   test('testConvertsMaxKey', () {
     final List<MaxKey> testCases = <MaxKey>[MaxKey.instance, MaxKey.instance];
-    for (MaxKey p in testCases) {
+    for (final MaxKey p in testCases) {
       final FieldValue value = wrap(p);
 
       expect(value.value, p);

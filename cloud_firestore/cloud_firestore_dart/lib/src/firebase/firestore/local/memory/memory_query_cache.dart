@@ -103,7 +103,7 @@ class MemoryQueryCache implements QueryCache {
     references.addReferences(keys, targetId);
     final ReferenceDelegate referenceDelegate = persistence.referenceDelegate;
 
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       await referenceDelegate.addReference(key);
     }
   }
@@ -116,7 +116,7 @@ class MemoryQueryCache implements QueryCache {
     references.removeReferences(keys, targetId);
     final ReferenceDelegate referenceDelegate = persistence.referenceDelegate;
 
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       await referenceDelegate.removeReference(key);
     }
   }
@@ -143,7 +143,7 @@ class MemoryQueryCache implements QueryCache {
 
   int getByteSize(LocalSerializer serializer) {
     int count = 0;
-    for (QueryData value in queries.values) {
+    for (final QueryData value in queries.values) {
       count += serializer.encodeQueryData(value).writeToBuffer().length;
     }
     return count;

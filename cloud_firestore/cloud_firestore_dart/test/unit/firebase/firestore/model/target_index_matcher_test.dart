@@ -112,7 +112,7 @@ void main() {
   });
 
   test('cannotUseOverspecifiedIndex', () {
-    Query q = query('collId').orderBy(orderBy('a'));
+    final Query q = query('collId').orderBy(orderBy('a'));
     validateServesTarget(q, <Object>['a', SegmentKind.ascending]);
     validateDoesNotServeTarget(
         q, <Object>['a', SegmentKind.ascending, 'b', SegmentKind.ascending]);
@@ -135,14 +135,14 @@ void main() {
   });
 
   test('inequalityUsesSingleFieldIndex', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', '>', 1))
         .filter(filter('a', '<', 10));
     validateServesTarget(q, <Object>['a', SegmentKind.ascending]);
   });
 
   test('inQueryUsesMergeJoin', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'in', <Object>[1, 2]))
         .filter(filter('b', '==', 5));
     validateServesTarget(q, <Object>['a', SegmentKind.ascending]);
@@ -160,7 +160,7 @@ void main() {
   });
 
   test('testArrayContainsIsIndependent', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('value', 'array-contains', 'foo')).orderBy(orderBy('value'));
     validateServesTarget(q, <Object>[
       'value',
@@ -177,7 +177,7 @@ void main() {
   });
 
   test('withArrayContainsAndOrderBy', () {
-    Query queriesMultipleFilters = query('collId')
+    final Query queriesMultipleFilters = query('collId')
         .filter(filter('a', 'array-contains', 'a'))
         .filter(filter('a', '>', 'b')).orderBy(orderBy('a', 'asc'));
     validateServesTarget(queriesMultipleFilters,
@@ -185,7 +185,7 @@ void main() {
   });
 
   test('withEqualityAndDescendingOrder', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', '==', 1)).orderBy(orderBy('__name__', 'desc'));
     validateServesTarget(q, <Object>[
       'a',
@@ -196,7 +196,7 @@ void main() {
   });
 
   test('withMultipleEqualities', () {
-    Query queriesMultipleFilters = query('collId')
+    final Query queriesMultipleFilters = query('collId')
         .filter(filter('a1', '==', 'a'))
         .filter(filter('a2', '==', 'b'));
     validateServesTarget(queriesMultipleFilters,
@@ -309,7 +309,7 @@ void main() {
   });
 
   test('withMultipleFilters', () {
-    Query queriesMultipleFilters = query('collId')
+    final Query queriesMultipleFilters = query('collId')
         .filter(filter('a', '==', 'a'))
         .filter(filter('b', '>', 'b'));
     validateServesTarget(
@@ -319,7 +319,7 @@ void main() {
   });
 
   test('multipleFiltersRequireMatchingPrefix', () {
-    Query queriesMultipleFilters = query('collId')
+    final Query queriesMultipleFilters = query('collId')
         .filter(filter('a', '==', 'a'))
         .filter(filter('b', '>', 'b'));
 
@@ -330,7 +330,7 @@ void main() {
   });
 
   test('withMultipleFiltersAndOrderBy', () {
-    Query queriesMultipleFilters = query('collId')
+    final Query queriesMultipleFilters = query('collId')
         .filter(filter('a1', '==', 'a'))
         .filter(filter('a2', '>', 'b')).orderBy(orderBy('a2', 'asc'));
     validateServesTarget(queriesMultipleFilters,
@@ -338,7 +338,7 @@ void main() {
   });
 
   test('withMultipleInequalities', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', '>=', 1))
         .filter(filter('a', '==', 5))
         .filter(filter('a', '<=', 10));
@@ -346,7 +346,7 @@ void main() {
   });
 
   test('withMultipleNotIn', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'not-in', <Object>[1, 2, 3]))
         .filter(filter('a', '>=', 2));
     validateServesTarget(q, <Object>['a', SegmentKind.ascending]);
@@ -395,7 +395,7 @@ void main() {
   });
 
   test('withInAndNotIn', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'not-in', <Object>[1, 2, 3]))
         .filter(filter('b', 'in', <Object>[1, 2, 3]));
     validateServesTarget(q, <Object>['a', SegmentKind.ascending]);
@@ -438,7 +438,7 @@ void main() {
   });
 
   test('withEqualsAndNotIn', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', '==', 1))
         .filter(filter('b', 'not-in', <Object>[1, 2, 3]));
     validateServesTarget(
@@ -446,7 +446,7 @@ void main() {
   });
 
   test('withInAndOrderBy', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'not-in', <Object>[1, 2, 3]))
         .orderBy(orderBy('a')).orderBy(orderBy('b'));
     validateServesTarget(
@@ -454,7 +454,7 @@ void main() {
   });
 
   test('withInAndOrderBySameField', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'in', <Object>[1, 2, 3])).orderBy(orderBy('a'));
     validateServesTarget(q, <Object>['a', SegmentKind.ascending]);
   });
@@ -526,32 +526,32 @@ void main() {
   });
 
   test('testBuildTargetIndexWithInequalityUsesSingleFieldIndex', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', '>', 1))
         .filter(filter('a', '<', 10));
     validateBuildTargetIndexCreateFullMatchIndex(q);
   });
 
   test('testBuildTargetIndexWithCollection', () {
-    Query q = query('collId');
+    final Query q = query('collId');
     validateBuildTargetIndexCreateFullMatchIndex(q);
   });
 
   test('testBuildTargetIndexWithArrayContainsAndOrderBy', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'array-contains', 'a'))
         .filter(filter('a', '>', 'b')).orderBy(orderBy('a', 'asc'));
     validateBuildTargetIndexCreateFullMatchIndex(q);
   });
 
   test('testBuildTargetIndexWithEqualityAndDescendingOrder', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', '==', 1)).orderBy(orderBy('__name__', 'desc'));
     validateBuildTargetIndexCreateFullMatchIndex(q);
   });
 
   test('testBuildTargetIndexWithMultipleEqualities', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a1', '==', 'a'))
         .filter(filter('a2', '==', 'b'));
     validateBuildTargetIndexCreateFullMatchIndex(q);
@@ -602,7 +602,7 @@ void main() {
   });
 
   test('testBuildTargetIndexWithInAndNotIn', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'not-in', <Object>[1, 2, 3]))
         .filter(filter('b', 'in', <Object>[1, 2, 3]));
     validateBuildTargetIndexCreateFullMatchIndex(q);
@@ -622,21 +622,21 @@ void main() {
   });
 
   test('testBuildTargetIndexWithEqualsAndNotIn', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', '==', 1))
         .filter(filter('b', 'not-in', <Object>[1, 2, 3]));
     validateBuildTargetIndexCreateFullMatchIndex(q);
   });
 
   test('testBuildTargetIndexWithInAndOrderBy', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'not-in', <Object>[1, 2, 3]))
         .orderBy(orderBy('a')).orderBy(orderBy('b'));
     validateBuildTargetIndexCreateFullMatchIndex(q);
   });
 
   test('testBuildTargetIndexWithInAndOrderBySameField', () {
-    Query q = query('collId')
+    final Query q = query('collId')
         .filter(filter('a', 'in', <Object>[1, 2, 3])).orderBy(orderBy('a'));
     validateBuildTargetIndexCreateFullMatchIndex(q);
   });

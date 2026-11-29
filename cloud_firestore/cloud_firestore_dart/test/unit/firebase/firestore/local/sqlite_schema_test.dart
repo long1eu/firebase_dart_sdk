@@ -210,7 +210,7 @@ void main() {
            FROM target_documents
            WHERE target_id = 0;''');
 
-    for (Map<String, dynamic> row in result) {
+    for (final Map<String, dynamic> row in result) {
       final String path = row['path'];
       final int sequenceNumber = row['sequence_number'];
 
@@ -253,11 +253,11 @@ void main() {
     await schema.runMigrations(0, 7);
     // Write mutations.
     int batchId = 1;
-    for (String writePath in writePaths) {
+    for (final String writePath in writePaths) {
       await _addMutationBatch(db, batchId++, 'user', <String>[writePath]);
     }
     // Write remote document entries.
-    for (String remoteDocPath in remoteDocPaths) {
+    for (final String remoteDocPath in remoteDocPaths) {
       await db.execute('INSERT INTO remote_documents (path) VALUES (?)',
           <String>[EncodedPath.encode(path(remoteDocPath))]);
     }
@@ -269,7 +269,7 @@ void main() {
     final List<Map<String, dynamic>> result =
         await db.query('SELECT collection_id, parent FROM collection_parents');
 
-    for (Map<String, dynamic> row in result) {
+    for (final Map<String, dynamic> row in result) {
       final String collectionId = row['collection_id'];
       final String parent =
           EncodedPath.decodeResourcePath(row['parent']).toString();
@@ -282,7 +282,7 @@ void main() {
     }
 
     // Sort results.
-    for (List<String> parents in actualParents.values) {
+    for (final List<String> parents in actualParents.values) {
       parents.sort();
     }
 
@@ -374,7 +374,7 @@ Future<Map<String, Set<String>>> _getCurrentSchema(
   final Map<String, Set<String>> tables = <String, Set<String>>{};
   final List<Map<String, dynamic>> data = await db
       .query("SELECT tbl_name FROM sqlite_master WHERE type = 'table'");
-  for (Map<String, dynamic> row in data) {
+  for (final Map<String, dynamic> row in data) {
     final String table = row['tbl_name'];
     final Set<String> columns = <String>{
       ...await schema.getTableColumns(table)
@@ -388,13 +388,13 @@ Future<Map<String, Set<String>>> _getCurrentSchema(
 
 void _assertNoRemovals(Map<String, Set<String>> oldSchema,
     Map<String, Set<String>> newSchema, int newVersion) {
-  for (MapEntry<String, Set<String>> entry in oldSchema.entries) {
+  for (final MapEntry<String, Set<String>> entry in oldSchema.entries) {
     final String table = entry.key;
     final Set<String>? newColumns = newSchema[table];
     expect(newColumns, isNotNull,
         reason: 'Table $table was deleted at version $newVersion');
     final Set<String> oldColumns = entry.value;
-    for (String column in oldColumns) {
+    for (final String column in oldColumns) {
       expect(newColumns!.contains(column), isTrue,
           reason:
               'Column $column was deleted from table $table at version $newVersion');
@@ -406,7 +406,7 @@ Future<void> _addMutationBatch(
     Database db, int batchId, String uid, List<String> docs) async {
   final proto.WriteBatch batch = proto.WriteBatch()..batchId = batchId;
 
-  for (String doc in docs) {
+  for (final String doc in docs) {
     await db.execute(
         'INSERT INTO document_mutations (uid, path, batch_id) VALUES (?, ?, ?)',
         <dynamic>[

@@ -792,7 +792,7 @@ class RemoteStore implements TargetMetadataProvider {
     // the changes again. (JS updates them first.)
 
     // Re-establish listens for the targets that have been invalidated by existence filter mismatches.
-    for (MapEntry<int, QueryPurpose> entry
+    for (final MapEntry<int, QueryPurpose> entry
         in remoteEvent.targetMismatches.entries) {
       final int targetId = entry.key;
       final QueryData? queryData = _listenTargets[targetId];
@@ -828,7 +828,7 @@ class RemoteStore implements TargetMetadataProvider {
     );
 
     // Update in-memory resume tokens.
-    for (MapEntry<int, TargetChange> entry
+    for (final MapEntry<int, TargetChange> entry
         in remoteEvent.targetChanges.entries) {
       final TargetChange targetChange = entry.value;
       final int targetId = entry.key;
@@ -851,7 +851,7 @@ class RemoteStore implements TargetMetadataProvider {
   /// targets that are no longer tracked.
   RemoteEvent _toSdkRemoteEvent(RemoteEvent remoteEvent) {
     final Map<int, TargetChange> targetChanges = <int, TargetChange>{};
-    for (MapEntry<int, TargetChange> entry
+    for (final MapEntry<int, TargetChange> entry
         in remoteEvent.targetChanges.entries) {
       final int? sdkTargetId = _remoteToSdkTargetId[entry.key];
       if (sdkTargetId != null) {
@@ -860,7 +860,7 @@ class RemoteStore implements TargetMetadataProvider {
     }
 
     final Map<int, QueryPurpose> targetMismatches = <int, QueryPurpose>{};
-    for (MapEntry<int, QueryPurpose> entry
+    for (final MapEntry<int, QueryPurpose> entry
         in remoteEvent.targetMismatches.entries) {
       final int? sdkTargetId = _remoteToSdkTargetId[entry.key];
       if (sdkTargetId != null) {
@@ -889,7 +889,7 @@ class RemoteStore implements TargetMetadataProvider {
   ) async {
     final GrpcError? cause = targetChange.cause;
     hardAssert(cause != null, 'Processing target error without a cause');
-    for (int targetId in targetChange.targetIds) {
+    for (final int targetId in targetChange.targetIds) {
       // Ignore targets that have been removed already (an error for an earlier listen of a target names a remote
       // target id that is no longer tracked).
       if (_listenTargets.containsKey(targetId)) {
@@ -1045,7 +1045,7 @@ class RemoteStore implements TargetMetadataProvider {
     _writeHandshakeHandled = true;
     _writeStreamFailed = false;
     _updateConnectivityDetector();
-    for (MutationBatch batch in _writePipeline) {
+    for (final MutationBatch batch in _writePipeline) {
       _writeStream.writeMutations(batch.mutations);
     }
 

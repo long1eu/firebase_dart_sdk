@@ -709,7 +709,7 @@ class SpecClient implements RemoteStoreCallback {
     final Map<String, Object?> values = <String, Object?>{};
     final Iterable<String> keys = obj.keys;
 
-    for (String key in keys) {
+    for (final String key in keys) {
       values[key] = _parseObject(obj[key]);
     }
     return values;
@@ -1463,7 +1463,7 @@ class SpecClient implements RemoteStoreCallback {
     } else if (step.containsKey('failDatabase')) {
       _doFailDatabase(step['failDatabase']);
     } else {
-      for (String unsupported in unsupportedSteps) {
+      for (final String unsupported in unsupportedSteps) {
         if (step.containsKey(unsupported)) {
           throw UnsupportedSpecFeature('step $unsupported');
         }
@@ -1531,7 +1531,7 @@ class SpecClient implements RemoteStoreCallback {
 
   void _validateStepExpectations(List<dynamic>? stepExpectations) {
     if (stepExpectations == null) {
-      for (QueryEvent event in _events) {
+      for (final QueryEvent event in _events) {
         fail('Unexpected event: $event');
       }
       return;
@@ -1659,7 +1659,7 @@ class SpecClient implements RemoteStoreCallback {
         final Map<String, dynamic> activeTargets = expected['activeTargets'];
         final Iterable<String> keys = activeTargets.keys;
 
-        for (String targetIdString in keys) {
+        for (final String targetIdString in keys) {
           final int targetId = int.parse(targetIdString);
           final Map<String, dynamic> queryDataJson =
               activeTargets[targetIdString];
@@ -1752,12 +1752,12 @@ class SpecClient implements RemoteStoreCallback {
     // Validate that each limbo doc has an expected active target (as JS, only while the watch stream is open: an
     // offline client keeps its limbo resolutions without active targets).
     if (_datastore.isWatchStreamOpen) {
-      for (MapEntry<DocumentKey, int> limboDoc in actualLimboDocs.entries) {
+      for (final MapEntry<DocumentKey, int> limboDoc in actualLimboDocs.entries) {
         expect(_expectedActiveTargets.containsKey(limboDoc.value), isTrue);
       }
     }
 
-    for (DocumentKey expectedLimboDoc in _expectedLimboDocs) {
+    for (final DocumentKey expectedLimboDoc in _expectedLimboDocs) {
       expect(actualLimboDocs.containsKey(expectedLimboDoc), isTrue);
       actualLimboDocs.remove(expectedLimboDoc);
     }
@@ -1768,7 +1768,7 @@ class SpecClient implements RemoteStoreCallback {
     final Set<DocumentKey> actualLimboDocs =
         _syncEngine.getEnqueuedLimboDocumentResolutions().toSet();
 
-    for (DocumentKey key in actualLimboDocs) {
+    for (final DocumentKey key in actualLimboDocs) {
       expect(
         _expectedEnqueuedLimboDocs.contains(key),
         isTrue,
@@ -1777,7 +1777,7 @@ class SpecClient implements RemoteStoreCallback {
       );
     }
 
-    for (DocumentKey key in _expectedEnqueuedLimboDocs) {
+    for (final DocumentKey key in _expectedEnqueuedLimboDocs) {
       expect(
         actualLimboDocs.contains(key),
         isTrue,
@@ -1798,7 +1798,7 @@ class SpecClient implements RemoteStoreCallback {
     }
 
     final Map<int, QueryData> actualTargets = _datastore.activeTargets;
-    for (MapEntry<int, QueryData> expected in _expectedActiveTargets.entries) {
+    for (final MapEntry<int, QueryData> expected in _expectedActiveTargets.entries) {
       // The spec names SDK target ids; the datastore sees the remote target ids the remote store mapped them to.
       final int remoteTargetId = _remoteTargetId(expected.key);
       expect(actualTargets.containsKey(remoteTargetId), isTrue,

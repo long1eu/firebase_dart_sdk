@@ -29,7 +29,7 @@ Future<void> main() => runExample('read-write', (db, root) async {
   print('after set: ${(await ada.get()).value}');
 
   // Values are plain Dart data. Read them with patterns.
-  if ((await ada.get()).value case {'age': num age}) {
+  if ((await ada.get()).value case {'age': final num age}) {
     print('age is $age');
   }
 

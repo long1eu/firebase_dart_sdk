@@ -64,7 +64,7 @@ class TargetState {
     ImmutableSortedSet<DocumentKey> modifiedDocuments = DocumentKey.emptyKeySet;
     ImmutableSortedSet<DocumentKey> removedDocuments = DocumentKey.emptyKeySet;
 
-    for (MapEntry<DocumentKey, DocumentViewChangeType> entry
+    for (final MapEntry<DocumentKey, DocumentViewChangeType> entry
         in _documentChanges.entries) {
       final DocumentKey key = entry.key;
       final DocumentViewChangeType changeType = entry.value;

@@ -172,7 +172,7 @@ class TransactionClient {
         documents[doc.key] = doc;
         if (documents.length == expectedCount) {
           completer.complete(<MaybeDocument>[
-            for (DocumentKey key in keys)
+            for (final DocumentKey key in keys)
               if (documents.containsKey(key)) documents[key]!,
           ]);
           finish();
@@ -188,7 +188,7 @@ class TransactionClient {
           // The server closed the stream early: report what was received (in
           // key order) instead of an empty result.
           completer.complete(<MaybeDocument>[
-            for (DocumentKey key in keys)
+            for (final DocumentKey key in keys)
               if (documents.containsKey(key)) documents[key]!,
           ]);
         }

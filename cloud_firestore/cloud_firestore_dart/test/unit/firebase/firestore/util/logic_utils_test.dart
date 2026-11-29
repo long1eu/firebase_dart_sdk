@@ -366,7 +366,7 @@ void main() {
         ]));
 
     // Other operators should remain the same.
-    for (FieldFilter other in others) {
+    for (final FieldFilter other in others) {
       expect(LogicUtils.computeInExpansion(other), other);
     }
   });

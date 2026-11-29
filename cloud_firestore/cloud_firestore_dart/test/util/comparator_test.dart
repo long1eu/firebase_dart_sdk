@@ -83,11 +83,11 @@ class ComparatorTester<T> {
     for (int referenceIndex = 0;
         referenceIndex < _equalityGroups.length;
         referenceIndex++) {
-      for (T reference in _equalityGroups[referenceIndex]) {
+      for (final T reference in _equalityGroups[referenceIndex]) {
         for (int otherIndex = 0;
             otherIndex < _equalityGroups.length;
             otherIndex++) {
-          for (T other in _equalityGroups[otherIndex]) {
+          for (final T other in _equalityGroups[otherIndex]) {
             expect(_compare(reference, other).sign,
                 referenceIndex.compareTo(otherIndex).sign,
                 reason: 'compare($reference, $other) must order group '
@@ -101,10 +101,10 @@ class ComparatorTester<T> {
   /// Enforces `a == b` if and only if `compare(a, b) == 0` for every pair of
   /// items, which means items of different groups must not be equal.
   void _doTestEqualsCompatibility() {
-    for (List<T> referenceGroup in _equalityGroups) {
-      for (T reference in referenceGroup) {
-        for (List<T> otherGroup in _equalityGroups) {
-          for (T other in otherGroup) {
+    for (final List<T> referenceGroup in _equalityGroups) {
+      for (final T reference in referenceGroup) {
+        for (final List<T> otherGroup in _equalityGroups) {
+          for (final T other in otherGroup) {
             expect(reference == other, _compare(reference, other) == 0,
                 reason: 'Testing == for compatibility with '
                     'compare()/compareTo() on $reference and $other, add a '

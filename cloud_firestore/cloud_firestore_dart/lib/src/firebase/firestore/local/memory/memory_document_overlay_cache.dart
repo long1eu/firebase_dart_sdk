@@ -41,7 +41,7 @@ class MemoryDocumentOverlayCache implements DocumentOverlayCache {
     Iterable<DocumentKey> keys,
   ) async {
     final Map<DocumentKey, Overlay> result = <DocumentKey, Overlay>{};
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       final Overlay? overlay = _overlays[key];
       if (overlay != null) {
         result[key] = overlay;
@@ -73,7 +73,7 @@ class MemoryDocumentOverlayCache implements DocumentOverlayCache {
     int largestBatchId,
     Map<DocumentKey, Mutation> overlays,
   ) async {
-    for (MapEntry<DocumentKey, Mutation> entry in overlays.entries) {
+    for (final MapEntry<DocumentKey, Mutation> entry in overlays.entries) {
       _saveOverlay(largestBatchId, entry.value);
     }
   }
@@ -82,7 +82,7 @@ class MemoryDocumentOverlayCache implements DocumentOverlayCache {
   Future<void> removeOverlaysForBatchId(int batchId) async {
     final Set<DocumentKey>? keys = _overlayByBatchId.remove(batchId);
     if (keys != null) {
-      for (DocumentKey key in keys) {
+      for (final DocumentKey key in keys) {
         _overlays = _overlays.remove(key);
       }
     }
@@ -90,7 +90,7 @@ class MemoryDocumentOverlayCache implements DocumentOverlayCache {
 
   @override
   Future<void> removeOverlays(Iterable<DocumentKey> keys) async {
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       final Overlay? existing = _overlays[key];
       if (existing != null) {
         _overlayByBatchId[existing.largestBatchId]!.remove(key);
@@ -155,7 +155,7 @@ class MemoryDocumentOverlayCache implements DocumentOverlayCache {
     final SplayTreeMap<int, Map<DocumentKey, Overlay>> batchIdToOverlays =
         SplayTreeMap<int, Map<DocumentKey, Overlay>>();
 
-    for (MapEntry<DocumentKey, Overlay> entry in _overlays) {
+    for (final MapEntry<DocumentKey, Overlay> entry in _overlays) {
       final Overlay overlay = entry.value;
       final ResourcePath path = overlay.key.path;
       if (path.segments[path.length - 2] != collectionGroup) {
@@ -170,7 +170,7 @@ class MemoryDocumentOverlayCache implements DocumentOverlayCache {
     }
 
     final Map<DocumentKey, Overlay> result = <DocumentKey, Overlay>{};
-    for (Map<DocumentKey, Overlay> overlays in batchIdToOverlays.values) {
+    for (final Map<DocumentKey, Overlay> overlays in batchIdToOverlays.values) {
       result.addAll(overlays);
       if (result.length >= count) {
         break;

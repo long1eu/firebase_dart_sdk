@@ -204,7 +204,7 @@ class View {
         ? oldDocumentSet.getFirstDocument()
         : null;
 
-    for (MapEntry<DocumentKey, MaybeDocument> entry in docChanges) {
+    for (final MapEntry<DocumentKey, MaybeDocument> entry in docChanges) {
       final DocumentKey key = entry.key;
       final Document? oldDoc = oldDocumentSet.getDocument(key);
       Document? newDoc;
@@ -666,17 +666,17 @@ class View {
 
   void _applyTargetChange(TargetChange? targetChange) {
     if (targetChange != null) {
-      for (DocumentKey documentKey in targetChange.addedDocuments) {
+      for (final DocumentKey documentKey in targetChange.addedDocuments) {
         _syncedDocuments = _syncedDocuments.insert(documentKey);
         _removedByWatch.remove(documentKey);
       }
-      for (DocumentKey documentKey in targetChange.modifiedDocuments) {
+      for (final DocumentKey documentKey in targetChange.modifiedDocuments) {
         hardAssertLazy(
           _syncedDocuments.contains(documentKey),
           () => 'Modified document $documentKey not found in view.',
         );
       }
-      for (DocumentKey documentKey in targetChange.removedDocuments) {
+      for (final DocumentKey documentKey in targetChange.removedDocuments) {
         _syncedDocuments = _syncedDocuments.remove(documentKey);
         if (documentSet.getDocument(documentKey) != null) {
           _removedByWatch.add(documentKey);
@@ -695,7 +695,7 @@ class View {
     // TODO(long1eu): Do this incrementally so that it's not quadratic when updating many documents.
     final ImmutableSortedSet<DocumentKey> oldLimboDocs = _limboDocuments;
     _limboDocuments = DocumentKey.emptyKeySet;
-    for (Document doc in documentSet) {
+    for (final Document doc in documentSet) {
       if (_shouldBeLimboDoc(doc.key)) {
         _limboDocuments = _limboDocuments.insert(doc.key);
       }
@@ -704,13 +704,13 @@ class View {
     // Diff the new limbo docs with the old limbo docs.
     final List<LimboDocumentChange> changes = <LimboDocumentChange>[];
 
-    for (DocumentKey key in oldLimboDocs) {
+    for (final DocumentKey key in oldLimboDocs) {
       if (!_limboDocuments.contains(key)) {
         changes.add(LimboDocumentChange(LimboDocumentChangeType.removed, key));
       }
     }
 
-    for (DocumentKey key in _limboDocuments) {
+    for (final DocumentKey key in _limboDocuments) {
       if (!oldLimboDocs.contains(key)) {
         changes.add(LimboDocumentChange(LimboDocumentChangeType.added, key));
       }

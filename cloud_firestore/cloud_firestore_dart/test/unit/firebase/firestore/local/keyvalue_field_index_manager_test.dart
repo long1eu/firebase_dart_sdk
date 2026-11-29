@@ -173,7 +173,7 @@ void main() {
     await addDoc('coll/val1', map(<dynamic>['count', 1]));
     await addDoc('coll/val2', map(<dynamic>['not-count', 2]));
     await addDoc('coll/val3', map(<dynamic>['count', 3]));
-    Query qry = query('coll').orderBy(orderBy('count'));
+    final Query qry = query('coll').orderBy(orderBy('count'));
     await verifyResults(qry, <String>['coll/val1', 'coll/val3']);
   });
 
@@ -196,14 +196,14 @@ void main() {
   test('testAscendingOrderWithLessThanFilter', () async {
     await setUpMultipleOrderBys();
 
-    Query originalQuery = query('coll')
+    final Query originalQuery = query('coll')
         .filter(filter('a', '==', 2))
         .filter(filter('b', '==', 2))
         .filter(filter('c', '<', 5)).orderBy(orderBy('c', 'asc'));
-    Query queryWithNonRestrictedBound = originalQuery
+    final Query queryWithNonRestrictedBound = originalQuery
         .startAt(bound(false, <Object?>[1]))
         .endAt(bound(false, <Object?>[6]));
-    Query queryWithRestrictedBound = originalQuery
+    final Query queryWithRestrictedBound = originalQuery
         .startAt(bound(false, <Object?>[2]))
         .endAt(bound(false, <Object?>[4]));
 
@@ -217,14 +217,14 @@ void main() {
   test('testDescendingOrderWithLessThanFilter', () async {
     await setUpMultipleOrderBys();
 
-    Query originalQuery = query('coll')
+    final Query originalQuery = query('coll')
         .filter(filter('a', '==', 2))
         .filter(filter('b', '==', 2))
         .filter(filter('c', '<', 5)).orderBy(orderBy('c', 'desc'));
-    Query queryWithNonRestrictedBound = originalQuery
+    final Query queryWithNonRestrictedBound = originalQuery
         .startAt(bound(false, <Object?>[6]))
         .endAt(bound(false, <Object?>[1]));
-    Query queryWithRestrictedBound = originalQuery
+    final Query queryWithRestrictedBound = originalQuery
         .startAt(bound(false, <Object?>[4]))
         .endAt(bound(false, <Object?>[2]));
 
@@ -238,14 +238,14 @@ void main() {
   test('testAscendingOrderWithGreaterThanFilter', () async {
     await setUpMultipleOrderBys();
 
-    Query originalQuery = query('coll')
+    final Query originalQuery = query('coll')
         .filter(filter('a', '==', 2))
         .filter(filter('b', '==', 2))
         .filter(filter('c', '>', 2)).orderBy(orderBy('c', 'asc'));
-    Query queryWithNonRestrictedBound = originalQuery
+    final Query queryWithNonRestrictedBound = originalQuery
         .startAt(bound(false, <Object?>[2]))
         .endAt(bound(false, <Object?>[6]));
-    Query queryWithRestrictedBound = originalQuery
+    final Query queryWithRestrictedBound = originalQuery
         .startAt(bound(false, <Object?>[3]))
         .endAt(bound(false, <Object?>[5]));
 
@@ -259,14 +259,14 @@ void main() {
   test('testDescendingOrderWithGreaterThanFilter', () async {
     await setUpMultipleOrderBys();
 
-    Query originalQuery = query('coll')
+    final Query originalQuery = query('coll')
         .filter(filter('a', '==', 2))
         .filter(filter('b', '==', 2))
         .filter(filter('c', '>', 2)).orderBy(orderBy('c', 'desc'));
-    Query queryWithNonRestrictedBound = originalQuery
+    final Query queryWithNonRestrictedBound = originalQuery
         .startAt(bound(false, <Object?>[6]))
         .endAt(bound(false, <Object?>[2]));
-    Query queryWithRestrictedBound = originalQuery
+    final Query queryWithRestrictedBound = originalQuery
         .startAt(bound(false, <Object?>[5]))
         .endAt(bound(false, <Object?>[3]));
 
@@ -279,7 +279,7 @@ void main() {
 
   test('testEqualityFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('count', '==', 2));
+    final Query qry = query('coll').filter(filter('count', '==', 2));
     await verifyResults(qry, <String>['coll/val2']);
   });
 
@@ -289,7 +289,7 @@ void main() {
     await addDoc('coll/val1', map(<dynamic>['count', 1]));
     await addDoc('coll/val2', map(<dynamic>['count', 2]));
 
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('count', '!=', 2)).orderBy(orderBy('count'));
     await verifyResults(qry, <String>['coll/val1']);
   });
@@ -309,13 +309,13 @@ void main() {
           'a',
           map(<dynamic>['b', 2])
         ]));
-    Query qry = query('coll').filter(filter('a.b', '==', 2));
+    final Query qry = query('coll').filter(filter('a.b', '==', 2));
     await verifyResults(qry, <String>['coll/doc2']);
   });
 
   test('testNotEqualsFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('count', '!=', 2));
+    final Query qry = query('coll').filter(filter('count', '!=', 2));
     await verifyResults(qry, <String>['coll/val1', 'coll/val3']);
   });
 
@@ -362,31 +362,31 @@ void main() {
 
   test('testLessThanFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('count', '<', 2));
+    final Query qry = query('coll').filter(filter('count', '<', 2));
     await verifyResults(qry, <String>['coll/val1']);
   });
 
   test('testLessThanOrEqualsFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('count', '<=', 2));
+    final Query qry = query('coll').filter(filter('count', '<=', 2));
     await verifyResults(qry, <String>['coll/val1', 'coll/val2']);
   });
 
   test('testGreaterThanOrEqualsFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('count', '>=', 2));
+    final Query qry = query('coll').filter(filter('count', '>=', 2));
     await verifyResults(qry, <String>['coll/val2', 'coll/val3']);
   });
 
   test('testGreaterThanFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('count', '>', 2));
+    final Query qry = query('coll').filter(filter('count', '>', 2));
     await verifyResults(qry, <String>['coll/val3']);
   });
 
   test('testRangeFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('count', '>', 1))
         .filter(filter('count', '<', 3));
     await verifyResults(qry, <String>['coll/val2']);
@@ -394,14 +394,14 @@ void main() {
 
   test('testStartAtFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').orderBy(orderBy('count'))
+    final Query qry = query('coll').orderBy(orderBy('count'))
         .startAt(bound(true, <Object?>[2]));
     await verifyResults(qry, <String>['coll/val2', 'coll/val3']);
   });
 
   test('testAppliesStartAtFilterWithNotIn', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('count', '!=', 2)).orderBy(orderBy('count'))
         .startAt(bound(true, <Object?>[2]));
     await verifyResults(qry, <String>['coll/val3']);
@@ -409,28 +409,28 @@ void main() {
 
   test('testStartAfterFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').orderBy(orderBy('count'))
+    final Query qry = query('coll').orderBy(orderBy('count'))
         .startAt(bound(false, <Object?>[2]));
     await verifyResults(qry, <String>['coll/val3']);
   });
 
   test('testEndAtFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').orderBy(orderBy('count'))
+    final Query qry = query('coll').orderBy(orderBy('count'))
         .endAt(bound(true, <Object?>[2]));
     await verifyResults(qry, <String>['coll/val1', 'coll/val2']);
   });
 
   test('testEndBeforeFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').orderBy(orderBy('count'))
+    final Query qry = query('coll').orderBy(orderBy('count'))
         .endAt(bound(false, <Object?>[2]));
     await verifyResults(qry, <String>['coll/val1']);
   });
 
   test('testRangeWithBoundFilter', () async {
     await setUpSingleValueFilter();
-    Query startAt = query('coll')
+    final Query startAt = query('coll')
         .filter(filter('count', '>=', 1))
         .filter(filter('count', '<=', 3)).orderBy(orderBy('count'))
         .startAt(bound(false, <Object?>[1]))
@@ -440,20 +440,20 @@ void main() {
 
   test('testInFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('count', 'in', <Object?>[1, 3]));
+    final Query qry = query('coll').filter(filter('count', 'in', <Object?>[1, 3]));
     await verifyResults(qry, <String>['coll/val1', 'coll/val3']);
   });
 
   test('testNotInFilter', () async {
     await setUpSingleValueFilter();
-    Query qry =
+    final Query qry =
         query('coll').filter(filter('count', 'not-in', <Object?>[1, 2]));
     await verifyResults(qry, <String>['coll/val3']);
   });
 
   test('testNotInWithGreaterThanFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('count', '>', 1))
         .filter(filter('count', 'not-in', <Object?>[2]));
     await verifyResults(qry, <String>['coll/val3']);
@@ -461,7 +461,7 @@ void main() {
 
   test('testOutOfBoundsNotInWithGreaterThanFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('count', '>', 2))
         .filter(filter('count', 'not-in', <Object?>[1]));
     await verifyResults(qry, <String>['coll/val3']);
@@ -469,7 +469,7 @@ void main() {
 
   test('testArrayContainsFilter', () async {
     await setUpArrayValueFilter();
-    Query qry = query('coll').filter(filter('values', 'array-contains', 1));
+    final Query qry = query('coll').filter(filter('values', 'array-contains', 1));
     await verifyResults(qry, <String>['coll/arr1']);
   });
 
@@ -514,7 +514,7 @@ void main() {
           2
         ]));
 
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('a', 'array-contains', 1))
         .filter(filter('b', '!=', 1));
     await verifyResults(qry, <String>['coll/val2']);
@@ -553,7 +553,7 @@ void main() {
           <Object?>[2, 2]
         ]));
 
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('a', 'array-contains', 1))
         .filter(filter('a', '!=', <Object?>[1, 2]));
     await verifyResults(qry, <String>['coll/val1', 'coll/val3']);
@@ -633,7 +633,7 @@ void main() {
 
   test('testArrayContainsAnyFilter', () async {
     await setUpArrayValueFilter();
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('values', 'array-contains-any', <Object?>[1, 2, 4]));
     await verifyResults(qry, <String>['coll/arr1', 'coll/arr2']);
   });
@@ -644,14 +644,14 @@ void main() {
     await setUpArrayValueFilter();
     await setUpSingleValueFilter();
     await addDoc('coll/nonmatching', map(<dynamic>['values', 1]));
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('values', 'array-contains-any', <Object?>[1]));
     await verifyResults(qry, <String>['coll/arr1']);
   });
 
   test('testNoMatchingFilter', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('unknown', '==', true));
+    final Query qry = query('coll').filter(filter('unknown', '==', true));
     expect(indexManager.getIndexType(qry.toTarget()), IndexType.none);
     expect(
         await indexManager.getDocumentsMatchingTarget(qry.toTarget()), isNull);
@@ -659,7 +659,7 @@ void main() {
 
   test('testNoMatchingDocs', () async {
     await setUpSingleValueFilter();
-    Query qry = query('coll').filter(filter('count', '==', -1));
+    final Query qry = query('coll').filter(filter('count', '==', -1));
     await verifyResults(qry, <String>[]);
   });
 
@@ -669,7 +669,7 @@ void main() {
     await addDoc('coll/boolean', map(<dynamic>['value', true]));
     await addDoc('coll/string', map(<dynamic>['value', 'true']));
     await addDoc('coll/number', map(<dynamic>['value', 1]));
-    Query qry = query('coll').filter(filter('value', '==', true));
+    final Query qry = query('coll').filter(filter('value', '==', true));
     await verifyResults(qry, <String>['coll/boolean']);
   });
 
@@ -679,7 +679,7 @@ void main() {
     await addDoc('coll1/doc1', map(<dynamic>['value', true]));
     await addDoc('coll2/doc2/coll1/doc1', map(<dynamic>['value', true]));
     await addDoc('coll2/doc2', map(<dynamic>['value', true]));
-    Query qry = Query(ResourcePath.empty, collectionGroup: 'coll1')
+    final Query qry = Query(ResourcePath.empty, collectionGroup: 'coll1')
         .filter(filter('value', '==', true));
     await verifyResults(qry, <String>['coll1/doc1', 'coll2/doc2/coll1/doc1']);
   });
@@ -690,7 +690,7 @@ void main() {
     await addDoc('coll/doc1', map(<dynamic>['value', 1]));
     await addDoc('coll/doc2', map(<dynamic>['value', 1]));
     await addDoc('coll/doc3', map(<dynamic>['value', 1]));
-    Query qry = query('coll').filter(filter('value', '==', 1)).limitToFirst(2);
+    final Query qry = query('coll').filter(filter('value', '==', 1)).limitToFirst(2);
     await verifyResults(qry, <String>['coll/doc1', 'coll/doc2']);
   });
 
@@ -720,7 +720,7 @@ void main() {
           'value',
           <Object?>[2, 'foo']
         ]));
-    Query qry = query('coll')
+    final Query qry = query('coll')
         .filter(filter('value', 'array-contains', 'foo')).orderBy(orderBy('value'))
         .limitToFirst(2);
     await verifyResults(qry, <String>['coll/doc1', 'coll/doc3']);
@@ -729,7 +729,7 @@ void main() {
   test('testIndexEntriesAreUpdated', () async {
     await indexManager.addFieldIndex(fieldIndex('coll',
         fieldsAndKinds: <Object>['value', SegmentKind.ascending]));
-    Query qry = query('coll').orderBy(orderBy('value'));
+    final Query qry = query('coll').orderBy(orderBy('value'));
 
     await addDoc('coll/doc1', map(<dynamic>['value', true]));
     await verifyResults(qry, <String>['coll/doc1']);
@@ -744,7 +744,7 @@ void main() {
   test('testIndexEntriesAreUpdatedWithDeletedDoc', () async {
     await indexManager.addFieldIndex(fieldIndex('coll',
         fieldsAndKinds: <Object>['value', SegmentKind.ascending]));
-    Query qry = query('coll').orderBy(orderBy('value'));
+    final Query qry = query('coll').orderBy(orderBy('value'));
 
     await addDoc('coll/doc1', map(<dynamic>['value', true]));
     await verifyResults(qry, <String>['coll/doc1']);
@@ -951,7 +951,7 @@ void main() {
       await addDoc('coll/${canonicalId(data[i])}', data[i]);
     }
 
-    Query q = query('coll');
+    final Query q = query('coll');
 
     await verifyResults(q.orderBy(orderBy('int')),
         <String>['coll/{array:[1,foo],int:1}', 'coll/{array:[3,foo],int:3}']);
@@ -1206,15 +1206,15 @@ void main() {
   test('testPersistsIndexOffset', () async {
     await indexManager.addFieldIndex(fieldIndex('coll1',
         fieldsAndKinds: <Object>['value', SegmentKind.ascending]));
-    IndexOffset offset = IndexOffset(version(20), key('coll/doc'), 42);
+    final IndexOffset offset = IndexOffset(version(20), key('coll/doc'), 42);
     await indexManager.updateCollectionGroup('coll1', offset);
 
     indexManager = persistence.getIndexManager(User.unauthenticated);
     await indexManager.start();
 
-    List<FieldIndex> indexes = indexManager.getFieldIndexes('coll1');
+    final List<FieldIndex> indexes = indexManager.getFieldIndexes('coll1');
     expect(indexes.length, 1);
-    FieldIndex index = indexes.first;
+    final FieldIndex index = indexes.first;
     expect(offset, index.indexState.offset);
   });
 
@@ -1286,7 +1286,7 @@ void main() {
 
     await validateRowCount(1);
 
-    FieldIndex existingIndex = indexManager.getFieldIndexes('coll').first;
+    final FieldIndex existingIndex = indexManager.getFieldIndexes('coll').first;
     await indexManager.deleteFieldIndex(existingIndex);
 
     await validateRowCount(0);
@@ -1344,68 +1344,68 @@ void main() {
           SegmentKind.ascending
         ]));
 
-    Query query1 = query('coll').filter(filter('a', '==', 1));
+    final Query query1 = query('coll').filter(filter('a', '==', 1));
     validateIndexType(query1, IndexType.full);
 
-    Query query2 = query('coll').filter(filter('b', '==', 1));
+    final Query query2 = query('coll').filter(filter('b', '==', 1));
     validateIndexType(query2, IndexType.full);
 
-    Query query3 =
+    final Query query3 =
         query('coll').filter(filter('a', '==', 1)).orderBy(orderBy('a'));
     validateIndexType(query3, IndexType.full);
 
-    Query query4 =
+    final Query query4 =
         query('coll').filter(filter('b', '==', 1)).orderBy(orderBy('b'));
     validateIndexType(query4, IndexType.full);
 
-    Query query5 =
+    final Query query5 =
         query('coll').filter(filter('a', '==', 1)).filter(filter('b', '==', 1));
     validateIndexType(query5, IndexType.partial);
 
-    Query query6 =
+    final Query query6 =
         query('coll').filter(filter('a', '==', 1)).orderBy(orderBy('b'));
     validateIndexType(query6, IndexType.partial);
 
-    Query query7 =
+    final Query query7 =
         query('coll').filter(filter('b', '==', 1)).orderBy(orderBy('a'));
     validateIndexType(query7, IndexType.partial);
 
-    Query query8 =
+    final Query query8 =
         query('coll').filter(filter('c', '==', 1)).filter(filter('d', '==', 1));
     validateIndexType(query8, IndexType.full);
 
-    Query query9 = query('coll')
+    final Query query9 = query('coll')
         .filter(filter('c', '==', 1))
         .filter(filter('d', '==', 1)).orderBy(orderBy('c'));
     validateIndexType(query9, IndexType.full);
 
-    Query query10 = query('coll')
+    final Query query10 = query('coll')
         .filter(filter('c', '==', 1))
         .filter(filter('d', '==', 1)).orderBy(orderBy('d'));
     validateIndexType(query10, IndexType.full);
 
-    Query query11 = query('coll')
+    final Query query11 = query('coll')
         .filter(filter('c', '==', 1))
         .filter(filter('d', '==', 1))
         .orderBy(orderBy('c')).orderBy(orderBy('d'));
     validateIndexType(query11, IndexType.full);
 
-    Query query12 = query('coll')
+    final Query query12 = query('coll')
         .filter(filter('c', '==', 1))
         .filter(filter('d', '==', 1))
         .orderBy(orderBy('d')).orderBy(orderBy('c'));
     validateIndexType(query12, IndexType.full);
 
-    Query query13 = query('coll')
+    final Query query13 = query('coll')
         .filter(filter('c', '==', 1))
         .filter(filter('d', '==', 1)).orderBy(orderBy('e'));
     validateIndexType(query13, IndexType.partial);
 
-    Query query14 =
+    final Query query14 =
         query('coll').filter(filter('c', '==', 1)).filter(filter('d', '<=', 1));
     validateIndexType(query14, IndexType.full);
 
-    Query query15 = query('coll')
+    final Query query15 = query('coll')
         .filter(filter('c', '==', 1))
         .filter(filter('d', '>', 1)).orderBy(orderBy('d'));
     validateIndexType(query15, IndexType.full);
@@ -1427,76 +1427,76 @@ void main() {
         ]));
 
     // OR qry without orderBy without limit which has missing sub-target indexes.
-    Query query1 = query('coll').filter(
+    final Query query1 = query('coll').filter(
         orFilters(<Filter>[filter('a', '==', 1), filter('c', '==', 1)]));
     validateIndexType(query1, IndexType.none);
 
     // OR qry with explicit orderBy without limit which has missing sub-target indexes.
-    Query query2 = query('coll')
+    final Query query2 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '==', 1), filter('c', '==', 1)])).orderBy(orderBy('c'));
     validateIndexType(query2, IndexType.none);
 
     // OR qry with implicit orderBy without limit which has missing sub-target indexes.
-    Query query3 = query('coll')
+    final Query query3 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '==', 1), filter('c', '>', 1)]));
     validateIndexType(query3, IndexType.none);
 
     // OR qry with explicit orderBy with limit which has missing sub-target indexes.
-    Query query4 = query('coll')
+    final Query query4 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '==', 1), filter('c', '==', 1)])).orderBy(orderBy('c'))
         .limitToFirst(2);
     validateIndexType(query4, IndexType.none);
 
     // OR qry with implicit orderBy with limit which has missing sub-target indexes.
-    Query query5 = query('coll')
+    final Query query5 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '==', 1), filter('c', '>', 1)]))
         .limitToLast(2);
     validateIndexType(query5, IndexType.none);
 
     // OR qry without orderBy without limit which has all sub-target indexes.
-    Query query6 = query('coll').filter(
+    final Query query6 = query('coll').filter(
         orFilters(<Filter>[filter('a', '==', 1), filter('b', '==', 1)]));
     validateIndexType(query6, IndexType.full);
 
     // OR qry with explicit orderBy without limit which has all sub-target indexes.
-    Query query7 = query('coll')
+    final Query query7 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '==', 1), filter('b', '==', 1)])).orderBy(orderBy('a'));
     validateIndexType(query7, IndexType.full);
 
     // OR qry with implicit orderBy without limit which has all sub-target indexes.
-    Query query8 = query('coll')
+    final Query query8 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '>', 1), filter('b', '==', 1)]));
     validateIndexType(query8, IndexType.full);
 
     // OR qry without orderBy with limit which has all sub-target indexes.
-    Query query9 = query('coll')
+    final Query query9 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '==', 1), filter('b', '==', 1)]))
         .limitToFirst(2);
     validateIndexType(query9, IndexType.partial);
 
     // OR qry with explicit orderBy with limit which has all sub-target indexes.
-    Query query10 = query('coll')
+    final Query query10 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '==', 1), filter('b', '==', 1)])).orderBy(orderBy('a'))
         .limitToFirst(2);
     validateIndexType(query10, IndexType.partial);
 
     // OR qry with implicit orderBy with limit which has all sub-target indexes.
-    Query query11 = query('coll')
+    final Query query11 = query('coll')
         .filter(orFilters(<Filter>[filter('a', '>', 1), filter('b', '==', 1)]))
         .limitToLast(2);
     validateIndexType(query11, IndexType.partial);
   });
 
   test('TestCreateTargetIndexesCreatesFullIndexesForEachSubTarget', () async {
-    Query qry = query('coll').filter(orFilters(<Filter>[
+    final Query qry = query('coll').filter(orFilters(<Filter>[
       filter('a', '==', 1),
       filter('b', '==', 2),
       filter('c', '==', 3)
     ]));
 
-    Query subQuery1 = query('coll').filter(filter('a', '==', 1));
-    Query subQuery2 = query('coll').filter(filter('b', '==', 2));
-    Query subQuery3 = query('coll').filter(filter('c', '==', 3));
+    final Query subQuery1 = query('coll').filter(filter('a', '==', 1));
+    final Query subQuery2 = query('coll').filter(filter('b', '==', 2));
+    final Query subQuery3 = query('coll').filter(filter('c', '==', 3));
 
     validateIndexType(qry, IndexType.none);
     validateIndexType(subQuery1, IndexType.none);
@@ -1512,11 +1512,11 @@ void main() {
   });
 
   test('TestCreateTargetIndexesUpgradesPartialIndexToFullIndex', () async {
-    Query qry = query('coll').filter(
+    final Query qry = query('coll').filter(
         andFilters(<Filter>[filter('a', '==', 1), filter('b', '==', 2)]));
 
-    Query subQuery1 = query('coll').filter(filter('a', '==', 1));
-    Query subQuery2 = query('coll').filter(filter('b', '==', 2));
+    final Query subQuery1 = query('coll').filter(filter('a', '==', 1));
+    final Query subQuery2 = query('coll').filter(filter('b', '==', 2));
 
     await indexManager.createTargetIndexes(subQuery1.toTarget());
 
@@ -2004,7 +2004,7 @@ void main() {
     await addDoc('coll/doc13', map(<dynamic>['key', RegexValue('a', 'i')]));
     await addDoc('coll/doc14', map(<dynamic>['key', MaxKey.instance]));
 
-    Query qry = query('coll').orderBy(orderBy('key', 'desc'));
+    final Query qry = query('coll').orderBy(orderBy('key', 'desc'));
     await verifyResults(qry, <String>[
       'coll/doc14', // maxKey
       'coll/doc12', // regex m
@@ -2081,7 +2081,7 @@ void main() {
         ]));
     await addDoc('coll/u', map(<dynamic>['key', MaxKey.instance]));
 
-    Query qry = query('coll').orderBy(orderBy('key', 'desc'));
+    final Query qry = query('coll').orderBy(orderBy('key', 'desc'));
     await verifyResults(qry, <String>[
       'coll/u', // maxKey
       'coll/t', // map

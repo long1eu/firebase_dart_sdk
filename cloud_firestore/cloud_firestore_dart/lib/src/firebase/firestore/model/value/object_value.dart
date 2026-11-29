@@ -60,7 +60,7 @@ class ObjectValue extends FieldValue {
   /// Recursively extracts the FieldPaths that are set in this ObjectValue.
   FieldMask get fieldMask {
     final Set<FieldPath> fields = <FieldPath>{};
-    for (MapEntry<String, FieldValue> entry in internalValue) {
+    for (final MapEntry<String, FieldValue> entry in internalValue) {
       final FieldPath currentPath = FieldPath.fromSingleSegment(entry.key);
       final FieldValue value = entry.value;
       if (value is ObjectValue) {
@@ -72,7 +72,7 @@ class ObjectValue extends FieldValue {
         } else {
           // For nested and non-empty ObjectValues, add the FieldPath of the
           // leaf nodes.
-          for (FieldPath nestedPath in nestedFields) {
+          for (final FieldPath nestedPath in nestedFields) {
             fields.add(currentPath.appendField(nestedPath));
           }
         }
@@ -86,7 +86,7 @@ class ObjectValue extends FieldValue {
   @override
   Map<String, Object?> get value {
     final Map<String, Object?> res = <String, Object?>{};
-    for (MapEntry<String, FieldValue> entry in _value) {
+    for (final MapEntry<String, FieldValue> entry in _value) {
       res[entry.key] = entry.value.value;
     }
     return res;

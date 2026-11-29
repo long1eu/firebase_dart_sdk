@@ -57,14 +57,14 @@ void defineDocumentOverlayCacheTests(
     Future<void> saveOverlays(int largestBatch, List<Mutation> mutations) {
       return persistence.runTransaction('saveOverlays', () {
         return cache.saveOverlays(largestBatch, <DocumentKey, Mutation>{
-          for (Mutation mutation in mutations) mutation.key: mutation,
+          for (final Mutation mutation in mutations) mutation.key: mutation,
         });
       });
     }
 
     Future<void> saveOverlaysForKeys(int largestBatch, List<String> keys) {
       return saveOverlays(largestBatch, <Mutation>[
-        for (String k in keys) setMutation(k, map()),
+        for (final String k in keys) setMutation(k, map()),
       ]);
     }
 
