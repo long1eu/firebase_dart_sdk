@@ -179,6 +179,29 @@ void main() {
         reasonOf(_jwt(<String, Object?>{'nonce': 'other'})),
         ProviderAppFailureReason.nonceMismatch,
       );
+      // The same length, another last character; a longer value that starts with the nonce; a
+      // claim that is not a string, or absent.
+      final String lastDiffers =
+          hashed.substring(0, hashed.length - 1) +
+          (hashed.endsWith('0') ? '1' : '0');
+      for (final Map<String, Object?> claims in <Map<String, Object?>>[
+        <String, Object?>{'nonce': lastDiffers},
+        <String, Object?>{'nonce': '${hashed}0'},
+        <String, Object?>{'nonce': hashed.substring(1)},
+        <String, Object?>{'nonce': hashed.toUpperCase()},
+        <String, Object?>{'nonce': 1},
+        <String, Object?>{
+          'nonce': <String>[hashed],
+        },
+        <String, Object?>{'nonce': null},
+        <String, Object?>{'sub': 'someone'},
+      ]) {
+        expect(
+          reasonOf(_jwt(claims)),
+          ProviderAppFailureReason.nonceMismatch,
+          reason: '$claims',
+        );
+      }
     });
   });
 }

@@ -22,6 +22,9 @@
 - `AppleSignInDetails` and `AppleFullName` have `==` and `hashCode` (their `toString` still leaves out every
   personal field).
 - Doc-only references use `@docImport` instead of imports.
+- `ProviderAppChannel.checkedIdToken` compares the nonce claim without an early exit, as the other nonce
+  checks of the repository do (it compares a public hash: consistency, no change in behaviour). A claim that is not a
+  string is a `nonceMismatch`, as before.
 - `ProviderAppSignInException` stays a `ProviderAppException` of `secure_flow` and is not a `SecureFlowException`
   (that sealed type keeps the four subtypes of `secure_flow` 0.3.0), so an `on SecureFlowException` clause does not
   catch it: catch it on its own, as the example does.

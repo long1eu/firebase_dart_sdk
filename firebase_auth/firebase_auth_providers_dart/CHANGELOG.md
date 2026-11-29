@@ -1,3 +1,14 @@
+## Unreleased
+
+- Security, docs: `signInWithFacebookDevice` and the README document device-code phishing (RFC 8628, section 5.4):
+  the client token is public, so anyone can start a device sign-in for the Meta app and send its code to a user with
+  Facebook's real page. Turn on "Login from Devices" only for a Meta app that needs it, show the app's name and a
+  caution next to the code (`FacebookDeviceFlow(appName:)` of `secure_flow` 0.4.1), and show which account signed in.
+- `OAuthLoopbackProvider` refuses a `facebook.com` provider without `exchangeCode` whatever the case of the provider
+  id (`Facebook.com` passed before).
+- Docs: `OAuthLoopbackProvider` is not to be extended or implemented. It is not `final` yet because it was published
+  without the modifier; it becomes `final` in the next breaking release.
+
 ## 0.4.1
 
 - Needs `secure_flow` 0.4.0.

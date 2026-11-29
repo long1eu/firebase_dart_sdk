@@ -471,6 +471,14 @@ print(result.user?.uid);
   (Authentication, Sign-in method, Facebook) and never in an app. Pass the client token, never the app secret: both
   have the shape `<app id>|<value>`, so this API cannot tell them apart. A secret in an app binary is exposed to anyone
   with the binary.
+- **Device-code phishing.** Because the client token is public, anyone can start a device sign-in for your Meta app
+  and send its code to one of your users with Facebook's real device page; a user who approves it there signs the
+  sender in to this Firebase project as themselves (RFC 8628, section 5.4). No client can prevent that. Set **Login
+  from Devices** to Yes only for a Meta app that needs it (the setting exposes every Facebook user of that Meta app
+  and Firebase project); show your app's name next to the code and tell the person to enter only a code they asked
+  for themselves (`FacebookDeviceFlow(appName:)` of `secure_flow` 0.4.1 puts both in the `DeviceCode` and its text);
+  and after the sign-in show which account signed in (`result.user?.displayName`, `result.user?.email`). See
+  [secure_flow, "What it does not protect against"](../../secure_flow/secure_flow/README.md#what-it-does-not-protect-against).
 - **Meta app settings.** Facebook Login, Settings: **Login from Devices** set to **Yes**. Without it Facebook answers
   "Invalid API method" (error 3), which fails with `invalid-oauth-response` whose `cause` has the reason
   `deviceLoginDisabled` and a message naming the setting. In live mode, permissions

@@ -7,6 +7,21 @@
   failure of a flow: `FacebookDeviceFailure`, `AppleWebFailure`, `ProviderAppException`, `RecaptchaFailure`,
   `OidcDiscoveryException` and the errors of a flow's parser are exceptions of their own. Adding a subtype to the
   sealed `SecureFlowException` is a breaking change and ships only in a major release.
+- Security, docs: device-code phishing (RFC 8628, section 5.4) is documented for `FacebookDeviceFlow`, in its doc
+  and under "What it does not protect against" of the README. The client token is public, so anyone can start a
+  device sign-in for a Meta app and send its code to a user with Facebook's real page; the README no longer says
+  the client token allows "nothing more". Turn on "Login from Devices" only for a Meta app that needs it, show the
+  app's name and a caution next to the code, and show which account signed in.
+- `FacebookDeviceFlow(appName:)` and `FacebookDeviceFlow.appName`, `DeviceCode.appName` and `DeviceCode.caution`:
+  with an app name, the text of the code (`DeviceCode.toString`, what `ConsolePresenter` writes) ends with "to sign
+  in to <app name>. Enter a code only if you asked for it yourself, just now." Without one it is unchanged. A name
+  longer than 64 characters, or with control or text direction characters, is an `ArgumentError`.
+- Security: `FacebookDeviceFlow` shows a verification URL only when it is an `https` page of `facebook.com` or a
+  subdomain of it (default port, printable ASCII). It checked `https`, a host and no user info before. Any other
+  answer fails with `FacebookDeviceFailureReason.response` and nothing is shown.
+- `FacebookDeviceFlow`: the `ArgumentError` of a malformed scope no longer repeats the value (a token pasted there by
+  mistake stayed in the error text).
+- Docs: the README named `SecureFlow.presentDirectlyCancellable`, which does not exist; it is `presentDirectlyUntil`.
 
 ## 0.4.0
 
