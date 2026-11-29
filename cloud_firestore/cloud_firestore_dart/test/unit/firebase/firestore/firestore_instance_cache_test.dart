@@ -1,4 +1,5 @@
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/firestore_multi_db_component.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:test/test.dart';
 
@@ -39,6 +40,42 @@ void main() {
     expect(identical(named, first), isFalse);
     expect(identical(FirebaseFirestore.instanceFor(app: app, databaseId: 'db2'), named),
         isTrue);
+  });
+
+  test('app and database names that join to the same text are different instances',
+      () async {
+    // 'a' + 'b/c' and 'a/b' + 'c': with a key of the two names joined by '/', the second call found the instance of
+    // the first app under its key and terminated it.
+    final FirebaseApp app = newApp('cacheTestJoin');
+    final FirebaseApp other = newApp('cacheTestJoin/b');
+    addTearDown(() async {
+      await app.delete();
+      await other.delete();
+    });
+
+    final FirebaseFirestore first =
+        FirebaseFirestore.instanceFor(app: app, databaseId: 'b/c');
+    final FirebaseFirestore second =
+        FirebaseFirestore.instanceFor(app: other, databaseId: 'c');
+    expect(identical(first, second), isFalse);
+    expect(
+        identical(
+            FirebaseFirestore.instanceFor(app: app, databaseId: 'b/c'), first),
+        isTrue);
+    expect(
+        identical(
+            FirebaseFirestore.instanceFor(app: other, databaseId: 'c'), second),
+        isTrue);
+    expect(
+        FirestoreMultiDbComponent.keyFor('cacheTestJoin', 'b/c'),
+        isNot(FirestoreMultiDbComponent.keyFor('cacheTestJoin/b', 'c')));
+    // The length prefix cannot be imitated by a name either.
+    expect(FirestoreMultiDbComponent.keyFor('1:a', 'b'),
+        isNot(FirestoreMultiDbComponent.keyFor('a', 'b')));
+    expect(FirestoreMultiDbComponent.keyFor('a', '1:a/b'),
+        isNot(FirestoreMultiDbComponent.keyFor('1:a', 'b')));
+    await first.terminate();
+    await second.terminate();
   });
 
   test('shutdown releases the instance', () async {

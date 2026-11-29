@@ -95,6 +95,39 @@ void main() {
       expect(transports, hasLength(1), reason: 'one transport per instance');
     });
 
+    test('app and database names that join to the same text are different '
+        'instances', () async {
+      // 'a' + 'b/c' and 'a/b' + 'c': with a key of the two names joined by
+      // '/', the second call terminated the instance of the first app.
+      final FirebaseApp other = FirebaseApp.withOptions(
+        app.options,
+        dependencies: null,
+        name: '${app.name}/b',
+      );
+      addTearDown(other.delete);
+      final FirebaseFirestore first = newFirestore(databaseName: 'b/c');
+      final FirebaseFirestore second = FirebaseFirestore.instanceFor(
+        app: other,
+        databaseId: 'c',
+      );
+      addTearDown(second.terminate);
+      expect(identical(first, second), isFalse);
+      expect(
+        identical(
+          FirebaseFirestore.instanceFor(app: app, databaseId: 'b/c'),
+          first,
+        ),
+        isTrue,
+      );
+      expect(
+        identical(
+          FirebaseFirestore.instanceFor(app: other, databaseId: 'c'),
+          second,
+        ),
+        isTrue,
+      );
+    });
+
     test('talks to the host of the settings', () async {
       final FirebaseFirestore firestore = newFirestore(
         settings: Settings(host: 'example.test', port: 8443, sslEnabled: false),
