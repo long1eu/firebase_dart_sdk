@@ -197,7 +197,7 @@ in a message, a `toString` or a log line.
 
 With a debug provider, a malformed API key, app id or project id is an `ArgumentError` in the `FirebaseAppCheck`
 constructor (it names the option, never the value), and a missing or empty one is a `StateError` at the first
-exchange. A custom provider needs none of the three. `firebaseAppCheckExceptionCodes` lists the codes.
+exchange. A custom provider needs none of the three. `FirebaseAppCheckException.errorCode` gives the code as an `AppCheckErrorCode` value to `switch` on.
 
 ## Persistence
 

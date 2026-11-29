@@ -56,25 +56,98 @@ class FirebaseAnalytics {
   /// - [batchDelay]: how long the first event of a batch waits for others.
   /// - [maxQueuedEvents]: the most events kept unsent; when it is reached the oldest go first.
   /// - [device]: sent with every request when set; none by default. The validation server in strict mode
-  ///   refused a block without `model` and `browser` (docs/analytics_protocol.md, section 7), which a program
+  ///   refused a block without `model` and `browser`, which a program
   ///   cannot read, so pass one only when you can fill it. [AnalyticsDevice.detect] gives what the platform
   ///   tells.
   /// - [userLocation]: sent with every request when set; the client never guesses a location.
   /// - [onWarning]: receives what the client cannot throw (a store that fails, a refused request); by
   ///   default it goes to `dart:developer`'s `log`.
-  /// - [httpClient], [clock] and [random]: for tests. A client passed in is not closed by [close].
+  /// - [httpClient]: the HTTP client to send with, for a proxy or custom TLS. A client passed in is not
+  ///   closed by [close].
+  /// - [clock] and [random]: for tests, see [FirebaseAnalytics.test].
   FirebaseAnalytics(
+    FirebaseApp app, {
+    String? measurementId,
+    required AnalyticsTransport transport,
+    AnalyticsStore? store,
+    AnalyticsRegion region = AnalyticsRegion.global,
+    Duration sessionTimeout = const Duration(minutes: 30),
+    bool collectionEnabledByDefault = true,
+    Duration batchDelay = const Duration(seconds: 5),
+    int maxQueuedEvents = 1000,
+    AnalyticsDevice? device,
+    AnalyticsUserLocation? userLocation,
+    void Function(String message)? onWarning,
+    http.Client? httpClient,
+    @Deprecated('Use FirebaseAnalytics.test') DateTime Function()? clock,
+    @Deprecated('Use FirebaseAnalytics.test') Random? random,
+  }) : this._(
+         app,
+         measurementId: measurementId,
+         transport: transport,
+         store: store,
+         region: region,
+         sessionTimeout: sessionTimeout,
+         collectionEnabledByDefault: collectionEnabledByDefault,
+         batchDelay: batchDelay,
+         maxQueuedEvents: maxQueuedEvents,
+         device: device,
+         userLocation: userLocation,
+         onWarning: onWarning,
+         httpClient: httpClient,
+         clock: clock,
+         random: random,
+       );
+
+  /// Like the main constructor, with the hooks that tests need: [httpClient] (a client passed in is not
+  /// closed by [close]), [clock] and [random]. Not for application code.
+  @visibleForTesting
+  FirebaseAnalytics.test(
+    FirebaseApp app, {
+    String? measurementId,
+    required AnalyticsTransport transport,
+    AnalyticsStore? store,
+    AnalyticsRegion region = AnalyticsRegion.global,
+    Duration sessionTimeout = const Duration(minutes: 30),
+    bool collectionEnabledByDefault = true,
+    Duration batchDelay = const Duration(seconds: 5),
+    int maxQueuedEvents = 1000,
+    AnalyticsDevice? device,
+    AnalyticsUserLocation? userLocation,
+    void Function(String message)? onWarning,
+    http.Client? httpClient,
+    DateTime Function()? clock,
+    Random? random,
+  }) : this._(
+         app,
+         measurementId: measurementId,
+         transport: transport,
+         store: store,
+         region: region,
+         sessionTimeout: sessionTimeout,
+         collectionEnabledByDefault: collectionEnabledByDefault,
+         batchDelay: batchDelay,
+         maxQueuedEvents: maxQueuedEvents,
+         device: device,
+         userLocation: userLocation,
+         onWarning: onWarning,
+         httpClient: httpClient,
+         clock: clock,
+         random: random,
+       );
+
+  FirebaseAnalytics._(
     this.app, {
     String? measurementId,
     required this.transport,
     AnalyticsStore? store,
-    this.region = AnalyticsRegion.global,
-    this.sessionTimeout = const Duration(minutes: 30),
-    this.collectionEnabledByDefault = true,
-    this.batchDelay = const Duration(seconds: 5),
-    this.maxQueuedEvents = 1000,
-    this.device,
-    this.userLocation,
+    required this.region,
+    required this.sessionTimeout,
+    required this.collectionEnabledByDefault,
+    required this.batchDelay,
+    required this.maxQueuedEvents,
+    required this.device,
+    required this.userLocation,
     void Function(String message)? onWarning,
     http.Client? httpClient,
     DateTime Function()? clock,
@@ -389,11 +462,12 @@ class FirebaseAnalytics {
   /// **For integrations, not for apps.** Remote Config's A/B testing hand-off calls it on an activate that
   /// changes the template, then logs `set_firebase_experiment_state`, as the Firebase JS SDK does. These
   /// names break two rules [setUserProperty] enforces (the `firebase_` prefix and the 24-character limit),
-  /// and whether a GA4 web stream keeps them is not verified (docs/analytics_protocol.md, section 10).
+  /// and whether a GA4 web stream keeps them is not verified.
   ///
   /// Names match `firebase_exp_[A-Za-z0-9_]{1,24}`; values have 1 to 36 characters. The properties count
   /// toward the limit of 25 user properties. The whole map is checked before anything changes: a bad entry,
   /// or more properties than the limit allows, throws [FirebaseAnalyticsException] and changes nothing.
+  // Source: docs/analytics_protocol.md, section 10.
   Future<void> setExperimentProperties(Map<String, String?> properties) async {
     final Map<String, String?> copy = Map<String, String?>.of(properties);
     copy.forEach(checkExperimentProperty);
