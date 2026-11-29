@@ -99,7 +99,9 @@ In `cloud_firestore/cloud_firestore_dart`:
 - **Publishing is the maintainer's manual step.** `release.yml` validates a tag and never
   publishes; CI has no pub.dev credentials. To see which packages have changes to release, run
   `dart tool/release_plan/bin/release_plan.dart --ref origin/main`; `publish.yml` refuses a tag
-  whose package has none (`--check-tag`).
+  whose package has none (`--check-tag`). The maintainer publishes a round with
+  `dart tool/release_plan/bin/release_round.dart`. An agent may run it with `--dry-run` only: never
+  without it, never with `--yes`, and never push a `*-v*` or `v*` tag itself.
 - Do not weaken or remove assertions to make a test pass; report flaky tests instead.
 - Where the port deliberately differs from upstream, `docs/ARCHITECTURE.md` (Firestore) or the
   product's decisions document (`docs/<product>_decisions.md`) lists the deviation and the test

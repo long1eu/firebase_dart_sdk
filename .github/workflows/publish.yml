@@ -6,8 +6,10 @@ name: Publish to pub.dev
 #
 # The tag must point at a commit in which the package's pubspec.yaml is at <version> and its
 # CHANGELOG.md has a `## <version>` heading; the job checks both, then runs a dry run, then
-# publishes. Push the tags in dependency order and wait for each run, because a package cannot be
-# published before the versions it depends on are on pub.dev:
+# publishes. The tags of a round are pushed by `tool/release_plan/bin/release_round.dart`, which
+# computes the dependency order from the pubspecs (dev dependencies included) and waits for each run
+# and for pub.dev before the next tag, because a package cannot be published before the versions it
+# depends on are on pub.dev. The order of the last rounds, for reference:
 #
 #   secure_flow (needed by firebase_auth_providers_dart from its next release on),
 #   firebase_app_dart, firebase_auth_providers_dart, cloud_firestore_dart, then
@@ -24,8 +26,11 @@ name: Publish to pub.dev
 # - pub.dev trusts a short-lived OpenID Connect token that GitHub issues to this job. For that,
 #   each package's admin page on pub.dev has "Automated publishing" enabled for this repository,
 #   with the tag pattern `<package>-v{{version}}` and the environment `pub.dev` required.
-# - The job runs in the GitHub environment `pub.dev`. Give that environment a required reviewer
-#   (Settings > Environments), so that every publish waits for the maintainer's approval.
+# - The job runs in the GitHub environment `pub.dev`, which only tags matching `*-v*` may use and
+#   which has no required reviewer: the gate is the tag push, which a tag ruleset limits to the
+#   repository admins ("Owner setup, once" in tool/README.md).
+# - The round script checks that a package's folder is in the `for candidate in` list below, so a
+#   package added to the repository must be added there too.
 # - pub.dev only allows automated publishing for a package that already exists, so the FIRST
 #   version of a new package is published by hand (`dart pub publish` in its folder).
 #
@@ -33,7 +38,7 @@ name: Publish to pub.dev
 # `tool/release_plan/bin/release_plan.dart --check-tag <tag>`: it fails when the tag's version is not
 # the version in the package's pubspec.yaml, or when nothing the package publishes changed since its
 # latest version on pub.dev (CHANGELOG.md and the version line alone are not a change). So a tag for
-# an unchanged package stops there, before the maintainer is asked to approve. To see which packages
+# an unchanged package stops there, before the publish job. To see which packages
 # have changes, run `dart tool/release_plan/bin/release_plan.dart` (tool/README.md).
 #
 # The repository-wide tag `v<version>` publishes nothing: `release.yml` only validates it.

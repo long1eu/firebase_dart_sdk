@@ -107,6 +107,70 @@
   before every publish. Exit codes: 0 done, 1 the tag failed, 2 an error (git, pub.dev, an unknown package). The tests
   (`cd tool/release_plan && dart pub get && dart test`) use fakes for git and pub.dev; the CI job `release-plan` runs
   them.
+- `release_plan/bin/release_round.dart`: a release round with one confirmation. From the repository root,
+  `dart tool/release_plan/bin/release_round.dart [--dry-run] [--yes] [--from <package>] [--ref <ref>]` (no `pub get`;
+  it needs `git` and an authenticated `gh`, and reads no secret). It fetches the tags, then:
+  - **What is released.** Every package of release_plan's list whose pubspec version at the target commit is not on
+    pub.dev (`https://pub.dev/api/packages/<name>`, all versions). A package already on pub.dev at that version is
+    left out, which is what makes a stopped round resumable. A package not on pub.dev at all is left out with a note
+    (its first version goes out by `publish_first_version.sh`), and a package with changes but an unchanged pubspec
+    version is named in a note.
+  - **One commit.** Every tag of the round points at the same commit, `origin/main` unless `--ref` says otherwise. The
+    round refuses a commit that is not on `origin/main`, or whose latest `ci.yml` run for a push to main has not
+    succeeded.
+  - **Order.** From the pubspecs at that commit: a package comes after every package of the round in its
+    `dependencies` and `dev_dependencies` (pub resolves dev dependencies when it publishes, so a dev dependency on an
+    unpublished version blocks too, as `firebase_storage_dart_platform` needing `cloud_firestore_dart_flutterfire`
+    0.1.3 did). Ties go by name. A cycle fails the round and names it. A package that needs one not on pub.dev at all
+    fails too.
+  - **Checks before any tag**, all listed together, for each package: its folder is in the `for candidate in` list of
+    `publish.yml` (or the publish job fails with "No publishable package is named ..."); release_plan's
+    `--check-tag <package>-v<version>` passes (the pubspec version, and changes to release); `CHANGELOG.md` has a
+    `## <version>` heading; every `packageVersion`, `sdkVersion` or `clientVersion` constant of `lib/` (such as
+    `lib/src/version.dart`, cloud_firestore_dart's `core/version.dart`, firebase_auth_providers_dart's
+    `firebase_user_auth.dart`) holds the pubspec version; no string literal in `lib/` still holds the previous version
+    (the latest on pub.dev) as a whole version (`'0.3.3'`, `'Dart/DartCore/0.3.3/...'`; not comments, not `0.3.31`
+    or `0.3.3-dev.1`), with its file and line; a line that must keep it says `// release-round: ignore`; and the tag is
+    not on the remote at another commit. A tag already on the remote at this commit (a round that stopped) is not
+    pushed again.
+  - **Confirmation.** It prints the commit, the CI run, the tags in order (with what each waits for), the notes and the
+    checks, then asks once: type `yes` (or pass `--yes`). `--dry-run` stops after the plan and pushes nothing; exit
+    code 1 when a check fails.
+  - **The round.** For each package in order: push the tag `<package>-v<version>` at the commit (`git push origin
+    <commit>:refs/tags/<tag>`, no local tag), wait for that tag's "Publish to pub.dev" run on that commit (`gh run list
+    --workflow publish.yml`, then `gh run view` every 15 s; up to 5 minutes for it to start and 45 to complete), then
+    wait until pub.dev lists the version (up to 10 minutes, the delay pub.dev warns of). Only then the next tag.
+  - **When it stops.** At the first run that fails or times out, or a version pub.dev does not list in time, it prints
+    the package, the run URL and how to resume: when the cause is outside the commit, fix it, `gh run rerun <id>
+    --failed`, then run the same command with `--from <package>` (the script finds the tag on the commit and waits for
+    its run); when the fix needs a commit, an admin deletes the tag, the fix is merged, CI passes on main, and the same
+    command runs on the new main. Packages already on pub.dev are skipped either way. `--from` refuses to leave out a
+    package that a later one needs and that is not on pub.dev yet.
+  - Exit codes: 0 done (or a dry run that passed, or nothing to release), 1 a check, the confirmation or a publish
+    failed, 2 an error (git, gh, pub.dev). The tests (`test/release_round_test.dart`, with the release_plan tests) use
+    fakes for git, gh, pub.dev and the clock: no network, no tags.
+  - **Owner setup, once.** The gate is the tag push, not an approval per package. The script cannot check these
+    settings: they are on GitHub and on pub.dev, not in the repository.
+    1. The `pub.dev` environment. On GitHub, the repository's **Settings** > **Environments** > **pub.dev**:
+       - under **Deployment protection rules**, clear **Required reviewers**, then **Save protection rules**;
+       - under **Deployment branches and tags**, choose **Selected branches and tags**, then **Add deployment branch or
+         tag rule**: **Ref type** `Tag`, **Name pattern** `*-v*`, **Add rule**. Remove any branch rule from the list, so
+         that only those tags can use the environment.
+    2. A tag ruleset, so that only admins create or delete release tags. **Settings** > **Rules** > **Rulesets** >
+       **New ruleset** > **New tag ruleset**:
+       - **Ruleset name** `release tags`, **Enforcement status** `Active`;
+       - **Bypass list**: **Add bypass** > **Repository admin**, set to **Always allow**;
+       - **Target tags**: **Add target** > **Include by pattern** > `*-v*`;
+       - **Rules**: check **Restrict creations**, **Restrict updates** and **Restrict deletions** (keep **Block force
+         pushes**);
+       - **Create**.
+    3. Every package of a round has pub.dev's automated publishing on, with its own tag pattern. On pub.dev, the
+       package's **Admin** tab > **Automated publishing** > **Enable publishing from GitHub Actions**: **Repository**
+       `long1eu/firebase_dart_sdk`, **Tag pattern** `<package>-v{{version}}` (for example
+       `cloud_firestore_dart-v{{version}}`), **Require GitHub Actions environment** checked with **Environment**
+       `pub.dev`; **Update**. pub.dev offers this only once the package exists, so a new package gets it after its first
+       version by hand. A package without it fails its publish run (pub.dev refuses the token); the round then stops
+       there and the earlier packages stay published.
 - `print_test_failures.sh <log>`: the failed tests of a `dart test --reporter expanded` log with the first lines of each
   error; the test scripts call it on failure. The scripts name the expanded reporter because `dart test` switches to its
   `github` reporter under GitHub Actions.
@@ -667,14 +731,15 @@
   - `workflows/publish.yml`, on a tag `<package>-v<version>`: publishes that one package to pub.dev. The job `check`
     (whole history and tags, no environment, no token) runs `dart tool/release_plan/bin/release_plan.dart --check-tag
     <tag>` and fails a tag whose version is not the pubspec version or whose package has nothing to release since its
-    version on pub.dev. Only then does the job `publish` start: in the `pub.dev` environment, which waits for the
-    maintainer's approval, it checks the version and the `## <version>` heading again, runs the dry run and publishes
+    version on pub.dev. Only then does the job `publish` start: in the `pub.dev` environment, which only `*-v*` tags
+    can use and which asks for no approval (pushing the tag is the gate: only admins may, see "Owner setup, once" under
+    `release_round.dart`), it checks the version and the `## <version>` heading again, runs the dry run and publishes
     with the OpenID Connect token that pub.dev trusts (no stored secret).
   - `workflows/release.yml`, on a tag `v<version>` (all three packages) or `<package>-v<version>` (one), or by hand with
     a tag: for each package, in dependency order (`secure_flow` for its own tag, then `firebase_app_dart`,
     `firebase_auth_providers_dart`, `cloud_firestore_dart`), the pubspec version matches the tag, `CHANGELOG.md` has a
     `## <version>` heading, and `dart pub publish --dry-run` passes. It never publishes: publishing to pub.dev is a
-    manual step the maintainer runs and approves, and the workflow has no pub.dev credentials.
+    manual step the maintainer starts (`release_round.dart`), and the workflow has no pub.dev credentials.
   - `workflows/secure_storage_signed_macos.yml`, on a push to main that touches `firebase_auth_secure_storage_flutter`
     (with its `example/`) or the workflow, and by hand; never on a pull request. The integration tests of
     `firebase_auth_secure_storage_flutter/example` (`flutter test integration_test -d macos`) against the real
