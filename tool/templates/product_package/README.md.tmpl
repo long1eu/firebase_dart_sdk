@@ -1,0 +1,36 @@
+# __package__
+
+An unofficial pure-Dart client of Firebase __Product__. It runs on the Dart VM and in the browser (dart2js and dart2wasm).
+
+**Status: in development, not released.** Depend on it from this repository. The comparison with the official SDKs is in
+[docs/__product___parity.md](../../docs/__product___parity.md).
+
+## Use
+
+```dart
+import 'package:__package__/__package__.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+
+Future<void> use__Product__(FirebaseApp app) async {
+  final Firebase__Product__ client = Firebase__Product__(app);
+  try {
+    print(client.newRequestId());
+  } on Firebase__Product__Exception catch (e) {
+    // Branch on the typed code; new values may be added in any minor release.
+    switch (e.errorCode) {
+      case __Product__ErrorCode.timeout:
+        print('Try again later.');
+      default:
+        rethrow;
+    }
+  } finally {
+    await client.close();
+  }
+}
+```
+
+## Errors
+
+Every failure of the service is a `Firebase__Product__Exception`, a `FirebaseException` with kebab-case `code` and the
+typed `errorCode`. Calling a client after `close()` throws a `StateError`: that is a bug of the caller, not a failure
+of the service.

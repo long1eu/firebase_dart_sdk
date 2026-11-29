@@ -45,6 +45,72 @@ record the decisions of the Storage and Realtime Database clients.
    checks through one helper. `1e999` from the server passed the request-number, tag and data checks
    of the database client on the web, with hundreds of green VM tests.
 
+## Start from the template
+
+`tool/templates/product_package/` is a minimal skeleton of a pure-Dart product package, and
+`tool/new_package.dart` copies it. From the repository root:
+
+```sh
+dart tool/new_package.dart <product> [--dir <dir>] [--package <name>]
+# for example
+dart tool/new_package.dart widgets
+```
+
+`<product>` is in snake case (`remote_config`). Without options the package is
+`firebase_<product>/firebase_<product>_dart`, and the parity stub is `docs/<product>_parity.md`.
+Nothing is overwritten. The script uses no package and writes nothing until every file is
+rendered. It prints the manual steps it cannot do; they are the checklist below.
+
+What the skeleton holds, so that a new package starts like the others:
+
+- `pubspec.yaml` with the repository's fields, `publish_to: none`, `pubspec_overrides.yaml` and
+  `.pubignore`; `analysis_options.yaml` that includes the root file.
+- A barrel `lib/<package>.dart` with `library;` and `show` exports only.
+- `Firebase<Product>`: immutable configuration, a `@visibleForTesting` `.test(...)` constructor for
+  the clock and the random source, `Future<void> close()` (idempotent), `isClosed`, and a
+  `StateError` for a call after close.
+- `Firebase<Product>Exception` (a `FirebaseException`), the `<Product>ErrorCode` enum with
+  `fromCode`, the `errorCode` getter and the line "New values may be added in any minor release".
+- Tests: every error code maps to its value and back (it iterates the enum, so a new code is
+  covered at once), the close tests, and the README snippet test with its generated file.
+- `README.md` and `CHANGELOG.md` stubs, `LICENSE`, `NOTICE`, and the parity document stub in the
+  table format of [app_check_parity.md](app_check_parity.md).
+
+The template is a starting point, not a design: replace the placeholder operation
+(`newRequestId`) and the example codes with the product's, after the protocol and the parity
+work of "Order of work". The conventions behind it are the design rules above.
+
+### Checklist: the wiring a new package needs
+
+- [ ] `tool/test_all.sh`: a line `"<package>|<dir>/<package>|"` in `PACKAGES`, and a sentence
+      in its header comment that says what the package's tests need.
+- [ ] `.github/workflows/ci.yml`, unit jobs: the package name in the `others` leg of both
+      `unit-legs` and `unit-stable-legs` (the lowest-SDK job also has a "Check formatting" step
+      per package: copy one, and leave out generated `test/readme`; add an "Analyze example and
+      tool" step when the package has `example/` or `tool/`).
+- [ ] `ci.yml`, path filter: a filter in the `changes` job with the package, `lib/` and
+      `pubspec.yaml` of what it depends on, `tool/check_web_imports.dart`, `ci.yml` and
+      `.github/actions/`, and an output for it.
+- [ ] `ci.yml`, browser job (a package that runs on the web): copy `app-check-browser`. It runs
+      `dart tool/check_web_imports.dart <dir>/<package> lib/<package>.dart` and the whole test tree
+      with `dart test -p chrome` and `-c dart2wasm`; VM-only test files are `@TestOn('vm')`.
+- [ ] `tool/public_api/bin/check_public_api.dart`: add the directory to `defaultPackages`, then run
+      `dart tool/public_api/bin/check_public_api.dart --update` and commit the golden it writes.
+- [ ] `docs/<product>_parity.md`: fill in the rows from the JS, Android, iOS and C++ sources,
+      add it to [parity.md](parity.md), and regenerate the product's tab of the "Firebase Dart
+      Parity" page.
+- [ ] Snippet tests: every ```` ```dart ```` block of the README (and of
+      `docs/guides/<product>.md` once it exists, added to `_readmes` of the package's
+      `test/readme_snippets_test.dart`) is compiled. After a change, run
+      `UPDATE_GOLDEN=1 dart test test/readme_snippets_test.dart` and
+      `dart analyze test/readme`. A guide that other packages' snippet tests also read is regenerated
+      in each of them, see [AGENTS.md](../AGENTS.md).
+- [ ] `dart pub get`, `dart format .` and `dart analyze --fatal-infos` in the new package, and its
+      tests.
+- [ ] Release and publish workflows (`release.yml`, `publish.yml`): only when the owner decides to
+      publish. Then also remove `publish_to: none` from the pubspec. Do not add them in a feature
+      change.
+
 ## Order of work
 
 1. **Read** AGENTS.md, CONTRIBUTING.md, ARCHITECTURE.md, [how_we_test.md](how_we_test.md), the

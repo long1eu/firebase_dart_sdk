@@ -1,0 +1,46 @@
+# __Product__ parity with the JS, Android, iOS and C++ SDKs
+
+This document compares the public API and the behaviour of the __Product__ clients of four official SDKs with
+`__package__` (`__dir__/__package__`), feature by feature:
+
+- **JS**: `packages/TODO` of firebase-js-sdk at `TODO`. It is the reference for the protocol.
+- **Android**: `TODO` of firebase-android-sdk at `TODO`.
+- **iOS**: `TODO` of firebase-ios-sdk at `TODO`.
+- **C++**: `TODO` of firebase-cpp-sdk at `TODO`.
+- **Dart**: `__package__` 0.1.0. The Dart column states the behaviour of the package; it was checked against the code.
+
+The Status column compares the Dart behaviour with the SDK named in the cell, or with all of them when it names none:
+
+- **same**: the behaviour of the SDK named in the cell, or of all four
+- **different**: a deliberate change, with the reason in the notes
+- **missing**: not in 0.1.0; the notes say whether it is planned
+- **won't do**: the notes give the reason
+
+Columns after Status:
+
+- **Departure**: the entry of `docs/__product___decisions.md` that explains a row that differs from upstream; `-` when
+  the row matches upstream.
+- **Pinned by**: the test (`DT:file:line`) that asserts the behaviour. `no test` when none exists.
+- **Pending fix**: a fix that is on the row; `-` when there is none.
+
+Path shorthand:
+
+- `J:`, `A:`, `I:` and `C:` are the source directories of the JS, Android, iOS and C++ SDKs named above.
+- `DL:` is `__dir__/__package__/lib/src` of this repository, and `DT:` is `__dir__/__package__/test`.
+
+## Summary
+
+0 feature rows in 1 group.
+
+| Status | Rows |
+|---|---|
+| same | 0 |
+| different | 0 |
+| missing | 0 |
+| won't do | 0 |
+
+## Instance and configuration
+
+| Feature | JS | Android | iOS | C++ | Dart | Status | Departure | Pinned by | Pending fix | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Close | TODO | TODO | TODO | TODO | `Future<void> close()`: idempotent; `isClosed`; a call afterwards throws `StateError` (DL:__plugin__.dart) | different | - | DT:close_test.dart | - | The upstream SDKs have no close; the Dart client owns a subscription to the app. |

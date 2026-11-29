@@ -1,0 +1,78 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:meta/meta.dart';
+
+/// Firebase __Product__ for one [FirebaseApp].
+///
+/// Configuration is immutable: it is given to the constructor. Call [close] when you are done; it
+/// is idempotent. After it, a call throws a [StateError].
+///
+/// ```dart
+/// import 'package:__package__/__package__.dart';
+/// import 'package:firebase_app_dart/firebase_app_dart.dart';
+///
+/// Future<void> useIt(FirebaseApp app) async {
+///   final Firebase__Product__ client = Firebase__Product__(app);
+///   print(client.newRequestId());
+///   await client.close();
+/// }
+/// ```
+final class Firebase__Product__ {
+  /// Creates the client of [app]. Reads nothing and sends nothing.
+  Firebase__Product__(FirebaseApp app) : this._(app, null, null);
+
+  /// Like the main constructor, with the hooks that tests need: [clock] (the wall clock) and
+  /// [random] (a number in `[0, 1)`), so that time and randomness are driven without waiting.
+  @visibleForTesting
+  Firebase__Product__.test(
+    FirebaseApp app, {
+    DateTime Function()? clock,
+    double Function()? random,
+  }) : this._(app, clock, random);
+
+  Firebase__Product__._(
+    this.app,
+    DateTime Function()? clock,
+    double Function()? random,
+  ) : _clock = clock ?? DateTime.now,
+      _random = random ?? Random().nextDouble {
+    _appDeleted = app.onDeleteApp.listen((String _) => unawaited(close()));
+  }
+
+  /// The app this client belongs to.
+  final FirebaseApp app;
+
+  final DateTime Function() _clock;
+  final double Function() _random;
+  late final StreamSubscription<String> _appDeleted;
+  Future<void>? _closing;
+
+  /// Whether [close] was called.
+  bool get isClosed => _closing != null;
+
+  /// A request id: the time and a random part. A placeholder operation; replace it with the first
+  /// real call of the product.
+  ///
+  /// Throws a [StateError] after [close].
+  String newRequestId() {
+    _checkOpen();
+    final int millis = _clock().toUtc().millisecondsSinceEpoch;
+    final String suffix = (_random() * 0xffff).floor().toRadixString(16);
+    return '$millis-$suffix';
+  }
+
+  /// Closes this client and releases what it holds. Calling it again returns the same future.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    await _appDeleted.cancel();
+  }
+
+  void _checkOpen() {
+    if (isClosed) {
+      throw StateError('Firebase__Product__ is closed.');
+    }
+  }
+}

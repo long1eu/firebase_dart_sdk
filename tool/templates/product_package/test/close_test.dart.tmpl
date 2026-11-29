@@ -1,0 +1,53 @@
+import 'package:__package__/__package__.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late FirebaseApp app;
+
+  setUp(() {
+    app = FirebaseApp.withOptions(
+      const FirebaseOptions(
+        apiKey: 'key',
+        appId: '1:1:web:1',
+        projectId: 'project',
+      ),
+      name: 'close-test',
+    );
+  });
+
+  tearDown(() => app.delete());
+
+  test('close is idempotent and sets isClosed', () async {
+    final Firebase__Product__ client = Firebase__Product__(app);
+    expect(client.isClosed, isFalse);
+    final Future<void> first = client.close();
+    expect(client.isClosed, isTrue);
+    expect(identical(client.close(), first), isTrue);
+    await first;
+    await client.close();
+  });
+
+  test('a call after close throws a StateError', () async {
+    final Firebase__Product__ client = Firebase__Product__(app);
+    await client.close();
+    expect(client.newRequestId, throwsStateError);
+  });
+
+  test('deleting the app closes the client', () async {
+    final Firebase__Product__ client = Firebase__Product__(app);
+    await app.delete();
+    await pumpEventQueue();
+    expect(client.isClosed, isTrue);
+  });
+
+  test('the clock and random seams are used', () async {
+    final Firebase__Product__ client = Firebase__Product__.test(
+      app,
+      clock: () => DateTime.utc(2026, 1, 1),
+      random: () => 0.5,
+    );
+    expect(client.newRequestId(), '1767225600000-7fff');
+    await client.close();
+  });
+}
