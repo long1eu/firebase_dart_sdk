@@ -13,8 +13,8 @@ class MemoryEagerReferenceDelegate implements ReferenceDelegate {
   /// decide whether a document is still referenced.
   final MemoryPersistence persistence;
 
-  /// The documents that may have lost their last reference during the running transaction. When it commits, each one
-  /// is checked again and only those that are no longer referenced are removed; null outside a transaction.
+  /// The documents that may have lost their last reference during the running transaction. When it commits, each one is
+  /// checked again and only those that are no longer referenced are removed; null outside a transaction.
   Set<DocumentKey>? orphanedDocuments;
 
   /// The documents that are in memory (referenced by active views) and so are never removed; set by the local store.

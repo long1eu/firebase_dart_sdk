@@ -80,9 +80,8 @@ class SQLiteDocumentOverlayCache implements DocumentOverlayCache {
 
   /// The statement that reads the first overlays of a collection group whose batch id is greater than a given one,
   /// ordered by batch id, then collection path, then document id, at most `LIMIT` rows. It has no path or document
-  /// cursor:
-  /// the rest of the last batch is read by [restOfBatchOfGroupSql] so that a batch is never split. Exposed so tests can
-  /// check its query plan.
+  /// cursor: the rest of the last batch is read by [restOfBatchOfGroupSql] so that a batch is never split. Exposed so
+  /// tests can check its query plan.
   @visibleForTesting
   static const String nextOverlaysOfGroupSql = '''
           SELECT overlay_mutation, largest_batch_id, collection_path, document_id

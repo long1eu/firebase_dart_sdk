@@ -1654,8 +1654,7 @@ class LocalStore implements BundleCallback {
   }
 
   /// Runs one collection of [garbageCollector] in a primary transaction, keeping the targets that are currently
-  /// listened
-  /// to.
+  /// listened to.
   Future<LruGarbageCollectorResults> collectGarbage(
     LruGarbageCollector garbageCollector,
   ) {

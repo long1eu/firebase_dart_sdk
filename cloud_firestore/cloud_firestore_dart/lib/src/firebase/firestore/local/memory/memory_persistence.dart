@@ -78,8 +78,7 @@ class MemoryPersistence extends Persistence {
   }
 
   /// Creates a persistence whose documents are removed by an LRU collector tuned by [params]; [serializer] measures
-  /// their
-  /// size.
+  /// their size.
   factory MemoryPersistence.createLruGcMemoryPersistence(
     LruGarbageCollectorParams params,
     LocalSerializer serializer, [

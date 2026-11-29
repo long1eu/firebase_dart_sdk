@@ -92,9 +92,8 @@ abstract class Persistence {
   /// only while this stays the same. Always 0 for a storage that only this client uses.
   int get changesByOtherClients => 0;
 
-  /// The delegate that tracks which documents are referenced and decides which unreferenced ones are removed (at
-  /// once, or
-  /// by LRU).
+  /// The delegate that tracks which documents are referenced and decides which unreferenced ones are removed (at once,
+  /// or by LRU).
   ReferenceDelegate get referenceDelegate;
 
   /// Returns a [MutationQueue] representing the persisted mutations for the

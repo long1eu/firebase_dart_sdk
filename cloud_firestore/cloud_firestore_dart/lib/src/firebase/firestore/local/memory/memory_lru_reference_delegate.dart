@@ -7,8 +7,7 @@ part of 'memory_persistence.dart';
 /// Provides LRU garbage collection functionality for [MemoryPersistence].
 class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
   /// Creates the delegate of [persistence]; its collector is tuned by [params], and [serializer] measures the size of
-  /// the
-  /// cached documents.
+  /// the cached documents.
   MemoryLruReferenceDelegate(
     this.persistence,
     LruGarbageCollectorParams params,
