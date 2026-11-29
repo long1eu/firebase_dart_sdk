@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../support/rc_sec_harness.dart';
+import '../support/error_fields.dart';
 
 /// Server text that repeats every secret, as a hostile or echoing server would.
 const String _echo =
@@ -155,7 +156,7 @@ void main() {
       final RcSecFixture fixture = await open(backend);
       final FirebaseRemoteConfigException error = await rcErrorOf(
         () => fixture.remoteConfig.fetch(
-          timeout: const Duration(milliseconds: 50),
+          fetchTimeout: const Duration(milliseconds: 50),
         ),
       );
       expect(error.code, 'fetch-timeout');
@@ -506,8 +507,12 @@ final class _UnreadableStore implements KeyValueStore {
       throw _StoreFailure('cannot read: $_echo');
 
   @override
-  Future<void> write(String key, String? value) async =>
+  Future<void> write(String key, String value) async =>
       throw _StoreFailure('cannot write: $_echo');
+
+  @override
+  Future<void> remove(String key) async =>
+      throw _StoreFailure('cannot remove: $_echo');
 
   @override
   Future<String?> update(

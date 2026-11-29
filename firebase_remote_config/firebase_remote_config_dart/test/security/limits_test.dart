@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 
 import '../support/rc_sec_harness.dart';
 import '../support/rc_sec_io.dart';
+import '../support/error_fields.dart';
 
 const int _fetchCap = 8 * 1024 * 1024;
 const int _errorCap = 16 * 1024;

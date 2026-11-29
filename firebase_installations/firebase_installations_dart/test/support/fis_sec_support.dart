@@ -339,14 +339,18 @@ FirebaseInstallations fisSecInstallations(
   DateTime Function()? clock,
   InstallationsLogger? logger,
   Uri? serverOrigin,
-  Map<String, String> headers = const <String, String>{},
+  String? androidPackage,
+  String? androidCert,
+  String? iosBundleId,
   Future<void> Function(Duration duration)? delay,
 }) {
   final FirebaseInstallations installations = FirebaseInstallations.test(
     app,
     store: store,
     httpClient: client,
-    headers: headers,
+    androidPackage: androidPackage,
+    androidCert: androidCert,
+    iosBundleId: iosBundleId,
     logger: logger,
     serverOrigin: serverOrigin ?? fisSecOrigin,
     clock: clock ?? () => fisSecNow,
@@ -392,8 +396,10 @@ String fisSecErrorText(Object? error) {
     return <String?>[
       error.toString(),
       error.message,
-      error.serverStatus,
-      error.serverMessage,
+      if (error is InstallationsServerException) ...<String?>[
+        error.serverStatus,
+        error.serverMessage,
+      ],
       error.code,
     ].whereType<String>().join('\n');
   }
@@ -401,10 +407,10 @@ String fisSecErrorText(Object? error) {
 }
 
 /// Runs [action], expects it to fail with a [FirebaseInstallationsException], and returns it.
-Future<FirebaseInstallationsException> fisSecFailure(
+Future<T> fisSecFailure<T extends FirebaseInstallationsException>(
   Future<Object?> Function() action,
 ) async {
   final Object? error = await fisSecErrorOf(action);
-  expect(error, isA<FirebaseInstallationsException>());
-  return error! as FirebaseInstallationsException;
+  expect(error, isA<T>());
+  return error! as T;
 }

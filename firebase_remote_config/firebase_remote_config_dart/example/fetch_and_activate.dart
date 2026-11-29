@@ -24,7 +24,7 @@ Future<void> main(List<String> arguments) async {
     for (final MapEntry<String, RemoteConfigValue> entry
         in remoteConfig.getAll().entries) {
       print(
-        '${entry.key} = "${entry.value.asString()}" '
+        '${entry.key} = "${entry.value.asString}" '
         '(${entry.value.source.name})',
       );
     }
@@ -35,11 +35,10 @@ Future<void> main(List<String> arguments) async {
       'fetched at ${info.lastSuccessfulFetchTime}, '
       'template version ${info.activeTemplateVersion}',
     );
+  } on RemoteConfigThrottledException catch (e) {
+    print('Throttled until ${e.throttledUntil}: ${e.message}');
   } on FirebaseRemoteConfigException catch (e) {
     print('Failed: ${e.code}: ${e.message}');
-    if (e.throttledUntil != null) {
-      print('Throttled until ${e.throttledUntil}');
-    }
   } finally {
     await closeAll(remoteConfig);
   }

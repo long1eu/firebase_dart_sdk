@@ -297,7 +297,10 @@ void main() {
           );
           async.settle(remoteConfig.ensureInitialized());
           final UpdateLog log = UpdateLog()
-            ..listen(remoteConfig.onConfigUpdated);
+            ..listen(
+              remoteConfig.onConfigUpdated,
+              remoteConfig.onRealtimeWarning,
+            );
           async.elapse(Duration.zero);
           expect(server.connections, hasLength(1));
 

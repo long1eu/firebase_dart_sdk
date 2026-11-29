@@ -457,15 +457,14 @@ void main() {
           final StreamSubscription<RemoteConfigUpdate> subscription = h
               .remoteConfig
               .onConfigUpdated
-              .listen(
-                (RemoteConfigUpdate _) {},
-                onError: (Object error) {
-                  errorTimes.add(async.elapsed);
-                  if (error is FirebaseRemoteConfigException) {
-                    codes.add(error.code);
-                  }
-                },
-              );
+              .listen((RemoteConfigUpdate _) {});
+          final StreamSubscription<FirebaseRemoteConfigException> warnings = h
+              .remoteConfig
+              .onRealtimeWarning
+              .listen((FirebaseRemoteConfigException error) {
+                errorTimes.add(async.elapsed);
+                codes.add(error.code);
+              });
           async.elapse(Duration.zero);
           expect(h.server.connections, hasLength(1));
 
@@ -491,6 +490,7 @@ void main() {
             lessThanOrEqualTo(errorTimes.length),
             reason: 'each chain ends on its first failed attempt',
           );
+          unawaited(warnings.cancel());
           unawaited(subscription.cancel());
           h.dispose();
         });
@@ -525,7 +525,10 @@ void main() {
           async.flushMicrotasks();
           server.fetchAnswer = (FetchCall call) => templateResponse(version: 1);
           final UpdateLog log = UpdateLog()
-            ..listen(remoteConfig.onConfigUpdated);
+            ..listen(
+              remoteConfig.onConfigUpdated,
+              remoteConfig.onRealtimeWarning,
+            );
           async.elapse(Duration.zero);
 
           // A stale chain (attempts at 1.5, 3 and 4.5 s): cool-down until 64.5 s on the clock.

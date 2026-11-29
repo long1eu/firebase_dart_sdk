@@ -1,5 +1,4 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
-import 'package:meta/meta.dart';
 
 /// The codes of a [FirebaseRemoteConfigException], as returned by
 /// [FirebaseRemoteConfigException.errorCode].
@@ -66,43 +65,128 @@ enum RemoteConfigErrorCode {
   }
 }
 
-/// Thrown when a Remote Config operation fails, and added to `onConfigUpdated` for realtime errors.
+/// Thrown when a Remote Config operation fails. The realtime failures that end
+/// `FirebaseRemoteConfig.onConfigUpdated` are added to it as errors; the others go to
+/// `FirebaseRemoteConfig.onRealtimeWarning`.
 ///
 /// It extends [FirebaseException] with the [plugin] `firebase_remote_config`, so `on FirebaseException
-/// catch (e)` catches it too. Branch on [errorCode] (or on the string [code]); [message] is for people.
-/// The codes are:
+/// catch (e)` catches it too. It is sealed: switch on the subtype for the fields that belong to one
+/// kind of failure, or branch on [errorCode] (or on the string [code]); [message] is for people.
 ///
-/// | Code | When |
-/// | --- | --- |
-/// | `invalid-app-config` | the app options lack `projectId`, `apiKey` or `appId` |
-/// | `installations-error` | getting the installation id or its token failed; [cause] is the Installations exception |
-/// | `fetch-client-network` | the request did not reach the server or its answer did not arrive (a refused redirect on the web too) |
-/// | `fetch-timeout` | the call took longer than its timeout |
-/// | `fetch-throttle` | inside a throttle window, or the server answered 429; see [throttledUntil] |
-/// | `fetch-client-parse` | the answer is not the JSON the client expects, or is too large |
-/// | `fetch-status` | another HTTP status; see [httpStatus] and [serverMessage] |
-/// | `storage-error` | the store refused to start, or a write that must persist failed |
-/// | `stream-error` | realtime: eight failures in a row, a status that will not change by retrying, or a configuration error |
-/// | `realtime-unavailable` | the server disabled realtime for this app |
-/// | `update-message-invalid` | a realtime message could not be read |
-/// | `update-not-fetched` | the fetch after a realtime update failed or did not get the new template |
-/// | `remote-config-closed` | the instance was closed |
-final class FirebaseRemoteConfigException extends FirebaseException {
-  /// Creates an exception with [code] and [message]. The package creates them; you need this only in
-  /// tests.
-  const FirebaseRemoteConfigException({
-    required String code,
+/// | Subtype | [errorCode] | When |
+/// | --- | --- | --- |
+/// | [RemoteConfigClientException] | `invalidAppConfig` | the app options lack `projectId`, `apiKey` or `appId` |
+/// | [RemoteConfigClientException] | `installationsError` | getting the installation id or its token failed; [cause] is the Installations exception |
+/// | [RemoteConfigClientException] | `fetchClientNetwork` | the request did not reach the server or its answer did not arrive (a refused redirect on the web too) |
+/// | [RemoteConfigClientException] | `fetchTimeout` | the call took longer than its timeout |
+/// | [RemoteConfigClientException] | `fetchClientParse` | the answer is not the JSON the client expects, or is too large |
+/// | [RemoteConfigClientException] | `storageError` | the store refused to start, or a write that must persist failed |
+/// | [RemoteConfigClientException] | `streamError` | realtime: eight failures in a row, or a configuration error |
+/// | [RemoteConfigClientException] | `realtimeUnavailable` | the server disabled realtime for this app |
+/// | [RemoteConfigClientException] | `updateMessageInvalid` | a realtime message could not be read |
+/// | [RemoteConfigClientException] | `updateNotFetched` | the fetch after a realtime update failed or did not get the new template |
+/// | [RemoteConfigClientException] | `remoteConfigClosed` | the instance was closed |
+/// | [RemoteConfigThrottledException] | `fetchThrottle` | inside a throttle window, or the server answered 429 |
+/// | [RemoteConfigServerException] | `fetchStatus` | another HTTP status |
+/// | [RemoteConfigServerException] | `streamError` | realtime: the server refused the stream with a status that will not change by retrying |
+///
+/// ```dart
+/// try {
+///   await remoteConfig.fetch();
+/// } on RemoteConfigThrottledException catch (e) {
+///   print('try again after ${e.throttledUntil}');
+/// } on FirebaseRemoteConfigException catch (e) {
+///   print(e.errorCode);
+/// }
+/// ```
+sealed class FirebaseRemoteConfigException extends FirebaseException {
+  FirebaseRemoteConfigException._({
+    required RemoteConfigErrorCode errorCode,
     required String message,
+    this.cause,
+    super.stackTrace,
+  }) : super(
+         plugin: 'firebase_remote_config',
+         code: errorCode.code,
+         message: message,
+       );
+
+  /// The error that caused this one (an Installations exception, a transport error). It is never part
+  /// of [message] or [toString]: its text may hold a URL or request data, such as a header value
+  /// (an ETag, the API key or the installation token). Do not log it.
+  final Object? cause;
+
+  /// The [code] as a [RemoteConfigErrorCode].
+  RemoteConfigErrorCode get errorCode => RemoteConfigErrorCode.fromCode(code);
+
+  @override
+  String toString() => '[$plugin/$code] $message';
+}
+
+/// A failure that happened on this side of the wire, or one that has no server fields: see the table
+/// of [FirebaseRemoteConfigException]. [cause] says what went wrong, when there is an error behind it.
+final class RemoteConfigClientException extends FirebaseRemoteConfigException {
+  RemoteConfigClientException._({
+    required super.errorCode,
+    required super.message,
+    super.cause,
+    super.stackTrace,
+  }) : super._();
+}
+
+/// `fetch-throttle`: the fetch was refused inside a throttle window, or the server answered 429. No
+/// request is sent before [throttledUntil].
+final class RemoteConfigThrottledException
+    extends FirebaseRemoteConfigException {
+  RemoteConfigThrottledException._({
+    required super.message,
+    required this.throttledUntil,
     this.httpStatus,
     this.serverStatus,
     this.serverMessage,
-    this.throttledUntil,
-    this.cause,
+    super.cause,
     super.stackTrace,
-  }) : super(plugin: 'firebase_remote_config', code: code, message: message);
+  }) : super._(errorCode: RemoteConfigErrorCode.fetchThrottle);
 
-  /// The HTTP status of the response that caused the error, or null when there was none.
+  /// The end of the throttle window that this error started, extended or ran into.
+  final DateTime throttledUntil;
+
+  /// The HTTP status of the response that caused the error (429), or null when the call ran into a
+  /// window an earlier failure started and sent nothing.
   final int? httpStatus;
+
+  /// The `error.status` of the server's error body (for example `RESOURCE_EXHAUSTED`), when it had one.
+  final String? serverStatus;
+
+  /// The `error.message` of the server's error body, control characters removed, at most 1 KiB. It is
+  /// not part of [message] or [toString].
+  final String? serverMessage;
+
+  @override
+  String toString() {
+    final int? status = httpStatus;
+    final String suffix = status == null ? '' : ' (HTTP $status)';
+    return '[$plugin/$code] $message$suffix '
+        'Throttled until ${throttledUntil.toUtc().toIso8601String()}.';
+  }
+}
+
+/// `fetch-status` (or `stream-error` for a refused realtime stream): the server answered with an HTTP
+/// status the client does not handle.
+final class RemoteConfigServerException extends FirebaseRemoteConfigException {
+  RemoteConfigServerException._({
+    required super.errorCode,
+    required super.message,
+    required this.httpStatus,
+    this.serverStatus,
+    this.serverMessage,
+    this.throttledUntil,
+    super.cause,
+    super.stackTrace,
+  }) : super._();
+
+  /// The HTTP status of the response that caused the error.
+  final int httpStatus;
 
   /// The `error.status` of the server's error body (for example `PERMISSION_DENIED`), when it had one.
   final String? serverStatus;
@@ -111,23 +195,55 @@ final class FirebaseRemoteConfigException extends FirebaseException {
   /// not part of [message] or [toString].
   final String? serverMessage;
 
-  /// The end of the throttle window that this error started, extended or ran into.
+  /// The end of the throttle window this status started (502, 503 and 504 do), or null when it
+  /// started none.
   final DateTime? throttledUntil;
 
-  /// The error that caused this one (an Installations exception, a transport error). It is never part
-  /// of [message] or [toString]: its text may hold a URL or request data, such as a header value
-  /// (an ETag, the API key or the installation token). Do not log it.
-  final Object? cause;
+  @override
+  String toString() {
+    final DateTime? until = throttledUntil;
+    final String throttle = until == null
+        ? ''
+        : ' Throttled until ${until.toUtc().toIso8601String()}.';
+    return '[$plugin/$code] $message (HTTP $httpStatus)$throttle';
+  }
+}
 
-  /// A copy with [throttledUntil] set and, when given, another [code]. Used by the package only.
-  @internal
-  FirebaseRemoteConfigException withThrottle(
-    DateTime throttledUntil, {
-    String? code,
-  }) {
-    return FirebaseRemoteConfigException(
-      code: code ?? this.code,
-      message: message ?? '',
+/// Builds the exception for [errorCode]; the only way the package creates one.
+///
+/// Not exported: users catch these, they do not create them. The server fields are kept for the
+/// kinds that have them: a [httpStatus] with `fetchStatus`, `streamError` or `fetchThrottle` gives a
+/// [RemoteConfigServerException] (a `fetchThrottle` one is a raw 429, which [withThrottle] turns into
+/// a [RemoteConfigThrottledException]); a `fetchThrottle` with [throttledUntil] gives that type.
+FirebaseRemoteConfigException remoteConfigError(
+  RemoteConfigErrorCode errorCode,
+  String message, {
+  int? httpStatus,
+  String? serverStatus,
+  String? serverMessage,
+  DateTime? throttledUntil,
+  Object? cause,
+  StackTrace? stackTrace,
+}) {
+  if (errorCode == RemoteConfigErrorCode.fetchThrottle &&
+      throttledUntil != null) {
+    return RemoteConfigThrottledException._(
+      message: message,
+      throttledUntil: throttledUntil,
+      httpStatus: httpStatus,
+      serverStatus: serverStatus,
+      serverMessage: serverMessage,
+      cause: cause,
+      stackTrace: stackTrace,
+    );
+  }
+  if (httpStatus != null &&
+      (errorCode == RemoteConfigErrorCode.fetchStatus ||
+          errorCode == RemoteConfigErrorCode.streamError ||
+          errorCode == RemoteConfigErrorCode.fetchThrottle)) {
+    return RemoteConfigServerException._(
+      errorCode: errorCode,
+      message: message,
       httpStatus: httpStatus,
       serverStatus: serverStatus,
       serverMessage: serverMessage,
@@ -136,43 +252,42 @@ final class FirebaseRemoteConfigException extends FirebaseException {
       stackTrace: stackTrace,
     );
   }
-
-  /// The [code] as a [RemoteConfigErrorCode]; [RemoteConfigErrorCode.unknown] for a code that is not
-  /// one of the package's.
-  RemoteConfigErrorCode get errorCode => RemoteConfigErrorCode.fromCode(code);
-
-  @override
-  String toString() {
-    final String status = httpStatus == null ? '' : ' (HTTP $httpStatus)';
-    final DateTime? until = throttledUntil;
-    final String throttle = until == null
-        ? ''
-        : ' Throttled until ${until.toUtc().toIso8601String()}.';
-    return '[$plugin/$code] $message$status$throttle';
-  }
+  return RemoteConfigClientException._(
+    errorCode: errorCode,
+    message: message,
+    cause: cause,
+    stackTrace: stackTrace,
+  );
 }
 
-/// Every [FirebaseRemoteConfigException.code] the package uses.
-@Deprecated('Use RemoteConfigErrorCode')
-const List<String> firebaseRemoteConfigExceptionCodes = <String>[
-  'invalid-app-config',
-  'installations-error',
-  'fetch-client-network',
-  'fetch-timeout',
-  'fetch-throttle',
-  'fetch-client-parse',
-  'fetch-status',
-  'storage-error',
-  'stream-error',
-  'realtime-unavailable',
-  'update-message-invalid',
-  'update-not-fetched',
-  'remote-config-closed',
-];
+/// [error] with the throttle window [until] it started: a raw 429 becomes a
+/// [RemoteConfigThrottledException]; another status keeps its type and gets [until].
+FirebaseRemoteConfigException withThrottle(
+  RemoteConfigServerException error,
+  DateTime until,
+) => error.errorCode == RemoteConfigErrorCode.fetchThrottle
+    ? RemoteConfigThrottledException._(
+        message: error.message ?? '',
+        throttledUntil: until,
+        httpStatus: error.httpStatus,
+        serverStatus: error.serverStatus,
+        serverMessage: error.serverMessage,
+        cause: error.cause,
+        stackTrace: error.stackTrace,
+      )
+    : RemoteConfigServerException._(
+        errorCode: error.errorCode,
+        message: error.message ?? '',
+        httpStatus: error.httpStatus,
+        serverStatus: error.serverStatus,
+        serverMessage: error.serverMessage,
+        throttledUntil: until,
+        cause: error.cause,
+        stackTrace: error.stackTrace,
+      );
 
 /// The exception of a call made after `close()`.
-FirebaseRemoteConfigException closedException() =>
-    const FirebaseRemoteConfigException(
-      code: 'remote-config-closed',
-      message: 'The FirebaseRemoteConfig instance was closed.',
-    );
+FirebaseRemoteConfigException closedException() => remoteConfigError(
+  RemoteConfigErrorCode.remoteConfigClosed,
+  'The FirebaseRemoteConfig instance was closed.',
+);

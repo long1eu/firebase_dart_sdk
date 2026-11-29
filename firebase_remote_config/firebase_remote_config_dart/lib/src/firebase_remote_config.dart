@@ -26,7 +26,7 @@ import 'package:meta/meta.dart';
 /// [defaults].
 ///
 /// ```dart
-/// final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig(
+/// final FirebaseRemoteConfig remoteConfig = await FirebaseRemoteConfig.create(
 ///   app,
 ///   installations: installations,
 ///   defaults: <String, Object>{'welcome': 'Hello'},
@@ -36,47 +36,146 @@ import 'package:meta/meta.dart';
 /// await remoteConfig.close();
 /// ```
 ///
-/// Reads are synchronous and never fail: before the stored records are loaded ([isInitialized]) and
-/// for keys the server did not send, they answer from [defaults], else with a static value (`''`,
+/// Reads are synchronous and never fail: before the stored records are loaded ([isInitialized]; [create]
+/// waits for it) and for keys the server did not send, they answer from [defaults], else with a static value (`''`,
 /// `false`, `0`, `0.0`). [fetch] stores a new template as the fetched record; [activate] makes it the
 /// one reads use. Listening to [onConfigUpdated] opens a realtime stream that fetches each newer
 /// template as soon as it is published.
 class FirebaseRemoteConfig {
   /// Starts loading the records from installations.store. Sends nothing.
   ///
+  /// The records load in the background: reads answer from [defaults] until [ensureInitialized]
+  /// completes. [create] waits for them; prefer it unless you need the instance at once.
+  ///
   /// Throws [FirebaseRemoteConfigException] (`invalid-app-config`) when projectId, apiKey or appId is
   /// missing; [ArgumentError] for an empty default key, a default value that is not String, bool, int or
-  /// finite double, a negative interval or timeout, or a bad origin.
+  /// finite double, or a negative interval or timeout.
   ///
   /// [httpClient] is closed by [close] only when this instance created it. [languageCode] overrides the
   /// language of the process; an empty or blank one sends `en`. [logger] receives messages without values or tokens.
   /// [analytics] receives the experiments of each template [activate] makes active; without it
   /// the A/B testing hand-off is skipped with one warning.
   FirebaseRemoteConfig(
-    this.app, {
-    required this.installations,
+    FirebaseApp app, {
+    required FirebaseInstallations installations,
     Map<String, Object> defaults = const <String, Object>{},
-    this.minimumFetchInterval = const Duration(hours: 12),
-    this.fetchTimeout = const Duration(seconds: 60),
+    Duration minimumFetchInterval = const Duration(hours: 12),
+    Duration fetchTimeout = const Duration(seconds: 60),
     String? languageCode,
     http.Client? httpClient,
     RemoteConfigLogger? logger,
     RemoteConfigAnalytics? analytics,
-    @Deprecated('Use FirebaseRemoteConfig.test') Uri? serverOrigin,
-    @Deprecated('Use FirebaseRemoteConfig.test') Uri? realtimeOrigin,
-    @Deprecated('Use FirebaseRemoteConfig.test') DateTime Function()? clock,
-    @Deprecated('Use FirebaseRemoteConfig.test') double Function()? random,
-    @Deprecated('Use FirebaseRemoteConfig.test')
+  }) : this._(
+         app,
+         installations,
+         defaults,
+         minimumFetchInterval,
+         fetchTimeout,
+         languageCode,
+         httpClient,
+         logger,
+         analytics,
+         null,
+         null,
+         null,
+         null,
+         null,
+       );
+
+  /// Creates the instance like the main constructor and completes when the stored records are loaded,
+  /// so every read answers from them. Throws what [ensureInitialized] throws (`storage-error`); the
+  /// instance is closed then.
+  static Future<FirebaseRemoteConfig> create(
+    FirebaseApp app, {
+    required FirebaseInstallations installations,
+    Map<String, Object> defaults = const <String, Object>{},
+    Duration minimumFetchInterval = const Duration(hours: 12),
+    Duration fetchTimeout = const Duration(seconds: 60),
+    String? languageCode,
+    http.Client? httpClient,
+    RemoteConfigLogger? logger,
+    RemoteConfigAnalytics? analytics,
+  }) async {
+    final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig(
+      app,
+      installations: installations,
+      defaults: defaults,
+      minimumFetchInterval: minimumFetchInterval,
+      fetchTimeout: fetchTimeout,
+      languageCode: languageCode,
+      httpClient: httpClient,
+      logger: logger,
+      analytics: analytics,
+    );
+    try {
+      await remoteConfig.ensureInitialized();
+    } on Object {
+      await remoteConfig.close();
+      rethrow;
+    }
+    return remoteConfig;
+  }
+
+  /// Like the main constructor, with the seams of the tests: [serverOrigin] and [realtimeOrigin]
+  /// replace the servers, [clock] the time, [random] the jitter of the backoff in `[0, 1)` and
+  /// [delay] the waits.
+  @visibleForTesting
+  FirebaseRemoteConfig.test(
+    FirebaseApp app, {
+    required FirebaseInstallations installations,
+    Map<String, Object> defaults = const <String, Object>{},
+    Duration minimumFetchInterval = const Duration(hours: 12),
+    Duration fetchTimeout = const Duration(seconds: 60),
+    String? languageCode,
+    http.Client? httpClient,
+    RemoteConfigLogger? logger,
+    RemoteConfigAnalytics? analytics,
+    Uri? serverOrigin,
+    Uri? realtimeOrigin,
+    DateTime Function()? clock,
+    double Function()? random,
     Future<void> Function(Duration duration)? delay,
-  }) : defaults = _checkDefaults(defaults),
-       _ownsClient = httpClient == null,
-       _client = httpClient ?? http.Client(),
-       _logger = logger,
-       _analytics = analytics,
-       _clock = clock ?? DateTime.now,
-       _random = random ?? math.Random().nextDouble,
-       _languageCode = _language(languageCode),
-       _keyPrefix = 'remote_config/${app.persistenceKey}/' {
+  }) : this._(
+         app,
+         installations,
+         defaults,
+         minimumFetchInterval,
+         fetchTimeout,
+         languageCode,
+         httpClient,
+         logger,
+         analytics,
+         serverOrigin,
+         realtimeOrigin,
+         clock,
+         random,
+         delay,
+       );
+
+  FirebaseRemoteConfig._(
+    this.app,
+    this.installations,
+    Map<String, Object> defaults,
+    this.minimumFetchInterval,
+    this.fetchTimeout,
+    String? languageCode,
+    http.Client? httpClient,
+    RemoteConfigLogger? logger,
+    RemoteConfigAnalytics? analytics,
+    Uri? serverOrigin,
+    Uri? realtimeOrigin,
+    DateTime Function()? clock,
+    double Function()? random,
+    Future<void> Function(Duration duration)? delay,
+  ) : defaults = _checkDefaults(defaults),
+      _ownsClient = httpClient == null,
+      _client = httpClient ?? http.Client(),
+      _logger = logger,
+      _analytics = analytics,
+      _clock = clock ?? DateTime.now,
+      _random = random ?? math.Random().nextDouble,
+      _languageCode = _language(languageCode),
+      _keyPrefix = 'remote_config/${app.persistenceKey}/' {
     _checkOptions(app.options);
     _checkDuration(minimumFetchInterval, 'minimumFetchInterval');
     _checkDuration(fetchTimeout, 'fetchTimeout');
@@ -129,47 +228,6 @@ class FirebaseRemoteConfig {
     );
   }
 
-  /// Like the main constructor, with the seams of the tests: [serverOrigin] and [realtimeOrigin]
-  /// replace the servers, [clock] the time, [random] the jitter of the backoff in `[0, 1)` and
-  /// [delay] the waits.
-  @visibleForTesting
-  FirebaseRemoteConfig.test(
-    FirebaseApp app, {
-    required FirebaseInstallations installations,
-    Map<String, Object> defaults = const <String, Object>{},
-    Duration minimumFetchInterval = const Duration(hours: 12),
-    Duration fetchTimeout = const Duration(seconds: 60),
-    String? languageCode,
-    http.Client? httpClient,
-    RemoteConfigLogger? logger,
-    RemoteConfigAnalytics? analytics,
-    Uri? serverOrigin,
-    Uri? realtimeOrigin,
-    DateTime Function()? clock,
-    double Function()? random,
-    Future<void> Function(Duration duration)? delay,
-  }) : this(
-         app,
-         installations: installations,
-         defaults: defaults,
-         minimumFetchInterval: minimumFetchInterval,
-         fetchTimeout: fetchTimeout,
-         languageCode: languageCode,
-         httpClient: httpClient,
-         logger: logger,
-         analytics: analytics,
-         // ignore: deprecated_member_use_from_same_package
-         serverOrigin: serverOrigin,
-         // ignore: deprecated_member_use_from_same_package
-         realtimeOrigin: realtimeOrigin,
-         // ignore: deprecated_member_use_from_same_package
-         clock: clock,
-         // ignore: deprecated_member_use_from_same_package
-         random: random,
-         // ignore: deprecated_member_use_from_same_package
-         delay: delay,
-       );
-
   /// The app whose project this instance fetches for.
   final FirebaseApp app;
 
@@ -183,7 +241,7 @@ class FirebaseRemoteConfig {
   /// The deadline of a [fetch] call, unless a call gives its own.
   final Duration fetchTimeout;
 
-  /// The defaults, as values with source [ValueSource.valueDefault]. Unmodifiable.
+  /// The defaults, as values with source [ValueSource.defaults]. Unmodifiable.
   final Map<String, RemoteConfigValue> defaults;
 
   final bool _ownsClient;
@@ -239,19 +297,19 @@ class FirebaseRemoteConfig {
   /// Answers [FetchResult.cached] without a request while the last successful fetch is younger than
   /// [minimumFetchInterval] (this call's, else the constructor's), unless custom signals or the
   /// installation changed since. Inside a throttle window it throws `fetch-throttle` at once and sends
-  /// nothing. [timeout] (else [fetchTimeout]) covers the whole call, Installations included. Calls made
+  /// nothing. [fetchTimeout] (else the constructor's) covers the whole call, Installations included. Calls made
   /// while one is in flight share its result, unless custom signals or the installation changed since
   /// that request was built (it then waits and sends its own); a realtime retry, which sends no
   /// `If-None-Match`, never joins a request that sends one.
   Future<FetchResult> fetch({
     Duration? minimumFetchInterval,
-    Duration? timeout,
+    Duration? fetchTimeout,
   }) async {
     _checkDuration(minimumFetchInterval, 'minimumFetchInterval');
-    _checkDuration(timeout, 'timeout');
+    _checkDuration(fetchTimeout, 'fetchTimeout');
     return _fetch(
       interval: minimumFetchInterval ?? this.minimumFetchInterval,
-      timeout: timeout ?? fetchTimeout,
+      timeout: fetchTimeout ?? this.fetchTimeout,
       fetchType: 'BASE/1',
     );
   }
@@ -480,9 +538,12 @@ class FirebaseRemoteConfig {
   /// [FetchResult.unchanged]); returns what [activate] returns.
   Future<bool> fetchAndActivate({
     Duration? minimumFetchInterval,
-    Duration? timeout,
+    Duration? fetchTimeout,
   }) async {
-    await fetch(minimumFetchInterval: minimumFetchInterval, timeout: timeout);
+    await fetch(
+      minimumFetchInterval: minimumFetchInterval,
+      fetchTimeout: fetchTimeout,
+    );
     return activate();
   }
 
@@ -491,13 +552,13 @@ class FirebaseRemoteConfig {
       _remote(key) ?? defaults[key] ?? staticValue;
 
   /// The value of [key] from one [source] only: the active
-  /// template's for [ValueSource.valueRemote], the default for [ValueSource.valueDefault]. When that
-  /// source has no [key], and always for [ValueSource.valueStatic], the static value (`''`).
+  /// template's for [ValueSource.remote], the default for [ValueSource.defaults]. When that
+  /// source has no [key], and always for [ValueSource.none], the static value (`''`).
   RemoteConfigValue getValueFrom(String key, ValueSource source) {
     final RemoteConfigValue? value = switch (source) {
-      ValueSource.valueRemote => _remote(key),
-      ValueSource.valueDefault => defaults[key],
-      ValueSource.valueStatic => null,
+      ValueSource.remote => _remote(key),
+      ValueSource.defaults => defaults[key],
+      ValueSource.none => null,
     };
     return value ?? staticValue;
   }
@@ -533,15 +594,15 @@ class FirebaseRemoteConfig {
   /// The active value of [key] if it is a boolean (see [RemoteConfigValue.asBool]), else the default if
   /// it is one, else false.
   bool getBool(String key) =>
-      _convert(key, (RemoteConfigValue value) => value.asBool()) ?? false;
+      _convert(key, (RemoteConfigValue value) => value.asBool) ?? false;
 
   /// The active value of [key] if it is an integer, else the default if it is one, else 0.
   int getInt(String key) =>
-      _convert(key, (RemoteConfigValue value) => value.asInt()) ?? 0;
+      _convert(key, (RemoteConfigValue value) => value.asInt) ?? 0;
 
   /// The active value of [key] if it is a finite number, else the default if it is one, else 0.0.
   double getDouble(String key) =>
-      _convert(key, (RemoteConfigValue value) => value.asDouble()) ?? 0.0;
+      _convert(key, (RemoteConfigValue value) => value.asDouble) ?? 0.0;
 
   /// The state of the fetches and the template versions.
   RemoteConfigInfo get info => RemoteConfigInfo(
@@ -603,11 +664,25 @@ class FirebaseRemoteConfig {
   /// an event names the keys that differ from the active template.
   ///
   /// A broadcast stream that does not replay: a listener sees only the updates after it subscribed.
+  /// It carries data only: the problems it recovers from go to [onRealtimeWarning], so
+  /// `await for (final update in remoteConfig.onConfigUpdated)` runs until the stream is over.
   ///
-  /// Errors on the stream are [FirebaseRemoteConfigException]s (`stream-error`, `realtime-unavailable`,
-  /// `update-message-invalid`, `update-not-fetched`). Only `realtime-unavailable` ends it; do not use
-  /// `cancelOnError` if you want to keep receiving updates after an error.
+  /// An error event is fatal and is followed by the end of the stream. The errors are
+  /// [FirebaseRemoteConfigException]s: `realtime-unavailable` (the server disabled realtime for this
+  /// app) and `stream-error` (a status that will not change by retrying, a configuration error, or
+  /// Installations refusing a token). Listen again to try again. [close] ends the stream without an
+  /// error.
   Stream<RemoteConfigUpdate> get onConfigUpdated => _realtime.stream;
+
+  /// The problems of the realtime stream that it recovers from: eight failures in a row
+  /// (`stream-error`; it keeps reconnecting), a message that could not be read
+  /// (`update-message-invalid`) and a fetch after an update that failed or did not get the new template
+  /// (`update-not-fetched`).
+  ///
+  /// A broadcast stream that does not replay and never has an error event; it ends at [close].
+  /// Listening to it does not open the connection: that takes a listener of [onConfigUpdated].
+  Stream<FirebaseRemoteConfigException> get onRealtimeWarning =>
+      _realtime.warnings;
 
   /// Ends [onConfigUpdated], aborts the realtime stream and any request, and closes the HTTP client if
   /// this instance created it. Idempotent. Later async calls fail with `remote-config-closed`; reads keep
@@ -723,10 +798,10 @@ class FirebaseRemoteConfig {
     }
     if (Throttle.isThrottled(_throttle, now)) {
       await _setStatus(RemoteConfigFetchStatus.throttled);
-      throw FirebaseRemoteConfigException(
-        code: 'fetch-throttle',
-        message: 'Fetches are throttled after earlier failures.',
-        throttledUntil: _throttle.until,
+      throw remoteConfigError(
+        RemoteConfigErrorCode.fetchThrottle,
+        'Fetches are throttled after earlier failures.',
+        throttledUntil: _throttle.until ?? now,
       );
     }
     try {
@@ -756,9 +831,9 @@ class FirebaseRemoteConfig {
     } on FirebaseRemoteConfigException {
       rethrow;
     } catch (error) {
-      throw FirebaseRemoteConfigException(
-        code: 'installations-error',
-        message: 'Getting the installation id and token failed.',
+      throw remoteConfigError(
+        RemoteConfigErrorCode.installationsError,
+        'Getting the installation id and token failed.',
         cause: error,
       );
     }
@@ -878,8 +953,8 @@ class FirebaseRemoteConfig {
   Future<FirebaseRemoteConfigException> _afterFailure(
     FirebaseRemoteConfigException error,
   ) async {
-    final int? status = error.httpStatus;
-    if (status == null || !Throttle.isThrottlingStatus(status)) {
+    if (error is! RemoteConfigServerException ||
+        !Throttle.isThrottlingStatus(error.httpStatus)) {
       return error;
     }
     final DateTime now = _clock();
@@ -887,7 +962,7 @@ class FirebaseRemoteConfig {
     await _updateThrottle(
       (ThrottleRecord record) => Throttle.afterFailure(record, now, random),
     );
-    return error.withThrottle(_throttle.until ?? now);
+    return withThrottle(error, _throttle.until ?? now);
   }
 
   Future<void> _setStatus(RemoteConfigFetchStatus status) =>
@@ -962,10 +1037,9 @@ class FirebaseRemoteConfig {
           _store.read(_key(name)),
       ]);
     } catch (error) {
-      throw FirebaseRemoteConfigException(
-        code: 'storage-error',
-        message:
-            'The store could not be read; Remote Config answers from defaults.',
+      throw remoteConfigError(
+        RemoteConfigErrorCode.storageError,
+        'The store could not be read; Remote Config answers from defaults.',
         cause: error,
       );
     }
@@ -1106,10 +1180,11 @@ class FirebaseRemoteConfig {
       return false;
     }
     try {
-      await _store.write(
-        _key('realtime'),
-        record.isEmpty ? null : record.encode(),
-      );
+      if (record.isEmpty) {
+        await _store.remove(_key('realtime'));
+      } else {
+        await _store.write(_key('realtime'), record.encode());
+      }
       return true;
     } catch (error) {
       _writeFailed('realtime');
@@ -1170,10 +1245,14 @@ class FirebaseRemoteConfig {
         return cleared;
       }
       try {
-        await _store.write(
-          _key('experiments'),
-          ids.isEmpty ? null : ExperimentsRecord(ids).encode(),
-        );
+        if (ids.isEmpty) {
+          await _store.remove(_key('experiments'));
+        } else {
+          await _store.write(
+            _key('experiments'),
+            ExperimentsRecord(ids).encode(),
+          );
+        }
       } catch (error) {
         _writeFailed('experiments');
       }
@@ -1222,7 +1301,7 @@ class FirebaseRemoteConfig {
       }
       _checkOpen();
       await _storeCall(() async {
-        await _store.write(_key('experiments'), null);
+        await _store.remove(_key('experiments'));
         return null;
       });
     });
@@ -1458,9 +1537,9 @@ class FirebaseRemoteConfig {
         'store-call',
         'A store call failed; the operation changed nothing.',
       );
-      throw FirebaseRemoteConfigException(
-        code: 'storage-error',
-        message: 'The store failed; nothing was changed.',
+      throw remoteConfigError(
+        RemoteConfigErrorCode.storageError,
+        'The store failed; nothing was changed.',
         cause: error,
       );
     }
@@ -1484,15 +1563,13 @@ class FirebaseRemoteConfig {
     final String? remote = _active?.entries[key];
     return remote == null
         ? null
-        : RemoteConfigValue(remote, ValueSource.valueRemote);
+        : RemoteConfigValue(remote, ValueSource.remote);
   }
 
   T? _convert<T>(String key, T? Function(RemoteConfigValue value) convert) {
     final String? remote = _active?.entries[key];
     if (remote != null) {
-      final T? value = convert(
-        RemoteConfigValue(remote, ValueSource.valueRemote),
-      );
+      final T? value = convert(RemoteConfigValue(remote, ValueSource.remote));
       if (value != null) {
         return value;
       }
@@ -1513,11 +1590,10 @@ class FirebaseRemoteConfig {
     }
   }
 
-  FirebaseRemoteConfigException _timeout() =>
-      const FirebaseRemoteConfigException(
-        code: 'fetch-timeout',
-        message: 'The fetch did not complete before its timeout.',
-      );
+  FirebaseRemoteConfigException _timeout() => remoteConfigError(
+    RemoteConfigErrorCode.fetchTimeout,
+    'The fetch did not complete before its timeout.',
+  );
 
   /// The newer of two fetched records: by template version when both have one, else by fetch time.
   static TemplateRecord? _newer(TemplateRecord? a, TemplateRecord? b) {
@@ -1615,9 +1691,9 @@ class FirebaseRemoteConfig {
       if (options.appId.isEmpty) 'appId',
     ];
     if (missing.isNotEmpty) {
-      throw FirebaseRemoteConfigException(
-        code: 'invalid-app-config',
-        message: 'The app options lack ${missing.join(', ')}.',
+      throw remoteConfigError(
+        RemoteConfigErrorCode.invalidAppConfig,
+        'The app options lack ${missing.join(', ')}.',
       );
     }
   }
@@ -1650,7 +1726,7 @@ class FirebaseRemoteConfig {
       }
       result[entry.key] = RemoteConfigValue(
         _defaultText(entry.value, position),
-        ValueSource.valueDefault,
+        ValueSource.defaults,
       );
       position++;
     }

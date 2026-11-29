@@ -91,7 +91,7 @@ Future<void> onTheVm() async {
   final String home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
   final FileKeyValueStore store = FileKeyValueStore('$home/.my_app/firebase');
   final FirebaseInstallations installations = FirebaseInstallations(app, store: store);
-  final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig(
+  final FirebaseRemoteConfig remoteConfig = await FirebaseRemoteConfig.create(
     app,
     installations: installations,
     defaults: const <String, Object>{'welcome_message': 'Hello', 'new_checkout': false},
@@ -116,10 +116,14 @@ import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart';
 Future<void> inTheBrowser(FirebaseApp app) async {
   final KeyValueStore store = IndexedDbKeyValueStore();
   final FirebaseInstallations installations = FirebaseInstallations(app, store: store);
-  final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig(app, installations: installations);
+  final FirebaseRemoteConfig remoteConfig = await FirebaseRemoteConfig.create(app, installations: installations);
   await remoteConfig.fetchAndActivate();
 }
 ```
+
+`create` completes when the stored records are loaded, so every read answers from them. The plain constructor
+`FirebaseRemoteConfig(...)` returns at once and loads in the background; reads answer from the defaults until
+`ensureInitialized()` completes.
 
 On Windows `HOME` is not set, so the sample falls back to `USERPROFILE`; keep the store under the user's profile,
 not under the working directory (which `'.'` would give).
@@ -184,7 +188,7 @@ final FirebaseRemoteConfig withDefaults = FirebaseRemoteConfig(
 
 A value must be a `String`, `bool`, `int` or finite `double`, and a key must not be empty; anything else throws an
 `ArgumentError`. The map is read back as `remoteConfig.defaults`, unmodifiable, each value a `RemoteConfigValue`
-with the source `valueDefault`.
+with the source `defaults`.
 
 ## Fetch and activate
 
@@ -224,7 +228,7 @@ by default), unless nothing has been stored yet. Set it in the constructor, or p
 Future<void> forceRefresh(FirebaseRemoteConfig remoteConfig) async {
   await remoteConfig.fetch(
     minimumFetchInterval: const Duration(minutes: 5),
-    timeout: const Duration(seconds: 20),
+    fetchTimeout: const Duration(seconds: 20),
   );
 }
 ```
@@ -236,7 +240,7 @@ changes when you publish.
 A fetch skips the cache by itself after `setCustomSignals` changes the stored signals, and after the installation id
 changes, so the next fetch evaluates the template for the new situation.
 
-**One deadline.** The constructor argument `fetchTimeout` (60 s by default) and the per-call argument `timeout` of
+**One deadline.** The constructor argument `fetchTimeout` (60 s by default) and the per-call argument `fetchTimeout` of
 `fetch()` set it; it covers the whole call, the Installations requests included. Calls made while one is in flight
 share its request, unless the stored custom signals or the installation id changed after the request was built.
 
@@ -267,7 +271,7 @@ void readValues(FirebaseRemoteConfig remoteConfig) {
   final double ratio = remoteConfig.getDouble('ratio');
 
   final RemoteConfigValue value = remoteConfig.getValue('welcome_message');
-  print('$message ${value.source.name} ${value.asBool()} $checkout $items $ratio');
+  print('$message ${value.source.name} ${value.asBool} $checkout $items $ratio');
 
   for (final MapEntry<String, RemoteConfigValue> entry in remoteConfig.getAll().entries) {
     print('${entry.key} = ${entry.value.text} (${entry.value.source.name})');
@@ -276,24 +280,24 @@ void readValues(FirebaseRemoteConfig remoteConfig) {
 ```
 
 A read returns the active (fetched and activated) value, else the default, else a static value: `''`, `false`,
-`0`, `0.0`. `ValueSource` says which: `valueRemote`, `valueDefault` or `valueStatic`. `getAll()` is the union of the
+`0`, `0.0`. `ValueSource` says which: `remote`, `defaults` or `none`. `getAll()` is the union of the
 active and the default keys.
 
 ```dart
 void readMore(FirebaseRemoteConfig remoteConfig) {
   final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
   final RemoteConfigValue remoteOnly =
-      remoteConfig.getValueFrom('welcome_message', ValueSource.valueRemote);
-  final Object? layout = remoteConfig.getValue('layout').asJson();
-  final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
+      remoteConfig.getValueFrom('welcome_message', ValueSource.remote);
+  final Object? layout = remoteConfig.getValue('layout').asJson;
+  final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes;
   print('$themeKeys ${remoteOnly.source.name} $layout ${bytes.length}');
 }
 ```
 
 `getKeysByPrefix` returns the keys of the active template and the defaults that start with the prefix, sorted
 (Android's behaviour; iOS looks only at the active template). `getValueFrom` reads one source only, as iOS's
-`configValueForKey:source:` does, and returns the static value where iOS returns nil. `asJson()` returns null for
-text that is not JSON, nests deeper than 32 levels or is over 16 MiB, and never throws. `asBytes()` is the UTF-8
+`configValueForKey:source:` does, and returns the static value where iOS returns nil. `asJson` returns null for
+text that is not JSON, nests deeper than 32 levels or is over 16 MiB, and never throws. `asBytes` is the UTF-8
 encoding of the text.
 
 **Reset.** `reset()` clears the fetched and the active template, `info` and the throttle, in memory and in the store,
@@ -309,11 +313,11 @@ each `activate()` or `reset()` that changes it.
 
 The rules for turning text into a type are Android's:
 
-- `asBool()`: after trimming, case-insensitive, `1`, `true`, `t`, `yes`, `y`, `on` give `true`; `0`, `false`, `f`,
+- `asBool`: after trimming, case-insensitive, `1`, `true`, `t`, `yes`, `y`, `on` give `true`; `0`, `false`, `f`,
   `no`, `n`, `off` and the empty string give `false`; any other text gives `null`.
-- `asInt()`: trimmed text of the form `[+-]?[0-9]+` within 64 bits on the VM and within ±(2^53 − 1) on the web, else
-  `null` (so a value between 2^53 and 2^63 reads as an integer on the VM and as `null` on the web). `asDouble()`: the trimmed text parsed as a finite double, else `null`.
-- A `valueStatic` value converts to `null`.
+- `asInt`: trimmed text of the form `[+-]?[0-9]+` within 64 bits on the VM and within ±(2^53 − 1) on the web, else
+  `null` (so a value between 2^53 and 2^63 reads as an integer on the VM and as `null` on the web). `asDouble`: the trimmed text parsed as a finite double, else `null`.
+- A `none` value converts to `null`.
 - `getBool`, `getInt` and `getDouble` fall through: the active value if it converts, else the default if it
   converts, else `false`, `0`, `0.0`. A malformed remote value therefore falls back to your default instead of
   becoming `false`.
@@ -365,6 +369,9 @@ keys that changed. The stream never carries values. The client does **not** acti
 import 'dart:async';
 
 StreamSubscription<RemoteConfigUpdate> watch(FirebaseRemoteConfig remoteConfig) {
+  remoteConfig.onRealtimeWarning.listen(
+    (FirebaseRemoteConfigException warning) => print('Realtime problem: ${warning.code}'),
+  );
   return remoteConfig.onConfigUpdated.listen(
     (RemoteConfigUpdate update) async {
       print('Changed: ${update.updatedKeys}');
@@ -372,7 +379,7 @@ StreamSubscription<RemoteConfigUpdate> watch(FirebaseRemoteConfig remoteConfig) 
     },
     onError: (Object error) {
       if (error is FirebaseRemoteConfigException) {
-        print('Realtime problem: ${error.code}');
+        print('Realtime stopped: ${error.code}');
       }
     },
   );
@@ -384,9 +391,12 @@ How it behaves:
 - **Open and closed.** The stream is open while there is a listener, the instance is not closed, realtime is not
   disabled and the app is in the foreground. The last listener cancelling, the app going to the background, and
   `close()` abort the connection at once. In a browser, a hidden tab counts as the background.
-- **Do not use `cancelOnError`.** After 8 consecutive failures the stream emits one `stream-error` and keeps
-  reconnecting; a listener that cancels on the first error ends it. A non-retryable answer (a 403 carries the
-  server's text) or an Installations `bad-config` emits one `stream-error` and stops until you listen again.
+- **Data only; errors are fatal.** `onConfigUpdated` emits updates and nothing else, so `await for` and
+  `cancelOnError` are safe: an error event is always followed by the end of the stream. It is `realtime-unavailable`,
+  a non-retryable answer (a 403 carries the server's text) or an Installations `bad-config`, `storage-error` (both
+  `stream-error`); listen again to try again. The problems it recovers from go to `onRealtimeWarning`, a broadcast
+  stream that never has an error event: `stream-error` after 8 consecutive failures (it keeps reconnecting),
+  `update-message-invalid` and `update-not-fetched`.
 - **Tell the app about the network and the foreground.** `FirebaseApp` has two streams for it,
   `onBackgroundChanged` and `onNetworkConnected`. By default the first never says "background" and the second never
   says "offline", and a desktop program has no operating system that feeds them. Overriding these two getters of
@@ -467,10 +477,11 @@ send another request until a time it computes: 2, 4, 8, 16, 32, 64, 128 and then
 consecutive failure, each multiplied by a random factor between 0.5 and 1.5. The wait is stored, so a restart does
 not forget it, and it applies to realtime fetches too.
 
-- A refused call throws `FirebaseRemoteConfigException('fetch-throttle')` at once, with `throttledUntil`, and sends
+- A refused call throws `RemoteConfigThrottledException` (`fetch-throttle`) at once, with `throttledUntil`, and sends
   nothing (not even an Installations request). `info.lastFetchStatus` is `throttled`.
-- The call that received the 429 throws `fetch-throttle`; one that received another throttling status throws
-  `fetch-status` with `httpStatus` and `throttledUntil`.
+- The call that received the 429 throws `RemoteConfigThrottledException` (`fetch-throttle`, with `httpStatus` 429);
+  one that received another throttling status throws `RemoteConfigServerException` (`fetch-status`) with `httpStatus`
+  and `throttledUntil`.
 - A valid answer resets the count. Other errors (a bad body, a transport failure, other statuses) do not throttle.
 
 The client fails fast instead of waiting inside `fetch` as the JS SDK does: a server, or an app that is starting,
@@ -478,10 +489,12 @@ cannot tell a long wait from a hang. Show the cached values and try later.
 
 ## Errors
 
-Every exception is a `FirebaseException` with a kebab-case `code`. `FirebaseRemoteConfigException` also has
-`httpStatus`, `serverStatus`, `serverMessage` (control characters removed, at most 1 KiB), `throttledUntil` and
-`cause`; `errorCode` gives the code as a `RemoteConfigErrorCode` (a `switch` over it needs a `default`
-branch: new codes may come in a minor release).
+Every exception is a `FirebaseException` with a kebab-case `code`. `FirebaseRemoteConfigException` is sealed: switch
+on its subtype for the fields of one kind of failure. `RemoteConfigThrottledException` has `throttledUntil`,
+`httpStatus`, `serverStatus` and `serverMessage`; `RemoteConfigServerException` has `httpStatus`, `serverStatus`,
+`serverMessage` (control characters removed, at most 1 KiB) and `throttledUntil` (set for 502, 503 and 504);
+`RemoteConfigClientException` has none of them. All have `cause`. `errorCode` gives the code as a
+`RemoteConfigErrorCode` (a `switch` over it needs a `default` branch: new codes may come in a minor release).
 
 | Code | When |
 |---|---|
@@ -493,10 +506,10 @@ branch: new codes may come in a minor release).
 | `fetch-client-parse` | the body is not JSON, has fields of the wrong type, is over 8 MiB, or nests deeper than 32 levels |
 | `fetch-status` | another non-200 answer, including a 3xx on the VM |
 | `storage-error` | the store cannot be used, or a write that must persist failed |
-| `stream-error` | realtime: 8 consecutive failures, a non-retryable answer, or an Installations `bad-config` |
-| `realtime-unavailable` | the server turned realtime off |
-| `update-message-invalid` | a realtime message that is not a valid JSON object |
-| `update-not-fetched` | the fetch after a realtime message failed or stayed stale |
+| `stream-error` | realtime: a non-retryable answer or an Installations `bad-config` end `onConfigUpdated`; 8 consecutive failures go to `onRealtimeWarning` |
+| `realtime-unavailable` | the server turned realtime off; `onConfigUpdated` ends |
+| `update-message-invalid` | a realtime message that is not a valid JSON object (`onRealtimeWarning`) |
+| `update-not-fetched` | the fetch after a realtime message failed or stayed stale (`onRealtimeWarning`) |
 | `remote-config-closed` | the instance was closed |
 
 Installations has its own: `invalid-app-config`, `bad-config` (400 or 403: look at the key's restrictions and the
@@ -512,14 +525,16 @@ unexpected 4xx (408, for example) is `invalid-response` with the status kept; it
 Future<void> safeFetch(FirebaseRemoteConfig remoteConfig) async {
   try {
     await remoteConfig.fetchAndActivate();
+  } on RemoteConfigThrottledException catch (error) {
+    print('Try again after ${error.throttledUntil}.');
+  } on RemoteConfigServerException catch (error) {
+    print('${error.code} ${error.httpStatus}');
   } on FirebaseRemoteConfigException catch (error) {
-    switch (error.code) {
-      case 'fetch-throttle':
-        print('Try again after ${error.throttledUntil}.');
-      case 'installations-error':
+    switch (error.errorCode) {
+      case RemoteConfigErrorCode.installationsError:
         print('No installation: ${error.cause}');
       default:
-        print('${error.code} ${error.httpStatus}');
+        print(error.code);
     }
   }
 }
@@ -550,16 +565,14 @@ FirebaseInstallations restricted(FirebaseApp app, KeyValueStore store) {
   return FirebaseInstallations(
     app,
     store: store,
-    headers: const <String, String>{
-      'X-Android-Package': 'com.example.app',
-      'X-Android-Cert': 'ABCDEF0123456789ABCDEF0123456789ABCDEF01',
-    },
+    androidPackage: 'com.example.app',
+    androidCert: 'ABCDEF0123456789ABCDEF0123456789ABCDEF01',
   );
 }
 ```
 
-`headers` accepts exactly `X-Android-Package`, `X-Android-Cert` and `X-Ios-Bundle-Identifier`; any other name throws
-an `ArgumentError`. Remote Config reads them from the `FirebaseInstallations` it is given and sends the same ones.
+`androidPackage`, `androidCert` and `iosBundleId` are sent as `X-Android-Package`, `X-Android-Cert` and
+`X-Ios-Bundle-Identifier`; a value with CR, LF or NUL throws an `ArgumentError`. Remote Config reads them from the `FirebaseInstallations` it is given and sends the same ones.
 
 On the web, a page with a Content-Security-Policy needs these three hosts in `connect-src`:
 `https://firebaseinstallations.googleapis.com`, `https://firebaseremoteconfig.googleapis.com` and
@@ -628,6 +641,6 @@ See the [package README](../../firebase_remote_config/firebase_remote_config_dar
 - Realtime works on desktop. `onConfigUpdated` needs no first fetch, and the stream is yours to activate.
 - The value rules are Android's, not FlutterFire's.
 - No emulator support. The A/B testing hand-off goes to the `analytics` connector passed to the constructor
-  (see the package README), which the adapter does not set. `getKeysByPrefix`, `reset()`, `asJson()`, `asBytes()`,
+  (see the package README), which the adapter does not set. `getKeysByPrefix`, `reset()`, `asJson`, `asBytes`,
   `getValueFrom`, `onActivated` and `onRolloutsStateChanged` are in the Dart API but not in FlutterFire's, so the
   adapter does not expose them.

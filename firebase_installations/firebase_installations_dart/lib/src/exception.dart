@@ -1,19 +1,5 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
-/// Every [FirebaseInstallationsException.code] the package throws.
-@Deprecated('Use InstallationsErrorCode')
-const List<String> firebaseInstallationsExceptionCodes = <String>[
-  'invalid-app-config',
-  'bad-config',
-  'installation-not-found',
-  'too-many-requests',
-  'unavailable',
-  'network-error',
-  'invalid-response',
-  'storage-error',
-  'installations-closed',
-];
-
 /// The codes of a [FirebaseInstallationsException], as returned by
 /// [FirebaseInstallationsException.errorCode].
 ///
@@ -68,37 +54,85 @@ enum InstallationsErrorCode {
 
 /// Thrown when an operation of `FirebaseInstallations` or of a store fails.
 ///
-/// It extends [FirebaseException] with the plugin `firebase_installations`. Branch on [code]:
+/// It extends [FirebaseException] with the plugin `firebase_installations`. Switch on the subtype for
+/// the fields that belong to one kind of failure, or branch on [errorCode] (or the string [code]):
 ///
-/// | Code | When |
-/// | --- | --- |
-/// | `invalid-app-config` | the app's `apiKey`, `appId` or `projectId` is missing or malformed |
-/// | `bad-config` | the server answered 400 or 403 (no request for 24 h), or 401 or 404 to a registration; [retryAfter] |
-/// | `installation-not-found` | the server forgot the installation twice in one call (401 or 404 to a token request) |
-/// | `too-many-requests` | the server answered 429, or the call fell inside a backoff window opened by a 429, 5xx, 3xx, unexpected 4xx or 409 (windows opened by `bad-config` rethrow it); [retryAfter] |
-/// | `unavailable` | the server kept failing (5xx), the call took more than 60 s, or the record kept changing under the call |
-/// | `network-error` | the request could not be sent or took more than 10 s |
-/// | `invalid-response` | the server's answer could not be used (a bad body, a redirect, an unexpected 4xx status), or it rejected a new installation id twice (409) |
-/// | `storage-error` | the store is misconfigured, in use by another process, or could not be written |
-/// | `installations-closed` | the instance was closed |
+/// | Subtype | [errorCode] | When |
+/// | --- | --- | --- |
+/// | [InstallationsClientException] | `invalidAppConfig` | the app's `apiKey`, `appId` or `projectId` is missing or malformed |
+/// | [InstallationsClientException] | `networkError` | the request could not be sent or took more than 10 s |
+/// | [InstallationsClientException] | `storageError` | the store is misconfigured, in use by another process, or could not be written |
+/// | [InstallationsClientException] | `installationsClosed` | the instance was closed |
+/// | [InstallationsBadConfigException] | `badConfig` | the server answered 400 or 403 (no request for 24 h), or 401 or 404 to a registration |
+/// | [InstallationsThrottledException] | `tooManyRequests` | the server answered 429, or the call fell inside a backoff window opened by a 429, 5xx, 3xx, unexpected 4xx or 409 (windows opened by `badConfig` rethrow it) |
+/// | [InstallationsServiceException] | `installationNotFound` | the server forgot the installation twice in one call (401 or 404 to a token request) |
+/// | [InstallationsServiceException] | `unavailable` | the server kept failing (5xx), the call took more than 60 s, or the record kept changing under the call |
+/// | [InstallationsServiceException] | `invalidResponse` | the server's answer could not be used (a bad body, a redirect, an unexpected 4xx status), or it rejected a new installation id twice (409) |
 ///
-/// [message] and [toString] never hold a token, the API key or a request body; text from the server is
-/// only in [serverStatus] and [serverMessage].
-class FirebaseInstallationsException extends FirebaseException {
-  /// Creates an exception with [code] (one of the codes of [InstallationsErrorCode]) and [message]. The
-  /// package creates them; you need this only in tests.
-  const FirebaseInstallationsException({
-    required String code,
+/// ```dart
+/// try {
+///   await installations.getToken();
+/// } on InstallationsThrottledException catch (e) {
+///   print('retry after ${e.retryAfter}');
+/// } on FirebaseInstallationsException catch (e) {
+///   print(e.errorCode);
+/// }
+/// ```
+///
+/// The package creates these; you catch them. [message] and [toString] never hold a token, the API key or
+/// a request body; text from the server is only in [InstallationsServerException.serverStatus] and
+/// [InstallationsServerException.serverMessage].
+sealed class FirebaseInstallationsException extends FirebaseException {
+  FirebaseInstallationsException._({
+    required InstallationsErrorCode errorCode,
     required String message,
+    this.cause,
+    super.stackTrace,
+  }) : super(
+         plugin: 'firebase_installations',
+         code: errorCode.code,
+         message: message,
+       );
+
+  /// The error that caused this one (for example a transport exception), or null. It is never part of
+  /// [message] or [toString]: its text may hold a URL.
+  final Object? cause;
+
+  /// The [code] as an [InstallationsErrorCode].
+  InstallationsErrorCode get errorCode => InstallationsErrorCode.fromCode(code);
+
+  @override
+  String toString() => '[$plugin/$code] $message';
+}
+
+/// A failure that happened on this side of the wire: `invalid-app-config`, `network-error`,
+/// `storage-error` or `installations-closed`. It carries no server fields; see [cause].
+final class InstallationsClientException
+    extends FirebaseInstallationsException {
+  InstallationsClientException._({
+    required super.errorCode,
+    required super.message,
+    super.cause,
+    super.stackTrace,
+  }) : super._();
+}
+
+/// A failure whose cause is a reply of the server, or the lack of one the server owes: the HTTP status
+/// and the server's own error text, when it had them.
+sealed class InstallationsServerException
+    extends FirebaseInstallationsException {
+  InstallationsServerException._({
+    required super.errorCode,
+    required super.message,
     this.httpStatus,
     this.serverStatus,
     this.serverMessage,
-    this.retryAfter,
-    this.cause,
+    super.cause,
     super.stackTrace,
-  }) : super(plugin: 'firebase_installations', code: code, message: message);
+  }) : super._();
 
-  /// The HTTP status of the response that caused the error, or null when there was none.
+  /// The HTTP status of the response that caused the error, or null when there was none (a call that
+  /// ran out of time, a record that kept changing).
   final int? httpStatus;
 
   /// The `error.status` of the server's error body (for example `PERMISSION_DENIED`), when it had one.
@@ -106,17 +140,6 @@ class FirebaseInstallationsException extends FirebaseException {
 
   /// The `error.message` of the server's error body, control characters removed, at most 1 KiB.
   final String? serverMessage;
-
-  /// When requests are allowed again, for `bad-config` and `too-many-requests` while the backoff runs.
-  final DateTime? retryAfter;
-
-  /// The error that caused this one (for example a transport exception). It is never part of [message] or
-  /// [toString]: its text may hold a URL.
-  final Object? cause;
-
-  /// The [code] as an [InstallationsErrorCode]; [InstallationsErrorCode.unknown] for a code that is
-  /// not one of the package's.
-  InstallationsErrorCode get errorCode => InstallationsErrorCode.fromCode(code);
 
   @override
   String toString() {
@@ -126,3 +149,107 @@ class FirebaseInstallationsException extends FirebaseException {
         : '[$plugin/$code] $message (HTTP $status)';
   }
 }
+
+/// `bad-config`: the server refused the app's configuration (the API key, its restrictions, the project
+/// or app id). Requests are not repeated before [retryAfter].
+final class InstallationsBadConfigException
+    extends InstallationsServerException {
+  InstallationsBadConfigException._({
+    required super.message,
+    super.httpStatus,
+    super.serverStatus,
+    super.serverMessage,
+    this.retryAfter,
+    super.cause,
+    super.stackTrace,
+  }) : super._(errorCode: InstallationsErrorCode.badConfig);
+
+  /// When requests are allowed again (24 h after a 400 or 403).
+  final DateTime? retryAfter;
+}
+
+/// `too-many-requests`: the server answered 429, or the call fell inside a backoff window. Requests are
+/// not repeated before [retryAfter].
+final class InstallationsThrottledException
+    extends InstallationsServerException {
+  InstallationsThrottledException._({
+    required super.message,
+    super.httpStatus,
+    super.serverStatus,
+    super.serverMessage,
+    this.retryAfter,
+    super.cause,
+    super.stackTrace,
+  }) : super._(errorCode: InstallationsErrorCode.tooManyRequests);
+
+  /// When requests are allowed again.
+  final DateTime? retryAfter;
+}
+
+/// `installation-not-found`, `unavailable` or `invalid-response`; [errorCode] tells which.
+final class InstallationsServiceException extends InstallationsServerException {
+  InstallationsServiceException._({
+    required super.errorCode,
+    required super.message,
+    super.httpStatus,
+    super.serverStatus,
+    super.serverMessage,
+    super.cause,
+    super.stackTrace,
+  }) : super._();
+}
+
+/// Builds the exception for [errorCode]; the only way the package creates one.
+///
+/// Not exported: users catch these, they do not create them. [retryAfter] is used for `bad-config`
+/// and `too-many-requests` only; the server fields for the kinds that have them.
+FirebaseInstallationsException installationsError(
+  InstallationsErrorCode errorCode,
+  String message, {
+  int? httpStatus,
+  String? serverStatus,
+  String? serverMessage,
+  DateTime? retryAfter,
+  Object? cause,
+  StackTrace? stackTrace,
+}) => switch (errorCode) {
+  InstallationsErrorCode.badConfig => InstallationsBadConfigException._(
+    message: message,
+    httpStatus: httpStatus,
+    serverStatus: serverStatus,
+    serverMessage: serverMessage,
+    retryAfter: retryAfter,
+    cause: cause,
+    stackTrace: stackTrace,
+  ),
+  InstallationsErrorCode.tooManyRequests => InstallationsThrottledException._(
+    message: message,
+    httpStatus: httpStatus,
+    serverStatus: serverStatus,
+    serverMessage: serverMessage,
+    retryAfter: retryAfter,
+    cause: cause,
+    stackTrace: stackTrace,
+  ),
+  InstallationsErrorCode.installationNotFound ||
+  InstallationsErrorCode.unavailable ||
+  InstallationsErrorCode.invalidResponse => InstallationsServiceException._(
+    errorCode: errorCode,
+    message: message,
+    httpStatus: httpStatus,
+    serverStatus: serverStatus,
+    serverMessage: serverMessage,
+    cause: cause,
+    stackTrace: stackTrace,
+  ),
+  InstallationsErrorCode.invalidAppConfig ||
+  InstallationsErrorCode.networkError ||
+  InstallationsErrorCode.storageError ||
+  InstallationsErrorCode.installationsClosed ||
+  InstallationsErrorCode.unknown => InstallationsClientException._(
+    errorCode: errorCode,
+    message: message,
+    cause: cause,
+    stackTrace: stackTrace,
+  ),
+};

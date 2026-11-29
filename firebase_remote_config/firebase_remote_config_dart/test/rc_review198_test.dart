@@ -71,7 +71,7 @@ void main() {
         expect(rc.info.activeTemplateVersion, isNull);
         expect(rc.info.fetchedTemplateVersion, isNull);
         expect(rc.getString('a'), 'default');
-        expect(rc.getValue('a').source, ValueSource.valueDefault);
+        expect(rc.getValue('a').source, ValueSource.defaults);
         expect(activated.count, 0);
       },
     );
@@ -345,7 +345,7 @@ void main() {
 
         expect(activated.count, 1);
         expect(rc.getString('a'), 'remote');
-        expect(rc.getValue('a').source, ValueSource.valueRemote);
+        expect(rc.getValue('a').source, ValueSource.remote);
         expect(rc.info.activeTemplateVersion, 5);
         expect(rig.raw('active'), isNotNull);
       },
@@ -424,7 +424,7 @@ void main() {
           final FirebaseRemoteConfig rc = review198BackoffInstance(h);
           h.remoteConfig = rc;
           // Listened before any microtask runs: the reconnect timer is set before the restore.
-          UpdateLog().listen(rc.onConfigUpdated);
+          UpdateLog().listen(rc.onConfigUpdated, rc.onRealtimeWarning);
           expect(rc.isInitialized, isFalse);
 
           h.elapseTo(_twoHours - _milli);

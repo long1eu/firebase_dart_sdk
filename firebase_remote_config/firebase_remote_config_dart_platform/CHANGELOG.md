@@ -1,3 +1,10 @@
+## Unreleased
+
+- Follows the breaking changes of the unreleased `firebase_remote_config_dart` and `firebase_installations_dart`
+  (the sealed exceptions, `fetchTimeout`, the renamed `ValueSource`, `KeyValueStore.remove`). The adapter keeps its
+  API: the warnings the Dart client reports on `onRealtimeWarning` are delivered as error events of
+  `onConfigUpdated`, as before.
+
 ## 0.1.0
 
 - First version: an implementation of `FirebaseRemoteConfigPlatform` (the platform interface of the official

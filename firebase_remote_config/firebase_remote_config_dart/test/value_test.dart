@@ -7,9 +7,10 @@ import 'package:firebase_remote_config_dart/src/value.dart' show staticValue;
 import 'package:test/test.dart';
 
 import 'support/rc_unit_env.dart';
+import 'support/error_fields.dart';
 
 RemoteConfigValue remote(String text) =>
-    RemoteConfigValue(text, ValueSource.valueRemote);
+    RemoteConfigValue(text, ValueSource.remote);
 
 void main() {
   group('5.7 asBool', () {
@@ -34,13 +35,13 @@ void main() {
     };
     for (final MapEntry<String, bool> entry in table.entries) {
       test('5.7 asBool of "${entry.key}" is ${entry.value}', () {
-        expect(remote(entry.key).asBool(), entry.value);
+        expect(remote(entry.key).asBool, entry.value);
       });
     }
 
     for (final String text in <String>['2', '01', 'maybe', 'truee', '0x1']) {
       test('5.7 asBool of "$text" is null', () {
-        expect(remote(text).asBool(), isNull);
+        expect(remote(text).asBool, isNull);
       });
     }
   });
@@ -58,7 +59,7 @@ void main() {
     };
     for (final MapEntry<String, int> entry in accepted.entries) {
       test('5.7 asInt of "${entry.key}" is ${entry.value}', () {
-        expect(remote(entry.key).asInt(), entry.value);
+        expect(remote(entry.key).asInt, entry.value);
       });
     }
 
@@ -78,7 +79,7 @@ void main() {
       '-9223372036854775809',
     ]) {
       test('5.7 asInt of "$text" is null', () {
-        expect(remote(text).asInt(), isNull);
+        expect(remote(text).asInt, isNull);
       });
     }
 
@@ -88,11 +89,11 @@ void main() {
       const String up = '9007199254740992';
       const String down = '-9007199254740992';
       if (isWebCompiled) {
-        expect(remote(up).asInt(), isNull);
-        expect(remote(down).asInt(), isNull);
+        expect(remote(up).asInt, isNull);
+        expect(remote(down).asInt, isNull);
       } else {
-        expect(remote(up).asInt(), 9007199254740992);
-        expect(remote(down).asInt(), -9007199254740992);
+        expect(remote(up).asInt, 9007199254740992);
+        expect(remote(down).asInt, -9007199254740992);
       }
     });
   });
@@ -108,7 +109,7 @@ void main() {
     };
     for (final MapEntry<String, double> entry in accepted.entries) {
       test('5.7 asDouble of "${entry.key}" is ${entry.value}', () {
-        expect(remote(entry.key).asDouble(), entry.value);
+        expect(remote(entry.key).asDouble, entry.value);
       });
     }
 
@@ -123,7 +124,7 @@ void main() {
       '1,5',
     ]) {
       test('5.7 asDouble of "$text" is null', () {
-        expect(remote(text).asDouble(), isNull);
+        expect(remote(text).asDouble, isNull);
       });
     }
   });
@@ -133,18 +134,18 @@ void main() {
       for (final String text in <String>['', 'true', '1', '1.5']) {
         final RemoteConfigValue value = RemoteConfigValue(
           text,
-          ValueSource.valueStatic,
+          ValueSource.none,
         );
-        expect(value.asBool(), isNull, reason: text);
-        expect(value.asInt(), isNull, reason: text);
-        expect(value.asDouble(), isNull, reason: text);
-        expect(value.asString(), text);
+        expect(value.asBool, isNull, reason: text);
+        expect(value.asInt, isNull, reason: text);
+        expect(value.asDouble, isNull, reason: text);
+        expect(value.asString, text);
       }
     });
 
     test('5.7 staticValue is empty text with the static source', () {
       expect(staticValue.text, '');
-      expect(staticValue.source, ValueSource.valueStatic);
+      expect(staticValue.source, ValueSource.none);
     });
 
     test('5.7 value equality covers text and source', () {
@@ -152,7 +153,7 @@ void main() {
       expect(remote('a'), isNot(remote('b')));
       expect(
         remote('a'),
-        isNot(const RemoteConfigValue('a', ValueSource.valueDefault)),
+        isNot(const RemoteConfigValue('a', ValueSource.defaults)),
       );
       expect(remote('a').hashCode, remote('a').hashCode);
     });
@@ -244,7 +245,7 @@ void main() {
         <String, Object>{'d': 'x'},
       );
       expect(rc.getValue('missing'), staticValue);
-      expect(rc.getValue('missing').source, ValueSource.valueStatic);
+      expect(rc.getValue('missing').source, ValueSource.none);
       expect(rc.getString('missing'), '');
       expect(rc.getBool('missing'), isFalse);
       expect(rc.getInt('missing'), 0);
@@ -256,9 +257,9 @@ void main() {
         <String, String>{'r': '1'},
         <String, Object>{'d': 'x', 'r': 'overridden'},
       );
-      expect(rc.getValue('r').source, ValueSource.valueRemote);
-      expect(rc.getValue('d').source, ValueSource.valueDefault);
-      expect(rc.getValue('zzz').source, ValueSource.valueStatic);
+      expect(rc.getValue('r').source, ValueSource.remote);
+      expect(rc.getValue('d').source, ValueSource.defaults);
+      expect(rc.getValue('zzz').source, ValueSource.none);
     });
 
     test('5.7 defaults of other types are rendered as text', () {
@@ -298,7 +299,7 @@ void main() {
         expect(all['remote_only'], remote('r'));
         expect(
           all['default_only'],
-          const RemoteConfigValue('d', ValueSource.valueDefault),
+          const RemoteConfigValue('d', ValueSource.defaults),
         );
       },
     );
@@ -310,7 +311,7 @@ void main() {
       expect(rc.getAll().keys.toSet(), <String>{'a', 'b'});
       expect(
         rc.getAll().values.every(
-          (RemoteConfigValue v) => v.source == ValueSource.valueDefault,
+          (RemoteConfigValue v) => v.source == ValueSource.defaults,
         ),
         isTrue,
       );

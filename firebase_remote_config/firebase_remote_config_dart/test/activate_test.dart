@@ -44,11 +44,11 @@ void main() {
 
       expect(h.settle(env.remoteConfig.activate()), isTrue);
 
-      expect(env.remoteConfig.getValue('a').source, ValueSource.valueRemote);
+      expect(env.remoteConfig.getValue('a').source, ValueSource.remote);
       expect(env.remoteConfig.getString('a'), 'remote');
-      expect(env.remoteConfig.getValue('b').source, ValueSource.valueDefault);
+      expect(env.remoteConfig.getValue('b').source, ValueSource.defaults);
       expect(env.remoteConfig.getString('b'), 'default-b');
-      expect(env.remoteConfig.getValue('z').source, ValueSource.valueStatic);
+      expect(env.remoteConfig.getValue('z').source, ValueSource.none);
       expect(
         env.remoteConfig.getAll().keys,
         unorderedEquals(<String>['a', 'b', 'c']),
@@ -167,7 +167,7 @@ void main() {
       expect(h.settle(env.remoteConfig.activate()), isTrue);
 
       expect(env.remoteConfig.getString('a'), 'default');
-      expect(env.remoteConfig.getValue('b').source, ValueSource.valueStatic);
+      expect(env.remoteConfig.getValue('b').source, ValueSource.none);
       expect(env.remoteConfig.getAll().keys, <String>['a']);
     });
 
@@ -217,7 +217,7 @@ void main() {
 
         // "Refuse a lower version" needs a version on both records.
         expect(h.settle(env.remoteConfig.activate()), isTrue);
-        expect(env.remoteConfig.getValue('a').source, ValueSource.valueStatic);
+        expect(env.remoteConfig.getValue('a').source, ValueSource.none);
         expect(env.remoteConfig.getString('b'), 'default');
         expect(env.remoteConfig.getAll().keys, <String>['b']);
         expect(env.remoteConfig.info.activeTemplateVersion, isNull);

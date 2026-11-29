@@ -928,12 +928,15 @@ final class _ClosingStore implements KeyValueStore {
   ) => _inner.update(key, transform);
 
   @override
-  Future<void> write(String key, String? value) {
+  Future<void> write(String key, String value) {
     if (writes++ == 0) {
       unawaited(onWrite());
     }
     return _inner.write(key, value);
   }
+
+  @override
+  Future<void> remove(String key) => _inner.remove(key);
 }
 
 /// Forwards to a [ScriptedClient] and records, at each [close], which of its requests had been

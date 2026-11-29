@@ -71,7 +71,7 @@ final class RealtimeClient {
       clock: clock,
       closed: _closedSignal.future,
       onUpdate: _emitUpdate,
-      onError: _emitError,
+      onError: _emitWarning,
     );
     if (ready != null) {
       unawaited(
@@ -141,6 +141,8 @@ final class RealtimeClient {
   final Future<void>? _ready;
   final Future<bool> Function(RealtimeBackoffRecord record)? _onBackoffChanged;
   final Completer<void> _closedSignal = Completer<void>();
+  final StreamController<FirebaseRemoteConfigException> _warnings =
+      StreamController<FirebaseRemoteConfigException>.broadcast();
   final List<StreamSubscription<bool>> _subscriptions =
       <StreamSubscription<bool>>[];
   final Set<MultiStreamController<RemoteConfigUpdate>> _listeners =
@@ -169,6 +171,10 @@ final class RealtimeClient {
   /// succeeded yet), so the next hand-over sends whatever the state is.
   RealtimeBackoffRecord? _persisted = const RealtimeBackoffRecord();
   RealtimeBackoffRecord? _sending;
+
+  /// The problems the stream recovers from (`onRealtimeWarning`). A broadcast stream without replay;
+  /// it never has an error event and ends at [close].
+  Stream<FirebaseRemoteConfigException> get warnings => _warnings.stream;
 
   /// The stream of `onConfigUpdated`. Each listen counts; the connection is open while at least one
   /// listener remains (and the other rules of 5.9 allow it).
@@ -231,6 +237,8 @@ final class RealtimeClient {
       unawaited(subscription.cancel());
     }
     _closeListeners();
+    // Not awaited: closing a controller without a listener never completes.
+    unawaited(_warnings.close());
   }
 
   void _onListen(MultiStreamController<RemoteConfigUpdate> controller) {
@@ -471,11 +479,10 @@ final class RealtimeClient {
       return const _Server();
     }
     return _Stop(
-      FirebaseRemoteConfigException(
-        code: 'stream-error',
-        message:
-            'The realtime stream was refused with HTTP $status; it stops until a new listener '
-            'subscribes.',
+      remoteConfigError(
+        RemoteConfigErrorCode.streamError,
+        'The realtime stream was refused with HTTP $status; it stops until a new listener '
+        'subscribes.',
         httpStatus: status,
         serverStatus: server.status,
         serverMessage: server.message,
@@ -648,13 +655,13 @@ final class RealtimeClient {
         case FramedMessage(:final RealtimeMessage message):
           _onMessage(connection, message);
         case FramedInvalid():
-          _emitError(_invalidMessage());
+          _emitWarning(_invalidMessage());
           connection.invalidMessages++;
           if (connection.invalidMessages >= 3) {
             _finish(connection, const _Transport());
           }
         case FramedOverflow():
-          _emitError(_invalidMessage());
+          _emitWarning(_invalidMessage());
           _finish(connection, const _Transport());
       }
     }
@@ -703,11 +710,10 @@ final class RealtimeClient {
         return const _Server();
       case 'bad-config' || 'storage-error':
         return _Stop(
-          FirebaseRemoteConfigException(
-            code: 'stream-error',
-            message:
-                'Installations refused to give a token (${error.code}); the realtime stream stops '
-                'until a new listener subscribes.',
+          remoteConfigError(
+            RemoteConfigErrorCode.streamError,
+            'Installations refused to give a token (${error.code}); the realtime stream stops '
+            'until a new listener subscribes.',
             cause: error,
           ),
         );
@@ -732,7 +738,7 @@ final class RealtimeClient {
         _serverFailure();
       case _Stop(:final FirebaseRemoteConfigException error):
         _stopped = true;
-        _emitError(error);
+        _emitFatal(error);
       case _End():
         _ended = true;
         _closeListeners();
@@ -787,11 +793,10 @@ final class RealtimeClient {
     if (_serverFailures + _transportFailures >= failuresBeforeError &&
         !_failureErrorSent) {
       _failureErrorSent = true;
-      _emitError(
-        const FirebaseRemoteConfigException(
-          code: 'stream-error',
-          message:
-              'The realtime stream failed 8 times in a row; it keeps reconnecting.',
+      _emitWarning(
+        remoteConfigError(
+          RemoteConfigErrorCode.streamError,
+          'The realtime stream failed 8 times in a row; it keeps reconnecting.',
         ),
       );
     }
@@ -807,10 +812,24 @@ final class RealtimeClient {
     }
   }
 
-  void _emitError(FirebaseRemoteConfigException error) {
+  /// Ends every listener's stream with [error]: the stream does not go on until a new listener
+  /// subscribes.
+  void _emitFatal(FirebaseRemoteConfigException error) {
+    final List<MultiStreamController<RemoteConfigUpdate>> listeners = _listeners
+        .toList();
+    _listeners.clear();
     for (final MultiStreamController<RemoteConfigUpdate> listener
-        in _listeners.toList()) {
-      listener.addError(error);
+        in listeners) {
+      listener
+        ..addError(error)
+        ..close();
+    }
+  }
+
+  /// Reports a problem the stream recovers from, to the listeners of [warnings].
+  void _emitWarning(FirebaseRemoteConfigException error) {
+    if (!_warnings.isClosed) {
+      _warnings.add(error);
     }
   }
 
@@ -843,24 +862,21 @@ final class RealtimeClient {
     );
   }
 
-  static FirebaseRemoteConfigException _unavailable() =>
-      const FirebaseRemoteConfigException(
-        code: 'realtime-unavailable',
-        message: 'The server disabled realtime updates for this app.',
-      );
+  static FirebaseRemoteConfigException _unavailable() => remoteConfigError(
+    RemoteConfigErrorCode.realtimeUnavailable,
+    'The server disabled realtime updates for this app.',
+  );
 
-  static FirebaseRemoteConfigException _invalidMessage() =>
-      const FirebaseRemoteConfigException(
-        code: 'update-message-invalid',
-        message: 'A realtime message could not be read.',
-      );
+  static FirebaseRemoteConfigException _invalidMessage() => remoteConfigError(
+    RemoteConfigErrorCode.updateMessageInvalid,
+    'A realtime message could not be read.',
+  );
 
   static FirebaseRemoteConfigException
-  _missingProjectNumber() => const FirebaseRemoteConfigException(
-    code: 'stream-error',
-    message:
-        'Realtime needs the project number: an appId whose second field is all digits, or a '
-        'messagingSenderId of digits.',
+  _missingProjectNumber() => remoteConfigError(
+    RemoteConfigErrorCode.streamError,
+    'Realtime needs the project number: an appId whose second field is all digits, or a '
+    'messagingSenderId of digits.',
   );
 }
 

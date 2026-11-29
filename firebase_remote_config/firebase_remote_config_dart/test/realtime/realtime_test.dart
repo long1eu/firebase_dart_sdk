@@ -6,6 +6,9 @@ import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:firebase_installations_dart/firebase_installations_dart.dart'
+    show InstallationsErrorCode;
+import 'package:firebase_installations_dart/src/exception.dart' as fis;
 import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart';
 import 'package:firebase_remote_config_dart/src/realtime/realtime_client.dart';
 import 'package:firebase_remote_config_dart/src/realtime/updated_keys.dart';
@@ -15,6 +18,7 @@ import 'package:test/test.dart';
 
 import '../support/rc_realtime_fakes.dart';
 import '../support/rc_realtime_harness.dart';
+import '../support/error_fields.dart';
 
 /// [seconds] as a [Duration], fractions allowed.
 Duration s(num seconds) => Duration(microseconds: (seconds * 1000000).round());
@@ -35,7 +39,7 @@ Future<http.StreamedResponse> accept(RealtimeConnection connection) =>
     connection.accept();
 
 FirebaseInstallationsException installationsError(String code) =>
-    FirebaseInstallationsException(code: code, message: 'fake $code');
+    fis.installationsError(InstallationsErrorCode.fromCode(code), 'fake $code');
 
 void main() {
   group('5.9 open and close', () {
@@ -353,6 +357,13 @@ void main() {
 
           h.elapseTo(s(123));
           expect(log.codes, <String>['stream-error']);
+          // The repeated failures are a warning: the data stream has no error event and is not over.
+          expect(log.fatal, isEmpty);
+          expect(
+            log.warnings.map((FirebaseRemoteConfigException w) => w.code),
+            <String>['stream-error'],
+          );
+          expect(log.done, isFalse);
 
           h.elapseTo(s(2000));
           expect(log.codes, <String>[
@@ -464,9 +475,13 @@ void main() {
         expect(error.serverStatus, 'PERMISSION_DENIED');
         expect(error.serverMessage, contains('has not been used in project'));
 
+        // A fatal error is the last event of the data stream, and no warning goes with it.
+        expect(log.fatal, hasLength(1));
+        expect(log.warnings, isEmpty);
+        expect(log.done, isTrue);
+
         h.elapseTo(const Duration(hours: 48));
         expect(h.server.connections, hasLength(1));
-        expect(log.done, isFalse);
         expect(log.errors, hasLength(1));
 
         h.server.realtimeAnswer = accept;
@@ -593,9 +608,12 @@ void main() {
             same(cause),
           );
 
+          expect(log.fatal, hasLength(1));
+          expect(log.warnings, isEmpty);
+          expect(log.done, isTrue);
+
           h.elapseTo(const Duration(hours: 24));
           expect(h.installations.callTimes, hasLength(1));
-          expect(log.done, isFalse);
 
           h.installations.alwaysThrow = null;
           h.listen();
@@ -713,6 +731,9 @@ void main() {
           first.send('{${'a' * (16 * 1024 + 1)}');
           async.flushMicrotasks();
           expect(log.codes, <String>['update-message-invalid']);
+          expect(log.fatal, isEmpty);
+          expect(log.warnings, hasLength(1));
+          expect(log.done, isFalse);
           expect(first.aborted, isTrue);
           h.elapseTo(s(1));
           expect(h.server.connections, hasLength(2));
@@ -913,6 +934,8 @@ void main() {
           h.elapseTo(s(20));
           expect(h.server.fetches, hasLength(1));
           expect(log.codes, <String>['update-not-fetched']);
+          expect(log.fatal, isEmpty);
+          expect(log.done, isFalse);
           final Object? cause =
               (log.errors.single as FirebaseRemoteConfigException).cause;
           expect(

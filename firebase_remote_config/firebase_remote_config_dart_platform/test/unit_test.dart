@@ -523,6 +523,33 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 1)));
   });
 
+  group('5.12 onConfigUpdated warnings', () {
+    testWidgets('5.12 onConfigUpdated: a problem the Dart client recovers from '
+        'comes back as an error event and the stream goes on', (
+      WidgetTester tester,
+    ) async {
+      freshStore();
+      final FirebaseApp app = await settle(tester, newApp());
+      final FirebaseRemoteConfig remoteConfig =
+          FirebaseRemoteConfig.instanceFor(app: app);
+      backend.realtimeFirstChunk = '[{x}';
+      final List<Object> errors = <Object>[];
+      bool done = false;
+      final StreamSubscription<RemoteConfigUpdate> subscription = remoteConfig
+          .onConfigUpdated
+          .listen((_) {}, onError: errors.add, onDone: () => done = true);
+      for (int i = 0; i < 60 && errors.isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(errors, hasLength(1));
+      expect(errors.single, isRemoteConfigCode('internal'));
+      expect(done, isFalse);
+      unawaited(subscription.cancel());
+      await deleteApp(tester, app);
+    }, timeout: const Timeout(Duration(minutes: 1)));
+  });
+
   group('5.12 errors on the VM', () {
     test('5.12 fetch-client-network becomes network-error', () async {
       final FirebaseApp app = await newApp();

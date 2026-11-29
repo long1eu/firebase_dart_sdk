@@ -41,7 +41,7 @@ Future<void> main(List<String> arguments) async {
     final bool activated = await remoteConfig.fetchAndActivate();
     final RemoteConfigValue value = remoteConfig.getValue('welcome_message');
     print('activated: $activated');
-    print('welcome_message = "${value.asString()}" (${value.source.name})');
+    print('welcome_message = "${value.asString}" (${value.source.name})');
   } on FirebaseRemoteConfigException catch (e) {
     print('Failed: ${e.code}: ${e.message}');
   } finally {

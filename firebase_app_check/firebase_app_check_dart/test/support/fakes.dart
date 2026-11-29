@@ -261,9 +261,15 @@ final class ScriptedStore implements KeyValueStore {
   }
 
   @override
-  Future<void> write(String key, String? value) async {
+  Future<void> write(String key, String value) async {
     await _enter(StoreOp.write, key, value);
     _put(key, value);
+  }
+
+  @override
+  Future<void> remove(String key) async {
+    await _enter(StoreOp.write, key, null);
+    _put(key, null);
   }
 
   @override

@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import 'support/fakes.dart';
 import 'support/rc_fetch_harness.dart';
+import 'support/error_fields.dart';
 
 const Duration _zero = Duration.zero;
 
@@ -1150,7 +1151,7 @@ void main() {
         env.backend.enqueue(FakeRoute.fetch, FakeAnswer.hang());
 
         final Future<FetchResult> fetch = env.remoteConfig.fetch(
-          timeout: const Duration(seconds: 3),
+          fetchTimeout: const Duration(seconds: 3),
         );
         final FirebaseRemoteConfigException error = h.rcErrorWithin(
           fetch,

@@ -18,11 +18,6 @@ import 'package:meta/meta.dart';
 
 final RegExp _apiKeyPattern = RegExp(r'^A[A-Za-z0-9_-]{38}$');
 final RegExp _projectIdPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$');
-const Set<String> _allowedHeaders = <String>{
-  'x-android-package',
-  'x-android-cert',
-  'x-ios-bundle-identifier',
-};
 final Uri _defaultOrigin = Uri.parse(
   'https://firebaseinstallations.googleapis.com',
 );
@@ -65,38 +60,92 @@ const Duration _callDeadline = Duration(seconds: 60);
 class FirebaseInstallations {
   /// Creates the client of [app]'s installation, stored in [store].
   ///
-  /// Throws FirebaseInstallationsException('invalid-app-config') when apiKey, appId or projectId is
+  /// Throws [FirebaseInstallationsException] (`invalid-app-config`) when apiKey, appId or projectId is
   /// missing, apiKey does not match `^A[A-Za-z0-9_-]{38}$` (the format Android and iOS check), appId has
   /// no ':', or projectId does not match `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`.
   ///
-  /// Throws [ArgumentError] when [headers] has a name other than `X-Android-Package`, `X-Android-Cert` or
-  /// `X-Ios-Bundle-Identifier` (case-insensitive) or a value with CR, LF or NUL. Those headers let an API
-  /// key restricted to an Android or iOS app accept the requests; they are also sent by Remote Config.
+  /// [androidPackage], [androidCert] and [iosBundleId] are sent as `X-Android-Package`,
+  /// `X-Android-Cert` and `X-Ios-Bundle-Identifier` with every request (and by Remote Config). They let an
+  /// API key restricted to an Android or iOS app accept the requests. Throws [ArgumentError] for a value
+  /// with CR, LF or NUL.
   ///
   /// [httpClient] is used for every request and not closed by [close]; by default the instance creates
   /// one and closes it. [logger] receives log messages (never tokens or the API key). The constructor
   /// reads and sends nothing.
   FirebaseInstallations(
-    this.app, {
-    required this.store,
-    Map<String, String> headers = const <String, String>{},
+    FirebaseApp app, {
+    required KeyValueStore store,
+    String? androidPackage,
+    String? androidCert,
+    String? iosBundleId,
     http.Client? httpClient,
     InstallationsLogger? logger,
-    @Deprecated('Use FirebaseInstallations.test') Uri? serverOrigin,
-    @Deprecated('Use FirebaseInstallations.test') DateTime Function()? clock,
-    @Deprecated('Use FirebaseInstallations.test') double Function()? random,
-    @Deprecated('Use FirebaseInstallations.test')
+  }) : this._(
+         app,
+         store,
+         _headersOf(androidPackage, androidCert, iosBundleId),
+         httpClient,
+         logger,
+         null,
+         null,
+         null,
+         null,
+         null,
+       );
+
+  /// Like the main constructor, with the seams of the tests: [serverOrigin] replaces the Firebase
+  /// Installations server, [clock] the time, [random] the jitter of the backoff in `[0, 1)`,
+  /// [randomBytes] the bytes of a new FID and [delay] the waits.
+  @visibleForTesting
+  FirebaseInstallations.test(
+    FirebaseApp app, {
+    required KeyValueStore store,
+    String? androidPackage,
+    String? androidCert,
+    String? iosBundleId,
+    http.Client? httpClient,
+    InstallationsLogger? logger,
+    Uri? serverOrigin,
+    DateTime Function()? clock,
+    double Function()? random,
     Uint8List Function(int length)? randomBytes,
-    @Deprecated('Use FirebaseInstallations.test')
     Future<void> Function(Duration duration)? delay,
-  }) : headers = Map<String, String>.unmodifiable(_checkHeaders(headers)),
-       _ownsClient = httpClient == null,
-       _http = httpClient ?? http.Client(),
-       _logger = logger,
-       _clock = clock ?? DateTime.now,
-       _random = random ?? Random().nextDouble,
-       _randomBytes = randomBytes ?? _secureBytes,
-       _delay = delay ?? Future<void>.delayed {
+  }) : this._(
+         app,
+         store,
+         _headersOf(androidPackage, androidCert, iosBundleId),
+         httpClient,
+         logger,
+         serverOrigin,
+         clock,
+         random,
+         randomBytes,
+         delay,
+       );
+
+  FirebaseInstallations._(
+    this.app,
+    this.store,
+    this.headers,
+    http.Client? httpClient,
+    InstallationsLogger? logger,
+    Uri? serverOrigin,
+    DateTime Function()? clock,
+    double Function()? random,
+    Uint8List Function(int length)? randomBytes,
+    Future<void> Function(Duration duration)? delay,
+  ) : _ownsClient = httpClient == null,
+      _http = httpClient ?? http.Client(),
+      _logger = logger,
+      _clock = clock ?? DateTime.now,
+      _random = random ?? Random().nextDouble,
+      _randomBytes = randomBytes ?? _secureBytes,
+      _delay = delay ?? Future<void>.delayed {
+    _start(logger, serverOrigin);
+  }
+
+  /// Initializes the rest; an error closes the client this instance created.
+  void _start(InstallationsLogger? logger, Uri? serverOrigin) {
     try {
       _initialize(logger, serverOrigin);
     } on Object {
@@ -106,39 +155,6 @@ class FirebaseInstallations {
       rethrow;
     }
   }
-
-  /// Like the main constructor, with the seams of the tests: [serverOrigin] replaces the Firebase
-  /// Installations server, [clock] the time, [random] the jitter of the backoff in `[0, 1)`,
-  /// [randomBytes] the bytes of a new FID and [delay] the waits.
-  @visibleForTesting
-  FirebaseInstallations.test(
-    FirebaseApp app, {
-    required KeyValueStore store,
-    Map<String, String> headers = const <String, String>{},
-    http.Client? httpClient,
-    InstallationsLogger? logger,
-    Uri? serverOrigin,
-    DateTime Function()? clock,
-    double Function()? random,
-    Uint8List Function(int length)? randomBytes,
-    Future<void> Function(Duration duration)? delay,
-  }) : this(
-         app,
-         store: store,
-         headers: headers,
-         httpClient: httpClient,
-         logger: logger,
-         // ignore: deprecated_member_use_from_same_package
-         serverOrigin: serverOrigin,
-         // ignore: deprecated_member_use_from_same_package
-         clock: clock,
-         // ignore: deprecated_member_use_from_same_package
-         random: random,
-         // ignore: deprecated_member_use_from_same_package
-         randomBytes: randomBytes,
-         // ignore: deprecated_member_use_from_same_package
-         delay: delay,
-       );
 
   void _initialize(InstallationsLogger? logger, Uri? serverOrigin) {
     final FirebaseOptions options = app.options;
@@ -168,7 +184,8 @@ class FirebaseInstallations {
   /// The store holding the installation record. Remote Config stores its records here too.
   final KeyValueStore store;
 
-  /// The restricted-key headers sent with every request (unmodifiable); Remote Config sends them too.
+  /// The headers built from `androidPackage`, `androidCert` and `iosBundleId` that every request carries
+  /// (unmodifiable, empty when none was given). Remote Config sends them too.
   final Map<String, String> headers;
 
   final bool _ownsClient;
@@ -467,7 +484,7 @@ class FirebaseInstallations {
     } on _Superseded {
       return null;
     } on FirebaseInstallationsException catch (error) {
-      if (error.httpStatus == 409) {
+      if (_statusOf(error) == 409) {
         return _afterConflict(error, owns);
       }
       final FirebaseInstallationsException reported = _afterFailure(
@@ -556,10 +573,9 @@ class FirebaseInstallations {
         return await _registerShared(conflictWindow: conflictWindow);
       } on _Restart catch (restart) {
         if (call.conflicted) {
-          throw const FirebaseInstallationsException(
-            code: 'invalid-response',
-            message:
-                'The Firebase Installations server rejected a new installation id twice.',
+          throw installationsError(
+            InstallationsErrorCode.invalidResponse,
+            'The Firebase Installations server rejected a new installation id twice.',
             httpStatus: 409,
           );
         }
@@ -789,10 +805,9 @@ class FirebaseInstallations {
     if (badConfig != null) {
       return _withRetryAfter(badConfig, until);
     }
-    return FirebaseInstallationsException(
-      code: 'too-many-requests',
-      message:
-          'Requests to the Firebase Installations server are paused after earlier failures.',
+    return installationsError(
+      InstallationsErrorCode.tooManyRequests,
+      'Requests to the Firebase Installations server are paused after earlier failures.',
       retryAfter: until,
     );
   }
@@ -809,7 +824,7 @@ class FirebaseInstallations {
     required bool create,
   }) {
     final DateTime now = _clock();
-    switch (_effectOf(error.httpStatus, create: create)) {
+    switch (_effectOf(_statusOf(error), create: create)) {
       case _Effect.none:
         return error;
       case _Effect.reset:
@@ -832,6 +847,12 @@ class FirebaseInstallations {
     return reported;
   }
 
+  static int? _statusOf(FirebaseInstallationsException error) =>
+      switch (error) {
+        InstallationsServerException(:final httpStatus) => httpStatus,
+        InstallationsClientException() => null,
+      };
+
   /// What a failed create or generate with [status] does to the backoff. 400 and 403 block for 24 h on
   /// both. 401 and 404 mean a wrong project or key on create (a recoverable failure: nothing is reset)
   /// and a forgotten installation on generate (a reset, the recovery follows). Every other status from
@@ -852,16 +873,22 @@ class FirebaseInstallations {
   static FirebaseInstallationsException _withRetryAfter(
     FirebaseInstallationsException error,
     DateTime? retryAfter,
-  ) => FirebaseInstallationsException(
-    code: error.code,
-    message: error.message ?? '',
-    httpStatus: error.httpStatus,
-    serverStatus: error.serverStatus,
-    serverMessage: error.serverMessage,
-    retryAfter: retryAfter,
-    cause: error.cause,
-    stackTrace: error.stackTrace,
-  );
+  ) => switch (error) {
+    InstallationsServerException() &&
+        (InstallationsBadConfigException() ||
+            InstallationsThrottledException()) =>
+      installationsError(
+        error.errorCode,
+        error.message ?? '',
+        httpStatus: error.httpStatus,
+        serverStatus: error.serverStatus,
+        serverMessage: error.serverMessage,
+        retryAfter: retryAfter,
+        cause: error.cause,
+        stackTrace: error.stackTrace,
+      ),
+    _ => error,
+  };
 
   // Store access.
 
@@ -1090,9 +1117,9 @@ class FirebaseInstallations {
       if (error is FirebaseInstallationsException) {
         throw error;
       }
-      throw FirebaseInstallationsException(
-        code: 'storage-error',
-        message: 'The installation store failed (${error.runtimeType}).',
+      throw installationsError(
+        InstallationsErrorCode.storageError,
+        'The installation store failed (${error.runtimeType}).',
         cause: error,
         stackTrace: stackTrace,
       );
@@ -1221,9 +1248,9 @@ class FirebaseInstallations {
       return error.error;
     }
     if (error is _Restart || error is _Superseded) {
-      return const FirebaseInstallationsException(
-        code: 'unavailable',
-        message: 'The installation kept changing during the call.',
+      return installationsError(
+        InstallationsErrorCode.unavailable,
+        'The installation kept changing during the call.',
       );
     }
     return error;
@@ -1244,17 +1271,15 @@ class FirebaseInstallations {
     }
   }
 
-  static FirebaseInstallationsException _closedError() =>
-      const FirebaseInstallationsException(
-        code: 'installations-closed',
-        message: 'The FirebaseInstallations instance was closed.',
-      );
+  static FirebaseInstallationsException _closedError() => installationsError(
+    InstallationsErrorCode.installationsClosed,
+    'The FirebaseInstallations instance was closed.',
+  );
 
-  static FirebaseInstallationsException _deadlineError() =>
-      const FirebaseInstallationsException(
-        code: 'unavailable',
-        message: 'The Firebase Installations call took longer than 60 s.',
-      );
+  static FirebaseInstallationsException _deadlineError() => installationsError(
+    InstallationsErrorCode.unavailable,
+    'The Firebase Installations call took longer than 60 s.',
+  );
 
   /// A new marker owner: this instance's nonce and a counter, so every attempt has its own.
   String _newOwner() => '$_nonce.${_claims++}';
@@ -1288,27 +1313,33 @@ class FirebaseInstallations {
     );
   }
 
-  static Map<String, String> _checkHeaders(Map<String, String> headers) {
-    for (final MapEntry<String, String> entry in headers.entries) {
-      if (!_allowedHeaders.contains(entry.key.toLowerCase())) {
-        throw ArgumentError.value(
-          entry.key,
-          'headers',
-          'only X-Android-Package, X-Android-Cert and X-Ios-Bundle-Identifier are allowed',
-        );
+  static Map<String, String> _headersOf(
+    String? androidPackage,
+    String? androidCert,
+    String? iosBundleId,
+  ) {
+    final headers = <String, String>{};
+    for (final (String parameter, String header, String? value)
+        in <(String, String, String?)>[
+          ('androidPackage', 'X-Android-Package', androidPackage),
+          ('androidCert', 'X-Android-Cert', androidCert),
+          ('iosBundleId', 'X-Ios-Bundle-Identifier', iosBundleId),
+        ]) {
+      if (value == null) {
+        continue;
       }
-      final String value = entry.value;
       if (value.contains('\r') ||
           value.contains('\n') ||
           value.contains('\u0000')) {
         throw ArgumentError.value(
-          entry.key,
-          'headers',
+          '<redacted>',
+          parameter,
           'the value must not contain CR, LF or NUL',
         );
       }
+      headers[header] = value;
     }
-    return headers;
+    return Map<String, String>.unmodifiable(headers);
   }
 
   static void _checkOptions(FirebaseOptions options) {
@@ -1321,9 +1352,9 @@ class FirebaseInstallations {
         ? 'projectId is missing or malformed'
         : null;
     if (problem != null) {
-      throw FirebaseInstallationsException(
-        code: 'invalid-app-config',
-        message: 'The FirebaseOptions of the app cannot be used: $problem.',
+      throw installationsError(
+        InstallationsErrorCode.invalidAppConfig,
+        'The FirebaseOptions of the app cannot be used: $problem.',
       );
     }
   }

@@ -58,8 +58,11 @@ final class ApplicationSupportStore implements KeyValueStore {
   Future<String?> read(String key) async => (await _opened).read(key);
 
   @override
-  Future<void> write(String key, String? value) async =>
+  Future<void> write(String key, String value) async =>
       (await _opened).write(key, value);
+
+  @override
+  Future<void> remove(String key) async => (await _opened).remove(key);
 
   @override
   Future<String?> update(

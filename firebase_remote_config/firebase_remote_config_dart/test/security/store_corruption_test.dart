@@ -11,6 +11,7 @@ import 'package:firebase_remote_config_dart/src/template.dart';
 import 'package:test/test.dart';
 
 import '../support/rc_sec_harness.dart';
+import '../support/error_fields.dart';
 
 const int _maxRecordBytes = 16 * 1024 * 1024;
 
@@ -118,7 +119,7 @@ final List<_Record> _records = <_Record>[
     expectAbsent: (FirebaseRemoteConfig rc) async {
       expect(rc.info.fetchedTemplateVersion, isNull);
       expect(await rc.activate(), isFalse);
-      expect(rc.getValue('k').source, ValueSource.valueDefault);
+      expect(rc.getValue('k').source, ValueSource.defaults);
     },
     repair: (RcSecFixture fixture, RcSecBackend backend) async {
       expect(await fixture.remoteConfig.fetch(), FetchResult.updated);
@@ -136,7 +137,7 @@ final List<_Record> _records = <_Record>[
     },
     expectAbsent: (FirebaseRemoteConfig rc) async {
       expect(rc.getString('k'), 'default');
-      expect(rc.getValue('k').source, ValueSource.valueDefault);
+      expect(rc.getValue('k').source, ValueSource.defaults);
       expect(rc.info.activeTemplateVersion, isNull);
     },
     repair: (RcSecFixture fixture, RcSecBackend backend) async {
@@ -618,7 +619,10 @@ final class _NonClosingStore implements KeyValueStore {
   Future<String?> read(String key) => _inner.read(key);
 
   @override
-  Future<void> write(String key, String? value) => _inner.write(key, value);
+  Future<void> write(String key, String value) => _inner.write(key, value);
+
+  @override
+  Future<void> remove(String key) => _inner.remove(key);
 
   @override
   Future<String?> update(

@@ -135,7 +135,6 @@ firebase_database_dart|TransactionResult.internal|internal-annotation
 firebase_database_dart|TransactionResult.internal|internal-ctor
 firebase_error_reporting_dart|ErrorReporter.trackedKinds|visible-for-testing
 firebase_error_reporting_dart|ErrorReportingTransport.send|internal-annotation
-firebase_remote_config_dart|FirebaseRemoteConfigException.withThrottle|internal-annotation
 firebase_storage_dart|DownloadTask.start|internal-annotation
 firebase_storage_dart|FirebaseStorage.host|internal-annotation
 firebase_storage_dart|FirebaseStorage.origin|internal-annotation

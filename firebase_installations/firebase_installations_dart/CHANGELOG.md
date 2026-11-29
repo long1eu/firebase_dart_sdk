@@ -1,11 +1,33 @@
 ## Unreleased
 
 - `InstallationsErrorCode` and `FirebaseInstallationsException.errorCode`: the codes as an enum, with `unknown`
-  for a code the package does not know. `firebaseInstallationsExceptionCodes` is deprecated.
+  for a code the package does not know.
 - `FirebaseInstallations.test(...)` and `FileKeyValueStore.test(...)` take the clock, random, delay and
-  server-origin seams for tests; the same parameters of the main constructors are deprecated.
-- `errorCode` is a new member of `FirebaseInstallationsException`; a class that implements it must add it.
+  server-origin seams for tests.
 - `KeyValueStore.changes` documents that the package's stores give a broadcast stream without replay.
+
+### Breaking (unreleased API)
+
+The package has never been published, so these change the API of 0.1.0 before its release.
+
+- `FirebaseInstallationsException` is a sealed class with the subtypes `InstallationsClientException`,
+  `InstallationsBadConfigException`, `InstallationsThrottledException` and `InstallationsServiceException`.
+  `httpStatus`, `serverStatus` and `serverMessage` moved to `InstallationsServerException` (the three
+  server subtypes) and `retryAfter` to the bad-config and throttled ones. Migration: `on
+  InstallationsThrottledException catch (e)` and read `e.retryAfter`, or switch on the sealed family.
+- The exception constructor is gone; the package creates its exceptions and tests build them through
+  `installationsError` from `src/exception.dart`. `code` and `errorCode` keep their values.
+- `firebaseInstallationsExceptionCodes` is removed. Migration: `InstallationsErrorCode.values`.
+- The deprecated `serverOrigin`, `clock`, `random`, `randomBytes` and `delay` parameters of the
+  `FirebaseInstallations` constructor and `runCommand` and `clock` of the `FileKeyValueStore` constructor are
+  removed. Migration: `FirebaseInstallations.test` and `FileKeyValueStore.test`.
+- `FirebaseInstallations(headers: {...})` is replaced by the named parameters `androidPackage`, `androidCert`
+  and `iosBundleId`; the `headers` getter stays and holds the same three headers under their canonical names.
+- `KeyValueStore.write` takes a non-null `String` and `KeyValueStore.remove(key)` removes a key. Migration:
+  `write(key, null)` becomes `remove(key)`; an implementer adds `remove`. `update` still removes the key when
+  the transform returns null.
+- `errorCode` is a new member of `FirebaseInstallationsException`; a class that implements it must add it
+  (the class is sealed now, so nothing outside the package can).
 
 ## 0.1.0
 
@@ -24,6 +46,6 @@
   after 429 and other failures.
 - A 409 on create starts a backoff window and recovers once per call with a new FID; a 3xx and a create answered 401
   or 404 also feed the backoff; any other 4xx is `invalid-response`.
-- `FirebaseInstallationsException` with the codes in `firebaseInstallationsExceptionCodes`.
+- `FirebaseInstallationsException` with the codes listed in its documentation.
 - Response caps, refused redirects, a 10 s deadline per request and 60 s per call; no token, API key or
   request body in a log line or an error message.

@@ -39,8 +39,8 @@ Future<void> main(List<String> arguments) async {
     // A key that is neither remote nor a default has a static value.
     final RemoteConfigValue missing = remoteConfig.getValue('no_such_key');
     print(
-      'missing: "${missing.asString()}" (${missing.source.name}), '
-      'asBool: ${missing.asBool()}',
+      'missing: "${missing.asString}" (${missing.source.name}), '
+      'asBool: ${missing.asBool}',
     );
   } on FirebaseRemoteConfigException catch (e) {
     print('Failed: ${e.code}: ${e.message}');

@@ -10,14 +10,14 @@ import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 import 'package:firebase_installations_dart/io.dart';
 import 'package:test/test.dart';
 
+import 'support/errors.dart';
 import 'support/fakes.dart';
 import 'support/r3_fis_rig.dart';
 import 'support/r4_fis_hooks.dart';
 
 typedef _IdToken = ({String id, String token});
 
-DateTime? _retryAfter(Object? error) =>
-    (error! as FirebaseInstallationsException).retryAfter;
+DateTime? _retryAfter(Object? error) => retryAfterOf(error);
 
 /// Registers [installations] (create answered with refresh-a / auth-a, living 7 days) and returns its
 /// FID.
