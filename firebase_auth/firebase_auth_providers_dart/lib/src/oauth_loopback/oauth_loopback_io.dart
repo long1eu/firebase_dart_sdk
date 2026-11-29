@@ -86,7 +86,8 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
     presenter = _providerApp(provider, presenter, environment);
   }
   final String state = randomUnreservedString();
-  final String codeVerifier = randomUnreservedString(64);
+  final Pkce pkce = Pkce.generate();
+  final String codeVerifier = pkce.verifier;
   final String? rawNonce = provider.useNonce ? randomUnreservedString() : null;
   final String? hashedNonce = rawNonce == null ? null : _sha256Hex(rawNonce);
 
@@ -105,7 +106,7 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
             'response_type': 'code',
             'scope': provider.scopes.join(' '),
             'state': state,
-            'code_challenge': _codeChallenge(codeVerifier),
+            'code_challenge': pkce.challenge,
             'code_challenge_method': 'S256',
             'nonce': ?hashedNonce,
           },
@@ -448,10 +449,6 @@ Future<Map<String, Object?>> _exchange(
 }
 
 /// The S256 code challenge of RFC 7636: the unpadded base64url of the SHA-256 of the verifier.
-String _codeChallenge(String verifier) => base64Url
-    .encode(sha256.convert(ascii.encode(verifier)).bytes)
-    .replaceAll('=', '');
-
 String _sha256Hex(String value) =>
     sha256.convert(utf8.encode(value)).toString();
 
