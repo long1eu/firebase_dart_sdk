@@ -4,7 +4,8 @@
   for a code the package does not know. `firebaseInstallationsExceptionCodes` is deprecated.
 - `FirebaseInstallations.test(...)` and `FileKeyValueStore.test(...)` take the clock, random, delay and
   server-origin seams for tests; the same parameters of the main constructors are deprecated.
-- `KeyValueStore.changes` documents that it is a broadcast stream without replay.
+- `errorCode` is a new member of `FirebaseInstallationsException`; a class that implements it must add it.
+- `KeyValueStore.changes` documents that the package's stores give a broadcast stream without replay.
 
 ## 0.1.0
 

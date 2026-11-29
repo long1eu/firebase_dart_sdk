@@ -1,9 +1,9 @@
 /// Firebase callable Cloud Functions for pure Dart: calls and streaming calls on the VM and the
 /// web.
 ///
-/// Create a `FirebaseFunctions` for an app, get an `HttpsCallable` by name or by URL, then call it
-/// with `HttpsCallable.call` or `HttpsCallable.stream`. The ID token of the signed-in user and the
-/// App Check token come from the app's providers. Errors are `FirebaseFunctionsException`s.
+/// Create a [FirebaseFunctions] for an app, get an [HttpsCallable] by name or by URL, then call it
+/// with [HttpsCallable.call] or [HttpsCallable.stream]. The ID token of the signed-in user and the
+/// App Check token come from the app's providers. Errors are [FirebaseFunctionsException]s.
 ///
 /// ```dart
 /// import 'package:cloud_functions_dart/cloud_functions_dart.dart';
@@ -25,6 +25,10 @@
 ///   await functions.close();
 /// }
 /// ```
+///
+/// @docImport 'package:cloud_functions_dart/src/exception.dart';
+/// @docImport 'package:cloud_functions_dart/src/firebase_functions.dart';
+/// @docImport 'package:cloud_functions_dart/src/https_callable.dart';
 library;
 
 export 'package:cloud_functions_dart/src/exception.dart'

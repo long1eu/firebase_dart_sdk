@@ -1,9 +1,9 @@
 /// Firebase Remote Config for pure Dart: fetch, activate and realtime updates on the VM and the web.
 ///
-/// Create a store and a `FirebaseInstallations` for the app (see `package:firebase_installations_dart`),
-/// then a `FirebaseRemoteConfig` with your defaults. Reads are synchronous; `FirebaseRemoteConfig.fetch`
-/// and `FirebaseRemoteConfig.activate` change what they return. Errors are
-/// `FirebaseRemoteConfigException`s.
+/// Create a store and a [FirebaseInstallations] for the app (see `package:firebase_installations_dart`),
+/// then a [FirebaseRemoteConfig] with your defaults. Reads are synchronous; [FirebaseRemoteConfig.fetch]
+/// and [FirebaseRemoteConfig.activate] change what they return. Errors are
+/// [FirebaseRemoteConfigException]s.
 ///
 /// ```dart
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -30,6 +30,10 @@
 ///   await installations.close();
 /// }
 /// ```
+///
+/// @docImport 'package:firebase_installations_dart/firebase_installations_dart.dart';
+/// @docImport 'package:firebase_remote_config_dart/src/exception.dart';
+/// @docImport 'package:firebase_remote_config_dart/src/firebase_remote_config.dart';
 library;
 
 export 'package:firebase_installations_dart/firebase_installations_dart.dart'

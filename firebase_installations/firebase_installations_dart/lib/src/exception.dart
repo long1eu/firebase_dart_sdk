@@ -16,6 +16,9 @@ const List<String> firebaseInstallationsExceptionCodes = <String>[
 
 /// The codes of a [FirebaseInstallationsException], as returned by
 /// [FirebaseInstallationsException.errorCode].
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum InstallationsErrorCode {
   /// The app's `apiKey`, `appId` or `projectId` is missing or malformed.
   invalidAppConfig('invalid-app-config'),

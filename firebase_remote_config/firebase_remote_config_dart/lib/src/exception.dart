@@ -3,6 +3,9 @@ import 'package:meta/meta.dart';
 
 /// The codes of a [FirebaseRemoteConfigException], as returned by
 /// [FirebaseRemoteConfigException.errorCode].
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum RemoteConfigErrorCode {
   /// The app options lack `projectId`, `apiKey` or `appId`.
   invalidAppConfig('invalid-app-config'),

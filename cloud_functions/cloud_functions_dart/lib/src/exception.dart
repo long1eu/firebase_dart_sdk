@@ -10,8 +10,8 @@ import 'package:meta/meta.dart';
 /// Thrown when a callable function call or stream fails.
 ///
 /// It extends [FirebaseException] with the plugin `firebase_functions`, as FlutterFire's
-/// exception does, so `on FirebaseException catch (e)` catches it too. Branch on [code], one of
-/// [firebaseFunctionsExceptionCodes]; [message] is for people.
+/// exception does, so `on FirebaseException catch (e)` catches it too. Branch on [code], or on
+/// [errorCode], its typed form; [message] is for people.
 ///
 /// The function chose the code when it threw an `HttpsError`; the server's message and [details]
 /// are kept for every code. The client makes these codes itself:
@@ -96,6 +96,9 @@ const Set<String> firebaseFunctionsExceptionCodes = <String>{
 
 /// The 16 canonical error codes of a [FirebaseFunctionsException], as returned by
 /// [FirebaseFunctionsException.errorCode].
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum FunctionsErrorCode {
   /// The call was cancelled.
   cancelled('cancelled'),
