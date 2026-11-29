@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
+import 'package:firebase_ai_dart/src/aggregate.dart';
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import 'support/fakes.dart';
@@ -189,6 +191,79 @@ void main() {
         expect(chat.history, hasLength(2));
       },
     );
+  });
+
+  group('modelVersion in a stream aggregate', () {
+    GenerateContentResponse chunk(Object? version, {bool present = true}) =>
+        GenerateContentResponse.fromJson(<String, Object?>{
+          ...generateResponseJson(text: 'x'),
+          if (present) 'modelVersion': version,
+        });
+
+    test('chunks v1, v2, none: the aggregate has v2', () {
+      final GenerateContentResponse aggregate = aggregateResponses(
+        <GenerateContentResponse>[
+          chunk('v1'),
+          chunk('v2'),
+          chunk(null, present: false),
+        ],
+      );
+      expect(aggregate.modelVersion, 'v2');
+      expect(aggregate.raw['modelVersion'], 'v2');
+    });
+
+    for (final Object? wrong in <Object?>[
+      null,
+      7,
+      true,
+      <Object?>['v3'],
+    ]) {
+      test('a later ${jsonEncode(wrong)} does not replace v1', () {
+        final GenerateContentResponse aggregate = aggregateResponses(
+          <GenerateContentResponse>[chunk('v1'), chunk(wrong)],
+        );
+        expect(aggregate.modelVersion, 'v1');
+      });
+    }
+
+    test('no chunk has one: null, and absent from raw', () {
+      final GenerateContentResponse aggregate = aggregateResponses(
+        <GenerateContentResponse>[chunk(null, present: false), chunk(5)],
+      );
+      expect(aggregate.modelVersion, isNull);
+      expect(aggregate.raw.containsKey('modelVersion'), isFalse);
+    });
+
+    test("a failed stream's partial answer carries it", () async {
+      final AiTestEnv env = AiTestEnv(
+        server: FakeServer(
+          handler: (RecordedRequest request) => sseBody(<Object?>[
+            <String, Object?>{
+              ...generateResponseJson(text: 'a'),
+              'modelVersion': 'v1',
+            },
+            <String, Object?>{
+              ...generateResponseJson(text: 'b'),
+              'modelVersion': 'v2',
+            },
+            generateResponseJson(text: 'c'),
+          ], bodyError: http.ClientException('network down')),
+        ),
+      );
+      final GenerativeModel model = env.googleAI().generativeModel(
+        model: _model,
+      );
+      try {
+        await model.generateContentStream(<Content>[
+          Content.text('hi'),
+        ]).toList();
+        fail('expected a FirebaseAIException');
+      } on FirebaseAIException catch (error) {
+        expect(error.code, 'unavailable');
+        expect(error.response?.text, 'abc');
+        expect(error.response?.modelVersion, 'v2');
+      }
+    });
   });
 
   group('speechMetadata on a text part', () {
@@ -746,14 +821,6 @@ void main() {
           'two speakers with one name': (
             speakers(<(String, String)>[('Joe', 'Kore'), ('Joe', 'Puck')]),
             '$field[1].speaker',
-          ),
-          'an empty speaker name': (
-            speakers(<(String, String)>[('Joe', 'Kore'), ('', 'Puck')]),
-            '$field[1].speaker',
-          ),
-          'an empty voice name': (
-            speakers(<(String, String)>[('Joe', ''), ('Jane', 'Puck')]),
-            '$field[0].voiceName',
           ),
         };
 

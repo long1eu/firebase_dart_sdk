@@ -338,7 +338,7 @@ print(described.text);
 - **File URIs** (`FileData(mimeType, fileUri)`) point at media the service can read itself; use them for large media.
   Which URI schemes each backend accepts is not settled yet either; the production kit checks them.
 - **Video clips.** `InlineDataPart` and `FileData` take a `videoMetadata` (`VideoMetadata(startOffset:, endOffset:)`,
-  two `Duration`s sent as `"12.5s"`), so the model reads only that part of a video.
+  two `Duration`s sent as `"12s"` or `"12.500s"`), so the model reads only that part of a video.
 - **Image and audio output.** `GenerationConfig.responseModalities`, `speechConfig` and `imageConfig` are passed
   through. Image replies come back as `InlineDataPart`s (`response.inlineDataParts`). `imageConfig.aspectRatio` and
   `imageSize` are strings, because the service adds values over time.

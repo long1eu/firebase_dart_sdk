@@ -259,6 +259,15 @@ void main() {
           Content.text('hi'),
         ]).toList();
         await model.countTokens(<Content>[Content.text('hi')]);
+        for (final http.Request request in rig.requests) {
+          expect(request.url.host, '127.0.0.1');
+          expect(request.url.port, 1);
+        }
+        expect(rig.requests.map((http.Request r) => r.url.query), <String>[
+          '',
+          'alt=sse',
+          '',
+        ]);
         expect(rig.requests.map((http.Request r) => r.url.path), <String>[
           '$base/publishers/acme/models/gemini-tuned_1.0:generateContent',
           '$base/publishers/acme/models/gemini-tuned_1.0:streamGenerateContent',
@@ -279,6 +288,8 @@ void main() {
         rig.requests.single.url.path,
         '$base/endpoints/1234567890:generateContent',
       );
+      expect(rig.requests.single.url.host, '127.0.0.1');
+      expect(rig.requests.single.url.query, '');
     });
 
     test(
@@ -300,6 +311,26 @@ void main() {
     // change the task.
     final List<String> traversal = <String>[
       'projects/other/locations/us-central1/publishers/google/models/x',
+      // The fully qualified form is refused even for this instance's own project and location: a
+      // name never picks either.
+      'projects/demo-test/locations/global/publishers/google/models/x',
+      'projects/demo-test/locations/global/endpoints/1',
+      r'publishers\google\models\x',
+      r'publishers/google/models/x\..',
+      r'endpoints/1\..\..\other',
+      'https://evil.example/v1beta/publishers/google/models/x',
+      '//evil.example/publishers/google/models/x',
+      'publishers/google/models/http:',
+      'publishers/google/models/gemini\u2010x',
+      'publishers/g\u043e\u043egle/models/x',
+      'endpoints/\uff11',
+      'publishers/google/models/x\n',
+      'endpoints/1\n',
+      'endpoints/1\r\n',
+      'publishers/google/models/x ',
+      ' endpoints/1',
+      'endpoints/1 2',
+      'publishers/google/models/x\t',
       'locations/us-east1/publishers/google/models/x',
       'publishers/google/models/x/extra',
       'publishers/google/models',
@@ -446,4 +477,4 @@ String _describe(String name) => name.isEmpty
     ? 'the empty name'
     : name.length > 40
     ? 'a name of ${name.length} characters'
-    : '"${name.replaceAll('\n', r'\n').replaceAll('\t', r'\t').replaceAll('\u0000', r'\0')}"';
+    : '"${name.replaceAll('\n', r'\n').replaceAll('\r', r'\r').replaceAll('\t', r'\t').replaceAll('\u0000', r'\0')}"';

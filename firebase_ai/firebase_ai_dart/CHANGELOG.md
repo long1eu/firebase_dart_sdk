@@ -8,7 +8,7 @@
 - `VideoMetadata` (`startOffset`, `endOffset`) on `InlineDataPart` and `FileData`, sent and read as protobuf durations.
 - `SpeechMetadata` (`speaker`, `style`) on `TextPart`, sent and read.
 - `SpeechConfig.multiSpeaker` with `MultiSpeakerVoiceConfig` and `SpeakerVoiceConfig`; a call refuses any count other
-  than two speakers, or a repeated or empty speaker name.
+  than two speakers, or a repeated speaker name.
 
 ## 0.1.0
 

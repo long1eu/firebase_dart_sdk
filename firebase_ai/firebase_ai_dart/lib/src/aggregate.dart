@@ -23,7 +23,8 @@ const List<String> _lastValueFields = <String>[
 /// - parts are concatenated in order; a text part with empty text and no `thoughtSignature` is
 ///   skipped, and adjacent text parts are not merged;
 /// - the role is the first non-null one seen, else `model`;
-/// - `promptFeedback`, `usageMetadata` and `modelVersion` are each the last non-null one.
+/// - `promptFeedback` and `usageMetadata` are each the last non-null one, and `modelVersion` the
+///   last one that is text.
 ///
 /// The result's `raw` is the last chunk's top-level map with those four entries replaced, so the
 /// unknown fields of earlier chunks are not kept.
@@ -35,7 +36,7 @@ GenerateContentResponse aggregateResponses(
       SplayTreeMap<int, _CandidateAggregate>();
   Object? promptFeedback;
   Object? usageMetadata;
-  Object? modelVersion;
+  String? modelVersion;
   for (final GenerateContentResponse chunk in chunks) {
     final Map<String, Object?> raw = chunk.raw;
     final Object? list = raw['candidates'];
@@ -49,7 +50,9 @@ GenerateContentResponse aggregateResponses(
     }
     promptFeedback = raw['promptFeedback'] ?? promptFeedback;
     usageMetadata = raw['usageMetadata'] ?? usageMetadata;
-    modelVersion = raw['modelVersion'] ?? modelVersion;
+    if (raw['modelVersion'] case final String version) {
+      modelVersion = version;
+    }
   }
   final Map<String, Object?> result =
       <String, Object?>{

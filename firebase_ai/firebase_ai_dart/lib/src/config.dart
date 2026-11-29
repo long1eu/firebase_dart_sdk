@@ -249,8 +249,8 @@ final class SpeechConfig {
   ///
   /// Give each turn of the prompt as a `TextPart` whose `SpeechMetadata.speaker` names one of the
   /// speakers. A call with this configuration throws [ArgumentError] unless it has exactly two
-  /// speakers with distinct, non-empty names and voices: the limit of the Firebase AI Logic
-  /// documentation ("Generate speech with multiple speakers").
+  /// speakers with distinct names: the limit of the Firebase AI Logic documentation ("Generate
+  /// speech with multiple speakers").
   const SpeechConfig.multiSpeaker({
     required MultiSpeakerVoiceConfig this.multiSpeakerVoiceConfig,
     this.languageCode,

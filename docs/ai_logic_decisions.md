@@ -468,8 +468,8 @@ in row 15.
 
 ### Row 34. A multi-speaker configuration takes exactly two speakers
 
-**Decision.** A call whose `SpeechConfig.multiSpeaker` does not list exactly two speakers, or lists a speaker name twice
-or an empty speaker or voice name, is an `ArgumentError` naming the field, thrown before anything is sent.
+**Decision.** A call whose `SpeechConfig.multiSpeaker` does not list exactly two speakers, or lists a speaker name twice,
+is an `ArgumentError` naming the field, thrown before anything is sent.
 
 **Why.** The Firebase AI Logic documentation ("Generate speech with multiple speakers") states that
 `MultiSpeakerVoiceConfig` requires 2 core prebuilt voices per request, and sends more speakers to one single-speaker
@@ -561,7 +561,7 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 | Instances | named constructors, one instance per call | FlutterFire's static map (`FF/firebase_ai.dart:62,76`) and JS's `already-initialized` (`JS/api.ts:102-118`): no global state |
 | Model layer | hand-written immutable classes with `raw` | (a) Generated from protos: the proxy's protos are not published. (b) Plain maps: no type checks, and FlutterFire apps expect classes |
 | Unknown response data | lenient decoding, `raw`, `unknown` enum values, `UnknownPart` | Strict decoding: the API adds fields and enum values between releases, and a strict client breaks on each |
-| Request validation | client-protecting checks only, and the two-speaker count (row 34) | Copying server rules (MIME patterns, name patterns, part tables): they drift and reject valid requests |
+| Request validation | client-protecting checks only, and row 34's speaker checks | Copying server rules (MIME patterns, name patterns, part tables): they drift and reject valid requests |
 | Stream result | `Stream<GenerateContentResponse>`; the aggregate stays internal | A public aggregate (JS's `{stream, response}` or a `collect()`): it fixes the merge rules as an API contract |
 | Backend differences | port JS's field renames; refuse `SafetySetting.method` locally | Let the server reject everything: the Developer API's citation field would silently decode as absent |
 | Error codes | canonical status codes plus a few AI codes; `reason`; `retryAfter` | (a) JS's `fetch-error` for every status. (b) FlutterFire's exception classes, built from message matching |

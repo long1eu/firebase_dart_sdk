@@ -165,7 +165,9 @@ final class SpeechMetadata {
 
 /// The part of a video the model reads, for an [InlineDataPart] or a [FileData] holding a video.
 ///
-/// Both offsets go on the wire as protobuf durations, for example `12.5s`.
+/// Both offsets go on the wire as protobuf durations with 0, 3 or 6 fractional digits, for example
+/// `12s` or `12.500s`. An offset read back is null past 999,999,999 seconds (about 31 years), far
+/// beyond any video.
 @immutable
 final class VideoMetadata {
   /// Creates video metadata. A null offset is not sent.

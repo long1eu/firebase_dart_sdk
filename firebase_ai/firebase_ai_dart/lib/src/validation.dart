@@ -390,26 +390,12 @@ void _checkSpeakers(List<SpeakerVoiceConfig> speakers) {
   }
   final Set<String> seen = <String>{};
   for (int i = 0; i < speakers.length; i++) {
-    final SpeakerVoiceConfig speaker = speakers[i];
-    if (speaker.speaker.isEmpty) {
+    final String speaker = speakers[i].speaker;
+    if (!seen.add(speaker)) {
       throw ArgumentError.value(
-        speaker.speaker,
-        '$name[$i].speaker',
-        'Must not be empty',
-      );
-    }
-    if (!seen.add(speaker.speaker)) {
-      throw ArgumentError.value(
-        speaker.speaker,
+        speaker,
         '$name[$i].speaker',
         'Each speaker needs a distinct name',
-      );
-    }
-    if (speaker.voiceName.isEmpty) {
-      throw ArgumentError.value(
-        speaker.voiceName,
-        '$name[$i].voiceName',
-        'Must not be empty',
       );
     }
   }
