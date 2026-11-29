@@ -51,8 +51,7 @@ class Document extends MaybeDocument implements Comparable<Document> {
   final pb.Document? proto;
 
   /// Decodes a proto [Value] of [proto] on demand. Set together with [proto]: both are null for a document that was
-  /// built from
-  /// an [ObjectValue], and a lazily decoded document needs both to read its data.
+  /// built from an [ObjectValue], and a lazily decoded document needs both to read its data.
   final Converter? converter;
 
   /// A cache for FieldValues that have already been deserialized in [getField]
