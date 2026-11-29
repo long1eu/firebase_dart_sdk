@@ -76,5 +76,5 @@ void main() {
     ]) {
       expect(barrel, isNot(contains(name)), reason: name);
     }
-  });
+  }, testOn: 'vm'); // Reads a source file.
 }

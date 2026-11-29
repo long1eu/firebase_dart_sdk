@@ -224,7 +224,7 @@ void main() {
       expect(source, isNot(contains('MutationRef.internal')));
       expect(source, contains('QueryRef._('));
       expect(source, contains('MutationRef._('));
-    });
+    }, testOn: 'vm'); // Reads a source file.
 
     test('DataConnect.query and mutation make them', () async {
       final DataConnect dc = DataConnect.test(
