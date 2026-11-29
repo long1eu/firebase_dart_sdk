@@ -21,12 +21,12 @@ void main() {
             request.url,
           );
         });
-        final ErrorReporter reporter = ErrorReporter.test(
+        final ErrorReporter reporter = ErrorReporter.forTesting(
           newApp(),
           service: 's',
-          transport: ErrorReportingTransport.direct(apiKey: _key),
+          transport: ErrorReportingTransport.directWithApiKey(_key),
           httpClient: client,
-          onDiagnostic: logs.add,
+          onDiagnostic: (ReporterDiagnostic d) => logs.add(d.message),
         );
         reporter.recordError(StateError('x'), appStack);
         async.elapse(const Duration(minutes: 10));
@@ -43,14 +43,14 @@ void main() {
       final List<String> logs = <String>[];
       final Server server = Server(<int>[403])
         ..responseBody = '{"error":"denied"}';
-      final ErrorReporter reporter = ErrorReporter.test(
+      final ErrorReporter reporter = ErrorReporter.forTesting(
         newApp(),
         service: 's',
-        transport: ErrorReportingTransport.direct(
-          credentials: FakeAuth(<String>[_token]),
+        transport: ErrorReportingTransport.directWithCredentials(
+          FakeAuth(<String>[_token]),
         ),
         httpClient: server.client,
-        onDiagnostic: logs.add,
+        onDiagnostic: (ReporterDiagnostic d) => logs.add(d.message),
       );
       reporter.recordError(StateError('x'), appStack);
       async.elapse(const Duration(seconds: 3));
@@ -77,7 +77,7 @@ void main() {
       fakeAsync((FakeAsync async) {
         final Server server = Server();
         final app = newApp()..authProvider = FakeAuth(<String>['id-token']);
-        final ErrorReporter reporter = ErrorReporter.test(
+        final ErrorReporter reporter = ErrorReporter.forTesting(
           app,
           service: 's',
           transport: ErrorReportingTransport.relay(

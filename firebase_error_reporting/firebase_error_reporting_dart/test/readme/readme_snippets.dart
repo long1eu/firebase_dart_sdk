@@ -37,7 +37,7 @@ Future<void> readmeLine69() async {
     app,
     service: 'billing-worker',
     version: '2.0.1',
-    transport: ErrorReportingTransport.direct(credentials: credentials),
+    transport: ErrorReportingTransport.directWithCredentials(credentials),
   );
 }
 
@@ -89,13 +89,13 @@ Future<void> readmeLine185() async {
   await reporter.recordError(
     StateError('order not found'),
     StackTrace.current,
-    httpRequest: const HttpRequestContext(method: 'GET', url: '/orders/42', responseStatusCode: 404),
+    httpRequest: HttpRequestContext(method: 'GET', url: Uri.parse('/orders/42'), responseStatusCode: 404),
   );
   await reporter.setCollectionEnabled(false);
 }
 
-// README.md:203
-Future<void> readmeLine203() async {
+// README.md:206
+Future<void> readmeLine206() async {
   final ErrorReporter scrubbing = ErrorReporter(
     app,
     service: 'notes-desktop',
@@ -106,13 +106,15 @@ Future<void> readmeLine203() async {
   );
 }
 
-// README.md:226
-Future<void> readmeLine226() async {
+// README.md:229
+Future<void> readmeLine229() async {
     final ErrorReporter reporter = ErrorReporter(
       app,
       service: 'notes-desktop',
       transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
-      libraryFramePrefixes: const <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
-      // or `const <String>{}` to send every frame
+      options: const ErrorReporterOptions(
+        libraryFramePrefixes: <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
+        // or `<String>{}` to send every frame
+      ),
     );
 }

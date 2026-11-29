@@ -25,7 +25,7 @@ charge of its own; reports become Cloud Logging entries, which count toward Logg
 | --- | --- | --- |
 | An app in users' hands (desktop, the web) | `ErrorReportingTransport.relay(url)`, to a relay of yours | none: the relay holds it |
 | A server or a job on Cloud Run, Cloud Run functions, GKE or App Engine | `ErrorReportingTransport.structuredLog()`, a JSON line on standard output | none: the platform's logging agent writes |
-| Any other server, job or tool you run | `ErrorReportingTransport.direct(credentials: ...)` | a service account or Application Default Credentials |
+| Any other server, job or tool you run | `ErrorReportingTransport.directWithCredentials(...)` | a service account or Application Default Credentials |
 
 All three go through the same queue, rate limit and store.
 
@@ -80,12 +80,12 @@ final ErrorReporter reporter = ErrorReporter(
   app,
   service: 'billing-worker',
   version: '2.0.1',
-  transport: ErrorReportingTransport.direct(credentials: credentials),
+  transport: ErrorReportingTransport.directWithCredentials(credentials),
 );
 ```
 
 On Google Cloud, `applicationDefaultCredentials(scopes: ...)` from `package:firebase_auth_providers_dart/adc.dart`
-gives the tokens of the service's own account. `ErrorReportingTransport.direct(apiKey: ...)` takes an API key
+gives the tokens of the service's own account. `ErrorReportingTransport.directWithApiKey(...)` takes an API key
 restricted to the Error Reporting API instead; anyone who extracts it can post errors into the project, so use it
 only for tools you run yourself. Never put a service account key in an app.
 
@@ -177,7 +177,7 @@ PlatformDispatcher.instance.onError = (error, stack) {
 ```
 
 `fatal: true` sends the report at once and marks the header `[fatal]`. Errors of other isolates:
-`reporter.watchIsolate(isolate)` from `io.dart`. Before a program exits, `await reporter.close()` sends what is
+`reporter.watchIsolate(isolate)` from `io.dart`, until the subscription it returns is cancelled. Before a program exits, `await reporter.close()` sends what is
 queued (for up to 10 seconds) and keeps the rest in the store for the next run.
 
 ## Users, requests and privacy
@@ -187,17 +187,20 @@ await reporter.setUser('user-7f3a');
 await reporter.recordError(
   StateError('order not found'),
   StackTrace.current,
-  httpRequest: const HttpRequestContext(method: 'GET', url: '/orders/42', responseStatusCode: 404),
+  httpRequest: HttpRequestContext(method: 'GET', url: Uri.parse('/orders/42'), responseStatusCode: 404),
 );
 await reporter.setCollectionEnabled(false);
 ```
 
 - No user is sent until `setUser`; the console shows it to everyone with access to the project, so send an
   opaque id. Through a relay the user is the uid of the verified ID token.
-- `beforeSend` sees each report before it is queued and can change it or drop it: remove e-mail addresses or file
-  paths (`file:///Users/...`) from messages.
+- The request's URL and referrer are sent without their query, fragment and user info, which often hold tokens.
+- `beforeSend` sees each report before it is queued and can change it (`copyWith`, `withoutUser()`,
+  `withoutHttpRequest()`) or drop it by returning null: remove e-mail addresses or file paths (`file:///Users/...`)
+  from messages.
 - `setCollectionEnabled(false)` stops recording, drops the queue and is saved. An app that must not report
-  without consent passes `collectionEnabledByDefault: false` and turns collection on after consent; if the saved
+  without consent passes `options: ErrorReporterOptions(collectionEnabledByDefault: false)` and turns collection
+  on after consent; if the saved
   state cannot be read, the reporter starts with the default.
 
 ```dart
@@ -228,15 +231,23 @@ final ErrorReporter scrubbing = ErrorReporter(
     app,
     service: 'notes-desktop',
     transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
-    libraryFramePrefixes: const <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
-    // or `const <String>{}` to send every frame
+    options: const ErrorReporterOptions(
+      libraryFramePrefixes: <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
+      // or `<String>{}` to send every frame
+    ),
   );
   ```
 
 - Network errors, 408, 429 and 5xx are retried with backoff (never sooner than `Retry-After`); a report that
   fails ten times in a row is dropped. Through the relay, 401 and 403 pause the queue for five minutes. Other
-  refusals drop the report. Problems go to `onDiagnostic` (by default `dart:developer`'s `log`); the reporter
-  never throws into your code.
+  refusals drop the report. Problems go to `onDiagnostic` as a `ReporterDiagnostic` (a kind and a line of text;
+  by default `dart:developer`'s `log`); the reporter never throws into your code.
+- `ErrorReporterOptions` holds the limits above, the message format, the default of the collection switch and
+  the send delay.
+- Each recorded report saves the queue to the store. With a file store, a loop that awaits one `recordError`
+  after another writes the file once per report; record in bulk without awaiting each call.
+- `ErrorReportingTransport` is an interface: implement `send(event, context)` to deliver reports elsewhere or to
+  fake delivery in a test, answering `Delivered`, `RetryLater`, `Dropped` or `Cancelled`.
 
 ## Limits
 

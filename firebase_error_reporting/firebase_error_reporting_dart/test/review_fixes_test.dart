@@ -63,16 +63,17 @@ ErrorReporter _reporter(
   ErrorReportingStore? store,
   List<String>? logs,
   void Function(String)? onDiagnostic,
-}) => ErrorReporter.test(
+}) => ErrorReporter.forTesting(
   app ?? newApp(),
   service: 's',
   transport:
-      transport ?? ErrorReportingTransport.direct(apiKey: 'AIzaSecretKey'),
+      transport ?? ErrorReportingTransport.directWithApiKey('AIzaSecretKey'),
   store: store,
   httpClient: server.client,
   clock: () => _start.add(async.elapsed),
   random: _NoJitter(),
-  onDiagnostic: onDiagnostic ?? (logs ?? <String>[]).add,
+  onDiagnostic: (ReporterDiagnostic d) =>
+      (onDiagnostic ?? (logs ?? <String>[]).add)(d.message),
 );
 
 StackTrace _stackAt(int line) =>
@@ -94,7 +95,7 @@ void main() {
   test('C3: close before the store was read does not erase it', () {
     fakeAsync((FakeAsync async) {
       final _SlowStore store = _SlowStore(
-        const ErrorReportingState(user: 'u', collectionEnabled: false),
+        ErrorReportingState(user: 'u', collectionEnabled: false),
       );
       final ErrorReporter reporter = _reporter(async, Server(), store: store);
       reporter.close(timeout: const Duration(seconds: 1));
@@ -118,21 +119,19 @@ void main() {
           StateError('x'),
           appStack,
           httpRequest: HttpRequestContext(
-            url: 'https://e.example/${'a' * 10000}',
+            url: Uri.parse('https://e.example/${'a' * 10000}?token=secret'),
+            userAgent: 'u' * 10000,
           ),
         );
         async.elapse(const Duration(seconds: 3));
         final Map<String, Object?> context =
             server.requests.single.body['context']! as Map<String, Object?>;
-        expect(
-          (context['user']! as String).length,
-          ErrorReporter.maxUserLength,
-        );
-        expect(
-          ((context['httpRequest']! as Map<String, Object?>)['url']! as String)
-              .length,
-          ErrorReporter.maxRequestFieldLength,
-        );
+        expect((context['user']! as String).length, 256);
+        final Map<String, Object?> request =
+            context['httpRequest']! as Map<String, Object?>;
+        expect((request['userAgent']! as String).length, 2048);
+        // A URL cannot be cut safely: one over the cap is left out.
+        expect(request.containsKey('url'), isFalse);
       });
       expect(
         ErrorReportingState.fromJson(const <String, Object?>{'user': 42}).user,
@@ -195,7 +194,7 @@ void main() {
       });
       expect(event.reportLocation!.lineNumber, 0);
       final SendResult result =
-          await ErrorReportingTransport.direct(apiKey: 'k').send(
+          await ErrorReportingTransport.directWithApiKey('k').sendBody(
             Server().client,
             newApp(),
             <String, Object?>{'message': 'm', 'n': double.infinity},
@@ -259,7 +258,7 @@ void main() {
         final FirebaseApp app = newApp()..appCheckProvider = _SlowAppCheck();
         SendResult? result;
         ErrorReportingTransport.relay(Uri.parse('https://example.com/e'))
-            .send(Server().client, app, <String, Object?>{})
+            .sendBody(Server().client, app, <String, Object?>{})
             .then((SendResult r) => result = r);
         async.elapse(tokenTimeout + const Duration(seconds: 1));
         expect(result, isA<RetryLater>());
@@ -301,9 +300,14 @@ void main() {
       'a 401 or 403 from the relay pauses the queue for five minutes',
       () async {
         for (final int status in <int>[401, 403]) {
-          final SendResult result = await ErrorReportingTransport.relay(
-            Uri.parse('https://example.com/e'),
-          ).send(Server(<int>[status]).client, newApp(), <String, Object?>{});
+          final SendResult result =
+              await ErrorReportingTransport.relay(
+                Uri.parse('https://example.com/e'),
+              ).sendBody(
+                Server(<int>[status]).client,
+                newApp(),
+                <String, Object?>{},
+              );
           expect(
             result,
             isA<RetryLater>().having(
@@ -327,7 +331,7 @@ void main() {
           );
         final SendResult result = await ErrorReportingTransport.relay(
           Uri.parse('https://example.com/e'),
-        ).send(server.client, app, <String, Object?>{});
+        ).sendBody(server.client, app, <String, Object?>{});
         expect(result, isA<RetryLater>());
         expect(server.requests, isEmpty);
       },
@@ -344,9 +348,9 @@ void main() {
         sent = request;
         return Completer<http.StreamedResponse>().future;
       });
-      ErrorReportingTransport.direct(
-        apiKey: 'k',
-      ).send(client, newApp(), <String, Object?>{});
+      ErrorReportingTransport.directWithApiKey(
+        'k',
+      ).sendBody(client, newApp(), <String, Object?>{});
       async.flushMicrotasks();
       expect(sent, isA<http.Abortable>());
       bool aborted = false;
@@ -382,8 +386,8 @@ void main() {
       final ErrorReporter reporter = _reporter(
         async,
         server,
-        transport: ErrorReportingTransport.direct(
-          credentials: FakeAuth(<String>['ya29.secret-token-value']),
+        transport: ErrorReportingTransport.directWithCredentials(
+          FakeAuth(<String>['ya29.secret-token-value']),
         ),
         logs: logs,
       );
@@ -396,9 +400,10 @@ void main() {
 
   test('P7: a token a header cannot hold is not sent', () async {
     final Server server = Server();
-    final SendResult result = await ErrorReportingTransport.direct(
-      credentials: FakeAuth(<String>['token\r\nX-Injected: 1']),
-    ).send(server.client, newApp(), <String, Object?>{});
+    final SendResult result =
+        await ErrorReportingTransport.directWithCredentials(
+          FakeAuth(<String>['token\r\nX-Injected: 1']),
+        ).sendBody(server.client, newApp(), <String, Object?>{});
     expect(result, isA<RetryLater>());
     expect(server.requests, isEmpty);
   });
@@ -416,20 +421,20 @@ void main() {
                   as String;
           return http.Response('', message.contains('poison') ? 500 : 200);
         });
-        final ErrorReporter reporter = ErrorReporter.test(
+        final ErrorReporter reporter = ErrorReporter.forTesting(
           newApp(),
           service: 's',
-          transport: ErrorReportingTransport.direct(apiKey: 'k'),
+          transport: ErrorReportingTransport.directWithApiKey('k'),
           httpClient: client,
           clock: () => _start.add(async.elapsed),
           random: _NoJitter(),
-          onDiagnostic: logs.add,
+          onDiagnostic: (ReporterDiagnostic d) => logs.add(d.message),
         );
         reporter.recordError(StateError('poison'), _stackAt(1));
         reporter.recordError(StateError('fine'), _stackAt(2));
         async.elapse(const Duration(hours: 1));
         expect(reporter.pendingCount, 0);
-        expect(calls, ErrorReporter.maxAttemptsPerEvent + 1);
+        expect(calls, 10 + 1);
         expect(logs, contains(contains('failed 10 times')));
       });
     },
@@ -449,10 +454,10 @@ void main() {
             headers: <String, String>{'retry-after': '60'},
           );
         });
-        final ErrorReporter reporter = ErrorReporter.test(
+        final ErrorReporter reporter = ErrorReporter.forTesting(
           newApp(),
           service: 's',
-          transport: ErrorReportingTransport.direct(apiKey: 'k'),
+          transport: ErrorReportingTransport.directWithApiKey('k'),
           httpClient: client,
           clock: () => _start.add(async.elapsed),
           random: _NoJitter(),
@@ -475,9 +480,7 @@ void main() {
       final _SlowStore store = _SlowStore(
         ErrorReportingState(
           collectionEnabled: false,
-          queue: <ErrorEvent>[
-            ErrorEvent(eventTime: _start, message: 'm', fingerprint: 'f'),
-          ],
+          queue: <ErrorEvent>[ErrorEvent(eventTime: _start, message: 'm')],
         ),
       );
       store.release.complete();

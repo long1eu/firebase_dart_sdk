@@ -5,16 +5,15 @@ void main() {
   final ErrorEvent full = ErrorEvent(
     eventTime: DateTime.utc(2026, 11, 28, 10),
     message: 'StateError: Bad state\n    at main (package:a/main.dart:1:1)',
-    fingerprint: 'StateError|package:a/main.dart:1',
     reportLocation: const SourceLocation(
       filePath: 'package:a/main.dart',
       lineNumber: 1,
       functionName: 'main',
     ),
     user: 'user-1',
-    httpRequest: const HttpRequestContext(
+    httpRequest: HttpRequestContext(
       method: 'GET',
-      url: 'https://example.com/a',
+      url: Uri.parse('https://example.com/a'),
       responseStatusCode: 500,
     ),
     fatal: true,
@@ -53,7 +52,6 @@ void main() {
       final ErrorEvent bare = ErrorEvent(
         eventTime: DateTime.utc(2026),
         message: 'm',
-        fingerprint: 'f',
       );
       final Map<String, Object?> json = bare.toReportJson(service: 'svc');
       expect(
@@ -94,17 +92,21 @@ void main() {
     expect(() => ErrorReportingState.fromJson('nope'), throwsFormatException);
   });
 
-  test('copyWith replaces and clears fields', () {
-    final ErrorEvent scrubbed = full.copyWith(
-      message: 'x',
-      clearUser: true,
-      clearHttpRequest: true,
-    );
+  test('copyWith replaces fields, and the without methods remove them', () {
+    final ErrorEvent scrubbed = full
+        .copyWith(message: 'x')
+        .withoutUser()
+        .withoutHttpRequest();
     expect(scrubbed.message, 'x');
     expect(scrubbed.user, isNull);
     expect(scrubbed.httpRequest, isNull);
     expect(scrubbed.reportLocation, full.reportLocation);
     expect(scrubbed.fatal, isTrue);
+    expect(scrubbed.eventTime, full.eventTime);
+    expect(full.withoutReportLocation().reportLocation, isNull);
+    expect(full.withoutReportLocation().user, full.user);
+    // A null argument keeps the value.
+    expect(full.copyWith(user: null).user, full.user);
   });
 
   test('toString shows the header only', () {
@@ -112,14 +114,14 @@ void main() {
   });
 
   test('HttpRequestContext has value semantics and a short toString', () {
-    const HttpRequestContext a = HttpRequestContext(
+    final HttpRequestContext a = HttpRequestContext(
       method: 'GET',
-      url: 'https://example.com/a',
+      url: Uri.parse('https://example.com/a'),
       responseStatusCode: 500,
     );
-    const HttpRequestContext b = HttpRequestContext(
+    final HttpRequestContext b = HttpRequestContext(
       method: 'GET',
-      url: 'https://example.com/a',
+      url: Uri.parse('https://example.com/a'),
       responseStatusCode: 500,
     );
     expect(a, b);
@@ -133,14 +135,16 @@ void main() {
 
   test('HttpRequestContext.toString leaves out the query and fragment', () {
     expect(
-      const HttpRequestContext(
+      HttpRequestContext(
         method: 'GET',
-        url: 'https://example.com/a?token=secret#frag',
+        url: Uri.parse('https://example.com/a?token=secret#frag'),
       ).toString(),
       'HttpRequestContext(GET https://example.com/a, status: -)',
     );
     expect(
-      const HttpRequestContext(url: 'https://example.com/a#x?y').toString(),
+      HttpRequestContext(
+        url: Uri.parse('https://example.com/a#x?y'),
+      ).toString(),
       'HttpRequestContext(- https://example.com/a, status: -)',
     );
   });
@@ -158,14 +162,21 @@ void main() {
     );
     expect(a, b);
     expect(a.hashCode, b.hashCode);
-    expect(a, isNot(const ErrorReportingState(user: 'u')));
+    expect(a, isNot(ErrorReportingState(user: 'u')));
     expect(a, isNot(ErrorReportingState(user: 'u', collectionEnabled: true)));
     expect(
       a.toString(),
       'ErrorReportingState(collectionEnabled: true, 1 queued)',
     );
-    // The test compares the constant with the default constructor.
-    // ignore: use_named_constants
-    expect(ErrorReportingState.empty, const ErrorReportingState());
+    expect(ErrorReportingState.empty, ErrorReportingState());
+    expect(
+      () => a.queue.add(full),
+      throwsUnsupportedError,
+      reason: 'the queue is unmodifiable',
+    );
+    final List<ErrorEvent> source = <ErrorEvent>[full];
+    final ErrorReportingState copied = ErrorReportingState(queue: source);
+    source.clear();
+    expect(copied.queue, hasLength(1));
   });
 }

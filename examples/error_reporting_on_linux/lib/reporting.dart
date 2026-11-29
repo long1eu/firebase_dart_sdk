@@ -28,7 +28,8 @@ ErrorReporter createReporter({
   transport: ErrorReportingTransport.relay(relay),
   store: store,
   httpClient: httpClient,
-  onDiagnostic: (String line) {
+  onDiagnostic: (ReporterDiagnostic diagnostic) {
+    final String line = diagnostic.message;
     debugPrint('error reporting: $line');
     diagnostics.value = <String>[...diagnostics.value.take(49), line];
   },
