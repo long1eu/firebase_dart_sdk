@@ -387,7 +387,7 @@ packages:
       path: "../../secure_flow/secure_flow"
       relative: true
     source: path
-    version: "0.4.0"
+    version: "0.4.1"
   semaphore:
     dependency: transitive
     description:
