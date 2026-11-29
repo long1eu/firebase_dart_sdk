@@ -109,7 +109,10 @@ class _Env {
   }) => FirebaseAnalytics.test(
     app ?? this.app,
     measurementId: measurementId,
-    transport: AnalyticsTransport.direct(apiSecret: 'secret123', region: region),
+    transport: AnalyticsTransport.direct(
+      apiSecret: 'secret123',
+      region: region,
+    ),
     store: store ?? AnalyticsStore.memory(),
     options: AnalyticsOptions(
       collectionEnabledByDefault: collectionEnabledByDefault,
@@ -209,7 +212,10 @@ void main() {
 
     fakeTest('the body', (_Env env) {
       final FirebaseAnalytics analytics = env.create(
-        device: const AnalyticsDevice(category: DeviceCategory.desktop, model: 'Test Box'),
+        device: const AnalyticsDevice(
+          category: DeviceCategory.desktop,
+          model: 'Test Box',
+        ),
       );
       env.wait(analytics.setUserId('user-1'));
       env.wait(analytics.setUserProperty(name: 'plan', value: 'pro'));
@@ -248,7 +254,10 @@ void main() {
       final FirebaseAnalytics analytics = env.create();
       env.wait(analytics.logEvent(name: 'before'));
       env.wait(
-        analytics.setConsent(adUserData: ConsentStatus.granted, adPersonalization: ConsentStatus.denied),
+        analytics.setConsent(
+          adUserData: ConsentStatus.granted,
+          adPersonalization: ConsentStatus.denied,
+        ),
       );
       env.wait(analytics.logEvent(name: 'after'));
       env.wait(analytics.flush());
@@ -718,7 +727,12 @@ void main() {
           'app_version': '1.0',
         }),
       );
-      env.wait(first.setConsent(adUserData: ConsentStatus.granted, adPersonalization: ConsentStatus.granted));
+      env.wait(
+        first.setConsent(
+          adUserData: ConsentStatus.granted,
+          adPersonalization: ConsentStatus.granted,
+        ),
+      );
       env.wait(first.setAnalyticsCollectionEnabled(true));
       env.wait(first.logEvent(name: 'queued'));
       final String clientId = env.wait(first.appInstanceId)!;
