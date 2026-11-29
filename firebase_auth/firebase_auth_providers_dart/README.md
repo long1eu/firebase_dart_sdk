@@ -139,7 +139,7 @@ against the Firebase Auth emulator; nothing was run against the real service.
 | `updateProfile(user, {displayName, photoURL})` | `updateProfile(displayName:, photoUrl:)`; `''` removes a value (JS: `null`) | emulator, Chrome |
 | `user.reload()` | `reload()` | emulator, Chrome |
 | `user.delete()` / `deleteUser(user)` | `deleteCurrentUser()` | emulator, Chrome |
-| `revokeToken(withAuthorizationCode:)` of the iOS SDK (Sign in with Apple; no JS equivalent) | `revokeToken(authorizationCode)` (`v2/accounts:revokeToken`; the user stays signed in; sends `tenantId` when set) | unit only |
+| `revokeToken(withAuthorizationCode:)` of the iOS SDK (Sign in with Apple; no JS equivalent) | `revokeToken(authorizationCode, redirectUri:)` (`v2/accounts:revokeToken`; the user stays signed in; sends `tenantId` when set, and `redirectUri` for a code from a relay) | unit only |
 | `revokeAccessToken(auth, token)` (Sign in with Apple) | `revokeAccessToken(token)` (`v2/accounts:revokeToken`, token type `ACCESS_TOKEN`; the user stays signed in; throws `null-user` where JS does nothing) | unit only |
 | `fetchSignInMethodsForEmail(auth, email)` (deprecated upstream: empty with email enumeration protection) | `fetchSignInMethodsForEmail(email)` | emulator, Chrome |
 | `connectAuthEmulator(auth, url)` | the `emulatorHost` argument | emulator, Chrome |
@@ -490,6 +490,61 @@ print(result.user?.uid);
 - **Not run against the real Facebook yet.** It is tested against a fake Graph API; the `facebook-device` check of
   `tool/verify_production_secure_flow` runs it for real with your app.
 
+### Sign in with Apple on every platform
+
+`signInWithApple` signs in with Apple's native sheet when a provider app for `apple.com` is given or registered (the
+`AppleSignInPresenter` of `secure_flow_flutter`, on iOS and macOS), and otherwise in the browser through a relay the
+app supplies (`AppleRelay`; Windows, Linux, the command line). **Without either it is not available**:
+`canSignInWithApple(...)` is false, and every Apple method throws `operation-not-supported-in-this-environment` before
+anything is shown. Apple never redirects to `127.0.0.1`, so the browser path needs an `https` endpoint of yours; the
+repository's `examples/apple_relay` is one, with its deployment steps.
+
+```dart
+final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final AppleRelay relay = AppleRelay(
+  servicesId: 'com.example.app.web',
+  returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
+);
+if (canSignInWithApple(relay: relay)) {
+  final UserCredential result = await auth.signInWithApple(relay: relay);
+  print(result.user?.uid);
+}
+```
+
+- **Apple's tokens, without Firebase.** `authorizeWithApple(relay: relay)` returns them (`AppleSignInResult`: the ID
+  token, the raw nonce whose hash it carries, the code, the relay's return URL and the first-time name) with a ready
+  credential, and signs in to nothing. `AppleWebFlow` of `secure_flow` is the flow itself, for an app with no
+  Firebase at all.
+- **Firebase.** The Apple provider must be enabled with the relay's Services ID (the audience of a web token), and for
+  the native sheet with the app's bundle ID.
+- **Revoking before deleting an account.** Apple asks for it. The code lives five minutes and once: reauthenticate
+  right before the deletion and revoke that code. Never store it.
+
+  ```dart
+  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final AppleRelay relay = AppleRelay(
+    servicesId: 'com.example.app.web',
+    returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
+  );
+  final AppleSignInResult apple = await authorizeWithApple(relay: relay);
+  await auth.reauthenticateWithCredential(apple.credential);
+  final String? code = apple.authorizationCode;
+  if (code != null) {
+    await auth.revokeToken(code, redirectUri: apple.redirectUri);
+  }
+  await auth.deleteCurrentUser();
+  ```
+
+  With the native sheet the code is not in the result: read it with
+  `presenter.detailsOf(apple.providerAppTokens!)?.authorizationCode` and call `revokeToken(code)` without a
+  `redirectUri`.
+- **Shared machines.** Whoever can read the authorization URL (on Linux another local user, through `/proc`) can
+  deliver a token of their own Apple account to your listener, and your app signs in to their account. See "What it
+  does not protect against" in the `secure_flow` README for the mitigations; show the person which account they
+  signed in to.
+- **Not run against the real Apple yet.** It is tested against a fake Apple and a fake relay; the `apple-web` check of
+  `tool/verify_production_secure_flow` runs it for real.
+
 ### App verification and the loopback reCAPTCHA page
 
 Phone requests (`accounts:sendVerificationCode`, the start of an SMS second factor) carry a proof that they come
@@ -597,7 +652,7 @@ makes the tokens (`localhost` for the page of `RecaptchaFlow` on desktop).
   Default Credentials are delegated to `package:googleapis_auth` without a test of their own.
 - Federated sign-in needs a provider token the app obtained itself, or, on desktop and command line, the browser
   sign-in of `signInWithOAuthLoopback` (Google and OpenID Connect; not Apple, which does not accept loopback
-  redirects). There are no popup or redirect flows in a browser.
+  redirects: `signInWithApple` needs a relay of yours there). There are no popup or redirect flows in a browser.
 - reCAPTCHA Enterprise needs a token source (`recaptchaEnterprise`); without one, a project that enforces it
   refuses the protected requests (`missing-recaptcha-token`). It was not run against a real project.
 - Phone sign-in and SMS second factors were run against a real project with a test phone number and no proof,

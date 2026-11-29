@@ -13,7 +13,10 @@ sign-ins, and prints `PASS`, `FAIL`, `INCONCLUSIVE` or `SKIPPED` for each check 
 - reCAPTCHA Enterprise on a `localhost` page, and whether Firebase accepts the token, when the project protects email
   and password sign-in with it;
 - Facebook Login for Devices (`FacebookDeviceFlow`) and a Firebase sign-in with its access token
-  (`signInWithFacebookDevice`): no browser on this machine, a code you type on any device.
+  (`signInWithFacebookDevice`): no browser on this machine, a code you type on any device;
+- Sign in with Apple through your relay (`AppleWebFlow`, `authorizeWithApple`), a Firebase sign-in with the ID token
+  and the raw nonce, and `revokeToken` with the relay's code and its `redirectUri`; before that, that the sign-in
+  without a relay refuses to run and shows nothing.
 
 Results of real runs are kept in `reports/` (latest: [2026-11-28](reports/2026-11-28.md)).
 
@@ -26,7 +29,7 @@ The kit creates nothing in the cloud. Each check needs what its line below lists
 set up only the checks you want. Use a Firebase project you can spare (placeholders below: `my-project` for the
 project id).
 
-**Every check that signs in to Firebase** (`google-discovery`, `github`, `facebook-device`, and the Firebase part of
+**Every check that signs in to Firebase** (`google-discovery`, `github`, `facebook-device`, `apple-web`, and the Firebase part of
 the reCAPTCHA checks):
 
 - [ ] Firebase console, Project settings, General: note the **project id** and the **Web API key**. The key must
@@ -125,9 +128,22 @@ Save the report: `... --yes 2>&1 | tee verify_secure_flow_report.txt`. It holds 
 codes, and no credentials, codes or tokens, except the short Facebook user code you have to read to type it; that
 code is useless once the check has ended (it expires within minutes and was already used).
 
+**`apple-web`** (the steps are in [`examples/apple_relay`](../../examples/apple_relay/README.md#deploy-it)):
+
+- [ ] Apple Developer Program, a primary App ID with Sign in with Apple, and a **Services ID** with Sign in with
+      Apple, whose Website URLs list the relay's domain and its return URL (`https://apple-relay.example.com/apple`).
+- [ ] The reference relay deployed on its own origin at that URL, with `APPLE_SERVICES_ID` set; a `POST` of nothing
+      answers `400`.
+- [ ] Firebase console, Authentication, Sign-in method: **Apple** enabled with the **Services ID**, and its OAuth code
+      flow configuration (team ID, key ID, private key) filled in for the revocation.
+- [ ] An Apple account, best one that never signed in to this Services ID, so that the first-time name and email
+      come (revoke it under appleid.apple.com, Sign-In and Security, Sign in with Apple, to see it again).
+- [ ] `APPLE_SERVICES_ID` (the Services ID) and `APPLE_RETURN_URL` (the relay's return URL). Neither is a secret,
+      and Apple's key never goes into the kit.
+
 ## What it does to your project
 
-- For `google-discovery`, `github`, `facebook-device` and a protected `recaptcha-enterprise`, one sign-in each to Firebase
+- For `google-discovery`, `github`, `facebook-device`, `apple-web` and a protected `recaptcha-enterprise`, one sign-in each to Firebase
   Authentication. When the backend says the account is new (`isNewUser`), the kit deletes it right after the check
   (`accounts:delete` with the account's ID token), so that the next check does not run into it. An account that
   existed before the run is never deleted, and the line says so; a missing `isNewUser` counts as existing. If a
@@ -148,6 +164,7 @@ code is useless once the check has ended (it expires within minutes and was alre
 | `recaptcha-v2` | The token source of `AppVerification.recaptchaV2Loopback()`, called as a phone request would call it, with `RECAPTCHA_SITE_KEY` (or the project's key). | `PASS`: Google issued a token on `localhost`; the line says whether the key is the project's. If the page shows "ERROR for site owner: Invalid domain for site key", `localhost` is missing from the key's domains, and the check ends after the timeout. |
 | `recaptcha-enterprise` | `RecaptchaFlow.enterprise` on a `localhost` page. With the Firebase variables, it reads `v2/recaptchaConfig`; when the key is the project's and email and password is under `ENFORCE` or `AUDIT`, the token comes from the client's `recaptchaEnterprise` source during `createUserWithEmailAndPassword`. | `PASS ... Firebase accepted it` under `ENFORCE`: the backend verified the token. Under `AUDIT` the sign-up passes whatever the token, and the line says acceptance is not proven. Otherwise `PASS` means only that Google issued a token, and the line says why Firebase did not check it. `FAIL` with `invalid-recaptcha-token` or `invalid-recaptcha-action`: Firebase refused it. |
 | `facebook-device` | `signInWithFacebookDevice(FacebookDeviceFlow(clientAccessToken: '<FACEBOOK_APP_ID>\|<FACEBOOK_CLIENT_TOKEN>'))` with `public_profile`: `device/login` of the pinned Graph API version, the code on the terminal, polling of `device/login_status` (at least every five seconds), then `signInWithIdp` with the access token. | `PASS` names the Graph API version and the account's state. `FAIL` with `invalid-oauth-response, Facebook deviceLoginDisabled ... error 3`: Login from Devices is off. `invalid-oauth-response, Facebook refused HTTP 400 error <n>`: Facebook refused the app id or client token (`error 190` is a wrong token). `timeout`: the code was not entered in time. `ArgumentError (clientAccessToken)`: the app id is not digits, or the client token is malformed. `invalid-credential` from Firebase is expected when the project's Facebook provider is set up with another Meta app (another app id or secret): the backend checks the token against that app. |
+| `apple-web` | First `authorizeWithApple()` with no relay and a presenter that records what it is shown: it must throw `operation-not-supported-in-this-environment` and show nothing. Then `authorizeWithApple(relay: AppleRelay(servicesId: APPLE_SERVICES_ID, returnUrl: APPLE_RETURN_URL))` with `name` and `email` (`response_mode=form_post`): the browser shows Apple's page, the relay hands the answer to the loopback listener; then `signInWithCredential` with the ID token and the raw nonce, and `revokeToken(code, redirectUri: APPLE_RETURN_URL)`. | `PASS` says that `aud` was the Services ID and the nonce matched, whether the token had an email, whether Apple sent the first-time `user`, the account's state, and that the revocation passed. `FAIL ... revokeToken with redirectUri: <code>`: the sign-in worked and the revocation did not (check the code flow configuration). `INCONCLUSIVE`: Apple sent no code. `invalid-credential`: the Apple provider's Services ID is not `APPLE_SERVICES_ID`. `timeout`: no answer came back; note whether the relay page submitted by itself, needed its button, or the browser showed a prompt or a warning, with the browser, its version and the OS. |
 
 ## One account per email
 
@@ -187,5 +204,9 @@ What to send back: the whole report, to the maintainer who asked you to run the 
 - `facebook-device` with a live-mode Meta app and permissions beyond `public_profile` (App Review), and a person who
   declines on Facebook's page: Facebook documents no error for that, so the check then fails with whatever error
   Facebook sends, or with `timeout` when the code expires.
-- Browsers on Windows and Linux: the kit was written on macOS; run it there too if those matter.
+- Browsers on Windows and Linux: the kit was written on macOS; run it there too if those matter. For `apple-web`,
+  record for each browser whether the relay page went back to the app by itself, needed its button, or showed a
+  prompt (Chrome's Local Network Access may one day ask before a public page posts to `127.0.0.1`).
+- `apple-web` without scopes (`response_mode=fragment`), the person's cancel on Apple's page (`user-cancelled`), and
+  the native sheet on macOS and iOS (its code is revoked without a `redirectUri`): by hand.
 - Other OpenID Connect issuers than Google, and `OAuthLoopbackProvider.discover` with Identity Platform providers.

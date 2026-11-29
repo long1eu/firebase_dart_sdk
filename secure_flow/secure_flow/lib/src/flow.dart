@@ -6,6 +6,7 @@ import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/flows/oauth_flow.dart';
 import 'package:secure_flow/src/loopback_runner_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/loopback_server.dart';
+import 'package:secure_flow/src/origins.dart';
 import 'package:secure_flow/src/presenter.dart';
 
 /// What a flow is for. A presenter may use it to choose how it shows the flow, but a presenter
@@ -58,14 +59,38 @@ enum SecureAnswerEncoding {
 final class SecureAnswer {
   /// A GET whose query carries the answer. [path] is the path of the request; null for a random
   /// one.
-  const SecureAnswer.query({this.path}) : encoding = SecureAnswerEncoding.query;
+  const SecureAnswer.query({this.path})
+    : encoding = SecureAnswerEncoding.query,
+      allowedOrigin = null;
 
   /// A form POST whose body carries the answer. [path] is the path of the request; null for a
-  /// random one.
-  const SecureAnswer.form({this.path}) : encoding = SecureAnswerEncoding.form;
+  /// random one. Only a form of the loopback server's own pages may send it: a request whose
+  /// `Origin` is another one is refused.
+  const SecureAnswer.form({this.path})
+    : encoding = SecureAnswerEncoding.form,
+      allowedOrigin = null;
+
+  /// A form POST whose body carries the answer, which a page of [allowedOrigin] may send too (the
+  /// relay of an `AppleWebFlow`, which hands the provider's answer to the loopback server as a
+  /// form). [path] is the path of the request; null for a random one.
+  ///
+  /// [allowedOrigin] must be an `https` origin: a host, no user info, a path that is empty or `/`,
+  /// no query and no fragment; anything else (`http`, another scheme, a path) throws an
+  /// [ArgumentError]. It is kept as [Uri.origin] (`https://<host>` with the host in lower case, and
+  /// `:<port>` only for a port other than 443), and a request is taken when its `Origin` header,
+  /// read the same way, is exactly that, or is the loopback server's own origin. An opaque origin
+  /// (`Origin: null`) is never taken. As with [SecureAnswer.form], a request without an `Origin`
+  /// header is taken (a browser sends one with every cross-origin form), and the state binds it.
+  SecureAnswer.crossOriginForm({this.path, required Uri allowedOrigin})
+    : encoding = SecureAnswerEncoding.form,
+      allowedOrigin = checkedHttpsOrigin(allowedOrigin, 'allowedOrigin');
 
   /// The fixed path of the answer (it starts with `/`), or null for a random path for each run.
   final String? path;
+
+  /// The other origin whose pages may post the answer ([SecureAnswer.crossOriginForm]), as
+  /// `https://<host>[:<port>]`; null when only the loopback server's own pages may.
+  final String? allowedOrigin;
 
   /// Where the answer is.
   final SecureAnswerEncoding encoding;

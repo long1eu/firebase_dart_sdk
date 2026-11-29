@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:secure_flow/src/deadline.dart';
 import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/flow.dart';
+import 'package:secure_flow/src/origins.dart';
 import 'package:secure_flow/src/pages.dart';
 import 'package:secure_flow/src/presenter.dart';
 import 'package:secure_flow/src/secrets.dart';
@@ -164,8 +165,7 @@ final class _Round<T> {
   }
 
   Future<void> _takeForm(HttpRequest request) async {
-    final String? origin = request.headers.value('origin');
-    if ((origin != null && origin.toLowerCase() != session.origin) ||
+    if (!_fromAllowedOrigin(request.headers.value('origin')) ||
         request.headers.contentType?.mimeType !=
             'application/x-www-form-urlencoded') {
       return _reject(request);
@@ -238,6 +238,20 @@ final class _Round<T> {
     if (!_result.isCompleted) {
       _result.complete(value);
     }
+  }
+
+  /// Whether a form with the `Origin` header [origin] may answer: no header (the state binds it), the
+  /// server's own origin, or, for a [SecureAnswer.crossOriginForm], exactly its allowed origin. An
+  /// opaque origin (`null`) never.
+  bool _fromAllowedOrigin(String? origin) {
+    if (origin == null) {
+      return true;
+    }
+    if (origin.toLowerCase() == session.origin) {
+      return true;
+    }
+    final String? allowed = flow.answer.allowedOrigin;
+    return allowed != null && httpsOriginOf(origin) == allowed;
   }
 
   bool _carriesState(Map<String, String>? parameters) =>

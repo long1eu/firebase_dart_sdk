@@ -604,6 +604,26 @@ void main() {
       expect(storage.read('firebase_auth_providers_dart:$apiKey'), isNotNull);
     });
 
+    test('sends the redirect URI of a code issued through a relay', () async {
+      await auth.signInAnonymously();
+      final String token = (await auth.getAccessToken(
+        forceRefresh: false,
+      )).token;
+      requests.clear();
+      handler = (http.Request request) async => json(<String, Object?>{});
+      await auth.revokeToken(
+        'apple-code',
+        redirectUri: Uri.parse('https://apple-relay.example.com/apple'),
+      );
+      expect(jsonDecode(requests.single.body), <String, Object?>{
+        'providerId': 'apple.com',
+        'tokenType': '3',
+        'token': 'apple-code',
+        'idToken': token,
+        'redirectUri': 'https://apple-relay.example.com/apple',
+      });
+    });
+
     test('goes to the emulator', () async {
       await auth.dispose();
       auth = create(emulatorHost: '127.0.0.1:9099');

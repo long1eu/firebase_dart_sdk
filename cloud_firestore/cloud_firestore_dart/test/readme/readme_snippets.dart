@@ -327,13 +327,42 @@ Future<void> authProvidersReadmeLine456() async {
   print(result.user?.uid);
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:512
-Future<void> authProvidersReadmeLine512() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:502
+Future<void> authProvidersReadmeLine502() async {
+  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final AppleRelay relay = AppleRelay(
+    servicesId: 'com.example.app.web',
+    returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
+  );
+  if (canSignInWithApple(relay: relay)) {
+    final UserCredential result = await auth.signInWithApple(relay: relay);
+    print(result.user?.uid);
+  }
+}
+
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:523
+Future<void> authProvidersReadmeLine523() async {
+    final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+    final AppleRelay relay = AppleRelay(
+      servicesId: 'com.example.app.web',
+      returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
+    );
+    final AppleSignInResult apple = await authorizeWithApple(relay: relay);
+    await auth.reauthenticateWithCredential(apple.credential);
+    final String? code = apple.authorizationCode;
+    if (code != null) {
+      await auth.revokeToken(code, redirectUri: apple.redirectUri);
+    }
+    await auth.deleteCurrentUser();
+}
+
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:567
+Future<void> authProvidersReadmeLine567() async {
   final AppVerification verification = AppVerification.recaptchaV2Loopback();
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:541
-Future<void> authProvidersReadmeLine541() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:596
+Future<void> authProvidersReadmeLine596() async {
   final FirebaseUserAuth auth = FirebaseUserAuth(
     apiKey: '<the Web API key of the project>',
     recaptchaEnterprise: RecaptchaEnterpriseVerification(
@@ -525,26 +554,37 @@ Future<void> authenticationGuideLine264() async {
   print(result.user?.uid);
 }
 
-// ../../docs/guides/authentication.md:297
-Future<void> authenticationGuideLine297() async {
+// ../../docs/guides/authentication.md:286
+Future<void> authenticationGuideLine286() async {
+  final auth = await FirebaseUserAuth.forApp(app);
+  final relay = AppleRelay(
+    servicesId: 'com.example.app.web',
+    returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
+  );
+  final result = await auth.signInWithApple(relay: relay);
+  print(result.user?.uid);
+}
+
+// ../../docs/guides/authentication.md:332
+Future<void> authenticationGuideLine332() async {
   final auth = await FirebaseUserAuth.forApp(app,
       storage: FileAuthStorage('${Platform.environment['HOME']}/.config/my_tool/session.json'));
   // auth.currentUser is the user of the last run, if there was one.
 }
 
-// ../../docs/guides/authentication.md:305
-Future<void> authenticationGuideLine305() async {
+// ../../docs/guides/authentication.md:340
+Future<void> authenticationGuideLine340() async {
 }
 
-// ../../docs/guides/authentication.md:334
-Future<void> authenticationGuideLine334() async {
+// ../../docs/guides/authentication.md:369
+Future<void> authenticationGuideLine369() async {
   final auth = await FirebaseUserAuth.forApp(app,
       emulatorHost: FirebaseUserAuth.emulatorHostFromEnvironment); // FIREBASE_AUTH_EMULATOR_HOST
   // or emulatorHost: '127.0.0.1:9099'
 }
 
-// ../../docs/guides/authentication.md:360
-Future<void> authenticationGuideLine360() async {
+// ../../docs/guides/authentication.md:395
+Future<void> authenticationGuideLine395() async {
   final app = FirebaseApp.withOptions(const FirebaseOptions(
     apiKey: '',                  // an empty key is not sent; any other key is, with each request
     appId: '1:1234567890:dart:server',

@@ -10,6 +10,7 @@ import 'package:firebase_auth_providers_dart/src/phone_auth.dart';
 import 'package:firebase_auth_providers_dart/src/secure_flow_errors.dart';
 import 'package:secure_flow/secure_flow.dart'
     show
+        AppleRelay,
         CodeEntryFlow,
         FacebookDeviceFlow,
         FacebookDeviceToken,
@@ -18,6 +19,7 @@ import 'package:secure_flow/secure_flow.dart'
         SecurePresenter;
 
 import 'action_code.dart';
+import 'apple_sign_in.dart';
 import 'app_verification.dart';
 import 'auth_credential.dart';
 import 'auth_emulator_config.dart';
@@ -865,9 +867,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// users delete their account to revoke the token first. The user stays signed in. The [tenantId], when set, is
   /// sent with it, as the JS SDK's `revokeToken` request does.
   ///
+  /// [redirectUri] is the redirect URI the code was issued for, sent as `redirectUri` (Identity Platform wants it
+  /// for a code issued with one): the relay's return URL for a code of `authorizeWithApple` through an
+  /// [AppleRelay] (`AppleSignInResult.redirectUri`). Leave it out for a code of the native sheet on iOS and macOS
+  /// (`AppleSignInPresenter.detailsOf(tokens).authorizationCode` of `secure_flow_flutter`), which has none; the
+  /// app's bundle ID must then be among the bundle IDs of the Apple provider in Firebase.
+  ///
+  /// The code is valid for five minutes and once: reauthenticate with Apple (`reauthenticateWithApple`) right
+  /// before the deletion and pass the code of that sign-in. Never store a code.
+  ///
   /// Throws a [FirebaseAuthException] with the code `null-user` (nobody is signed in), `invalid-credential`,
   /// `user-token-expired`, ...
-  Future<void> revokeToken(String authorizationCode) async {
+  Future<void> revokeToken(String authorizationCode, {Uri? redirectUri}) async {
     await _forUser((String idToken, int generation) async {
       await _send(
         _identityToolkit('accounts:revokeToken', version: 'v2'),
@@ -876,6 +887,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
           'tokenType': '3',
           'token': authorizationCode,
           'idToken': idToken,
+          if (redirectUri != null) 'redirectUri': redirectUri.toString(),
         },
         tenant: true,
       );
@@ -1537,6 +1549,97 @@ class FirebaseUserAuth implements AuthTokenProvider {
     return signInWithCredential(
       FacebookAuthProvider.credential(token.accessToken),
     );
+  }
+
+  /// Signs in with Apple ([authorizeWithApple], then [signInWithCredential] with its credential): the native sheet
+  /// when a provider app that can sign in with `apple.com` is given or registered (iOS, macOS), otherwise the
+  /// browser through [relay], an [AppleRelay] the app supplies (Windows, Linux, the command line). Without either
+  /// ([canSignInWithApple] is false) it throws `operation-not-supported-in-this-environment` before anything is
+  /// shown.
+  ///
+  /// The project's Apple provider must be enabled with the relay's Services ID (the audience of a web token), and,
+  /// for the native sheet, the app's bundle ID. The name Apple sends on a first sign-in is on the credential
+  /// ([OAuthCredential.appleFullPersonName]); to keep it, call [authorizeWithApple] and set it yourself.
+  ///
+  /// Throws what [authorizeWithApple] throws, and what [signInWithCredential] throws: `invalid-credential`
+  /// (expected when the Apple provider is set up with another Services ID), `operation-not-allowed`,
+  /// `account-exists-with-different-credential`, ...
+  ///
+  /// ```dart
+  /// final UserCredential result = await auth.signInWithApple(
+  ///   relay: AppleRelay(
+  ///     servicesId: 'com.example.app.web',
+  ///     returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
+  ///   ),
+  /// );
+  /// ```
+  Future<UserCredential> signInWithApple({
+    AppleRelay? relay,
+    List<String> scopes = const <String>['name', 'email'],
+    SecurePresenter? presenter,
+    SecureEnvironment? environment,
+    Duration timeout = const Duration(minutes: 5),
+    Future<void>? cancel,
+  }) async {
+    _checkNotDisposed();
+    final AppleSignInResult result = await authorizeWithApple(
+      relay: relay,
+      scopes: scopes,
+      presenter: presenter,
+      environment: environment,
+      timeout: timeout,
+      cancel: cancel,
+    );
+    return signInWithCredential(result.credential);
+  }
+
+  /// Links Apple to the signed-in user: [authorizeWithApple], then [linkWithCredential]. Throws `null-user` before
+  /// anything is shown when nobody is signed in; otherwise as [signInWithApple].
+  Future<UserCredential> linkWithApple({
+    AppleRelay? relay,
+    List<String> scopes = const <String>['name', 'email'],
+    SecurePresenter? presenter,
+    SecureEnvironment? environment,
+    Duration timeout = const Duration(minutes: 5),
+    Future<void>? cancel,
+  }) async {
+    _checkNotDisposed();
+    _requireSession();
+    final AppleSignInResult result = await authorizeWithApple(
+      relay: relay,
+      scopes: scopes,
+      presenter: presenter,
+      environment: environment,
+      timeout: timeout,
+      cancel: cancel,
+    );
+    return linkWithCredential(result.credential);
+  }
+
+  /// Signs the signed-in user in again with Apple: [authorizeWithApple], then [reauthenticateWithCredential].
+  /// Throws `null-user` before anything is shown when nobody is signed in; otherwise as [signInWithApple].
+  ///
+  /// Before deleting an account, use [authorizeWithApple] and [reauthenticateWithCredential] yourself, so that you
+  /// have the fresh authorization code for [revokeToken].
+  Future<UserCredential> reauthenticateWithApple({
+    AppleRelay? relay,
+    List<String> scopes = const <String>['name', 'email'],
+    SecurePresenter? presenter,
+    SecureEnvironment? environment,
+    Duration timeout = const Duration(minutes: 5),
+    Future<void>? cancel,
+  }) async {
+    _checkNotDisposed();
+    _requireSession();
+    final AppleSignInResult result = await authorizeWithApple(
+      relay: relay,
+      scopes: scopes,
+      presenter: presenter,
+      environment: environment,
+      timeout: timeout,
+      cancel: cancel,
+    );
+    return reauthenticateWithCredential(result.credential);
   }
 
   /// Links [credential] to the signed-in user (`linkWithCredential`): the account can then sign in with it too. An

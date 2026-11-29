@@ -34,7 +34,8 @@
 # only in a browser (the CI job "data-connect-browser").
 # The example programs in examples/ are analyzed only (their tests need an emulator), except those with a
 # .test_without_emulator file, whose tests run too; select
-# them alone with the name "examples", or one with "examples/<name>". The web builds of the
+# them alone with the name "examples", or one with "examples/<name>". An example whose `sdk:` floor is
+# above the running SDK is skipped (on Dart 3.8.0, apple_relay_firebase). The web builds of the
 # gallery and their smoke test are not run here: tool/build_gallery.sh, tool/check_gallery.sh and
 # tool/smoke_gallery.mjs (the CI job "gallery").
 # The Flutter packages (cloud_firestore_dart_flutterfire, cloud_firestore_dart_platform,
@@ -173,6 +174,16 @@ for pubspec in "$ROOT"/examples/*/pubspec.yaml; do
       continue
     fi
     tool=flutter
+  fi
+  # An example may need a newer SDK than the floor of the packages (apple_relay_firebase needs 3.11 for
+  # package:firebase_functions): on an older SDK it is skipped, and the stable leg of CI runs it.
+  floor="$(sed -nE 's/^[[:space:]]+sdk:[[:space:]]*["'\'']?\^([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$pubspec" | head -1)"
+  if [ "$tool" = dart ] && [ -n "$floor" ]; then
+    current="$(dart --version 2>&1 | sed -nE 's/.*Dart SDK version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')"
+    if [ -n "$current" ] && [ "$(printf '%s\n%s\n' "$floor" "$current" | sort -V | head -1)" != "$floor" ]; then
+      summary+=("$name: skipped (needs Dart $floor, this is $current)")
+      continue
+    fi
   fi
   pub=PASS analyze=PASS
   (cd "$dir" && $tool pub get >"$log.pub" 2>&1) || {

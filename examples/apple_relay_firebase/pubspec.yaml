@@ -1,0 +1,19 @@
+name: apple_relay_firebase
+description: >-
+  An optional wrapper that deploys the reference Sign in with Apple relay
+  (examples/apple_relay) as a Cloud Functions for Firebase HTTP function in
+  Dart (experimental). The relay itself has no Firebase dependency.
+publish_to: none
+
+environment:
+  # package:firebase_functions needs Dart 3.11.
+  sdk: ^3.11.0
+
+dependencies:
+  apple_relay:
+    path: ../apple_relay
+  firebase_functions: ^0.8.0
+  shelf: ^1.4.0
+
+dev_dependencies:
+  lints: ^6.0.0

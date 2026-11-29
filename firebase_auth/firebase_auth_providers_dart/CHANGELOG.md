@@ -1,5 +1,23 @@
 ## Unreleased
 
+- Sign in with Apple everywhere: `FirebaseUserAuth.signInWithApple`, `linkWithApple` and `reauthenticateWithApple`,
+  and `authorizeWithApple` (Apple's tokens with a ready credential, without signing in; `AppleSignInResult`). They use
+  a provider app for `apple.com` when one is given or registered (the native sheet of `secure_flow_flutter` on iOS
+  and macOS), and otherwise `AppleWebFlow` of `secure_flow` through the `AppleRelay` the app passes (Windows, Linux,
+  the command line). A raw nonce is made for each sign-in; its SHA-256 goes to Apple and the raw value to Firebase.
+  Without a relay or a provider app, `canSignInWithApple(...)` is false and every one of them throws
+  `operation-not-supported-in-this-environment` before anything is shown. Errors: `user-cancelled`, `timeout`,
+  `missing-or-invalid-nonce`, `invalid-oauth-response` (the `cause` is the `AppleWebFailure`), `argument-error`.
+  Needs `secure_flow` 0.4.0 (not published yet).
+- `FirebaseUserAuth.revokeToken(code, redirectUri:)`: the redirect URI the code was issued for, sent as
+  `redirectUri`; pass `AppleSignInResult.redirectUri` (the relay's return URL) for a code from the relay. A code of
+  the native sheet has none: leave it out. Reauthenticate right before deleting an account and revoke that code;
+  never store a code.
+- A generic `OAuthLoopbackProvider` (and `.oidc`, `.discover`) for `apple.com` throws an `ArgumentError` when it is
+  made: Apple never redirects to `127.0.0.1`, and its code exchange needs the Apple private key. The message points
+  to `signInWithApple`.
+- `secureFlowErrorsToAuth` maps an `AppleWebFailure`. Re-exports `AppleRelay`, `AppleWebFlow`, `AppleWebResult`,
+  `AppleWebUser`, `AppleWebFailure` and `AppleWebFailureReason` of `secure_flow`.
 - `OAuthLoopbackProvider.facebook(clientId:)`: Facebook through a provider app (Facebook's SDK, such as
   `FacebookSignInPresenter` of `secure_flow_flutter_facebook`). It sends the raw nonce to Firebase with the Limited
   Login ID token of iOS, and takes `acceptAccessTokenOnly` for the access token of Android's classic login, which goes

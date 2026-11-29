@@ -34,11 +34,17 @@
 library;
 
 // The presenters of the browser flows and their errors, so that one import is enough for
-// `signInWithOAuthLoopback`, `signInWithFacebookDevice`, `AppVerification.recaptchaV2Loopback` and a
+// `signInWithOAuthLoopback`, `signInWithFacebookDevice`, `signInWithApple`, `AppVerification.recaptchaV2Loopback` and a
 // reCAPTCHA Enterprise token source (`RecaptchaFlow.enterprise`), and the discovery of
 // `OAuthLoopbackProvider.discover`.
 export 'package:secure_flow/secure_flow.dart'
     show
+        AppleRelay,
+        AppleWebFailure,
+        AppleWebFailureReason,
+        AppleWebFlow,
+        AppleWebResult,
+        AppleWebUser,
         CallbackPresenter,
         ConsolePresenter,
         DeviceCode,
@@ -92,6 +98,7 @@ import 'src/oauth_token_provider.dart';
 
 export 'src/action_code.dart';
 export 'src/app_verification.dart' hide appVerificationFields;
+export 'src/apple_sign_in.dart';
 export 'src/auth_constants.dart';
 export 'src/auth_credential.dart' hide credentialJsonMap;
 export 'src/auth_emulator_config.dart';
