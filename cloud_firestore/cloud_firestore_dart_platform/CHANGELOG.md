@@ -19,6 +19,8 @@
   delete of another app than the default one failed, the calls throw `no-app` until a delete succeeds.
 - `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
   which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
+- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+  tested with.
 
 ## 0.1.3
 

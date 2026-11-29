@@ -1,3 +1,17 @@
+## 0.3.4 (unreleased)
+
+- The gRPC channel limits each response message to 17 MiB, the limit of the Android and Node SDKs (the backend
+  stores documents of up to 16 MiB). Before, there was no limit: `package:grpc` allocates the length a message
+  announces, so a server could make the client allocate up to 4 GiB. A larger message ends its call with
+  `resource-exhausted`; the channel serves the next call. The limit is the `InboundLimitStream` of
+  `_firebase_transport_grpc_dart`, copied.
+- The `mockUserToken` claims of the emulator: an `iat` must be a whole number of seconds; `1.0` is sent as `1` on
+  the VM and the web alike (it was `1.0` on the VM), and `1.5` throws an `ArgumentError` instead of giving
+  `exp: 3601.5`. A claim JSON cannot encode throws an `ArgumentError` that does not quote it, instead of a
+  `JsonUnsupportedObjectError`.
+- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+  tested with.
+
 ## 0.3.3
 
 - `Settings` also refuses a host with NUL or another control character (U+0000 to U+001F, U+007F to U+009F), with the

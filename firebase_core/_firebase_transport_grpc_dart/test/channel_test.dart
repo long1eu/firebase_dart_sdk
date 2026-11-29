@@ -12,6 +12,7 @@ import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
 import 'package:protobuf/well_known_types/google/protobuf/wrappers.pb.dart';
 import 'package:test/test.dart';
 
+import 'support/find_up.dart';
 import 'support/raw_h2_server.dart';
 
 const RpcMethod<StringValue, StringValue> echo =
@@ -421,9 +422,7 @@ void main() {
       final File probe = File('${temp.path}/probe.dart')
         ..writeAsStringSync(_timelineProbe);
       final String timeline = '${temp.path}/timeline.json';
-      final String packages = File(
-        '.dart_tool/package_config.json',
-      ).absolute.path;
+      final String packages = findUp('.dart_tool/package_config.json').path;
       const String controlMarker = 'FAKE-TIMELINE-CONTROL-MARKER';
       const String authMarker = 'FAKE-TIMELINE-AUTH-MARKER';
       const String appCheckMarker = 'FAKE-TIMELINE-APPCHECK-MARKER';

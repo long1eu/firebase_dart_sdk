@@ -66,7 +66,7 @@ READMEs are short landing pages; the API reference is on pub.dev.
     FlutterFire's API (`FirebaseFirestore.instance`) and run it on `cloud_firestore_dart`,
     automatically on Linux or by `CloudFirestoreDart.use()` anywhere.
 26. [Admin calls](admin.md): Google's `firebase_admin_sdk` for custom tokens, users, claims, ID token
-    and App Check checks from trusted code (`firebase_admin_dart` is discontinued).
+    and App Check checks from trusted code (this repository's `firebase_admin_dart` was discontinued and removed).
 27. [Long offline use, measured](long_offline.md): what stays constant and what grows with up to
     millions of pending writes, the settings to turn on (`mergeUnsentWrites`, cache indexes,
     progress), and the limits that remain, with the numbers before and after the fixes.

@@ -4,7 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
-    show LogOnce, checkOrigin;
+    show LogOnce, TransportException, TransportFailure, checkOrigin;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/src/backoff.dart';
 import 'package:firebase_installations_dart/src/exception.dart';
@@ -512,7 +512,7 @@ class FirebaseInstallations {
     } on _Superseded {
       return null;
     } on FirebaseInstallationsException catch (error) {
-      if (_statusOf(error) == 409) {
+      if (_answeredStatusOf(error) == 409) {
         return _afterConflict(error, owns);
       }
       final FirebaseInstallationsException reported = _afterFailure(
@@ -852,7 +852,7 @@ class FirebaseInstallations {
     required bool create,
   }) {
     final DateTime now = _clock();
-    switch (_effectOf(_statusOf(error), create: create)) {
+    switch (_effectOf(error, create: create)) {
       case _Effect.none:
         return error;
       case _Effect.reset:
@@ -877,19 +877,41 @@ class FirebaseInstallations {
     return reported;
   }
 
-  static int? _statusOf(FirebaseInstallationsException error) =>
+  /// The status of the server's own answer that caused [error]: null for a failure on this side, and
+  /// for an answer the transport refused (a redirect, or a response from another origin), which keeps
+  /// its status in `httpStatus` for the caller but must not act as one.
+  static int? _answeredStatusOf(FirebaseInstallationsException error) =>
       switch (error) {
-        InstallationsServerException(:final httpStatus) => httpStatus,
+        InstallationsServerException(:final httpStatus)
+            when !_isRefusedAnswer(error) =>
+          httpStatus,
+        InstallationsServerException() ||
         InstallationsClientException() => null,
       };
 
-  /// What a failed create or generate with [status] does to the backoff. 400 and 403 block for 24 h on
-  /// both. 401 and 404 mean a wrong project or key on create (a recoverable failure: nothing is reset)
-  /// and a forgotten installation on generate (a reset, the recovery follows). Every other status from
-  /// 300 up is a recoverable failure: a 3xx (a refused redirect), and a 409 on create (the FID conflict,
-  /// reported by [_afterConflict] when it removes the record). A transport error (null) and a 2xx with
-  /// a bad body change nothing.
-  static _Effect _effectOf(int? status, {required bool create}) {
+  /// Whether [error] reports an answer the transport refused: a 3xx, or a response of any status from
+  /// another origin.
+  static bool _isRefusedAnswer(FirebaseInstallationsException error) =>
+      switch (error.cause) {
+        TransportException(failure: TransportFailure.redirected) => true,
+        _ => false,
+      };
+
+  /// What a failed create or generate ([error]) does to the backoff. A refused answer (a 3xx, or a
+  /// response from another origin, whatever its status) is a recoverable failure. Otherwise by the
+  /// status of the answer: 400 and 403 block for 24 h on both. 401 and 404 mean a wrong project or key
+  /// on create (a recoverable failure: nothing is reset) and a forgotten installation on generate (a
+  /// reset, the recovery follows). Every other status from 300 up is a recoverable failure, a 409 on
+  /// create among them (the FID conflict, reported by [_afterConflict] when it removes the record). A
+  /// transport error and a 2xx with a bad body (no status) change nothing.
+  static _Effect _effectOf(
+    FirebaseInstallationsException error, {
+    required bool create,
+  }) {
+    if (_isRefusedAnswer(error)) {
+      return _Effect.slow;
+    }
+    final int? status = _answeredStatusOf(error);
     if (status == null || status < 300) {
       return _Effect.none;
     }

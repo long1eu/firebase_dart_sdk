@@ -1,3 +1,6 @@
+// Copied to cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/inbound_limit.dart, which
+// cannot depend on this package yet. A fix to one copy must be made in the other.
+
 import 'dart:async';
 
 import 'package:grpc/grpc.dart';

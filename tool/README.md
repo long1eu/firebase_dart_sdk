@@ -93,8 +93,9 @@
   `<package>-v<version>` tag of the pub.dev version, else the commit that last set `version: <that>` in the pubspec.
   The compared files are what pub publishes: `lib/`, `bin/`, `example/`, `pubspec.yaml`, `README.md`, `CHANGELOG.md`,
   `LICENSE` and `NOTICE`, minus what the package's `.pubignore` leaves out (such as `example/README.md`; only the
-  `.pubignore` at the package root is read). `CHANGELOG.md`, and a `pubspec.yaml` whose only change is the `version:`
-  line, are listed in the JSON as bookkeeping but do not count as a change. The suggestion comes from the unreleased
+  `.pubignore` at the package root is read). `CHANGELOG.md`, and a `pubspec.yaml` whose only changes are the `version:`
+  and `resolution:` lines, are listed in the JSON as bookkeeping but do not count as a change (`resolution: workspace`
+  only matters inside this repository). The suggestion comes from the unreleased
   section of the CHANGELOG (`## Unreleased`, `## (unreleased)`, `## x.y.z (unreleased)`, or, once the pubspec is
   ahead of pub.dev, `## <pubspec version>`): a line that starts with `Breaking` (`- **Breaking:**`, `### Breaking
   changes`; not `### Breaking (unreleased API)`) is breaking, one that mentions a deprecation is a deprecation, and an
@@ -726,7 +727,7 @@
     (unit, standard emulator, and Enterprise with both emulators), the browser tests on dart2wasm and dart2js
     (`test_browser.sh both`, then `test_unit_browser.sh`), the unit suite in a Linux amd64 container
     (`linux/run_in_container.sh unit linux/amd64`) and the Firebase Auth emulator tests (`start_auth_emulators.sh`, the
-    VM and browser tests of `firebase_auth_providers_dart`, `test/auth_emulator_test.dart` of `firebase_admin_dart`, and
+    VM and browser tests of `firebase_auth_providers_dart`, and
     `test/integration_auth`). Each job uploads its logs when it fails.
   - `workflows/publish.yml`, on a tag `<package>-v<version>`: publishes that one package to pub.dev. The job `check`
     (whole history and tags, no environment, no token) runs `dart tool/release_plan/bin/release_plan.dart --check-tag

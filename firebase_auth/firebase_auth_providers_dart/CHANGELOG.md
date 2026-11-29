@@ -1,3 +1,10 @@
+## 0.4.3 (unreleased)
+
+- The emulator warning of `useEmulator` uses the loopback rule of the other packages: `a.localhost`, `127.0x0.0.1`,
+  `127.+1.0.1` and parts with a leading zero are not loopback (the warning is printed); `::1` in any spelling is.
+- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+  tested with.
+
 ## 0.4.2
 
 - Needs `secure_flow` 0.4.1.
