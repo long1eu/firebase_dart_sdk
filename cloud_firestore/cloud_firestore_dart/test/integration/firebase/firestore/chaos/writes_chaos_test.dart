@@ -174,7 +174,7 @@ void main() {
       await pause(2500);
       expect((await env.serverDocs(doc.parent.path))['k'], <String, Object?>{'v': 2});
       final DocumentSnapshot<Map<String, Object?>> seen =
-          await doc.get(GetOptions(source: Source.server));
+          await IntegrationTestUtil.serverSnapshot(doc);
       expect(seen.data(), <String, Object?>{'v': 2});
     });
 
