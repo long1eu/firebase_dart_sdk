@@ -1,7 +1,11 @@
 ## Unreleased
 
 - `FirebaseAdminErrorCode` (enum, `unknown` for a code not listed) and `FirebaseAdminException.errorCode`, the
-  typed form of `code`. `code` is unchanged.
+  typed form of `code`. `code` is unchanged. New values may come in any minor release, so a `switch` needs a
+  `default` branch. `errorCode` is a new member of `FirebaseAdminException`: a class that implements it must add
+  it.
+- `FirebaseAdminApp.test(...)` throws an `ArgumentError` unless exactly one of `credential` and
+  `authEmulatorHost` is given.
 - `FirebaseAdminApp.test(...)` carries the `clock` for tests; the `clock` parameter of `FirebaseAdminApp` and
   `FirebaseAdminApp.emulator` is deprecated in its favour.
 - App Check: the constants of `FirebaseAppCheckAdmin` are private (they were never released);

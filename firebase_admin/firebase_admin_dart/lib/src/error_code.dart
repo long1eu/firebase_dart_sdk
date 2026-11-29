@@ -9,6 +9,9 @@
 /// bool isMissingUser(FirebaseAdminException e) =>
 ///     e.errorCode == FirebaseAdminErrorCode.userNotFound;
 /// ```
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard)
+/// branch.
 enum FirebaseAdminErrorCode {
   /// `app-check-token-expired`.
   appCheckTokenExpired('app-check-token-expired'),
