@@ -40,9 +40,10 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 
 /// The `firebase_app_dart` app with the name of the FlutterFire [app].
 ///
-/// An existing app of that name is used as it is, with its token providers (an
-/// app that another package, such as `cloud_firestore_dart_flutterfire`, set
-/// up). Otherwise the app is created with the mapped options and the token
+/// An existing app of that name (one that another platform package of this
+/// repository or `cloud_firestore_dart_flutterfire` set up) keeps the token
+/// provider it has; when it has none it gets the one that [tokenProviderFor]
+/// returns. Otherwise the app is created with the mapped options and the token
 /// provider that [tokenProviderFor] returns. Throws a [StateError] when an
 /// existing app has other options or the FlutterFire app was created again
 /// with other options, and `firebase_core`'s `no-app`
@@ -57,7 +58,11 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// provider belongs to the deleted app (`firebase_auth` disposes the
 /// `FirebaseAuth` of a deleted app, and `FirebaseAuth.instanceFor` returns
 /// another one for the new app). An app that another package set up is not
-/// deleted.
+/// deleted, and neither is that of the default app outside the web, whose
+/// `delete()` always fails.
+///
+/// The Firestore, Storage, Remote Config and Analytics platform packages of
+/// this repository each have a copy of this function that behaves the same.
 dart_app.FirebaseApp dartAppFor(
   core.FirebaseApp app,
   TokenProviderFactory? tokenProviderFor,
@@ -82,6 +87,13 @@ dart_app.FirebaseApp dartAppFor(
         'A firebase_app_dart app named "${app.name}" exists with other '
         'options than the FlutterFire app.',
       );
+    }
+    // An app without a token provider answers authProvider with itself.
+    if (identical(existing.authProvider, existing)) {
+      final dart_app.AuthTokenProvider? provider = tokenProviderFor?.call(app);
+      if (provider != null) {
+        existing.authProvider = provider;
+      }
     }
     return existing;
   }
