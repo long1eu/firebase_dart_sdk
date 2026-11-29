@@ -30,12 +30,11 @@
 ///   await installations.close();
 /// }
 /// ```
-library firebase_remote_config_dart;
-
-// Imported for the references in the documentation above.
-import 'package:firebase_installations_dart/firebase_installations_dart.dart';
-import 'package:firebase_remote_config_dart/src/exception.dart';
-import 'package:firebase_remote_config_dart/src/firebase_remote_config.dart';
+///
+/// @docImport 'package:firebase_installations_dart/firebase_installations_dart.dart';
+/// @docImport 'package:firebase_remote_config_dart/src/exception.dart';
+/// @docImport 'package:firebase_remote_config_dart/src/firebase_remote_config.dart';
+library;
 
 export 'package:firebase_installations_dart/firebase_installations_dart.dart'
     show
@@ -44,7 +43,10 @@ export 'package:firebase_installations_dart/firebase_installations_dart.dart'
         KeyValueStore,
         MemoryKeyValueStore;
 export 'package:firebase_remote_config_dart/src/exception.dart'
-    show FirebaseRemoteConfigException, firebaseRemoteConfigExceptionCodes;
+    show
+        FirebaseRemoteConfigException,
+        RemoteConfigErrorCode,
+        firebaseRemoteConfigExceptionCodes;
 export 'package:firebase_remote_config_dart/src/experiments.dart'
     show RemoteConfigAnalytics;
 export 'package:firebase_remote_config_dart/src/firebase_remote_config.dart'

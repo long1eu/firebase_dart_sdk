@@ -5,7 +5,7 @@ import 'package:firebase_remote_config_dart/src/bounded.dart';
 import 'package:firebase_remote_config_dart/src/json_guard.dart';
 import 'package:meta/meta.dart';
 
-/// The largest stored record, in UTF-8 bytes; a larger one is treated as absent (5.10).
+/// The largest stored record, in UTF-8 bytes; a larger one is treated as absent.
 const int maxRecordBytes = 16 * 1024 * 1024;
 
 /// The longest ETag kept, in UTF-8 bytes.
@@ -79,7 +79,7 @@ final class TemplateRecord {
 
   /// Reads a stored record. Returns null for a missing, oversized, too deep, non-JSON, unknown-`v` or
   /// wrong-shape record; never throws. Wrong metadata items are dropped one by one and reported to
-  /// [onDrop]. When [now] is given, a fetch time later than [now] becomes [now] (5.10).
+  /// [onDrop]. When [now] is given, a fetch time later than [now] becomes [now].
   static TemplateRecord? tryParse(
     String? text, {
     DropReporter? onDrop,
@@ -201,7 +201,7 @@ String? validEtag(String etag) {
   return etag;
 }
 
-/// Reads `experimentDescriptions` (3.4). An item without string `experimentId` and `variantId`, or with
+/// Reads `experimentDescriptions`. An item without string `experimentId` and `variantId`, or with
 /// a known field of the wrong type, is dropped and reported; unknown fields are not kept.
 List<Map<String, Object?>> readExperiments(
   Object? value,
@@ -260,7 +260,7 @@ Map<String, Object?>? _readExperiment(Map<String, Object?> item) {
   return result;
 }
 
-/// Reads `rolloutMetadata` (3.4). An item without string `rolloutId` and `variantId`, or with
+/// Reads `rolloutMetadata`. An item without string `rolloutId` and `variantId`, or with
 /// `affectedParameterKeys` that is not a list of strings, is dropped and reported.
 List<Map<String, Object?>> readRollouts(Object? value, DropReporter? onDrop) {
   final List<Map<String, Object?>> result = <Map<String, Object?>>[];
@@ -287,7 +287,7 @@ List<Map<String, Object?>> readRollouts(Object? value, DropReporter? onDrop) {
   return result;
 }
 
-/// Reads `personalizationMetadata` (3.4): an object of parameter key to an object with optional string
+/// Reads `personalizationMetadata`: an object of parameter key to an object with optional string
 /// `personalizationId`, `group`, `choiceId` and integer `armIndex`. A wrong entry is dropped and
 /// reported.
 Map<String, Map<String, Object?>> readPersonalization(

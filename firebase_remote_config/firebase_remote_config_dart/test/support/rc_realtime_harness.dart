@@ -29,7 +29,7 @@ final class RcHarness {
       name: 'rc-realtime-test-${_appCount++}',
     );
     installations = FakeInstallations(now, app: app);
-    remoteConfig = FirebaseRemoteConfig(
+    remoteConfig = FirebaseRemoteConfig.test(
       app,
       installations: installations,
       defaults: const <String, Object>{'welcome': 'default'},

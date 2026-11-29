@@ -3,13 +3,16 @@
 /// Create a [KeyValueStore], then one [FirebaseInstallations] per app. On the VM use `FileKeyValueStore`
 /// from `package:firebase_installations_dart/io.dart`; on the web `IndexedDbKeyValueStore` from
 /// `package:firebase_installations_dart/web.dart`.
-library firebase_installations_dart;
-
-import 'package:firebase_installations_dart/src/firebase_installations.dart';
-import 'package:firebase_installations_dart/src/store/key_value_store.dart';
+///
+/// @docImport 'package:firebase_installations_dart/src/firebase_installations.dart';
+/// @docImport 'package:firebase_installations_dart/src/store/key_value_store.dart';
+library;
 
 export 'package:firebase_installations_dart/src/exception.dart'
-    show FirebaseInstallationsException, firebaseInstallationsExceptionCodes;
+    show
+        FirebaseInstallationsException,
+        InstallationsErrorCode,
+        firebaseInstallationsExceptionCodes;
 export 'package:firebase_installations_dart/src/firebase_installations.dart'
     show FirebaseInstallations;
 export 'package:firebase_installations_dart/src/logger.dart'

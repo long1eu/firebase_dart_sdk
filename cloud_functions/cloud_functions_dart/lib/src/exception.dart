@@ -10,8 +10,8 @@ import 'package:meta/meta.dart';
 /// Thrown when a callable function call or stream fails.
 ///
 /// It extends [FirebaseException] with the plugin `firebase_functions`, as FlutterFire's
-/// exception does, so `on FirebaseException catch (e)` catches it too. Branch on [code], one of
-/// [firebaseFunctionsExceptionCodes]; [message] is for people.
+/// exception does, so `on FirebaseException catch (e)` catches it too. Branch on [code], or on
+/// [errorCode], its typed form; [message] is for people.
 ///
 /// The function chose the code when it threw an `HttpsError`; the server's message and [details]
 /// are kept for every code. The client makes these codes itself:
@@ -59,6 +59,10 @@ final class FirebaseFunctionsException extends FirebaseException {
   /// failure carries nothing, since the transport's text can print the request URL.
   final Object? cause;
 
+  /// The [code] as a [FunctionsErrorCode]; [FunctionsErrorCode.unknown] for a code that is not
+  /// one of the 16 canonical codes.
+  FunctionsErrorCode get errorCode => FunctionsErrorCode.fromCode(code);
+
   /// `[firebase_functions/<code>] <message>`, plus ` (HTTP <n>)` when [httpStatus] is set. It never
   /// holds [details] or [cause].
   @override
@@ -70,6 +74,7 @@ final class FirebaseFunctionsException extends FirebaseException {
 }
 
 /// The codes a [FirebaseFunctionsException] can have: the 16 canonical error codes in kebab case.
+@Deprecated('Use FunctionsErrorCode')
 const Set<String> firebaseFunctionsExceptionCodes = <String>{
   'cancelled',
   'unknown',
@@ -88,6 +93,76 @@ const Set<String> firebaseFunctionsExceptionCodes = <String>{
   'data-loss',
   'unauthenticated',
 };
+
+/// The 16 canonical error codes of a [FirebaseFunctionsException], as returned by
+/// [FirebaseFunctionsException.errorCode].
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
+enum FunctionsErrorCode {
+  /// The call was cancelled.
+  cancelled('cancelled'),
+
+  /// An error that fits no other code, or a code this version does not know.
+  unknown('unknown'),
+
+  /// The client sent an invalid argument.
+  invalidArgument('invalid-argument'),
+
+  /// The call did not finish in time.
+  deadlineExceeded('deadline-exceeded'),
+
+  /// The function or a resource it needs was not found.
+  notFound('not-found'),
+
+  /// The resource the call tried to create exists already.
+  alreadyExists('already-exists'),
+
+  /// The caller may not run the function.
+  permissionDenied('permission-denied'),
+
+  /// A quota or another resource is exhausted.
+  resourceExhausted('resource-exhausted'),
+
+  /// The system is not in a state the call needs.
+  failedPrecondition('failed-precondition'),
+
+  /// The call was aborted, for example by a concurrency conflict.
+  aborted('aborted'),
+
+  /// A value was outside the valid range.
+  outOfRange('out-of-range'),
+
+  /// The function is not implemented or not enabled.
+  unimplemented('unimplemented'),
+
+  /// An error of the server or of the response.
+  internal('internal'),
+
+  /// The service is unavailable or the request did not arrive.
+  unavailable('unavailable'),
+
+  /// Data was lost or corrupted.
+  dataLoss('data-loss'),
+
+  /// The caller has no valid authentication.
+  unauthenticated('unauthenticated');
+
+  const FunctionsErrorCode(this.code);
+
+  /// The kebab-case string of [FirebaseFunctionsException.code].
+  final String code;
+
+  /// The value for [code], or [unknown] when [code] is none of the 16 codes.
+  static FunctionsErrorCode fromCode(String code) {
+    for (final FunctionsErrorCode value in values) {
+      if (value.code == code) {
+        return value;
+      }
+    }
+    return unknown;
+  }
+}
 
 /// The message of a call that was cancelled by its abort trigger or a stream subscription cancel.
 @internal

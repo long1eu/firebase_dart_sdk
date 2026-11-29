@@ -451,7 +451,7 @@ final class RcSecFixture {
     }
     final List<String> logs = <String>[];
     final http.Client httpClient = client ?? backend!.client;
-    final FirebaseInstallations installations = FirebaseInstallations(
+    final FirebaseInstallations installations = FirebaseInstallations.test(
       app,
       store: kv,
       headers: headers,
@@ -463,7 +463,7 @@ final class RcSecFixture {
       random: () => 0,
       delay: (Duration _) async {},
     );
-    final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig(
+    final FirebaseRemoteConfig remoteConfig = FirebaseRemoteConfig.test(
       app,
       installations: installations,
       defaults: defaults,

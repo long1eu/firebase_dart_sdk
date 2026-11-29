@@ -443,14 +443,15 @@ void main() {
         fakeAsync((FakeAsync async) {
           final FakeFis fis = FakeFis();
           final FirebaseApp app = newFisApp();
-          final FirebaseInstallations installations = FirebaseInstallations(
-            app,
-            store: MemoryKeyValueStore(),
-            httpClient: fis.client,
-            serverOrigin: Uri.parse(origin),
-            clock: FisClock(async).call,
-            random: () => 0.5,
-          );
+          final FirebaseInstallations installations =
+              FirebaseInstallations.test(
+                app,
+                store: MemoryKeyValueStore(),
+                httpClient: fis.client,
+                serverOrigin: Uri.parse(origin),
+                clock: FisClock(async).call,
+                random: () => 0.5,
+              );
 
           final Outcome<_IdToken> outcome = Outcome<_IdToken>(
             installations.getIdAndToken(),
@@ -475,7 +476,7 @@ void main() {
       addTearDown(app.delete);
 
       expect(
-        () => FirebaseInstallations(
+        () => FirebaseInstallations.test(
           app,
           store: MemoryKeyValueStore(),
           httpClient: fis.client,

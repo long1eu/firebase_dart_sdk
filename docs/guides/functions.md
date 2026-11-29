@@ -161,7 +161,8 @@ try {
 `FirebaseFunctionsException` has `code`, `message`, `details` (the decoded `details` the function passed to
 `HttpsError`, or null), `httpStatus` (null when no response arrived) and `cause`, which is always null in 0.1.0.
 `toString()` is `[firebase_functions/<code>] <message>`, plus ` (HTTP <n>)` when there was a response, never with details. There are 16 codes
-(`firebaseFunctionsExceptionCodes`): `cancelled`, `unknown`, `invalid-argument`, `deadline-exceeded`, `not-found`,
+(`errorCode` gives them as a `FunctionsErrorCode`; a `switch` over it needs a `default` branch, since new
+codes may come in a minor release): `cancelled`, `unknown`, `invalid-argument`, `deadline-exceeded`, `not-found`,
 `already-exists`, `permission-denied`, `resource-exhausted`, `failed-precondition`, `aborted`, `out-of-range`,
 `unimplemented`, `internal`, `unavailable`, `data-loss`, `unauthenticated`.
 

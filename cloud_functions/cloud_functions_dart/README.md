@@ -160,7 +160,8 @@ try {
 }
 ```
 
-The 16 codes (`firebaseFunctionsExceptionCodes`): `cancelled`, `unknown`, `invalid-argument`,
+The 16 codes (`errorCode` gives them as a `FunctionsErrorCode`; a `switch` over it needs a `default`
+branch, since new codes may come in a minor release): `cancelled`, `unknown`, `invalid-argument`,
 `deadline-exceeded`, `not-found`, `already-exists`, `permission-denied`, `resource-exhausted`,
 `failed-precondition`, `aborted`, `out-of-range`, `unimplemented`, `internal`, `unavailable`, `data-loss`,
 `unauthenticated`.

@@ -13,7 +13,7 @@ const int maxStaleGeneration = 0x7fffffff;
 /// The longest installation id kept in the `meta` record; a longer one is dropped from the record.
 const int maxStoredFidLength = 256;
 
-/// How far ahead a stored throttle window may end (5.10).
+/// How far ahead a stored throttle window may end.
 const Duration maxStoredThrottle = Duration(hours: 24);
 
 /// The `meta` record of 5.10.

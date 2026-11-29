@@ -58,7 +58,7 @@ FirebaseInstallations newFisInstance({
   FisClock? clock,
   double random = 0.5,
   InstallationsLogger? logger,
-}) => FirebaseInstallations(
+}) => FirebaseInstallations.test(
   app ?? newFisApp(),
   store: store ?? MemoryKeyValueStore(),
   httpClient: fis.client,

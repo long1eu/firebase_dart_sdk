@@ -20,7 +20,12 @@ enum ValueSource {
 
 /// A Remote Config value: its [text] and its [source].
 ///
-/// The conversions follow the Android SDK: [asBool] knows `1`, `true`, `t`, `yes`, `y`, `on` and `0`,
+/// The `as*` conversions return null when the text does not fit the type; the typed getters of
+/// `FirebaseRemoteConfig` (`getBool`, `getInt`, `getDouble`) never return null, they fall back to
+/// the value of the defaults you gave, then to `false`, `0` or `0.0`, instead. Read a [RemoteConfigValue] through
+/// `getValue` when you must tell "the key has no usable value" (null) from a stored `false` or `0`.
+///
+/// [asBool] knows `1`, `true`, `t`, `yes`, `y`, `on` and `0`,
 /// `false`, `f`, `no`, `n`, `off` (any case, around whitespace) and the empty text; [asInt] reads a
 /// decimal integer; [asDouble] a finite number. Each returns null when the text is something else, or
 /// when the source is [ValueSource.valueStatic].
@@ -38,10 +43,10 @@ final class RemoteConfigValue {
   /// The [text].
   String asString() => text;
 
-  /// The UTF-8 bytes of [text] (Android's `getByteArray`); empty for a static value.
+  /// The UTF-8 bytes of [text]; empty for a static value.
   Uint8List asBytes() => utf8.encode(text);
 
-  /// The JSON value [text] holds (iOS's `jsonValue`), as `jsonDecode` gives it: a
+  /// The JSON value [text] holds, as `jsonDecode` gives it: a
   /// `Map<String, dynamic>`, `List<dynamic>`, `String`, `num`, `bool` or null.
   ///
   /// Returns null when the text is not JSON, nests arrays and objects deeper than 32 levels, is over
@@ -132,7 +137,7 @@ const Set<String> _trueWords = <String>{'1', 'true', 't', 'yes', 'y', 'on'};
 const Set<String> _falseWords = <String>{'0', 'false', 'f', 'no', 'n', 'off'};
 final RegExp _integer = RegExp(r'^[+-]?\d+$');
 
-/// True when compiled for the web, by dart2js or dart2wasm. Both give ±(2^53 − 1) (5.7); dart2wasm has
+/// True when compiled for the web, by dart2js or dart2wasm. Both give ±(2^53 − 1); dart2wasm has
 /// 64-bit integers, so `identical(0, 0.0)` would miss it.
 const bool _isWeb = bool.fromEnvironment('dart.library.js_interop');
 

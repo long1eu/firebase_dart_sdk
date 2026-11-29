@@ -29,6 +29,9 @@ abstract interface class KeyValueStore {
 
   /// Keys changed by another writer where the storage can tell: IndexedDB emits; memory and file stores
   /// never emit. A hint to read again; it carries no value.
+  ///
+  /// The package's stores give a broadcast stream that does not replay past changes: only changes
+  /// after a listener subscribes are delivered.
   Stream<String> get changes;
 
   /// Releases the store. Later calls fail.

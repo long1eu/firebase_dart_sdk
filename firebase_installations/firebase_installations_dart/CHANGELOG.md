@@ -1,3 +1,12 @@
+## Unreleased
+
+- `InstallationsErrorCode` and `FirebaseInstallationsException.errorCode`: the codes as an enum, with `unknown`
+  for a code the package does not know. `firebaseInstallationsExceptionCodes` is deprecated.
+- `FirebaseInstallations.test(...)` and `FileKeyValueStore.test(...)` take the clock, random, delay and
+  server-origin seams for tests; the same parameters of the main constructors are deprecated.
+- `errorCode` is a new member of `FirebaseInstallationsException`; a class that implements it must add it.
+- `KeyValueStore.changes` documents that the package's stores give a broadcast stream without replay.
+
 ## 0.1.0
 
 - `KeyValueStore`: the persistent key-value storage of the installation record, with an atomic `update`

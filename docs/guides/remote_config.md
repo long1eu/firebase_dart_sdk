@@ -480,7 +480,8 @@ cannot tell a long wait from a hang. Show the cached values and try later.
 
 Every exception is a `FirebaseException` with a kebab-case `code`. `FirebaseRemoteConfigException` also has
 `httpStatus`, `serverStatus`, `serverMessage` (control characters removed, at most 1 KiB), `throttledUntil` and
-`cause`; `firebaseRemoteConfigExceptionCodes` lists the codes.
+`cause`; `errorCode` gives the code as a `RemoteConfigErrorCode` (a `switch` over it needs a `default`
+branch: new codes may come in a minor release).
 
 | Code | When |
 |---|---|

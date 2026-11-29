@@ -125,7 +125,7 @@ FirebaseFunctions _functions(
           limitedToken: _limitedToken,
         );
   }
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     app,
     httpClient: client,
     emulatorHost: emulatorHost,

@@ -62,8 +62,8 @@ Future<void> functionsReadmeLine155() async {
   }
 }
 
-// README.md:189
-Future<void> functionsReadmeLine189() async {
+// README.md:190
+Future<void> functionsReadmeLine190() async {
   final Completer<void> cancel = Completer<void>();
   final Future<HttpsCallableResult> pending = functions
       .httpsCallable('slow')
@@ -76,8 +76,8 @@ Future<void> functionsReadmeLine189() async {
   }
 }
 
-// README.md:220
-Future<void> functionsReadmeLine220() async {
+// README.md:221
+Future<void> functionsReadmeLine221() async {
   final Stream<CallableStreamEvent> events = functions.httpsCallable('stream').stream(null);
   await for (final CallableStreamEvent event in events) {
     switch (event) {
@@ -151,8 +151,8 @@ Future<void> functionsGuideLine143() async {
   }
 }
 
-// ../../docs/guides/functions.md:195
-Future<void> functionsGuideLine195() async {
+// ../../docs/guides/functions.md:196
+Future<void> functionsGuideLine196() async {
   final Completer<void> cancel = Completer<void>();
   final Future<HttpsCallableResult> pending = functions
       .httpsCallable('slow')
@@ -165,8 +165,8 @@ Future<void> functionsGuideLine195() async {
   }
 }
 
-// ../../docs/guides/functions.md:220
-Future<void> functionsGuideLine220() async {
+// ../../docs/guides/functions.md:221
+Future<void> functionsGuideLine221() async {
   final Stream<CallableStreamEvent> events = functions
       .httpsCallable('summarize')
       .stream(<String, Object?>{'text': 'long text'});
@@ -185,16 +185,16 @@ Future<void> functionsGuideLine220() async {
   await subscription.cancel();
 }
 
-// ../../docs/guides/functions.md:265
-Future<void> functionsGuideLine265() async {
+// ../../docs/guides/functions.md:266
+Future<void> functionsGuideLine266() async {
   final FirebaseFunctions emulated = FirebaseFunctions(
     app,
     emulatorHost: FirebaseFunctions.emulatorHostFromEnvironment ?? '127.0.0.1:5001',
   );
 }
 
-// ../../docs/guides/functions.md:291
-Future<void> functionsGuideLine291() async {
+// ../../docs/guides/functions.md:292
+Future<void> functionsGuideLine292() async {
   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
   await auth.signInWithEmailAndPassword(
     email: 'user@example.com',
