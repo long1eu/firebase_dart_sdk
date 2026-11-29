@@ -11,10 +11,13 @@
   without a user, so the result depended on which package set up the app first.
 - While `FirebaseApp.delete()` runs, a Storage call that needs the `firebase_app_dart` app throws `firebase_core`'s
   `no-app`, as it does once the delete is done, and creates nothing: `firebase_core` has disposed the services of the
-  app by then, and an app created in that time would not be deleted with the FlutterFire app. Two limits: a package
-  whose first call for the app comes while the delete runs, after the app of another package was deleted, still
-  creates one; and after a delete of another app than the default one failed, the calls throw `no-app` until a delete
-  succeeds.
+  app by then, and an app created in that time would not be deleted with the FlutterFire app. Two limits: a package's
+  first call for the app that comes while the delete runs still creates one when there is none of the name, which the
+  FlutterFire app created again takes over: that package's next call for the name uses it and deletes it with that app,
+  and it keeps its first providers; and after a delete of another app than the default one failed, the calls throw
+  `no-app` until a delete succeeds.
+- `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
+  which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
 - The constraints on `firebase_app_dart` and `firebase_storage_dart` are `^0.2.3` and `^0.2.1` instead of `^0.2.0`,
   the versions this package is developed and tested with.
 

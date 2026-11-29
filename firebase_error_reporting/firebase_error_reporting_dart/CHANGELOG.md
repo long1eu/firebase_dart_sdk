@@ -1,5 +1,10 @@
 ## Unreleased
 
+- The answer of a refused event no longer shows part of a secret where two secrets overlap in it: the covered
+  ranges are marked first and replaced after, as in the transport's redaction. Each whitespace-separated part of a
+  header value and the percent-decoded forms are redacted too, and control characters are removed from the answer.
+- The loopback rule of `mayCarryTokens` is the transport's: no leading-zero parts, and `::1` in any spelling.
+
 Breaking changes (the package is not published yet):
 
 - **`ErrorReportingTransport` is an `abstract interface class`.** A program may implement it, for another

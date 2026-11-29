@@ -1,8 +1,11 @@
 // Compiled by web_compile_test.dart: the library must build for the web.
 
+import 'package:secure_flow/crypto.dart';
 import 'package:secure_flow/secure_flow.dart';
 
 void main() {
+  print(constantTimeEquals(randomUnreservedString(), 'state'));
+  print(unverifiedJwtClaims('a.b.c'));
   final SecureFlow<String> flow = RecaptchaFlow(siteKey: 'key');
   print(flow.purpose.name);
   print(RecaptchaFlow.enterprise(siteKey: 'key', action: 'verify').request);

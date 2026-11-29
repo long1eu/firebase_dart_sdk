@@ -606,6 +606,46 @@ void main() {
       });
     }
 
+    for (final (String name, String from) in <(String, String)>[
+      ('another port', 'https://api.example.test:8443/v1/run'),
+      ('another scheme', 'http://api.example.test/v1/run'),
+    ]) {
+      test('a 304 from $name is refused even with acceptNotModified', () {
+        fakeAsync((FakeAsync async) {
+          final FakeClient client = FakeClient(
+            statusCode: 304,
+            responseUrl: Uri.parse(from),
+          );
+          final Outcome<CappedResponse> outcome = _sendCapped(
+            client,
+            acceptNotModified: true,
+          );
+          client.body.close();
+          async.flushMicrotasks();
+
+          expect(outcome.error, _redirectedWith(304));
+          expect(client.aborted, isTrue);
+        });
+      });
+    }
+
+    test('an accepted 304 completes the abort future (review N2)', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(
+          statusCode: 304,
+          honourAbort: false,
+        );
+        final Outcome<CappedResponse> outcome = _sendCapped(
+          client,
+          acceptNotModified: true,
+        );
+        async.flushMicrotasks();
+
+        expect(outcome.value!.statusCode, 304);
+        expect(client.aborted, isTrue);
+      });
+    });
+
     test(
       'a 304 from another origin is refused even with acceptNotModified',
       () {
@@ -644,7 +684,12 @@ void main() {
         final FakeClient client = FakeClient(holdHeaders: true);
         final Outcome<http.StreamedResponse> outcome =
             Outcome<http.StreamedResponse>(
-              sendStreaming(client, _get(_url), cancel: cancel.future),
+              sendStreaming(
+                client,
+                _get(_url),
+                headersDeadline: null,
+                cancel: cancel.future,
+              ),
             );
         async.elapse(const Duration(hours: 1));
         expect(outcome.done, isFalse);
@@ -660,8 +705,14 @@ void main() {
     test('readCapped without deadline reads with no timer', () {
       fakeAsync((FakeAsync async) {
         final FakeBody body = FakeBody();
+        final Completer<void> cancel = Completer<void>();
         final Outcome<CappedResponse> outcome = Outcome<CappedResponse>(
-          readCapped(http.StreamedResponse(body.stream, 503), cap: 8),
+          readCapped(
+            http.StreamedResponse(body.stream, 503),
+            cap: 8,
+            deadline: null,
+            cancel: cancel.future,
+          ),
         );
         async.elapse(const Duration(hours: 1));
         expect(outcome.done, isFalse);
@@ -672,6 +723,151 @@ void main() {
           ..close();
         async.flushMicrotasks();
         expect(outcome.value!.body, hasLength(3));
+      });
+    });
+  });
+
+  group('no deadline needs a cancel future (review M1)', () {
+    test(
+      'sendStreaming with neither throws ArgumentError and sends nothing',
+      () {
+        fakeAsync((FakeAsync async) {
+          final FakeClient client = FakeClient(holdHeaders: true);
+          final Outcome<http.StreamedResponse> outcome =
+              Outcome<http.StreamedResponse>(
+                sendStreaming(client, _get(_url), headersDeadline: null),
+              );
+          async.flushMicrotasks();
+
+          expect(
+            outcome.error,
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.name,
+              'name',
+              'headersDeadline',
+            ),
+          );
+          expect(client.requests, isEmpty);
+          expect(async.pendingTimers, isEmpty);
+        });
+      },
+    );
+
+    test('readCapped with neither throws ArgumentError and reads nothing', () {
+      fakeAsync((FakeAsync async) {
+        final FakeBody body = FakeBody();
+        final Outcome<CappedResponse> outcome = Outcome<CappedResponse>(
+          readCapped(
+            http.StreamedResponse(body.stream, 503),
+            cap: 8,
+            deadline: null,
+          ),
+        );
+        async.flushMicrotasks();
+
+        expect(
+          outcome.error,
+          isA<ArgumentError>().having(
+            (ArgumentError e) => e.name,
+            'name',
+            'deadline',
+          ),
+        );
+        expect(body.listened, isFalse);
+      });
+    });
+
+    test(
+      'readCapped without deadline ends with cancelled when cancel completes',
+      () {
+        fakeAsync((FakeAsync async) {
+          final FakeBody body = FakeBody();
+          final Completer<void> cancel = Completer<void>();
+          final Outcome<CappedResponse> outcome = Outcome<CappedResponse>(
+            readCapped(
+              http.StreamedResponse(body.stream, 503),
+              cap: 8,
+              deadline: null,
+              cancel: cancel.future,
+            ),
+          );
+          body.add(_bytes(3));
+          async.elapse(const Duration(hours: 1));
+          expect(outcome.done, isFalse);
+
+          cancel.complete();
+          async.flushMicrotasks();
+          expect(outcome.error, _transportFailure(TransportFailure.cancelled));
+          expect(body.cancelled, isTrue);
+        });
+      },
+    );
+  });
+
+  group('a client whose response does not say its URL', () {
+    // Without a response URL the origin cannot be checked: only the status is.
+    test('sendCapped reads a 200', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(reportsUrl: false);
+        final Outcome<CappedResponse> outcome = _sendCapped(client);
+        client.body
+          ..add(_bytes(4))
+          ..close();
+        async.flushMicrotasks();
+
+        expect(outcome.value!.statusCode, 200);
+        expect(outcome.value!.body, hasLength(4));
+      });
+    });
+
+    test('sendCapped still refuses a 302', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(
+          statusCode: 302,
+          reportsUrl: false,
+        );
+        final Outcome<CappedResponse> outcome = _sendCapped(client);
+        async.flushMicrotasks();
+
+        expect(outcome.error, _redirectedWith(302));
+        expect(client.aborted, isTrue);
+      });
+    });
+
+    test('sendCapped accepts a 304 with acceptNotModified', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(
+          statusCode: 304,
+          reportsUrl: false,
+        );
+        final Outcome<CappedResponse> outcome = _sendCapped(
+          client,
+          acceptNotModified: true,
+        );
+        async.flushMicrotasks();
+
+        expect(outcome.value!.statusCode, 304);
+        expect(outcome.value!.body, isEmpty);
+        expect(client.aborted, isTrue);
+      });
+    });
+
+    test('sendStreaming returns a response without a URL', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(reportsUrl: false);
+        final Outcome<http.StreamedResponse> outcome = _sendStreaming(client);
+        async.flushMicrotasks();
+
+        final http.StreamedResponse response = outcome.value!;
+        expect(response.statusCode, 200);
+        expect(response, isNot(isA<http.BaseResponseWithUrl>()));
+        final BodyRecorder recorder = BodyRecorder(response.stream);
+        client.body
+          ..add(_bytes(2))
+          ..close();
+        async.flushMicrotasks();
+        expect(recorder.bytes, hasLength(2));
+        expect(recorder.done, isTrue);
       });
     });
   });
@@ -1388,6 +1584,99 @@ void main() {
         expect(outcome.error, _transportFailure(TransportFailure.network));
         expect(outcome.trace.toString(), isNot(contains('TRACE_MARKER')));
       });
+    });
+  });
+
+  group('redaction of the values a caller names', () {
+    const String fid = 'fAAAAAAAAAAAAAAAAAAAAA';
+    final Uri url = Uri.parse(
+      'https://api.example.test/v1/projects/p/installations/$fid/authTokens:generate',
+    );
+    final String message =
+        'Connection closed while reading /installations/$fid';
+
+    String? sendCappedDetail({List<String> redact = const <String>[]}) {
+      return fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient(
+          error: http.ClientException(message),
+        );
+        final Outcome<CappedResponse> outcome = Outcome<CappedResponse>(
+          sendCapped(
+            client,
+            _get(url),
+            successCap: 16,
+            errorCap: 8,
+            deadline: _deadline,
+            redact: redact,
+          ),
+        );
+        async.flushMicrotasks();
+        return (outcome.error! as TransportException).detail;
+      });
+    }
+
+    test('a path segment alone is not a secret of the request', () {
+      expect(sendCappedDetail(), contains(fid));
+    });
+
+    test('sendCapped redacts each value of redact', () {
+      final String? detail = sendCappedDetail(redact: <String>[fid]);
+      expect(
+        detail,
+        'Connection closed while reading /installations/<redacted>',
+      );
+    });
+
+    test('sendStreaming redacts redact in a body error', () {
+      fakeAsync((FakeAsync async) {
+        final FakeClient client = FakeClient();
+        final Outcome<http.StreamedResponse> streaming =
+            Outcome<http.StreamedResponse>(
+              sendStreaming(
+                client,
+                _get(_url),
+                headersDeadline: _headersDeadline,
+                redact: <String>[fid],
+              ),
+            );
+        async.flushMicrotasks();
+        final BodyRecorder recorder = BodyRecorder(streaming.value!.stream);
+        client.body.addError(http.ClientException(message));
+        async.flushMicrotasks();
+
+        final TransportException error =
+            recorder.errors.single as TransportException;
+        expect(error.detail, isNot(contains(fid)));
+        expect(error.detail, contains('<redacted>'));
+      });
+    });
+
+    test('readCapped redacts redact in a client body error', () {
+      fakeAsync((FakeAsync async) {
+        final FakeBody body = FakeBody();
+        final Outcome<CappedResponse> outcome = Outcome<CappedResponse>(
+          readCapped(
+            http.StreamedResponse(body.stream, 503),
+            cap: 64,
+            deadline: _deadline,
+            redact: <String>['{"appInstanceId":"$fid"}', fid],
+          ),
+        );
+        body.addError(
+          http.ClientException('bad body {"appInstanceId":"$fid"}'),
+        );
+        async.flushMicrotasks();
+
+        final TransportException error = outcome.error! as TransportException;
+        expect(error.detail, 'bad body <redacted>');
+      });
+    });
+
+    test('a value of redact shorter than four characters is not redacted', () {
+      expect(
+        sendCappedDetail(redact: <String>['p']),
+        contains('/installations/'),
+      );
     });
   });
 

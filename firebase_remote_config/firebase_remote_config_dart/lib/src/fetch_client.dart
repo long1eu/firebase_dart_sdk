@@ -141,6 +141,7 @@ final class FetchClient {
         deadline: request.deadline,
         cancel: cancel.future,
         acceptNotModified: true,
+        redact: <String>[request.installationId],
       );
     } on TransportException catch (error) {
       if (error case TransportException(

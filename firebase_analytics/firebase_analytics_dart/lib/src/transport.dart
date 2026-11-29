@@ -9,6 +9,7 @@ import 'client_identity.dart';
 import 'consent.dart';
 import 'device.dart';
 import 'gtag_encoder.dart';
+import 'loopback.dart';
 import 'state.dart';
 import 'warning.dart';
 
@@ -189,13 +190,3 @@ final class GtagTransport extends AnalyticsTransport {
 /// The form of a Measurement ID of a GA4 web data stream.
 @internal
 final RegExp measurementIdPattern = RegExp(r'^G-[A-Z0-9]{4,20}$');
-
-/// Whether [host] names this machine.
-@internal
-bool isLoopbackHost(String host) {
-  final String lower = host.toLowerCase();
-  return lower == 'localhost' ||
-      lower == '::1' ||
-      lower == '[::1]' ||
-      RegExp(r'^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$').hasMatch(lower);
-}

@@ -1,3 +1,20 @@
+## 0.4.2 (unreleased)
+
+- **New library `package:secure_flow/crypto.dart`**: `randomUnreservedString`, `constantTimeEquals` and
+  `unverifiedJwtClaims`, the helpers the flows use for their secrets, for packages that build a sign-in on top of
+  them and copied them until now. `unverifiedJwtClaims` returns the claims of a JWT **without verifying it** (no
+  signature, issuer, audience or expiry check): read its documentation, and never use it to trust a token.
+  `package:secure_flow/secure_flow.dart` exports nothing new.
+- `constantTimeEquals` (the state, the path and the nonce checks of the flows) no longer returns early when the
+  lengths differ: it reads every code unit of the received value whatever the secret's length is, so the time taken
+  does not tell the length of the secret. Results are unchanged.
+- `randomUnreservedString` (state, paths, nonces) draws whole bytes and draws again those that would favour some
+  characters, instead of relying on `Random.nextInt(66)` being uniform; a negative length is a `RangeError`.
+- **`AppleWebFlow` reads the ID token more strictly.** A token whose header or payload is not base64url without
+  padding (it has `=`, `+`, `/` or a percent escape), whose header is not a JSON object, or whose signature segment
+  has other characters than base64url, now fails with `AppleWebFailureReason.response` ("The ID token is not a
+  JWT."). Apple's tokens are not affected.
+
 ## 0.4.1
 
 Fixes from independent reviews of 0.4.0.
