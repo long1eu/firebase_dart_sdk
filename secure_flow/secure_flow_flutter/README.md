@@ -185,7 +185,11 @@ the web flow (and for Android). The ID token's audience is the bundle identifier
 ## The example
 
 `example/` runs an `OAuthFlow` with `AppleSignInPresenter` and signs in to Firebase with the ID token and the raw
-nonce through `firebase_auth_providers_dart`, then keeps the name of a first sign-in as the display name. Its bundle
+nonce through `firebase_auth_providers_dart`, then keeps the name of a first sign-in as the display name. It also has
+a **Continue with Facebook** button for `FacebookSignInPresenter` of
+[`secure_flow_flutter_facebook`](../secure_flow_flutter_facebook/) (iOS and Android) when run with
+`--dart-define=FACEBOOK_LOGIN=true`; without the flag it needs no Facebook configuration. That package's README has the
+setup. The example needs Flutter 3.38 or later and iOS 15 or later. Its bundle
 identifier is `dev.upcode.secureFlowFlutterExample` on both platforms; use your own when you run it under another
 team. It names no team.
 

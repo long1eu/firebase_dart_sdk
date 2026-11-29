@@ -290,8 +290,8 @@ Future<void> authProvidersReadmeLine321() async {
   print(result.user?.email);
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:386
-Future<void> authProvidersReadmeLine386() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:396
+Future<void> authProvidersReadmeLine396() async {
   final OAuthLoopbackProvider provider = OAuthLoopbackProvider.oidc(
     providerId: 'oidc.example',
     authorizationEndpoint: Uri.parse('https://idp.example.com/authorize'),
@@ -316,8 +316,8 @@ Future<void> authProvidersReadmeLine386() async {
   );
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:446
-Future<void> authProvidersReadmeLine446() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:456
+Future<void> authProvidersReadmeLine456() async {
   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
   final UserCredential result = await auth.signInWithFacebookDevice(
     FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>', scopes: <String>['public_profile']),
@@ -327,13 +327,13 @@ Future<void> authProvidersReadmeLine446() async {
   print(result.user?.uid);
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:502
-Future<void> authProvidersReadmeLine502() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:512
+Future<void> authProvidersReadmeLine512() async {
   final AppVerification verification = AppVerification.recaptchaV2Loopback();
 }
 
-// ../../firebase_auth/firebase_auth_providers_dart/README.md:531
-Future<void> authProvidersReadmeLine531() async {
+// ../../firebase_auth/firebase_auth_providers_dart/README.md:541
+Future<void> authProvidersReadmeLine541() async {
   final FirebaseUserAuth auth = FirebaseUserAuth(
     apiKey: '<the Web API key of the project>',
     recaptchaEnterprise: RecaptchaEnterpriseVerification(

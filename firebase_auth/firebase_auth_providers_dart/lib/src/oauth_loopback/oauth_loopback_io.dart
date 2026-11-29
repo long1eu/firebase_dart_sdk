@@ -57,6 +57,7 @@ import 'oauth_loopback.dart';
 /// | `operation-not-supported-in-this-environment` | no presenter was passed and the environment offers none (Android, iOS); [FirebaseAuthException.cause] is the [SecureFlowNoPresenter] |
 /// | `argument-error` | the flow refuses [presenter] (a web view, a provider app for another provider); [FirebaseAuthException.cause] is the [SecureFlowRefused]; or the provider app refused the request (a `ProviderAppException` of kind `invalidRequest`) |
 /// | `internal-error` | the provider app failed otherwise (a `ProviderAppException` of kind `other`); [FirebaseAuthException.cause] is it |
+/// | `operation-not-allowed` | [provider] signs in through a provider app only ([OAuthLoopbackProvider.facebook]) and [presenter] is not one for its provider, or, without [presenter], [environment] registers none (refused before anything is shown); or such a provider app returned a redirect, whose code would need a client secret to exchange (refused before any request) |
 ///
 /// Any other error of [presenter] itself is rethrown as it is.
 /// Nothing of the flow is logged; the tokens are never part of an exception message.
@@ -81,6 +82,9 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
   Duration timeout = const Duration(minutes: 5),
   http.Client? httpClient,
 }) async {
+  if (isProviderAppOnly(provider)) {
+    presenter = _providerApp(provider, presenter, environment);
+  }
   final String state = randomUnreservedString();
   final String codeVerifier = randomUnreservedString(64);
   final String? rawNonce = provider.useNonce ? randomUnreservedString() : null;
@@ -118,6 +122,8 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
   return runSecureFlow<OAuthLoopbackResult>(
     flow.map(
       (OAuthResult result) => switch (result) {
+        OAuthRedirect() when isProviderAppOnly(provider) =>
+          throw _providerAppOnlyError(provider),
         OAuthRedirect(
           :final Map<String, String> parameters,
           :final String redirectUri,
@@ -226,6 +232,43 @@ Future<OAuthLoopbackResult> _complete(
   );
 }
 
+/// The provider app to run for a provider that signs in through one only
+/// ([isProviderAppOnly]): [presenter] when it is one that can sign in with the provider, otherwise
+/// (without [presenter]) the first such presenter registered in [environment]. Anything else
+/// throws `operation-not-allowed` before anything is shown: a browser would end in a code
+/// exchange that needs a client secret.
+SecurePresenter _providerApp(
+  OAuthLoopbackProvider provider,
+  SecurePresenter? presenter,
+  SecureEnvironment? environment,
+) {
+  if (presenter != null) {
+    if (presenter is ProviderAppPresenter &&
+        presenter.canSignIn(provider.providerId)) {
+      return presenter;
+    }
+    throw _providerAppOnlyError(provider);
+  }
+  for (final SecurePresenter registered
+      in (environment ?? SecureEnvironment.current()).registered) {
+    if (registered is ProviderAppPresenter &&
+        registered.canSignIn(provider.providerId)) {
+      return registered;
+    }
+  }
+  throw _providerAppOnlyError(provider);
+}
+
+FirebaseAuthException _providerAppOnlyError(
+  OAuthLoopbackProvider provider,
+) => FirebaseAuthException(
+  code: 'operation-not-allowed',
+  message:
+      '${provider.providerId} signs in through its provider app only (pass one that can sign '
+      'in as presenter): its code exchange would need a client secret, which must not ship '
+      'with an app.',
+);
+
 /// The result of the tokens a provider app returned ([OAuthTokens]): no code exchange. Nothing
 /// but the nonce ties these tokens to this request, so with a nonce the ID token must carry it,
 /// and an access token alone needs [OAuthLoopbackProvider.acceptAccessTokenOnly].
@@ -249,6 +292,16 @@ OAuthLoopbackResult _fromTokens(
     );
   }
   _checkNonce(id, hashedNonce, required: true);
+  if (id != null && provider.sendNonceToFirebase && rawNonce == null) {
+    // Fail closed: the provider's ID token needs the raw nonce at Firebase (Facebook's Limited
+    // Login token does), and without one the credential would be refused or unbound.
+    throw const FirebaseAuthException(
+      code: 'missing-or-invalid-nonce',
+      message:
+          'The provider app returned an ID token, but this sign-in has no raw nonce to send '
+          'with it. Use a provider with useNonce.',
+    );
+  }
   return OAuthLoopbackResult(
     credential: provider.credentialFor(
       idToken: id,

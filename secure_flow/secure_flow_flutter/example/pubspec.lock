@@ -215,6 +215,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0-dev.1"
+  secure_flow_flutter_facebook:
+    dependency: "direct main"
+    description:
+      path: "../../secure_flow_flutter_facebook"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
   sky_engine:
     dependency: transitive
     description: flutter
@@ -301,5 +308,5 @@ packages:
     source: hosted
     version: "1.1.1"
 sdks:
-  dart: ">=3.10.0-0 <4.0.0"
+  dart: ">=3.10.0 <4.0.0"
   flutter: ">=3.38.0"

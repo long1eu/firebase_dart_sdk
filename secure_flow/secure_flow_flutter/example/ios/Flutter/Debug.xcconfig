@@ -7,3 +7,11 @@
 // Signing.local.xcconfig next to this file (ignored by git), or pick the team
 // in Xcode. `flutter build ios --simulator --no-codesign` needs neither.
 #include? "Signing.local.xcconfig"
+
+// Facebook Login (secure_flow_flutter_facebook): Info.plist reads these two. The placeholders
+// leave the SDK unconfigured (no client token), so the Facebook button stays off. Write your
+// FACEBOOK_APP_ID and FACEBOOK_CLIENT_TOKEN to Facebook.local.xcconfig next to this file
+// (ignored by git); see the README of secure_flow_flutter_facebook.
+FACEBOOK_APP_ID = 000000000000000
+FACEBOOK_CLIENT_TOKEN =
+#include? "Facebook.local.xcconfig"

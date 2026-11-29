@@ -20,7 +20,8 @@ fi
 for expected in "$@"; do
   class="${expected%%=*}"
   minimum="${expected#*=}"
-  count="$(grep -E "Test [Cc]ase '-?\[?${class}[. ].*passed" "$log" | wc -l | tr -d ' ')"
+  # "Test case 'Class.test()' passed" (Swift Testing style) or "Test Case '-[Module.Class test]' passed".
+  count="$(grep -cE "Test [Cc]ase '(-\\[[A-Za-z0-9_]+\\.)?${class}[ .][^']*' passed" "$log" || true)"
   echo "XCTest: $class: $count passed (at least $minimum expected)"
   if [ "$count" -lt "$minimum" ]; then
     echo "::error::Only $count tests of $class passed; at least $minimum were expected ($log)."

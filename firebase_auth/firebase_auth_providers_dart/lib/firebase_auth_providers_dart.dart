@@ -101,7 +101,7 @@ export 'src/auth_user.dart';
 export 'src/firebase_user_auth.dart';
 export 'src/multi_factor.dart'
     hide createMultiFactorResolver, timestampOf, totpSessionInfoOf;
-export 'src/oauth_loopback/oauth_loopback.dart';
+export 'src/oauth_loopback/oauth_loopback.dart' hide isProviderAppOnly;
 export 'src/oauth_loopback/oauth_loopback_stub.dart'
     if (dart.library.io) 'src/oauth_loopback/oauth_loopback_io.dart';
 export 'src/oauth_token_provider.dart';

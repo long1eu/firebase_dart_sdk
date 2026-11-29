@@ -7,3 +7,5 @@ dependency_overrides:
     path: ../../../firebase_auth/firebase_auth_providers_dart
   secure_flow:
     path: ../../secure_flow
+  secure_flow_flutter:
+    path: ../
