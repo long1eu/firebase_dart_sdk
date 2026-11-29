@@ -1,5 +1,6 @@
 ## Unreleased
 
+- `errorCode` is a new member on `FirebaseDatabaseException`; a class that implements it must add it.
 - New: `DatabaseErrorCode` is exported, and `FirebaseDatabaseException.errorCode` returns it: a typed view of `code` to
   `switch` on. A code this version does not know maps to `DatabaseErrorCode.unknown`; `code` is unchanged.
 - New: `FirebaseDatabase.test(...)` (`@visibleForTesting`) takes the `clock` and `random` of the client. The same

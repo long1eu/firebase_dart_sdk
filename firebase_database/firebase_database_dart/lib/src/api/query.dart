@@ -408,8 +408,8 @@ base class Query {
   /// connection is not an error of the stream (see [FirebaseDatabase.onConnected]). Read the
   /// children in the query's order from [DataSnapshot.children], not from the `value` map.
   ///
-  /// Each access returns a new stream that can be listened to once or many times (it behaves like a
-  /// broadcast stream); every listener makes its own listen on the server. A new listener gets the current
+  /// Each access returns a new multi-listener stream (`isBroadcast` is false, but it can be listened to
+  /// any number of times); every listener makes its own listen on the server. A new listener gets the current
   /// value first, but not earlier events. The stream ends with done when the database is closed.
   Stream<DatabaseEvent> get onValue => _stream(<EventType>{EventType.value});
 

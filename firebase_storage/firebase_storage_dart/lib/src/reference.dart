@@ -194,7 +194,7 @@ final class Reference {
   /// and the stream is listened to. [pageSize] is the `maxResults` of each page. A page whose next token is the
   /// one it was requested with ends the stream with `unknown`, instead of requesting it forever.
   ///
-  /// The stream is single-subscription and does not replay: each listen starts again from the first page.
+  /// The stream is single-subscription and does not replay: each call starts again from the first page.
   Stream<ListResult> listPages({int? pageSize}) async* {
     String? pageToken;
     do {

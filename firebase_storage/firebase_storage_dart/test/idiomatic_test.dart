@@ -1,4 +1,6 @@
 import 'package:firebase_storage_dart/firebase_storage_dart.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import 'fakes.dart';
@@ -56,6 +58,40 @@ void main() {
       );
       addTearDown(storage.close);
       expect(storage.bucket, 'b');
+    });
+
+    test('the main constructor forwards the deprecated seams', () async {
+      int requests = 0;
+      int clockCalls = 0;
+      int randomCalls = 0;
+      final List<Duration> delays = <Duration>[];
+      final FirebaseStorage storage = FirebaseStorage(
+        newApp(),
+        httpClient: MockClient((http.Request request) async {
+          requests++;
+          return requests == 1
+              ? http.Response('', 503)
+              : http.Response('{"name":"o"}', 200);
+        }),
+        // ignore: deprecated_member_use_from_same_package
+        clock: () {
+          clockCalls++;
+          return DateTime.utc(2020);
+        },
+        // ignore: deprecated_member_use_from_same_package
+        random: () {
+          randomCalls++;
+          return 0.5;
+        },
+        // ignore: deprecated_member_use_from_same_package
+        delay: (Duration d) async => delays.add(d),
+      );
+      addTearDown(storage.close);
+      expect((await storage.ref('o').metadata()).fullPath, 'o');
+      expect(requests, 2);
+      expect(delays, hasLength(1));
+      expect(clockCalls, greaterThan(0));
+      expect(randomCalls, greaterThan(0));
     });
 
     test('the main constructor still works and rounds the chunk size', () {

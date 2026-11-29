@@ -1,5 +1,6 @@
 ## Unreleased
 
+- `errorCode` is a new member on `FirebaseStorageException`; a class that implements it must add it.
 - New: `StorageErrorCode` and `FirebaseStorageException.errorCode`, a typed view of `code` to `switch` on. A code this
   version does not know maps to `StorageErrorCode.unknown`; `code` is unchanged.
 - New: `FirebaseStorage.test(...)` (`@visibleForTesting`) takes the `clock`, `random` and `delay` of the retry logic.

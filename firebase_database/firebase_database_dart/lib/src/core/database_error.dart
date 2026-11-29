@@ -5,11 +5,16 @@
 /// `FirebaseDatabaseException` is defined once, in the public API layer.
 library;
 
-/// The failure codes of a `FirebaseDatabaseException`, as a type you can `switch` on: the public
-/// kebab-case [code] and the [wireStatus] the server or the connection uses for it.
+import 'package:meta/meta.dart';
+
+/// The failure codes of a `FirebaseDatabaseException`, as a type you can `switch` on, with the public
+/// kebab-case [code] of each.
 ///
 /// `FirebaseDatabaseException.errorCode` returns one. [userCodeException] is internal: a throwing
 /// transaction handler fails with its own error object, so it does not reach a caller as an exception.
+///
+/// New values may be added in any minor release: a switch over this enum needs a default (or wildcard)
+/// branch.
 enum DatabaseErrorCode {
   /// The transaction needs to be run again with current data.
   dataStale('data-stale', 'datastale'),
@@ -48,7 +53,7 @@ enum DatabaseErrorCode {
   indexNotDefined('index-not-defined', 'no_index'),
 
   /// The database instance was closed (or its app deleted); every later asynchronous call fails with
-  /// this code. Local only: made by [DatabaseError.closed], never read from the wire (a server
+  /// this code. Local only: made by the client, never read from the wire (a server
   /// status `database_closed` maps to [unknown]).
   databaseClosed('database-closed', 'database_closed'),
 
@@ -61,6 +66,7 @@ enum DatabaseErrorCode {
   final String code;
 
   /// The status string the server sends (or the connection synthesises) for this code.
+  @internal
   final String wireStatus;
 
   /// The value for a public [code] such as `permission-denied`, or [unknown] when no value has it.
@@ -79,6 +85,7 @@ enum DatabaseErrorCode {
   /// server cannot imitate a close.
   ///
   /// Matching ignores case, so `overriddenBySet` also maps to [overriddenBySet].
+  @internal
   static DatabaseErrorCode fromWireStatus(String status) {
     final String lower = status.toLowerCase();
     switch (lower) {

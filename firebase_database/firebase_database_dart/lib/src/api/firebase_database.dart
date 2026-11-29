@@ -593,7 +593,7 @@ final class FirebaseDatabase {
   /// [close] (also run when the app is deleted) ends the stream with done and no error; no final
   /// `false` event comes before it.
   ///
-  /// Each access returns a new multi-listener stream (it behaves like a broadcast stream) that replays the
+  /// Each access returns a new multi-listener stream (`isBroadcast` is false) that replays the
   /// current state to a new listener but not earlier changes.
   Stream<bool> get onConnected => ref(
     '.info/connected',

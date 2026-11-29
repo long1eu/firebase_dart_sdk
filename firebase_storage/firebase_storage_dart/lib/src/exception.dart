@@ -4,6 +4,8 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 ///
 /// Each value carries the string of [FirebaseException.code] in [code]; [StorageErrorCode.fromCode] maps the
 /// string back. A code this version does not know maps to [unknown].
+///
+/// New values may be added in any minor release: a switch over this enum needs a default (or wildcard) branch.
 enum StorageErrorCode {
   /// There is no object at the reference (HTTP 404 on an object operation).
   objectNotFound('object-not-found'),

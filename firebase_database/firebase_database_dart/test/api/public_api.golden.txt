@@ -13,7 +13,7 @@ class DataSnapshot
   toJson(): Object
 enum DatabaseErrorCode
   final code: String
-  final wireStatus: String
+  final wireStatus: String @internal
   new DatabaseErrorCode(int #index, String #name, String code, String wireStatus)
   static final dataStale: DatabaseErrorCode
   static final databaseClosed: DatabaseErrorCode
@@ -31,7 +31,7 @@ enum DatabaseErrorCode
   static final values: List<DatabaseErrorCode>
   static final writeCanceled: DatabaseErrorCode
   static fromCode(String code): DatabaseErrorCode
-  static fromWireStatus(String status): DatabaseErrorCode
+  static fromWireStatus(String status): DatabaseErrorCode @internal
 class DatabaseEvent
   final previousChildKey: String
   final snapshot: DataSnapshot
