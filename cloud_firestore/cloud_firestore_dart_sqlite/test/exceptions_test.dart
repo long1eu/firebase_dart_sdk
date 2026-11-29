@@ -42,7 +42,7 @@ void main() {
 
   test('the default constants name the files of setup_web', () {
     expect(defaultStoragePrefix, 'cloud_firestore_dart');
-    expect(defaultOpfsWorker, 'sqlite_opfs_worker.js');
+    expect(setupWebOpfsWorker, 'sqlite_opfs_worker.js');
     expect(defaultSqlite3Wasm, 'sqlite3.wasm');
   });
 

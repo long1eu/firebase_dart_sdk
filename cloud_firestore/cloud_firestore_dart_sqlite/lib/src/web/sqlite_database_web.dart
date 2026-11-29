@@ -84,6 +84,7 @@ import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 import 'package:sqlite3/wasm.dart' as sqlite;
 import 'package:web/web.dart' as web;
 
+import '../defaults.dart';
 import '../sqlite_opfs_exception.dart';
 import '../sqlite_web_setup_exception.dart';
 import 'setup_checks.dart';
@@ -116,7 +117,7 @@ import 'setup_checks.dart';
 OpenDatabase sqliteWebOpener({
   required Uri sqlite3Wasm,
   Uri? opfsWorker,
-  String storagePrefix = 'cloud_firestore_dart',
+  String storagePrefix = defaultStoragePrefix,
   Duration lockTimeout = const Duration(seconds: 2),
   bool acceptIndexedDbWriteLoss = false,
 }) {

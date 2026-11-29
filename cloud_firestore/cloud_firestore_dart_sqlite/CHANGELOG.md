@@ -1,6 +1,7 @@
 ## Unreleased
 
-- `defaultStoragePrefix`, `defaultOpfsWorker` and `defaultSqlite3Wasm` name the defaults of `sqliteOpener`.
+- `defaultStoragePrefix` and `defaultSqlite3Wasm` name the defaults of `sqliteOpener`; `setupWebOpfsWorker` is the
+  file name of the OPFS worker that `setup_web` writes.
 - `SqliteWebSetupException.toString` names the problem and the cause; `SqliteOpfsException.toString` shows the result
   code.
 - `sqliteOpener()` on the Dart VM without a `directory` throws an `ArgumentError` that says what to pass.

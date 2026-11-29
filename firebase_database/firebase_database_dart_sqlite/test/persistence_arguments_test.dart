@@ -3,6 +3,7 @@
 @TestOn('vm')
 library;
 
+import 'package:firebase_database_dart/storage_engine.dart';
 import 'package:firebase_database_dart_sqlite/firebase_database_dart_sqlite.dart';
 import 'package:test/test.dart';
 
@@ -34,6 +35,30 @@ void main() {
     expect(persistence.directory, fixture.directory);
     expect(
       () => SqlitePersistence.test('', options: fixture.options()),
+      throwsArgumentError,
+    );
+  });
+
+  test('the deprecated options parameter still reaches the store', () async {
+    final StoreFixture fixture = StoreFixture();
+    addTearDown(fixture.dispose);
+    final SqlitePersistence persistence = SqlitePersistence(
+      fixture.directory,
+      // ignore: deprecated_member_use_from_same_package
+      options: fixture.options(),
+    );
+    final PersistenceStorageEngine engine = await persistence.open(
+      PersistenceKey(
+        appName: '[DEFAULT]',
+        databaseUrl: Uri.parse('https://demo-test-default-rtdb.firebaseio.com'),
+      ),
+    );
+    addTearDown(engine.close);
+    // The lease refresh timer comes from the fixture's options, not a real Timer.
+    expect(fixture.timers, isNotEmpty);
+    expect(
+      // ignore: deprecated_member_use_from_same_package
+      () => SqlitePersistence('', options: fixture.options()),
       throwsArgumentError,
     );
   });

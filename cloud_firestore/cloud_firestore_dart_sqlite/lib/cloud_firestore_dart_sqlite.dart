@@ -13,26 +13,17 @@ library;
 
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 
+import 'src/defaults.dart';
 import 'src/opener_stub.dart'
     if (dart.library.io) 'src/opener_io.dart'
     if (dart.library.js_interop) 'src/opener_web.dart';
 
+export 'src/defaults.dart'
+    show defaultSqlite3Wasm, defaultStoragePrefix, setupWebOpfsWorker;
 export 'src/memory_fallback.dart' show openWithMemoryFallback;
 export 'src/sqlite_opfs_exception.dart' show SqliteOpfsException;
 export 'src/sqlite_web_setup_exception.dart'
     show SqliteWebSetupException, SqliteWebSetupProblem;
-
-/// The default `storagePrefix` of [sqliteOpener]: the prefix of the IndexedDB
-/// databases, OPFS directories and Web Locks of a browser.
-const String defaultStoragePrefix = 'cloud_firestore_dart';
-
-/// The URL of the OPFS worker that `dart run cloud_firestore_dart_sqlite:setup_web`
-/// writes, relative to the page. There is no default for `opfsWorker`: pass
-/// `Uri.parse(defaultOpfsWorker)` to use the file next to the page.
-const String defaultOpfsWorker = 'sqlite_opfs_worker.js';
-
-/// The default `sqlite3Wasm` of [sqliteOpener]: `sqlite3.wasm` next to the page.
-const String defaultSqlite3Wasm = 'sqlite3.wasm';
 
 /// Returns the [OpenDatabase] of this platform, for
 /// `FirebaseFirestore.instanceFor(openDatabase: ...)`.

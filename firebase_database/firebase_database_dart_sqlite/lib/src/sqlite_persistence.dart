@@ -132,20 +132,11 @@ PersistenceStorageEngine _engineOverConnection(
 final class SqlitePersistence {
   /// SQLite files in [directory]; see [sqlitePersistence].
   SqlitePersistence(
-    this.directory, {
+    String directory, {
     @Deprecated('Use SqlitePersistence.test')
     @visibleForTesting
     SqliteStoreOptions? options,
-  }) : _options = options ?? SqliteStoreOptions() {
-    if (directory.isEmpty) {
-      throw ArgumentError.value(
-        directory,
-        'directory',
-        'must not be empty; pass a directory of the app, for example the '
-            'application support directory',
-      );
-    }
-  }
+  }) : this.test(directory, options: options ?? SqliteStoreOptions());
 
   /// SQLite files in [directory] with the clock, delay and file hooks of [options]; for tests.
   @visibleForTesting
@@ -155,7 +146,8 @@ final class SqlitePersistence {
       throw ArgumentError.value(
         directory,
         'directory',
-        'must not be empty; pass a directory of the app',
+        'must not be empty; pass a directory of the app, for example the '
+            'application support directory',
       );
     }
   }
