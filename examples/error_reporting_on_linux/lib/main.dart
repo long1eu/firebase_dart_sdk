@@ -63,7 +63,7 @@ class ErrorReportingApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Error Reporting on Linux',
+      title: appTitle,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: Colors.deepOrange),
       // Follows the system setting (themeMode defaults to ThemeMode.system).

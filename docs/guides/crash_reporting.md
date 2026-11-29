@@ -64,8 +64,8 @@ above the program's own code), queues reports on disk, and
 sends them through a relay (for apps; [`examples/error_reporting_relay`](../../examples/error_reporting_relay/)) or
 directly with a service account (for servers), or writes structured log lines that the logging agent of Cloud
 Run, GKE or App Engine passes on (for servers on Google Cloud). Its README has the setup, and
-[`examples/error_reporting_on_linux`](../../examples/error_reporting_on_linux/) is a Flutter Linux app that uses
-it.
+[`examples/error_reporting_on_linux`](../../examples/error_reporting_on_linux/) is a Flutter desktop app for Linux
+and Windows that uses it.
 
 Which transport of `firebase_error_reporting_dart` to use:
 

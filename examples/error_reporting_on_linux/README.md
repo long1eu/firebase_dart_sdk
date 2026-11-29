@@ -1,8 +1,9 @@
 # error_reporting_on_linux
 
-A Flutter Linux desktop app that reports its Dart errors to Google Cloud Error Reporting with
+A Flutter desktop app for Linux and Windows that reports its Dart errors to Google Cloud Error Reporting with
 [`firebase_error_reporting_dart`](../../firebase_error_reporting/firebase_error_reporting_dart/). Crashlytics has
-no Linux support, and this is the replacement for the Dart side of it. The reports go through
+no Linux or Windows support, and this is the replacement for the Dart side of it. The directory keeps its first
+name; the same code runs on both. The reports go through
 [`error_reporting_relay`](../error_reporting_relay/), so the app holds no credential of the project.
 
 What it shows:
@@ -30,7 +31,8 @@ The hooks do not mark these errors `fatal` (Crashlytics' guide does): the app ke
 
 ## Run it
 
-Install the Linux toolchain of Flutter (`flutter doctor`): clang, CMake, Ninja, pkg-config and the GTK 3 headers.
+Install the desktop toolchain of Flutter (`flutter doctor`): on Linux clang, CMake, Ninja, pkg-config and the GTK 3
+headers; on Windows Visual Studio (or its Build Tools) with the "Desktop development with C++" workload.
 
 **1. A relay on this machine**, for development: it forwards to the Error Reporting API of your project with your
 Application Default Credentials. Enable the Error Reporting API in the project, and use an account with the role
@@ -49,7 +51,7 @@ PROJECT_ID=my-project SERVICES=error-reporting-on-linux HOST=127.0.0.1 REQUIRE_A
 
 ```sh
 cd examples/error_reporting_on_linux
-flutter run -d linux
+flutter run -d linux      # or: flutter run -d windows
 ```
 
 Press the buttons, then **Send now**, and open Error Reporting in the Google Cloud console of the project. Filter by
@@ -80,6 +82,7 @@ Deploy the relay as its README says: Cloud Run, a service account of its own wit
 ```sh
 flutter test                                  # the widget tests: a MockClient answers as the relay
 flutter test integration_test -d linux        # the app on Linux, against a stand-in relay on 127.0.0.1
+flutter test integration_test -d windows      # the same on Windows
 ```
 
 Neither sends anything to Google.
@@ -100,9 +103,15 @@ Neither sends anything to Google.
   - the 4 widget tests pass;
   - `flutter build linux --debug` succeeds;
   - `integration_test/app_test.dart` passes against the stand-in relay.
+- **Checked on Windows 11** (a virtual machine, Flutter 3.47.8, Visual Studio Build Tools 2022, from an SSH
+  session):
+  - `flutter analyze` reports no issues;
+  - the 4 widget tests pass;
+  - `flutter build windows --debug` succeeds;
+  - `integration_test/app_test.dart` passes against the stand-in relay.
 - **On macOS** (Flutter 3.44.9): `flutter analyze` and the widget tests pass.
 - **Not run:**
   - a release build;
-  - a real display;
+  - a real display (Linux used a virtual one, and Windows ran from an SSH session);
   - the app against a real relay and Error Reporting. The client's reports through the relay were checked against
     the real API by the production kit (docs/error_reporting_spec.md, section 11.1).
