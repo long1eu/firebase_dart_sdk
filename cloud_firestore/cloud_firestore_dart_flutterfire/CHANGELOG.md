@@ -1,7 +1,7 @@
 ## 0.1.4 (unreleased)
 
 - **Security: a `FlutterFireAuthTokenProvider` that outlives its `FirebaseApp` no longer gives tokens.** After
-  `FirebaseApp.delete()`, `firebase_auth` (6.7 and later) attaches the disposed `FirebaseAuth` object to the next
+  `FirebaseApp.delete()`, `firebase_auth` (checked with 6.7.1 and later) attaches the disposed `FirebaseAuth` object to the next
   app of the same name, and fetches the ID token of whoever is signed in there. A provider that was still in use
   (a `firebase_app_dart` app kept after the delete, or the default app after a delete that failed) could so send
   the Firestore requests of its last user with the token of another user, or wait 10 seconds and time out. Now:
@@ -19,9 +19,13 @@
     `isClosed`, `getAccessToken`, `waitForCurrentUser`, the end of the stream) and never asks one that was
     replaced: on the web, that would cut the listeners of the new app off `authStateChanges()`,
     `idTokenChanges()` and `userChanges()`. Known gaps on the web: the close comes with the next of those calls,
-    not at the moment of the delete (`firebase_auth_web` sends nothing then); and with `firebase_auth` before
-    6.7, which keeps the `FirebaseAuth` object across a delete, the provider is not closed by a delete and a
-    new app of the same name.
+    not at the moment of the delete (`firebase_auth_web` sends nothing then); older versions of `firebase_auth`
+    (6.7.1 and later were checked) can keep the `FirebaseAuth` object across a delete, and the provider is then
+    not closed by a delete and a new app of the same name; and a check that runs while `FirebaseApp.delete()` is
+    still under way makes `firebase_auth` create a `FirebaseAuth` for the app that is being deleted (the
+    provider is closed all the same).
+  - On the web the provider does not cancel its subscription to a `FirebaseAuth` that is gone, also in
+    `dispose()`: `firebase_auth_web` would close the streams of the new app of that name.
   - A token is only returned for the user it names. The provider compares the `sub` claim of the ID token with
     its `uid` instead of trusting `FirebaseAuth.currentUser`; a token of another user is dropped, and a token
     of `firebase_auth` that names no user throws a `StateError`. With `fromSource`, a token that is not a JWT
@@ -29,7 +33,9 @@
 - Changed, for tests: a mock of `FirebaseAuth` given to the `FlutterFireAuthTokenProvider` constructor must
   return ID tokens that are JWTs with a `sub` (or `user_id`) claim equal to the uid of the user, as the plugin
   and the Auth emulator do. An opaque string such as `'token'` now gets a `StateError` from `getAccessToken`.
-  Use `FlutterFireAuthTokenProvider.fromSource` for such a mock.
+  Use `FlutterFireAuthTokenProvider.fromSource` for such a mock. On the web (tests that run in Chrome), a
+  mock of `FirebaseAuth` given to the constructor is closed from the start, because it is never the object
+  that `FirebaseAuth.instanceFor` returns: use `fromSource` there too.
 - Changed: after `dispose()`, `getAccessToken` throws instead of answering for the last user.
 - `FlutterFireBridge.firestore` throws a `StateError` for a `firebase_app_dart` app whose provider is closed:
   delete that app and call it again.

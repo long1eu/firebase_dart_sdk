@@ -88,7 +88,10 @@ class FlutterFireAuthProviderClosedError extends StateError {
 /// before each use of the `FirebaseAuth`: in [uid], [isClosed], [getAccessToken], [waitForCurrentUser] and
 /// when the stream ends. So the close comes with the next of those calls, not at the moment of the delete, and
 /// a `FirebaseAuth` that was replaced is never asked: on the web, asking it would cut the listeners of the new
-/// app off their streams.
+/// app off their streams. For the same reason the provider does not cancel its subscription to a `FirebaseAuth`
+/// that is gone, also in [dispose]; it drops it. A check that runs while `FirebaseApp.delete()` is still under
+/// way finds the app without a `FirebaseAuth` and makes `firebase_auth` create one for it; the provider is
+/// closed all the same.
 ///
 /// **Whose token it is.** A token is only returned for [uid]. The ID token of `firebase_auth` names its user
 /// (the `sub` claim), and a token that names another user, or none, is never returned: the plugin fetches the
@@ -147,6 +150,7 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
       // Made for a FirebaseAuth that is already replaced: closed from the start, and the object is not asked.
       _closed = _sourceGone;
       _firstEvent.complete();
+      unawaited(_tokenChanges.close());
       return;
     }
     _user = currentUser();
@@ -341,8 +345,14 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
       return;
     }
     _disposed = true;
+    // On the web the subscription of a FirebaseAuth that is gone is dropped, not cancelled: see _checkSource.
+    final bool cancel = _sourceExists == null || _sourceIsThere();
     _close('The FlutterFireAuthTokenProvider was disposed.');
-    await _cancelSubscription();
+    final StreamSubscription<IdTokenUser?>? subscription = _subscription;
+    _subscription = null;
+    if (cancel) {
+      await subscription?.cancel();
+    }
     await _tokenChanges.close();
   }
 
@@ -388,32 +398,15 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
     }
     // The sign-out event comes in a microtask: this runs in getters, also inside a listener of onTokenChanged.
     _close(_sourceGone, deferEvent: true);
-    unawaited(_cancelSubscription());
+    // The subscription is dropped, not cancelled. firebase_auth_web finds the stream controllers to close in
+    // its cancel handler by app name, so the cancel of this stream, which is of the old app, would close the
+    // streams of the new app of that name under its listeners. A late event is ignored: the provider is closed.
+    _subscription = null;
   }
 
   static const String _sourceGone =
       'The FirebaseAuth of this FlutterFireAuthTokenProvider is no longer the one of its FirebaseApp: the app '
       'was deleted. The provider gives no token any more.';
-
-  /// Stops listening. Where the stream can outlive its app (the web), the plugin can throw in its own cancel
-  /// handler once the app is gone, into the zone: that error is dropped here.
-  Future<void> _cancelSubscription() async {
-    final StreamSubscription<IdTokenUser?>? subscription = _subscription;
-    if (subscription == null) {
-      return;
-    }
-    if (_sourceExists == null) {
-      await subscription.cancel();
-      return;
-    }
-    await runZonedGuarded<Future<void>>(() async {
-      try {
-        await subscription.cancel();
-      } on Object {
-        // See above.
-      }
-    }, (Object error, StackTrace stackTrace) {});
-  }
 
   /// Closes the provider for good: no user, no token, and the calls that wait fail now.
   void _close(String reason, {bool deferEvent = false}) {
@@ -527,8 +520,8 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
 
 /// Whether [auth] is still the `FirebaseAuth` of a FlutterFire app: an app of its name exists, and
 /// `FirebaseAuth.instanceFor` returns this object for it. After `FirebaseApp.delete()` it is not, also when an
-/// app of the same name was created again (`firebase_auth` 6.7 and later drop the object on delete; an older
-/// plugin keeps it, and it is then the object of the new app too).
+/// app of the same name was created again (checked with `firebase_auth` 6.7.1 and later, which drop the object on
+/// delete; older versions can keep it, and it is then the object of the new app too).
 ///
 /// Nothing here asks [auth] for its platform object: `app` is a field, and `instanceFor` returns (or creates)
 /// the registered object without one. Not exported.
