@@ -1162,6 +1162,163 @@ void main() {
     });
   });
 
+  group('OAuthFlow.discovery with pkce', () {
+    OAuthFlow flow() => OAuthFlow.discovery(
+      providerId: 'oidc.example',
+      issuer: _issuer,
+      discovery: discovery(),
+      authorizationUrl: (OidcConfiguration configuration, String redirectUri) =>
+          configuration.authorizationEndpoint.replace(
+            queryParameters: <String, String>{
+              'redirect_uri': redirectUri,
+              'state': 'the-state',
+            },
+          ),
+      state: 'the-state',
+      pkce: true,
+    );
+
+    Map<String, Object?> document(Object? methods) => <String, Object?>{
+      ..._document(),
+      'code_challenge_methods_supported': ?methods,
+    };
+
+    /// Runs [flow]; the "browser" follows the URL back with a code and the state.
+    Future<OAuthResult> follow(OAuthFlow flow, List<Uri> shown) => flow.run(
+      presenter: CallbackPresenter((Uri url) async {
+        shown.add(url);
+        final Uri redirect = Uri.parse(url.queryParameters['redirect_uri']!);
+        await send(
+          'GET',
+          redirect.replace(
+            path: '/',
+            queryParameters: <String, String>{
+              'code': 'the-code',
+              'state': 'the-state',
+            },
+          ),
+        );
+      }),
+      timeout: const Duration(seconds: 10),
+    );
+
+    test(
+      'S256 listed: the URL carries the challenge of the returned verifier',
+      () async {
+        http.answer(
+          200,
+          json: document(<String>['plain', 'S256']),
+          headers: _googleHeaders(clock.now),
+        );
+        final List<Uri> shown = <Uri>[];
+        final OAuthRedirect redirect =
+            await follow(flow(), shown) as OAuthRedirect;
+        expect(shown.single.queryParameters['code_challenge_method'], 'S256');
+        expect(
+          shown.single.queryParameters['code_challenge'],
+          Pkce.challengeOf(redirect.codeVerifier!),
+        );
+      },
+    );
+
+    test(
+      'no code_challenge_methods_supported: accepted, with the challenge',
+      () async {
+        http.answer(
+          200,
+          json: document(null),
+          headers: _googleHeaders(clock.now),
+        );
+        final List<Uri> shown = <Uri>[];
+        final OAuthRedirect redirect =
+            await follow(flow(), shown) as OAuthRedirect;
+        expect(redirect.codeVerifier, isNotNull);
+        expect(shown.single.queryParameters['code_challenge'], isNotNull);
+      },
+    );
+
+    test(
+      'methods without S256, or a field that is not a list: refused before anything is shown',
+      () async {
+        for (final Object methods in <Object>[
+          <String>['plain'],
+          <String>[],
+          'S256',
+        ]) {
+          http.answer(
+            200,
+            json: document(methods),
+            headers: _googleHeaders(clock.now),
+          );
+          final List<Uri> shown = <Uri>[];
+          await expectLater(
+            follow(flow(), shown),
+            throwsA(
+              isA<OidcDiscoveryException>()
+                  .having(
+                    (OidcDiscoveryException e) => e.reason,
+                    'reason',
+                    OidcDiscoveryFailureReason.document,
+                  )
+                  .having(
+                    (OidcDiscoveryException e) => e.message,
+                    'message',
+                    contains('S256'),
+                  ),
+            ),
+            reason: '$methods',
+          );
+          expect(shown, isEmpty, reason: '$methods');
+          cache = MemoryOidcConfigurationCache();
+        }
+      },
+    );
+
+    test('without pkce, a document without S256 is fine', () async {
+      http.answer(
+        200,
+        json: document(<String>['plain']),
+        headers: _googleHeaders(clock.now),
+      );
+      final List<Uri> shown = <Uri>[];
+      final OAuthRedirect redirect =
+          await OAuthFlow.discovery(
+                providerId: 'oidc.example',
+                issuer: _issuer,
+                discovery: discovery(),
+                authorizationUrl: (OidcConfiguration c, String redirectUri) =>
+                    c.authorizationEndpoint.replace(
+                      queryParameters: <String, String>{
+                        'redirect_uri': redirectUri,
+                        'state': 'the-state',
+                      },
+                    ),
+                state: 'the-state',
+              ).run(
+                presenter: CallbackPresenter((Uri url) async {
+                  shown.add(url);
+                  final Uri back = Uri.parse(
+                    url.queryParameters['redirect_uri']!,
+                  );
+                  await send(
+                    'GET',
+                    back.replace(
+                      path: '/',
+                      queryParameters: <String, String>{
+                        'code': 'c',
+                        'state': 'the-state',
+                      },
+                    ),
+                  );
+                }),
+                timeout: const Duration(seconds: 10),
+              )
+              as OAuthRedirect;
+      expect(redirect.codeVerifier, isNull);
+      expect(shown.single.queryParameters, isNot(contains('code_challenge')));
+    });
+  });
+
   group('OAuthFlow.authorization', () {
     test('runs without discovery; the redirect carries no document', () async {
       final OAuthResult result =

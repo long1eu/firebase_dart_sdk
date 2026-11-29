@@ -1,5 +1,7 @@
 ## Unreleased
 
+- The loopback sign-in's PKCE pair comes from `secure_flow`'s `Pkce.generate()` (a 43-character
+  verifier, was 64; `S256` as before). No other change.
 - `FirebaseAuthException.errorCode`: the `code` as the new enum `AuthErrorKind` (`AuthErrorKind.fromCode`), for a
   `switch`; a code the enum does not list is `AuthErrorKind.unknown`. `code` and the `AuthErrorCode`
   constants stay. `AuthErrorKind` also lists `invalid-refresh-token`, and `AuthErrorCode` has the new constant
