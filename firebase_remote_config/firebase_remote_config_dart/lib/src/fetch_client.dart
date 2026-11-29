@@ -3,14 +3,18 @@ import 'dart:convert';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
     show
+        CapExceededException,
+        CappedResponse,
+        TransportException,
+        TransportFailure,
         decodeGuardedBytes,
         decodeGuardedText,
         decodeUtf8Lenient,
         maxSafeInteger,
         parseBoundedInt,
-        sanitizeServerText;
+        sanitizeServerText,
+        sendCapped;
 import 'package:firebase_remote_config_dart/src/exception.dart';
-import 'package:firebase_remote_config_dart/src/http_rules.dart';
 import 'package:firebase_remote_config_dart/src/json_guard.dart';
 import 'package:firebase_remote_config_dart/src/template.dart';
 import 'package:firebase_remote_config_dart/src/version.dart';
@@ -131,11 +135,23 @@ final class FetchClient {
     try {
       response = await sendCapped(
         _client,
-        (Future<void> abort) =>
-            _build(request, Future.any(<Future<void>>[abort, cancel.future])),
+        (Future<void> abort) => _build(request, abort),
         successCap: fetchSuccessCap,
         errorCap: errorBodyCap,
         deadline: request.deadline,
+        cancel: cancel.future,
+        acceptNotModified: true,
+      );
+    } on TransportException catch (error) {
+      if (error.failure != TransportFailure.redirected) {
+        return FetchFailed(_networkError(error));
+      }
+      // The transport refuses a redirect before reading its body: there is no server text.
+      return FetchFailed(
+        _statusError(error.statusCode!, (
+          status: null,
+          message: null,
+        ), redirect: true),
       );
     } on TimeoutException {
       return FetchFailed(
@@ -152,18 +168,19 @@ final class FetchClient {
         ),
       );
     } catch (error) {
-      return FetchFailed(
-        remoteConfigError(
-          RemoteConfigErrorCode.fetchClientNetwork,
-          'The fetch request failed before a response arrived.',
-          cause: error,
-        ),
-      );
+      return FetchFailed(_networkError(error));
     } finally {
       _active.remove(cancel);
     }
     return _read(response);
   }
+
+  static FirebaseRemoteConfigException _networkError(Object error) =>
+      remoteConfigError(
+        RemoteConfigErrorCode.fetchClientNetwork,
+        'The fetch request failed before a response arrived.',
+        cause: error,
+      );
 
   /// Aborts every request in flight; each returns `fetch-client-network`.
   void abortAll() {
@@ -207,7 +224,9 @@ final class FetchClient {
       return const FetchUnchanged();
     }
     if (status != 200) {
-      return FetchFailed(_statusError(response));
+      return FetchFailed(
+        _statusError(status, parseServerError(response), redirect: false),
+      );
     }
     try {
       return _parseSuccess(response);
@@ -293,10 +312,13 @@ final class FetchClient {
     );
   }
 
-  FirebaseRemoteConfigException _statusError(CappedResponse response) {
-    final int status = response.statusCode;
-    final ServerError server = parseServerError(response);
-    final bool redirect = status >= 300 && status < 400;
+  /// The error of an answer with [status]; [redirect] when the transport refused it as a redirect
+  /// (a 3xx, or an answer from another origin).
+  FirebaseRemoteConfigException _statusError(
+    int status,
+    ServerError server, {
+    required bool redirect,
+  }) {
     return remoteConfigError(
       status == 429
           ? RemoteConfigErrorCode.fetchThrottle
