@@ -1,5 +1,14 @@
 ## Unreleased
 
+- Deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on every platform,
+  as the Firestore platform package does. An app created again under the same name, also with other options, then
+  gets new clients on a new `firebase_app_dart` app; the `internal` error for other options is left for a
+  `firebase_app_dart` app that another package set up and still holds the old options. `dartAppFor` now has the
+  checks of the other adapters (an existing app without a token provider gets the factory's, and an earlier
+  `FirebaseApp` object of an app created again with other options throws a `StateError`); Remote Config passes no
+  token provider and always asks with the current `FirebaseApp`, so neither changes its behaviour.
+  `dartAppFor` also creates nothing while `FirebaseApp.delete()` runs, as in the other adapters; Remote Config
+  already refused to create clients then (`internal`), and still does.
 - After its FlutterFire app was deleted, a call that needs the clients throws `firebase_core`'s `no-app`, as
   `Firebase.app` does and as the Analytics and Realtime Database adapters do, instead of `internal`; nothing is
   created. A `firebase_app_dart` app deleted alone (by another package) still gets new clients on a new one.
