@@ -86,6 +86,44 @@ final class AppleRelay {
       'AppleRelay(servicesId: $servicesId, returnUrl: $returnUrl)';
 }
 
+/// Why an [AppleWebFailure] happened.
+enum AppleWebFailureReason {
+  /// The answer has no ID token, or the ID token is not a JWT whose claims can be read.
+  response,
+
+  /// Apple answered with an error other than the person's cancel ([AppleWebFailure.serverCode]).
+  refused,
+
+  /// The ID token is not for this request: its issuer is not Apple's, its audience is not the
+  /// Services ID, or it expired.
+  claims,
+
+  /// The ID token carries no nonce, or another one than the hashed nonce of this flow.
+  nonceMismatch,
+}
+
+/// An [AppleWebFlow] got an answer it cannot use. Not a [SecureFlowException]: it comes from the
+/// answer, not from the run. The person's cancel is a [SecureFlowCancelled] instead.
+///
+/// The message never contains a token, a code, a nonce or the body of the answer; it holds at most
+/// Apple's short error code.
+final class AppleWebFailure implements Exception {
+  /// A failure for [reason], described by [message].
+  const AppleWebFailure(this.reason, this.message, {this.serverCode});
+
+  /// What went wrong.
+  final AppleWebFailureReason reason;
+
+  /// What happened, for a person.
+  final String message;
+
+  /// Apple's error code, when Apple answered with one that looks like a code; null otherwise.
+  final String? serverCode;
+
+  @override
+  String toString() => 'AppleWebFailure(${reason.name}): $message';
+}
+
 /// What Apple says about the person on their first authorization of the Services ID only (the
 /// `user` field of Apple's answer). Later sign-ins have none.
 ///

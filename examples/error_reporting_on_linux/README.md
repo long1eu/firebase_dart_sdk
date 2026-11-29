@@ -95,14 +95,13 @@ Neither sends anything to Google.
 
 ## Status
 
-- **Checked in a Debian 13 container on Linux arm64**, with Flutter 3.44.9 and a virtual display (`Xvfb`):
+- **Checked in Debian 13 containers on Linux arm64 and x86_64**, with Flutter 3.44.9 and a virtual display (`Xvfb`):
   - `flutter analyze` reports no issues;
   - the 4 widget tests pass;
   - `flutter build linux --debug` succeeds;
   - `integration_test/app_test.dart` passes against the stand-in relay.
 - **On macOS** (Flutter 3.44.9): `flutter analyze` and the widget tests pass.
 - **Not run:**
-  - Linux x86_64;
   - a release build;
   - a real display;
   - the app against a real relay and Error Reporting. The client's reports through the relay were checked against

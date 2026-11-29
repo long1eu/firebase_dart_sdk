@@ -1,29 +1,43 @@
-// Every failure of a flow is a SecureFlowException, so that one `on` clause or one exhaustive
-// switch covers them all, and a provider app's error can still come from another package.
+// SecureFlowException is sealed and published (0.3.0) with exactly four subtypes, so a caller's
+// exhaustive switch over it keeps compiling. The failures of the 0.4.0 flows and of provider apps
+// sit outside it.
 
 import 'package:secure_flow/secure_flow.dart';
 import 'package:test/test.dart';
 
 final class _AppError extends ProviderAppException {
-  const _AppError() : super('the sheet failed');
+  const _AppError();
 
   @override
   String get providerId => 'apple.com';
+
+  @override
+  String get message => 'the sheet failed';
 }
 
+// Fails to compile if a subtype is added.
 String _describe(SecureFlowException error) => switch (error) {
   SecureFlowTimeout() => 'timeout',
   SecureFlowCancelled() => 'cancelled',
   SecureFlowRefused() => 'refused',
   SecureFlowNoPresenter() => 'no presenter',
-  FacebookDeviceFailure() => 'facebook',
-  AppleWebFailure() => 'apple',
-  ProviderAppException() => 'provider app',
 };
 
 void main() {
-  test('flow and provider failures are SecureFlowExceptions', () {
-    final List<SecureFlowException> errors = <SecureFlowException>[
+  test('a switch over the four run failures is exhaustive', () {
+    expect(
+      <SecureFlowException>[
+        const SecureFlowTimeout('late', timeout: Duration(seconds: 1)),
+        const SecureFlowCancelled(),
+        const SecureFlowRefused('no'),
+        const SecureFlowNoPresenter('none'),
+      ].map(_describe),
+      <String>['timeout', 'cancelled', 'refused', 'no presenter'],
+    );
+  });
+
+  test('flow and provider app failures are not SecureFlowExceptions', () {
+    final List<Object> errors = <Object>[
       const FacebookDeviceFailure(
         FacebookDeviceFailureReason.network,
         'unreachable',
@@ -31,23 +45,24 @@ void main() {
       ),
       const AppleWebFailure(AppleWebFailureReason.claims, 'wrong audience'),
       const _AppError(),
+      const RecaptchaFailure(RecaptchaFailureReason.scriptLoad, 'no'),
+      const OidcDiscoveryException(OidcDiscoveryFailureReason.network, 'no'),
     ];
-    expect(errors.map(_describe), <String>[
-      'facebook',
-      'apple',
-      'provider app',
-    ]);
-    expect(errors.map((SecureFlowException e) => e.message), <String>[
-      'unreachable',
-      'wrong audience',
-      'the sheet failed',
-    ]);
+    for (final Object error in errors) {
+      expect(error, isA<Exception>());
+      expect(error, isNot(isA<SecureFlowException>()));
+    }
   });
 
-  test('a provider app error keeps its default kind and its text', () {
-    const _AppError error = _AppError();
-    expect(error.kind, ProviderAppExceptionKind.other);
-    expect(error.toString(), contains('the sheet failed'));
+  test('a provider app error keeps its default kind', () {
+    expect(const _AppError().kind, ProviderAppExceptionKind.other);
+  });
+
+  test('a Facebook device flow has the oauth purpose', () {
+    expect(
+      FacebookDeviceFlow(clientAccessToken: '1234|client').purpose,
+      SecureFlowPurpose.oauth,
+    );
   });
 
   test('failures keep their own toString with the reason', () {

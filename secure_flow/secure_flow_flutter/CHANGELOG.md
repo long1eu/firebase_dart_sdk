@@ -3,6 +3,9 @@
 - `AppleSignInDetails` and `AppleFullName` have `==` and `hashCode` (their `toString` still leaves out every
   personal field).
 - Doc-only references use `@docImport` instead of imports.
+- `ProviderAppSignInException` stays a `ProviderAppException` of `secure_flow` and is not a `SecureFlowException`
+  (that sealed type keeps the four subtypes of `secure_flow` 0.3.0), so an `on SecureFlowException` clause does not
+  catch it: catch it on its own, as the example does.
 
 ## 0.1.0-dev.1
 

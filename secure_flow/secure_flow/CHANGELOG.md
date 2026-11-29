@@ -2,20 +2,22 @@
 
 Not published yet.
 
-### Breaking (unreleased API)
-
-These change symbols that first appear in 0.4.0 (0.3.0 is the last published version), so nothing published breaks.
-
-- `FacebookDeviceFailure`, `AppleWebFailure` and `ProviderAppException` are now subtypes of the sealed
-  `SecureFlowException` (they were unrelated `Exception`s), so one `on SecureFlowException` clause catches every
-  failure of a flow. A `switch` over `SecureFlowException` without a `default` must handle them, and
-  `ProviderAppException.message` is now the `message` of `SecureFlowException`.
-  Migration: a subclass of `ProviderAppException` passes its text to the constructor
-  (`MyError() : super('text')`) instead of overriding the `message` getter; catch clauses that name the classes keep
-  working. `ProviderAppException` stays extendable by other packages (it is no longer a `base` class).
-- `SecureFlowPurpose.deviceCode` is not added: `FacebookDeviceFlow.purpose` is `SecureFlowPurpose.oauth` (the purpose
-  only words messages), so a `switch` over `SecureFlowPurpose` keeps compiling.
-
+- PKCE (RFC 7636, `S256`) is built in: `OAuthFlow.authorization` and `OAuthFlow.discovery` take
+  `pkce: true` (off by default). The flow makes a verifier of 32 secure random bytes (base64url,
+  43 characters), adds `code_challenge` and `code_challenge_method=S256` to the authorization URL
+  the caller builds (an `ArgumentError` if the caller set them), and returns the verifier on the new
+  `OAuthRedirect.codeVerifier`; never in a URL, page, error or `toString`. With discovery, a document
+  whose `code_challenge_methods_supported` lacks `S256` fails the run before the browser opens; a
+  document without the field is accepted. A provider app's redirect has no verifier. `Pkce.generate()`
+  and `Pkce.challengeOf(verifier)` are public for apps that build their own request. secure_flow
+  still has no dependencies: it carries its own SHA-256 (FIPS 180-4 vectors, VM and web).
+- `FacebookDeviceFlow.purpose` is `SecureFlowPurpose.oauth`: no purpose is added, so a `switch` over
+  `SecureFlowPurpose` keeps compiling. New values may still come in a minor release, so such a `switch` needs a
+  `default` (or wildcard) branch.
+- `SecureFlowException` stays sealed with the four subtypes of 0.3.0 (timeout, cancel, refusal, no presenter); adding
+  one is a breaking change and ships only in a major release. An `on SecureFlowException` clause does not catch every
+  failure of a flow: `FacebookDeviceFailure`, `AppleWebFailure`, `ProviderAppException`, `RecaptchaFailure`,
+  `OidcDiscoveryException` and the errors of a flow's parser sit outside it.
 - `FacebookDeviceFlow`: Facebook Login for Devices, for desktop apps and command line tools.
   `POST graph.facebook.com/<facebookGraphApiVersion>/device/login` with `access_token=<app id>|<client token>` and
   `scope`; the user code and the verification URL go to a `DeviceCodePresenter`, and polling of

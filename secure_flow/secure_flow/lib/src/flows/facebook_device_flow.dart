@@ -79,6 +79,66 @@ typedef DeviceHttpPost =
       Future<void> abort,
     );
 
+/// Why a [FacebookDeviceFailure] happened.
+enum FacebookDeviceFailureReason {
+  /// The request failed: no connection, TLS, a reset, a body that broke off, or no answer within
+  /// [facebookDeviceRequestTimeout]. An [Error] of the HTTP layer (the [UnsupportedError] of the
+  /// web without a `post`) is rethrown as it is.
+  network,
+
+  /// Facebook answered with an HTTP error status and no error object of its own.
+  status,
+
+  /// The answer is not a JSON object, is larger than [maxFacebookDeviceResponseBytes], or lacks a
+  /// field the flow needs (a code, an access token, an `https` verification URL).
+  response,
+
+  /// Facebook answered "Invalid API method" (error code 3): Login from Devices is off. Turn on
+  /// Facebook Login, Settings, Login from Devices in the Meta app dashboard.
+  deviceLoginDisabled,
+
+  /// Facebook refused the request with another error: a wrong app id or client token, a scope
+  /// the app may not ask for, ... ([FacebookDeviceFailure.errorCode] and
+  /// [FacebookDeviceFailure.errorSubcode] say which). Facebook documents no error for a person who
+  /// declines; whatever it answers then lands here, or the code expires.
+  refused,
+}
+
+/// A [FacebookDeviceFlow] could not get an access token. Not a [SecureFlowException]: those are
+/// the run's (a [SecureFlowTimeout] when the code expired, a [SecureFlowCancelled] when the app
+/// cancelled).
+///
+/// The message never contains the client token, the device code, an access token, or the body of
+/// an answer; it holds the HTTP status and Facebook's numeric error codes only.
+final class FacebookDeviceFailure implements Exception {
+  /// A failure for [reason], described by [message].
+  const FacebookDeviceFailure(
+    this.reason,
+    this.message, {
+    this.statusCode,
+    this.errorCode,
+    this.errorSubcode,
+  });
+
+  /// What went wrong.
+  final FacebookDeviceFailureReason reason;
+
+  /// What happened, for a person.
+  final String message;
+
+  /// The HTTP status of the answer, or null when none came.
+  final int? statusCode;
+
+  /// The `code` of Facebook's error object, or null.
+  final int? errorCode;
+
+  /// The `error_subcode` of Facebook's error object, or null.
+  final int? errorSubcode;
+
+  @override
+  String toString() => 'FacebookDeviceFailure(${reason.name}): $message';
+}
+
 /// The result of a [FacebookDeviceFlow]: a Facebook user access token.
 final class FacebookDeviceToken {
   /// A token.
