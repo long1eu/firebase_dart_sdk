@@ -1,5 +1,7 @@
 ## Unreleased
 
+- The loopback rule of a relay over http and of the tokens is the transport's: `127.x.y.z` with each part at most
+  255 and without a leading zero, `localhost`, and `::1` in any spelling. `127.999.1.1` is no longer loopback.
 - Added `AnalyticsErrorCode` and `FirebaseAnalyticsException.errorCode`, the typed form of `code`.
 - `errorCode` and `kind` are new members of `FirebaseAnalyticsException`; a class that implements it must add them.
 - Added `FirebaseAnalytics.test` for the clock and random hooks (and the HTTP client). `httpClient` stays supported on the main constructor (a proxy or custom TLS).

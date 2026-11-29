@@ -3,10 +3,17 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
-    show decodeUtf8Lenient, parseBoundedInt, sanitizeServerText;
+    show
+        CapExceededException,
+        CappedResponse,
+        TransportException,
+        TransportFailure,
+        decodeUtf8Lenient,
+        parseBoundedInt,
+        sanitizeServerText,
+        sendCapped;
 import 'package:firebase_installations_dart/src/exception.dart';
 import 'package:firebase_installations_dart/src/fid.dart';
-import 'package:firebase_installations_dart/src/http_rules.dart';
 import 'package:firebase_installations_dart/src/record.dart';
 import 'package:firebase_installations_dart/src/version.dart';
 import 'package:http/http.dart' as http;
@@ -16,6 +23,9 @@ const int _successCap = 64 * 1024;
 
 /// The largest error body read: 16 KiB.
 const int _errorCap = 16 * 1024;
+
+const String _unexpectedStatus =
+    'The Firebase Installations server answered with an unexpected status.';
 
 /// The deadline of one HTTP attempt.
 const Duration requestDeadline = Duration(seconds: 10);
@@ -80,7 +90,9 @@ final class AuthTokenResult {
 /// Statuses map to error codes per endpoint: 400 and 403 are `bad-config`; 401 and 404 are `bad-config`
 /// on create (the project or the key is wrong: no installation exists yet) and `installation-not-found`
 /// on generate; 429 is `too-many-requests`; 5xx is `unavailable`; a 3xx and any other 4xx (405, 408,
-/// 409, 410 and so on) are `invalid-response`: they say nothing about the app's configuration.
+/// 409, 410 and so on) are `invalid-response`: they say nothing about the app's configuration. An answer
+/// from another origin (a client that followed a redirect) is `invalid-response` whatever its status,
+/// with the status in `httpStatus` and the transport's `redirected` refusal as its `cause`.
 final class InstallationsRestClient {
   /// A client sending to `origin` (already checked) with the app's `apiKey`, `projectId` and `appId`.
   InstallationsRestClient({
@@ -118,6 +130,7 @@ final class InstallationsRestClient {
     final CappedResponse response = await _send(
       'POST',
       <String>['installations'],
+      fid: fid,
       body: <String, Object?>{
         'fid': fid,
         'authVersion': 'FIS_v2',
@@ -156,6 +169,7 @@ final class InstallationsRestClient {
     final CappedResponse response = await _send(
       'POST',
       <String>['installations', _checkedFid(fid), 'authTokens:generate'],
+      fid: fid,
       body: <String, Object?>{
         'installation': <String, Object?>{'sdkVersion': 'd:$packageVersion'},
       },
@@ -177,6 +191,7 @@ final class InstallationsRestClient {
     final CappedResponse response = await _send(
       'DELETE',
       <String>['installations', _checkedFid(fid)],
+      fid: fid,
       refreshToken: refreshToken,
       beforeAttempt: beforeAttempt,
     );
@@ -197,6 +212,7 @@ final class InstallationsRestClient {
   Future<CappedResponse> _send(
     String method,
     List<String> path, {
+    required String fid,
     Map<String, Object?>? body,
     String? refreshToken,
     Future<void> Function()? beforeAttempt,
@@ -220,6 +236,8 @@ final class InstallationsRestClient {
           successCap: _successCap,
           errorCap: _errorCap,
           deadline: requestDeadline,
+          // The FID travels in the path or the body, where the URL rule does not see it alone.
+          redact: <String>[fid],
         );
       } on CapExceededException {
         throw _invalidResponse(
@@ -227,6 +245,20 @@ final class InstallationsRestClient {
           'The response of the server is too large.',
         );
       } on Exception catch (error, stackTrace) {
+        if (error case TransportException(
+          failure: TransportFailure.redirected,
+          :final int? statusCode,
+        )) {
+          // A refused redirect is an answer, not a network failure: no retry. The status is kept for
+          // the caller; the cause marks the answer as refused, so the backoff counts it as a
+          // recoverable failure whatever the status says.
+          throw installationsError(
+            InstallationsErrorCode.invalidResponse,
+            _unexpectedStatus,
+            httpStatus: statusCode,
+            cause: error,
+          );
+        }
         if (attempt == 0) {
           await _delay(_retryDelay);
           continue;
@@ -326,10 +358,7 @@ final class InstallationsRestClient {
   }) {
     final int status = response.statusCode;
     if (status < 400) {
-      return _invalidResponse(
-        status,
-        'The Firebase Installations server answered with an unexpected status.',
-      );
+      return _invalidResponse(status, _unexpectedStatus);
     }
     final _ServerError error = _ServerError.parse(response.body);
     final (InstallationsErrorCode code, String message) = switch (status) {
@@ -355,10 +384,7 @@ final class InstallationsRestClient {
         InstallationsErrorCode.unavailable,
         'The Firebase Installations server is unavailable.',
       ),
-      _ => (
-        InstallationsErrorCode.invalidResponse,
-        'The Firebase Installations server answered with an unexpected status.',
-      ),
+      _ => (InstallationsErrorCode.invalidResponse, _unexpectedStatus),
     };
     return installationsError(
       code,

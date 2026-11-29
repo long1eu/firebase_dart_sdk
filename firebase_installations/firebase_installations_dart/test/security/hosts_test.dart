@@ -11,6 +11,7 @@ import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 import 'package:firebase_installations_dart/src/record.dart';
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../support/fis_sec_io.dart';
@@ -639,6 +640,28 @@ void main() {
     }
 
     test(
+      '5.11 rule 5: a create answer from another origin (a followed redirect) is invalid-response '
+      'with its status and is not retried',
+      () async {
+        final FisSecClient client = FisSecClient(
+          (FisSecRequest r) =>
+              _FromElsewhere(Stream<List<int>>.value(utf8.encode('{}')), 503),
+        );
+        final FirebaseInstallations installations = fisSecInstallations(
+          fisSecApp(),
+          store: MemoryKeyValueStore(),
+          client: client,
+        );
+        final InstallationsServerException error = await fisSecFailure(
+          installations.getToken,
+        );
+        expect(error, isFisCode('invalid-response'));
+        expect(error.httpStatus, 503);
+        expect(client.requests, hasLength(1), reason: 'no retry');
+      },
+    );
+
+    test(
       '5.11 rule 5: generate answered 302 is invalid-response, not followed',
       () async {
         final FisSecClient client = FisSecClient(
@@ -743,4 +766,13 @@ void main() {
       },
     );
   });
+}
+
+/// A response that says it came from another origin, as a client that followed a redirect gives.
+final class _FromElsewhere extends http.StreamedResponse
+    implements http.BaseResponseWithUrl {
+  _FromElsewhere(super.stream, super.statusCode);
+
+  @override
+  Uri get url => Uri.parse('https://evil.example/v1/projects/x/installations');
 }

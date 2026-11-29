@@ -32,7 +32,8 @@ final QueryParams limit2 = QueryParams.defaultParams
 
 /// A view cache, its processor and the write tree at the root.
 final class Harness {
-  Harness(this.params) : processor = ViewProcessor(nodeFilterFor(params)) {
+  Harness(this.params, {this.trackChildChanges = true})
+    : processor = ViewProcessor(nodeFilterFor(params)) {
     final Node empty = ChildrenNode.empty.withIndex(params.index);
     cache = ViewCache(
       CacheNode(
@@ -45,6 +46,7 @@ final class Harness {
   }
 
   final QueryParams params;
+  final bool trackChildChanges;
   final ViewProcessor processor;
   final WriteTree writes = WriteTree();
   late ViewCache cache;
@@ -56,6 +58,7 @@ final class Harness {
       op,
       writes.childWrites(Path.empty),
       null,
+      trackChildChanges: trackChildChanges,
     );
     cache = result.viewCache;
     return describeAll(result.changes);
@@ -342,6 +345,84 @@ void main() {
         h.apply(ListenComplete(OperationSource.server, Path.empty)),
         <String>['value {a: 1}'],
       );
+    });
+  });
+
+  group('without child changes', () {
+    // Each step on a harness that builds child changes and one that does not: the second gives
+    // only the value change, and the same one.
+    final List<(String, List<String> Function(Harness h))> steps =
+        <(String, List<String> Function(Harness h))>[
+          ('first data', (Harness h) => h.serverOverwrite('', ab)),
+          ('the same data', (Harness h) => h.serverOverwrite('', ab)),
+          ('a child', (Harness h) => h.serverOverwrite('c', 3)),
+          ('the same child', (Harness h) => h.serverOverwrite('c', 3)),
+          ('a deep value', (Harness h) => h.serverOverwrite('d/e', 4)),
+          ('a priority', (Harness h) => h.serverOverwrite('.priority', 7)),
+          ('a user write', (Harness h) => h.userOverwrite('a', 10, 1)),
+          ('its ack', (Harness h) => h.ack('a', 1)),
+          ('a write over all', (Harness h) => h.userOverwrite('', 'leaf', 2)),
+          ('its revert', (Harness h) => h.ack('', 2, revert: true)),
+          (
+            'a server merge',
+            (Harness h) => h.apply(
+              Merge(
+                OperationSource.server,
+                Path.empty,
+                CompoundWrite.fromValue(<String, Object?>{'b': null, 'f': 5}),
+              ),
+            ),
+          ),
+          (
+            'listen complete',
+            (Harness h) =>
+                h.apply(ListenComplete(OperationSource.server, Path.empty)),
+          ),
+          ('a leaf', (Harness h) => h.serverOverwrite('', 'leaf')),
+          ('children again', (Harness h) => h.serverOverwrite('', ab)),
+          ('everything removed', (Harness h) => h.serverOverwrite('', null)),
+        ];
+
+    test('raise the value change as the child changes would', () {
+      final Harness tracked = Harness(unfiltered);
+      final Harness untracked = Harness(unfiltered, trackChildChanges: false);
+      final List<String> values = <String>[];
+      for (final (String name, List<String> Function(Harness h) step)
+          in steps) {
+        final List<String> want = <String>[
+          for (final String change in step(tracked))
+            if (change.startsWith('value')) change,
+        ];
+        expect(step(untracked), want, reason: name);
+        expect(untracked.cache.eventCache.node, tracked.cache.eventCache.node);
+        expect(
+          untracked.cache.eventCache.fullyInitialized,
+          tracked.cache.eventCache.fullyInitialized,
+        );
+        expect(
+          untracked.cache.serverCache.node,
+          tracked.cache.serverCache.node,
+        );
+        values.add('$name: ${want.join()}');
+      }
+      // Every kind of step is covered both ways: some raise a value, some do not.
+      expect(values, <String>[
+        'first data: value {a: 1, b: 2}',
+        'the same data: ',
+        'a child: value {a: 1, b: 2, c: 3}',
+        'the same child: ',
+        'a deep value: value {a: 1, b: 2, c: 3, d: {e: 4}}',
+        'a priority: value {a: 1, b: 2, c: 3, d: {e: 4}, .priority: 7}',
+        'a user write: value {a: 10, b: 2, c: 3, d: {e: 4}, .priority: 7}',
+        'its ack: value {a: 1, b: 2, c: 3, d: {e: 4}, .priority: 7}',
+        'a write over all: value leaf',
+        'its revert: value {a: 1, b: 2, c: 3, d: {e: 4}, .priority: 7}',
+        'a server merge: value {a: 1, c: 3, d: {e: 4}, f: 5, .priority: 7}',
+        'listen complete: ',
+        'a leaf: value leaf',
+        'children again: value {a: 1, b: 2}',
+        'everything removed: value null',
+      ]);
     });
   });
 

@@ -195,6 +195,7 @@ final class View {
       operation,
       writesCache,
       optCompleteServerCache,
+      trackChildChanges: _needsChildChanges,
     );
     assert(
       result.viewCache.eventCache.node.isIndexed(_processor.filter.index),
@@ -216,6 +217,26 @@ final class View {
       null,
     );
     return ViewOperationResult(events, result.changes);
+  }
+
+  /// Whether an operation must build child changes: a registration hears child events, or the
+  /// query filters (the sync point reports the children entering and leaving a filtered view to
+  /// persistence). A get() or value listener on a query that loads all data needs only to know
+  /// whether the data changed. A registration added later gets its child events from the cache
+  /// ([initialEvents]), so nothing is lost by not building them before.
+  bool get _needsChildChanges {
+    if (!_query.loadsAllData) {
+      return true;
+    }
+    for (final EventRegistration registration in _eventRegistrations) {
+      if (registration.respondsTo(EventType.childAdded) ||
+          registration.respondsTo(EventType.childChanged) ||
+          registration.respondsTo(EventType.childRemoved) ||
+          registration.respondsTo(EventType.childMoved)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The events a new [registration] gets for the current data: a child added per child, then

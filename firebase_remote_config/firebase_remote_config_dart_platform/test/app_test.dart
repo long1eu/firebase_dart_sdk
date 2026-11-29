@@ -69,7 +69,12 @@ class _PlainApp extends FirebaseAppPlatform {
     if (name == defaultFirebaseAppName && !kIsWeb) {
       throw noDefaultAppDelete();
     }
+    // Slower than a microtask, before and after the hold, as a platform
+    // channel: a hook that marks its service only after an await of its own
+    // is seen in the window.
+    await Future<void>.delayed(Duration.zero);
     await _core.holdDelete?.future;
+    await Future<void>.delayed(Duration.zero);
     if (_core.failNextDelete) {
       _core.failNextDelete = false;
       throw FirebaseException(plugin: 'core', code: 'unknown');
@@ -99,16 +104,19 @@ class _AppCheck implements dart_app.AppCheckTokenProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-final Matcher _throwsNoApp = throwsA(
+/// Throws `firebase_core`'s `no-app` exception for the app named [name].
+Matcher _throwsNoAppFor(String name) => throwsA(
   isA<FirebaseException>()
       .having((FirebaseException e) => e.plugin, 'plugin', 'core')
       .having((FirebaseException e) => e.code, 'code', 'no-app')
       .having(
         (FirebaseException e) => e.message,
         'message',
-        noAppExists('any').message!.replaceAll('any', 'in-window'),
+        noAppExists(name).message,
       ),
 );
+
+final Matcher _throwsNoApp = _throwsNoAppFor('in-window');
 
 void main() {
   final List<_Provider> made = <_Provider>[];
@@ -330,6 +338,22 @@ void main() {
     expect(dartAppNamed(app.name), isNull);
   });
 
+  test('a name with surrounding white space finds the firebase_app_dart app '
+      'it created, which firebase_app_dart keeps under the trimmed '
+      'name', () async {
+    final FirebaseApp app = await Firebase.initializeApp(
+      name: ' padded ',
+      options: _options,
+    );
+    final dart_app.FirebaseApp first = appFor(app);
+    expect(first.name, 'padded');
+    expect(appFor(app), same(first));
+    expect(made, hasLength(1));
+
+    await app.delete();
+    expect(dartAppNamed('padded'), isNull);
+  });
+
   test('a delete() of the default app, which fails, keeps its '
       'firebase_app_dart app', () async {
     final FirebaseApp app = await Firebase.initializeApp(options: _options);
@@ -349,7 +373,7 @@ void main() {
     final ({Future<void> deleting, void Function() release}) window =
         await startDelete(app);
     expect(dartAppNamed(app.name), isNull);
-    expect(() => appFor(app), throwsA(isA<FirebaseException>()));
+    expect(() => appFor(app), _throwsNoAppFor(defaultFirebaseAppName));
     expect(dartAppNamed(app.name), isNull);
     window.release();
     await window.deleting;
@@ -432,6 +456,141 @@ void main() {
       expect(second.authProvider, same(made.last));
       await again.delete();
       expect(dart_app.Firebase.apps, isEmpty);
+    });
+
+    test('a call is refused from the moment delete() is called, before any '
+        'await', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'in-window',
+        options: _options,
+      );
+      appFor(app);
+      plainCore.holdDelete = Completer<void>();
+
+      final Future<void> deleting = app.delete();
+      expect(() => appFor(app), _throwsNoApp);
+      await Future<void>.value();
+      expect(() => appFor(app), _throwsNoApp);
+      await Future<void>.delayed(Duration.zero);
+      expect(() => appFor(app), _throwsNoApp);
+      expect(dart_app.Firebase.apps, isEmpty);
+      expect(made, hasLength(1));
+      plainCore.holdDelete!.complete();
+      await deleting;
+      expect(dart_app.Firebase.apps, isEmpty);
+    });
+
+    test('the app that a first call creates while another package deletes its '
+        'app is taken over by the app created again, with its providers, and '
+        'deleted with it', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'in-window',
+        options: _options,
+      );
+      final dart_app.FirebaseApp first = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: app.name,
+      );
+      app.registerService<_OtherPackageHook>(
+        _OtherPackageHook(),
+        dispose: (_) => first.delete(),
+      );
+
+      final ({Future<void> deleting, void Function() release}) window =
+          await startDelete(app);
+      expect(dartAppNamed(app.name), isNull);
+      // This package cannot tell: it has no service of the app yet.
+      final dart_app.FirebaseApp orphan = appFor(app);
+      expect(orphan.authProvider, same(made.single));
+      window.release();
+      await window.deleting;
+      expect(dartAppNamed(app.name), same(orphan));
+
+      final FirebaseApp again = await Firebase.initializeApp(
+        name: app.name,
+        options: _options,
+      );
+      expect(appFor(again), same(orphan));
+      expect(orphan.authProvider, same(made.single), reason: 'kept');
+      expect(made, hasLength(1), reason: 'the factory is not asked');
+      await again.delete();
+      expect(dart_app.Firebase.apps, isEmpty, reason: 'deleted with again');
+    });
+
+    test('a first call in the window that creates nothing has nothing to '
+        'take over: the app set up from outside is not deleted with the app '
+        'created again', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'in-window',
+        options: _options,
+      );
+      final dart_app.FirebaseApp first = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: app.name,
+      );
+      app.registerService<_OtherPackageHook>(
+        _OtherPackageHook(),
+        dispose: (_) => first.delete(),
+      );
+
+      final ({Future<void> deleting, void Function() release}) window =
+          await startDelete(app);
+      // Set up from outside while the delete runs; the first call finds it.
+      final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: app.name,
+      );
+      expect(appFor(app), same(outside));
+      window.release();
+      await window.deleting;
+
+      final FirebaseApp again = await Firebase.initializeApp(
+        name: app.name,
+        options: _options,
+      );
+      expect(appFor(again), same(outside));
+      await again.delete();
+      expect(dartAppNamed(app.name), same(outside), reason: 'not adopted');
+      await outside.delete();
+    });
+
+    test('an app created in the window and replaced by another one under the '
+        'name is not taken over: the other one is not deleted with the app '
+        'created again', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'in-window',
+        options: _options,
+      );
+      final dart_app.FirebaseApp first = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: app.name,
+      );
+      app.registerService<_OtherPackageHook>(
+        _OtherPackageHook(),
+        dispose: (_) => first.delete(),
+      );
+
+      final ({Future<void> deleting, void Function() release}) window =
+          await startDelete(app);
+      final dart_app.FirebaseApp orphan = appFor(app);
+      window.release();
+      await window.deleting;
+      await orphan.delete();
+      final _Provider own = _Provider('own');
+      final dart_app.FirebaseApp replacement = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(_options),
+        name: app.name,
+      )..authProvider = own;
+
+      final FirebaseApp again = await Firebase.initializeApp(
+        name: app.name,
+        options: _options,
+      );
+      expect(appFor(again), same(replacement));
+      expect(replacement.authProvider, same(own));
+      await again.delete();
+      expect(dartAppNamed(app.name), same(replacement), reason: 'not adopted');
+      await replacement.delete();
     });
 
     test('a call is refused although the app of another package is still '

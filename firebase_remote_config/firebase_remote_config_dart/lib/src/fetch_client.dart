@@ -3,14 +3,18 @@ import 'dart:convert';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
     show
+        CapExceededException,
+        CappedResponse,
+        TransportException,
+        TransportFailure,
         decodeGuardedBytes,
         decodeGuardedText,
         decodeUtf8Lenient,
         maxSafeInteger,
         parseBoundedInt,
-        sanitizeServerText;
+        sanitizeServerText,
+        sendCapped;
 import 'package:firebase_remote_config_dart/src/exception.dart';
-import 'package:firebase_remote_config_dart/src/http_rules.dart';
 import 'package:firebase_remote_config_dart/src/json_guard.dart';
 import 'package:firebase_remote_config_dart/src/template.dart';
 import 'package:firebase_remote_config_dart/src/version.dart';
@@ -131,12 +135,21 @@ final class FetchClient {
     try {
       response = await sendCapped(
         _client,
-        (Future<void> abort) =>
-            _build(request, Future.any(<Future<void>>[abort, cancel.future])),
+        (Future<void> abort) => _build(request, abort),
         successCap: fetchSuccessCap,
         errorCap: errorBodyCap,
         deadline: request.deadline,
+        cancel: cancel.future,
+        acceptNotModified: true,
       );
+    } on TransportException catch (error) {
+      if (error case TransportException(
+        failure: TransportFailure.redirected,
+        :final int statusCode?,
+      )) {
+        return FetchFailed(_refusedError(statusCode, error));
+      }
+      return FetchFailed(_networkError(error));
     } on TimeoutException {
       return FetchFailed(
         remoteConfigError(
@@ -152,18 +165,19 @@ final class FetchClient {
         ),
       );
     } catch (error) {
-      return FetchFailed(
-        remoteConfigError(
-          RemoteConfigErrorCode.fetchClientNetwork,
-          'The fetch request failed before a response arrived.',
-          cause: error,
-        ),
-      );
+      return FetchFailed(_networkError(error));
     } finally {
       _active.remove(cancel);
     }
     return _read(response);
   }
+
+  static FirebaseRemoteConfigException _networkError(Object error) =>
+      remoteConfigError(
+        RemoteConfigErrorCode.fetchClientNetwork,
+        'The fetch request failed before a response arrived.',
+        cause: error,
+      );
 
   /// Aborts every request in flight; each returns `fetch-client-network`.
   void abortAll() {
@@ -207,7 +221,7 @@ final class FetchClient {
       return const FetchUnchanged();
     }
     if (status != 200) {
-      return FetchFailed(_statusError(response));
+      return FetchFailed(_statusError(status, parseServerError(response)));
     }
     try {
       return _parseSuccess(response);
@@ -293,22 +307,33 @@ final class FetchClient {
     );
   }
 
-  FirebaseRemoteConfigException _statusError(CappedResponse response) {
-    final int status = response.statusCode;
-    final ServerError server = parseServerError(response);
-    final bool redirect = status >= 300 && status < 400;
+  /// The error of a non-200 answer with [status] from the server's own origin; [server] is its error
+  /// body.
+  FirebaseRemoteConfigException _statusError(int status, ServerError server) {
     return remoteConfigError(
       status == 429
           ? RemoteConfigErrorCode.fetchThrottle
           : RemoteConfigErrorCode.fetchStatus,
-      redirect
-          ? 'The fetch was answered with a redirect, which the client does not follow.'
-          : 'The fetch failed with HTTP $status.',
+      'The fetch failed with HTTP $status.',
       httpStatus: status,
       serverStatus: server.status,
       serverMessage: server.message,
     );
   }
+
+  /// The error of an answer the transport refused ([refusal]): a 3xx, or a response of any status
+  /// from another origin. It is `fetch-status` whatever the status (a foreign 429 is not the
+  /// server's throttle), with [status] kept for the caller and [refusal] as its cause. The transport
+  /// refuses it before reading its body: there is no server text.
+  static FirebaseRemoteConfigException _refusedError(
+    int status,
+    TransportException refusal,
+  ) => remoteConfigError(
+    RemoteConfigErrorCode.fetchStatus,
+    'The fetch was answered with a redirect, which the client does not follow.',
+    httpStatus: status,
+    cause: refusal,
+  );
 }
 
 /// The `error.status` and `error.message` of an error body, sanitized.

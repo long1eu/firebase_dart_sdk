@@ -538,9 +538,13 @@ import 'package:protobuf/protobuf.dart'
   });
 
   test('this package passes its own web check', () {
-    final File config = File('.dart_tool/package_config.json');
-    if (!config.existsSync()) {
-      fail('Run `dart pub get` in this package first.');
+    // The package config is here, or at the root of a pub workspace.
+    Directory dir = Directory.current.absolute;
+    while (!File('${dir.path}/.dart_tool/package_config.json').existsSync()) {
+      if (dir.parent.path == dir.path) {
+        fail('Run `dart pub get` in this package first.');
+      }
+      dir = dir.parent;
     }
     final _Run run = _check(<String>[
       '.',

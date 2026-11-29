@@ -22,6 +22,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../../../util/find_up.dart';
+
 void main() {
   test(
     'with isTimelineLoggingEnabled, no timeline event of a Firestore call records its tokens, '
@@ -34,9 +36,7 @@ void main() {
       final File probe = File('${temp.path}/probe.dart')
         ..writeAsStringSync(_timelineProbe);
       final String timeline = '${temp.path}/timeline.json';
-      final String packages = File(
-        '.dart_tool/package_config.json',
-      ).absolute.path;
+      final String packages = findUp('.dart_tool/package_config.json').path;
       const List<String> controlMarkers = <String>[
         'FAKE-TIMELINE-CONTROL-METADATA',
         'FAKE-TIMELINE-CONTROL-REQUEST',

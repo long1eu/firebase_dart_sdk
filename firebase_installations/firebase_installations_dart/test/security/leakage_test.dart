@@ -8,6 +8,8 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show TransportException, TransportFailure;
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
@@ -291,12 +293,51 @@ void main() {
         await probe.seedExpired();
         final Object? error = await probe.run(probe.installations.getToken);
         expect(error, isFisCode('network-error'));
+        final Object? cause = (error! as FirebaseInstallationsException).cause;
         expect(
-          (error! as FirebaseInstallationsException).cause,
-          isA<http.ClientException>(),
+          cause,
+          isA<TransportException>()
+              .having(
+                (TransportException e) => e.failure,
+                'failure',
+                TransportFailure.network,
+              )
+              .having(
+                (TransportException e) => e.detail,
+                'detail',
+                allOf(contains('<redacted>'), isNot(contains(_marker))),
+              ),
         );
         await probe.run(probe.installations.delete);
         _expectClean(probe.all, 'transport');
+      },
+    );
+
+    test(
+      '5.11 rule 6: a transport exception that quotes only the FID path segment leaks no FID',
+      () async {
+        final List<String> fids = <String>[];
+        final _Probe probe = _Probe((FisSecRequest r) {
+          final String fid = r
+              .url
+              .pathSegments[r.url.pathSegments.indexOf('installations') + 1];
+          fids.add(fid);
+          throw http.ClientException(
+            'Connection reset while writing /installations/$fid',
+          );
+        });
+        await probe.seedExpired();
+        final Object? error = await probe.run(probe.installations.getToken);
+        expect(error, isFisCode('network-error'));
+        final String? detail =
+            ((error! as FirebaseInstallationsException).cause!
+                    as TransportException)
+                .detail;
+        expect(fids, isNotEmpty);
+        expect(
+          detail,
+          'Connection reset while writing /installations/<redacted>',
+        );
       },
     );
 
