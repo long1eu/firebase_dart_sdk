@@ -107,29 +107,52 @@ void main() {
   });
 
   group('error mapping table', () {
-    final Map<String, DataConnectErrorCode> table =
-        <String, DataConnectErrorCode>{
-          'unauthenticated': DataConnectErrorCode.unauthorized,
-          'unavailable': DataConnectErrorCode.unavailable,
-          'deadline-exceeded': DataConnectErrorCode.unavailable,
-          'codec-failed': DataConnectErrorCode.codecFailed,
-          'invalid-response': DataConnectErrorCode.codecFailed,
-          'cache-miss': DataConnectErrorCode.cacheMiss,
-          'not-found': DataConnectErrorCode.other,
-          'permission-denied': DataConnectErrorCode.other,
-          'internal': DataConnectErrorCode.other,
-          'cancelled': DataConnectErrorCode.other,
-          'client-closed': DataConnectErrorCode.other,
-          'failed-precondition': DataConnectErrorCode.other,
-        };
-    for (final MapEntry<String, DataConnectErrorCode> row in table.entries) {
-      test('${row.key} → ${row.value.name}', () {
+    // Every code of the core enum has a row: a new code must be placed on purpose.
+    const Map<core.DataConnectExceptionCode, DataConnectErrorCode>
+    table = <core.DataConnectExceptionCode, DataConnectErrorCode>{
+      core.DataConnectExceptionCode.unauthenticated:
+          DataConnectErrorCode.unauthorized,
+      core.DataConnectExceptionCode.unavailable:
+          DataConnectErrorCode.unavailable,
+      core.DataConnectExceptionCode.deadlineExceeded:
+          DataConnectErrorCode.unavailable,
+      core.DataConnectExceptionCode.codecFailed:
+          DataConnectErrorCode.codecFailed,
+      core.DataConnectExceptionCode.invalidResponse:
+          DataConnectErrorCode.codecFailed,
+      core.DataConnectExceptionCode.notFound: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.permissionDenied:
+          DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.internal: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.cancelled: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.clientClosed: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.failedPrecondition:
+          DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.unknown: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.invalidArgument: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.alreadyExists: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.resourceExhausted:
+          DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.aborted: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.outOfRange: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.unimplemented: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.dataLoss: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.partialError: DataConnectErrorCode.other,
+    };
+
+    test('has a row for every core code', () {
+      expect(table.keys.toSet(), core.DataConnectExceptionCode.values.toSet());
+    });
+
+    for (final MapEntry<core.DataConnectExceptionCode, DataConnectErrorCode> row
+        in table.entries) {
+      test('${row.key.code} → ${row.value.name}', () {
         final core.DataConnectException source = core.DataConnectException(
           row.key,
           message: 'm',
         );
         final DataConnectError error = compatErrorOf<Object?>(source);
-        expect(error, _compatError(row.value, causeCode: row.key));
+        expect(error, _compatError(row.value, causeCode: row.key.code));
         expect(error, isNot(isA<DataConnectOperationError<Object?>>()));
         expect(error.cause, same(source));
         expect(error.message, 'm');
@@ -144,7 +167,11 @@ void main() {
               errors: <core.GraphqlError>[
                 core.GraphqlError(
                   message: 'bad item',
-                  path: const <Object>['items', 2, 'name'],
+                  path: const <core.GraphqlPathSegment>[
+                    core.GraphqlFieldSegment('items'),
+                    core.GraphqlIndexSegment(2),
+                    core.GraphqlFieldSegment('name'),
+                  ],
                 ),
               ],
               rawData: const <String, Object?>{'items': <Object?>[]},
@@ -196,7 +223,12 @@ void main() {
           ..respond(
             <String, Object?>{'n': 1},
             errors: <core.GraphqlError>[
-              core.GraphqlError(message: 'e', path: const <Object>['n']),
+              core.GraphqlError(
+                message: 'e',
+                path: const <core.GraphqlPathSegment>[
+                  core.GraphqlFieldSegment('n'),
+                ],
+              ),
             ],
           );
         final FirebaseDataConnect dc = FirebaseDataConnect.instanceFor(
@@ -239,7 +271,13 @@ void main() {
             .query('Op', _decodeMap, emptySerializer, null)
             .execute(fetchPolicy: QueryFetchPolicy.cacheOnly),
         throwsA(
-          _compatError(DataConnectErrorCode.cacheMiss, causeCode: 'cache-miss'),
+          isA<DataConnectError>()
+              .having(
+                (DataConnectError e) => e.dataConnectErrorCode,
+                'dataConnectErrorCode',
+                DataConnectErrorCode.cacheMiss,
+              )
+              .having((DataConnectError e) => e.cause, 'cause', isNull),
         ),
       );
       expect(transport.calls, isEmpty);

@@ -58,8 +58,11 @@ final class IndexedDbKeyValueStore implements KeyValueStore {
       });
 
   @override
-  Future<void> write(String key, String? value) =>
+  Future<void> write(String key, String value) =>
       update(key, (String? _) => value);
+
+  @override
+  Future<void> remove(String key) => update(key, (String? _) => null);
 
   @override
   Future<String?> update(
@@ -278,9 +281,9 @@ final class IndexedDbKeyValueStore implements KeyValueStore {
   static FirebaseInstallationsException _storageError(
     String problem, [
     Object? cause,
-  ]) => FirebaseInstallationsException(
-    code: 'storage-error',
-    message: 'IndexedDbKeyValueStore: $problem.',
+  ]) => installationsError(
+    InstallationsErrorCode.storageError,
+    'IndexedDbKeyValueStore: $problem.',
     cause: cause,
   );
 }

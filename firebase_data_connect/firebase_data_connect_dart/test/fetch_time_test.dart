@@ -34,7 +34,7 @@ void main() {
   setUp(() {
     transport = FakeTransport();
     clock = _sent;
-    dc = DataConnect(
+    dc = DataConnect.test(
       newTestApp(),
       connector: _connector,
       transportFactory: transport.create,
@@ -107,7 +107,7 @@ void main() {
   );
 
   test('without a test clock it is the device clock in UTC', () async {
-    final DataConnect real = DataConnect(
+    final DataConnect real = DataConnect.test(
       newTestApp(),
       connector: _connector,
       transportFactory: transport.create,

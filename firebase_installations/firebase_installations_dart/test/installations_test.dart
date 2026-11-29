@@ -9,6 +9,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 import 'package:test/test.dart';
 
+import 'support/errors.dart';
 import 'support/fakes.dart';
 
 /// The jitter every instance of this file gets: backoff waits are `2^n + 0.25` seconds.
@@ -80,7 +81,10 @@ final class _HangingStore implements KeyValueStore {
   Future<String?> read(String key) => Completer<String?>().future;
 
   @override
-  Future<void> write(String key, String? value) => Completer<void>().future;
+  Future<void> write(String key, String value) => Completer<void>().future;
+
+  @override
+  Future<void> remove(String key) => Completer<void>().future;
 
   @override
   Future<String?> update(
@@ -105,7 +109,10 @@ final class _ForwardingStore implements KeyValueStore {
   Future<String?> read(String key) => _inner.read(key);
 
   @override
-  Future<void> write(String key, String? value) => _inner.write(key, value);
+  Future<void> write(String key, String value) => _inner.write(key, value);
+
+  @override
+  Future<void> remove(String key) => _inner.remove(key);
 
   @override
   Future<String?> update(
@@ -346,10 +353,7 @@ void main() {
           final Outcome<String> blocked = env.getToken();
           env.async.flushMicrotasks();
           expect(blocked.error, isFisException('too-many-requests'));
-          expect(
-            (blocked.error! as FirebaseInstallationsException).retryAfter,
-            start.add(_backoff(1)),
-          );
+          expect(retryAfterOf(blocked.error), start.add(_backoff(1)));
           expect(env.fis.count(FisRoute.create), 1);
 
           env.async.elapse(_backoff(1));
@@ -427,10 +431,7 @@ void main() {
         final Outcome<String> first = env.getToken();
         env.async.flushMicrotasks();
         expect(first.error, isFisException('bad-config', httpStatus: 403));
-        expect(
-          (first.error! as FirebaseInstallationsException).retryAfter,
-          start.add(const Duration(hours: 24)),
-        );
+        expect(retryAfterOf(first.error), start.add(const Duration(hours: 24)));
         expect(env.fis.count(FisRoute.create), 1);
 
         env.async.elapse(
@@ -440,7 +441,7 @@ void main() {
         env.async.flushMicrotasks();
         expect(blocked.error, isFisException('bad-config', httpStatus: 403));
         expect(
-          (blocked.error! as FirebaseInstallationsException).retryAfter,
+          retryAfterOf(blocked.error),
           start.add(const Duration(hours: 24)),
         );
         expect(env.fis.count(FisRoute.create), 1);
@@ -463,10 +464,7 @@ void main() {
           final Outcome<String> first = env.getToken();
           env.async.flushMicrotasks();
           expect(first.error, isFisException('bad-config', httpStatus: status));
-          expect(
-            (first.error! as FirebaseInstallationsException).retryAfter,
-            start.add(_backoff(1)),
-          );
+          expect(retryAfterOf(first.error), start.add(_backoff(1)));
 
           final Outcome<String> blocked = env.getToken();
           env.async.flushMicrotasks();
@@ -498,17 +496,18 @@ void main() {
             failed.error,
             isFisException('too-many-requests', httpStatus: 429),
           );
-          final DateTime? retryAfter =
-              (failed.error! as FirebaseInstallationsException).retryAfter;
+          final DateTime? retryAfter = retryAfterOf(failed.error);
           expect(retryAfter, now.add(_backoff(n)), reason: 'failure $n');
 
           final Outcome<String> blocked = env.getToken();
           env.async.flushMicrotasks();
           expect(blocked.error, isFisException('too-many-requests'));
           expect(
-            (blocked.error! as FirebaseInstallationsException).retryAfter,
-            retryAfter,
+            (blocked.error! as InstallationsServerException).httpStatus,
+            isNull,
+            reason: 'a blocked call sends nothing',
           );
+          expect(retryAfterOf(blocked.error), retryAfter);
           expect(env.fis.count(FisRoute.create), n);
           env.async.elapse(retryAfter!.difference(env.clock()));
         }
@@ -523,10 +522,7 @@ void main() {
         final Outcome<String> forced = env.getToken(forceRefresh: true);
         env.async.flushMicrotasks();
         expect(forced.error, isFisException('too-many-requests'));
-        expect(
-          (forced.error! as FirebaseInstallationsException).retryAfter,
-          now.add(_backoff(1)),
-        );
+        expect(retryAfterOf(forced.error), now.add(_backoff(1)));
       });
     });
 
@@ -543,10 +539,7 @@ void main() {
         final Outcome<String> blocked = env.getToken();
         env.async.flushMicrotasks();
         expect(blocked.error, isFisException('too-many-requests'));
-        expect(
-          (blocked.error! as FirebaseInstallationsException).retryAfter,
-          failedAt.add(_backoff(1)),
-        );
+        expect(retryAfterOf(blocked.error), failedAt.add(_backoff(1)));
         expect(env.fis.count(FisRoute.create), 2);
       });
     });

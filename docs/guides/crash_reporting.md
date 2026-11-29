@@ -73,7 +73,7 @@ Which transport of `firebase_error_reporting_dart` to use:
 | --- | --- | --- |
 | An app in users' hands (desktop, the web) | `relay`, to a relay of yours | none: the relay holds it |
 | A server or a job on Cloud Run, Cloud Run functions, GKE or App Engine | `structuredLog`, a JSON line on standard output that the platform's logging agent passes on | none |
-| Any other server, job or tool you run | `direct`, with a service account or Application Default Credentials | the service account's |
+| Any other server, job or tool you run | `directWithCredentials`, with a service account or Application Default Credentials | the service account's |
 
 ### A Sentry-protocol tracker
 

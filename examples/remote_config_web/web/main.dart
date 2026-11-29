@@ -20,6 +20,7 @@ FirebaseInstallations? _installations;
 FirebaseRemoteConfig? _config;
 FirebaseApp? _app;
 StreamSubscription<RemoteConfigUpdate>? _updates;
+StreamSubscription<FirebaseRemoteConfigException>? _warnings;
 int _generation = 0;
 
 void main() {
@@ -36,6 +37,8 @@ Future<void> _disconnect() async {
   _generation++;
   await _updates?.cancel();
   _updates = null;
+  await _warnings?.cancel();
+  _warnings = null;
   final FirebaseRemoteConfig? config = _config;
   final FirebaseInstallations? installations = _installations;
   final KeyValueStore? store = _store;
@@ -75,16 +78,15 @@ Future<void> _connect() async {
       app,
       store: store,
     );
-    final FirebaseRemoteConfig config = FirebaseRemoteConfig(
+    _app = app;
+    _store = store;
+    _installations = installations;
+    final FirebaseRemoteConfig config = await FirebaseRemoteConfig.create(
       app,
       installations: installations,
       defaults: _defaults,
     );
-    _app = app;
-    _store = store;
-    _installations = installations;
     _config = config;
-    await config.ensureInitialized();
     if (generation != _generation) return;
     _listen(config, generation);
     _el<HTMLButtonElement>('fetch').disabled = false;
@@ -142,9 +144,15 @@ void _listen(FirebaseRemoteConfig config, int generation) {
       final String text = error is FirebaseRemoteConfigException
           ? error.code
           : '$error';
-      _log('Realtime problem: $text', problem: true);
+      _log('Realtime stopped: $text', problem: true);
     },
   );
+  _warnings = config.onRealtimeWarning.listen((
+    FirebaseRemoteConfigException warning,
+  ) {
+    if (generation != _generation) return;
+    _log('Realtime problem: ${warning.code}', problem: true);
+  });
 }
 
 void _showValues(FirebaseRemoteConfig config) {

@@ -8,8 +8,10 @@ import 'package:meta/meta.dart';
 
 import 'format.dart';
 import 'model.dart';
+import 'options.dart';
 import 'store.dart';
 import 'transport.dart';
+import 'wire.dart' show sentUrl;
 
 /// Decides what happens to an event before it is queued: return it, a changed copy (see
 /// [ErrorEvent.copyWith]), or null to drop it.
@@ -45,119 +47,59 @@ class ErrorReporter {
   ///   Reporting keeps at most 10,000 pairs of a version and an error group.
   /// * [transport] says how events travel; see [ErrorReportingTransport].
   /// * [store] keeps the queue between runs; memory by default.
-  /// * [libraryFramePrefixes]: in the [MessageFormat.v8] format, the frames at the top of a stack whose URI
-  ///   starts with one of these are left out, up to the first other frame, so the console titles and groups
-  ///   the error by the program's own code. By default the core libraries and Flutter
-  ///   ([defaultLibraryFramePrefixes]); add the prefixes of other libraries (`'package:bloc/'`), or pass an
-  ///   empty set to send every frame. When every frame is a library frame, all are sent.
-  /// * [collectionEnabledByDefault] applies until [setCollectionEnabled] is called.
+  /// * [options] tunes formatting, the rate limits, the queue and the send delay; see [ErrorReporterOptions].
   /// * [beforeSend] sees each event after it is formatted, to scrub or drop it. An exception it throws drops
   ///   the event.
-  /// * [maxQueueLength] caps the queue; the oldest events go first.
   /// * [httpClient] sends the reports, for example through a proxy or with custom TLS settings. A client
   ///   passed here is not closed by [close].
-  /// * [clock] and [random] are test seams. They still work here but are deprecated: use [ErrorReporter.test].
+  /// * [onDiagnostic] receives the problems the reporter meets (by default `dart:developer`'s `log`). They never
+  ///   hold a credential.
+  ///
+  /// Throws an [ArgumentError] for an empty [service], a limit of [options] under 1, or a direct transport on an
+  /// app whose options have no valid `projectId`.
   ErrorReporter(
     FirebaseApp app, {
     required String service,
     String? version,
     required ErrorReportingTransport transport,
     ErrorReportingStore? store,
-    MessageFormat messageFormat = MessageFormat.v8,
-    Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
-    bool collectionEnabledByDefault = true,
+    ErrorReporterOptions options = const ErrorReporterOptions(),
     BeforeSend? beforeSend,
-    int maxQueueLength = 100,
-    int maxEventsPerMinute = 30,
-    int maxSimilarEventsPerMinute = 5,
-    Duration sendDelay = const Duration(seconds: 2),
     http.Client? httpClient,
-    @Deprecated('Use ErrorReporter.test') DateTime Function()? clock,
-    @Deprecated('Use ErrorReporter.test') math.Random? random,
-    void Function(String message)? onDiagnostic,
-  }) : this._(
+    void Function(ReporterDiagnostic diagnostic)? onDiagnostic,
+  }) : this.test(
          app,
          service: service,
          version: version,
          transport: transport,
          store: store,
-         messageFormat: messageFormat,
-         libraryFramePrefixes: libraryFramePrefixes,
-         collectionEnabledByDefault: collectionEnabledByDefault,
+         options: options,
          beforeSend: beforeSend,
-         maxQueueLength: maxQueueLength,
-         maxEventsPerMinute: maxEventsPerMinute,
-         maxSimilarEventsPerMinute: maxSimilarEventsPerMinute,
-         sendDelay: sendDelay,
          httpClient: httpClient,
-         clock: clock,
-         random: random,
          onDiagnostic: onDiagnostic,
        );
 
   /// Creates a reporter with the seams tests need: [clock] for the time of events, rate limits and backoff,
-  /// and [random] for the backoff jitter. The other parameters, [httpClient] among them, are those of
-  /// [ErrorReporter.new].
+  /// and [random] for the backoff jitter. The other parameters are those of [ErrorReporter.new].
   @visibleForTesting
   ErrorReporter.test(
-    FirebaseApp app, {
-    required String service,
-    String? version,
-    required ErrorReportingTransport transport,
-    ErrorReportingStore? store,
-    MessageFormat messageFormat = MessageFormat.v8,
-    Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
-    bool collectionEnabledByDefault = true,
-    BeforeSend? beforeSend,
-    int maxQueueLength = 100,
-    int maxEventsPerMinute = 30,
-    int maxSimilarEventsPerMinute = 5,
-    Duration sendDelay = const Duration(seconds: 2),
-    http.Client? httpClient,
-    DateTime Function()? clock,
-    math.Random? random,
-    void Function(String message)? onDiagnostic,
-  }) : this._(
-         app,
-         service: service,
-         version: version,
-         transport: transport,
-         store: store,
-         messageFormat: messageFormat,
-         libraryFramePrefixes: libraryFramePrefixes,
-         collectionEnabledByDefault: collectionEnabledByDefault,
-         beforeSend: beforeSend,
-         maxQueueLength: maxQueueLength,
-         maxEventsPerMinute: maxEventsPerMinute,
-         maxSimilarEventsPerMinute: maxSimilarEventsPerMinute,
-         sendDelay: sendDelay,
-         httpClient: httpClient,
-         clock: clock,
-         random: random,
-         onDiagnostic: onDiagnostic,
-       );
-
-  ErrorReporter._(
     this.app, {
     required this.service,
     this.version,
     required this.transport,
     ErrorReportingStore? store,
-    required this.messageFormat,
-    required Set<String> libraryFramePrefixes,
-    required bool collectionEnabledByDefault,
+    ErrorReporterOptions options = const ErrorReporterOptions(),
     BeforeSend? beforeSend,
-    required this.maxQueueLength,
-    required this.maxEventsPerMinute,
-    required this.maxSimilarEventsPerMinute,
-    required this.sendDelay,
     http.Client? httpClient,
     DateTime Function()? clock,
     math.Random? random,
-    void Function(String message)? onDiagnostic,
-  }) : libraryFramePrefixes = Set<String>.unmodifiable(libraryFramePrefixes),
+    void Function(ReporterDiagnostic diagnostic)? onDiagnostic,
+  }) : options = options.copyWith(
+         libraryFramePrefixes: Set<String>.unmodifiable(
+           options.libraryFramePrefixes,
+         ),
+       ),
        _store = store ?? ErrorReportingStore.memory(),
-       _defaultEnabled = collectionEnabledByDefault,
        _beforeSend = beforeSend,
        _client = httpClient ?? http.Client(),
        _ownsClient = httpClient == null,
@@ -167,9 +109,9 @@ class ErrorReporter {
     if (service.trim().isEmpty) {
       throw ArgumentError.value(service, 'service', 'must not be empty');
     }
-    if (maxQueueLength < 1 ||
-        maxEventsPerMinute < 1 ||
-        maxSimilarEventsPerMinute < 1) {
+    if (options.maxQueueLength < 1 ||
+        options.maxEventsPerMinute < 1 ||
+        options.maxSimilarEventsPerMinute < 1) {
       throw ArgumentError(
         'The queue length and the rate limits must be at least 1.',
       );
@@ -199,46 +141,31 @@ class ErrorReporter {
   /// How events are delivered.
   final ErrorReportingTransport transport;
 
-  /// How errors become messages.
-  final MessageFormat messageFormat;
-
-  /// The URI prefixes of the library frames left out at the top of a [MessageFormat.v8] message.
-  final Set<String> libraryFramePrefixes;
-
-  /// The most events kept in the queue.
-  final int maxQueueLength;
-
-  /// The most events recorded in a minute.
-  final int maxEventsPerMinute;
-
-  /// The most events of one kind (error type and top frame) recorded in a minute.
-  final int maxSimilarEventsPerMinute;
-
-  /// How long after an error is recorded the queue is sent.
-  final Duration sendDelay;
+  /// How events are formatted, limited and queued.
+  final ErrorReporterOptions options;
 
   /// Events older than this are dropped from the queue: Error Reporting keeps 30 days and refuses an
   /// `eventTime` beyond the retention of the logs.
-  static const Duration maxEventAge = Duration(days: 30);
+  static const Duration _maxEventAge = Duration(days: 30);
 
   final ErrorReportingStore _store;
-  final bool _defaultEnabled;
   final BeforeSend? _beforeSend;
   final http.Client _client;
   final bool _ownsClient;
   final DateTime Function() _clock;
   final math.Random _random;
-  final void Function(String message) _logSink;
+  final void Function(ReporterDiagnostic diagnostic) _logSink;
 
   /// The most attempts at one event that fail with a retryable error before it is dropped: an event the
   /// server always answers with 5xx would otherwise block the queue for 30 days.
-  static const int maxAttemptsPerEvent = 10;
+  static const int _maxAttemptsPerEvent = 10;
 
   /// The longest `context.user` kept, in characters.
-  static const int maxUserLength = 256;
+  static const int _maxUserLength = 256;
 
-  /// The longest field of an [HttpRequestContext] kept, in characters.
-  static const int maxRequestFieldLength = 2048;
+  /// The longest text field of an [HttpRequestContext] kept, in characters. The URLs are not cut: one longer than
+  /// 2,048 characters once stripped of its secrets is left out.
+  static const int _maxRequestFieldLength = 2048;
 
   /// The longest fingerprint kept for the rate limit, in characters.
   static const int _maxKindLength = 300;
@@ -271,15 +198,14 @@ class ErrorReporter {
   final Map<String, List<DateTime>> _recentByKind = <String, List<DateTime>>{};
   final Map<String, int> _droppedByKind = <String, int>{};
 
-  /// Whether events are recorded and sent: the last [setCollectionEnabled], or `collectionEnabledByDefault`.
-  bool get isCollectionEnabled => _enabledSetting ?? _defaultEnabled;
+  /// Whether events are recorded and sent: the last [setCollectionEnabled], or
+  /// [ErrorReporterOptions.collectionEnabledByDefault]. Read it after [ready]: before the store is read, it is the
+  /// default.
+  bool get isCollectionEnabled =>
+      _enabledSetting ?? options.collectionEnabledByDefault;
 
   /// The number of events waiting to be sent.
   int get pendingCount => _queue.length;
-
-  /// The number of error kinds the rate limit keeps track of. For tests.
-  @visibleForTesting
-  int get trackedKinds => _recentByKind.length + _droppedByKind.length;
 
   /// Completes when the saved state is loaded.
   Future<void> get ready => _ready;
@@ -290,6 +216,7 @@ class ErrorReporter {
       state = await _store.load();
     } on Object catch (error) {
       _log(
+        ReporterDiagnosticKind.stateNotRead,
         'The saved state could not be read (${error.runtimeType}); starting empty.',
       );
       state = ErrorReportingState.empty;
@@ -319,7 +246,10 @@ class ErrorReporter {
   /// [typeName] replaces the runtime type of [error] in the header. Pass it on the web: a release build of
   /// `dart2js` shortens type names, so the runtime type changes from build to build.
   ///
-  /// Completes when the event is stored. Never throws.
+  /// Completes when the event is stored (and, on the structured-log transport, written). Never throws. Each
+  /// recorded event saves the queue to the store: with a file store, a loop that awaits one `recordError` after
+  /// another writes the file once per event (saves asked for while one runs become one), so record in bulk
+  /// without awaiting each call.
   Future<void> recordError(
     Object error,
     StackTrace? stack, {
@@ -389,7 +319,7 @@ class ErrorReporter {
   /// The console shows it to everyone with access to the project. Send an opaque id, not an e-mail address.
   Future<void> setUser(String? user) async {
     await _ready;
-    _user = user == null ? null : _cut(user, maxUserLength);
+    _user = user == null ? null : _cut(user, _maxUserLength);
     await _save();
   }
 
@@ -429,6 +359,7 @@ class ErrorReporter {
       await flush().timeout(timeout);
     } on TimeoutException {
       _log(
+        ReporterDiagnosticKind.closeTimedOut,
         'close: the queue was not sent within $timeout; it stays in the store.',
       );
     }
@@ -454,7 +385,10 @@ class ErrorReporter {
     bool substituteStack = true,
   }) async {
     if (_closed) {
-      _log('recordError after close: the error is not recorded.');
+      _log(
+        ReporterDiagnosticKind.recordedAfterClose,
+        'recordError after close: the error is not recorded.',
+      );
       return;
     }
     try {
@@ -470,8 +404,8 @@ class ErrorReporter {
         typeName: typeName,
         description: description,
         stack: trace,
-        format: messageFormat,
-        libraryFramePrefixes: libraryFramePrefixes,
+        format: options.messageFormat,
+        libraryFramePrefixes: options.libraryFramePrefixes,
         reason: reason == null ? null : _describe(reason),
         fatal: fatal,
       );
@@ -488,7 +422,6 @@ class ErrorReporter {
       ErrorEvent? event = ErrorEvent(
         eventTime: _clock().toUtc(),
         message: message,
-        fingerprint: kind,
         reportLocation: formatted.reportLocation,
         user: _user,
         httpRequest: httpRequest == null ? null : _capRequest(httpRequest),
@@ -500,7 +433,10 @@ class ErrorReporter {
         try {
           event = hook(event);
         } on Object catch (error) {
-          _log('beforeSend threw ${error.runtimeType}; the event is dropped.');
+          _log(
+            ReporterDiagnosticKind.beforeSendThrew,
+            'beforeSend threw ${error.runtimeType}; the event is dropped.',
+          );
           return;
         }
         if (event == null) {
@@ -515,11 +451,14 @@ class ErrorReporter {
         // right after `await recordError(...)` has written it. A fatal event does not wait for a backoff.
         await _pump(ignoreBackoff: fatal);
       } else {
-        _schedule(fatal ? Duration.zero : sendDelay);
+        _schedule(fatal ? Duration.zero : options.sendDelay);
       }
     } on Object catch (error) {
       // Never report an error of the reporter: it could loop.
-      _log('The error could not be recorded (${error.runtimeType}).');
+      _log(
+        ReporterDiagnosticKind.recordFailed,
+        'The error could not be recorded (${error.runtimeType}).',
+      );
     }
   }
 
@@ -541,8 +480,8 @@ class ErrorReporter {
       kind,
       () => <DateTime>[],
     );
-    if (_recent.length >= maxEventsPerMinute ||
-        similar.length >= maxSimilarEventsPerMinute) {
+    if (_recent.length >= options.maxEventsPerMinute ||
+        similar.length >= options.maxSimilarEventsPerMinute) {
       return false;
     }
     _recent.add(now);
@@ -551,12 +490,15 @@ class ErrorReporter {
   }
 
   void _trimQueue() {
-    final DateTime oldest = _clock().toUtc().subtract(maxEventAge);
+    final DateTime oldest = _clock().toUtc().subtract(_maxEventAge);
     _queue.removeWhere((ErrorEvent e) => e.eventTime.isBefore(oldest));
-    if (_queue.length > maxQueueLength) {
-      final int extra = _queue.length - maxQueueLength;
+    if (_queue.length > options.maxQueueLength) {
+      final int extra = _queue.length - options.maxQueueLength;
       _queue.removeRange(0, extra);
-      _log('The queue is full: dropped the $extra oldest events.');
+      _log(
+        ReporterDiagnosticKind.queueFull,
+        'The queue is full: dropped the $extra oldest events.',
+      );
     }
   }
 
@@ -618,11 +560,14 @@ class ErrorReporter {
       SendResult result;
       try {
         result = await transport.send(
-          _client,
-          app,
-          event.toReportJson(service: service, version: version),
-          proceed: () => !_closed && isCollectionEnabled,
-          event: event,
+          event,
+          TransportContext(
+            app: app,
+            client: _client,
+            service: service,
+            version: version,
+            proceed: () => !_closed && isCollectionEnabled,
+          ),
         );
       } on Object catch (error) {
         result = RetryLater('the transport threw ${error.runtimeType}');
@@ -639,6 +584,7 @@ class ErrorReporter {
           _remove(event);
           await _save();
           _log(
+            ReporterDiagnosticKind.eventRefused,
             'Error Reporting refused an event (HTTP $status); it is dropped: ${_cap(body)}',
           );
         case RetryLater(:final String reason, :final Duration? after):
@@ -646,8 +592,9 @@ class ErrorReporter {
               ? _failingAttempts + 1
               : 1;
           _failing = event;
-          if (_failingAttempts >= maxAttemptsPerEvent) {
+          if (_failingAttempts >= _maxAttemptsPerEvent) {
             _log(
+              ReporterDiagnosticKind.eventGaveUp,
               'Sending an event failed $_failingAttempts times ($reason); it is dropped.',
             );
             _failing = null;
@@ -664,6 +611,7 @@ class ErrorReporter {
               : backoff;
           _notBefore = _clock().add(wait);
           _log(
+            ReporterDiagnosticKind.sendFailed,
             'Sending failed ($reason); trying again in ${wait.inSeconds} s.',
           );
           _schedule(wait, replace: true);
@@ -706,40 +654,48 @@ class ErrorReporter {
           ErrorReportingState(
             user: _user,
             collectionEnabled: _enabledSetting,
-            queue: List<ErrorEvent>.unmodifiable(_queue),
+            // ErrorReportingState copies it.
+            queue: _queue,
           ),
         );
       } on Object catch (error) {
-        _log('The state could not be saved (${error.runtimeType}).');
+        _log(
+          ReporterDiagnosticKind.stateNotSaved,
+          'The state could not be saved (${error.runtimeType}).',
+        );
       }
     });
   }
 
-  void _log(String message) {
+  void _log(ReporterDiagnosticKind kind, String message) {
     try {
-      _logSink(message);
+      _logSink(ReporterDiagnostic(kind, message));
     } on Object {
       // A diagnostic sink that throws must not break the reporter.
     }
   }
 
-  static HttpRequestContext _capRequest(HttpRequestContext r) =>
-      HttpRequestContext(
-        method: r.method == null
-            ? null
-            : _cut(r.method!, maxRequestFieldLength),
-        url: r.url == null ? null : _cut(r.url!, maxRequestFieldLength),
-        userAgent: r.userAgent == null
-            ? null
-            : _cut(r.userAgent!, maxRequestFieldLength),
-        referrer: r.referrer == null
-            ? null
-            : _cut(r.referrer!, maxRequestFieldLength),
-        responseStatusCode: r.responseStatusCode,
-        remoteIp: r.remoteIp == null
-            ? null
-            : _cut(r.remoteIp!, maxRequestFieldLength),
-      );
+  static HttpRequestContext _capRequest(
+    HttpRequestContext r,
+  ) => HttpRequestContext(
+    method: r.method == null ? null : _cut(r.method!, _maxRequestFieldLength),
+    // Stripped and capped here, so neither beforeSend nor the store sees a secret; the serializers do it again for
+    // an event a beforeSend changed or an older version stored.
+    url: _sentUri(r.url),
+    userAgent: r.userAgent == null
+        ? null
+        : _cut(r.userAgent!, _maxRequestFieldLength),
+    referrer: _sentUri(r.referrer),
+    responseStatusCode: r.responseStatusCode,
+    remoteIp: r.remoteIp == null
+        ? null
+        : _cut(r.remoteIp!, _maxRequestFieldLength),
+  );
+
+  static Uri? _sentUri(Uri? uri) {
+    final String? text = sentUrl(uri);
+    return text == null ? null : Uri.parse(text);
+  }
 
   /// [text] cut to [max] UTF-16 units, without splitting a surrogate pair.
   static String _cut(String text, int max) => cutText(text, max);
@@ -764,8 +720,8 @@ class ErrorReporter {
     return flat.length <= 500 ? flat : '${cutText(flat, 500)}…';
   }
 
-  static void _defaultLog(String message) {
-    developer.log(message, name: 'firebase_error_reporting');
+  static void _defaultLog(ReporterDiagnostic diagnostic) {
+    developer.log(diagnostic.message, name: 'firebase_error_reporting');
   }
 }
 
@@ -776,3 +732,8 @@ Duration backoffFor(int attempt, double jitter) {
   final int base = math.min(2000 * (1 << exponent), 5 * 60 * 1000);
   return Duration(milliseconds: (base * (0.5 + jitter / 2)).round());
 }
+
+/// The number of error kinds the rate limit of [reporter] keeps track of. For tests; not exported.
+@visibleForTesting
+int trackedKindsOf(ErrorReporter reporter) =>
+    reporter._recentByKind.length + reporter._droppedByKind.length;

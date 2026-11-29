@@ -430,7 +430,12 @@ final class OAuthRedirect extends OAuthResult {
 
 /// The provider's tokens, from its app or SDK: an ID token (for Facebook Limited Login a JWT bound
 /// to the nonce), an access token, or both. They go to Firebase without a code exchange.
-final class OAuthTokens extends OAuthResult {
+///
+/// A presenter may return a subclass that carries what the provider returned next to the tokens
+/// (`AppleOAuthTokens` of `secure_flow_flutter`); match it with a pattern:
+/// `if (result case AppleOAuthTokens(:final details))`. A subclass must be `base`, `final` or
+/// `sealed`.
+base class OAuthTokens extends OAuthResult {
   /// Tokens; at least one of [idToken] and [accessToken] must be a non-empty string, otherwise an
   /// [ArgumentError] is thrown.
   OAuthTokens({this.idToken, this.accessToken}) {

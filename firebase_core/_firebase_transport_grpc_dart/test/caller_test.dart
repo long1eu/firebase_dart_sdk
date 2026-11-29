@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/testing.dart';
 import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
 import 'package:grpc/grpc.dart';
 import 'package:protobuf/well_known_types/google/protobuf/wrappers.pb.dart';
@@ -76,7 +77,7 @@ void main() {
     await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
     caller = GrpcCaller(
       GrpcTarget(host: '127.0.0.1', port: server.port!, secure: false),
-      maxInboundMessageBytes: 1 << 20,
+      options: GrpcChannelOptions(maxInboundMessageBytes: 1 << 20),
     );
   });
 
@@ -86,7 +87,7 @@ void main() {
     await server.shutdown();
   });
 
-  RequestTokens tokens({Uri? origin}) => RequestTokens.forTesting(
+  RequestTokens tokens({Uri? origin}) => fakeRequestTokens(
     origin: origin ?? caller.target.origin,
     authToken: fakeAuthToken,
     appCheckToken: fakeAppCheckToken,
@@ -217,9 +218,7 @@ void main() {
     });
 
     test('tokens without values send no token headers', () async {
-      await start(
-        RequestTokens.forTesting(origin: caller.target.origin),
-      ).toList();
+      await start(fakeRequestTokens(origin: caller.target.origin)).toList();
 
       final Map<String, String> metadata = service.metadata.single;
       expect(metadata.containsKey('authorization'), isFalse);

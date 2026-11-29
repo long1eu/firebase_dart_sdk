@@ -536,8 +536,8 @@ if (canSignInWithApple(relay: relay)) {
   ```
 
   With the native sheet the code is not in the result: read it with
-  `presenter.detailsOf(apple.providerAppTokens!)?.authorizationCode` and call `revokeToken(code)` without a
-  `redirectUri`.
+  `(apple.providerAppTokens as AppleOAuthTokens).details.authorizationCode` of `secure_flow_flutter` and call
+  `revokeToken(code)` without a `redirectUri`.
 - **Shared machines.** Whoever can read the authorization URL (on Linux another local user, through `/proc`) can
   deliver a token of their own Apple account to your listener, and your app signs in to their account. See "What it
   does not protect against" in the `secure_flow` README for the mitigations; show the person which account they

@@ -119,7 +119,7 @@ void main() {
       addTearDown(server.close);
       final ClientChannelBase channel = createGrpcChannel(
         GrpcTarget(host: '127.0.0.1', port: server.port, secure: false),
-        maxInboundMessageBytes: 1 << 20,
+        GrpcChannelOptions(maxInboundMessageBytes: 1 << 20),
       );
       final ClientMethod<List<int>, List<int>> method =
           ClientMethod<List<int>, List<int>>(
@@ -192,7 +192,7 @@ void main() {
       await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
       final ClientChannelBase channel = createGrpcChannel(
         GrpcTarget(host: '127.0.0.1', port: server.port!, secure: false),
-        maxInboundMessageBytes: 1 << 20,
+        GrpcChannelOptions(maxInboundMessageBytes: 1 << 20),
       );
       final List<Object> errors = <Object>[];
       await Client(channel)
@@ -241,7 +241,7 @@ import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
 Future<void> main(List<String> args) async {
   final ClientChannelBase channel = createGrpcChannel(
     GrpcTarget(host: '127.0.0.1', port: int.parse(args[0]), secure: false),
-    maxInboundMessageBytes: 1 << 20,
+    const GrpcChannelOptions(maxInboundMessageBytes: 1 << 20),
   );
   final ClientMethod<List<int>, List<int>> method = ClientMethod<List<int>, List<int>>(
     '/test.Probe/Call',

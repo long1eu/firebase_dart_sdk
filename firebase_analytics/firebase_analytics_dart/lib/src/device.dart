@@ -4,6 +4,28 @@ import 'device_stub.dart'
     if (dart.library.io) 'device_io.dart'
     if (dart.library.js_interop) 'device_web.dart';
 
+/// The kind of device, as Google Analytics reports it.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
+enum DeviceCategory {
+  /// A desktop or laptop computer.
+  desktop('desktop'),
+
+  /// A tablet.
+  tablet('tablet'),
+
+  /// A phone.
+  mobile('mobile'),
+
+  /// A television. Sent as `smart TV`, the spelling of the Measurement Protocol reference.
+  smartTv('smart TV');
+
+  const DeviceCategory(this.wire);
+
+  /// The value of the `category` field of the request.
+  final String wire;
+}
+
 /// The `device` block of a request: what Google Analytics reports in its Tech reports.
 ///
 /// The client sends none unless one is passed to the `FirebaseAnalytics` constructor. The reference calls
@@ -32,8 +54,8 @@ class AnalyticsDevice {
   /// a browser: the language and the screen resolution.
   factory AnalyticsDevice.detect() => detectDevice();
 
-  /// `desktop`, `tablet`, `mobile` or `smart TV`.
-  final String? category;
+  /// The kind of device.
+  final DeviceCategory? category;
 
   /// The language, ISO 639-1 with an optional region: `en` or `en-US`.
   final String? language;
@@ -61,7 +83,7 @@ class AnalyticsDevice {
 
   /// A copy with the given fields replaced. A null argument keeps the field; it cannot clear one.
   AnalyticsDevice copyWith({
-    String? category,
+    DeviceCategory? category,
     String? language,
     String? screenResolution,
     String? operatingSystem,
@@ -83,25 +105,11 @@ class AnalyticsDevice {
     browserVersion: browserVersion ?? this.browserVersion,
   );
 
-  /// A copy with the non-null fields of [other] replacing these.
-  AnalyticsDevice merge(AnalyticsDevice other) => AnalyticsDevice(
-    category: other.category ?? category,
-    language: other.language ?? language,
-    screenResolution: other.screenResolution ?? screenResolution,
-    operatingSystem: other.operatingSystem ?? operatingSystem,
-    operatingSystemVersion:
-        other.operatingSystemVersion ?? operatingSystemVersion,
-    model: other.model ?? model,
-    brand: other.brand ?? brand,
-    browser: other.browser ?? browser,
-    browserVersion: other.browserVersion ?? browserVersion,
-  );
-
   /// The `device` field of a request, or null when no field is set.
   @internal
   Map<String, String>? toRequest() {
     final Map<String, String> out = <String, String>{
-      'category': ?_clean(category),
+      'category': ?category?.wire,
       'language': ?_clean(language),
       'screen_resolution': ?_clean(screenResolution),
       'operating_system': ?_clean(operatingSystem),

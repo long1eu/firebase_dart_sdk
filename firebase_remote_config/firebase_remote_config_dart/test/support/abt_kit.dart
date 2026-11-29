@@ -206,7 +206,11 @@ final class AbtKit {
 
   /// Writes [text] as the experiments record.
   void writeRaw(String? text) {
-    h.settle(env.store.write(experimentsKey, text));
+    h.settle(
+      text == null
+          ? env.store.remove(experimentsKey)
+          : env.store.write(experimentsKey, text),
+    );
   }
 
   /// Tracks whether [future] completed, without waiting for it; errors are kept, not thrown.

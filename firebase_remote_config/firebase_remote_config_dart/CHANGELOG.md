@@ -1,9 +1,10 @@
 ## Unreleased
 
 - `RemoteConfigErrorCode` and `FirebaseRemoteConfigException.errorCode`: the codes as an enum, with `unknown`
-  for a code the package does not know. `firebaseRemoteConfigExceptionCodes` is deprecated.
-- `FirebaseRemoteConfig.test(...)` takes the origin, clock, random and delay seams for tests; the same
-  parameters of the main constructor are deprecated.
+  for a code the package does not know.
+- `FirebaseRemoteConfig.test(...)` takes the origin, clock, random and delay seams for tests.
+- `FirebaseRemoteConfig.create(...)`: creates the instance and completes when the stored records are loaded.
+- `onRealtimeWarning`: the realtime problems the stream recovers from (see Breaking).
 - Documentation: section numbers and provenance notes are gone from the public doc comments; every stream
   says whether it is broadcast and whether it replays; `RemoteConfigValue` explains why `as*` return null
   where the typed getters of `FirebaseRemoteConfig` fall back to a default.
@@ -19,6 +20,32 @@
   the experiment user properties (`firebase<experimentId>` = variant id, null for an ended experiment)
   and the `set_firebase_experiment_state` event after each `activate()` that returns true; `reset()`
   clears them. The ids handed over are kept in an `experiments` record.
+
+### Breaking (unreleased API)
+
+The package has never been published, so these change the API of 0.1.0 before its release.
+
+- `FirebaseRemoteConfigException` is a sealed class with the subtypes `RemoteConfigClientException`,
+  `RemoteConfigThrottledException` and `RemoteConfigServerException`. `throttledUntil` (non-null) is on the
+  throttled one and, nullable, on the server one (a 502, 503 or 504 starts a window and keeps `fetch-status`);
+  `httpStatus`, `serverStatus` and `serverMessage` are on those two only. `fetch-client-parse` no longer carries
+  `httpStatus: 200`. Migration: `on RemoteConfigThrottledException catch (e)` and read `e.throttledUntil`, or
+  switch on the sealed family.
+- The exception constructor and `withThrottle` are gone; the package creates its exceptions (tests use
+  `remoteConfigError` from `src/exception.dart`). `code` and `errorCode` keep their values.
+- `firebaseRemoteConfigExceptionCodes` is removed. Migration: `RemoteConfigErrorCode.values`.
+- The deprecated `serverOrigin`, `realtimeOrigin`, `clock`, `random` and `delay` parameters of the
+  `FirebaseRemoteConfig` constructor are removed. Migration: `FirebaseRemoteConfig.test`.
+- `ValueSource.valueStatic`, `valueDefault` and `valueRemote` are now `ValueSource.none`, `defaults` and `remote`.
+- `fetch` and `fetchAndActivate` take `fetchTimeout` per call, as the constructor does (it was `timeout`).
+- `onConfigUpdated` carries updates only. An error event is fatal (`realtime-unavailable`, or a `stream-error`
+  that stopped the stream) and is followed by the end of the stream, where it used to leave the stream open
+  after a `stream-error`. The problems the stream recovers from (`stream-error` after eight failures,
+  `update-message-invalid`, `update-not-fetched`) moved to the new `onRealtimeWarning`. Migration: listen to both
+  where you listened to `onError`; `cancelOnError` is safe on `onConfigUpdated` now.
+- The `FirebaseInstallations` constructor argument `headers` is replaced by `androidPackage`, `androidCert` and
+  `iosBundleId` (see `firebase_installations_dart`), and `KeyValueStore` has `remove` (a store you implement must
+  add it).
 
 ## 0.1.0
 

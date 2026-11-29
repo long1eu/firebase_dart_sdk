@@ -307,13 +307,14 @@ void main() {
       test('refused: ${entry.key}', () {
         final FirebaseApp app = testApp();
         for (final FirebaseAI Function() build in <FirebaseAI Function()>[
-          () => FirebaseAI.googleAI(
+          () => FirebaseAI.test(
             app: app,
             httpClient: FakeServer(),
             serverOrigin: Uri.parse(entry.key),
           ),
-          () => FirebaseAI.agentPlatform(
+          () => FirebaseAI.test(
             app: app,
+            location: 'global',
             httpClient: FakeServer(),
             serverOrigin: Uri.parse(entry.key),
           ),
@@ -459,7 +460,7 @@ void main() {
           .generateContent(_prompt);
       expect(response.text, 'still works');
 
-      final FirebaseAI owning = FirebaseAI.googleAI(
+      final FirebaseAI owning = FirebaseAI.test(
         app: env.app,
         serverOrigin: testOrigin,
       );

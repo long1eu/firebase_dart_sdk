@@ -20,7 +20,11 @@ const ConnectorConfig _connector = ConnectorConfig(
 );
 
 DataConnect _dataConnect(FirebaseApp app, FakeTransport transport) =>
-    DataConnect(app, connector: _connector, transportFactory: transport.create);
+    DataConnect.test(
+      app,
+      connector: _connector,
+      transportFactory: transport.create,
+    );
 
 TypeMatcher<DataConnectException> _isCode(String code) =>
     isA<DataConnectException>().having((e) => e.code, 'code', code);
@@ -67,7 +71,7 @@ void main() {
 
     test('a REST call in flight is aborted', () async {
       final MockRestClient client = MockRestClient()..hold();
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         newTestApp(),
         connector: _connector,
         httpClient: client,
@@ -146,7 +150,7 @@ void main() {
         final FirebaseApp app = newTestApp();
         installAuth(app, FakeAuthProvider()..holdCalls());
         final FakeTransport transport = FakeTransport();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           transportFactory: transport.create,
@@ -213,6 +217,26 @@ void main() {
         expect(events.errors, <Matcher>[_isCode('client-closed')]);
         expect(events.done, isTrue);
         expect(transport.calls, isEmpty);
+      },
+    );
+  });
+
+  group("the caller's own streams", () {
+    test(
+      'close() completes when the cancel of onTokenChanged never does',
+      () async {
+        final FirebaseApp app = newTestApp();
+        final _NeverCancelledAuth auth = _NeverCancelledAuth();
+        app.authProvider = auth;
+        final FakeTransport transport = FakeTransport();
+        final DataConnect dc = _dataConnect(app, transport);
+        // A query listens to onTokenChanged.
+        await dc.executeQuery('ListItems');
+        final int cancelsBefore = auth.cancels;
+
+        await dc.close().timeout(const Duration(seconds: 5));
+        expect(auth.cancels, greaterThan(cancelsBefore));
+        expect(transport.closeCount, 1);
       },
     );
   });
@@ -286,4 +310,27 @@ void main() {
       expect(transport.calls, isEmpty);
     });
   });
+}
+
+/// An Auth provider whose `onTokenChanged` subscriptions never finish cancelling.
+final class _NeverCancelledAuth extends AuthTokenProvider {
+  /// How many subscriptions were cancelled (their cancel futures never complete).
+  int cancels = 0;
+
+  @override
+  String? get uid => null;
+
+  @override
+  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      GetTokenResult(fakeAuthToken);
+
+  @override
+  Stream<AuthTokenChange> get onTokenChanged {
+    return StreamController<AuthTokenChange>(
+      onCancel: () {
+        cancels += 1;
+        return Completer<void>().future;
+      },
+    ).stream;
+  }
 }

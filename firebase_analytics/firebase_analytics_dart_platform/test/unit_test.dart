@@ -429,14 +429,14 @@ void main() {
       final fa.FirebaseAnalytics before = await FirebaseAnalyticsDart.clientFor(
         Firebase.app(),
       );
-      expect(before.sessionTimeout, const Duration(minutes: 30));
+      expect(before.options.sessionTimeout, const Duration(minutes: 30));
 
       await analytics.setSessionTimeoutDuration(const Duration(minutes: 5));
       final fa.FirebaseAnalytics after = await FirebaseAnalyticsDart.clientFor(
         Firebase.app(),
       );
       expect(after, isNot(same(before)));
-      expect(after.sessionTimeout, const Duration(minutes: 5));
+      expect(after.options.sessionTimeout, const Duration(minutes: 5));
 
       await analytics.logEvent(name: 'level_up');
       await flushed();
@@ -448,7 +448,7 @@ void main() {
       final fa.FirebaseAnalytics client = await FirebaseAnalyticsDart.clientFor(
         Firebase.app(),
       );
-      expect(client.sessionTimeout, const Duration(minutes: 7));
+      expect(client.options.sessionTimeout, const Duration(minutes: 7));
     });
 
     test('after the first event it throws a StateError', () async {
@@ -466,7 +466,7 @@ void main() {
       final fa.FirebaseAnalytics client = await FirebaseAnalyticsDart.clientFor(
         Firebase.app(),
       );
-      expect(client.sessionTimeout, const Duration(minutes: 30));
+      expect(client.options.sessionTimeout, const Duration(minutes: 30));
     });
 
     test('a refused event counts as the first event too', () async {

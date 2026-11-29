@@ -6,7 +6,7 @@
 /// final FakeTransport transport = FakeTransport()
 ///   ..respond(<String, Object?>{'items': <Object?>[]})
 ///   ..fail(RpcStatus.unauthenticated);
-/// final DataConnect dc = DataConnect(..., transportFactory: transport.create);
+/// final DataConnect dc = DataConnect.test(..., transportFactory: transport.create);
 /// ```
 ///
 /// Each `execute` takes the next scripted entry; with none left it answers [FakeTransport.fallback].
@@ -74,7 +74,7 @@ final class FakeTransport implements OperationTransport {
   /// A transport; with [applyTokens] false it records the tokens without spending them.
   FakeTransport({this.applyTokens = true});
 
-  /// Whether each attempt spends its tokens through `headersFor` (as the real transports do).
+  /// Whether each attempt spends its tokens through `takeHeaders` (as the real transports do).
   final bool applyTokens;
 
   /// What an attempt answers when the script is empty: a response with empty data.
@@ -165,7 +165,7 @@ final class FakeTransport implements OperationTransport {
         ? <String, String>{
             for (final MapEntry<String, String> entry
                 in tokens
-                    .headersFor(
+                    .takeHeaders(
                       tokenUrl(kind),
                       auth: AuthHeaderStyle.firebaseAuthToken,
                     )

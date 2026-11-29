@@ -30,7 +30,11 @@ void main() {
       ),
       name: 'functions-web-${DateTime.now().microsecondsSinceEpoch}',
     );
-    functions = FirebaseFunctions(app, emulatorHost: emulatorHost);
+    functions = FirebaseFunctions.emulator(
+      app,
+      host: emulatorHostName,
+      port: emulatorPort,
+    );
   });
 
   tearDown(() async {
@@ -116,25 +120,23 @@ void main() {
     expect(times[1] - times[0], greaterThan(const Duration(seconds: 5)));
   });
 
-  test('an abort during a stream ends it with cancelled', () async {
-    final Completer<void> abort = Completer<void>();
+  test('cancelling the subscription stops a running stream', () async {
     final List<Object?> seen = <Object?>[];
-    final Future<void> done = functions
+    final Completer<void> first = Completer<void>();
+    final StreamSubscription<CallableStreamEvent> subscription = functions
         .httpsCallable('streamSlow')
-        .stream(null, abort.future)
-        .forEach((CallableStreamEvent event) {
-          seen.add((event as CallableMessage).data);
-          abort.complete();
-        });
-    await expectLater(
-      done,
-      throwsA(
-        isA<FirebaseFunctionsException>()
-            .having((e) => e.code, 'code', 'cancelled')
-            .having((e) => e.message, 'message', 'The call was cancelled.')
-            .having((e) => e.httpStatus, 'httpStatus', isNull),
-      ),
-    );
+        .stream()
+        .listen(
+          (CallableStreamEvent event) {
+            seen.add((event as CallableMessage).data);
+            first.complete();
+          },
+          onError: (Object error) => fail('an error after the cancel: $error'),
+          onDone: () => fail('done after the cancel'),
+        );
+    await first.future;
+    await subscription.cancel();
+    await Future<void>.delayed(const Duration(seconds: 1));
     expect(seen, <Object?>['a']);
   });
 

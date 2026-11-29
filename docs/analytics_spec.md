@@ -86,18 +86,24 @@ final analytics = FirebaseAnalytics(
   transport: AnalyticsTransport.relay(Uri.parse('https://example.com/collect')),
   // or AnalyticsTransport.direct(apiSecret: '...'): internal tools and servers only
   store: FileAnalyticsStore(directory),          // from io.dart; AnalyticsStore.memory() by default
-  region: AnalyticsRegion.global,                // .eu uses region1.google-analytics.com
-  sessionTimeout: const Duration(minutes: 30),
-  collectionEnabledByDefault: true,
-  httpClient: client, clock: clock, random: random,
+  options: const AnalyticsOptions(               // sessionTimeout, collectionEnabledByDefault, batchDelay, maxQueuedEvents
+    sessionTimeout: Duration(minutes: 30),
+    collectionEnabledByDefault: true,
+  ),
+  httpClient: client,                            // optional: a proxy or custom TLS
+  onWarning: (AnalyticsWarning warning) {},      // a sealed type; the default logs to dart:developer
 );
+// The EU endpoint is a setting of the direct transport:
+// AnalyticsTransport.direct(apiSecret: '...', region: AnalyticsRegion.eu)
+// Tests use FirebaseAnalytics.test(...), which also takes a clock and a random source.
 
 await analytics.logEvent(name: 'level_up', parameters: {'level': 3});
 await analytics.setUserId('user-123');                 // null clears it
 await analytics.setUserProperty(name: 'plan', value: 'pro');
 await analytics.setDefaultEventParameters({'app_version': '1.4.0'});
-await analytics.setConsent(adUserData: false, adPersonalization: false);
-await analytics.setConsent(analyticsStorage: false);  // nothing is queued or sent while denied
+await analytics.setConsent(adUserData: ConsentStatus.denied, adPersonalization: ConsentStatus.denied);
+await analytics.setConsent(analyticsStorage: ConsentStatus.denied);  // nothing is queued or sent while denied
+final ConsentState consent = await analytics.getConsent();   // what was set; a field is null when never set
 await analytics.setAnalyticsCollectionEnabled(false);  // persisted; queued events are dropped
 await analytics.resetAnalyticsData();                  // new client id; clears the user id, properties, session and queue
 final String? id = await analytics.appInstanceId;      // the client id; null while analytics storage is denied
@@ -120,8 +126,8 @@ Decisions behind the proposal:
   name length and characters, reserved names and prefixes (`firebase_`, `google_`, `ga_`), the number
   of parameters per event, parameter name and value lengths, user property name and value lengths,
   and the number of user properties ([protocol §4](analytics_protocol.md#4-names-and-limits)). An invalid
-  event throws `FirebaseAnalyticsException` with a kebab-case code (`invalid-event-name`,
-  `invalid-parameter`, `reserved-name` and so on). The native SDKs drop invalid events silently and log
+  event throws `FirebaseAnalyticsException` with a `kind` (`AnalyticsErrorCode.invalidEventName`,
+  `invalidParameter`, `reservedName` and so on; the string `code` is kebab-case). The native SDKs drop invalid events silently and log
   them. Throwing is a deliberate difference, listed in the parity document, because a silent drop
   hides mistakes during development, and the server never reports them
   ([protocol §9](analytics_protocol.md#9-validation-in-the-client-throw)).

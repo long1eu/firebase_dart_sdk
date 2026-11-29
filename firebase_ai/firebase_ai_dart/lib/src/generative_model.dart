@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:firebase_ai_dart/src/backend.dart';
 import 'package:firebase_ai_dart/src/chat.dart';
 import 'package:firebase_ai_dart/src/config.dart';
@@ -16,9 +19,10 @@ import 'package:firebase_ai_dart/src/validation.dart';
 /// of a closed `FirebaseAI` fail with `ai-closed`.
 ///
 /// Each call takes a `timeout`, which replaces the model's `requestTimeout` (and for a stream also
-/// its `streamIdleTimeout`) and must not be negative, and an `abortTrigger`: when that future
-/// completes, also with an error, the request is aborted and the call fails with `cancelled`. An
-/// abort stops the client's work only; the backend may still finish the request and bill it.
+/// its `streamIdleTimeout`) and must not be negative. A call that returns a future also takes an
+/// `abortTrigger`: when that future completes, also with an error, the request is aborted and the
+/// call fails with `cancelled`. A stream has none: cancelling its subscription aborts its request.
+/// An abort stops the client's work only; the backend may still finish the request and bill it.
 final class GenerativeModel {
   GenerativeModel._(this._core);
 
@@ -60,20 +64,24 @@ final class GenerativeModel {
     return _core.generate(contents, settings, call);
   }
 
-  /// A single-subscription stream of the chunks of one generation; nothing is sent until it is
-  /// listened to.
+  /// A stream of the chunks of one generation. It is lazy: nothing is sent, no deadline runs and
+  /// no place among the instance's calls is taken until it is listened to.
+  ///
+  /// Every listener starts its own request, with its own deadline: listen once to pay for one
+  /// generation, and listen again only to ask again (for example when a `StreamBuilder` resubscribes
+  /// after a rebuild). The stream can be listened to by several listeners at once; cancelling one
+  /// subscription aborts that listener's request only.
   ///
   /// Every SSE event that decodes is emitted, also one that carries only `usageMetadata` or
-  /// `promptFeedback`. Cancelling the subscription aborts the request and is not an error. When
-  /// the stream fails after at least one chunk, the exception's `response` holds the aggregate of
-  /// the chunks emitted. A stream ends with `deadline-exceeded` when no bytes, or no event, arrive
+  /// `promptFeedback`. Cancelling a subscription aborts its request and is not an error. When the
+  /// stream fails after at least one chunk, the exception's `response` holds the aggregate of the
+  /// chunks emitted. A stream ends with `deadline-exceeded` when no bytes, or no event, arrive
   /// for the model's `streamIdleTimeout` (or [timeout]); a keep-alive comment does not count as an
   /// event.
   ///
   /// The arguments are checked before this method returns, as for [generateContent], and their
-  /// errors are thrown synchronously. The call's deadline starts here, not at the listen: a stream
-  /// that is never listened to keeps its timer, and its place among the instance's calls, until
-  /// the deadline passes or `FirebaseAI.close()` is called.
+  /// errors are thrown synchronously as [ArgumentError]s: they are programmer errors, not failures
+  /// of the call. Every failure of the call itself is an error event of the stream.
   Stream<GenerateContentResponse> generateContentStream(
     Iterable<Content> prompt, {
     List<SafetySetting>? safetySettings,
@@ -81,9 +89,7 @@ final class GenerativeModel {
     List<Tool>? tools,
     ToolConfig? toolConfig,
     Duration? timeout,
-    Future<void>? abortTrigger,
   }) {
-    abortTrigger?.ignore();
     final List<Content> contents = checkPrompt(prompt);
     final RequestSettings settings = _core.settingsFor(
       safetySettings: safetySettings,
@@ -91,9 +97,30 @@ final class GenerativeModel {
       tools: tools,
       toolConfig: toolConfig,
     );
+    checkTimeout(timeout, 'timeout');
     final StreamRequest request = _core.streamRequest(contents, settings);
-    final AiCall call = _core.startCall(timeout, abortTrigger);
-    return _core.generateStream(request, call, timeout);
+    return Stream<GenerateContentResponse>.multi((
+      MultiStreamController<GenerateContentResponse> controller,
+    ) {
+      final AiCall call = _core.startCall(timeout);
+      bool ended = false;
+      final StreamSubscription<GenerateContentResponse> subscription = _core
+          .generateStream(request, call, timeout)
+          .listen(
+            controller.addSync,
+            onError: controller.addErrorSync,
+            onDone: () {
+              ended = true;
+              controller.closeSync();
+            },
+          );
+      controller
+        ..onPause = subscription.pause
+        ..onResume = subscription.resume
+        // Nothing is left to cancel once the source ended; cancelling then would hold back the
+        // done event of this listener until the cancel future completes.
+        ..onCancel = (() => ended ? null : subscription.cancel());
+    });
   }
 
   /// Counts the tokens [contents] would use, together with the model's system instruction, tools
@@ -164,16 +191,16 @@ final class RequestSettings {
   final ToolConfig? toolConfig;
 }
 
-/// A checked stream request: its URL and body, built before the stream is returned.
+/// A checked stream request: its URL and encoded body, built before the stream is returned.
 final class StreamRequest {
-  /// A request to [url] with [body].
+  /// A request to [url] with the JSON-encoded [body].
   const StreamRequest(this.url, this.body);
 
   /// The `streamGenerateContent` URL.
   final Uri url;
 
-  /// The JSON body.
-  final Map<String, Object?> body;
+  /// The JSON body, encoded.
+  final Uint8List body;
 }
 
 /// Everything a model and its chats need to send requests: the instance's connection, the backend,
@@ -259,11 +286,11 @@ final class ModelCore {
     return settings;
   }
 
-  /// One call, started now: its deadline is [timeout] (else [requestTimeout]) and [abortTrigger]
-  /// aborts it.
+  /// One call, started now: its deadline is [timeout] (else [requestTimeout]) and [abortTrigger],
+  /// given only by a call returning a future, aborts it.
   ///
   /// Throws [ArgumentError] for a negative [timeout].
-  AiCall startCall(Duration? timeout, Future<void>? abortTrigger) {
+  AiCall startCall(Duration? timeout, [Future<void>? abortTrigger]) {
     checkTimeout(timeout, 'timeout');
     return context.startCall(
       timeout: timeout ?? requestTimeout,
@@ -284,7 +311,7 @@ final class ModelCore {
   ) {
     return StreamRequest(
       _url(ModelTask.streamGenerateContent),
-      generateContentBody(_parts(contents, settings)),
+      encodeBody(generateContentBody(_parts(contents, settings))),
     );
   }
 
@@ -317,7 +344,8 @@ final class ModelCore {
 
   /// One `streamGenerateContent` call of [request], within [call]; sent when listened to.
   ///
-  /// [timeout], when given, replaces [streamIdleTimeout] as well.
+  /// [call] must be started when the stream is listened to. [timeout], when given, replaces
+  /// [streamIdleTimeout] as well.
   Stream<GenerateContentResponse> generateStream(
     StreamRequest request,
     AiCall call,

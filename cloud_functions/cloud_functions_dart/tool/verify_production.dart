@@ -252,16 +252,31 @@ class Settings {
   String get label => production ? 'production' : 'emulator';
 }
 
+/// The functions of [app] for [settings]: the emulator when it has a host, else production.
+FirebaseFunctions newFunctions(
+  FirebaseApp app,
+  Settings settings,
+  http.Client client,
+) {
+  final String? emulatorHost = settings.emulatorHost;
+  if (emulatorHost == null) {
+    return FirebaseFunctions(app, region: settings.region, httpClient: client);
+  }
+  final EmulatorHost emulator = EmulatorHost.parse(emulatorHost);
+  return FirebaseFunctions.emulator(
+    app,
+    host: emulator.host,
+    port: emulator.port,
+    region: settings.region,
+    httpClient: client,
+  );
+}
+
 /// The state of one run.
 class Kit {
   Kit(this.settings, this.runId, this.app, this.userAuth, this.expectedUid)
     : client = http.Client() {
-    functions = FirebaseFunctions(
-      app,
-      region: settings.region,
-      emulatorHost: settings.emulatorHost,
-      httpClient: client,
-    );
+    functions = newFunctions(app, settings, client);
   }
 
   final Settings settings;
@@ -548,11 +563,10 @@ Future<CheckResult> _unknownFunction(Kit kit) async {
   // A client of its own: a check that timed out earlier may still be running on the kit's
   // client, and its response must not be read as this one.
   final KitClient client = KitClient(http.Client());
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = newFunctions(
     kit.app,
-    region: kit.settings.region,
-    emulatorHost: kit.settings.emulatorHost,
-    httpClient: client,
+    kit.settings,
+    client,
   );
   try {
     final FirebaseFunctionsException? error = await _errorOf(

@@ -19,7 +19,8 @@ class _NoJitter implements Random {
 
 /// A store that records saves and can fail.
 class _Store implements ErrorReportingStore {
-  _Store([this.state = ErrorReportingState.empty]);
+  _Store([ErrorReportingState? state])
+    : state = state ?? ErrorReportingState.empty;
 
   ErrorReportingState state;
   Object? loadError;
@@ -69,16 +70,19 @@ class _Harness {
       service: 'notes',
       version: '1.0.0',
       transport:
-          transport ?? ErrorReportingTransport.direct(apiKey: 'AIzaSecretKey'),
+          transport ??
+          ErrorReportingTransport.directWithApiKey('AIzaSecretKey'),
       store: store,
       beforeSend: beforeSend,
-      collectionEnabledByDefault: enabledByDefault,
-      maxQueueLength: maxQueueLength,
-      libraryFramePrefixes: libraryFramePrefixes,
       httpClient: server.client,
       clock: () => _start.add(async.elapsed),
       random: _NoJitter(),
-      onDiagnostic: logs.add,
+      onDiagnostic: (ReporterDiagnostic d) => logs.add(d.message),
+      options: ErrorReporterOptions(
+        collectionEnabledByDefault: enabledByDefault,
+        maxQueueLength: maxQueueLength,
+        libraryFramePrefixes: libraryFramePrefixes,
+      ),
     );
   }
 
@@ -106,7 +110,7 @@ void main() {
       fakeAsync((FakeAsync async) {
         final _Harness h = _Harness(async, libraryFramePrefixes: <String>{});
         expect(
-          () => h.reporter.libraryFramePrefixes.add('dart:'),
+          () => h.reporter.options.libraryFramePrefixes.add('dart:'),
           throwsUnsupportedError,
         );
         h.record(StateError('no element'));
@@ -303,11 +307,8 @@ void main() {
     'the queue of an earlier run is sent at start; events older than 30 days are dropped',
     () {
       fakeAsync((FakeAsync async) {
-        ErrorEvent event(Duration age, String text) => ErrorEvent(
-          eventTime: _start.subtract(age),
-          message: text,
-          fingerprint: text,
-        );
+        ErrorEvent event(Duration age, String text) =>
+            ErrorEvent(eventTime: _start.subtract(age), message: text);
         final _Store store = _Store(
           ErrorReportingState(
             queue: <ErrorEvent>[
@@ -553,7 +554,7 @@ void main() {
       () => ErrorReporter(
         newApp(projectId: null),
         service: 's',
-        transport: ErrorReportingTransport.direct(apiKey: 'k'),
+        transport: ErrorReportingTransport.directWithApiKey('k'),
       ),
       throwsArgumentError,
     );
@@ -561,7 +562,7 @@ void main() {
       () => ErrorReporter(
         newApp(projectId: 'bad/../id'),
         service: 's',
-        transport: ErrorReportingTransport.direct(apiKey: 'k'),
+        transport: ErrorReportingTransport.directWithApiKey('k'),
       ),
       throwsArgumentError,
     );
@@ -569,7 +570,7 @@ void main() {
       () => ErrorReporter(
         newApp(),
         service: ' ',
-        transport: ErrorReportingTransport.direct(apiKey: 'k'),
+        transport: ErrorReportingTransport.directWithApiKey('k'),
       ),
       throwsArgumentError,
     );
@@ -614,10 +615,10 @@ void _seamTests() {
       fakeAsync((FakeAsync async) {
         final Server server = Server(<int>[200]);
         // ignore: deprecated_member_use_from_same_package
-        final ErrorReporter reporter = ErrorReporter(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 'notes',
-          transport: ErrorReportingTransport.direct(apiKey: 'AIzaSecretKey'),
+          transport: ErrorReportingTransport.directWithApiKey('AIzaSecretKey'),
           httpClient: server.client,
           // ignore: deprecated_member_use
           clock: () => _start.add(async.elapsed),

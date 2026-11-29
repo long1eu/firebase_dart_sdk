@@ -113,7 +113,7 @@ Map<String, Object?> _nestedMap(int depth, {bool lists = false}) {
 }
 
 /// A `DataConnect` over [transport].
-DataConnect _dataConnect(FakeTransport transport) => DataConnect(
+DataConnect _dataConnect(FakeTransport transport) => DataConnect.test(
   newTestApp(),
   connector: _connector,
   transportFactory: transport.create,
@@ -470,7 +470,7 @@ void main() {
 
     setUp(() {
       client = MockRestClient();
-      dataConnect = DataConnect(
+      dataConnect = DataConnect.test(
         newTestApp(),
         connector: _connector,
         httpClient: client,

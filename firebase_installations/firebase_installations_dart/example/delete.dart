@@ -16,8 +16,10 @@ Future<void> main(List<String> arguments) async {
     print('Deleted $id');
     print('The next getId creates a new id: ${await installations.getId()}');
     await installations.delete();
-  } on FirebaseInstallationsException catch (e) {
+  } on InstallationsServerException catch (e) {
     print('Failed: ${e.code} (HTTP ${e.httpStatus}) ${e.serverMessage ?? ''}');
+  } on FirebaseInstallationsException catch (e) {
+    print('Failed: ${e.code}');
   } finally {
     await installations.close();
     await installations.store.close();

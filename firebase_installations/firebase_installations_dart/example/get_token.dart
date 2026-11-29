@@ -15,8 +15,10 @@ Future<void> main(List<String> arguments) async {
     print('Token of ${pair.id}: ${pair.token.length} characters');
     final String refreshed = await installations.getToken(forceRefresh: true);
     print('A new token: ${refreshed != pair.token}');
-  } on FirebaseInstallationsException catch (e) {
+  } on InstallationsServerException catch (e) {
     print('Failed: ${e.code} (HTTP ${e.httpStatus}) ${e.serverMessage ?? ''}');
+  } on FirebaseInstallationsException catch (e) {
+    print('Failed: ${e.code}');
   } finally {
     await installations.close();
     await installations.store.close();

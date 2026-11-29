@@ -161,12 +161,12 @@ print(response.usageMetadata?.totalTokenCount);
 ```
 
 `generateContent` returns the response. A blocked prompt or a blocked answer is not an exception on receipt:
-`response.text`, `thoughtSummary`, `inlineDataParts` and `functionCalls` throw a `FirebaseAIException` with the
-code `response-error` when the prompt was blocked (`promptFeedback.blockReason`) or the first candidate ended
+`response.text` throws a `FirebaseAIException` with the code `response-error` when the prompt was blocked (`promptFeedback.blockReason`) or the first candidate ended
 with a blocking finish reason (`SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII`,
 `MALFORMED_FUNCTION_CALL`, the image reasons, `NO_IMAGE`, `LANGUAGE`, `UNEXPECTED_TOOL_CALL`,
 `TOO_MANY_TOOL_CALLS`, `MISSING_THOUGHT_SIGNATURE` and `MALFORMED_RESPONSE`). `MAX_TOKENS`, `OTHER` and `STOP`
-never throw: the answer is partial but usable and was billed. To react to a cut-off answer, read
+never throw: the answer is partial but usable and was billed. `thoughtSummary`, `inlineDataParts` and
+`functionCalls` never throw: for a blocked response they give `null` or an empty list. To react to a cut-off answer, read
 `response.candidates.firstOrNull?.finishReason`. Only the first candidate is examined; the others are in `candidates`.
 
 The model's `safetySettings`, `generationConfig`, `tools` and `toolConfig` can be given per call; a per-call value
@@ -198,14 +198,16 @@ await for (final GenerateContentResponse chunk in chunks) {
 }
 ```
 
-Nothing is sent until the stream is listened to. Every event that decodes is emitted, including events that carry
+The stream is lazy: nothing is sent, and no deadline runs, until it is listened to. Every listener starts its own
+request (the stream is built with `Stream.multi`), so listen once to pay for one generation. Every event that decodes is emitted, including events that carry
 only `usageMetadata` or `promptFeedback`; a chunk without text has `text == null`. A stream that fails after some
 chunks ends with an exception whose `response` holds what arrived, so a billed partial answer is not lost.
 Cancelling the subscription aborts the request and is not an error.
 
 A stream ends with `deadline-exceeded` when no bytes arrive for `streamIdleTimeout` (180 seconds by default), and
 also when no event arrives for that long: keep-alive comment lines do not count as events. `streamIdleTimeout:
-null` turns both bounds off; then only the call's `timeout` before the headers and the `abortTrigger` remain.
+null` turns both bounds off; then only the call's `timeout` before the headers and cancelling the subscription
+remain.
 
 ## Chat
 
@@ -228,10 +230,10 @@ print(chat.history.length); // 4: two entries per successful turn
   an empty candidate or a blocking finish reason, the history is unchanged. Replies that end with `MAX_TOKENS` or
   `OTHER` are added. This is one rule for `sendMessage` and `sendMessageStream`.
 - **Sends are serialized.** A send starts only after the previous one finished. `sendMessageStream` takes its
-  place in the queue when the stream is listened to; a stream that is never listened to blocks nothing, but its
-  deadline timer runs from the call until the deadline or `close()`, which can keep a VM program alive. A paused
-  subscription keeps its place and stops both idle timers: cancel a chat stream the app no longer reads instead of
-  pausing it.
+  place in the queue when the stream is listened to; a stream that is never listened to blocks nothing and starts no timer.
+  Unlike the stream of `generateContentStream`, it is single-subscription: a second listen throws `StateError`,
+  because it would send the message again. A paused subscription keeps its place and stops both idle timers: cancel a
+  chat stream the app no longer reads instead of pausing it.
 - **Starting from a history.** `startChat(history: ...)` checks that the first content has the role `user`, that
   roles alternate, and that no content is empty; a failure is an `ArgumentError` naming the index. `history` is
   plain data with `toJson` and `Content.fromJson`, so an app can store it: chat history lives in memory only.
@@ -352,7 +354,8 @@ final GenerativeModel careful = ai.generativeModel(
 
 ## Timeouts and cancel
 
-Every call takes a `timeout` and an `abortTrigger`:
+Every call takes a `timeout`. A call that returns a future also takes an `abortTrigger`; a stream has none, and is
+stopped by cancelling its subscription:
 
 ```dart
 import 'dart:async';
@@ -373,12 +376,12 @@ try {
 ```
 
 - The default deadline is `requestTimeout` (180 seconds, set on `generativeModel`); `timeout` replaces it for one
-  call, and for a stream also replaces `streamIdleTimeout`. The deadline starts at the call and covers the wait
-  for tokens. For a unary call it lasts until the whole body is read; for a stream, until the response headers
-  arrive, and then the idle bounds apply.
-- `abortTrigger` completing aborts the request: the call fails with `cancelled`. **An abort stops this client's
-  work only.** The service may still finish the request and bill it.
-- Every deadline counts from the call, including the time a chat send waits in its queue.
+  call, and for a stream also replaces `streamIdleTimeout`. The deadline starts at the call (for a stream, at the
+  listen) and covers the wait for tokens and the time a chat send waits in its queue. For a unary call it lasts
+  until the whole body is read; for a stream, until the response headers arrive, and then the idle bounds apply.
+- `abortTrigger` completing aborts the request: the call fails with `cancelled`. Cancelling a stream's subscription
+  aborts its request and is not an error. **An abort stops this client's work only.** The service may still finish
+  the request and bill it.
 
 ## Your own HTTP client
 
@@ -445,10 +448,13 @@ The names follow the `firebase_ai` plugin of FlutterFire, so most call sites are
 - no instance cache, and a `close()`;
 - `JsonSchema` instead of `JSONSchema`;
 - an exception on every 4xx and 5xx answer (a 3xx is never followed: `unavailable`);
-- the accessors throw for more finish reasons;
+- `text` throws for more finish reasons; the other accessors never throw;
+- `Content.role` is a `ContentRole` enum, and `Tool` and `Schema` are sealed classes (the constructors are the same);
+- the test origin is `FirebaseAI.test(serverOrigin: ...)`, not a parameter of `googleAI`;
 - no default model name;
 - blocked replies are not added to the chat history;
-- a `timeout` and an `abortTrigger` on every call;
+- a `timeout` on every call, and an `abortTrigger` on every call that returns a future (a stream is cancelled by
+  its subscription);
 - no public aggregate of a stream: keep the chunks yourself;
 - automatic function calling arrives in 0.2.0.
 

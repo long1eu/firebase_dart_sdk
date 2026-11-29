@@ -13,10 +13,9 @@ FirebaseFunctionsException _with(String code) =>
 void main() {
   group('FunctionsErrorCode', () {
     test('maps each canonical code and round-trips its string', () {
-      // ignore: deprecated_member_use_from_same_package
-      for (final String code in firebaseFunctionsExceptionCodes) {
-        final FunctionsErrorCode value = _with(code).errorCode;
-        expect(value.code, code);
+      for (final FunctionsErrorCode value in FunctionsErrorCode.values) {
+        final String code = value.code;
+        expect(_with(code).errorCode, value);
         expect(FunctionsErrorCode.fromCode(code), value);
       }
       expect(FunctionsErrorCode.values, hasLength(16));

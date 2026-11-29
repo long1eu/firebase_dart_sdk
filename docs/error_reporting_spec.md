@@ -174,17 +174,17 @@ final reporter = ErrorReporter(
   service: 'notes-desktop',                         // serviceContext.service, required
   version: '1.4.0',                                 // serviceContext.version: the release, not the build
   transport: ErrorReportingTransport.relay(Uri.parse('https://example.com/errors')),
-  // or ErrorReportingTransport.direct(credentials: oauthTokenProvider)  // servers, jobs
-  // or ErrorReportingTransport.direct(apiKey: '...')                     // internal tools only
+  // or ErrorReportingTransport.directWithCredentials(oauthTokenProvider)  // servers, jobs
+  // or ErrorReportingTransport.directWithApiKey('...')                     // internal tools only
   store: FileErrorReportingStore(directory),        // from io.dart; ErrorReportingStore.memory() by default
-  collectionEnabledByDefault: true,
+  options: const ErrorReporterOptions(collectionEnabledByDefault: true),  // limits, format, send delay
   beforeSend: (ErrorEvent event) => event,          // return null to drop, or a scrubbed copy
-  httpClient: client, clock: clock, random: random,
+  httpClient: client,                               // a proxy or custom TLS; ErrorReporter.test adds clock and random
 );
 
 await reporter.runGuarded(() async { /* the program */ });  // a zone that reports uncaught errors
 await reporter.recordError(error, stack, reason: 'while syncing', fatal: false);
-await reporter.recordError(error, stack, httpRequest: HttpRequestContext(method: 'GET', url: url));
+await reporter.recordError(error, stack, httpRequest: HttpRequestContext(method: 'GET', url: Uri.parse(url)));
 await reporter.setUser('user-123');                 // context.user; null clears it
 await reporter.setCollectionEnabled(false);         // persisted; the queue is dropped
 await reporter.flush();
@@ -192,7 +192,7 @@ await reporter.close();
 ```
 
 `lib/io.dart` adds `reporter.watchIsolate(Isolate isolate)`, which reports the errors of another isolate
-through `Isolate.addErrorListener`.
+through `Isolate.addErrorListener` until the `StreamSubscription` it returns is cancelled.
 
 Decisions behind the proposal:
 
@@ -202,6 +202,11 @@ Decisions behind the proposal:
   store and sent at once, without waiting for the batch delay. It is also recorded in the message header
   (section 7), where the console shows it. It does not separate groups: a fatal and a non-fatal copy of one
   error share a group (section 11.1, answer 5).
+- **Request URLs carry no secrets.** `HttpRequestContext.url` and `referrer` are `Uri`s. They are stripped of
+  their query, fragment and user info, where tokens often sit, when the error is recorded, so neither `beforeSend`
+  nor the store sees them. The serializers of the API body and of the stores strip them again, for an event a
+  `beforeSend` changed or a queue an older version saved. A URL still longer than 2,048 characters is left out,
+  since a URL cannot be cut safely.
 - **No user id by default.** `context.user` is sent only after `setUser`. The client never reads the
   signed-in user on its own, because the console shows the value to everyone with access to the project.
 - **`beforeSend`** sees the event after it is formatted and before it is stored, and can scrub it (paths,

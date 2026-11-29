@@ -469,6 +469,77 @@ void main() {
       expect(backend.to(realtimeHost), hasLength(1));
     });
 
+    test(
+      '5.12 onConfigUpdated: after a fatal realtime error (a 403) the '
+      'stream gets the error and stays open, as FlutterFire expects',
+      () async {
+        final FirebaseApp app = await newApp();
+        backend.realtimeStatus = 403;
+        final List<Object> errors = <Object>[];
+        final Completer<void> first = Completer<void>();
+        bool done = false;
+        final StreamSubscription<RemoteConfigUpdate> subscription =
+            FirebaseRemoteConfig.instanceFor(app: app).onConfigUpdated.listen(
+              (RemoteConfigUpdate _) {},
+              onError: (Object error) {
+                errors.add(error);
+                if (!first.isCompleted) {
+                  first.complete();
+                }
+              },
+              onDone: () => done = true,
+            );
+        await first.future.timeout(const Duration(seconds: 10));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(errors, hasLength(1));
+        expect(errors.single, isRemoteConfigCode('internal'));
+        expect(done, isFalse);
+        await subscription.cancel();
+      },
+    );
+
+    test('5.12 onConfigUpdated: after a fatal realtime error the stream ends '
+        'when the client closes, and the warnings stream with it', () async {
+      final FirebaseApp app = await newApp();
+      backend.realtimeStatus = 403;
+      final Completer<void> first = Completer<void>();
+      final Completer<void> done = Completer<void>();
+      FirebaseRemoteConfig.instanceFor(app: app).onConfigUpdated.listen(
+        (RemoteConfigUpdate _) {},
+        onError: (Object _) {
+          if (!first.isCompleted) {
+            first.complete();
+          }
+        },
+        onDone: done.complete,
+      );
+      await first.future.timeout(const Duration(seconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(done.isCompleted, isFalse);
+
+      // The warnings stream ends at close; the adapter's subscription to it ends the listener's
+      // stream. Without that onDone the listener and the warnings subscription would stay forever.
+      await platformOf(app).client.close();
+      await done.future.timeout(const Duration(seconds: 10));
+    });
+
+    test('5.12 onConfigUpdated: featureDisabled (realtime-unavailable) ends '
+        'the stream after its error', () async {
+      final FirebaseApp app = await newApp();
+      backend.realtimeFirstChunk = '[{\n  "featureDisabled": true\n}\n';
+      final List<Object> errors = <Object>[];
+      final Completer<void> done = Completer<void>();
+      FirebaseRemoteConfig.instanceFor(app: app).onConfigUpdated.listen(
+        (RemoteConfigUpdate _) {},
+        onError: errors.add,
+        onDone: done.complete,
+      );
+      await done.future.timeout(const Duration(seconds: 10));
+
+      expect(errors, hasLength(1));
+    });
+
     testWidgets('5.12 onConfigUpdated: an update is FlutterFire\'s '
         'RemoteConfigUpdate with the changed keys', (
       WidgetTester tester,
@@ -518,6 +589,33 @@ void main() {
       // Not awaited: the cancel future of the stream completes in the root
       // zone, which the fake clock of testWidgets never runs, so awaiting it
       // hangs the test.
+      unawaited(subscription.cancel());
+      await deleteApp(tester, app);
+    }, timeout: const Timeout(Duration(minutes: 1)));
+  });
+
+  group('5.12 onConfigUpdated warnings', () {
+    testWidgets('5.12 onConfigUpdated: a problem the Dart client recovers from '
+        'comes back as an error event and the stream goes on', (
+      WidgetTester tester,
+    ) async {
+      freshStore();
+      final FirebaseApp app = await settle(tester, newApp());
+      final FirebaseRemoteConfig remoteConfig =
+          FirebaseRemoteConfig.instanceFor(app: app);
+      backend.realtimeFirstChunk = '[{x}';
+      final List<Object> errors = <Object>[];
+      bool done = false;
+      final StreamSubscription<RemoteConfigUpdate> subscription = remoteConfig
+          .onConfigUpdated
+          .listen((_) {}, onError: errors.add, onDone: () => done = true);
+      for (int i = 0; i < 60 && errors.isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(errors, hasLength(1));
+      expect(errors.single, isRemoteConfigCode('internal'));
+      expect(done, isFalse);
       unawaited(subscription.cancel());
       await deleteApp(tester, app);
     }, timeout: const Timeout(Duration(minutes: 1)));

@@ -1,4 +1,6 @@
 import 'package:firebase_analytics_dart/firebase_analytics_dart.dart';
+import 'package:firebase_analytics_dart/src/exception.dart'
+    show analyticsException;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -19,22 +21,17 @@ void main() {
   group('AnalyticsErrorCode', () {
     test('maps every code and the exception exposes it', () {
       for (final AnalyticsErrorCode value in AnalyticsErrorCode.values) {
-        if (value == AnalyticsErrorCode.unknown) {
-          continue;
-        }
         expect(AnalyticsErrorCode.fromCode(value.code), value);
-        expect(
-          FirebaseAnalyticsException(code: value.code, message: 'm').errorCode,
-          value,
-        );
+        final FirebaseAnalyticsException e = analyticsException(value, 'm');
+        expect(e.kind, value);
+        expect(e.errorCode, value);
+        expect(e.code, value.code);
+        expect(e.toString(), '[firebase_analytics/${value.code}] m');
       }
     });
 
-    test('an unlisted code is unknown', () {
-      expect(
-        const FirebaseAnalyticsException(code: 'x-y', message: 'm').errorCode,
-        AnalyticsErrorCode.unknown,
-      );
+    test('an unlisted code string is unknown', () {
+      expect(AnalyticsErrorCode.fromCode('x-y'), AnalyticsErrorCode.unknown);
     });
 
     test('thrown validation errors carry the typed code', () async {
@@ -52,8 +49,8 @@ void main() {
         analytics.logEvent(name: '1bad'),
         throwsA(
           isA<FirebaseAnalyticsException>().having(
-            (FirebaseAnalyticsException e) => e.errorCode,
-            'errorCode',
+            (FirebaseAnalyticsException e) => e.kind,
+            'kind',
             AnalyticsErrorCode.invalidEventName,
           ),
         ),
@@ -80,16 +77,21 @@ void main() {
       expect(requests, hasLength(1));
     });
 
-    test('the main constructor still accepts the deprecated hooks', () async {
+    test('the main constructor still takes an httpClient', () async {
+      final List<http.Request> requests = <http.Request>[];
       final FirebaseAnalytics analytics = FirebaseAnalytics(
         _app(),
         measurementId: 'G-TEST1234',
         transport: AnalyticsTransport.direct(apiSecret: 's'),
-        // ignore: deprecated_member_use_from_same_package
-        clock: () => DateTime.utc(2030),
+        onWarning: (_) {},
+        httpClient: MockClient((http.Request r) async {
+          requests.add(r);
+          return http.Response('', 204);
+        }),
       );
-      expect(analytics.measurementId, 'G-TEST1234');
+      await analytics.logEvent(name: 'level_up');
       await analytics.close();
+      expect(requests, hasLength(1));
     });
 
     test('keeps the validation of the main constructor', () {
@@ -107,11 +109,11 @@ void main() {
   group('value types', () {
     test('AnalyticsDevice.copyWith replaces only the given fields', () {
       const AnalyticsDevice device = AnalyticsDevice(
-        category: 'desktop',
+        category: DeviceCategory.desktop,
         model: 'Box',
       );
       final AnalyticsDevice copy = device.copyWith(browser: 'Chrome');
-      expect(copy.category, 'desktop');
+      expect(copy.category, DeviceCategory.desktop);
       expect(copy.model, 'Box');
       expect(copy.browser, 'Chrome');
       expect(device.copyWith(), device);

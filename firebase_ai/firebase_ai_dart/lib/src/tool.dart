@@ -1,5 +1,4 @@
-import 'dart:collection';
-
+import 'package:firebase_ai_dart/src/json_value.dart';
 import 'package:firebase_ai_dart/src/schema.dart';
 import 'package:meta/meta.dart';
 
@@ -22,57 +21,90 @@ enum FunctionCallingMode {
   String toJson() => _wire;
 }
 
-enum _ToolKind {
-  functionDeclarations('functionDeclarations'),
-  googleSearch('googleSearch'),
-  codeExecution('codeExecution'),
-  urlContext('urlContext'),
-  googleMaps('googleMaps');
-
-  const _ToolKind(this.key);
-
-  final String key;
-}
-
 /// Something the model can use while answering: functions the app runs, or a built-in tool.
+///
+/// Build one with the constructors, which are `const` where the tool has no options. Switch over
+/// the final subclasses to tell them apart.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 @immutable
-final class Tool {
-  const Tool._(this._kind, [this._declarations]);
-
-  final _ToolKind _kind;
-  final List<FunctionDeclaration>? _declarations;
+sealed class Tool {
+  const Tool._(this._key);
 
   /// Functions the model may ask the app to call.
-  static Tool functionDeclarations(List<FunctionDeclaration> declarations) =>
-      Tool._(
-        _ToolKind.functionDeclarations,
-        UnmodifiableListView<FunctionDeclaration>(
-          List<FunctionDeclaration>.of(declarations),
-        ),
-      );
+  ///
+  /// The declarations are copied.
+  factory Tool.functionDeclarations(
+    Iterable<FunctionDeclaration> declarations,
+  ) = FunctionDeclarationsTool._;
 
   /// Grounding with Google Search.
-  static Tool googleSearch() => const Tool._(_ToolKind.googleSearch);
+  const factory Tool.googleSearch() = GoogleSearchTool._;
 
   /// Code the model writes and runs on the server.
-  static Tool codeExecution() => const Tool._(_ToolKind.codeExecution);
+  const factory Tool.codeExecution() = CodeExecutionTool._;
 
   /// Reading the URLs given in the prompt.
-  static Tool urlContext() => const Tool._(_ToolKind.urlContext);
+  const factory Tool.urlContext() = UrlContextTool._;
 
   /// Grounding with Google Maps.
-  static Tool googleMaps() => const Tool._(_ToolKind.googleMaps);
+  const factory Tool.googleMaps() = GoogleMapsTool._;
+
+  final String _key;
 
   /// The JSON object: one key naming the tool.
   Map<String, Object?> toJson() => <String, Object?>{
-    _kind.key: switch (_declarations) {
-      final List<FunctionDeclaration> declarations => <Object?>[
-        for (final FunctionDeclaration declaration in declarations)
-          declaration.toJson(),
-      ],
-      null => const <String, Object?>{},
-    },
+    _key: const <String, Object?>{},
   };
+
+  /// Equal when [other] is of the same class and sends the same JSON.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Tool &&
+          other.runtimeType == runtimeType &&
+          jsonEquals(other.toJson(), toJson());
+
+  @override
+  int get hashCode => jsonHash(toJson());
+}
+
+/// A [Tool] that declares functions the model may ask the app to call.
+final class FunctionDeclarationsTool extends Tool {
+  FunctionDeclarationsTool._(Iterable<FunctionDeclaration> declarations)
+    : declarations = List<FunctionDeclaration>.unmodifiable(declarations),
+      super._('functionDeclarations');
+
+  /// The declared functions; unmodifiable.
+  final List<FunctionDeclaration> declarations;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'functionDeclarations': <Object?>[
+      for (final FunctionDeclaration declaration in declarations)
+        declaration.toJson(),
+    ],
+  };
+}
+
+/// The Google Search grounding [Tool].
+final class GoogleSearchTool extends Tool {
+  const GoogleSearchTool._() : super._('googleSearch');
+}
+
+/// The code-execution [Tool].
+final class CodeExecutionTool extends Tool {
+  const CodeExecutionTool._() : super._('codeExecution');
+}
+
+/// The URL-context [Tool].
+final class UrlContextTool extends Tool {
+  const UrlContextTool._() : super._('urlContext');
+}
+
+/// The Google Maps grounding [Tool].
+final class GoogleMapsTool extends Tool {
+  const GoogleMapsTool._() : super._('googleMaps');
 }
 
 /// A function the model may call.
@@ -96,6 +128,18 @@ final class FunctionDeclaration {
     'description': description,
     'parameters': ?parameters?.toJson(),
   };
+
+  /// Equal when [other] has the same [name], [description] and [parameters].
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FunctionDeclaration &&
+          other.name == name &&
+          other.description == description &&
+          other.parameters == parameters;
+
+  @override
+  int get hashCode => Object.hash(name, description, parameters);
 }
 
 /// Options for the tools of a request.

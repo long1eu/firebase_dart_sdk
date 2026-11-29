@@ -49,7 +49,7 @@ void main() {
 
   setUp(() {
     client = MockRestClient();
-    dataConnect = DataConnect(
+    dataConnect = DataConnect.test(
       newTestApp(),
       connector: _connector,
       httpClient: client,
@@ -224,8 +224,13 @@ void main() {
       final GraphqlError error = await errorWith(<String, Object?>{
         'path': <Object?>['items', 2.0, 'name', 0],
       });
-      expect(error.path, <Object>['items', 2, 'name', 0]);
-      expect(error.path[1], isA<int>());
+      expect(error.path, const <GraphqlPathSegment>[
+        GraphqlFieldSegment('items'),
+        GraphqlIndexSegment(2),
+        GraphqlFieldSegment('name'),
+        GraphqlIndexSegment(0),
+      ]);
+      expect(error.path[1], isA<GraphqlIndexSegment>());
     });
 
     test('absent and null paths are []', () async {

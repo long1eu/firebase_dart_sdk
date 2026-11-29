@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import 'wire.dart' show withoutSecrets;
+
 /// A place in the source code: the `reportLocation` of an Error Reporting event.
 @immutable
 final class SourceLocation {
@@ -10,13 +12,6 @@ final class SourceLocation {
     required this.functionName,
   });
 
-  /// Decodes the JSON of [toJson].
-  factory SourceLocation.fromJson(Map<String, Object?> json) => SourceLocation(
-    filePath: json['filePath'] as String? ?? '',
-    lineNumber: _int(json['lineNumber']),
-    functionName: json['functionName'] as String? ?? '',
-  );
-
   /// The file, as the stack trace names it (`package:app/src/x.dart`).
   final String filePath;
 
@@ -25,13 +20,6 @@ final class SourceLocation {
 
   /// The function or method.
   final String functionName;
-
-  /// The JSON of the API's `SourceLocation`.
-  Map<String, Object?> toJson() => <String, Object?>{
-    'filePath': filePath,
-    'lineNumber': lineNumber,
-    'functionName': functionName,
-  };
 
   @override
   bool operator ==(Object other) =>
@@ -61,30 +49,18 @@ final class HttpRequestContext {
     this.remoteIp,
   });
 
-  /// Decodes the JSON of [toJson].
-  factory HttpRequestContext.fromJson(Map<String, Object?> json) =>
-      HttpRequestContext(
-        method: json['method'] as String?,
-        url: json['url'] as String?,
-        userAgent: json['userAgent'] as String?,
-        referrer: json['referrer'] as String?,
-        responseStatusCode: json['responseStatusCode'] == null
-            ? null
-            : _int(json['responseStatusCode']),
-        remoteIp: json['remoteIp'] as String?,
-      );
-
   /// The method, such as `GET`.
   final String? method;
 
-  /// The URL of the request. Leave out query parameters that hold secrets.
-  final String? url;
+  /// The URL of the request. It is sent without its query, fragment and user info, which may hold secrets, and
+  /// left out when what is left is longer than 2,048 characters (a URL cannot be cut safely).
+  final Uri? url;
 
   /// The `User-Agent` of the request.
   final String? userAgent;
 
-  /// The `Referer` of the request.
-  final String? referrer;
+  /// The `Referer` of the request. Sent without its query, fragment and user info, like [url].
+  final Uri? referrer;
 
   /// The status the server answered with.
   final int? responseStatusCode;
@@ -92,15 +68,32 @@ final class HttpRequestContext {
   /// The IP address of the client. It is personal data in many places: send it only when you may.
   final String? remoteIp;
 
-  /// The JSON of the API's `HttpRequestContext`, without the fields that are null.
-  Map<String, Object?> toJson() => <String, Object?>{
-    'method': ?method,
-    'url': ?url,
-    'userAgent': ?userAgent,
-    'referrer': ?referrer,
-    'responseStatusCode': ?responseStatusCode,
-    'remoteIp': ?remoteIp,
-  };
+  /// A copy without the client's IP address, which is personal data in many places.
+  HttpRequestContext withoutRemoteIp() => HttpRequestContext(
+    method: method,
+    url: url,
+    userAgent: userAgent,
+    referrer: referrer,
+    responseStatusCode: responseStatusCode,
+  );
+
+  /// A copy with the given fields replaced; a field passed as null keeps its value. To remove the IP address, use
+  /// [withoutRemoteIp].
+  HttpRequestContext copyWith({
+    String? method,
+    Uri? url,
+    String? userAgent,
+    Uri? referrer,
+    int? responseStatusCode,
+    String? remoteIp,
+  }) => HttpRequestContext(
+    method: method ?? this.method,
+    url: url ?? this.url,
+    userAgent: userAgent ?? this.userAgent,
+    referrer: referrer ?? this.referrer,
+    responseStatusCode: responseStatusCode ?? this.responseStatusCode,
+    remoteIp: remoteIp ?? this.remoteIp,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -124,16 +117,7 @@ final class HttpRequestContext {
 
   @override
   String toString() =>
-      'HttpRequestContext(${method ?? '-'} ${_withoutQuery(url) ?? '-'}, status: ${responseStatusCode ?? '-'})';
-
-  /// [url] without its query and fragment, which may hold secrets and should not reach logs.
-  static String? _withoutQuery(String? url) {
-    if (url == null) {
-      return null;
-    }
-    final int end = url.indexOf(RegExp('[?#]'));
-    return end < 0 ? url : url.substring(0, end);
-  }
+      'HttpRequestContext(${method ?? '-'} ${url == null ? '-' : withoutSecrets(url!)}, status: ${responseStatusCode ?? '-'})';
 }
 
 /// The trace a server was handling when the error happened, for the structured-log transport: Cloud Logging links
@@ -221,30 +205,6 @@ final class TraceContext {
     }
   }
 
-  /// Decodes the JSON of [toJson], or null when [json] is not valid.
-  static TraceContext? tryFromJson(Object? json) {
-    if (json is! Map<String, Object?>) {
-      return null;
-    }
-    final Object? traceId = json['traceId'];
-    final Object? spanId = json['spanId'];
-    final Object? sampled = json['sampled'];
-    if (traceId is! String ||
-        (spanId != null && spanId is! String) ||
-        (sampled != null && sampled is! bool)) {
-      return null;
-    }
-    try {
-      return TraceContext(
-        traceId: traceId,
-        spanId: spanId as String?,
-        sampled: sampled as bool?,
-      );
-    } on ArgumentError {
-      return null;
-    }
-  }
-
   static final RegExp _traceId = RegExp(r'^[0-9a-f]{32}$');
   static final RegExp _spanId = RegExp(r'^[0-9a-f]{16}$');
   static final RegExp _zeros = RegExp(r'^0+$');
@@ -257,13 +217,6 @@ final class TraceContext {
 
   /// Whether the trace was sampled, or null when unknown.
   final bool? sampled;
-
-  /// The JSON kept in the store.
-  Map<String, Object?> toJson() => <String, Object?>{
-    'traceId': traceId,
-    'spanId': ?spanId,
-    'sampled': ?sampled,
-  };
 
   @override
   bool operator ==(Object other) =>
@@ -286,42 +239,17 @@ final class TraceContext {
 /// drop it.
 @immutable
 final class ErrorEvent {
-  /// Creates an event. The reporter creates them; you need this only in tests and in `beforeSend`.
+  /// Creates an event. The reporter creates them; you need this only in tests and in `beforeSend`, where
+  /// [copyWith] and the `without*` methods are usually enough.
   const ErrorEvent({
     required this.eventTime,
     required this.message,
-    required this.fingerprint,
     this.reportLocation,
     this.user,
     this.httpRequest,
     this.fatal = false,
     this.trace,
   });
-
-  /// Decodes the JSON of [toStoreJson]. Throws a [FormatException] for anything else.
-  factory ErrorEvent.fromStoreJson(Map<String, Object?> json) {
-    final Object? time = json['eventTime'];
-    final Object? message = json['message'];
-    if (time is! String || message is! String) {
-      throw const FormatException('Not a stored error event.');
-    }
-    final Object? location = json['reportLocation'];
-    final Object? request = json['httpRequest'];
-    return ErrorEvent(
-      eventTime: DateTime.parse(time).toUtc(),
-      message: message,
-      fingerprint: json['fingerprint'] as String? ?? '',
-      reportLocation: location is Map<String, Object?>
-          ? SourceLocation.fromJson(location)
-          : null,
-      user: json['user'] as String?,
-      httpRequest: request is Map<String, Object?>
-          ? HttpRequestContext.fromJson(request)
-          : null,
-      fatal: json['fatal'] == true,
-      trace: TraceContext.tryFromJson(json['trace']),
-    );
-  }
 
   /// When the error was recorded, in UTC.
   final DateTime eventTime;
@@ -342,76 +270,83 @@ final class ErrorEvent {
   /// Whether the error was recorded as fatal.
   final bool fatal;
 
-  /// The error type and the top frame, which the reporter's rate limit counts by. Not sent.
-  final String fingerprint;
-
   /// The trace of the request, sent only by the structured-log transport.
   final TraceContext? trace;
 
-  /// A copy with the given fields replaced. Pass [clearUser], [clearHttpRequest], [clearReportLocation] or
-  /// [clearTrace] to remove a field.
+  /// A copy with the given fields replaced; a field passed as null keeps its value. To remove one, use
+  /// [withoutUser], [withoutHttpRequest], [withoutReportLocation] or [withoutTrace].
   ErrorEvent copyWith({
     String? message,
     SourceLocation? reportLocation,
     String? user,
     HttpRequestContext? httpRequest,
-    bool clearUser = false,
-    bool clearHttpRequest = false,
-    bool clearReportLocation = false,
     TraceContext? trace,
-    bool clearTrace = false,
-  }) => ErrorEvent(
-    eventTime: eventTime,
+  }) => _copy(
     message: message ?? this.message,
-    fingerprint: fingerprint,
-    reportLocation: clearReportLocation
-        ? null
-        : reportLocation ?? this.reportLocation,
-    user: clearUser ? null : user ?? this.user,
-    httpRequest: clearHttpRequest ? null : httpRequest ?? this.httpRequest,
-    fatal: fatal,
-    trace: clearTrace ? null : trace ?? this.trace,
+    reportLocation: reportLocation ?? this.reportLocation,
+    user: user ?? this.user,
+    httpRequest: httpRequest ?? this.httpRequest,
+    trace: trace ?? this.trace,
   );
 
-  /// The `ReportedErrorEvent` JSON for [service] and [version].
-  Map<String, Object?> toReportJson({
-    required String service,
-    String? version,
-  }) {
-    final Map<String, Object?> context = <String, Object?>{
-      'user': ?user,
-      'httpRequest': ?httpRequest?.toJson(),
-      'reportLocation': ?reportLocation?.toJson(),
-    };
-    return <String, Object?>{
-      'eventTime': eventTime.toUtc().toIso8601String(),
-      'serviceContext': <String, Object?>{
-        'service': service,
-        'version': ?version,
-      },
-      'message': message,
-      if (context.isNotEmpty) 'context': context,
-    };
-  }
+  /// A copy without the user.
+  ErrorEvent withoutUser() => _copy(
+    message: message,
+    reportLocation: reportLocation,
+    user: null,
+    httpRequest: httpRequest,
+    trace: trace,
+  );
 
-  /// The JSON the stores keep.
-  Map<String, Object?> toStoreJson() => <String, Object?>{
-    'eventTime': eventTime.toUtc().toIso8601String(),
-    'message': message,
-    'fingerprint': fingerprint,
-    'reportLocation': ?reportLocation?.toJson(),
-    'user': ?user,
-    'httpRequest': ?httpRequest?.toJson(),
-    if (fatal) 'fatal': true,
-    'trace': ?trace?.toJson(),
-  };
+  /// A copy without the HTTP request.
+  ErrorEvent withoutHttpRequest() => _copy(
+    message: message,
+    reportLocation: reportLocation,
+    user: user,
+    httpRequest: null,
+    trace: trace,
+  );
+
+  /// A copy without the report location. An event whose message holds no stack trace that Error Reporting
+  /// parses needs a location, or the API refuses it.
+  ErrorEvent withoutReportLocation() => _copy(
+    message: message,
+    reportLocation: null,
+    user: user,
+    httpRequest: httpRequest,
+    trace: trace,
+  );
+
+  /// A copy without the trace.
+  ErrorEvent withoutTrace() => _copy(
+    message: message,
+    reportLocation: reportLocation,
+    user: user,
+    httpRequest: httpRequest,
+    trace: null,
+  );
+
+  ErrorEvent _copy({
+    required String message,
+    required SourceLocation? reportLocation,
+    required String? user,
+    required HttpRequestContext? httpRequest,
+    required TraceContext? trace,
+  }) => ErrorEvent(
+    eventTime: eventTime,
+    message: message,
+    reportLocation: reportLocation,
+    user: user,
+    httpRequest: httpRequest,
+    fatal: fatal,
+    trace: trace,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is ErrorEvent &&
       other.eventTime == eventTime &&
       other.message == message &&
-      other.fingerprint == fingerprint &&
       other.reportLocation == reportLocation &&
       other.user == user &&
       other.httpRequest == httpRequest &&
@@ -422,7 +357,6 @@ final class ErrorEvent {
   int get hashCode => Object.hash(
     eventTime,
     message,
-    fingerprint,
     reportLocation,
     user,
     httpRequest,
@@ -435,20 +369,4 @@ final class ErrorEvent {
     final int end = message.indexOf('\n');
     return 'ErrorEvent(${end < 0 ? message : message.substring(0, end)})';
   }
-}
-
-/// A whole number from JSON, which may come from a store someone else wrote: anything that is not a finite
-/// number (on the web `1e999` reads as infinity and passes `is int`) becomes 0, and the value is kept within
-/// the range of a 32-bit integer.
-int _int(Object? value) {
-  num? number;
-  if (value is num) {
-    number = value;
-  } else if (value is String) {
-    number = num.tryParse(value);
-  }
-  if (number == null || !number.isFinite) {
-    return 0;
-  }
-  return number.clamp(-2147483648, 2147483647).toInt();
 }

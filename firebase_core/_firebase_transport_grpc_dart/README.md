@@ -12,11 +12,13 @@ published on pub.dev yet.
 
 - **`GrpcTarget`.** Host, port and TLS of a channel: the one source for both the channel and the token check, whose
   `origin` is what `TokenSource.tokensFor` of `_firebase_transport_dart` is called with.
-- **`createGrpcChannel`.** A channel with keepalive pings while calls are active (30 s, 20 s ping timeout), a 15 s
-  connect timeout, a 256 KiB HTTP/2 flow-control window for the connection and each call, and a limit on the size of
-  each response message.
+- **`GrpcChannelOptions` and `createGrpcChannel`.** A channel with keepalive pings while calls are active (30 s, 20 s
+  ping timeout), a 15 s connect timeout, a 256 KiB HTTP/2 flow-control window for the connection and each call, and a
+  limit on the size of each response message. The values are the fields of the const `GrpcChannelOptions`, whose
+  defaults are those numbers; only `maxInboundMessageBytes` is required.
 - **`GrpcCaller` and `RpcMethod`.** Starts a call with the tokens of one attempt as its metadata, plus the product's own
-  headers, and a required deadline.
+  headers, and a required deadline. `GrpcCaller(target, options: ...)` creates its channel from the options;
+  `GrpcCaller.test` takes a ready channel.
 - **`InboundLimitExceeded`.** The error a call's response stream ends with when a response message announces more bytes
   than the limit.
 - **`rpcStatusOfGrpcError`** and **`grpcVersion`**.

@@ -25,7 +25,24 @@ Matcher throwsAppCheck(String code, [Object? message]) => throwsA(
         (FirebaseAppCheckAdminException e) => e.message,
         'message',
         message ?? anything,
+      )
+      .having(
+        (FirebaseAppCheckAdminException e) => switch (e) {
+          InvalidAppCheckTokenException() => 'invalid-argument',
+          ExpiredAppCheckTokenException() => 'app-check-token-expired',
+          AppCheckKeysUnavailableException() => 'internal-error',
+        },
+        'kind',
+        code,
       ),
+);
+
+Matcher throwsInvalid(InvalidAppCheckTokenReason reason) => throwsA(
+  isA<InvalidAppCheckTokenException>().having(
+    (InvalidAppCheckTokenException e) => e.reason,
+    'reason',
+    reason,
+  ),
 );
 
 Map<String, Object?> jwk(
@@ -131,7 +148,77 @@ void main() {
   });
 
   test('app.appCheck() is the same object for the same app', () {
-    expect(identical(app.appCheck(), FirebaseAppCheckAdmin(app)), isTrue);
+    expect(identical(app.appCheck(), app.appCheck()), isTrue);
+  });
+
+  group('invalid-token reasons', () {
+    test('each failed check has its reason', () async {
+      Future<void> reason(String value, InvalidAppCheckTokenReason expected) =>
+          expectLater(verify(value), throwsInvalid(expected));
+      await reason('', InvalidAppCheckTokenReason.malformed);
+      await reason(
+        jwt(<String, Object?>{'alg': 'none', 'typ': 'JWT'}, claims(), null),
+        InvalidAppCheckTokenReason.unsigned,
+      );
+      await reason(
+        token(
+          header: <String, Object?>{
+            'alg': 'RS256',
+            'kid': 'nope',
+            'typ': 'JWT',
+          },
+        ),
+        InvalidAppCheckTokenReason.unknownKey,
+      );
+      await reason(
+        token(signer: other),
+        InvalidAppCheckTokenReason.badSignature,
+      );
+      await reason(
+        token(
+          extra: <String, Object?>{
+            'aud': <String>['projects/other'],
+          },
+        ),
+        InvalidAppCheckTokenReason.wrongAudience,
+      );
+      await reason(
+        token(extra: <String, Object?>{'sub': ''}),
+        InvalidAppCheckTokenReason.missingSubject,
+      );
+      for (final Map<String, Object?> bad in <Map<String, Object?>>[
+        <String, Object?>{'alg': 'RS512', 'kid': 'kid-1', 'typ': 'JWT'},
+        <String, Object?>{'alg': 'RS256', 'kid': 'kid-1', 'typ': 'JOSE'},
+        <String, Object?>{'alg': 'RS256', 'typ': 'JWT'},
+      ]) {
+        await reason(token(header: bad), InvalidAppCheckTokenReason.badHeader);
+      }
+      await reason(
+        token(extra: <String, Object?>{'iss': 'https://example.com/123456789'}),
+        InvalidAppCheckTokenReason.wrongIssuer,
+      );
+      await expectLater(
+        verify(token(), projectNumber: '987654321'),
+        throwsInvalid(InvalidAppCheckTokenReason.wrongIssuer),
+      );
+      final int now = clock.now.millisecondsSinceEpoch ~/ 1000;
+      for (final Map<String, Object?> times in <Map<String, Object?>>[
+        <String, Object?>{'exp': 'soon'},
+        <String, Object?>{'exp': now - 60},
+        <String, Object?>{'nbf': 'now'},
+      ]) {
+        await reason(token(extra: times), InvalidAppCheckTokenReason.badTimes);
+      }
+      for (final Map<String, Object?> times in <Map<String, Object?>>[
+        <String, Object?>{'iat': now + 600, 'exp': now + 3600},
+        <String, Object?>{'nbf': now + 600},
+      ]) {
+        await reason(
+          token(extra: times),
+          InvalidAppCheckTokenReason.notYetValid,
+        );
+      }
+    });
   });
 
   group('header and signature', () {

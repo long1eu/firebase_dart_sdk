@@ -60,7 +60,7 @@ void _fakeTest(
   test(description, () {
     fakeAsync((FakeAsync async) {
       final FakeTransport transport = FakeTransport();
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         newTestApp(),
         connector: _connector,
         transportFactory: transport.create,
@@ -389,7 +389,7 @@ void main() {
       final SubscriptionHub hub = SubscriptionHub(uid: () => null);
       final FakeTransport transport = FakeTransport()..hold();
       fakeAsync((FakeAsync async) {
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           newTestApp(),
           connector: _connector,
           transportFactory: transport.create,
@@ -442,7 +442,7 @@ void main() {
           ..respond(_items(1))
           ..hold()
           ..hold();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           transportFactory: transport.create,
@@ -631,7 +631,7 @@ void main() {
         final FakeTransport transport = FakeTransport()
           ..respond(_items(1))
           ..respond(_items(2));
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           transportFactory: transport.create,
@@ -669,7 +669,7 @@ void main() {
         final FakeAuthProvider auth = FakeAuthProvider(fakeAuthToken, 'user-1');
         installAuth(app, auth);
         final FakeTransport transport = FakeTransport()..respond(_items(1));
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           transportFactory: transport.create,

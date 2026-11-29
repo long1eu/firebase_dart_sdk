@@ -549,7 +549,6 @@ void main() {
         );
 
         expect(error.code, 'fetch-client-parse', reason: 'state "$state"');
-        expect(error.httpStatus, 200);
       }
     });
 

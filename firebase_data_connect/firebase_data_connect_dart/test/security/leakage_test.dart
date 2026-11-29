@@ -132,7 +132,7 @@ void main() {
         final MockRestClient client = MockRestClient();
         scenario.$1(client);
         final List<String> logs = <String>[];
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           _app(),
           connector: _connector,
           httpClient: client,
@@ -152,7 +152,7 @@ void main() {
       fakeAsync((FakeAsync async) {
         final MockRestClient client = MockRestClient()..hold();
         final List<String> logs = <String>[];
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           _app(),
           connector: _connector,
           httpClient: client,
@@ -178,7 +178,7 @@ void main() {
     test('a real refused connection', () async {
       final List<String> logs = <String>[];
       // Nothing listens on port 1 of this machine; the transport makes its own client.
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         _app(),
         connector: _connector,
         emulatorHost: '127.0.0.1:1',
@@ -196,10 +196,11 @@ void main() {
   test('gRPC: a real refused connection', () async {
     final List<String> logs = <String>[];
     // The default transport of the VM: gRPC, plaintext to the loopback emulator.
-    final DataConnect dc = DataConnect(
+    final DataConnect dc = DataConnect.emulator(
       _app(),
       connector: _connector,
-      emulatorHost: '127.0.0.1:1',
+      host: '127.0.0.1',
+      port: 1,
       logger: logs.add,
     );
     addTearDown(dc.close);
@@ -220,7 +221,7 @@ void main() {
           },
         });
       final List<String> logs = <String>[];
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         _app(),
         connector: _connector,
         httpClient: client,
@@ -259,7 +260,7 @@ void main() {
           ],
         });
       final List<String> logs = <String>[];
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         _app(),
         connector: _connector,
         httpClient: client,
@@ -291,7 +292,7 @@ void main() {
           );
           final MockRestClient client = MockRestClient();
           final List<String> logs = <String>[];
-          final DataConnect dc = DataConnect(
+          final DataConnect dc = DataConnect.test(
             _app(auth: auth),
             connector: _connector,
             httpClient: client,
@@ -323,7 +324,7 @@ void main() {
       test(name, () async {
         final MockRestClient client = MockRestClient();
         final List<String> logs = <String>[];
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           _app(auth: FakeAuthProvider(bad.$1)),
           connector: _connector,
           httpClient: client,
@@ -344,7 +345,7 @@ void main() {
         final FakeAuthProvider auth = FakeAuthProvider()..holdCalls();
         final MockRestClient client = MockRestClient();
         final List<String> logs = <String>[];
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           _app(auth: auth),
           connector: _connector,
           httpClient: client,
@@ -373,7 +374,7 @@ void main() {
       () async {
         final MockRestClient client = MockRestClient();
         final List<String> logs = <String>[];
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           _app(appCheck: FakeAppCheckProvider.throwing(const _LeakyError())),
           connector: _connector,
           httpClient: client,
@@ -395,7 +396,7 @@ void main() {
       () async {
         final MockRestClient client = MockRestClient();
         final List<String> logs = <String>[];
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           _app(
             appCheck: FakeAppCheckProvider.answering(
               (bool _) async =>
@@ -421,7 +422,7 @@ void main() {
     test('codec-failed keeps what the application\'s decode threw', () async {
       final MockRestClient client = MockRestClient()
         ..json(200, <String, Object?>{'data': <String, Object?>{}});
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         _app(),
         connector: _connector,
         httpClient: client,
@@ -454,7 +455,7 @@ void main() {
         Uri.parse('https://firebasedataconnect.googleapis.com/?key=$_apiKey'),
       );
       final MockRestClient client = MockRestClient()..throwError(clientError);
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         _app(),
         connector: _connector,
         httpClient: client,

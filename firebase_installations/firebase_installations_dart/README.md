@@ -142,15 +142,13 @@ An API key restricted to Android or iOS apps refuses requests without the matchi
 final FirebaseInstallations installations = FirebaseInstallations(
   app,
   store: store,
-  headers: const <String, String>{
-    'X-Android-Package': 'com.example.app',
-    'X-Android-Cert': '0123456789ABCDEF0123456789ABCDEF01234567',
-  },
+  androidPackage: 'com.example.app',
+  androidCert: '0123456789ABCDEF0123456789ABCDEF01234567',
 );
 ```
 
-`headers` takes exactly `X-Android-Package` and `X-Android-Cert` (Android keys) or `X-Ios-Bundle-Identifier` (iOS
-keys); other names throw an `ArgumentError`. Desktop programs should use a key without an application
+`androidPackage` and `androidCert` (Android keys) or `iosBundleId` (iOS keys) are sent as `X-Android-Package`,
+`X-Android-Cert` and `X-Ios-Bundle-Identifier`; a value with CR, LF or NUL throws an `ArgumentError`. Desktop programs should use a key without an application
 restriction, or one of these. Whatever the restriction, the key must allow the Firebase Installations API (and,
 for Remote Config, the Firebase Remote Config API and the Firebase Remote Config Realtime API). A key restricted
 to HTTP referrers works on the web only. A page with a Content-Security-Policy needs
@@ -163,9 +161,30 @@ and throws `network-error` without it.
 
 ## Errors
 
-Every error is a `FirebaseInstallationsException` (plugin `firebase_installations`) with one of these
-codes. `httpStatus`, `serverStatus` and `serverMessage` describe the server's answer; `retryAfter` says
-when requests are allowed again.
+Every error is a `FirebaseInstallationsException` (plugin `firebase_installations`), a sealed class: switch on
+its subtype for the fields that belong to one kind of failure, or on `errorCode`. The string `code` is the
+kebab-case form of `errorCode`.
+
+| Subtype | Fields |
+|---|---|
+| `InstallationsClientException` | `cause` |
+| `InstallationsBadConfigException` (an `InstallationsBackoffException`) | `httpStatus`, `serverStatus`, `serverMessage`, `retryAfter` |
+| `InstallationsThrottledException` (an `InstallationsBackoffException`) | `httpStatus`, `serverStatus`, `serverMessage`, `retryAfter` |
+| `InstallationsServiceException` | `httpStatus`, `serverStatus`, `serverMessage` |
+
+`httpStatus`, `serverStatus` and `serverMessage` describe the server's answer; `retryAfter` says when requests
+are allowed again (null only on a failure of `delete`, which opens no window). Catch `InstallationsBackoffException`
+to read it for both `bad-config` and `too-many-requests`.
+
+```dart
+try {
+  await installations.getToken();
+} on InstallationsBackoffException catch (e) {
+  print('${e.errorCode}: retry after ${e.retryAfter}');
+} on FirebaseInstallationsException catch (e) {
+  print('Failed: ${e.errorCode}');
+}
+```
 
 | Code | When |
 |---|---|

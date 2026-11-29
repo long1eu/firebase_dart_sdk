@@ -4,7 +4,7 @@ description: >-
   redirects, reCAPTCHA (v2 and Enterprise) and code entry answered over a
   hardened one-shot loopback server, reCAPTCHA in the page of a web app, and
   Facebook Login for Devices.
-version: 0.4.0
+version: 0.4.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/secure_flow/secure_flow
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

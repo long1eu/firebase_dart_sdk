@@ -366,11 +366,19 @@ final class RcSecFlakyStore implements KeyValueStore {
   Future<String?> read(String key) => _inner.read(key);
 
   @override
-  Future<void> write(String key, String? value) async {
+  Future<void> write(String key, String value) async {
     if (_fails(key)) {
       throw error();
     }
     await _inner.write(key, value);
+  }
+
+  @override
+  Future<void> remove(String key) async {
+    if (_fails(key)) {
+      throw error();
+    }
+    await _inner.remove(key);
   }
 
   @override
@@ -454,7 +462,9 @@ final class RcSecFixture {
     final FirebaseInstallations installations = FirebaseInstallations.test(
       app,
       store: kv,
-      headers: headers,
+      androidPackage: headers['X-Android-Package'],
+      androidCert: headers['X-Android-Cert'],
+      iosBundleId: headers['X-Ios-Bundle-Identifier'],
       httpClient: httpClient,
       serverOrigin: fisOrigin ?? rcSecFisOrigin,
       logger: (InstallationsLogLevel level, String message) =>
@@ -543,9 +553,11 @@ final class RealtimeProbe {
       onError: (Object error) => errors.add(error),
       onDone: () => done = true,
     );
+    _warnings = remoteConfig.onRealtimeWarning.listen(errors.add);
   }
 
   late final StreamSubscription<RemoteConfigUpdate> _subscription;
+  late final StreamSubscription<FirebaseRemoteConfigException> _warnings;
 
   /// Updates received.
   final List<RemoteConfigUpdate> updates = <RemoteConfigUpdate>[];
@@ -563,7 +575,10 @@ final class RealtimeProbe {
   }
 
   /// Stops listening.
-  Future<void> cancel() => _subscription.cancel();
+  Future<void> cancel() async {
+    await _warnings.cancel();
+    await _subscription.cancel();
+  }
 }
 
 /// Text of [length] UTF-8 bytes of JSON: `{"v":1, ...fields, "pad":"aaa…"}`.

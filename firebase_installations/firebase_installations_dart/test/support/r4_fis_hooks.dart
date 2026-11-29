@@ -30,7 +30,10 @@ final class R4HookStore implements KeyValueStore {
   Future<String?> read(String key) => inner.read(key);
 
   @override
-  Future<void> write(String key, String? value) => inner.write(key, value);
+  Future<void> write(String key, String value) => inner.write(key, value);
+
+  @override
+  Future<void> remove(String key) => inner.remove(key);
 
   @override
   Future<String?> update(

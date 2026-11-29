@@ -50,16 +50,8 @@ final class FileKeyValueStore implements KeyValueStore {
   /// A store in [directory]. Nothing is read or created until the first call.
   ///
   /// [logger] receives warnings (never values).
-  FileKeyValueStore(
-    this.directory, {
-    InstallationsLogger? logger,
-    @Deprecated('Use FileKeyValueStore.test')
-    Future<ProcessResult> Function(String executable, List<String> arguments)?
-    runCommand,
-    @Deprecated('Use FileKeyValueStore.test') DateTime Function()? clock,
-  }) : _logger = logger,
-       _runCommand = runCommand ?? Process.run,
-       _clock = clock ?? DateTime.now;
+  FileKeyValueStore(String directory, {InstallationsLogger? logger})
+    : this._(directory, logger, null, null);
 
   /// Like the main constructor, with [runCommand] (replaces `Process.run`, used for `chmod` and the
   /// permission check) and [clock] (the time the stale-file rule compares with) for tests.
@@ -70,14 +62,16 @@ final class FileKeyValueStore implements KeyValueStore {
     Future<ProcessResult> Function(String executable, List<String> arguments)?
     runCommand,
     DateTime Function()? clock,
-  }) : this(
-         directory,
-         logger: logger,
-         // ignore: deprecated_member_use_from_same_package
-         runCommand: runCommand,
-         // ignore: deprecated_member_use_from_same_package
-         clock: clock,
-       );
+  }) : this._(directory, logger, runCommand, clock);
+
+  FileKeyValueStore._(
+    this.directory,
+    this._logger,
+    Future<ProcessResult> Function(String executable, List<String> arguments)?
+    runCommand,
+    DateTime Function()? clock,
+  ) : _runCommand = runCommand ?? Process.run,
+      _clock = clock ?? DateTime.now;
 
   /// The directory of the store, as given to the constructor.
   final String directory;
@@ -99,8 +93,11 @@ final class FileKeyValueStore implements KeyValueStore {
   Future<String?> read(String key) => _run(() => _read(key));
 
   @override
-  Future<void> write(String key, String? value) =>
+  Future<void> write(String key, String value) =>
       _run(() => _write(key, value));
+
+  @override
+  Future<void> remove(String key) => _run(() => _write(key, null));
 
   @override
   Future<String?> update(
@@ -386,9 +383,9 @@ final class FileKeyValueStore implements KeyValueStore {
     String problem, [
     Object? cause,
     StackTrace? stackTrace,
-  ]) => FirebaseInstallationsException(
-    code: 'storage-error',
-    message: 'FileKeyValueStore: $problem.',
+  ]) => installationsError(
+    InstallationsErrorCode.storageError,
+    'FileKeyValueStore: $problem.',
     cause: cause,
     stackTrace: stackTrace,
   );

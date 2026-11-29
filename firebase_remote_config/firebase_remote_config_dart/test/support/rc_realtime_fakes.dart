@@ -352,15 +352,22 @@ final class FakeVisibility implements Visibility {
   }
 }
 
-/// What a listener of `onConfigUpdated` received.
+/// What a listener of `onConfigUpdated` (and, when given, `onRealtimeWarning`) received.
 final class UpdateLog {
   /// The updates, in order.
   final List<RemoteConfigUpdate> updates = <RemoteConfigUpdate>[];
 
-  /// The errors, in order.
+  /// The errors of both streams, in the order they arrived.
   final List<Object> errors = <Object>[];
 
-  /// True once the stream ended.
+  /// The error events of the data stream: the fatal ones.
+  final List<Object> fatal = <Object>[];
+
+  /// The events of the warning stream.
+  final List<FirebaseRemoteConfigException> warnings =
+      <FirebaseRemoteConfigException>[];
+
+  /// True once the data stream ended.
   bool done = false;
 
   /// The codes of the [errors] that are [FirebaseRemoteConfigException]s.
@@ -372,17 +379,31 @@ final class UpdateLog {
   /// The subscription made by [listen].
   StreamSubscription<RemoteConfigUpdate>? subscription;
 
-  /// Listens to [stream] without `cancelOnError`.
-  void listen(Stream<RemoteConfigUpdate> stream) {
+  /// The subscription to the warning stream made by [listen].
+  StreamSubscription<FirebaseRemoteConfigException>? warningSubscription;
+
+  /// Listens to [stream] without `cancelOnError`, and to [warningStream] when given.
+  void listen(
+    Stream<RemoteConfigUpdate> stream, [
+    Stream<FirebaseRemoteConfigException>? warningStream,
+  ]) {
     subscription = stream.listen(
       updates.add,
-      onError: (Object error) => errors.add(error),
+      onError: (Object error) {
+        errors.add(error);
+        fatal.add(error);
+      },
       onDone: () => done = true,
     );
+    warningStream?.listen((FirebaseRemoteConfigException warning) {
+      errors.add(warning);
+      warnings.add(warning);
+    });
   }
 
   /// Cancels the subscription made by [listen].
   void cancel() {
     unawaited(subscription?.cancel());
+    unawaited(warningSubscription?.cancel());
   }
 }

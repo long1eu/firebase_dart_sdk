@@ -77,16 +77,15 @@ AppCheckToken _customToken(FakeClocks clocks, String token) =>
 const Duration _hour = Duration(hours: 1);
 
 /// A custom callback that records each call in [calls]; the test answers it.
-GetToken _recording(List<_CustomCall> calls) =>
-    ({required bool limitedUse, required bool forceRefresh}) {
-      final Completer<AppCheckToken> answer = Completer<AppCheckToken>();
-      calls.add((
-        limitedUse: limitedUse,
-        forceRefresh: forceRefresh,
-        answer: answer,
-      ));
-      return answer.future;
-    };
+GetToken _recording(List<_CustomCall> calls) => (AppCheckTokenRequest request) {
+  final Completer<AppCheckToken> answer = Completer<AppCheckToken>();
+  calls.add((
+    limitedUse: request.limitedUse,
+    forceRefresh: request.forceRefresh,
+    answer: answer,
+  ));
+  return answer.future;
+};
 
 void main() {
   test('margin', () {
@@ -225,14 +224,11 @@ void main() {
     () {
       fakeAsync((FakeAsync async) {
         final List<_CustomCall> calls = <_CustomCall>[];
-        Future<AppCheckToken> callback({
-          required bool limitedUse,
-          required bool forceRefresh,
-        }) {
+        Future<AppCheckToken> callback(AppCheckTokenRequest request) {
           final Completer<AppCheckToken> answer = Completer<AppCheckToken>();
           calls.add((
-            limitedUse: limitedUse,
-            forceRefresh: forceRefresh,
+            limitedUse: request.limitedUse,
+            forceRefresh: request.forceRefresh,
             answer: answer,
           ));
           return answer.future;
@@ -521,8 +517,8 @@ void main() {
       fakeAsync((FakeAsync async) {
         final List<bool> customCalls = <bool>[];
         final AppCheckRig custom = AppCheckRig.custom(
-          getToken: ({required bool limitedUse, required bool forceRefresh}) {
-            customCalls.add(limitedUse);
+          getToken: (AppCheckTokenRequest request) {
+            customCalls.add(request.limitedUse);
             return Future<AppCheckToken>.value(
               AppCheckToken(token: _tokenA, expireTime: DateTime.utc(2100)),
             );
@@ -538,17 +534,14 @@ void main() {
           unawaited(rig.appCheck.close());
           async.flushMicrotasks();
 
-          expect(
-            _run(async, rig.appCheck.getToken()).error,
-            _appCheckError('app-check-closed'),
-          );
+          expect(_run(async, rig.appCheck.getToken()).error, isA<StateError>());
           expect(
             _run(async, rig.appCheck.getToken(forceRefresh: true)).error,
-            _appCheckError('app-check-closed'),
+            isA<StateError>(),
           );
           expect(
             _run(async, rig.appCheck.getLimitedUseToken()).error,
-            _appCheckError('app-check-closed'),
+            isA<StateError>(),
           );
           final AppCheckTokenResult seam = _run(
             async,
@@ -570,14 +563,11 @@ void main() {
     test('a forced call that joined an exchange starts none after close()', () {
       fakeAsync((FakeAsync async) {
         final List<_CustomCall> calls = <_CustomCall>[];
-        Future<AppCheckToken> callback({
-          required bool limitedUse,
-          required bool forceRefresh,
-        }) {
+        Future<AppCheckToken> callback(AppCheckTokenRequest request) {
           final Completer<AppCheckToken> answer = Completer<AppCheckToken>();
           calls.add((
-            limitedUse: limitedUse,
-            forceRefresh: forceRefresh,
+            limitedUse: request.limitedUse,
+            forceRefresh: request.forceRefresh,
             answer: answer,
           ));
           return answer.future;
@@ -724,7 +714,7 @@ void main() {
             expiry,
           );
           // A second instance on the same store loads the record.
-          final FirebaseAppCheck reader = FirebaseAppCheck(
+          final FirebaseAppCheck reader = FirebaseAppCheck.test(
             debug.app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             store: debug.store,

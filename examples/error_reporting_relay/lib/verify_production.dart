@@ -151,6 +151,13 @@ FirebaseApp _app(String projectId) => FirebaseApp.withOptions(
   name: 'verify-kit-${_apps++}',
 );
 
+/// The diagnostics after which an event is gone without being delivered.
+const Set<ReporterDiagnosticKind> _droppedKinds = <ReporterDiagnosticKind>{
+  ReporterDiagnosticKind.eventRefused,
+  ReporterDiagnosticKind.eventGaveUp,
+  ReporterDiagnosticKind.queueFull,
+};
+
 /// Runs the checks with [client] for every request, and returns their results. [log] receives a line per
 /// diagnostic of the reporters (they never hold credentials).
 Future<List<CheckResult>> runKit(
@@ -162,7 +169,7 @@ Future<List<CheckResult>> runKit(
   final void Function(String) note = log ?? (_) {};
 
   /// Sends [count] errors through a reporter on [transport] and tells whether all were delivered.
-  Future<(bool delivered, List<String> diagnostics)> send(
+  Future<(bool delivered, List<ReporterDiagnostic> diagnostics)> send(
     ErrorReportingTransport transport,
     String label, {
     FirebaseApp? app,
@@ -170,19 +177,21 @@ Future<List<CheckResult>> runKit(
     bool fatal = false,
     http.Client? via,
   }) async {
-    final List<String> diagnostics = <String>[];
+    final List<ReporterDiagnostic> diagnostics = <ReporterDiagnostic>[];
     final ErrorReporter reporter = ErrorReporter(
       app ?? _app(config.projectId),
       service: kitService,
       version: config.runTag,
       transport: transport,
-      messageFormat: format,
       httpClient: via ?? client,
-      sendDelay: Duration.zero,
-      onDiagnostic: (String line) {
-        diagnostics.add(line);
-        note('[$label] $line');
+      onDiagnostic: (ReporterDiagnostic diagnostic) {
+        diagnostics.add(diagnostic);
+        note('[$label] ${diagnostic.message}');
       },
+      options: ErrorReporterOptions(
+        messageFormat: format,
+        sendDelay: Duration.zero,
+      ),
     );
     await reporter.recordError(
       StateError('verify-kit $label ${config.runTag}'),
@@ -192,22 +201,27 @@ Future<List<CheckResult>> runKit(
     await reporter.flush();
     final bool delivered =
         reporter.pendingCount == 0 &&
-        !diagnostics.any((String d) => d.contains('dropped'));
+        !diagnostics.any(
+          (ReporterDiagnostic d) => _droppedKinds.contains(d.kind),
+        );
     await reporter.close(timeout: const Duration(seconds: 5));
     return (delivered, diagnostics);
   }
 
-  CheckResult judge(String id, (bool, List<String>) outcome, String what) {
-    final (bool delivered, List<String> diagnostics) = outcome;
+  CheckResult judge(
+    String id,
+    (bool, List<ReporterDiagnostic>) outcome,
+    String what,
+  ) {
+    final (bool delivered, List<ReporterDiagnostic> diagnostics) = outcome;
     if (delivered) {
       return CheckResult(id, Outcome.pass, what);
     }
-    final String last = diagnostics.isEmpty
-        ? 'no diagnostic'
-        : diagnostics.last;
-    return last.contains('refused')
-        ? CheckResult(id, Outcome.fail, 'refused: $last')
-        : CheckResult(id, Outcome.inconclusive, 'not delivered: $last');
+    final ReporterDiagnostic? last = diagnostics.lastOrNull;
+    final String text = last?.message ?? 'no diagnostic';
+    return last?.kind == ReporterDiagnosticKind.eventRefused
+        ? CheckResult(id, Outcome.fail, 'refused: $text')
+        : CheckResult(id, Outcome.inconclusive, 'not delivered: $text');
   }
 
   // 1. Direct with an API key.
@@ -221,7 +235,7 @@ Future<List<CheckResult>> runKit(
       judge(
         'direct-api-key',
         await send(
-          ErrorReportingTransport.direct(apiKey: apiKey),
+          ErrorReportingTransport.directWithApiKey(apiKey),
           'direct-api-key',
         ),
         'the API took a report sent with the key',
@@ -241,9 +255,8 @@ Future<List<CheckResult>> runKit(
       results.add(CheckResult(id, Outcome.skipped, 'no ER_ACCESS_TOKEN'));
     }
   } else {
-    final ErrorReportingTransport direct = ErrorReportingTransport.direct(
-      credentials: _StaticToken(token),
-    );
+    final ErrorReportingTransport direct =
+        ErrorReportingTransport.directWithCredentials(_StaticToken(token));
     results
       ..add(
         judge(
@@ -319,13 +332,12 @@ Future<List<CheckResult>> runKit(
       const CheckResult('refused-key', Outcome.skipped, 'no ER_OTHER_API_KEY'),
     );
   } else {
-    final (bool delivered, List<String> diagnostics) = await send(
-      ErrorReportingTransport.direct(apiKey: otherKey),
+    final (bool delivered, List<ReporterDiagnostic> diagnostics) = await send(
+      ErrorReportingTransport.directWithApiKey(otherKey),
       'refused-key',
     );
-    final String last = diagnostics.isEmpty
-        ? 'no diagnostic'
-        : diagnostics.last;
+    final ReporterDiagnostic? lastDiagnostic = diagnostics.lastOrNull;
+    final String last = lastDiagnostic?.message ?? 'no diagnostic';
     results.add(
       delivered
           ? const CheckResult(
@@ -333,7 +345,7 @@ Future<List<CheckResult>> runKit(
               Outcome.fail,
               'the API took a report sent with a key for another API',
             )
-          : last.contains('refused')
+          : lastDiagnostic?.kind == ReporterDiagnosticKind.eventRefused
           ? CheckResult(
               'refused-key',
               Outcome.pass,

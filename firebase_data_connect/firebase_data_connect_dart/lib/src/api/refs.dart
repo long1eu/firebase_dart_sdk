@@ -5,33 +5,10 @@ import 'package:firebase_data_connect_dart/src/value/canonical_json.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 import 'package:meta/meta.dart';
 
-/// Where a query result should come from.
-///
-/// This version has no cache: [preferCache] and [serverOnly] both ask the server, and [cacheOnly]
-/// throws a `DataConnectException` with the code `cache-miss` without a network call.
-enum QueryFetchPolicy {
-  /// The cache when it has a fresh result, else the server; with no cache, the server.
-  preferCache,
-
-  /// Only the cache; with no cache, always `cache-miss`.
-  cacheOnly,
-
-  /// Always the server.
-  serverOnly,
-}
-
-/// Where a result came from.
-enum DataSource {
-  /// The local cache.
-  cache,
-
-  /// The server.
-  server,
-}
-
 /// A query or mutation of a connector, with its variables and the function that reads its data.
 ///
-/// Created by `DataConnect.query` and `DataConnect.mutation`.
+/// Created by `DataConnect.query` and `DataConnect.mutation`. It is a [QueryRef] or a
+/// [MutationRef]. Adding a subtype is a breaking change and ships only in a major release.
 sealed class OperationRef<Data, Variables> {
   OperationRef._(
     this.dataConnect,
@@ -112,8 +89,8 @@ sealed class OperationRef<Data, Variables> {
       );
     }
     if (data == null) {
-      throw const DataConnectException(
-        'invalid-response',
+      throw DataConnectException(
+        DataConnectExceptionCode.invalidResponse,
         message: 'The response has neither data nor errors.',
       );
     }
@@ -137,7 +114,7 @@ sealed class OperationRef<Data, Variables> {
       return _decode(copyJsonObject(data));
     } on Object catch (error) {
       throw DataConnectException(
-        'codec-failed',
+        DataConnectExceptionCode.codecFailed,
         message: 'The decode function of the reference threw.',
         cause: error,
       );
@@ -146,11 +123,10 @@ sealed class OperationRef<Data, Variables> {
 }
 
 /// A query of a connector.
+///
+/// Made by `DataConnect.query`; it has no public constructor.
 final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
-  /// Created by `DataConnect.query`; throws an [ArgumentError] for an empty [operationName], or for
-  /// [variables] that are not a `Map<String, Object?>` when [encodeVariables] is null.
-  @internal
-  QueryRef.internal(
+  QueryRef._(
     super.dataConnect,
     super.operationName, {
     required super.decode,
@@ -160,34 +136,40 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
 
   /// Runs the query on the server and returns its result.
   ///
-  /// With [QueryFetchPolicy.cacheOnly] it throws `cache-miss`; the other fetch policies ask the
-  /// server (this version has no cache). A successful result also reaches the streams of
-  /// [subscribe] for this [operationId].
+  /// This version has no cache: every call asks the server. A successful result also reaches the
+  /// streams of [subscribe] for this [operationId].
   ///
   /// While an identical query of this instance is in flight (same [operationId] and signed-in
   /// user) this call joins its request instead of sending one: every caller gets the same
-  /// response, with the same [QueryResult.fetchTime], or the same error. That holds for
-  /// [QueryFetchPolicy.serverOnly] too, which may so get a response to a request sent before it
-  /// was called. No call joins a request started before the last Auth token change or before a
-  /// mutation of this instance was sent.
-  Future<QueryResult<Data, Variables>> execute({
-    QueryFetchPolicy fetchPolicy = QueryFetchPolicy.preferCache,
-  }) async {
-    if (fetchPolicy == QueryFetchPolicy.cacheOnly) {
-      throw const DataConnectException(
-        'cache-miss',
-        message: 'This version has no cache, so cacheOnly never has a result.',
-      );
-    }
-    final FetchedData fetched = await fetchForSubscription();
-    return resultOf(fetched.data, fetched.fetchTime);
+  /// response, with the same [QueryResult.fetchTime], or the same error. A call may so get a
+  /// response to a request sent before it was called. No call joins a request started before the
+  /// last Auth token change or before a mutation of this instance was sent.
+  Future<QueryResult<Data, Variables>> execute() async {
+    final FetchedData fetched = await _fetch();
+    return _resultOf(fetched.data, fetched.fetchTime);
   }
 
-  /// A stream of this query's results: on the first listener of this [operationId] on the instance,
-  /// the query runs once; after that every successful [execute] of a reference with the same id
-  /// reaches it, read by this reference's `decode`. A listener that joins while others listen gets
-  /// the last data, unless the signed-in user changed since; when the last listener cancels,
-  /// nothing is kept. After `DataConnect.close()` the stream ends with `client-closed`.
+  /// The results of this query that this instance fetches, as a broadcast stream.
+  ///
+  /// This is not a server-side subscription: this version has no server push, so the stream shows
+  /// only what this instance fetches itself.
+  ///
+  /// - The stream is a broadcast stream: any number of listeners, and a listener that cancels does
+  ///   not end the others. Listen to the stream a call returns; each call makes a new stream.
+  /// - The first listener of an [operationId] on the instance runs the query once. After that,
+  ///   every successful [execute] (or `DataConnect.executeQuery`) of a reference with the same id
+  ///   emits on every listener's stream, read by that stream's reference's `decode`, each with its
+  ///   own copy of the data.
+  /// - A listener that joins while others listen first gets the last data, with its
+  ///   [QueryResult.fetchTime], unless the signed-in user changed since. When the last listener of
+  ///   an id cancels, nothing is kept.
+  /// - A failure of the first fetch is emitted as an error event to that first listener only, and
+  ///   the stream stays open (a later [execute] can still emit on it). A `decode` that throws is
+  ///   an error event of its own stream (`codec-failed`). Variables that break the value rules
+  ///   end the stream with their [ArgumentError].
+  /// - After `DataConnect.close()` (or when the app is deleted) the stream emits `client-closed`
+  ///   as an error and closes; a stream listened to later ends the same way.
+  /// - Cancel with `StreamSubscription.cancel`.
   Stream<QueryResult<Data, Variables>> subscribe() =>
       dataConnect.subscriptions.subscribe(this);
 
@@ -195,8 +177,7 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
   /// without decoding it, with the time it arrived. The subscription streams of its id get the
   /// data once per request (each its own copy). The returned map may be shared with the other
   /// callers of the request: it must not be changed.
-  @internal
-  Future<FetchedData> fetchForSubscription() async {
+  Future<FetchedData> _fetch() async {
     final FetchedResponse fetched = await dataConnect.sendQuery(
       operationName,
       _checkedVariables(),
@@ -206,24 +187,71 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
 
   /// The result of [data] fetched at [fetchTime], read by `decode` from its own copy; throws
   /// `codec-failed` when it throws.
-  @internal
-  QueryResult<Data, Variables> resultOf(
+  QueryResult<Data, Variables> _resultOf(
     Map<String, Object?> data,
     DateTime fetchTime,
   ) => QueryResult<Data, Variables>(
     data: _decodeData(data),
-    source: DataSource.server,
     fetchTime: fetchTime,
     ref: this,
   );
 }
 
+/// A reference to the query [operationName] on [dataConnect]; the code behind `DataConnect.query`.
+///
+/// The references have no public constructor: this function is not exported.
+@internal
+QueryRef<Data, Variables> newQueryRef<Data, Variables>(
+  DataConnect dataConnect,
+  String operationName, {
+  required Data Function(Map<String, Object?> data) decode,
+  Variables? variables,
+  Map<String, Object?> Function(Variables variables)? encodeVariables,
+}) => QueryRef<Data, Variables>._(
+  dataConnect,
+  operationName,
+  decode: decode,
+  variables: variables,
+  encodeVariables: encodeVariables,
+);
+
+/// A reference to the mutation [operationName] on [dataConnect]; the code behind
+/// `DataConnect.mutation`.
+@internal
+MutationRef<Data, Variables> newMutationRef<Data, Variables>(
+  DataConnect dataConnect,
+  String operationName, {
+  required Data Function(Map<String, Object?> data) decode,
+  Variables? variables,
+  Map<String, Object?> Function(Variables variables)? encodeVariables,
+}) => MutationRef<Data, Variables>._(
+  dataConnect,
+  operationName,
+  decode: decode,
+  variables: variables,
+  encodeVariables: encodeVariables,
+);
+
+/// The data of the query [ref], fetched or joined, undecoded, for the subscription hub. See
+/// `QueryRef.subscribe`.
+@internal
+Future<FetchedData> fetchQueryData(QueryRef<Object?, Object?> ref) =>
+    ref._fetch();
+
+/// The result of [data] of the query [ref], fetched at [fetchTime], read by `decode`; throws
+/// `codec-failed` when it throws.
+@internal
+QueryResult<Data, Variables> queryResultOf<Data, Variables>(
+  QueryRef<Data, Variables> ref,
+  Map<String, Object?> data,
+  DateTime fetchTime,
+) => ref._resultOf(data, fetchTime);
+
 /// A mutation of a connector.
+///
+/// Made by `DataConnect.mutation`; it has no public constructor.
 final class MutationRef<Data, Variables> extends OperationRef<Data, Variables> {
-  /// Created by `DataConnect.mutation`; throws an [ArgumentError] for an empty [operationName], or
-  /// for [variables] that are not a `Map<String, Object?>` when [encodeVariables] is null.
-  @internal
-  MutationRef.internal(
+  MutationRef._(
     super.dataConnect,
     super.operationName, {
     required super.decode,
@@ -252,25 +280,20 @@ final class MutationRef<Data, Variables> extends OperationRef<Data, Variables> {
 }
 
 /// Data from the server and the time it arrived.
-@internal
 typedef FetchedData = ({Map<String, Object?> data, DateTime fetchTime});
 
 /// The result of a query.
 @immutable
 final class QueryResult<Data, Variables> {
-  /// A result with [data] from [source], fetched at [fetchTime], for [ref].
+  /// A result with [data], fetched at [fetchTime], for [ref].
   const QueryResult({
     required this.data,
-    required this.source,
     required this.fetchTime,
     required this.ref,
   });
 
   /// The data, as the reference's `decode` read it.
   final Data data;
-
-  /// Where the data came from; always [DataSource.server] in this version.
-  final DataSource source;
 
   /// When the response arrived, by this device's clock, in UTC. Callers that shared one request,
   /// and the `subscribe()` streams it reached, get the same time; a stream that joins later gets

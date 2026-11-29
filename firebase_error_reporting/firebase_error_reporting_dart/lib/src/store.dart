@@ -6,20 +6,21 @@ import 'local_storage_stub.dart'
     if (dart.library.js_interop) 'local_storage_web.dart'
     as local_storage;
 import 'model.dart';
+import 'wire.dart';
 
 /// What an `ErrorReporter` keeps between runs: the user, the collection switch and the queue of events not
 /// sent yet.
 @immutable
 final class ErrorReportingState {
-  /// Creates a state.
-  const ErrorReportingState({
+  /// Creates a state. The [queue] is copied into an unmodifiable list.
+  ErrorReportingState({
     this.user,
     this.collectionEnabled,
-    this.queue = const <ErrorEvent>[],
-  });
+    List<ErrorEvent> queue = const <ErrorEvent>[],
+  }) : queue = List<ErrorEvent>.unmodifiable(queue);
 
   /// The state of a reporter that never ran.
-  static const ErrorReportingState empty = ErrorReportingState();
+  static final ErrorReportingState empty = ErrorReportingState();
 
   /// Decodes the JSON of [toJson]. Events that cannot be decoded are skipped; anything that is not a state
   /// throws a [FormatException].
@@ -47,7 +48,7 @@ final class ErrorReportingState {
   /// The value of the last `ErrorReporter.setCollectionEnabled`, or null when it was never called.
   final bool? collectionEnabled;
 
-  /// The events not sent yet, oldest first.
+  /// The events not sent yet, oldest first. Unmodifiable.
   final List<ErrorEvent> queue;
 
   /// The JSON the stores keep.
@@ -55,9 +56,7 @@ final class ErrorReportingState {
     'version': 1,
     'user': ?user,
     'collectionEnabled': ?collectionEnabled,
-    'queue': <Object?>[
-      for (final ErrorEvent event in queue) event.toStoreJson(),
-    ],
+    'queue': <Object?>[for (final ErrorEvent event in queue) storeJson(event)],
   };
 
   @override
@@ -90,7 +89,7 @@ final class ErrorReportingState {
       return null;
     }
     try {
-      return ErrorEvent.fromStoreJson(item);
+      return eventFromStoreJson(item);
     } on FormatException {
       return null;
     } on TypeError {

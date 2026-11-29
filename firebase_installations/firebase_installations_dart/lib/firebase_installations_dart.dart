@@ -11,8 +11,13 @@ library;
 export 'package:firebase_installations_dart/src/exception.dart'
     show
         FirebaseInstallationsException,
+        InstallationsBackoffException,
+        InstallationsBadConfigException,
+        InstallationsClientException,
         InstallationsErrorCode,
-        firebaseInstallationsExceptionCodes;
+        InstallationsServerException,
+        InstallationsServiceException,
+        InstallationsThrottledException;
 export 'package:firebase_installations_dart/src/firebase_installations.dart'
     show FirebaseInstallations;
 export 'package:firebase_installations_dart/src/logger.dart'

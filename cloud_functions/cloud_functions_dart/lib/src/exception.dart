@@ -29,8 +29,8 @@ import 'package:meta/meta.dart';
 /// A response without a callable error body takes its code from the HTTP status (404 is
 /// `not-found`, 500 is `internal`, and so on); see [httpStatus].
 ///
-/// Equality is [FirebaseException]'s: [plugin], [code] and [message]. [httpStatus], [details] and
-/// [cause] are not compared, so equality stays symmetric with a plain [FirebaseException]; compare
+/// Equality is [FirebaseException]'s: [plugin], [code] and [message]. [httpStatus] and [details] are
+/// not compared, so equality stays symmetric with a plain [FirebaseException]; compare
 /// those fields directly when they matter.
 final class FirebaseFunctionsException extends FirebaseException {
   /// Creates an exception with [code] and [message]. The package creates them; you need this only
@@ -40,7 +40,6 @@ final class FirebaseFunctionsException extends FirebaseException {
     required String message,
     this.details,
     this.httpStatus,
-    this.cause,
     super.stackTrace,
   }) : super(plugin: 'firebase_functions', code: code, message: message);
 
@@ -53,18 +52,12 @@ final class FirebaseFunctionsException extends FirebaseException {
   /// answer or event over its cap reports the HTTP status of its response.
   final int? httpStatus;
 
-  /// Always null in this version.
-  ///
-  /// A token failure is described only by the provider error's type name in [message]; a transport
-  /// failure carries nothing, since the transport's text can print the request URL.
-  final Object? cause;
-
   /// The [code] as a [FunctionsErrorCode]; [FunctionsErrorCode.unknown] for a code that is not
   /// one of the 16 canonical codes.
   FunctionsErrorCode get errorCode => FunctionsErrorCode.fromCode(code);
 
   /// `[firebase_functions/<code>] <message>`, plus ` (HTTP <n>)` when [httpStatus] is set. It never
-  /// holds [details] or [cause].
+  /// holds [details].
   @override
   String toString() {
     final int? status = httpStatus;
@@ -72,27 +65,6 @@ final class FirebaseFunctionsException extends FirebaseException {
     return '[$plugin/$code] $message$suffix';
   }
 }
-
-/// The codes a [FirebaseFunctionsException] can have: the 16 canonical error codes in kebab case.
-@Deprecated('Use FunctionsErrorCode')
-const Set<String> firebaseFunctionsExceptionCodes = <String>{
-  'cancelled',
-  'unknown',
-  'invalid-argument',
-  'deadline-exceeded',
-  'not-found',
-  'already-exists',
-  'permission-denied',
-  'resource-exhausted',
-  'failed-precondition',
-  'aborted',
-  'out-of-range',
-  'unimplemented',
-  'internal',
-  'unavailable',
-  'data-loss',
-  'unauthenticated',
-};
 
 /// The 16 canonical error codes of a [FirebaseFunctionsException], as returned by
 /// [FirebaseFunctionsException.errorCode].
@@ -188,7 +160,7 @@ FirebaseFunctionsException internalError(
   Object? details,
 }) {
   return FirebaseFunctionsException(
-    code: RpcStatus.internal.kebab,
+    code: RpcStatus.internal.firebaseCode,
     message: message,
     details: details,
     httpStatus: httpStatus,
@@ -199,7 +171,7 @@ FirebaseFunctionsException internalError(
 @internal
 FirebaseFunctionsException cancelledError({required bool closed}) {
   return FirebaseFunctionsException(
-    code: RpcStatus.cancelled.kebab,
+    code: RpcStatus.cancelled.firebaseCode,
     message: closed ? closedMessage : cancelledMessage,
   );
 }
@@ -208,7 +180,7 @@ FirebaseFunctionsException cancelledError({required bool closed}) {
 @internal
 FirebaseFunctionsException deadlineError(String message) {
   return FirebaseFunctionsException(
-    code: RpcStatus.deadlineExceeded.kebab,
+    code: RpcStatus.deadlineExceeded.firebaseCode,
     message: message,
   );
 }
@@ -259,7 +231,7 @@ FirebaseFunctionsException _networkError() {
   const String web =
       ' On the web this is also how a response without CORS headers appears.';
   return FirebaseFunctionsException(
-    code: RpcStatus.unavailable.kebab,
+    code: RpcStatus.unavailable.firebaseCode,
     message: isWeb ? '$message$web' : message,
   );
 }
@@ -274,7 +246,7 @@ FirebaseFunctionsException _tokenError(TokenFetchException error) {
     TokenFailure.destinationRefused => 'Tokens may not be sent to this URL.',
   };
   return FirebaseFunctionsException(
-    code: rpcStatusOfFailure(error).kebab,
+    code: rpcStatusOfFailure(error).firebaseCode,
     message: message,
   );
 }

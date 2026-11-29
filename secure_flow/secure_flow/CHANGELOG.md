@@ -1,3 +1,13 @@
+## 0.4.1 (unreleased)
+
+- `OAuthTokens` is a `base class` instead of a `final class`, so that a presenter can return a subclass with the
+  provider's extra data (`AppleOAuthTokens` of `secure_flow_flutter`). Not breaking: it only opens the class, and
+  nothing changes for code that uses it.
+- Docs: `SecureFlowException` names what sits outside it. An `on SecureFlowException` clause does not catch every
+  failure of a flow: `FacebookDeviceFailure`, `AppleWebFailure`, `ProviderAppException`, `RecaptchaFailure`,
+  `OidcDiscoveryException` and the errors of a flow's parser are exceptions of their own. Adding a subtype to the
+  sealed `SecureFlowException` is a breaking change and ships only in a major release.
+
 ## 0.4.0
 
 - PKCE (RFC 7636, `S256`) is built in: `OAuthFlow.authorization` and `OAuthFlow.discovery` take

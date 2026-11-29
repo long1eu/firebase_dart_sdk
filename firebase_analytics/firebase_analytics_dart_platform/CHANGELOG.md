@@ -1,3 +1,12 @@
+## Unreleased
+
+### Breaking (unreleased API)
+
+The package has never been published (`publish_to: none`).
+
+- `FirebaseAnalyticsDart.configure` and `DartAnalyticsConfig` take the client's `options:` (an `AnalyticsOptions`: `sessionTimeout`, `collectionEnabledByDefault`, `batchDelay`, `maxQueuedEvents`) instead of four separate arguments, and no longer take `region:`. Migration: `configure(sessionTimeout: x)` becomes `configure(options: AnalyticsOptions(sessionTimeout: x))`; for the EU endpoint use `AnalyticsTransport.direct(apiSecret: ..., region: AnalyticsRegion.eu)`.
+- `onWarning` receives an `AnalyticsWarning` instead of a `String`. The package re-exports `AnalyticsOptions`, `AnalyticsWarning` and its subclasses, and `DeviceCategory`.
+
 ## 0.1.0-dev.1
 
 Not released.

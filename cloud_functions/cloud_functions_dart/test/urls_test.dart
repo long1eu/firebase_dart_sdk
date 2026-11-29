@@ -16,7 +16,7 @@ FirebaseFunctions _functions({
   String? emulatorHost,
 }) {
   final FakeServer server = FakeServer();
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     app ?? testApp(),
     region: region,
     customDomain: customDomain,
@@ -41,8 +41,8 @@ Matcher _argumentErrorWith(String text) => isA<ArgumentError>().having(
 );
 
 /// Hybrid code (run on the VM by `spawnHybridCode`): prints
-/// `FirebaseFunctions.emulatorHostFromEnvironment` from child processes with several
-/// environments and sends back what each printed.
+/// the URL of a callable of `FirebaseFunctions.emulatorFromEnvironment` (or null) from child
+/// processes with several environments and sends back what each printed.
 const String _environmentProbe = r'''
 import 'dart:io';
 
@@ -50,7 +50,14 @@ import 'package:stream_channel/stream_channel.dart';
 
 const String script =
     "import 'package:cloud_functions_dart/cloud_functions_dart.dart';\n"
-    'void main() => print(FirebaseFunctions.emulatorHostFromEnvironment);\n';
+    "import 'package:firebase_app_dart/firebase_app_dart.dart';\n"
+    'Future<void> main() async {\n'
+    '  final FirebaseFunctions? functions = FirebaseFunctions.emulatorFromEnvironment(\n'
+    "    FirebaseApp.withOptions(const FirebaseOptions(apiKey: 'k', appId: '1:1:web:1', projectId: 'p')),\n"
+    '  );\n'
+    "  print(functions?.httpsCallable('f').url);\n"
+    '  await functions?.close();\n'
+    '}\n';
 
 const String variable = 'FIREBASE_FUNCTIONS_EMULATOR_HOST';
 
@@ -185,7 +192,6 @@ void main() {
         _urlOf(functions, 'f'),
         Uri.parse('http://127.0.0.1:5001/demo-functions/us-central1/f'),
       );
-      expect(functions.emulatorHost, '127.0.0.1:5001');
     });
 
     test('emulator on an IPv6 host', () {
@@ -377,7 +383,7 @@ void main() {
     ]) {
       test('region $label refused', () {
         expect(
-          () => FirebaseFunctions(
+          () => FirebaseFunctions.test(
             testApp(),
             region: region,
             httpClient: FakeServer(),
@@ -390,7 +396,7 @@ void main() {
     test('a region with ":" or "/" gets the "use customDomain" message', () {
       for (final String region in <String>['https://x', 'a/b', 'host:5001']) {
         expect(
-          () => FirebaseFunctions(
+          () => FirebaseFunctions.test(
             testApp(),
             region: region,
             httpClient: FakeServer(),
@@ -467,7 +473,7 @@ void main() {
     ]) {
       test('customDomain with $label refused', () {
         expect(
-          () => FirebaseFunctions(
+          () => FirebaseFunctions.test(
             testApp(),
             customDomain: Uri.parse(domain),
             httpClient: FakeServer(),
@@ -479,7 +485,7 @@ void main() {
 
     test('the message never repeats the URL', () {
       expect(
-        () => FirebaseFunctions(
+        () => FirebaseFunctions.test(
           testApp(),
           customDomain: Uri.parse('https://user:hunter2@example.test/?k=v'),
           httpClient: FakeServer(),
@@ -626,7 +632,7 @@ void main() {
   group('§5.2: emulatorHost (rule E)', () {
     test('emulator host refused by rule E (foo.cloudfunctions.net:443)', () {
       expect(
-        () => FirebaseFunctions(
+        () => FirebaseFunctions.test(
           testApp(),
           emulatorHost: 'foo.cloudfunctions.net:443',
           httpClient: FakeServer(),
@@ -654,7 +660,7 @@ void main() {
     ]) {
       test('emulator host with $label refused', () {
         expect(
-          () => FirebaseFunctions(
+          () => FirebaseFunctions.test(
             testApp(),
             emulatorHost: host,
             httpClient: FakeServer(),
@@ -665,7 +671,7 @@ void main() {
     }
 
     test(
-      'emulatorHostFromEnvironment reads FIREBASE_FUNCTIONS_EMULATOR_HOST',
+      'emulatorFromEnvironment reads FIREBASE_FUNCTIONS_EMULATOR_HOST',
       () async {
         // Child VM processes with the variable set, padded, empty and unset; the hybrid runs on
         // the VM, so this file needs no dart:io.
@@ -675,8 +681,8 @@ void main() {
         final Map<String, Object?> seen =
             (await answers.first)! as Map<String, Object?>;
         expect(seen, <String, Object?>{
-          'set': '127.0.0.1:9999',
-          'trimmed': 'localhost:5001',
+          'set': 'http://127.0.0.1:9999/p/us-central1/f',
+          'trimmed': 'http://localhost:5001/p/us-central1/f',
           'empty': 'null',
           'other variable only': 'null',
         });

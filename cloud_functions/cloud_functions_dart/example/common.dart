@@ -44,7 +44,7 @@ FirebaseFunctions exampleFunctions(
   final ArgResults results = parser.parse(arguments);
   final String? emulator =
       results.option('emulator') ??
-      FirebaseFunctions.emulatorHostFromEnvironment;
+      Platform.environment['FIREBASE_FUNCTIONS_EMULATOR_HOST'];
   final String? apiKey = results.option('api-key');
   final String? appId = results.option('app-id');
   final String? projectId = results.option('project-id');
@@ -61,10 +61,24 @@ FirebaseFunctions exampleFunctions(
     ),
   );
   configureApp?.call(app);
-  return FirebaseFunctions(
-    app,
-    region: results.option('region') ?? 'us-central1',
-    emulatorHost: emulator,
-    onWarning: (String message) => stderr.writeln('warning: $message'),
-  );
+  final String region = results.option('region') ?? 'us-central1';
+  void onWarning(String message) => stderr.writeln('warning: $message');
+  return emulator == null
+      ? FirebaseFunctions(app, region: region, onWarning: onWarning)
+      : FirebaseFunctions.emulator(
+          app,
+          host: _host(emulator),
+          port: _port(emulator),
+          region: region,
+          onWarning: onWarning,
+        );
 }
+
+/// The host of `host:port` (an IPv6 host in brackets), without brackets.
+String _host(String hostAndPort) => hostAndPort
+    .substring(0, hostAndPort.lastIndexOf(':'))
+    .replaceAll(RegExp(r'[\[\]]'), '');
+
+/// The port of `host:port`.
+int _port(String hostAndPort) =>
+    int.parse(hostAndPort.substring(hostAndPort.lastIndexOf(':') + 1));

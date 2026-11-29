@@ -1,5 +1,5 @@
 // GraphQL error extensions on both decoders (departure 12 of docs/data_connect_decisions.md), and
-// `GraphqlError.code` as a kebab String, `internal` when absent (departure 14).
+// `GraphqlError.errorCode`, `internal` when absent (departure 14).
 library;
 
 import 'dart:convert';
@@ -59,8 +59,8 @@ void main() {
       final GraphqlError grpc = _grpcError(_missingVariableMessage());
       expect(rest.extensions, <String, Object?>{'code': 'INVALID_ARGUMENT'});
       expect(grpc.extensions, <String, Object?>{'code': 'INVALID_ARGUMENT'});
-      expect(rest.code, 'invalid-argument');
-      expect(grpc.code, 'invalid-argument');
+      expect(rest.errorCode, DataConnectExceptionCode.invalidArgument);
+      expect(grpc.errorCode, DataConnectExceptionCode.invalidArgument);
       expect(rest.message, grpc.message);
       expect(rest.path, grpc.path);
       expect(rest.path, isEmpty);
@@ -73,7 +73,7 @@ void main() {
       () async {
         final MockRestClient client = MockRestClient()
           ..text(200, _missingVariableBody);
-        final DataConnect dataConnect = DataConnect(
+        final DataConnect dataConnect = DataConnect.test(
           newTestApp(),
           connector: const ConnectorConfig(
             location: 'us-central1',
@@ -107,9 +107,9 @@ void main() {
                 )
                 .having(
                   (DataConnectOperationException<Map<String, Object?>> e) =>
-                      e.errors.single.code,
-                  'errors.single.code',
-                  'invalid-argument',
+                      e.errors.single.errorCode,
+                  'errors.single.errorCode',
+                  DataConnectExceptionCode.invalidArgument,
                 ),
           ),
         );
@@ -120,8 +120,8 @@ void main() {
   group('absent code → internal', () {
     test('REST: no extensions, empty, null, OK, 0 or an unknown name', () {
       expect(
-        _restError('{"data":{},"errors":[{"message":"m"}]}').code,
-        'internal',
+        _restError('{"data":{},"errors":[{"message":"m"}]}').errorCode,
+        DataConnectExceptionCode.internal,
       );
       for (final String extensions in <String>[
         'null',
@@ -135,35 +135,50 @@ void main() {
         '{"code":2.5}',
       ]) {
         final GraphqlError error = _restErrorWith(extensions);
-        expect(error.code, 'internal', reason: extensions);
-        expect(error.code, isA<String>());
+        expect(
+          error.errorCode,
+          DataConnectExceptionCode.internal,
+          reason: extensions,
+        );
       }
     });
 
     test('gRPC: no extensions, or extensions at their defaults', () {
-      expect(_grpcError(pb.GraphqlError(message: 'm')).code, 'internal');
+      expect(
+        _grpcError(pb.GraphqlError(message: 'm')).errorCode,
+        DataConnectExceptionCode.internal,
+      );
       final GraphqlError defaults = _grpcError(
         pb.GraphqlError(
           message: 'm',
           extensions: pb.GraphqlErrorExtensions(code: rpc.Code.OK),
         ),
       );
-      expect(defaults.code, 'internal');
+      expect(defaults.errorCode, DataConnectExceptionCode.internal);
       expect(defaults.extensions, isEmpty);
     });
 
     test('a present code is its kebab name on both decoders', () {
-      expect(_restErrorWith('{"code":"NOT_FOUND"}').code, 'not-found');
-      expect(_restErrorWith('{"code":5}').code, 'not-found');
-      expect(_restErrorWith('{"code":16.0}').code, 'unauthenticated');
+      expect(
+        _restErrorWith('{"code":"NOT_FOUND"}').errorCode,
+        DataConnectExceptionCode.notFound,
+      );
+      expect(
+        _restErrorWith('{"code":5}').errorCode,
+        DataConnectExceptionCode.notFound,
+      );
+      expect(
+        _restErrorWith('{"code":16.0}').errorCode,
+        DataConnectExceptionCode.unauthenticated,
+      );
       expect(
         _grpcError(
           pb.GraphqlError(
             message: 'm',
             extensions: pb.GraphqlErrorExtensions(code: rpc.Code.NOT_FOUND),
           ),
-        ).code,
-        'not-found',
+        ).errorCode,
+        DataConnectExceptionCode.notFound,
       );
       expect(
         _grpcError(
@@ -173,8 +188,8 @@ void main() {
               code: rpc.Code.UNAUTHENTICATED,
             ),
           ),
-        ).code,
-        'unauthenticated',
+        ).errorCode,
+        DataConnectExceptionCode.unauthenticated,
       );
     });
   });
@@ -229,8 +244,8 @@ void main() {
       };
       expect(rest.extensions, expected);
       expect(grpc.extensions, expected);
-      expect(rest.code, 'permission-denied');
-      expect(grpc.code, 'permission-denied');
+      expect(rest.errorCode, DataConnectExceptionCode.permissionDenied);
+      expect(grpc.errorCode, DataConnectExceptionCode.permissionDenied);
     });
 
     test('gRPC path and locations read as REST reads them', () {
@@ -250,7 +265,10 @@ void main() {
         '{"data":{},"errors":[{"message":"m","path":["items",2],'
         '"locations":[{"line":3,"column":4}]}]}',
       );
-      expect(grpc.path, <Object>['items', 2]);
+      expect(grpc.path, <GraphqlPathSegment>[
+        const GraphqlFieldSegment('items'),
+        const GraphqlIndexSegment(2),
+      ]);
       expect(rest.path, grpc.path);
       expect(grpc.locations, const <SourceLocation>[SourceLocation(3, 4)]);
       expect(rest.locations, grpc.locations);
@@ -312,7 +330,7 @@ void main() {
         pb.GraphqlError(message: 'm', extensions: extensions),
       );
       expect(grpc.extensions, <String, Object?>{'code': 'INVALID_ARGUMENT'});
-      expect(grpc.code, 'invalid-argument');
+      expect(grpc.errorCode, DataConnectExceptionCode.invalidArgument);
     });
   });
 }

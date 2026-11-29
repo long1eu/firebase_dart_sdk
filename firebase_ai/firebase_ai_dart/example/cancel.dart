@@ -1,7 +1,8 @@
-// Two ways to end a call early: a `timeout` that replaces the model's
-// `requestTimeout` for one call, and an `abortTrigger` that ends it when a
-// future completes. An abort stops this program's work only; the service may
-// still finish the request and bill it.
+// Three ways to end a call early: a `timeout` that replaces the model's
+// `requestTimeout` for one call, an `abortTrigger` that ends a call returning a
+// future when that future completes, and cancelling a stream's subscription.
+// An abort stops this program's work only; the service may still finish the
+// request and bill it.
 //
 //     read -rs FIREBASE_API_KEY && export FIREBASE_API_KEY   # paste the key
 //     dart run example/cancel.dart --app-id <id> \
@@ -32,19 +33,24 @@ Future<void> main(List<String> arguments) async {
       print('timeout: ${e.code}, local failure: ${e.httpStatus == null}');
     }
 
-    // 2. An abort trigger: stop a stream after the first chunk.
-    final Completer<void> stop = Completer<void>();
+    // 2. An abort trigger: stop a call after 100 ms.
     try {
-      await for (final GenerateContentResponse chunk
-          in model.generateContentStream(prompt, abortTrigger: stop.future)) {
-        stdout.write(chunk.text ?? '');
-        if (!stop.isCompleted) {
-          stop.complete();
-        }
-      }
+      await model.generateContent(
+        prompt,
+        abortTrigger: Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
     } on FirebaseAIException catch (e) {
-      print('\nabortTrigger: ${e.code}');
+      print('abortTrigger: ${e.code}');
     }
+
+    // 3. A stream: leaving the loop cancels the subscription, which aborts the
+    // request. A cancel is not an error.
+    await for (final GenerateContentResponse chunk
+        in model.generateContentStream(prompt)) {
+      stdout.write(chunk.text ?? '');
+      break;
+    }
+    print('\nstream cancelled after the first chunk');
   } finally {
     await setup.close();
   }

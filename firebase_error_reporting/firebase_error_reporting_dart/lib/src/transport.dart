@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import 'model.dart';
+import 'wire.dart';
 import 'stdout_io.dart'
     if (dart.library.js_interop) 'stdout_web.dart'
     as output;
@@ -16,14 +17,19 @@ import 'stdout_io.dart'
 /// * [ErrorReportingTransport.relay]: to a server you run, which checks the request and forwards it to Error
 ///   Reporting with its own service account. The recommended transport for apps in users' hands, because no
 ///   credential of the project ships in the app.
-/// * [ErrorReportingTransport.direct]: straight to `projects.events.report`, with OAuth credentials (a
-///   service account, Application Default Credentials) or an API key. For servers, jobs and internal tools.
+/// * [ErrorReportingTransport.directWithCredentials] and [ErrorReportingTransport.directWithApiKey]: straight to
+///   `projects.events.report`, with OAuth credentials (a service account, Application Default Credentials) or an
+///   API key. For servers, jobs and internal tools.
 /// * [ErrorReportingTransport.structuredLog]: one JSON line per event on standard output, for a program on Cloud
 ///   Run, Cloud Run functions, GKE or App Engine, whose logging agent passes the lines to Cloud Logging and Error
 ///   Reporting. No network and no credential.
-sealed class ErrorReportingTransport {
-  const ErrorReportingTransport._();
-
+///
+/// Implement it to send events somewhere else, or to fake delivery in a test: [send] gets each event with a
+/// [TransportContext] and answers with a [SendResult], which decides what the reporter's queue does next.
+/// [TransportContext.reportedErrorEvent] builds the API's JSON for an event. Only the built-in [ErrorReportingTransport.structuredLog]
+/// transport makes `recordError` complete after the event is written; a transport of your own, even one that wraps
+/// it, is sent to after the send delay like the others.
+abstract interface class ErrorReportingTransport {
   /// Posts each event, as the JSON of a `ReportedErrorEvent`, to [url].
   ///
   /// The request carries the App Check token of `app.appCheckProvider` in `X-Firebase-AppCheck` and, when a
@@ -39,34 +45,28 @@ sealed class ErrorReportingTransport {
   /// Calls `https://clouderrorreporting.googleapis.com/v1beta1/projects/<project id>/events:report`, the
   /// project being the `projectId` of the app's options.
   ///
-  /// Give exactly one of:
-  ///
-  /// * [credentials]: a provider of OAuth access tokens with the scope
+  /// With [credentials]: a provider of OAuth access tokens with the scope
   ///   `https://www.googleapis.com/auth/cloud-platform`, for an account with the Error Reporting Writer role,
   ///   such as `OAuthTokenProvider.serviceAccount(key, scopes: [...])` of `firebase_auth_providers_dart`. On
   ///   HTTP 401 the reporter asks it for a new token once.
-  /// * [apiKey]: an API key, sent as the `key` query parameter. Restrict it to the Error Reporting API.
-  ///   Anyone who extracts it from a program can post errors into the project, so use it only for tools you
-  ///   run yourself.
-  ///
-  /// Never put a service account key in an app.
-  factory ErrorReportingTransport.direct({
-    AuthTokenProvider? credentials,
-    String? apiKey,
-  }) {
-    if ((credentials == null) == (apiKey == null)) {
-      throw ArgumentError(
-        'Give exactly one of credentials and apiKey to ErrorReportingTransport.direct.',
-      );
-    }
-    if (apiKey != null &&
-        (apiKey.isEmpty || apiKey.contains(RegExp(r'[^A-Za-z0-9_\-]')))) {
+  /// Never put a service account key in an app. [ErrorReportingTransport.directWithApiKey] takes an API key
+  /// instead.
+  factory ErrorReportingTransport.directWithCredentials(
+    AuthTokenProvider credentials,
+  ) => DirectTransport(credentials: credentials);
+
+  /// Calls the same endpoint as [ErrorReportingTransport.directWithCredentials] with [apiKey], sent as the `key`
+  /// query parameter. Restrict the key to the Error Reporting API. Anyone who extracts it from a program can post
+  /// errors into the project, so use it only for tools you run yourself. Throws an [ArgumentError] for a value
+  /// that cannot be an API key.
+  factory ErrorReportingTransport.directWithApiKey(String apiKey) {
+    if (apiKey.isEmpty || apiKey.contains(RegExp(r'[^A-Za-z0-9_\-]'))) {
       // The key is not quoted: it is a credential.
       throw ArgumentError(
         'The API key is empty or has characters an API key does not have.',
       );
     }
-    return DirectTransport(credentials: credentials, apiKey: apiKey);
+    return DirectTransport(apiKey: apiKey);
   }
 
   /// Writes each event as one line of JSON to [sink] (standard output by default), in the structured-logging
@@ -112,33 +112,63 @@ sealed class ErrorReportingTransport {
     );
   }
 
-  /// Sends [body] once. Never throws. [proceed] is asked right before the request goes out (after the tokens
-  /// were fetched); when it answers false nothing is sent and the result is `Cancelled`.
-  @internal
-  Future<SendResult> send(
-    http.Client client,
-    FirebaseApp app,
-    Map<String, Object?> body, {
-    bool Function()? proceed,
-    ErrorEvent? event,
-  });
+  /// Sends [event] once and says how it went. Must not throw: an exception counts as a [RetryLater].
+  ///
+  /// Check [TransportContext.wanted] right before the event leaves (after slow steps such as fetching a token),
+  /// and answer [Cancelled] without sending when it is false.
+  Future<SendResult> send(ErrorEvent event, TransportContext context);
 }
 
-/// The outcome of one attempt.
-@internal
+/// What a transport gets with each event: the app, the HTTP client and the `serviceContext` of the reporter.
+@immutable
+final class TransportContext {
+  /// A context. The reporter makes one for each attempt; [proceed] answers [wanted].
+  const TransportContext({
+    required this.app,
+    required this.client,
+    required this.service,
+    this.version,
+    bool Function()? proceed,
+  }) : _proceed = proceed;
+
+  /// The app of the reporter: its options and its App Check and auth providers.
+  final FirebaseApp app;
+
+  /// The client to send with. The reporter owns it; do not close it.
+  final http.Client client;
+
+  /// The `serviceContext.service`.
+  final String service;
+
+  /// The `serviceContext.version`, or null.
+  final String? version;
+
+  final bool Function()? _proceed;
+
+  /// Whether the reporter still wants the event now: false once it was closed or collection was turned off. Ask
+  /// it right before the event leaves.
+  bool get wanted => _proceed?.call() ?? true;
+
+  /// The `ReportedErrorEvent` JSON of [event] for this reporter's `serviceContext`, as `events:report` takes it:
+  /// the body a transport of your own sends to the API or to a relay. The request's URL and referrer are without
+  /// their query, fragment and user info, and left out when longer than 2,048 characters.
+  Map<String, Object?> reportedErrorEvent(ErrorEvent event) =>
+      reportJson(event, service: service, version: version);
+}
+
+/// The outcome of one attempt at sending an event, which decides what the reporter's queue does next.
 sealed class SendResult {
   const SendResult();
 }
 
-/// The server took the event.
-@internal
+/// The server took the event: it leaves the queue.
 final class Delivered extends SendResult {
   /// The result of a 2xx answer.
   const Delivered();
 }
 
-/// The attempt failed for a reason that may pass: send again later.
-@internal
+/// The attempt failed for a reason that may pass: the event stays first in the queue, and the queue waits for the
+/// backoff (at least [after], when given). After ten failed attempts in a row the event is dropped.
 final class RetryLater extends SendResult {
   /// A failure with the wait the server asked for ([after]), if any, and a short [reason] for the log.
   const RetryLater(this.reason, {this.after});
@@ -148,10 +178,20 @@ final class RetryLater extends SendResult {
 
   /// The `Retry-After` of the answer, or the pause the transport asks for, capped at an hour.
   final Duration? after;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RetryLater && other.reason == reason && other.after == after;
+
+  @override
+  int get hashCode => Object.hash(reason, after);
+
+  @override
+  String toString() =>
+      'RetryLater($reason${after == null ? '' : ', after: $after'})';
 }
 
-/// The server refused the event: sending it again would fail the same way.
-@internal
+/// The server refused the event: sending it again would fail the same way, so it leaves the queue.
 final class Dropped extends SendResult {
   /// A refusal with its [status] (0 when the event never left) and the start of the answer ([body]).
   const Dropped(this.status, this.body);
@@ -159,15 +199,51 @@ final class Dropped extends SendResult {
   /// The HTTP status, or 0.
   final int status;
 
-  /// At most [maxResponseBytes] of the answer, with the credentials of the request removed.
+  /// The start of the answer, at most 64 KiB, with the credentials of the request removed.
   final String body;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Dropped && other.status == status && other.body == body;
+
+  @override
+  int get hashCode => Object.hash(status, body);
+
+  @override
+  String toString() => 'Dropped(HTTP $status)';
 }
 
-/// Nothing was sent: the reporter no longer wanted the event when the request was about to go out.
-@internal
+/// Nothing was sent: the reporter no longer wanted the event when it was about to go out. The queue stops.
 final class Cancelled extends SendResult {
-  /// The result when `proceed` answered false.
+  /// The result when [TransportContext.wanted] was false.
   const Cancelled();
+}
+
+/// The transports of this package: they build the `ReportedErrorEvent` JSON and send it.
+@internal
+abstract base class BuiltInTransport implements ErrorReportingTransport {
+  /// A transport.
+  const BuiltInTransport();
+
+  @override
+  Future<SendResult> send(ErrorEvent event, TransportContext context) =>
+      sendBody(
+        context.client,
+        context.app,
+        context.reportedErrorEvent(event),
+        proceed: () => context.wanted,
+        event: event,
+      );
+
+  /// Sends [body], the JSON of [event], once. Never throws. [proceed] is asked right before the request goes out
+  /// (after the tokens were fetched); when it answers false nothing is sent and the result is [Cancelled].
+  Future<SendResult> sendBody(
+    http.Client client,
+    FirebaseApp app,
+    Map<String, Object?> body, {
+    bool Function()? proceed,
+    ErrorEvent? event,
+  });
 }
 
 /// The most of an answer that is read.
@@ -220,9 +296,9 @@ typedef _Token = ({String? token, RetryLater? failure});
 
 /// The relay transport.
 @internal
-final class RelayTransport extends ErrorReportingTransport {
+final class RelayTransport extends BuiltInTransport {
   /// A relay at [url].
-  RelayTransport(this.url) : super._() {
+  RelayTransport(this.url) {
     if (!mayCarryTokens(url) || url.host.isEmpty) {
       throw ArgumentError(
         'The relay URL must be https, or http to a loopback host; it was ${url.scheme}.',
@@ -234,7 +310,7 @@ final class RelayTransport extends ErrorReportingTransport {
   final Uri url;
 
   @override
-  Future<SendResult> send(
+  Future<SendResult> sendBody(
     http.Client client,
     FirebaseApp app,
     Map<String, Object?> body, {
@@ -333,9 +409,9 @@ final class RelayTransport extends ErrorReportingTransport {
 
 /// The direct transport.
 @internal
-final class DirectTransport extends ErrorReportingTransport {
+final class DirectTransport extends BuiltInTransport {
   /// A transport with [credentials] or [apiKey].
-  const DirectTransport({this.credentials, this.apiKey}) : super._();
+  const DirectTransport({this.credentials, this.apiKey});
 
   /// The OAuth token provider, or null with an API key.
   final AuthTokenProvider? credentials;
@@ -351,7 +427,7 @@ final class DirectTransport extends ErrorReportingTransport {
   );
 
   @override
-  Future<SendResult> send(
+  Future<SendResult> sendBody(
     http.Client client,
     FirebaseApp app,
     Map<String, Object?> body, {
@@ -406,14 +482,14 @@ final class DirectTransport extends ErrorReportingTransport {
 
 /// The structured-log transport.
 @internal
-final class StructuredLogTransport extends ErrorReportingTransport {
+final class StructuredLogTransport extends BuiltInTransport {
   /// A transport that writes to [sink].
   StructuredLogTransport(
     this.sink, {
     Map<String, String> labels = const <String, String>{},
     this.traceProjectId,
   }) : labels = Map<String, String>.unmodifiable(labels),
-       super._() {
+       super() {
     final String? project = traceProjectId;
     if (project != null &&
         !RegExp(r'^[a-z][a-z0-9.:\-]{3,62}$').hasMatch(project)) {
@@ -470,7 +546,7 @@ final class StructuredLogTransport extends ErrorReportingTransport {
   }
 
   @override
-  Future<SendResult> send(
+  Future<SendResult> sendBody(
     http.Client client,
     FirebaseApp app,
     Map<String, Object?> body, {

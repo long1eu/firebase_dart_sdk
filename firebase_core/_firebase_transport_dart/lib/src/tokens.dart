@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:_firebase_transport_dart/src/errors.dart';
 import 'package:_firebase_transport_dart/src/headers.dart';
 import 'package:_firebase_transport_dart/src/hosts.dart';
 import 'package:_firebase_transport_dart/src/log_once.dart';
@@ -45,45 +46,12 @@ enum AppCheckOutcome {
   unsupported,
 }
 
-/// Why [TokenSource.tokensFor] could not give tokens.
-enum TokenFailure {
-  /// The Auth provider threw, or gave a token that is not token text.
-  authProviderFailed,
-
-  /// The Auth provider did not answer within the wait, or is paused after doing so.
-  authTimedOut,
-
-  /// The Auth token is longer than [maxTokenLength].
-  authTokenTooLong,
-
-  /// The destination may not receive tokens.
-  destinationRefused,
-}
-
-/// [TokenSource.tokensFor] could not give tokens for a reason that must fail the call.
-///
-/// A product catches it and throws its own exception; `rpcStatusOfFailure` gives the status.
-final class TokenFetchException implements Exception {
-  /// A failure of the kind [failure], caused by an error of the type named [causeType].
-  const TokenFetchException(this.failure, {this.causeType});
-
-  /// The reason.
-  final TokenFailure failure;
-
-  /// The runtime type name of the provider's error, for [TokenFailure.authProviderFailed] when the
-  /// provider threw; null otherwise. The error itself is not kept: its text can hold a URL.
-  final String? causeType;
-
-  /// `TokenFetchException: <failure name>`.
-  @override
-  String toString() => 'TokenFetchException: ${failure.name}';
-}
-
 /// The tokens of one attempt, bound to the origin they were fetched for.
 ///
-/// Created only by [TokenSource]. The token values are not readable; [headersFor] turns them into
-/// headers once, so a retry that keeps the object fails instead of replaying a limited-use token or
-/// the token of a user who signed out.
+/// Created only by [TokenSource] (the tests of products use `fakeRequestTokens` of
+/// `package:_firebase_transport_dart/testing.dart`). The token values are not readable;
+/// [takeHeaders] turns them into headers once, so a retry that keeps the object fails instead of
+/// replaying a limited-use token or the token of a user who signed out.
 final class RequestTokens {
   RequestTokens._(
     this.origin,
@@ -91,31 +59,6 @@ final class RequestTokens {
     this._appCheckToken,
     this.appCheck,
   );
-
-  /// For the tests of products: tokens for the origin of [origin].
-  ///
-  /// Throws an [ArgumentError] when a token is not token text (see [isTokenText]), or when
-  /// [tokenOrigin] refuses [origin].
-  @visibleForTesting
-  factory RequestTokens.forTesting({
-    required Uri origin,
-    String? authToken,
-    String? appCheckToken,
-    AppCheckOutcome appCheck = AppCheckOutcome.none,
-  }) {
-    if (authToken != null && !isTokenText(authToken)) {
-      throw ArgumentError('authToken is not token text');
-    }
-    if (appCheckToken != null && !isTokenText(appCheckToken)) {
-      throw ArgumentError('appCheckToken is not token text');
-    }
-    return RequestTokens._(
-      tokenOrigin(origin),
-      authToken,
-      appCheckToken,
-      appCheck,
-    );
-  }
 
   /// The origin the tokens may go to, in the form of [tokenOrigin].
   final Uri origin;
@@ -136,7 +79,7 @@ final class RequestTokens {
   ///
   /// Throws a [StateError] when the token origin of [destination] is not [origin], when
   /// [destination] has user info, or when it was called before on this object.
-  Map<String, String> headersFor(
+  Map<String, String> takeHeaders(
     Uri destination, {
     required AuthHeaderStyle auth,
   }) {
@@ -178,7 +121,7 @@ final class RequestTokens {
     }
   }
 
-  /// Whether [other] holds the same two token values. May be called after [headersFor].
+  /// Whether [other] holds the same two token values. May be called after [takeHeaders].
   bool sameTokensAs(RequestTokens other) {
     return other._authToken == _authToken &&
         other._appCheckToken == _appCheckToken;
@@ -192,9 +135,9 @@ final class RequestTokens {
   }
 }
 
-/// Sets `tokens.headersFor(request.url, auth: auth)` on [request].
+/// Sets `tokens.takeHeaders(request.url, auth: auth)` on [request].
 ///
-/// Throws the [StateError] of [RequestTokens.headersFor], and a [StateError] when [request] was
+/// Throws the [StateError] of [RequestTokens.takeHeaders], and a [StateError] when [request] was
 /// already sent: its headers can no longer be set, and [tokens] is then left unused.
 void applyTokens(
   http.BaseRequest request,
@@ -206,7 +149,32 @@ void applyTokens(
       'The request was already sent; its headers cannot be set.',
     );
   }
-  request.headers.addAll(tokens.headersFor(request.url, auth: auth));
+  request.headers.addAll(tokens.takeHeaders(request.url, auth: auth));
+}
+
+/// Tokens for the origin of [origin], for the tests of products; exported only by
+/// `package:_firebase_transport_dart/testing.dart`, not by the main library.
+///
+/// Throws an [ArgumentError] when a token is not token text (see [isTokenText]), or when
+/// [tokenOrigin] refuses [origin].
+RequestTokens fakeRequestTokens({
+  required Uri origin,
+  String? authToken,
+  String? appCheckToken,
+  AppCheckOutcome appCheck = AppCheckOutcome.none,
+}) {
+  if (authToken != null && !isTokenText(authToken)) {
+    throw ArgumentError('authToken is not token text');
+  }
+  if (appCheckToken != null && !isTokenText(appCheckToken)) {
+    throw ArgumentError('appCheckToken is not token text');
+  }
+  return RequestTokens._(
+    tokenOrigin(origin),
+    authToken,
+    appCheckToken,
+    appCheck,
+  );
 }
 
 /// The only source of the Auth and App Check tokens of a product's requests.

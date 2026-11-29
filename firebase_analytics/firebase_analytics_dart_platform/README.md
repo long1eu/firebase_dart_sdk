@@ -74,12 +74,9 @@ On another platform, the same `configure()` call also replaces FlutterFire's imp
 | `store` | one store per isolate (below) | Keeps the client id, the user id, user properties, default parameters, consent, the collection switch and unsent events. |
 | `httpClient` | each client creates its own | The `http.Client` of the requests (tests, proxies). |
 | `tokenProviderFor`, `appCheckProviderFor` | none | Per FlutterFire app, the providers of the ID token and the App Check token a relay request carries, so the relay can check them. An existing `firebase_app_dart` app of the same name (created by another platform package of this repository) keeps its own user provider. |
-| `region` | `AnalyticsRegion.global` | `AnalyticsRegion.eu` sends direct requests to the EU endpoint. |
-| `sessionTimeout` | 30 minutes | A new session starts after this long without events. |
-| `collectionEnabledByDefault` | `true` | Whether events are collected before `setAnalyticsCollectionEnabled` is first called. |
-| `batchDelay`, `maxQueuedEvents` | 5 s, 1,000 | How long a batch waits for more events, and the most events kept unsent. |
+| `options` | `AnalyticsOptions()` | The sessions, batching and queue: `sessionTimeout` (30 minutes: a new session starts after this long without events), `collectionEnabledByDefault` (`true`: whether events are collected before `setAnalyticsCollectionEnabled` is first called), `batchDelay` (5 s: how long a batch waits for more events) and `maxQueuedEvents` (1,000: the most events kept unsent). The EU endpoint of a direct transport is `AnalyticsTransport.direct(apiSecret:, region: AnalyticsRegion.eu)`. |
 | `device`, `userLocation` | none | Sent with every request when set. |
-| `onWarning` | `dart:developer` log | Receives what the client cannot throw (a store that fails, a refused request). |
+| `onWarning` | `dart:developer` log | Receives what the client cannot throw (a store that fails, a refused request) as an `AnalyticsWarning`, a sealed type. |
 | `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs a small pure-Dart `firebase_core`. Pass `true` to force it (tests), `false` to never do it. |
 
 `configure()` throws a `StateError` once a client was created, because the configuration is read then.
@@ -149,7 +146,7 @@ These throw, or behave differently, where the native plugins do not:
 - **`setSessionTimeoutDuration` works only before the first event.** The client takes the timeout as configuration,
   so the call creates the client again with the new timeout, keeping its state. After the first `logEvent` or
   `logScreenView` of the app in this process (a refused one counts), it throws a `StateError`; set the timeout at
-  start-up, or with `configure(sessionTimeout:)`.
+  start-up, or with `configure(options: AnalyticsOptions(sessionTimeout: ...))`.
 - **`logScreenView` sends `page_view`**, with `page_title` set to the screen name, `page_location` set to
   `app://<app id>/<screen name>` and the class in `screen_class`, because `screen_view` is for app streams only. It
   needs a `screenName`: without one it throws `invalid-parameter`.

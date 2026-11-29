@@ -136,7 +136,7 @@ class FirebaseDataConnect {
   late final LogOnce _logOnce;
   late final StreamSubscription<String> _deletion;
   final Map<String, _TrackedQuery> _trackedQueries = <String, _TrackedQuery>{};
-  String? _emulatorHost;
+  EmulatorHost? _emulator;
   bool _emulatorSecure = false;
   bool _appDeleted = false;
   core.DataConnect? _core;
@@ -145,16 +145,36 @@ class FirebaseDataConnect {
     if (_appDeleted) {
       throw compatErrorOf<Object?>(core.clientClosedException());
     }
-    return _core ??= core.DataConnect(
+    final TransportFactory? transportFactory = _transportFactory;
+    if (transportFactory == null) {
+      final EmulatorHost? emulator = _emulator;
+      return _core ??= emulator == null
+          ? core.DataConnect(
+              app,
+              connector: _connector,
+              callerSdkType: _callerSdkType,
+              logger: _logger,
+            )
+          : core.DataConnect.emulator(
+              app,
+              connector: _connector,
+              host: emulator.host,
+              port: emulator.port,
+              secure: _emulatorSecure,
+              callerSdkType: _callerSdkType,
+              logger: _logger,
+            );
+    }
+    // Forwards this class's own test seam to the core client's.
+    // ignore: invalid_use_of_visible_for_testing_member
+    return _core ??= core.DataConnect.test(
       app,
       connector: _connector,
-      emulatorHost: _emulatorHost,
+      emulatorHost: _emulator?.authority,
       emulatorSecure: _emulatorSecure,
       callerSdkType: _callerSdkType,
       logger: _logger,
-      // Forwards this class's own test seam to the core client's.
-      // ignore: invalid_use_of_visible_for_testing_member
-      transportFactory: _transportFactory,
+      transportFactory: transportFactory,
     );
   }
 
@@ -225,14 +245,13 @@ class FirebaseDataConnect {
         automaticHostMapping &&
         _isAndroid &&
         (host == 'localhost' || host == '127.0.0.1');
-    final String bare = host.startsWith('[') && host.endsWith(']')
-        ? host.substring(1, host.length - 1)
-        : host;
-    final EmulatorHost emulator = EmulatorHost(
-      mapped ? '10.0.2.2' : bare,
+    final String target = mapped ? '10.0.2.2' : host;
+    _emulator = EmulatorHost(
+      target.startsWith('[') && target.endsWith(']')
+          ? target.substring(1, target.length - 1)
+          : target,
       port,
     );
-    _emulatorHost = emulator.authority;
     _emulatorSecure = isSecure;
     _closeClient();
   }

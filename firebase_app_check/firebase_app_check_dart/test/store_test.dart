@@ -764,7 +764,7 @@ void main() {
           clocks: FakeClocks.following(async, wall: inside),
           autoRefresh: false,
           useStore: false,
-          getToken: ({required bool limitedUse, required bool forceRefresh}) =>
+          getToken: (AppCheckTokenRequest request) =>
               Future<AppCheckToken>.value(
                 AppCheckToken(
                   token: _tokenA,
@@ -789,7 +789,7 @@ void main() {
         ScriptStep.token(_tokenB),
       ]);
       // A second instance of the same app, without a store.
-      final FirebaseAppCheck second = FirebaseAppCheck(
+      final FirebaseAppCheck second = FirebaseAppCheck.test(
         rig.app,
         provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
         install: false,

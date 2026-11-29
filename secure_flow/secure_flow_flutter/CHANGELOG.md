@@ -1,8 +1,28 @@
 ## Unreleased
 
+- **Breaking (unreleased API):** the package was never published, so these changes carry no migration for pub.dev users.
+  - `AppleSignInPresenter.signIn` returns an `AppleOAuthTokens` (an `OAuthTokens` subclass with `details`, an
+    `AppleSignInDetails`) and `detailsOf(tokens)` and its `Expando` are removed. Migration: `tokens.details`, or
+    `if (result case AppleOAuthTokens(:final details))` on the `OAuthResult` of `OAuthFlow.run`. The authorization
+    code stays redacted in every `toString` and is for revocation only. `OAuthTokens` of `secure_flow` 0.4.1 is a
+    `base class` for this, so the package needs `secure_flow` 0.4.1.
+  - `AppleSignInPresenter.isAvailable` is replaced by `availability`, a `ProviderAppAvailability` (`available`,
+    `unsupportedPlatform`, `unsupportedVersion`, `pluginMissing`, `notConfigured`). Migration: `isAvailable` is
+    `availability == ProviderAppAvailability.available`, or use `canSignIn`.
+  - `provider_app.dart`: `ProviderAppChannel(providerId, channel, messages: ProviderAppMessages(...))` replaces the
+    three message parameters; `providerAppFailure`, `checkedHashedNonce` and `checkedIdToken` are now methods of the
+    channel (`failureOf`, `checkedHashedNonce(request)`, `checkedIdToken(token, hashedNonce)`) and no longer take the
+    provider id; the three top-level functions are no longer exported.
+  - The generation counter is per `ProviderAppChannel` (random start in 2^31) instead of static, and
+    `ProviderAppChannel.restartGenerations()` is removed. A hot restart still makes new channels with new starting
+    numbers, and a test shows that a request left alive natively cannot complete or be cancelled by a new sign-in.
+  - `ProviderAppAvailability` and `ProviderAppMessages` are new.
 - `AppleSignInDetails` and `AppleFullName` have `==` and `hashCode` (their `toString` still leaves out every
   personal field).
 - Doc-only references use `@docImport` instead of imports.
+- `ProviderAppSignInException` stays a `ProviderAppException` of `secure_flow` and is not a `SecureFlowException`
+  (that sealed type keeps the four subtypes of `secure_flow` 0.3.0), so an `on SecureFlowException` clause does not
+  catch it: catch it on its own, as the example does.
 
 ## 0.1.0-dev.1
 

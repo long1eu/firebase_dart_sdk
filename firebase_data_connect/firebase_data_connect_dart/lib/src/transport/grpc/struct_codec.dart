@@ -102,7 +102,7 @@ GraphqlError decodeGraphqlError(pb.GraphqlError error) {
     message: error.message,
     path: error.hasPath()
         ? errorPathOf(_pathEntries(error.path))
-        : const <Object>[],
+        : const <GraphqlPathSegment>[],
     locations: <SourceLocation>[
       for (final pb.SourceLocation location in error.locations)
         SourceLocation(location.line, location.column),

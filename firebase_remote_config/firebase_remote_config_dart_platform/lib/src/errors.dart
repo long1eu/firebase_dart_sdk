@@ -61,6 +61,9 @@ String vmErrorCode(dart_app.FirebaseException error) {
     case 'fetch-throttle':
       return 'throttled';
     case 'fetch-status':
+      if (error is! rc.RemoteConfigServerException) {
+        return 'remote-config-server-error';
+      }
       if (error.throttledUntil != null) {
         return 'throttled';
       }

@@ -2,7 +2,6 @@
 # CI fails on a finding that is not listed, and on a line that no longer matches. Do not add lines
 # to hide a new one: fix it. Remove a line when its finding is fixed. Regenerate with `dart tool/public_api/bin/check_public_api.dart --update`.
 _firebase_transport_dart|TokenSource(elapsed)|visible-for-testing
-_firebase_transport_grpc_dart|GrpcCaller(channel)|visible-for-testing
 cloud_firestore_dart|AggregateFunction.toProto|internal-annotation
 cloud_firestore_dart|AggregateQuery.withAliases|internal-annotation
 cloud_firestore_dart|AggregateQuerySnapshot|internal-annotation
@@ -50,14 +49,6 @@ cloud_firestore_dart|WindowFunction.toProto|internal-annotation
 cloud_firestore_dart|WindowFunction.withFrame|internal-annotation
 cloud_firestore_dart|WindowSpec.toProto|internal-annotation
 cloud_firestore_dart|WriteBatch|internal-annotation
-cloud_functions_dart|FirebaseFunctions.abortedBeforeSend|internal-annotation
-cloud_functions_dart|FirebaseFunctions.bareUnauthorized|internal-annotation
-cloud_functions_dart|FirebaseFunctions.httpClient|internal-annotation
-cloud_functions_dart|FirebaseFunctions.isClosed|internal-annotation
-cloud_functions_dart|FirebaseFunctions.startCall|internal-annotation
-cloud_functions_dart|FirebaseFunctions.tokensFor|internal-annotation
-cloud_functions_dart|HttpsCallable.internal|internal-annotation
-cloud_functions_dart|HttpsCallable.internal|internal-ctor
 firebase_admin_dart|FirebaseAdminApp.authEmulatorOrigin|internal-annotation
 firebase_admin_dart|FirebaseAdminApp.authorizationHeaders|internal-annotation
 firebase_admin_dart|FirebaseAdminApp.checkOpen|internal-annotation
@@ -65,13 +56,10 @@ firebase_admin_dart|FirebaseAdminApp.httpClient|internal-annotation
 firebase_admin_dart|FirebaseAdminApp.now|internal-annotation
 firebase_admin_dart|FirebaseAdminApp.signRs256|internal-annotation
 firebase_admin_dart|FirebaseAdminApp.signerEmail|internal-annotation
-firebase_ai_dart|FirebaseAI.agentPlatform(serverOrigin)|visible-for-testing
-firebase_ai_dart|FirebaseAI.googleAI(serverOrigin)|visible-for-testing
 firebase_ai_dart|FirebaseAIException.withResponse|internal-annotation
 firebase_analytics_dart|AnalyticsDevice.toRequest|internal-annotation
 firebase_analytics_dart|AnalyticsUserLocation.toRequest|internal-annotation
 firebase_analytics_dart|FirebaseAnalytics.queuedEventCount|visible-for-testing
-firebase_app_check_dart|debugProviderFromEnvironment(environment)|visible-for-testing
 firebase_app_dart|FirebaseApp.clearInstancesForTest|visible-for-testing
 firebase_app_dart|FirebaseApp.isDefaultApp|visible-for-testing
 firebase_app_dart|InternalLogLevel.<=(other)|internal-type:InternalLogLevel
@@ -90,10 +78,6 @@ firebase_auth_providers_dart|IndexedDbAuthStorage.isPolling|visible-for-testing
 firebase_auth_providers_dart|IndexedDbAuthStorage.pollCount|visible-for-testing
 firebase_data_connect_dart|ConnectorConfig.check|internal-annotation
 firebase_data_connect_dart|ConnectorConfig.resourceName|internal-annotation
-firebase_data_connect_dart|DataConnect(elapsed)|visible-for-testing
-firebase_data_connect_dart|DataConnect(now)|visible-for-testing
-firebase_data_connect_dart|DataConnect(transportFactory)|visible-for-testing
-firebase_data_connect_dart|DataConnect.isClosed|internal-annotation
 firebase_data_connect_dart|DataConnect.now|internal-annotation
 firebase_data_connect_dart|DataConnect.sendQuery|internal-annotation
 firebase_data_connect_dart|DataConnect.send|internal-annotation
@@ -105,12 +89,6 @@ firebase_data_connect_dart|FirebaseDataConnect.instanceFor(isAndroid)|visible-fo
 firebase_data_connect_dart|FirebaseDataConnect.instanceFor(logger)|visible-for-testing
 firebase_data_connect_dart|FirebaseDataConnect.instanceFor(transportFactory)|visible-for-testing
 firebase_data_connect_dart|FirebaseDataConnect.resetInstancesForTesting|visible-for-testing
-firebase_data_connect_dart|MutationRef.internal|internal-annotation
-firebase_data_connect_dart|MutationRef.internal|internal-ctor
-firebase_data_connect_dart|QueryRef.fetchForSubscription|internal-annotation
-firebase_data_connect_dart|QueryRef.internal|internal-annotation
-firebase_data_connect_dart|QueryRef.internal|internal-ctor
-firebase_data_connect_dart|QueryRef.resultOf|internal-annotation
 firebase_database_dart_sqlite|SqlitePersistence(options)|visible-for-testing
 firebase_database_dart|DataSnapshot.internal|internal-annotation
 firebase_database_dart|DataSnapshot.internal|internal-ctor
@@ -133,9 +111,6 @@ firebase_database_dart|QuerySpec.toListenSpec|internal-annotation
 firebase_database_dart|QuerySpec|internal-annotation
 firebase_database_dart|TransactionResult.internal|internal-annotation
 firebase_database_dart|TransactionResult.internal|internal-ctor
-firebase_error_reporting_dart|ErrorReporter.trackedKinds|visible-for-testing
-firebase_error_reporting_dart|ErrorReportingTransport.send|internal-annotation
-firebase_remote_config_dart|FirebaseRemoteConfigException.withThrottle|internal-annotation
 firebase_storage_dart|DownloadTask.start|internal-annotation
 firebase_storage_dart|FirebaseStorage.host|internal-annotation
 firebase_storage_dart|FirebaseStorage.origin|internal-annotation

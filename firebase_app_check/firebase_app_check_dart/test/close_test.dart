@@ -47,6 +47,12 @@ T _valueOf<T>(FakeAsync async, Future<T> call) {
   return ended.value as T;
 }
 
+/// A call made after `close()` throws a [StateError].
+void _expectUseAfterClose(_Ended<Object?> ended) {
+  expect(ended.done, isTrue, reason: 'the call did not end');
+  expect(ended.error, isA<StateError>());
+}
+
 void _expectClosed(_Ended<Object?> ended) {
   expect(ended.done, isTrue, reason: 'the call did not end at close()');
   expect(
@@ -150,7 +156,7 @@ void main() {
         final AppCheckRig rig = AppCheckRig.custom(
           fakeTime: async,
           useStore: false,
-          getToken: ({required bool limitedUse, required bool forceRefresh}) =>
+          getToken: (AppCheckTokenRequest request) =>
               Completer<AppCheckToken>().future,
         );
         final _Ended<AppCheckToken> session = _watch(rig.appCheck.getToken());
@@ -180,7 +186,7 @@ void main() {
           final ScriptedStore store = ScriptedStore();
           final RecordingLogger logger = RecordingLogger();
           final FakeClocks clocks = FakeClocks.following(async);
-          final FirebaseAppCheck appCheck = FirebaseAppCheck(
+          final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
             app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             store: store,
@@ -225,7 +231,7 @@ void main() {
               <Completer<AppCheckToken>>[];
           final AppCheckRig rig = AppCheckRig.custom(
             fakeTime: async,
-            getToken: ({required bool limitedUse, required bool forceRefresh}) {
+            getToken: (AppCheckTokenRequest request) {
               final Completer<AppCheckToken> answer =
                   Completer<AppCheckToken>();
               answers.add(answer);
@@ -306,7 +312,7 @@ void main() {
         final FirebaseApp app = _newApp();
         final _DeafClient client = _DeafClient();
         final FakeClocks clocks = FakeClocks.following(async);
-        final FirebaseAppCheck appCheck = FirebaseAppCheck(
+        final FirebaseAppCheck appCheck = FirebaseAppCheck.test(
           app,
           provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
           httpClient: client,
@@ -348,7 +354,7 @@ void main() {
         final FakeClocks clocks = FakeClocks.following(async);
         // http.Client() inside the instance returns the test's client.
         final FirebaseAppCheck appCheck = http.runWithClient(
-          () => FirebaseAppCheck(
+          () => FirebaseAppCheck.test(
             app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             clock: clocks.wallNow,
@@ -386,7 +392,7 @@ void main() {
         final FirebaseApp app = _newApp();
         final FakeClocks clocks = FakeClocks.following(async);
         final FirebaseAppCheck appCheck = http.runWithClient(
-          () => FirebaseAppCheck(
+          () => FirebaseAppCheck.test(
             app,
             provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
             clock: clocks.wallNow,
@@ -434,7 +440,7 @@ void main() {
         rig = AppCheckRig.custom(
           fakeTime: async,
           useStore: false,
-          getToken: ({required bool limitedUse, required bool forceRefresh}) =>
+          getToken: (AppCheckTokenRequest request) =>
               Future<AppCheckToken>.value(
                 AppCheckToken(
                   token: 'fake-custom-token',
@@ -461,7 +467,7 @@ void main() {
       final FirebaseApp app = _newApp();
       final FakeClocks clocks = FakeClocks.following(async);
       final FirebaseAppCheck appCheck = http.runWithClient(
-        () => FirebaseAppCheck(
+        () => FirebaseAppCheck.test(
           app,
           provider: DebugAppCheckProvider(debugToken: fakeDebugToken),
           clock: clocks.wallNow,
@@ -482,7 +488,8 @@ void main() {
       expect(client.closeCount, 1);
       final _Ended<AppCheckToken> after = _watch(appCheck.getToken());
       async.flushMicrotasks();
-      _expectClosed(after);
+      _expectUseAfterClose(after);
+      expect(appCheck.isClosed, isTrue);
       final AppCheckTokenResult seam = _valueOf(
         async,
         appCheck.tokenProvider.getToken(forceRefresh: false),
@@ -536,7 +543,7 @@ void main() {
         final AppCheckRig rig = AppCheckRig.custom(
           fakeTime: async,
           useStore: false,
-          getToken: ({required bool limitedUse, required bool forceRefresh}) {
+          getToken: (AppCheckTokenRequest request) {
             calls++;
             return Completer<AppCheckToken>().future;
           },
@@ -553,9 +560,9 @@ void main() {
         );
         async.flushMicrotasks();
 
-        _expectClosed(session);
-        _expectClosed(forced);
-        _expectClosed(limited);
+        _expectUseAfterClose(session);
+        _expectUseAfterClose(forced);
+        _expectUseAfterClose(limited);
         expect(calls, 0);
         rig.tearDownInFake(async);
       });
@@ -781,7 +788,7 @@ void main() {
       rig = AppCheckRig.custom(
         fakeTime: async,
         useStore: false,
-        getToken: ({required bool limitedUse, required bool forceRefresh}) {
+        getToken: (AppCheckTokenRequest request) {
           unawaited(rig.appCheck.close());
           return Completer<AppCheckToken>().future;
         },
@@ -861,22 +868,19 @@ void main() {
           bool closeOnRead = false;
           late final FirebaseAppCheck appCheck;
           final FirebaseApp app = _newApp();
-          appCheck = FirebaseAppCheck(
+          appCheck = FirebaseAppCheck.test(
             app,
             provider: CustomAppCheckProvider(
-              getToken:
-                  ({required bool limitedUse, required bool forceRefresh}) {
-                    // The answer is checked against the clocks once it arrives.
-                    closeOnRead = true;
-                    return Future<AppCheckToken>.value(
-                      AppCheckToken(
-                        token: 'fake-custom-token',
-                        expireTime: clocks.wallNow().add(
-                          const Duration(hours: 1),
-                        ),
-                      ),
-                    );
-                  },
+              getToken: (AppCheckTokenRequest request) {
+                // The answer is checked against the clocks once it arrives.
+                closeOnRead = true;
+                return Future<AppCheckToken>.value(
+                  AppCheckToken(
+                    token: 'fake-custom-token',
+                    expireTime: clocks.wallNow().add(const Duration(hours: 1)),
+                  ),
+                );
+              },
             ),
             clock: () {
               if (closeOnRead) {
@@ -928,12 +932,15 @@ final class _ClosingStore implements KeyValueStore {
   ) => _inner.update(key, transform);
 
   @override
-  Future<void> write(String key, String? value) {
+  Future<void> write(String key, String value) {
     if (writes++ == 0) {
       unawaited(onWrite());
     }
     return _inner.write(key, value);
   }
+
+  @override
+  Future<void> remove(String key) => _inner.remove(key);
 }
 
 /// Forwards to a [ScriptedClient] and records, at each [close], which of its requests had been

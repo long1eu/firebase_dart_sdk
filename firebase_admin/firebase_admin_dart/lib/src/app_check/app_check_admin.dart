@@ -12,7 +12,7 @@ import 'exception.dart';
 /// Checks Firebase App Check tokens: the server side of App Check, for a backend of your own (a relay, an API)
 /// that the official SDKs' enforcement does not cover.
 ///
-/// Get it with `FirebaseAppCheckAdmin(app)` or `app.appCheck()` (the same object for the same app).
+/// Get it with `app.appCheck()` (the same object for the same app).
 ///
 /// ```dart
 /// import 'package:firebase_admin_dart/app_check.dart';
@@ -32,11 +32,7 @@ import 'exception.dart';
 ///
 /// Replay protection (`consumeAppCheckToken` of the Node SDK, which marks a token as used on the App Check
 /// backend) is not implemented yet.
-class FirebaseAppCheckAdmin {
-  /// The App Check checks of [app]: the same object for the same app.
-  factory FirebaseAppCheckAdmin(FirebaseAdminApp app) =>
-      _instances[app] ??= FirebaseAppCheckAdmin._(app);
-
+final class FirebaseAppCheckAdmin {
   FirebaseAppCheckAdmin._(this.app);
 
   static final Expando<FirebaseAppCheckAdmin> _instances =
@@ -101,8 +97,8 @@ class FirebaseAppCheckAdmin {
   /// Without [projectNumber] the issuer must be the prefix followed by a number; with it, exactly that number.
   /// An unsigned token (`alg: none`) is always refused: App Check has no emulator that issues them.
   ///
-  /// Throws a [FirebaseAppCheckAdminException]: `app-check-token-expired`, `invalid-argument` for any other
-  /// failed check, `internal-error` if the keys cannot be fetched.
+  /// Throws an [ExpiredAppCheckTokenException], an [InvalidAppCheckTokenException] (with its `reason`) for any
+  /// other failed check, or an [AppCheckKeysUnavailableException] if the keys cannot be fetched.
   Future<VerifiedAppCheckToken> verifyToken(
     String token, {
     String? projectNumber,
@@ -124,17 +120,18 @@ class FirebaseAppCheckAdmin {
         'Not a project number',
       );
     }
-    Never invalid(String why) => throw FirebaseAppCheckAdminException(
-      code: 'invalid-argument',
-      message: 'The App Check token is not valid: $why.',
-    );
+    Never invalid(InvalidAppCheckTokenReason reason, String why) =>
+        throw InvalidAppCheckTokenException(
+          reason: reason,
+          message: 'The App Check token is not valid: $why.',
+        );
 
     if (token.isEmpty || token.length > _maxTokenLength) {
-      invalid('it is empty or too long');
+      invalid(InvalidAppCheckTokenReason.malformed, 'it is empty or too long');
     }
     final List<String> parts = token.split('.');
     if (parts.length != 3) {
-      invalid('it is not a JWT');
+      invalid(InvalidAppCheckTokenReason.malformed, 'it is not a JWT');
     }
     final Map<String, Object?> header;
     final Map<String, Object?> payload;
@@ -144,22 +141,31 @@ class FirebaseAppCheckAdmin {
       payload = decodeJsonSegment(parts[1]);
       signature = decodeSegment(parts[2]);
     } on FormatException {
-      invalid('it is not a well-formed JWT');
+      invalid(
+        InvalidAppCheckTokenReason.malformed,
+        'it is not a well-formed JWT',
+      );
     }
 
     final Object? alg = header['alg'];
     if (alg == 'none' || signature.isEmpty) {
-      invalid('it is unsigned');
+      invalid(InvalidAppCheckTokenReason.unsigned, 'it is unsigned');
     }
     if (alg != 'RS256') {
-      invalid('the algorithm must be RS256');
+      invalid(
+        InvalidAppCheckTokenReason.badHeader,
+        'the algorithm must be RS256',
+      );
     }
     if (header['typ'] != 'JWT') {
-      invalid('its type ("typ") must be JWT');
+      invalid(
+        InvalidAppCheckTokenReason.badHeader,
+        'its type ("typ") must be JWT',
+      );
     }
     final Object? kid = header['kid'];
     if (kid is! String || kid.isEmpty) {
-      invalid('it has no "kid" header');
+      invalid(InvalidAppCheckTokenReason.badHeader, 'it has no "kid" header');
     }
     RsaPublicKey? key = (await _publicKeys()).byId[kid];
     if (key == null) {
@@ -170,16 +176,22 @@ class FirebaseAppCheckAdmin {
         // Keep the current set until a new one has arrived: a failed refetch must not discard good keys.
         try {
           key = (await (_keysPending ??= _fetchKeysTracked())).byId[kid];
-        } on FirebaseAppCheckAdminException {
+        } on AppCheckKeysUnavailableException {
           key = null;
         }
       }
     }
     if (key == null) {
-      invalid('its "kid" does not match a current App Check public key');
+      invalid(
+        InvalidAppCheckTokenReason.unknownKey,
+        'its "kid" does not match a current App Check public key',
+      );
     }
     if (!key.verifyRs256(ascii.encode('${parts[0]}.${parts[1]}'), signature)) {
-      invalid('its signature is invalid');
+      invalid(
+        InvalidAppCheckTokenReason.badSignature,
+        'its signature is invalid',
+      );
     }
 
     final Object? iss = payload['iss'];
@@ -187,10 +199,16 @@ class FirebaseAppCheckAdmin {
         ? iss.substring(_issuerPrefix.length)
         : null;
     if (number == null || !RegExp(r'^\d{1,30}$').hasMatch(number)) {
-      invalid('its issuer ("iss") is not $_issuerPrefix<project number>');
+      invalid(
+        InvalidAppCheckTokenReason.wrongIssuer,
+        'its issuer ("iss") is not $_issuerPrefix<project number>',
+      );
     }
     if (projectNumber != null && number != projectNumber) {
-      invalid('its issuer ("iss") is not the project number $projectNumber');
+      invalid(
+        InvalidAppCheckTokenReason.wrongIssuer,
+        'its issuer ("iss") is not the project number $projectNumber',
+      );
     }
     final Object? aud = payload['aud'];
     final Set<String> accepted = <String>{
@@ -199,44 +217,60 @@ class FirebaseAppCheckAdmin {
     };
     if (aud is! List || !aud.any(accepted.contains)) {
       invalid(
+        InvalidAppCheckTokenReason.wrongAudience,
         'its audience ("aud") does not hold projects/${app.projectId}'
         '${projectNumber == null ? '' : ' or projects/$projectNumber'}',
       );
     }
     final Object? sub = payload['sub'];
     if (sub is! String || sub.isEmpty) {
-      invalid('its subject ("sub", the app id) is missing or empty');
+      invalid(
+        InvalidAppCheckTokenReason.missingSubject,
+        'its subject ("sub", the app id) is missing or empty',
+      );
     }
     final Object? exp = payload['exp'];
     final Object? iat = payload['iat'];
     // jsonDecode reads 1e999 as infinity: a token that never expires must not pass. The upper bound is the
     // last second a DateTime can hold.
     if (!_isTime(exp) || !_isTime(iat)) {
-      invalid('"exp" and "iat" must be times in seconds');
+      invalid(
+        InvalidAppCheckTokenReason.badTimes,
+        '"exp" and "iat" must be times in seconds',
+      );
     }
     exp as num;
     iat as num;
     if (exp <= iat) {
-      invalid('it expires ("exp") before it was issued ("iat")');
+      invalid(
+        InvalidAppCheckTokenReason.badTimes,
+        'it expires ("exp") before it was issued ("iat")',
+      );
     }
     final double now = app.now().millisecondsSinceEpoch / 1000;
     final int skew = clockSkew.inSeconds;
     if (exp <= now - skew) {
-      throw const FirebaseAppCheckAdminException(
-        code: 'app-check-token-expired',
-        message: 'The App Check token has expired.',
-      );
+      throw const ExpiredAppCheckTokenException();
     }
     if (iat > now + skew) {
-      invalid('it was issued in the future ("iat")');
+      invalid(
+        InvalidAppCheckTokenReason.notYetValid,
+        'it was issued in the future ("iat")',
+      );
     }
     if (payload.containsKey('nbf')) {
       final Object? nbf = payload['nbf'];
       if (!_isTime(nbf)) {
-        invalid('"nbf" must be a time in seconds');
+        invalid(
+          InvalidAppCheckTokenReason.badTimes,
+          '"nbf" must be a time in seconds',
+        );
       }
       if ((nbf as num) > now + skew) {
-        invalid('it is not valid yet ("nbf")');
+        invalid(
+          InvalidAppCheckTokenReason.notYetValid,
+          'it is not valid yet ("nbf")',
+        );
       }
     }
     return VerifiedAppCheckToken._(payload);
@@ -251,8 +285,7 @@ class FirebaseAppCheckAdmin {
     final DateTime? failedAt = _failedAt;
     if (failedAt != null && now.isBefore(failedAt.add(_retryAfterFailure))) {
       return Future<_Keys>.error(
-        const FirebaseAppCheckAdminException(
-          code: 'internal-error',
+        const AppCheckKeysUnavailableException(
           message: '$_fetchFailure The last attempt failed moments ago.',
         ),
       );
@@ -283,17 +316,13 @@ class FirebaseAppCheckAdmin {
     final Uint8List body;
     try {
       (status, body) = await _get().timeout(_fetchTimeout);
-    } on FirebaseAppCheckAdminException {
+    } on AppCheckKeysUnavailableException {
       rethrow;
     } on Object {
-      throw const FirebaseAppCheckAdminException(
-        code: 'internal-error',
-        message: _fetchFailure,
-      );
+      throw const AppCheckKeysUnavailableException(message: _fetchFailure);
     }
     if (status != 200) {
-      throw FirebaseAppCheckAdminException(
-        code: 'internal-error',
+      throw AppCheckKeysUnavailableException(
         message: '$_fetchFailure HTTP $status.',
         httpStatus: status,
       );
@@ -315,8 +344,7 @@ class FirebaseAppCheckAdmin {
         throw const FormatException('No usable RSA signing key');
       }
     } on Object {
-      throw FirebaseAppCheckAdminException(
-        code: 'internal-error',
+      throw AppCheckKeysUnavailableException(
         message:
             '$_fetchFailure The answer is not a JSON Web Key Set with a usable RSA key.',
         httpStatus: status,
@@ -335,8 +363,7 @@ class FirebaseAppCheckAdmin {
     final int? declared = response.contentLength;
     if (declared != null && declared > _maxKeysBytes) {
       unawaited(response.stream.listen(null, onError: (Object _) {}).cancel());
-      throw FirebaseAppCheckAdminException(
-        code: 'internal-error',
+      throw AppCheckKeysUnavailableException(
         message: '$_fetchFailure The answer is too large.',
         httpStatus: response.statusCode,
       );
@@ -345,8 +372,7 @@ class FirebaseAppCheckAdmin {
     await for (final List<int> chunk in response.stream) {
       builder.add(chunk);
       if (builder.length > _maxKeysBytes) {
-        throw FirebaseAppCheckAdminException(
-          code: 'internal-error',
+        throw AppCheckKeysUnavailableException(
           message: '$_fetchFailure The answer is too large.',
           httpStatus: response.statusCode,
         );
@@ -484,8 +510,9 @@ final class _Keys {
   final DateTime expiresAt;
 }
 
-/// `app.appCheck()`.
+/// `app.appCheck()`, a method like `app.auth()`.
 extension FirebaseAdminAppAppCheck on FirebaseAdminApp {
-  /// The App Check checks of this app: `FirebaseAppCheckAdmin(this)`.
-  FirebaseAppCheckAdmin appCheck() => FirebaseAppCheckAdmin(this);
+  /// The App Check checks of this app: the same object every time.
+  FirebaseAppCheckAdmin appCheck() =>
+      FirebaseAppCheckAdmin._instances[this] ??= FirebaseAppCheckAdmin._(this);
 }

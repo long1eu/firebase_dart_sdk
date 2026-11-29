@@ -34,11 +34,7 @@ FirebaseOptions fakeOptions() => FirebaseOptions(
 );
 
 /// The callback type of `CustomAppCheckProvider`.
-typedef GetToken =
-    Future<AppCheckToken> Function({
-      required bool limitedUse,
-      required bool forceRefresh,
-    });
+typedef GetToken = AppCheckTokenCallback;
 
 int _apps = 0;
 

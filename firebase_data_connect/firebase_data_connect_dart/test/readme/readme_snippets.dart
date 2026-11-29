@@ -64,34 +64,39 @@ Future<void> dataConnectReadmeLine62() async {
   }
 }
 
-// README.md:111
-Future<void> dataConnectReadmeLine111() async {
+// README.md:112
+Future<void> dataConnectReadmeLine112() async {
   Future<void> handleErrors(DataConnect dataConnect) async {
     try {
       await dataConnect.executeQuery('ListItems');
     } on DataConnectOperationException<Object?> catch (e) {
       print('partial result: ${e.rawData}, first error: ${e.errors.first.message}');
     } on DataConnectException catch (e) {
-      print('${e.code}: ${e.message}');
+      switch (e.errorCode) {
+        case DataConnectExceptionCode.unauthenticated:
+          print('sign in first');
+        default:
+          print('${e.code}: ${e.message}');
+      }
     }
   }
 }
 
-// README.md:137
-Future<void> dataConnectReadmeLine137() async {
-  DataConnect emulatorClient(FirebaseApp app) => DataConnect(
-    app,
-    connector: const ConnectorConfig(
-      location: 'us-central1',
-      serviceId: 'test-service',
-      connector: 'test-connector',
-    ),
-    emulatorHost: DataConnect.emulatorHostFromEnvironment ?? '127.0.0.1:9399',
+// README.md:144
+Future<void> dataConnectReadmeLine144() async {
+  const ConnectorConfig connector = ConnectorConfig(
+    location: 'us-central1',
+    serviceId: 'test-service',
+    connector: 'test-connector',
   );
+
+  DataConnect emulatorClient(FirebaseApp app) =>
+      DataConnect.emulatorFromEnvironment(app, connector: connector) ??
+      DataConnect.emulator(app, connector: connector, port: 9399);
 }
 
-// README.md:197
-Future<void> dataConnectReadmeLine197() async {
+// README.md:204
+Future<void> dataConnectReadmeLine204() async {
   Future<void> useGeneratedCode() async {
     await Firebase.initializeApp(
       options: const FirebaseOptions(
@@ -164,7 +169,7 @@ Future<void> dataConnectGuideLine142() async {
       ],
     );
     final QueryResult<List<Item>, void> result = await listItems.execute();
-    print('${result.data.length} items from ${result.source.name}');
+    print('${result.data.length} items, fetched ${result.fetchTime}');
 
     final MutationRef<String, CreateItemVariables> createItem =
         dataConnect.mutation<String, CreateItemVariables>(
@@ -179,14 +184,14 @@ Future<void> dataConnectGuideLine142() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:252
-Future<void> dataConnectGuideLine252() async {
+// ../../docs/guides/data_connect.md:263
+Future<void> dataConnectGuideLine263() async {
   Future<void> readErrors(DataConnect dataConnect) async {
     try {
       await dataConnect.executeMutation('DeleteItem', variables: <String, Object?>{'id': 'not-a-uuid'});
     } on DataConnectOperationException<Object?> catch (e) {
       for (final GraphqlError error in e.errors) {
-        print('${error.path.join('.')}: ${error.message} (${error.code})');
+        print('${error.path.join('.')}: ${error.message} (${error.errorCode.code})');
       }
       print('the server also returned: ${e.rawData}');
     } on DataConnectException catch (e) {
@@ -195,21 +200,21 @@ Future<void> dataConnectGuideLine252() async {
   }
 }
 
-// ../../docs/guides/data_connect.md:299
-Future<void> dataConnectGuideLine299() async {
-  DataConnect testClient(FirebaseApp app) => DataConnect(
-    app,
-    connector: const ConnectorConfig(
-      location: 'us-central1',
-      serviceId: 'test-service',
-      connector: 'test-connector',
-    ),
-    emulatorHost: DataConnect.emulatorHostFromEnvironment ?? '127.0.0.1:9499',
+// ../../docs/guides/data_connect.md:312
+Future<void> dataConnectGuideLine312() async {
+  const ConnectorConfig connector = ConnectorConfig(
+    location: 'us-central1',
+    serviceId: 'test-service',
+    connector: 'test-connector',
   );
+
+  DataConnect testClient(FirebaseApp app) =>
+      DataConnect.emulatorFromEnvironment(app, connector: connector) ??
+      DataConnect.emulator(app, connector: connector, port: 9499);
 }
 
-// ../../docs/guides/data_connect.md:353
-Future<void> dataConnectGuideLine353() async {
+// ../../docs/guides/data_connect.md:367
+Future<void> dataConnectGuideLine367() async {
   Future<void> generatedSetup() async {
     await Firebase.initializeApp(
       options: const FirebaseOptions(

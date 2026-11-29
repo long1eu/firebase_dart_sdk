@@ -170,8 +170,7 @@ final class TokenManager {
   /// inside the forced floor. Otherwise the call joins the exchange in flight or starts one, and
   /// after a failure falls back to the cached token while it has not expired.
   ///
-  /// Completes with a [StateError] when the debug provider lacks an option of the app; no request
-  /// is sent and no gate is touched then. Every other failure is in the [Outcome].
+  /// Every failure is in the [Outcome].
   Future<Outcome> obtain({required bool forceRefresh}) async {
     if (_closed) {
       return Outcome.failed(appCheckClosed());
@@ -432,26 +431,25 @@ final class TokenManager {
       throw appCheckClosed();
     }
     final AppCheckProvider provider = _provider;
-    if (provider is DebugAppCheckProvider) {
-      final ExchangeClient? client = _exchangeClient;
-      if (client == null) {
-        throw StateError('A debug provider needs an exchange client.');
-      }
-      return _untilClosed(
-        client.exchange(
-          debugToken: debugTokenOf(provider),
+    switch (provider) {
+      case DebugAppCheckProvider():
+        final ExchangeClient? client = _exchangeClient;
+        if (client == null) {
+          throw StateError('A debug provider needs an exchange client.');
+        }
+        return _untilClosed(
+          client.exchange(
+            debugToken: debugTokenOf(provider),
+            limitedUse: limitedUse,
+          ),
+        );
+      case CustomAppCheckProvider():
+        return _callCustom(
+          provider,
           limitedUse: limitedUse,
-        ),
-      );
+          forceRefresh: forceRefresh,
+        );
     }
-    if (provider is CustomAppCheckProvider) {
-      return _callCustom(
-        provider,
-        limitedUse: limitedUse,
-        forceRefresh: forceRefresh,
-      );
-    }
-    throw StateError('Unknown kind of AppCheckProvider.');
   }
 
   /// Calls the custom callback under the 7 s deadline.
@@ -478,8 +476,10 @@ final class TokenManager {
     });
     final Future<AppCheckToken> pending = Future<AppCheckToken>.sync(
       () => customCallbackOf(provider)(
-        limitedUse: limitedUse,
-        forceRefresh: forceRefresh,
+        AppCheckTokenRequest(
+          limitedUse: limitedUse,
+          forceRefresh: forceRefresh,
+        ),
       ),
     );
     unawaited(

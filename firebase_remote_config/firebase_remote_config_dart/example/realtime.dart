@@ -26,9 +26,9 @@ Future<void> main(List<String> arguments) async {
           }
         },
         onError: (Object error) {
-          // The stream keeps going after errors, except realtime-unavailable.
+          // An error is fatal: the stream ends after it.
           if (error is FirebaseRemoteConfigException) {
-            print('realtime error: ${error.code}: ${error.message}');
+            print('realtime stopped: ${error.code}: ${error.message}');
           }
         },
         onDone: () {
@@ -36,6 +36,12 @@ Future<void> main(List<String> arguments) async {
             done.complete();
           }
         },
+      );
+  // The problems the stream recovers from do not end it; they arrive here.
+  final StreamSubscription<FirebaseRemoteConfigException> warnings =
+      remoteConfig.onRealtimeWarning.listen(
+        (FirebaseRemoteConfigException warning) =>
+            print('realtime warning: ${warning.code}: ${warning.message}'),
       );
   final StreamSubscription<ProcessSignal> interrupt = ProcessSignal.sigint
       .watch()
@@ -53,6 +59,7 @@ Future<void> main(List<String> arguments) async {
   } finally {
     await interrupt.cancel();
     await subscription.cancel();
+    await warnings.cancel();
     await closeAll(remoteConfig);
   }
 }

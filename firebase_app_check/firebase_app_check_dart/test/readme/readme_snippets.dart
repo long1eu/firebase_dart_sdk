@@ -9,7 +9,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
-import 'package:firebase_app_check_dart/io.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 
@@ -29,7 +28,7 @@ Future<void> appCheckReadmeLine66() async {
     );
     final FirebaseAppCheck appCheck = FirebaseAppCheck(
       app,
-      provider: debugProviderFromEnvironment(),
+      provider: DebugAppCheckProvider.fromProcessEnvironment(),
       logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
     );
     final AppCheckToken token = await appCheck.getToken();
@@ -38,13 +37,13 @@ Future<void> appCheckReadmeLine66() async {
   }
 }
 
-// README.md:115
-Future<void> appCheckReadmeLine115() async {
+// README.md:114
+Future<void> appCheckReadmeLine114() async {
   final String debugToken = DebugAppCheckProvider.generateDebugToken();
 }
 
-// README.md:126
-Future<void> appCheckReadmeLine126() async {
+// README.md:125
+Future<void> appCheckReadmeLine125() async {
   Future<String> mintTokenOnMyServer({required bool limitedUse}) async {
     // Ask your own server; it decides who gets a token.
     return 'a-token-from-your-server';
@@ -53,8 +52,8 @@ Future<void> appCheckReadmeLine126() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
-      getToken: ({required bool limitedUse, required bool forceRefresh}) async {
-        final String token = await mintTokenOnMyServer(limitedUse: limitedUse);
+      getToken: (AppCheckTokenRequest request) async {
+        final String token = await mintTokenOnMyServer(limitedUse: request.limitedUse);
         return AppCheckToken(
           token: token,
           expireTime: DateTime.now().toUtc().add(const Duration(hours: 1)),
@@ -86,23 +85,23 @@ Future<void> appCheckGuideLine73() async {
 Future<void> appCheckGuideLine89() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    provider: debugProviderFromEnvironment(),
+    provider: DebugAppCheckProvider.fromProcessEnvironment(),
     logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
   );
   final AppCheckToken token = await appCheck.getToken();
   print('token of ${token.token.length} characters, expires ${token.expireTime}');
 }
 
-// ../../docs/guides/app_check.md:124
-Future<void> appCheckGuideLine124() async {
+// ../../docs/guides/app_check.md:123
+Future<void> appCheckGuideLine123() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
-      getToken: ({required bool limitedUse, required bool forceRefresh}) async {
+      getToken: (AppCheckTokenRequest request) async {
         final http.Response response = await http.post(
           Uri.https('example.com', '/app-check-token', <String, String>{
-            if (limitedUse) 'limitedUse': 'true',
-            if (forceRefresh) 'forceRefresh': 'true',
+            if (request.limitedUse) 'limitedUse': 'true',
+            if (request.forceRefresh) 'forceRefresh': 'true',
           }),
         );
         final Map<String, Object?> body = jsonDecode(response.body) as Map<String, Object?>;
@@ -118,25 +117,25 @@ Future<void> appCheckGuideLine124() async {
   );
 }
 
-// ../../docs/guides/app_check.md:187
-Future<void> appCheckGuideLine187() async {
+// ../../docs/guides/app_check.md:186
+Future<void> appCheckGuideLine186() async {
   final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 }
 
-// ../../docs/guides/app_check.md:211
-Future<void> appCheckGuideLine211() async {
+// ../../docs/guides/app_check.md:210
+Future<void> appCheckGuideLine210() async {
   final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChanged.listen(
     (AppCheckToken token) => print('new token, expires ${token.expireTime}'),
   );
   await subscription.cancel();
 }
 
-// ../../docs/guides/app_check.md:226
-Future<void> appCheckGuideLine226() async {
+// ../../docs/guides/app_check.md:225
+Future<void> appCheckGuideLine225() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
-      getToken: ({required bool limitedUse, required bool forceRefresh}) async {
+      getToken: (AppCheckTokenRequest request) async {
         return AppCheckToken(
           token: 'a-token-from-your-server',
           expireTime: DateTime.now().toUtc().add(const Duration(hours: 1)),

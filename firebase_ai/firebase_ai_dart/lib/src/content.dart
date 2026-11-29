@@ -2,81 +2,131 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:firebase_ai_dart/src/json_value.dart';
 import 'package:meta/meta.dart';
+
+/// Who wrote a [Content].
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
+enum ContentRole {
+  /// The application or its user (`user`). The role of a prompt and of a function response.
+  user('user'),
+
+  /// The model (`model`): a reply, for example one restored into a chat history.
+  model('model'),
+
+  /// A function's result (`function`), the role older code gives a function response.
+  function('function'),
+
+  /// A system instruction (`system`). Only [Content.system] and `systemInstruction` take it; a
+  /// prompt, a history or a chat message that holds it is refused with an [ArgumentError].
+  system('system');
+
+  const ContentRole(this._wire);
+
+  final String _wire;
+
+  /// The wire string.
+  String toJson() => _wire;
+
+  static ContentRole? _fromWire(Object? wire) {
+    for (final ContentRole role in values) {
+      if (role._wire == wire) {
+        return role;
+      }
+    }
+    return null;
+  }
+}
 
 /// One message of a conversation: a [role] and its [parts].
 ///
-/// A prompt is a list of contents. The static helpers build the common ones; [Content.system] is
-/// only for `systemInstruction`.
+/// A prompt is a list of contents. The factories build the common ones; [Content.system] is only
+/// for `systemInstruction`.
 @immutable
 final class Content {
   /// Creates a content with [role] and [parts]. A null [role] is not sent.
   ///
-  /// The list is kept as given; do not change it afterwards.
-  const Content(this.role, this.parts);
+  /// The parts are copied: changing [parts] afterwards does not change this content.
+  Content(this.role, Iterable<Part> parts)
+    : parts = List<Part>.unmodifiable(parts);
 
-  /// The author: `user`, `model`, `function` or `system`. Null is sent as no role, which the server
-  /// reads as `user`.
-  final String? role;
+  /// The author. Null is sent as no role, which the server reads as [ContentRole.user].
+  final ContentRole? role;
 
-  /// The parts of the message.
+  /// The parts of the message; unmodifiable.
   final List<Part> parts;
 
   /// A user message with one text part.
-  static Content text(String text) =>
-      Content('user', List<Part>.unmodifiable(<Part>[TextPart(text)]));
+  factory Content.text(String text) =>
+      Content(ContentRole.user, <Part>[TextPart(text)]);
 
   /// A user message with several parts, for example text and an image.
-  static Content multi(Iterable<Part> parts) =>
-      Content('user', List<Part>.unmodifiable(parts));
+  factory Content.multi(Iterable<Part> parts) =>
+      Content(ContentRole.user, parts);
 
   /// A model message, for example a reply restored into a chat history.
-  static Content model(Iterable<Part> parts) =>
-      Content('model', List<Part>.unmodifiable(parts));
+  factory Content.model(Iterable<Part> parts) =>
+      Content(ContentRole.model, parts);
 
   /// A user message with one inline-data part holding [bytes] of [mimeType].
-  static Content inlineData(String mimeType, Uint8List bytes) => Content(
-    'user',
-    List<Part>.unmodifiable(<Part>[InlineDataPart(mimeType, bytes)]),
-  );
+  factory Content.inlineData(String mimeType, Uint8List bytes) =>
+      Content(ContentRole.user, <Part>[InlineDataPart(mimeType, bytes)]);
 
   /// A user message answering the function call [name] with [response].
   ///
   /// Pass the call's [id] when the model gave one.
-  static Content functionResponse(
+  factory Content.functionResponse(
     String name,
     Map<String, Object?> response, {
     String? id,
-  }) => Content(
-    'user',
-    List<Part>.unmodifiable(<Part>[FunctionResponse(name, response, id: id)]),
-  );
+  }) => Content(ContentRole.user, <Part>[
+    FunctionResponse(name, response, id: id),
+  ]);
 
   /// A user message answering several function calls at once.
-  static Content functionResponses(Iterable<FunctionResponse> responses) =>
-      Content('user', List<Part>.unmodifiable(responses));
+  factory Content.functionResponses(Iterable<FunctionResponse> responses) =>
+      Content(ContentRole.user, responses);
 
   /// A system instruction with one text part, for `systemInstruction`.
   ///
   /// A prompt or a chat message that contains it is refused with an [ArgumentError].
-  static Content system(String instructions) => Content(
-    'system',
-    List<Part>.unmodifiable(<Part>[TextPart(instructions)]),
-  );
+  factory Content.system(String instructions) =>
+      Content(ContentRole.system, <Part>[TextPart(instructions)]);
 
   /// The JSON object sent to the server: `role` (when not null) and `parts`.
   Map<String, Object?> toJson() => <String, Object?>{
-    if (role case final String role) 'role': role,
+    if (role case final ContentRole role) 'role': role.toJson(),
     'parts': <Object?>[for (final Part part in parts) part.toJson()],
   };
 
+  /// Equal when [other] has the same [role] and equal [parts] in the same order.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Content &&
+          other.role == role &&
+          other.parts.length == parts.length &&
+          _partsEqual(other.parts);
+
+  bool _partsEqual(List<Part> others) {
+    for (int i = 0; i < parts.length; i++) {
+      if (parts[i] != others[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(role, Object.hashAll(parts));
+
   /// Reads a content from a server response.
   ///
-  /// Decoding is lenient: a missing or non-text `role` becomes `model`, a field of the wrong type
-  /// is ignored, a part with no keys is dropped, and a part this version does not know (or whose
-  /// inline data is not valid base64) becomes an [UnknownPart].
-  static Content fromJson(Map<String, Object?> json) {
-    final Object? role = json['role'];
+  /// Decoding is lenient: a missing, non-text or unknown `role` becomes [ContentRole.model], a
+  /// field of the wrong type is ignored, a part with no keys is dropped, and a part this version
+  /// does not know (or whose inline data is not valid base64) becomes an [UnknownPart].
+  factory Content.fromJson(Map<String, Object?> json) {
     final Object? parts = json['parts'];
     final List<Part> decoded = <Part>[
       if (parts is List<Object?>)
@@ -84,8 +134,8 @@ final class Content {
           if (part is Map<String, Object?>) ?_partFromJson(part),
     ];
     return Content(
-      role is String ? role : 'model',
-      List<Part>.unmodifiable(decoded),
+      ContentRole._fromWire(json['role']) ?? ContentRole.model,
+      decoded,
     );
   }
 }
@@ -95,6 +145,9 @@ final class Content {
 ///
 /// [isThought] and [thoughtSignature] apply to every part type. Send a model reply back with its
 /// signatures, or the model may end with `MISSING_THOUGHT_SIGNATURE`.
+///
+/// Adding a subtype is a breaking change and ships only in a major release. A part type the
+/// server adds before then is read as an [UnknownPart].
 @immutable
 sealed class Part {
   /// Sets the thought fields shared by every part type.
@@ -108,6 +161,21 @@ sealed class Part {
 
   /// The JSON object sent to the server.
   Map<String, Object?> toJson();
+
+  /// What [==] compares: [toJson], except that [InlineDataPart] keeps its bytes unencoded.
+  Map<String, Object?> _valueJson() => toJson();
+
+  /// Equal when [other] is of the same class and sends the same JSON. An [InlineDataPart] compares
+  /// its bytes as they are when compared: changing them changes the part's hash code.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Part &&
+          other.runtimeType == runtimeType &&
+          jsonEquals(other._valueJson(), _valueJson());
+
+  @override
+  int get hashCode => jsonHash(_valueJson());
 
   Map<String, Object?> _withThought(String key, Object? value) =>
       <String, Object?>{
@@ -217,6 +285,16 @@ final class InlineDataPart extends Part {
     if (videoMetadata case final VideoMetadata metadata)
       'videoMetadata': metadata.toJson(),
   };
+
+  @override
+  Map<String, Object?> _valueJson() => <String, Object?>{
+    ..._withThought('inlineData', <String, Object?>{
+      'mimeType': mimeType,
+      'data': bytes,
+    }),
+    if (videoMetadata case final VideoMetadata metadata)
+      'videoMetadata': metadata.toJson(),
+  };
 }
 
 /// A reference to a file the backend reads, for example a `gs://` URI.
@@ -308,6 +386,70 @@ final class FunctionResponse extends Part {
       });
 }
 
+/// The language of an [ExecutableCodePart].
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
+/// A part whose language this version does not know is decoded as an [UnknownPart], so it is still
+/// sent back unchanged.
+enum CodeLanguage {
+  /// No language given (`LANGUAGE_UNSPECIFIED`).
+  unspecified('LANGUAGE_UNSPECIFIED'),
+
+  /// Python (`PYTHON`).
+  python('PYTHON');
+
+  const CodeLanguage(this._wire);
+
+  final String _wire;
+
+  /// The wire string.
+  String toJson() => _wire;
+
+  static CodeLanguage? _fromWire(String wire) {
+    for (final CodeLanguage language in values) {
+      if (language._wire == wire) {
+        return language;
+      }
+    }
+    return null;
+  }
+}
+
+/// How the run of an [ExecutableCodePart] ended.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
+/// A part whose outcome this version does not know is decoded as an [UnknownPart], so it is still
+/// sent back unchanged.
+enum CodeOutcome {
+  /// No outcome given (`OUTCOME_UNSPECIFIED`).
+  unspecified('OUTCOME_UNSPECIFIED'),
+
+  /// The code ran without error (`OUTCOME_OK`).
+  ok('OUTCOME_OK'),
+
+  /// The code failed (`OUTCOME_FAILED`); the output holds the error.
+  failed('OUTCOME_FAILED'),
+
+  /// The code ran past its time limit (`OUTCOME_DEADLINE_EXCEEDED`).
+  deadlineExceeded('OUTCOME_DEADLINE_EXCEEDED');
+
+  const CodeOutcome(this._wire);
+
+  final String _wire;
+
+  /// The wire string.
+  String toJson() => _wire;
+
+  static CodeOutcome? _fromWire(String wire) {
+    for (final CodeOutcome outcome in values) {
+      if (outcome._wire == wire) {
+        return outcome;
+      }
+    }
+    return null;
+  }
+}
+
 /// Code the model wrote for the code-execution tool.
 final class ExecutableCodePart extends Part {
   /// Creates an executable-code part.
@@ -318,8 +460,8 @@ final class ExecutableCodePart extends Part {
     super.thoughtSignature,
   });
 
-  /// The language as the wire string, for example `PYTHON`.
-  final String? language;
+  /// The language; null when the server sent none.
+  final CodeLanguage? language;
 
   /// The code.
   final String? code;
@@ -327,7 +469,8 @@ final class ExecutableCodePart extends Part {
   @override
   Map<String, Object?> toJson() =>
       _withThought('executableCode', <String, Object?>{
-        if (language case final String language) 'language': language,
+        if (language case final CodeLanguage language)
+          'language': language.toJson(),
         if (code case final String code) 'code': code,
       });
 }
@@ -342,8 +485,8 @@ final class CodeExecutionResultPart extends Part {
     super.thoughtSignature,
   });
 
-  /// The outcome as the wire string, for example `OUTCOME_OK`.
-  final String? outcome;
+  /// How the run ended; null when the server sent none.
+  final CodeOutcome? outcome;
 
   /// What the code printed, or the error.
   final String? output;
@@ -351,7 +494,7 @@ final class CodeExecutionResultPart extends Part {
   @override
   Map<String, Object?> toJson() =>
       _withThought('codeExecutionResult', <String, Object?>{
-        if (outcome case final String outcome) 'outcome': outcome,
+        if (outcome case final CodeOutcome outcome) 'outcome': outcome.toJson(),
         if (output case final String output) 'output': output,
       });
 }
@@ -501,16 +644,30 @@ Part? _functionResponse(
 
 Part? _codePart(Map<String, Object?> json, bool thought, String? signature) {
   if (json['executableCode'] case final Map<String, Object?> code) {
+    final String? wire = _stringOrNull(code['language']);
+    final CodeLanguage? language = wire == null
+        ? null
+        : CodeLanguage._fromWire(wire);
+    if (wire != null && language == null) {
+      return null;
+    }
     return ExecutableCodePart(
-      language: _stringOrNull(code['language']),
+      language: language,
       code: _stringOrNull(code['code']),
       isThought: thought,
       thoughtSignature: signature,
     );
   }
   if (json['codeExecutionResult'] case final Map<String, Object?> result) {
+    final String? wire = _stringOrNull(result['outcome']);
+    final CodeOutcome? outcome = wire == null
+        ? null
+        : CodeOutcome._fromWire(wire);
+    if (wire != null && outcome == null) {
+      return null;
+    }
     return CodeExecutionResultPart(
-      outcome: _stringOrNull(result['outcome']),
+      outcome: outcome,
       output: _stringOrNull(result['output']),
       isThought: thought,
       thoughtSignature: signature,

@@ -149,7 +149,8 @@ final class BackoffHarness {
 
   /// Listens to `onConfigUpdated` and runs the timers due now.
   UpdateLog listen() {
-    final UpdateLog log = UpdateLog()..listen(remoteConfig.onConfigUpdated);
+    final UpdateLog log = UpdateLog()
+      ..listen(remoteConfig.onConfigUpdated, remoteConfig.onRealtimeWarning);
     async.elapse(Duration.zero);
     return log;
   }

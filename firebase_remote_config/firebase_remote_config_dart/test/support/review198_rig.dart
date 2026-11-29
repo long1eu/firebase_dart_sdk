@@ -129,8 +129,12 @@ final class GatedStore implements KeyValueStore {
       _run(StoreOp.read, key, () => inner.read(key));
 
   @override
-  Future<void> write(String key, String? value) =>
+  Future<void> write(String key, String value) =>
       _run(StoreOp.write, key, () => inner.write(key, value));
+
+  @override
+  Future<void> remove(String key) =>
+      _run(StoreOp.write, key, () => inner.remove(key));
 
   @override
   Future<String?> update(

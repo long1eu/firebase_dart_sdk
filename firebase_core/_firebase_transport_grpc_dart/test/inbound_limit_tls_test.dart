@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/testing.dart';
 import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
 import 'package:_firebase_transport_grpc_dart/src/keep_alive_transport.dart';
 import 'package:grpc/grpc.dart';
@@ -89,10 +90,9 @@ void main() {
       port: server.port!,
       secure: true,
     );
-    caller = GrpcCaller(
+    caller = GrpcCaller.test(
       target,
-      maxInboundMessageBytes: limit,
-      channel: ClientTransportConnectorChannel(
+      ClientTransportConnectorChannel(
         KeepAliveTransportConnector(
           host: '127.0.0.1',
           port: server.port!,
@@ -125,7 +125,7 @@ void main() {
         .startCall(
           _read,
           Stream<Int32Value>.value(Int32Value(value: length)),
-          tokens: RequestTokens.forTesting(origin: caller.target.origin),
+          tokens: fakeRequestTokens(origin: caller.target.origin),
           auth: AuthHeaderStyle.firebaseAuthToken,
           timeout: const Duration(seconds: 30),
         )

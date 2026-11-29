@@ -27,7 +27,7 @@ const String _invalidValue = 'Response contains an invalid value.';
 const String _tooDeep = 'Response is nested more than 512 levels deep.';
 
 FirebaseFunctions _functionsOn(FakeServer server) {
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     testApp(),
     httpClient: server,
   );
@@ -116,8 +116,7 @@ Matcher _internal(String message, {int? httpStatus = 200}) =>
           'httpStatus',
           httpStatus,
         )
-        .having((FirebaseFunctionsException e) => e.details, 'details', isNull)
-        .having((FirebaseFunctionsException e) => e.cause, 'cause', isNull);
+        .having((FirebaseFunctionsException e) => e.details, 'details', isNull);
 
 /// A wrapper `{"@type": type, "value": value}` as JSON text.
 String _wrapper(String type, Object? value) =>

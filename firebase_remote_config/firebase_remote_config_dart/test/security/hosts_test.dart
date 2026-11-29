@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import '../support/rc_sec_harness.dart';
 import '../support/rc_sec_io.dart';
+import '../support/error_fields.dart';
 
 /// Origins `checkOrigin` accepts (5.11 rule 1), with the origin requests then go to.
 const Map<String, String> _accepted = <String, String>{

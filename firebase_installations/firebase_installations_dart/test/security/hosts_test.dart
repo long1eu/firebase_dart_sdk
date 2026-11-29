@@ -444,20 +444,22 @@ void main() {
 
   group('5.11 rule 4 headers', () {
     const Map<String, String> allowed = <String, String>{
-      'X-Android-Package': 'com.example.app',
+      'x-android-package': 'com.example.app',
       'x-android-cert': 'ABCDEF0123456789',
-      'X-IOS-BUNDLE-IDENTIFIER': 'com.example.ios',
+      'x-ios-bundle-identifier': 'com.example.ios',
     };
 
     test(
-      '5.11 rule 4: the three allowed headers (any case) are sent on create, generate and delete',
+      '5.11 rule 4: the three named headers are sent on create, generate and delete, and no other',
       () async {
         final FisSecClient client = FisSecClient(fisSecHappyHandler());
         final FirebaseInstallations installations = fisSecInstallations(
           fisSecApp(),
           store: MemoryKeyValueStore(),
           client: client,
-          headers: allowed,
+          androidPackage: 'com.example.app',
+          androidCert: 'ABCDEF0123456789',
+          iosBundleId: 'com.example.ios',
         );
         await installations.getToken();
         await installations.getToken(forceRefresh: true);
@@ -470,7 +472,7 @@ void main() {
           };
           for (final MapEntry<String, String> entry in allowed.entries) {
             expect(
-              lower[entry.key.toLowerCase()],
+              lower[entry.key],
               entry.value,
               reason: '${request.route} ${entry.key}',
             );
@@ -480,41 +482,27 @@ void main() {
       },
     );
 
-    const List<String> refusedNames = <String>[
-      'Authorization',
-      'authorization',
-      'x-goog-api-key',
-      'X-Goog-Api-Key',
-      'Content-Type',
-      'Accept',
-      'Accept-Encoding',
-      'Host',
-      'Cookie',
-      'X-Firebase-Client',
-      'X-Goog-Firebase-Installations-Auth',
-      'x-android-package ',
-      ' x-android-package',
-      'x-android-package\r\nX-Evil',
-      '',
-    ];
-    for (final String name in refusedNames) {
-      test(
-        '5.11 rule 4: header name "${name.replaceAll('\r', r'\r').replaceAll('\n', r'\n')}" is refused with ArgumentError',
-        () {
-          final FisSecClient client = FisSecClient(fisSecHappyHandler());
-          expect(
-            () => FirebaseInstallations(
-              fisSecApp(),
-              store: MemoryKeyValueStore(),
-              httpClient: client,
-              headers: <String, String>{name: 'value'},
-            ),
-            throwsArgumentError,
-          );
-          expect(client.requests, isEmpty);
-        },
+    test('5.11 rule 4: a header not given is not sent', () async {
+      final FisSecClient client = FisSecClient(fisSecHappyHandler());
+      final FirebaseInstallations installations = fisSecInstallations(
+        fisSecApp(),
+        store: MemoryKeyValueStore(),
+        client: client,
+        androidPackage: 'com.example.app',
       );
-    }
+      await installations.getToken();
+      expect(installations.headers, <String, String>{
+        'X-Android-Package': 'com.example.app',
+      });
+      for (final FisSecRequest request in client.requests) {
+        final Set<String> names = request.headers.keys
+            .map((String name) => name.toLowerCase())
+            .toSet();
+        expect(names, contains('x-android-package'));
+        expect(names, isNot(contains('x-android-cert')));
+        expect(names, isNot(contains('x-ios-bundle-identifier')));
+      }
+    });
 
     const Map<String, String> refusedValues = <String, String>{
       'CR': 'com.example\rX-Evil: 1',
@@ -523,46 +511,70 @@ void main() {
       'NUL': 'com.example\u0000',
     };
     for (final MapEntry<String, String> entry in refusedValues.entries) {
-      test(
-        '5.11 rule 4: a header value with ${entry.key} is refused with ArgumentError',
-        () {
-          expect(
-            () => FirebaseInstallations(
-              fisSecApp(),
-              store: MemoryKeyValueStore(),
-              httpClient: FisSecClient(fisSecHappyHandler()),
-              headers: <String, String>{'X-Android-Package': entry.value},
+      for (final (String, FirebaseInstallations Function(String)) item
+          in <(String, FirebaseInstallations Function(String))>[
+            (
+              'androidPackage',
+              (String v) => FirebaseInstallations(
+                fisSecApp(),
+                store: MemoryKeyValueStore(),
+                httpClient: FisSecClient(fisSecHappyHandler()),
+                androidPackage: v,
+              ),
             ),
-            throwsArgumentError,
-          );
-        },
-      );
+            (
+              'androidCert',
+              (String v) => FirebaseInstallations(
+                fisSecApp(),
+                store: MemoryKeyValueStore(),
+                httpClient: FisSecClient(fisSecHappyHandler()),
+                androidCert: v,
+              ),
+            ),
+            (
+              'iosBundleId',
+              (String v) => FirebaseInstallations(
+                fisSecApp(),
+                store: MemoryKeyValueStore(),
+                httpClient: FisSecClient(fisSecHappyHandler()),
+                iosBundleId: v,
+              ),
+            ),
+          ]) {
+        final String parameter = item.$1;
+        final FirebaseInstallations Function(String) build = item.$2;
+        test(
+          '5.11 rule 4: $parameter with ${entry.key} is refused with ArgumentError',
+          () {
+            expect(
+              () => build(entry.value),
+              throwsA(
+                isA<ArgumentError>()
+                    .having((ArgumentError e) => e.name, 'name', parameter)
+                    .having(
+                      (ArgumentError e) => e.toString(),
+                      'text',
+                      isNot(contains('X-Evil')),
+                    ),
+              ),
+            );
+          },
+        );
+      }
     }
 
-    test(
-      '5.11 rule 4: headers is unmodifiable and a later change of the caller map is not sent',
-      () async {
-        final Map<String, String> given = <String, String>{
-          'X-Android-Package': 'com.example.app',
-        };
-        final FisSecClient client = FisSecClient(fisSecHappyHandler());
-        final FirebaseInstallations installations = fisSecInstallations(
-          fisSecApp(),
-          store: MemoryKeyValueStore(),
-          client: client,
-          headers: given,
-        );
-        expect(
-          () => installations.headers['Authorization'] = 'x',
-          throwsUnsupportedError,
-        );
-        given['Authorization'] = 'Bearer injected';
-        await installations.getToken();
-        for (final FisSecRequest request in client.requests) {
-          expect(request.allText, isNot(contains('injected')));
-        }
-      },
-    );
+    test('5.11 rule 4: headers is unmodifiable', () {
+      final FirebaseInstallations installations = fisSecInstallations(
+        fisSecApp(),
+        store: MemoryKeyValueStore(),
+        client: FisSecClient(fisSecHappyHandler()),
+        androidPackage: 'com.example.app',
+      );
+      expect(
+        () => installations.headers['Authorization'] = 'x',
+        throwsUnsupportedError,
+      );
+    });
   });
 
   group('5.11 rule 5 redirects', () {
@@ -600,7 +612,7 @@ void main() {
             store: MemoryKeyValueStore(),
             client: client,
           );
-          final FirebaseInstallationsException error = await fisSecFailure(
+          final InstallationsServerException error = await fisSecFailure(
             installations.getToken,
           );
           expect(error, isFisCode('invalid-response'));

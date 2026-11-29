@@ -52,7 +52,7 @@ void main() {
 
   setUp(() {
     client = MockRestClient();
-    dataConnect = DataConnect(
+    dataConnect = DataConnect.test(
       newTestApp(),
       connector: _connector,
       httpClient: client,

@@ -13,5 +13,10 @@
 library;
 
 export 'src/apple_sign_in_presenter.dart'
-    show AppleFullName, AppleSignInDetails, AppleSignInPresenter;
+    show
+        AppleFullName,
+        AppleOAuthTokens,
+        AppleSignInDetails,
+        AppleSignInPresenter;
+export 'src/provider_app_availability.dart';
 export 'src/provider_app_exception.dart';

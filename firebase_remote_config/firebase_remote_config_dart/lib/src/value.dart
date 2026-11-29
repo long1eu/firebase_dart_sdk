@@ -7,28 +7,31 @@ import 'package:firebase_remote_config_dart/src/template.dart';
 import 'package:meta/meta.dart';
 
 /// Where a [RemoteConfigValue] comes from.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum ValueSource {
   /// Neither the active template nor the defaults have the key: the text is empty.
-  valueStatic,
+  none,
 
   /// The defaults given to the constructor.
-  valueDefault,
+  defaults,
 
   /// The active template, fetched from the server.
-  valueRemote,
+  remote,
 }
 
 /// A Remote Config value: its [text] and its [source].
 ///
-/// The `as*` conversions return null when the text does not fit the type; the typed getters of
-/// `FirebaseRemoteConfig` (`getBool`, `getInt`, `getDouble`) never return null, they fall back to
+/// The `as*` methods that parse ([asBool], [asInt], [asDouble], [asJson]) return null when the text does
+/// not fit the type; the typed getters of `FirebaseRemoteConfig` (`getBool`, `getInt`, `getDouble`) never return null, they fall back to
 /// the value of the defaults you gave, then to `false`, `0` or `0.0`, instead. Read a [RemoteConfigValue] through
 /// `getValue` when you must tell "the key has no usable value" (null) from a stored `false` or `0`.
 ///
 /// [asBool] knows `1`, `true`, `t`, `yes`, `y`, `on` and `0`,
 /// `false`, `f`, `no`, `n`, `off` (any case, around whitespace) and the empty text; [asInt] reads a
 /// decimal integer; [asDouble] a finite number. Each returns null when the text is something else, or
-/// when the source is [ValueSource.valueStatic].
+/// when the source is [ValueSource.none].
 @immutable
 final class RemoteConfigValue {
   /// Creates a value with [text] from [source].
@@ -43,17 +46,17 @@ final class RemoteConfigValue {
   /// The [text].
   String asString() => text;
 
-  /// The UTF-8 bytes of [text]; empty for a static value.
+  /// The UTF-8 bytes of [text]; empty when the source is [ValueSource.none].
   Uint8List asBytes() => utf8.encode(text);
 
   /// The JSON value [text] holds, as `jsonDecode` gives it: a
   /// `Map<String, dynamic>`, `List<dynamic>`, `String`, `num`, `bool` or null.
   ///
   /// Returns null when the text is not JSON, nests arrays and objects deeper than 32 levels, is over
-  /// 16 MiB of UTF-8, or the source is [ValueSource.valueStatic]; a text of `null` also gives null.
+  /// 16 MiB of UTF-8, or the source is [ValueSource.none]; a text of `null` also gives null.
   /// Never throws.
   Object? asJson() {
-    if (source == ValueSource.valueStatic ||
+    if (source == ValueSource.none ||
         utf8Length(text, stopAfter: maxRecordBytes) > maxRecordBytes) {
       return null;
     }
@@ -65,9 +68,9 @@ final class RemoteConfigValue {
   }
 
   /// The value as a boolean, or null when the text is not one of the known words or the source is
-  /// [ValueSource.valueStatic].
+  /// [ValueSource.none].
   bool? asBool() {
-    if (source == ValueSource.valueStatic) {
+    if (source == ValueSource.none) {
       return null;
     }
     final String word = text.trim().toLowerCase();
@@ -82,9 +85,9 @@ final class RemoteConfigValue {
 
   /// The value as an integer, or null when the text is not a decimal integer (an optional sign, then
   /// digits, around whitespace) within 64 bits on the VM and within ±(2^53 − 1) on the web, or the
-  /// source is [ValueSource.valueStatic].
+  /// source is [ValueSource.none].
   int? asInt() {
-    if (source == ValueSource.valueStatic) {
+    if (source == ValueSource.none) {
       return null;
     }
     final String trimmed = text.trim();
@@ -102,9 +105,9 @@ final class RemoteConfigValue {
   }
 
   /// The value as a finite double, or null when the text is not a number, is not finite, or the source
-  /// is [ValueSource.valueStatic].
+  /// is [ValueSource.none].
   double? asDouble() {
-    if (source == ValueSource.valueStatic) {
+    if (source == ValueSource.none) {
       return null;
     }
     final double? parsed = double.tryParse(text.trim());
@@ -128,10 +131,7 @@ final class RemoteConfigValue {
 }
 
 /// The value of a key that is neither active nor a default.
-const RemoteConfigValue staticValue = RemoteConfigValue(
-  '',
-  ValueSource.valueStatic,
-);
+const RemoteConfigValue staticValue = RemoteConfigValue('', ValueSource.none);
 
 const Set<String> _trueWords = <String>{'1', 'true', 't', 'yes', 'y', 'on'};
 const Set<String> _falseWords = <String>{'0', 'false', 'f', 'no', 'n', 'off'};

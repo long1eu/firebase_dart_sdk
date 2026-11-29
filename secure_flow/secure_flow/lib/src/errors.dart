@@ -1,5 +1,17 @@
-/// Why a flow did not return a result. A flow's own errors (thrown by its parser) are rethrown as
-/// they are; these are the presenter's.
+/// @docImport 'package:secure_flow/src/discovery.dart';
+/// @docImport 'package:secure_flow/src/flows/apple_web_flow.dart';
+/// @docImport 'package:secure_flow/src/flows/facebook_device_flow.dart';
+library;
+
+/// Why a flow did not return a result: the run's own failures (timeout, cancel, refusal, no
+/// presenter). A flow's own errors (thrown by its parser) are rethrown as they are.
+///
+/// Not every failure of a flow is one of these, so an `on SecureFlowException` clause alone does
+/// not catch them all. These sit outside it, each an [Exception] of its own:
+/// [FacebookDeviceFailure], [AppleWebFailure], [ProviderAppException], [RecaptchaFailure] and
+/// [OidcDiscoveryException], and the errors of a flow's parser.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 ///
 /// The messages never contain the state, the path, a token or a site key of the flow.
 sealed class SecureFlowException implements Exception {

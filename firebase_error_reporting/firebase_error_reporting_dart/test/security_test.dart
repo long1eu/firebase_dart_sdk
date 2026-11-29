@@ -24,9 +24,9 @@ void main() {
         final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 's',
-          transport: ErrorReportingTransport.direct(apiKey: _key),
+          transport: ErrorReportingTransport.directWithApiKey(_key),
           httpClient: client,
-          onDiagnostic: logs.add,
+          onDiagnostic: (ReporterDiagnostic d) => logs.add(d.message),
         );
         reporter.recordError(StateError('x'), appStack);
         async.elapse(const Duration(minutes: 10));
@@ -46,11 +46,11 @@ void main() {
       final ErrorReporter reporter = ErrorReporter.test(
         newApp(),
         service: 's',
-        transport: ErrorReportingTransport.direct(
-          credentials: FakeAuth(<String>[_token]),
+        transport: ErrorReportingTransport.directWithCredentials(
+          FakeAuth(<String>[_token]),
         ),
         httpClient: server.client,
-        onDiagnostic: logs.add,
+        onDiagnostic: (ReporterDiagnostic d) => logs.add(d.message),
       );
       reporter.recordError(StateError('x'), appStack);
       async.elapse(const Duration(seconds: 3));

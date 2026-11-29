@@ -761,8 +761,10 @@ import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
 Future<void> main(List<String> args) async {
   final ClientChannelBase channel = createGrpcChannel(
     GrpcTarget(host: '127.0.0.1', port: int.parse(args[0]), secure: true),
-    maxInboundMessageBytes: 1 << 20,
-    connectTimeout: const Duration(milliseconds: 300),
+    const GrpcChannelOptions(
+      maxInboundMessageBytes: 1 << 20,
+      connectTimeout: Duration(milliseconds: 300),
+    ),
   );
   try {
     await Client(channel).$createUnaryCall(

@@ -331,7 +331,7 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
   Future<void> fetch() => guard(() async {
     await client.fetch(
       minimumFetchInterval: _settings.minimumFetchInterval,
-      timeout: _settings.fetchTimeout,
+      fetchTimeout: _settings.fetchTimeout,
     );
   });
 
@@ -341,7 +341,7 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
   Future<bool> fetchAndActivate() => guard(
     () => client.fetchAndActivate(
       minimumFetchInterval: _settings.minimumFetchInterval,
-      timeout: _settings.fetchTimeout,
+      fetchTimeout: _settings.fetchTimeout,
     ),
   );
 
@@ -380,7 +380,7 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
     String key,
   ) {
     final rc.RemoteConfigValue? value = remoteConfig?.getValue(key);
-    if (value != null && value.source == rc.ValueSource.valueRemote) {
+    if (value != null && value.source == rc.ValueSource.remote) {
       return DartRemoteConfigValue(value.text, ValueSource.valueRemote);
     }
     final String? defaultValue = _defaults[key];
@@ -448,11 +448,58 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
     } catch (error, stackTrace) {
       return Stream<RemoteConfigUpdate>.error(error, stackTrace);
     }
+    // FlutterFire has one stream for updates and errors: the warnings the Dart client reports on a
+    // stream of their own come back as error events of this one, and the stream goes on after them.
+    // A fatal error ends the Dart client's stream; this one gets the error and stays open, as it did
+    // before the split, except after `realtime-unavailable` (realtime is off for the app). It ends
+    // when the client closes (also when the app is deleted): the warnings stream ends then.
+    final Stream<RemoteConfigUpdate> updates = remoteConfig.onConfigUpdated.map(
+      (rc.RemoteConfigUpdate update) => RemoteConfigUpdate(update.updatedKeys),
+    );
+    final Stream<rc.FirebaseRemoteConfigException> warnings =
+        remoteConfig.onRealtimeWarning;
     return guardStream(
-      remoteConfig.onConfigUpdated.map(
-        (rc.RemoteConfigUpdate update) =>
-            RemoteConfigUpdate(update.updatedKeys),
-      ),
+      Stream<RemoteConfigUpdate>.multi((
+        MultiStreamController<RemoteConfigUpdate> controller,
+      ) {
+        late final StreamSubscription<rc.FirebaseRemoteConfigException> warning;
+        late final StreamSubscription<RemoteConfigUpdate> data;
+        bool ended = false;
+        void end() {
+          if (ended) {
+            return;
+          }
+          ended = true;
+          unawaited(warning.cancel());
+          unawaited(data.cancel());
+          controller.closeSync();
+        }
+
+        Object? fatal;
+        warning = warnings.listen(controller.addErrorSync, onDone: end);
+        data = updates.listen(
+          controller.addSync,
+          onError: (Object error, StackTrace stackTrace) {
+            fatal = error;
+            controller.addErrorSync(error, stackTrace);
+          },
+          onDone: () {
+            final Object? error = fatal;
+            if (error is rc.FirebaseRemoteConfigException &&
+                error.errorCode !=
+                    rc.RemoteConfigErrorCode.realtimeUnavailable) {
+              // Stays open until the client closes (the warnings stream ends) or the listener cancels.
+              return;
+            }
+            end();
+          },
+        );
+        controller.onCancel = () async {
+          ended = true;
+          await warning.cancel();
+          await data.cancel();
+        };
+      }, isBroadcast: true),
     );
   }
 
