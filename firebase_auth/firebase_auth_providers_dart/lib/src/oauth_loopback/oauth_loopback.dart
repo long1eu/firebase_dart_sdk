@@ -365,11 +365,9 @@ class OAuthLoopbackProvider {
           code: switch (e.reason) {
             OidcDiscoveryFailureReason.network ||
             OidcDiscoveryFailureReason.timeout => 'network-request-failed',
-            OidcDiscoveryFailureReason.status ||
-            OidcDiscoveryFailureReason.document ||
-            OidcDiscoveryFailureReason.issuerMismatch ||
-            OidcDiscoveryFailureReason.insecureEndpoint =>
-              'invalid-oauth-provider',
+            // status, document, issuerMismatch, insecureEndpoint, and a reason added in a later
+            // secure_flow.
+            _ => 'invalid-oauth-provider',
           },
           message: e.message,
           httpStatus: e.statusCode,

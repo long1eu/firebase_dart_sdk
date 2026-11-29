@@ -657,7 +657,8 @@ extension IndexedDbCacheSettingsInternal on IndexedDbCacheSettings {
     createSharedClientStateStorage: createSharedClientStateStorage,
   );
 
-  /// The factory the client calls when it starts, with the persistence key and the cache size of the instance.
+  /// The factory the client calls when it starts, with the instance's persistence key, database id, serializer,
+  /// cache size and [multiTab].
   IndexedDbPersistenceFactory get createPersistence => _createPersistence;
 
   /// The storage of the tabs of this origin ([multiTab]), or null where there is none.
@@ -686,6 +687,6 @@ extension KeyValueCacheSettingsInternal on KeyValueCacheSettings {
     mergeUnsentWrites: mergeUnsentWrites,
   );
 
-  /// The factory the client calls when it starts, with the database id and the cache size of the instance.
+  /// The factory the client calls when it starts, with the instance's database id, serializer and cache size.
   KeyValuePersistenceFactory get createPersistence => _createPersistence;
 }

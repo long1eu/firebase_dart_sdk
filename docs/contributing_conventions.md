@@ -1,16 +1,24 @@
 # Conventions
 
-The rules the packages follow, each with a short example and a file on `main` that follows it. It is a
-reference: [contributing_a_product.md](contributing_a_product.md) has the design rules and the order of work,
-[AGENTS.md](../AGENTS.md) the checks. Older code (Firestore above all) predates some of these; new code and
-changes to unpublished APIs follow them.
+The rules for new APIs and for APIs a change touches, each with a short example and a file on `main` that
+follows it. They are the target: not every package follows every rule yet, and [Not yet](#not-yet) lists the
+packages and symbols that do not, with where each is tracked. It is a reference:
+[contributing_a_product.md](contributing_a_product.md) has the design rules and the order of work,
+[AGENTS.md](../AGENTS.md) the checks.
+
+**Releases.** A *breaking release* is 0.y.0 while the version is 0.x, then a major (1.0.0, 2.0.0, ...), as in
+[support_policy.md](support_policy.md). Every other release is non-breaking: while 0.x, a patch (0.4.0 to 0.4.1).
+In the two doc lines of [Closed sets](#closed-sets-enum-or-sealed), "minor release" means any non-breaking
+release and "major release" means a breaking release; `firebase_auth_providers_dart` 0.4.1, a patch, added
+`AuthErrorKind`.
 
 ## Errors
 
 A failure of the service is the package's `FirebaseException` subclass. It keeps the kebab-case string `code`
 (FlutterFire matches on it) and adds a typed view: a `<Product>ErrorCode` enum with `fromCode`, an `unknown`
-value for a code this version does not know, and an `errorCode` getter. Auth calls its enum `AuthErrorKind`,
-because `AuthErrorCode` is the existing class of string constants.
+value for a code this version does not know, and an `errorCode` getter. Two names differ: Auth calls its enum
+`AuthErrorKind`, because `AuthErrorCode` is the existing class of string constants, and Data Connect
+`DataConnectExceptionCode`. Analytics' `errorCode` is an alias of its `kind` field.
 
 ```dart
 enum FunctionsErrorCode {
@@ -26,8 +34,9 @@ enum FunctionsErrorCode {
 FunctionsErrorCode get errorCode => FunctionsErrorCode.fromCode(code);
 ```
 
-A test iterates `values`, so a new code is covered at once: every value maps to its string and back, the
-strings are unique and kebab case, and an unknown string gives `unknown`.
+In new packages, and where a package has one (functions, installations, remote_config), a test iterates
+`values`, so a new code is covered at once: every value maps to its string and back, the strings are unique and
+kebab case, and an unknown string gives `unknown`.
 
 - `cloud_functions/cloud_functions_dart/lib/src/exception.dart`, its test `test/error_code_test.dart`
 - `firebase_auth/firebase_auth_providers_dart/lib/src/auth_error_kind.dart`
@@ -42,6 +51,11 @@ An **enum** is for codes and kinds that grow. Its doc ends with this line, verba
 /// wildcard) branch.
 ```
 
+A set **grows** when the backend or a platform can add values: error codes, failure reasons, states reported by
+a server or an SDK, kinds of surface. It is **fixed** when it models a closed protocol state the package owns
+(for example the two directions of an ordering). A growing set is an enum with the line above; a fixed one
+needs neither line.
+
 A **sealed** type is for a family that users switch over exhaustively, where each subtype carries its own
 fields. Its doc says:
 
@@ -50,10 +64,13 @@ fields. Its doc says:
 ```
 
 A switch over another package's enum keeps a wildcard branch, as
-`firebase_auth/firebase_auth_providers_dart/lib/src/secure_flow_errors.dart` does for `ProviderAppExceptionKind`.
+`firebase_auth/firebase_auth_providers_dart/lib/src/secure_flow_errors.dart` and
+`firebase_auth/firebase_auth_providers_dart/lib/src/oauth_loopback/oauth_loopback.dart` do for the enums of
+`secure_flow`.
 
 A promise made in a published release (for example "a new kind comes only in a breaking version" on
-`ProviderAppExceptionKind` in `secure_flow` 0.4.0) stands over this default rule until a major release.
+`ProviderAppExceptionKind` in `secure_flow` 0.4.0) stands over this default rule until the package's next
+breaking release.
 
 - enum: `cloud_functions/cloud_functions_dart/lib/src/exception.dart` (`FunctionsErrorCode`)
 - sealed: `firebase_app_check/firebase_app_check_dart/lib/src/provider.dart` (`AppCheckProvider`),
@@ -80,7 +97,8 @@ await callable.call();                           // FirebaseFunctionsException o
 ## Test seams
 
 The clock, randomness, delays and server origins go through a `@visibleForTesting` named constructor `.test(...)`
-that takes everything the main constructor takes plus the seams. Public constructors have no seams. `httpClient`
+that takes everything the main constructor takes plus the seams. Public constructors have no seams; the
+`visible-for-testing` lines of `tool/public_api_allowlist.txt` (15 today) are the exceptions that exist. `httpClient`
 is not a seam: it is a supported parameter of the main constructor (a proxy, custom TLS), and the instance does
 not close a client it was given.
 
@@ -105,7 +123,8 @@ FirebaseRemoteConfig.test(
 A named constructor `X.emulator(...)` with `String host = 'localhost'` and `required int port`, then the other
 parameters of the main constructor; and a static `emulatorFromEnvironment` that reads the official
 `FIREBASE_<PRODUCT>_EMULATOR_HOST` and returns null when it is not set. No record or value class for the
-host and port. No other constructor reads the environment.
+host and port: plan item #4 of the idiomatic-Dart audit proposed a shared value type, and batch B's decision D3
+(#274) chose the named constructor instead. No other constructor reads the environment.
 
 ```dart
 FirebaseFunctions.emulator(FirebaseApp app, {String host = 'localhost', required int port, ...});
@@ -177,8 +196,8 @@ Future<HttpsCallableResult<T>> callAbortable<T>(Object? data, {required Future<v
 ## When an API may break
 
 - **Unpublished** (no tag, not on pub.dev): change it freely, and remove what was deprecated.
-- **Published**: add the new API, mark the old one `@Deprecated('Use X.')` and ship a minor release; remove it
-  only in a major (for 0.x, the next 0.y.0).
+- **Published**: add the new API, mark the old one `@Deprecated('Use X.')` and ship them in a non-breaking
+  release; remove the old one only in a breaking release (0.y.0 while the version is 0.x; then a major).
 - **Check pub.dev and the release tags** (`git tag -l '<package>-v*'`) before treating anything as unpublished.
   `secure_flow` 0.4.0 was released while a branch still treated it as unpublished: the branch removed
   `SecureFlowPurpose.deviceCode` and rewrote the 0.4.0 CHANGELOG section, and had to be redone.
@@ -238,7 +257,8 @@ final class DirectTransport extends AnalyticsTransport {
   `firebase_remote_config/firebase_remote_config_dart/lib/firebase_remote_config_dart.dart`.
 - **Doc comments add a fact**: what it does, the unit, what null means, what it throws. They never restate the
   member's name: not `/// The timeout.` but `/// The timeout of a callable that does not set its own.`
-- **120 columns** at most, for comments and Markdown; code is what `dart format` writes.
+- **120 columns** at most, for comments and Markdown (Markdown table rows are exempt); code is what
+  `dart format` writes.
 
 ## Docs checks
 
@@ -255,3 +275,27 @@ final class DirectTransport extends AnalyticsTransport {
   A package with its own guide also runs its own snippet test ([AGENTS.md](../AGENTS.md), "Checks").
 - Figures work in light and dark mode: the rules are in [docs/images/README.md](images/README.md), and
   `dart tool/check_figures.dart` checks them.
+
+## Not yet
+
+What on `main` does not follow a rule above. Published packages change in batch C, with `@Deprecated` where
+an API changes; unpublished ones in a follow-up. Do not copy these shapes into new code.
+
+| Rule | Package or symbol | What it does instead | Tracked |
+|---|---|---|---|
+| Lifecycle | `firebase_storage_dart`: `FirebaseStorage` | `void close()`, no public `isClosed` | batch C |
+| Lifecycle | `firebase_remote_config_dart`: `FirebaseRemoteConfig` | no `isClosed`; later calls fail with `remote-config-closed`, not `StateError` | follow-up |
+| Lifecycle | `firebase_installations_dart`: `FirebaseInstallations` | no `isClosed`; later calls fail with `installations-closed` | follow-up |
+| Lifecycle | `firebase_analytics_dart`: `FirebaseAnalytics` | no `isClosed`; a second `close()` does not return the first call's future | follow-up |
+| Lifecycle | `firebase_data_connect_dart`: `DataConnect` | later calls fail with `client-closed`, not `StateError` | follow-up |
+| Emulators | `firebase_storage_dart`: `FirebaseStorage` | `emulatorHost: 'host:port'` and `emulatorHostFromEnvironment` | batch C |
+| Emulators | `firebase_database_dart`: `FirebaseDatabase` | the same | batch C |
+| Emulators | `firebase_auth_providers_dart`: `FirebaseUserAuth` | the same | batch C |
+| Emulators | `cloud_firestore_dart`: `Settings` | `Settings().withEmulator(host, port)` | batch C |
+| Enum line not verbatim | `firebase_database_dart`: `DatabaseErrorCode`; `firebase_storage_dart`: `StorageErrorCode` | the line without the backticks | batch C |
+| Enum line not verbatim | `secure_flow_flutter`: `ProviderAppAvailability`; `secure_flow_flutter_facebook`: `FacebookTokenKind` | "; a `switch` needs a default or wildcard branch" | follow-up |
+| Growing enum without the line | `secure_flow`: `SecurePresenterKind`, `OidcDiscoveryFailureReason` | no growth line | batch C |
+| Growing enum without the line | `firebase_storage_dart`: `UploadState`, `DownloadState` | no growth line | batch C |
+| Growing enum without the line | `firebase_remote_config_dart`: `FetchResult`, `RemoteConfigFetchStatus` | no growth line | follow-up |
+| Sealed line | `firebase_auth_providers_dart`: `AppVerification` | sealed, without "Adding a subtype is a breaking change ..." | batch C |
+| Published promise | `secure_flow`: `ProviderAppExceptionKind` | promises a new kind only in a breaking version (0.4.0); the promise stands | next breaking release |

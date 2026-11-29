@@ -107,7 +107,8 @@ class FirestoreMultiDbComponent {
   /// The source of ID tokens for an instance that [get] creates; an existing instance keeps its own.
   final AuthTokenProvider authProvider;
 
-  /// The settings of an instance that [get] creates. Null takes an existing instance as it is.
+  /// The settings of an instance that [get] creates. Null takes an existing instance as it is; settings that differ
+  /// from the existing instance's make [get] throw a [StateError].
   final Settings? settings;
 
   /// Source of App Check tokens; null sends no App Check header.

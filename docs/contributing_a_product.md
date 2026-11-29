@@ -64,7 +64,8 @@ dart tool/new_package.dart ai --name "AI Logic"
 `firebase_<product>`, the product name in prose is the product in title case (`Remote Config`;
 pass `--name` for one such as `AI Logic`), and the stubs of the parity and decisions documents are
 `docs/<product>_parity.md` and `docs/<product>_decisions.md`. The script refuses a package name
-that is not a valid pub name, is a Dart reserved word or is already a package of the repository,
+that is not a valid pub name, is a Dart reserved word or is already a package of the repository, a product
+whose kebab-case form is not a pub.dev topic (2 to 32 characters) or is `firebase` or `dart`,
 `--dir` segments other than letters, digits, `_`, `-` and `.` (no `..`, no backslash), and a target
 that exists, as a file or a directory. It uses no package, writes nothing until every file is
 rendered and checked, and fails when the root `LICENSE` is missing. It prints the manual steps it

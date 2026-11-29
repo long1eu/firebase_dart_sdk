@@ -36,6 +36,10 @@ final RegExp _dirSegment = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_.-]*$');
 /// The product name for people, as it goes into YAML, Markdown and doc comments.
 final RegExp _namePattern = RegExp(r'^[A-Za-z0-9]+( [A-Za-z0-9]+)*$');
 
+/// What pub.dev accepts as a topic: 2 to 32 characters, lower case letters, digits and single dashes, starting with
+/// a letter and ending with a letter or a digit.
+final RegExp _pubTopic = RegExp(r'^[a-z](?:[a-z0-9]|-(?!-))*[a-z0-9]$');
+
 /// Dart's reserved words and built-in identifiers, which pub refuses as package names.
 const Set<String> _reserved = <String>{
   'abstract',
@@ -213,6 +217,17 @@ void main(List<String> args) {
     _usage('The product must be in snake case: $product');
   }
 
+  // The pubspec's topics are `firebase`, the product in kebab case and `dart`.
+  final String topic = product.replaceAll('_', '-');
+  if (topic.length > 32 || !_pubTopic.hasMatch(topic)) {
+    _usage(
+      'The product must make a pub.dev topic (2 to 32 characters in kebab case): $topic',
+    );
+  }
+  if (topic == 'firebase' || topic == 'dart') {
+    _usage('The product would repeat the topic $topic of every package.');
+  }
+
   final String plugin = options['--plugin'] ?? 'firebase_$product';
   if (!_pubName.hasMatch(plugin) || plugin.startsWith('_')) {
     _usage('--plugin must be in snake case: $plugin');
@@ -278,7 +293,7 @@ void main(List<String> args) {
   ).join('/');
   final Map<String, String> placeholders = <String, String>{
     '__product__': product,
-    '__topic__': product.replaceAll('_', '-'),
+    '__topic__': topic,
     '__Product__': _pascal(product),
     '__Name__': name,
     '__package__': packageName,

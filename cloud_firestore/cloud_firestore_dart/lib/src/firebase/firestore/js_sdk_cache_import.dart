@@ -126,7 +126,7 @@ enum JsSdkCacheImportRefusal {
 
 /// The error of [importJsSdkCache] and [deleteJsSdkCache] when they refuse to run. Nothing was imported or deleted.
 final class JsSdkCacheImportException implements Exception {
-  /// Thrown by the importer only, before it changes anything; [message] is for people, [reason] for code.
+  /// Thrown by the importer only; [message] is for people, [reason] for code.
   const JsSdkCacheImportException(this.reason, this.message);
 
   /// Why it refused.
