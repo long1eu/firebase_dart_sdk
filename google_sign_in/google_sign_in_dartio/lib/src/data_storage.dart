@@ -14,6 +14,10 @@ class DataStorage {
   final Store _store;
   final String _clientId;
 
+  /// The prefix of every key this class writes, in every released version:
+  /// `DataStorage___<clientId>__<field>`.
+  static const String _kKeyPrefix = 'DataStorage___';
+
   static const String _kIdTokenKey = 'idToken';
   static const String _kAccessTokenKey = 'accessToken';
   static const String _kRefreshTokenKey = 'refreshToken';
@@ -129,7 +133,7 @@ class DataStorage {
     _setValue(_kPictureKey, null);
   }
 
-  /// Convenience method to clear all user this objects persisted
+  /// Removes every value this package persisted, for all client ids.
   void clearAll() {
     _store.clearAll();
   }
@@ -157,7 +161,7 @@ class DataStorage {
     }
   }
 
-  String _getKey(String field) => 'DataStorage___${_clientId}__$field';
+  String _getKey(String field) => '$_kKeyPrefix${_clientId}__$field';
 }
 
 /// Interface for persisting key/value pairs
@@ -171,7 +175,10 @@ abstract class Store {
   /// Get the value at specified [key] or nul if it doesn't exists.
   String? get(String key);
 
-  /// Remove all the values store.
+  /// Remove all the values this package stored.
+  ///
+  /// Called by `signOut`. A store shared with other data must remove only the
+  /// package's own keys; they all start with `DataStorage___`.
   void clearAll();
 }
 
@@ -195,8 +202,14 @@ class _SharedPreferencesStore extends Store {
     _preferences.setString(key, value);
   }
 
+  /// Removes only the package's keys: the preferences also hold the app's own
+  /// data.
   @override
   void clearAll() {
-    _preferences.clear();
+    for (final String key in _preferences.getKeys().toList()) {
+      if (key.startsWith(DataStorage._kKeyPrefix)) {
+        _preferences.remove(key);
+      }
+    }
   }
 }
