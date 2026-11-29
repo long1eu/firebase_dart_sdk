@@ -6,6 +6,7 @@ import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart';
 import 'package:firebase_remote_config_dart/src/realtime/auto_fetch.dart';
 import 'package:firebase_remote_config_dart/src/realtime/realtime_client.dart';
 import 'package:firebase_remote_config_dart/src/template.dart';
+import 'package:http/http.dart' as http;
 
 import 'rc_realtime_fakes.dart';
 
@@ -91,12 +92,14 @@ final class RcHarness {
 /// The network stream replays `true` on listen unless `seedNetwork` is false; then the test sends the
 /// first event itself (the one the client must skip).
 final class DirectRealtime {
-  /// Builds the client inside [async].
+  /// Builds the client inside [async]. [wrapClient] turns the fake server's client into the one the
+  /// client under test gets.
   DirectRealtime(
     this.async, {
     FirebaseOptions options = rcOptions,
     this.random = 0.5,
     bool seedNetwork = true,
+    http.Client Function(http.Client server)? wrapClient,
   }) {
     server = RealtimeServer(now);
     installations = FakeInstallations(now);
@@ -115,7 +118,7 @@ final class DirectRealtime {
       backgroundChanged: background.stream,
       networkConnected: network.stream,
       visibility: visibility,
-      httpClient: server.client,
+      httpClient: wrapClient?.call(server.client) ?? server.client,
       origin: rcRealtimeOrigin,
       clock: now,
       random: () => random,

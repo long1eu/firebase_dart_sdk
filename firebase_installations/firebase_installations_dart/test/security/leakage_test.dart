@@ -314,6 +314,34 @@ void main() {
     );
 
     test(
+      '5.11 rule 6: a transport exception that quotes only the FID path segment leaks no FID',
+      () async {
+        final List<String> fids = <String>[];
+        final _Probe probe = _Probe((FisSecRequest r) {
+          final String fid = r
+              .url
+              .pathSegments[r.url.pathSegments.indexOf('installations') + 1];
+          fids.add(fid);
+          throw http.ClientException(
+            'Connection reset while writing /installations/$fid',
+          );
+        });
+        await probe.seedExpired();
+        final Object? error = await probe.run(probe.installations.getToken);
+        expect(error, isFisCode('network-error'));
+        final String? detail =
+            ((error! as FirebaseInstallationsException).cause!
+                    as TransportException)
+                .detail;
+        expect(fids, isNotEmpty);
+        expect(
+          detail,
+          'Connection reset while writing /installations/<redacted>',
+        );
+      },
+    );
+
+    test(
       '5.11 rule 6: a SocketException in the background registration leaks nothing to the log',
       () async {
         final _Probe probe = _Probe((FisSecRequest r) {
