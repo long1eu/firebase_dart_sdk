@@ -1,4 +1,6 @@
-## Unreleased
+## 0.4.1
+
+- Needs `secure_flow` 0.4.0.
 
 - The loopback sign-in's PKCE pair comes from `secure_flow`'s `Pkce.generate()` (a 43-character
   verifier, was 64; `S256` as before). No other change.
@@ -22,7 +24,7 @@
   Without a relay or a provider app, `canSignInWithApple(...)` is false and every one of them throws
   `operation-not-supported-in-this-environment` before anything is shown. Errors: `user-cancelled`, `timeout`,
   `missing-or-invalid-nonce`, `invalid-oauth-response` (the `cause` is the `AppleWebFailure`), `argument-error`.
-  Needs `secure_flow` 0.4.0 (not published yet).
+  Needs `secure_flow` 0.4.0.
 - `FirebaseUserAuth.revokeToken(code, redirectUri:)`: the redirect URI the code was issued for, sent as
   `redirectUri`; pass `AppleSignInResult.redirectUri` (the relay's return URL) for a code from the relay. A code of
   the native sheet has none: leave it out. Reauthenticate right before deleting an account and revoke that code;
@@ -48,21 +50,19 @@
   `cause`, instead of escaping as it was: `missing-or-invalid-nonce` for a nonce mismatch (as for the loopback flow),
   `argument-error` for an invalid request, `internal-error` otherwise. A cancelled flow's `user-cancelled` message is now
   "The sign-in was cancelled." (it can be the person's cancel in a provider app, not only the app's). Needs `secure_flow`
-  0.4.0 (not published yet), which adds `ProviderAppException`.
+  0.4.0, which adds `ProviderAppException`.
 - `FirebaseUserAuth.signInWithFacebookDevice(flow, presenter:, environment:, timeout:, cancel:)`: Facebook sign-in for
   desktop apps and command line tools through Facebook Login for Devices (`FacebookDeviceFlow` of `secure_flow`), then
   `signInWithCredential` with the access token. Errors: `timeout` (the code expired or the wait ended),
   `user-cancelled` (the app cancelled), `network-request-failed`, `invalid-oauth-response` (the `cause` is the
   `FacebookDeviceFailure`; its reason `deviceLoginDisabled` means Login from Devices is off). Pass the client token,
   never the app secret: both have the shape `<app id>|<value>`, so this API cannot tell them apart. A secret in an app
-  binary is exposed to anyone with the binary. Needs `secure_flow` 0.4.0 (not published yet).
+  binary is exposed to anyone with the binary. Needs `secure_flow` 0.4.0.
 - Re-exports `FacebookDeviceFlow`, `FacebookDeviceToken`, `FacebookDeviceFailure`, `FacebookDeviceFailureReason`,
   `facebookGraphApiVersion`, `DeviceCode`, `DeviceCodePresenter`, `DeviceCodeCallbackPresenter`, `DeviceHttpPost`
   and `DeviceHttpResponse` of `secure_flow`.
 
-## 0.4.1
-
-- Needs `secure_flow` 0.3.0, whose timeout bounds the code exchange of a loopback sign-in too: when the exchange
+- `secure_flow`'s timeout (since its 0.3.0) bounds the code exchange of a loopback sign-in too: when the exchange
   runs past the timeout of `signInWithOAuthLoopback` or `authorizeWithOAuthLoopback`, the sign-in fails with
   `timeout`. Its message now says so ("no sign-in redirect came back, or the code exchange did not finish in
   time"); it used to name only the redirect.

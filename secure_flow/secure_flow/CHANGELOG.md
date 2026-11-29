@@ -1,7 +1,5 @@
 ## 0.4.0
 
-Not published yet.
-
 - PKCE (RFC 7636, `S256`) is built in: `OAuthFlow.authorization` and `OAuthFlow.discovery` take
   `pkce: true` (off by default). The flow makes a verifier of 32 secure random bytes (base64url,
   43 characters), adds `code_challenge` and `code_challenge_method=S256` to the authorization URL
