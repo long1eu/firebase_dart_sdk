@@ -1812,29 +1812,33 @@ void main() {
       },
     );
 
-    test('also after a run that failed, and through map', () async {
-      final OAuthFlow once = flow(pkce: false);
-      final SecureFlow<String> mapped = once.map((OAuthResult r) => 'done');
-      expect(
-        await _errorOf(
-          _run(
-            mapped,
-            (Uri url) async {},
-            peerOwner: _own,
-            timeout: const Duration(milliseconds: 200),
+    test(
+      'also after a run that sent a browser to the authorization URL and then '
+      'failed, and through map',
+      () async {
+        final OAuthFlow once = flow(pkce: false);
+        final SecureFlow<String> mapped = once.map((OAuthResult r) => 'done');
+        expect(
+          await _errorOf(
+            _run(
+              mapped,
+              launch,
+              peerOwner: _own,
+              timeout: const Duration(seconds: 1),
+            ),
           ),
-        ),
-        isA<SecureFlowTimeout>(),
-      );
-      expect(
-        await _errorOf(_run(mapped, (Uri url) async {}, peerOwner: _own)),
-        isStateError,
-      );
-      expect(
-        await _errorOf(_run(once, (Uri url) async {}, peerOwner: _own)),
-        isStateError,
-      );
-    });
+          isA<SecureFlowTimeout>(),
+        );
+        expect(
+          await _errorOf(_run(mapped, (Uri url) async {}, peerOwner: _own)),
+          isStateError,
+        );
+        expect(
+          await _errorOf(_run(once, (Uri url) async {}, peerOwner: _own)),
+          isStateError,
+        );
+      },
+    );
 
     test('a second run with a provider app throws a StateError', () async {
       final OAuthFlow once = flow();
@@ -1896,6 +1900,234 @@ void main() {
         expect(fetches, 1);
       },
     );
+  });
+
+  group('a run that gave nothing away does not use an OAuthFlow up', () {
+    Uri authorize(String redirectUri) => Uri.https(
+      'idp.example',
+      '/authorize',
+      <String, String>{'redirect_uri': redirectUri, 'state': _state},
+    );
+    OAuthFlow flow({int port = 0}) => OAuthFlow.authorization(
+      providerId: 'oidc.fake',
+      authorizationUrl: authorize,
+      state: _state,
+      port: port,
+      pkce: true,
+    );
+
+    /// Runs [once] to its result, then expects that it is used up.
+    Future<void> runsThenIsUsed(SecureFlow<OAuthResult> once) async {
+      expect(
+        await _run(once, (Uri url) async {
+          await send('GET', _redirect(await launch(url)));
+        }, peerOwner: _own),
+        isA<OAuthRedirect>(),
+      );
+      expect(
+        await _errorOf(_run(once, (Uri url) async {}, peerOwner: _own)),
+        isStateError,
+      );
+    }
+
+    test('a refusal before the flow is prepared', () async {
+      final OAuthFlow once = flow();
+      expect(
+        await _errorOf(
+          _run(
+            once,
+            (Uri url) async => fail('shown'),
+            peerOwner: _unknown,
+            requirePeerCheck: true,
+          ),
+        ),
+        isA<SecureFlowRefused>(),
+      );
+      await runsThenIsUsed(once);
+    });
+
+    test('a discovery document that could not be fetched', () async {
+      int fetches = 0;
+      final OAuthFlow once = OAuthFlow.discovery(
+        providerId: 'oidc.fake',
+        issuer: Uri.parse('https://idp.example'),
+        discovery: OidcDiscovery(
+          httpGet:
+              (Uri url, Map<String, String> headers, Future<void> abort) async {
+                if (++fetches == 1) {
+                  throw const SocketException('offline');
+                }
+                return OidcHttpResponse(
+                  statusCode: 200,
+                  headers: const <String, String>{},
+                  body: Stream<List<int>>.value(
+                    utf8.encode(
+                      jsonEncode(<String, Object>{
+                        'issuer': 'https://idp.example',
+                        'authorization_endpoint':
+                            'https://idp.example/authorize',
+                        'token_endpoint': 'https://idp.example/token',
+                        'jwks_uri': 'https://idp.example/jwks',
+                      }),
+                    ),
+                  ),
+                );
+              },
+        ),
+        authorizationUrl: (OidcConfiguration c, String redirectUri) =>
+            authorize(redirectUri),
+        state: _state,
+      );
+      expect(
+        await _errorOf(
+          _run(once, (Uri url) async => fail('shown'), peerOwner: _own),
+        ),
+        isA<OidcDiscoveryException>(),
+      );
+      expect(fetches, 1);
+      await runsThenIsUsed(once);
+      expect(fetches, 2);
+    });
+
+    test('a port that is taken', () async {
+      final ServerSocket other = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final OAuthFlow once = flow(port: other.port);
+      expect(
+        await _errorOf(
+          _run(once, (Uri url) async => fail('shown'), peerOwner: _own),
+        ),
+        isA<SocketException>(),
+      );
+      await other.close();
+      await runsThenIsUsed(once);
+    });
+
+    test('an authorization URL that could not be built', () async {
+      int built = 0;
+      final OAuthFlow once = OAuthFlow.authorization(
+        providerId: 'oidc.fake',
+        authorizationUrl: (String redirectUri) => ++built == 1
+            ? throw const FormatException('no endpoint yet')
+            : authorize(redirectUri),
+        state: _state,
+      );
+      expect(
+        await _errorOf(
+          _run(once, (Uri url) async => fail('shown'), peerOwner: _own),
+        ),
+        isFormatException,
+      );
+      await runsThenIsUsed(once);
+    });
+
+    test('a presenter that fails before anything fetched the launch '
+        'address', () async {
+      final OAuthFlow once = flow();
+      expect(
+        await _errorOf(
+          _run(
+            once,
+            (Uri url) => throw StateError('no browser'),
+            peerOwner: _own,
+          ),
+        ),
+        isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          'no browser',
+        ),
+      );
+      await runsThenIsUsed(once);
+    });
+
+    test(
+      'a launch address that nobody fetched before the timeout, and through map',
+      () async {
+        final OAuthFlow once = flow();
+        expect(
+          await _errorOf(
+            _run(
+              once.map((OAuthResult r) => 'done'),
+              (Uri url) async {},
+              peerOwner: _own,
+              timeout: const Duration(milliseconds: 200),
+            ),
+          ),
+          isA<SecureFlowTimeout>(),
+        );
+        await runsThenIsUsed(once);
+      },
+    );
+
+    test('a fetch of the launch address that was refused: no redirect was '
+        'sent', () async {
+      final OAuthFlow once = flow();
+      expect(
+        await _errorOf(
+          _run(once, (Uri url) async {
+            expect((await send('POST', url)).status, 400);
+          }, peerOwner: _own),
+        ),
+        isA<SecureFlowRefused>(),
+      );
+      await runsThenIsUsed(once);
+    });
+
+    test(
+      'while a run that built its URL goes on, a second run is refused before '
+      'it shows anything',
+      () async {
+        final OAuthFlow once = flow();
+        final Completer<void> shown = Completer<void>();
+        final Completer<void> proceed = Completer<void>();
+        final Future<OAuthResult> first = _run(once, (Uri url) async {
+          shown.complete();
+          await proceed.future;
+          await send('GET', _redirect(await launch(url)));
+        }, peerOwner: _own);
+        await shown.future;
+        expect(
+          await _errorOf(
+            _run(once, (Uri url) async => fail('shown'), peerOwner: _own),
+          ),
+          isStateError,
+        );
+        proceed.complete();
+        expect(await first, isA<OAuthRedirect>());
+      },
+    );
+
+    test('two runs of one object that started in the same instant: the first '
+        'browser gets the URL, the second run ends', () async {
+      final OAuthFlow once = OAuthFlow.authorization(
+        providerId: 'oidc.fake',
+        authorizationUrl: authorize,
+        state: _state,
+      );
+      final Completer<Uri> shownA = Completer<Uri>();
+      final Completer<Uri> shownB = Completer<Uri>();
+      final Future<OAuthResult> a = _run(once, (Uri url) async {
+        shownA.complete(url);
+      }, peerOwner: _own);
+      final Future<Object> b = _errorOf(
+        _run(once, (Uri url) async {
+          shownB.complete(url);
+        }, peerOwner: _own),
+      );
+      final Uri target = await launch(await shownA.future);
+      final Answer second = await send('GET', await shownB.future);
+      expect(second.status, 400);
+      expect(second.headers.value(HttpHeaders.locationHeader), isNull);
+      expect(second.body, isNot(contains(_state)));
+      final Object error = await b;
+      expect(error, isStateError);
+      expect('$error', contains('has run already'));
+      await send('GET', _redirect(target));
+      expect(await a, isA<OAuthRedirect>());
+    });
   });
 }
 

@@ -56,25 +56,40 @@ Fixes from independent reviews of 0.4.0.
   provider's page.** In 0.4.0 the port was free the moment `run` threw, so another program on the machine (another
   local account's too) could bind it and receive the answer when the person finished: for `AppleWebFlow` the ID
   token and the authorization code. Now a run that showed its launch address and ended without a taken answer (the
-  timeout, the cancel, a presenter that throws, or a request that ended the run, such as a second fetch of the
-  launch address) keeps its port bound for one hour (`SecureFlow.abandonedPortHold`) and answers every request
-  there, the old launch address included, with the flow's failed page and status 400, without reading the request.
+  timeout, the cancel, a presenter that throws after the launch address was fetched, or a request that ended the
+  run, such as a second fetch of the launch address) keeps its port bound for one hour
+  (`SecureFlow.abandonedPortHold`) and answers every request there, the old launch address included, with the
+  flow's failed page and status 400, without reading the request. A redirect that comes late is taken out of the
+  browser's history by that page, as by the page of an answer, and each response has a CSP nonce of its own.
   This applies to every loopback flow. The hold runs in an isolate of its own, so it does not keep a command line
   tool from exiting; it ends after the hour, when the process exits, or when a new run binds the same fixed port. A
-  run that ended with an answer closes its port at once, as before. Not covered: an app that exits while the page
-  is open, and an answer that comes after the hour (see "What it does not protect against" in the README).
+  run that ended with an answer closes its port at once, as before, and so does a run whose presenter threw before
+  anything fetched the launch address: nobody was sent to a page. An isolate holds at most four ports; a fifth
+  abandoned run releases the oldest hold. A hold that cannot be set up no longer replaces the error of the run,
+  and the server is closed in any case. Not covered: an app that exits while the page is open, and an answer that
+  comes after the hour (see "What it does not protect against" in the README).
 - A new run on a held port takes it over inside the process, and the port is never free in between. It has a launch
   address and a state of its own: the launch address of the ended run is a 404 there and ends nothing, and an
   answer with the old state is refused. For the takeover the server's sockets are bound with `shared: true`, which
   only lets this process bind the port again (`dart:io` then hands out the socket that is already open); it sets no
   socket option, and another process is refused as before (`SO_EXCLUSIVEADDRUSE` on Windows; on Linux and macOS a
-  second bind of a listening address fails). The README names the Dart SDK sources.
+  second bind of a listening address fails). The README names the Dart SDK sources. A hold made by another isolate
+  of the process, or by one that has ended, stops answering when the new run asks it to, and keeps the port bound
+  until its time is over; a `localhost` flow on a machine without ::1 releases the hold it takes over too.
+- While a run is going on, a second run on the same fixed port fails at once with the `SocketException` of a port in
+  use, as it did in 0.4.0. With `shared: true` alone both would have bound, and each would have got a part of the
+  connections. A run of another isolate is found through the port itself; two isolates that bind the same free
+  fixed port in the same instant are not told apart (see the README).
 - **Fix: an `OAuthFlow` runs once, and with `pkce: true` its verifier and challenge are made for that run.** In
   0.4.0 a flow object could be run again with the same state and, with `pkce: true`, the same PKCE pair (made with
   the object), so an answer or a code issued for an earlier run (a tab left open after a timeout) was good in the
-  next one. Now a second `run` of the same object throws a `StateError` before anything is fetched, bound or shown,
-  also after a run that failed or timed out: the state and the nonces are the caller's and fixed in the object, so
-  only a new flow has new ones. Make a new flow, with a new state, for each sign-in. The PKCE pair is made by
+  next one. Now, once a run sent a browser to the authorization URL (or gave the request to a provider's app), a
+  second `run` of the same object throws a `StateError` before anything is fetched, bound or shown, also when that
+  run failed or timed out: the state and the nonces are the caller's and fixed in the object, so only a new flow
+  has new ones. Make a new flow, with a new state, for each sign-in. A run that gave nothing away does not use the
+  flow up, so a failure that can pass may be tried again with the same object: a refusal before the flow was
+  prepared, a discovery document that could not be fetched, a port that is taken, a presenter that failed, or a
+  launch address that nothing fetched. `AppleWebFlow` follows the same rule. The PKCE pair is made by
   `prepare`, on the flow of the run: `start` and `parse` of an `OAuthFlow` with `pkce: true` that `prepare` has not
   prepared throw a `StateError` (`run` prepares it; this only matters to code that calls them directly).
 - With `pkce: true` the challenge is added at the end of the query, and the rest of the authorization URL is sent
@@ -86,7 +101,8 @@ Fixes from independent reviews of 0.4.0.
   parse, threw an error that nothing handled, which ends a command line tool. It is now refused with status 400
   (`x-secure-flow-refusal: origin` or `malformed`) and the run goes on.
 - `AppleRelay` refuses a return URL whose host has letters outside ASCII (give the `xn--` form): the browser sends
-  that form as its `Origin`, so no answer could ever match the other.
+  that form as its `Origin`, so no answer could ever match the other. An underscore is taken in a subdomain
+  (`my_app.pages.example`), where real hosts have one, and refused in the last two labels.
 - Docs: what PKCE cannot prove, that a relay makes the Services ID usable by any local program (RFC 8252 section
   8.6), and that the listener's `Origin` rule is not a barrier against other web pages.
 - Tests: the SHA-256 is compared with `package:crypto` for every length from 0 to 300 (`crypto` is a dev

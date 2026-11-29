@@ -99,9 +99,12 @@ With `pkce: true`, `OAuthFlow.authorization` and `OAuthFlow.discovery` add PKCE 
   the query of the URL your `authorizationUrl` builds; the rest of that URL is sent as you wrote
   it. Don't set those two yourself (in any letter case); the run fails with an `ArgumentError`
   before anything is shown if you do.
-- A flow object runs once: a second `run` throws a `StateError` before anything is fetched, bound or shown, also
-  after a run that failed or timed out. The state and the nonces are yours and fixed in the object, so a second
-  run would take the answer of the first; make a new flow, with a new state, for each sign-in. The verifier and
+- A flow object runs once: after a run that sent a browser to the authorization URL, a second `run` throws a
+  `StateError` before anything is fetched, bound or shown, also when that run failed or timed out. The state and
+  the nonces are yours and fixed in the object, so a second run would take the answer of the first; make a new
+  flow, with a new state, for each sign-in. A run that gave nothing away (a refusal before the flow was prepared,
+  a discovery document that could not be fetched, a port that is taken, a presenter that failed, a launch address
+  that nothing fetched) does not use the flow up: run the same object again. The verifier and
   the challenge are made when the run starts, not with the object (RFC 7636 asks for one pair per authorization
   request), so a code issued for an earlier sign-in, for example from a tab left open after a timeout, fails at
   the provider's code exchange: the verifier of the new flow does not match it.
@@ -209,6 +212,8 @@ After a timeout or a cancel the loopback port stays bound for one hour
 bind it could receive the answer when they finish (see
 [What the loopback server checks](#what-the-loopback-server-checks)). The hold does not keep a
 command line tool from exiting, and a new run on the same fixed port takes the port over at once.
+While a run is going on, a second run on the same fixed port fails with the `SocketException` of a
+port in use.
 
 `run(presenter:, environment:, timeout:, cancel:)` throws `SecureFlowTimeout` (five minutes by
 default; a console presenter adds a hint to forward the port of the next run over SSH),
@@ -378,7 +383,7 @@ final AppleWebResult result = await AppleWebFlow(
    whose `nonce` is not the hashed nonce, is an `AppleWebFailure`. The signature is checked by whoever accepts the
    token (Firebase does).
 
-A flow runs once (a second `run` throws a `StateError`). The `user` JSON comes through the browser unsigned: a field
+A flow runs once (after a run that sent a browser to Apple's page, a second `run` throws a `StateError`). The `user` JSON comes through the browser unsigned: a field
 longer than 256 characters or with control characters is dropped. The code is single use and valid five minutes:
 pass it right away to whatever revokes it (`FirebaseUserAuth.revokeToken(code, redirectUri: result.redirectUri)`
 after a fresh sign-in, before deleting an account), and never store it. On macOS and iOS the native sheet's code is
@@ -495,12 +500,27 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
   (`malformed`), and so is a form with two `Origin` headers (`origin`); neither ends the run or the program.
 - The server takes no answer after any exit: result, error, timeout, cancel, a presenter that throws, or a request
   that ended the run. After a result or an answer that failed, its port is closed. After a run that showed its
-  launch address and took no answer (timeout, cancel, a presenter that throws, a second fetch of the launch
-  address, a connection of another account), the port stays bound for one hour (`SecureFlow.abandonedPortHold`)
-  and answers every request with the failed page and status 400 without reading it, so that no other program can
-  bind the port and receive an answer that comes late. The launch address of the ended run gets that page too, not
-  a redirect. The hold lives in an isolate of its own: it ends after the hour, when the process exits (it does not
-  keep a command line tool running), or when a new run of the same isolate binds the same fixed port.
+  launch address and took no answer (timeout, cancel, a presenter that throws after the launch address was
+  fetched, a second fetch of the launch address, a connection of another account), the port stays bound for one
+  hour (`SecureFlow.abandonedPortHold`) and answers every request with the failed page and status 400 without
+  reading it, so that no other program can bind the port and receive an answer that comes late. The launch address
+  of the ended run gets that page too, not a redirect; a GET with a query (a redirect that comes late) gets the
+  page with the script that takes the query out of the history, and every response has a CSP nonce of its own. A
+  presenter that throws before anything fetched the launch address sent nobody to a page: that port is closed.
+  The hold lives in an isolate of its own: it ends after the hour, when the process exits (it does not keep a
+  command line tool running), or when a new run of the same isolate binds the same fixed port. An isolate holds at
+  most four ports (a browser sign-in is one at a time; four leaves room for a few abandoned tries on different
+  ports); a fifth abandoned run releases the oldest hold. If the hold cannot be set up, the run still ends with
+  its own error and the port is closed.
+- One fixed port has one running server. A second run on a fixed port that a run of the same isolate has fails at
+  once with the `SocketException` a bind without `shared` gives. Isolates share no memory, so the list of running
+  and held ports is each isolate's own, and a run asks the port itself: a bind without `shared` tells whether the
+  process has the port, and if so a request with a header of its own gets either the answer of a hold, which then
+  stops answering and keeps the port bound until its time is over (also when the isolate that made it has ended),
+  or the answer of a running server of another isolate, and then the run fails with that `SocketException`. Not
+  covered: two isolates that bind the same free fixed port in the same instant both bind; run sign-ins from one
+  isolate. The request that asks a hold to stop frees nothing for another program: the port stays bound, and what
+  arrives there afterwards is answered by nobody.
 - A new run on a held port has a launch address and a state of its own, and the checks above are those of the new
   run: the launch address of the ended run is a 404 there (it is not a fetch of the new one and ends nothing), and
   an answer with the old state is refused (`state`). An `OAuthFlow` object does not run twice (its state is fixed),

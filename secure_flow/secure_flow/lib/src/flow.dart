@@ -216,7 +216,7 @@ abstract class SecureFlow<T> {
   static const Duration defaultTimeout = Duration(minutes: 5);
 
   /// How long the loopback port of a run stays bound after the run ended without a taken answer
-  /// (its timeout, its cancel, a presenter that threw after the launch address was shown, or a
+  /// (its timeout, its cancel, a presenter that threw after the launch address was fetched, or a
   /// request that ended the run): one hour.
   ///
   /// The page the person was sent to may still be open, and its answer can come after the app gave
@@ -226,7 +226,17 @@ abstract class SecureFlow<T> {
   /// with status 400 and nothing of it is read. The hold ends after this time, when the process
   /// exits, or when a new run binds the same fixed [port]; that run has a launch address and a
   /// state of its own. It does not keep a command line tool from exiting. A run that ended with an
-  /// answer, or before its launch address was shown, closes its port at once.
+  /// answer, or before its launch address was shown, or whose presenter threw before anything
+  /// fetched the launch address (nobody was sent to a page), closes its port at once.
+  ///
+  /// An isolate holds at most four ports: a fifth abandoned run releases the oldest hold, so a
+  /// program whose runs keep timing out does not gather ports and isolates for an hour each. A
+  /// hold made by another isolate of the process stops answering when a new run binds its port,
+  /// and keeps the port bound until its time is over.
+  ///
+  /// While a run is going on, a second run on the same fixed [port] fails with the
+  /// `SocketException` of a port in use; two servers on one port would each get a part of the
+  /// connections.
   static const Duration abandonedPortHold = Duration(hours: 1);
 
   /// What the flow is for.

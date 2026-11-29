@@ -921,13 +921,30 @@ void main() {
     });
 
     test(
-      'a show that throws ends the run with its error; the port is held and refuses everything',
+      'a show that throws ends the run with its error; nothing was shown, so no port is held',
       () async {
         late Uri presented;
         final Object error = await _errorOf(
           CallbackPresenter((Uri url) {
             presented = url;
             throw StateError('no browser');
+          }).run(RecaptchaFlow(siteKey: _siteKey)),
+        );
+        expect(error, isA<StateError>());
+        await _expectClosed(presented, 'Something went wrong');
+      },
+    );
+
+    test(
+      'a show that throws after the launch address was fetched: the port is held and refuses '
+      'everything',
+      () async {
+        late Uri presented;
+        final Object error = await _errorOf(
+          CallbackPresenter((Uri url) async {
+            presented = url;
+            await launch(url);
+            throw StateError('the browser broke');
           }).run(RecaptchaFlow(siteKey: _siteKey)),
         );
         expect(error, isA<StateError>());

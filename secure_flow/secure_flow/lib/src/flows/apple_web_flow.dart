@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/flow.dart';
 import 'package:secure_flow/src/presenter.dart';
+import 'package:secure_flow/src/run_once.dart';
 import 'package:secure_flow/src/secrets.dart';
 
 /// Apple's authorization endpoint for Sign in with Apple on the web.
@@ -64,7 +65,8 @@ final class AppleRelay {
         returnUrl.toString(),
         'returnUrl',
         'must be an https URL on a domain name (not an IP address or localhost; an '
-            'internationalized name in its xn-- form), without user info, query or fragment',
+            'internationalized name in its xn-- form; an underscore only in a subdomain), '
+            'without user info, query or fragment',
       );
     }
   }
@@ -73,7 +75,15 @@ final class AppleRelay {
     r'^[A-Za-z0-9][A-Za-z0-9.\-]{0,254}$',
   );
   static final RegExp _ipv4 = RegExp(r'^[0-9.]+$');
-  static final RegExp _asciiHost = RegExp(r'^[a-z0-9.\-]+$');
+
+  /// A host name in ASCII. An underscore is not a host name character (RFC 1123), but DNS and
+  /// browsers take it, and a wildcard certificate covers such a name in its first label, so real
+  /// sites have one in a subdomain (`my_app.pages.example`). It is taken in the labels before
+  /// the last two only: no registry registers a domain with one, and no top-level domain has
+  /// one, so in the last two labels it is a mistake.
+  static final RegExp _asciiHost = RegExp(
+    r'^([a-z0-9_\-]*\.)*[a-z0-9\-]*\.[a-z0-9\-]+\.?$',
+  );
 
   /// The Services ID: the `client_id` of the authorization request and the `aud` of the ID token.
   final String servicesId;
@@ -224,7 +234,9 @@ final class AppleWebResult {
 ///    ID as its audience, not have expired (with [appleClockSkew]), and carry [hashedNonce] as its
 ///    `nonce` claim (constant time). Its signature is not checked here.
 ///
-/// A flow runs once: a second [run] throws a [StateError]. Presenters: the system browser and the
+/// A flow runs once: when a browser was sent to Apple's page, a second [run] throws a
+/// [StateError]. A run that ended before that (its port was taken, its presenter failed, nobody
+/// fetched its launch address) leaves the flow usable. Presenters: the system browser and the
 /// console (which prints the URL; over SSH forward the port), never a web view.
 ///
 /// [hashedNonce] is the SHA-256 of a raw nonce, as 64 lowercase hex digits. The caller keeps the
@@ -291,7 +303,9 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   final String _state;
   final SecurePage? _donePage;
   late final SecureAnswer _answer;
-  bool _ran = false;
+  final RunOnce _once = RunOnce(
+    'This AppleWebFlow has run already: make a new one for each sign-in.',
+  );
 
   /// 32 random bytes, base64url without padding: 43 characters of `[A-Za-z0-9_-]`.
   static String _randomToken() {
@@ -314,17 +328,12 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   @override
   bool canDrive(SecurePresenter presenter) => presenter is LoopbackPresenter;
 
-  /// Marks the flow as run: a second run throws a [StateError] before anything is bound.
+  /// Throws a [StateError] for a flow that was used, before anything is bound.
   @override
   Future<SecureFlow<AppleWebResult>> prepare({
     required Future<void> cancel,
   }) async {
-    if (_ran) {
-      throw StateError(
-        'This AppleWebFlow has run already: make a new one for each sign-in.',
-      );
-    }
-    _ran = true;
+    _once.check();
     return this;
   }
 
@@ -338,7 +347,9 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   String get state => _state;
 
   /// Apple's authorization URL for [session]. Throws a [StateError] for a port below 1024, which
-  /// the relay refuses.
+  /// the relay refuses, and for a flow that was used. From this call on a new run of the flow is
+  /// refused; the loopback server marks the flow as used when it gives this URL to a browser, and
+  /// makes it usable again when its run ends before that.
   @override
   Uri start(SecureFlowSession session) {
     if (session.port < 1024 || session.port > 65535) {
@@ -353,7 +364,7 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
       'state=${session.port}.${session.path.substring(1)}.${session.state}',
       'nonce=$hashedNonce',
     ].join('&');
-    return appleAuthorizationEndpoint.replace(query: query);
+    return _once.pending(appleAuthorizationEndpoint.replace(query: query));
   }
 
   /// Apple's answer, once the listener checked its state. Never rejects an answer for a retry:

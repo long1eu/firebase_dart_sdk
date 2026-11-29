@@ -16,6 +16,7 @@ import 'package:secure_flow/src/pages.dart';
 import 'package:secure_flow/src/peer_owner.dart';
 import 'package:secure_flow/src/presenter.dart';
 import 'package:secure_flow/src/secrets.dart';
+import 'package:secure_flow/src/run_once.dart';
 
 /// The largest form body taken: a reCAPTCHA token is a few kilobytes.
 const int maxFormBytes = 64 * 1024;
@@ -58,14 +59,23 @@ const Duration defaultLaunchHold = Duration(seconds: 3);
 /// the account ([requiringAccountCheck]) a connection whose account cannot be told ends the run;
 /// [SecureFlow.run] has called [ensureAccountCheck] before.
 ///
-/// A run that ends after an answer was taken closes its port, and so does one that never handed
-/// its launch address to the presenter. A run that showed its launch address and ends without a
-/// taken answer (the timeout, the cancel, a presenter that throws, a request that ended the run)
-/// keeps its port bound for [hold] ([SecureFlow.abandonedPortHold] when null) and answers every
-/// request there with the flow's failed page, so that no other program can bind the port and
-/// receive an answer that comes late. Nothing of the ended run is taken there: not its launch
-/// address, not its answer. A new run on the same port has a launch address and a state of its
-/// own, and the checks above are those of the new run.
+/// A run that ends after an answer was taken closes its port, and so does one whose launch
+/// address nobody was given: the URL could not be built, or the presenter threw and nothing
+/// fetched the address. A run that showed its launch address and ends without a taken answer (the
+/// timeout, the cancel, a request that ended the run, a presenter that threw after the address
+/// was fetched) keeps its port bound for [hold] ([SecureFlow.abandonedPortHold] when null) and
+/// answers every request there with the flow's failed page, so that no other program can bind the
+/// port and receive an answer that comes late. Nothing of the ended run is taken there: not its
+/// launch address, not its answer. A new run on the same port has a launch address and a state of
+/// its own, and the checks above are those of the new run. An error of the hold itself (a
+/// [SecureFlow.failedPage] that throws) is dropped: the run ends with its own error, and the
+/// server is closed in every case.
+///
+/// A second run on a fixed port ([SecureFlow.port]) whose run still goes on throws the
+/// [SocketException] of a second bind and leaves the first run alone ([LoopbackServer.bind]).
+///
+/// A flow that runs once learns here whether its URL was given to a browser ([giveUrl],
+/// [urlNeverGiven]).
 Future<T> runOnLoopback<T>(
   SecureFlow<T> flow,
   LoopbackPresenter presenter, {
@@ -111,14 +121,21 @@ Future<T> runOnLoopback<T>(
       hint: presenter.timeoutHint(session),
     );
   } finally {
-    if (round != null && round.abandoned) {
-      await _holdPort(
-        server,
-        flow.failedPage,
-        hold ?? SecureFlow.abandonedPortHold,
-      );
+    round?.releaseUnusedUrl();
+    try {
+      if (round != null && round.abandoned) {
+        await _holdPort(
+          server,
+          flow.failedPage,
+          hold ?? SecureFlow.abandonedPortHold,
+        );
+      }
+    } on Object {
+      // The run already ends with an error of its own (it was abandoned), which the caller must
+      // get; without a hold the port is released with the server, as before 0.4.1.
+    } finally {
+      await server.close();
     }
-    await server.close();
   }
 }
 
@@ -165,20 +182,48 @@ Future<bool> _recognisesOwn(PeerOwnerLookup peerOwner) async {
   }
 }
 
-/// What the isolate that holds an abandoned port is started with. Only values that can be sent to
-/// another isolate: the page is rendered before.
+/// What the isolate that holds an abandoned port is started with.
 typedef _HoldRequest = ({
   int port,
   bool alsoIPv6,
   Duration hold,
-  String html,
-  String contentSecurityPolicy,
-  String referrerPolicy,
+
+  /// The failed page of the run. A [SecurePage] is a final class of strings, so it can be sent
+  /// to the isolate, which renders it for each response.
+  SecurePage page,
   SendPort ready,
 });
 
-/// The abandoned ports this isolate keeps bound, each with the port that releases it and the time
-/// its hold has run for.
+/// The most abandoned ports an isolate keeps bound at a time: a fifth hold releases the oldest.
+///
+/// Every hold costs an isolate and a port for up to [SecureFlow.abandonedPortHold]. Without a
+/// limit, an app whose sign-in is given up again and again (a button pressed, the browser
+/// closed) would add one of each every time, for an hour each. Four covers the person who tries
+/// a few times in a row, on a new random port each time, and the oldest hold is the one whose
+/// page is least likely to be still open. A flow with a fixed port never needs more than one:
+/// its next run takes the hold over.
+///
+/// The count is this isolate's, as [_heldPorts] is: isolates of one process share no memory, so
+/// a process whose sign-ins run in several isolates can hold four ports for each of them.
+const int maxHeldPorts = 4;
+
+/// The header of the request by which a run that has bound a held port asks the holds of other
+/// isolates to stop answering there ([_yieldOthers]). A web page cannot send it: a header of its
+/// own makes a browser ask first (a CORS preflight), and neither a hold nor a run allows it.
+const String _takeoverHeader = 'x-secure-flow-takeover';
+
+/// The header a hold answers such a request with. A running flow never sends it.
+const String _holdHeader = 'x-secure-flow-hold';
+
+/// How long a run that takes a port over waits for a hold of another isolate to answer.
+const Duration _yieldWait = Duration(seconds: 1);
+
+/// The ports this isolate's running flows are bound to, fixed or not, from before the bind to the
+/// close of the server: see [LoopbackServer.bind].
+final Set<int> _livePorts = <int>{};
+
+/// The abandoned ports this isolate keeps bound, oldest first, each with the port that releases
+/// it and the time its hold has run for.
 final Map<int, ({SendPort release, Stopwatch held, Duration hold})> _heldPorts =
     <int, ({SendPort release, Stopwatch held, Duration hold})>{};
 
@@ -189,6 +234,8 @@ final Map<int, ({SendPort release, Stopwatch held, Duration hold})> _heldPorts =
 /// free in between. An isolate, because a listening socket keeps its isolate alive: held here, it
 /// would keep a command line tool from exiting for the whole of [hold]. The process still exits
 /// when its main isolate is done, and the port is released then.
+///
+/// At most [maxHeldPorts] are held at a time: the oldest hold is released for a new one.
 Future<void> _holdPort(
   LoopbackServer server,
   SecurePage page,
@@ -197,39 +244,43 @@ Future<void> _holdPort(
   if (hold <= Duration.zero) {
     return;
   }
-  final ({String html, String contentSecurityPolicy}) rendered = renderPage(
-    page,
-  );
+  // Rendered once here, so that a page that cannot be rendered fails in this isolate.
+  renderPage(page);
   final ReceivePort ready = ReceivePort();
   try {
     await Isolate.spawn<_HoldRequest>(_holdAbandonedPort, (
       port: server.port,
       alsoIPv6: server.addressCount > 1,
       hold: hold,
-      html: rendered.html,
-      contentSecurityPolicy: rendered.contentSecurityPolicy,
-      referrerPolicy: page.referrerPolicy,
+      page: page,
       ready: ready.sendPort,
     ), onExit: ready.sendPort);
-  } on IsolateSpawnException {
+  } on Object {
     // No isolate can be started here: the port is released with the server, as before 0.4.1.
-    // The run already ends with an error of its own, which the caller must get.
     ready.close();
-    return;
+    rethrow;
   }
   // The port that releases the hold, or null when the isolate ended without one.
   final Object? release = await ready.first;
-  if (release is SendPort) {
-    _heldPorts[server.port] = (
-      release: release,
-      held: Stopwatch()..start(),
-      hold: hold,
-    );
+  if (release is! SendPort) {
+    return;
+  }
+  _heldPorts.removeWhere(
+    (int _, ({SendPort release, Stopwatch held, Duration hold}) held) =>
+        held.held.elapsed >= held.hold,
+  );
+  _heldPorts[server.port] = (
+    release: release,
+    held: Stopwatch()..start(),
+    hold: hold,
+  );
+  while (_heldPorts.length > maxHeldPorts) {
+    await _releaseHeldPort(_heldPorts.keys.first);
   }
 }
 
 /// Releases the hold on [port], if this isolate has one: a new run on the same fixed port has
-/// bound it and takes its requests from now on.
+/// bound it and takes its requests from now on, or newer holds took its place ([maxHeldPorts]).
 Future<void> _releaseHeldPort(int port) async {
   final ({SendPort release, Stopwatch held, Duration hold})? held = _heldPorts
       .remove(port);
@@ -243,33 +294,107 @@ Future<void> _releaseHeldPort(int port) async {
   released.close();
 }
 
+/// Makes the holds that other isolates of this process have on [port] stop answering there, after
+/// this isolate bound it for a new run, and throws [inUse] when a running flow of another isolate
+/// answers there instead.
+///
+/// Isolates share no memory, and nothing in `dart:io` lists the isolates that have bound a shared
+/// socket, so a hold that another isolate started (one that may have ended since) cannot be
+/// released as [_releaseHeldPort] releases this isolate's own. The port itself is what every
+/// isolate of the process can reach: this server is bound but does not listen yet, so a request
+/// to the port goes to whoever else accepts connections there. It carries [_takeoverHeader]. A
+/// hold answers it with [_holdHeader] and closes the servers it answers with (it keeps the port
+/// bound, see [_holdAbandonedPort]); the next request goes to the next hold. When nothing answers
+/// within [_yieldWait], no other isolate accepts connections on the port and this run has them
+/// all. An answer without [_holdHeader] is a running flow's.
+///
+/// Anything on the machine can send that request. All it achieves is that a late answer to the
+/// held port gets no page: the port stays bound, and nothing of an ended run is read either way.
+Future<void> _yieldOthers(int port, SocketException inUse) async {
+  // More rounds than one isolate holds ports; a port is held once for each isolate at most.
+  for (int round = 0; round < 4 * maxHeldPorts; round++) {
+    final HttpClient client = HttpClient()..connectionTimeout = _yieldWait;
+    try {
+      final HttpClientRequest request = await client.get(
+        InternetAddress.loopbackIPv4.address,
+        port,
+        '/',
+      );
+      request
+        ..followRedirects = false
+        ..headers.set(_takeoverHeader, '1');
+      final HttpClientResponse response = await request.close().timeout(
+        _yieldWait,
+      );
+      final bool hold = response.headers.value(_holdHeader) != null;
+      await response.drain<void>().timeout(_yieldWait);
+      if (!hold) {
+        throw inUse;
+      }
+    } on TimeoutException {
+      return;
+    } on HttpException {
+      return;
+    } on SocketException catch (error) {
+      if (identical(error, inUse)) {
+        rethrow;
+      }
+      return;
+    } finally {
+      client.close(force: true);
+    }
+  }
+}
+
 /// The isolate that holds an abandoned port: binds it next to the server that is about to close
-/// (`shared`, which only this process can do; see [LoopbackServer.bind]), sends the port that releases it to the `ready`
-/// port of [request], and ends after its `hold` or when released.
+/// (`shared`, which only this process can do; see [LoopbackServer.bind]), sends the port that
+/// releases it to the `ready` port of [request], and ends after its `hold` or when released.
+///
+/// Each address is bound twice: by a socket that is never listened to, which keeps the port bound
+/// for the whole hold, and by the server that answers. A request with [_takeoverHeader] closes
+/// the servers and leaves the sockets: a run of another isolate has bound the port and takes its
+/// requests ([_yieldOthers]).
 Future<void> _holdAbandonedPort(_HoldRequest request) async {
+  final List<ServerSocket> bound = <ServerSocket>[];
   final List<HttpServer> servers = <HttpServer>[];
+  Future<void> yieldPort() async {
+    for (final HttpServer server in servers) {
+      await server.close(force: true);
+    }
+  }
+
+  Future<void> close() async {
+    await yieldPort();
+    for (final ServerSocket socket in bound) {
+      await socket.close();
+    }
+  }
+
   try {
-    servers.add(
-      await HttpServer.bind(
-        InternetAddress.loopbackIPv4,
-        request.port,
-        shared: true,
-      ),
-    );
-    if (request.alsoIPv6) {
+    for (final InternetAddress address in <InternetAddress>[
+      InternetAddress.loopbackIPv4,
+      if (request.alsoIPv6) InternetAddress.loopbackIPv6,
+    ]) {
+      final bool v6Only = address.type == InternetAddressType.IPv6;
+      bound.add(
+        await ServerSocket.bind(
+          address,
+          request.port,
+          v6Only: v6Only,
+          shared: true,
+        ),
+      );
       servers.add(
         await HttpServer.bind(
-          InternetAddress.loopbackIPv6,
+          address,
           request.port,
-          v6Only: true,
+          v6Only: v6Only,
           shared: true,
         ),
       );
     }
   } on SocketException {
-    for (final HttpServer server in servers) {
-      await server.close(force: true);
-    }
+    await close();
     return;
   }
   final ReceivePort control = ReceivePort();
@@ -277,9 +402,7 @@ Future<void> _holdAbandonedPort(_HoldRequest request) async {
   Future<void> release() async {
     timer?.cancel();
     control.close();
-    for (final HttpServer server in servers) {
-      await server.close(force: true);
-    }
+    await close();
   }
 
   timer = Timer(request.hold, () => unawaited(release()));
@@ -291,27 +414,53 @@ Future<void> _holdAbandonedPort(_HoldRequest request) async {
   });
   for (final HttpServer server in servers) {
     server.listen(
-      (HttpRequest received) => unawaited(_answerAbandoned(received, request)),
+      (HttpRequest received) =>
+          unawaited(_answerAbandoned(received, request.page, yieldPort)),
       onError: (Object _) {},
     );
   }
   request.ready.send(control.sendPort);
 }
 
-/// Answers a request to an abandoned port: status 400 and the failed page of its run, whatever
-/// the request is. Its body is dropped unread (see [_dropBody]).
+/// Answers a request to an abandoned port: status 400 and [page], the failed page of its run,
+/// whatever the request is. Its body is dropped unread (see [_dropBody]). The page has a nonce
+/// of its own for each response and, as every page of a run, takes a query out of the browser's
+/// history: a redirect that comes late carries the code and the state there.
+///
+/// A request with [_takeoverHeader] is answered with [_holdHeader], and [yieldPort] is called
+/// after it. Nothing is thrown: an uncaught error would end the isolate, and the hold with it.
 Future<void> _answerAbandoned(
   HttpRequest received,
-  _HoldRequest request,
+  SecurePage page,
+  Future<void> Function() yieldPort,
 ) async {
-  await _dropBody(received);
-  await _writePage(
-    received,
-    HttpStatus.badRequest,
-    html: request.html,
-    contentSecurityPolicy: request.contentSecurityPolicy,
-    referrerPolicy: request.referrerPolicy,
-  );
+  try {
+    final bool takeover = received.headers.value(_takeoverHeader) != null;
+    bool dropQuery = false;
+    try {
+      dropQuery = received.method == 'GET' && received.uri.hasQuery;
+    } on Object {
+      // An address that cannot be read has no query to drop.
+    }
+    await _dropBody(received);
+    final ({String html, String contentSecurityPolicy}) rendered = renderPage(
+      page,
+      dropQuery: dropQuery,
+    );
+    await _writePage(
+      received,
+      HttpStatus.badRequest,
+      html: rendered.html,
+      contentSecurityPolicy: rendered.contentSecurityPolicy,
+      referrerPolicy: page.referrerPolicy,
+      hold: takeover,
+    );
+    if (takeover) {
+      await yieldPort();
+    }
+  } on Object {
+    received.response.close().ignore();
+  }
 }
 
 /// Reads the body of [request] and drops it, up to [_maxDrainedBytes] and for at most
@@ -339,6 +488,7 @@ Future<void> _writePage(
   required String contentSecurityPolicy,
   required String referrerPolicy,
   String? refusal,
+  bool hold = false,
 }) async {
   try {
     final HttpResponse response = request.response
@@ -351,6 +501,9 @@ Future<void> _writePage(
       ..headers.set('content-security-policy', contentSecurityPolicy);
     if (refusal != null) {
       response.headers.set('x-secure-flow-refusal', refusal);
+    }
+    if (hold) {
+      response.headers.set(_holdHeader, 'yielded');
     }
     response.write(html);
     await response.close();
@@ -417,8 +570,11 @@ final class _Round<T> {
   final bool requireAccountCheck;
   final Completer<T> _result = Completer<T>();
 
-  /// Where the launch address redirects to: [SecureFlow.start] of this run.
-  late final Uri _target;
+  /// Where the launch address redirects to: [SecureFlow.start] of this run. Null until built.
+  Uri? _target;
+
+  /// The launch address was answered with the redirect: a browser was given [_target].
+  bool _redirected = false;
 
   /// The launch address was requested (once: a second request ends the run; a HEAD does not
   /// count).
@@ -444,16 +600,29 @@ final class _Round<T> {
   /// The request whose answer is being parsed, until it is given its page.
   HttpRequest? _parsing;
 
-  /// The launch address of the run was handed to the presenter.
+  /// The launch address of the run was handed to the presenter, which has not failed.
   bool _shown = false;
 
   /// An answer ended the run: its parser returned a result, or failed for good.
   bool _answerTaken = false;
 
-  /// Whether the launch address was shown and no answer ended the run (the timeout, the cancel,
-  /// the presenter or a request that ended the run did, or the run still goes on): an answer may
-  /// still come to its port.
-  bool get abandoned => _shown && !_answerTaken;
+  /// Whether the launch address was shown, or fetched, and no answer ended the run (the timeout,
+  /// the cancel, the presenter or a request that ended the run did, or the run still goes on): an
+  /// answer may still come to its port.
+  ///
+  /// Not so when the presenter threw and nothing fetched the address: as far as this run knows,
+  /// nobody was shown anything (an opener that is missing or fails), and no browser has the URL
+  /// an answer would come from.
+  bool get abandoned => (_shown || _launched) && !_answerTaken;
+
+  /// Tells a flow that runs once that no browser was given the URL it built for this run, if so
+  /// ([urlNeverGiven]; [_launch] tells it of the other case). Called when the run has ended.
+  void releaseUnusedUrl() {
+    final Uri? target = _target;
+    if (target != null && !_redirected) {
+      urlNeverGiven(target);
+    }
+  }
 
   Future<T> run({
     required ShowUrl show,
@@ -478,12 +647,15 @@ final class _Round<T> {
         // Built before anything is shown, so that its errors end the run with nothing opened
         // and no port held.
         _target = flow.start(session);
+        // From the call on: a presenter may show the address long before it returns.
         _shown = true;
         return show(Uri.parse('${session.origin}$launchPath'));
       }).then<void>(
         (_) {},
-        onError: (Object error, StackTrace stackTrace) =>
-            unawaited(_end(error, stackTrace)),
+        onError: (Object error, StackTrace stackTrace) {
+          _shown = false;
+          unawaited(_end(error, stackTrace));
+        },
       ),
     );
     try {
@@ -617,6 +789,21 @@ final class _Round<T> {
       return _abort(request, _Abort.launchRequest);
     }
     if (!await _admit(request)) {
+      return;
+    }
+    _redirected = true;
+    try {
+      giveUrl(_target!);
+    } on StateError catch (error, stackTrace) {
+      // Another run of the same flow object gave its URL to a browser first: this one gives
+      // nothing, as the state of the flow is good for one request.
+      _decided = true;
+      await _respond(
+        request,
+        HttpStatus.badRequest,
+        flow.failedPage,
+      ).timeout(_pageGrace, onTimeout: () {});
+      _fail(error, stackTrace);
       return;
     }
     _sinceLaunch.start();
@@ -947,13 +1134,33 @@ final class LoopbackServer {
   /// Binds 127.0.0.1 on [port] (0: any free port), never another interface.
   ///
   /// The sockets are `shared`: a second bind of the same address and port in this process, from
-  /// any isolate, gets the socket that is already open (the isolate that holds the port of a run
-  /// that ended without an answer binds it so, and so does a new run on a held port). `shared`
-  /// sets no socket option and gives another process nothing: `dart:io` sets `SO_REUSEADDR` on
-  /// Linux and macOS and `SO_EXCLUSIVEADDRUSE` on Windows with and without it, never
-  /// `SO_REUSEPORT`, so a bind of another process fails while this one listens (Dart SDK,
-  /// `runtime/bin/socket.cc` and `socket_{linux,macos,win}.cc`). A hold of this isolate on [port]
-  /// ends once the new server is bound, never before: the port is not free in between.
+  /// any isolate, gets the socket that is already open. A run needs that for one thing only: the
+  /// isolate that holds its port, should it end without an answer, binds the port before the
+  /// server closes, and a new run on a held port binds it before the hold ends, so the port is
+  /// never free in between. `shared` sets no socket option and gives another process nothing:
+  /// `dart:io` sets `SO_REUSEADDR` on Linux and macOS and `SO_EXCLUSIVEADDRUSE` on Windows with
+  /// and without it, never `SO_REUSEPORT`, so a bind of another process fails while this one
+  /// listens (Dart SDK, `runtime/bin/socket.cc` and `socket_{linux,macos,win}.cc`).
+  ///
+  /// Two running flows never share a port: `dart:io` hands each connection to one of the servers
+  /// of a shared socket, so both runs would fail. A fixed [port] is therefore bound in three
+  /// steps:
+  ///
+  /// 1. A port that a run of this isolate is bound to is bound again without `shared`, which
+  ///    fails as a second bind always did: with the [SocketException] of `dart:io`. The first run
+  ///    goes on.
+  /// 2. Otherwise the port is first bound without `shared`, and that socket closed again. When
+  ///    that works, nothing has the port, and nothing of this process waits for an answer on it.
+  ///    When another process has it, the [SocketException] of the system is rethrown. When this
+  ///    process has it, the bind fails with the error of step 1, and the port is taken over:
+  /// 3. The port is bound `shared`. A hold of this isolate is released once the new server is
+  ///    bound, never before. Without one, the holder is another isolate, which this one cannot
+  ///    name: its holds are asked to stop answering, and when a running flow answers instead, the
+  ///    server is closed and the error of step 2 thrown (see [_yieldOthers]).
+  ///
+  /// What is left: two isolates that bind the same free fixed port in the same instant both pass
+  /// step 2 and share it. The set of bound ports is this isolate's; isolates share no memory, and
+  /// `dart:io` does not tell a caller of `bind` whether its socket was already open.
   ///
   /// With [alsoIPv6], ::1 is bound on the same port too, so that a browser that resolves
   /// `localhost` to ::1 first reaches this server and not another process that holds ::1 on that
@@ -964,6 +1171,91 @@ final class LoopbackServer {
     int port = 0,
     bool alsoIPv6 = false,
   }) async {
+    if (port == 0) {
+      final List<HttpServer> servers = await _bindShared(0, alsoIPv6);
+      _livePorts.add(servers.first.port);
+      return LoopbackServer._(servers);
+    }
+    // One fixed port at a time: a second run on the same port, started while the first one is
+    // still binding, waits here and then finds the first one's server, or its failure.
+    final Future<void> before = _fixedBind;
+    final Completer<void> done = Completer<void>();
+    _fixedBind = done.future;
+    await before;
+    try {
+      return await _bindFixed(port, alsoIPv6);
+    } finally {
+      done.complete();
+    }
+  }
+
+  /// Completes when the last call of [bind] with a fixed port has bound it or failed.
+  static Future<void> _fixedBind = Future<void>.value();
+
+  static Future<LoopbackServer> _bindFixed(int port, bool alsoIPv6) async {
+    if (_livePorts.contains(port)) {
+      // Throws: a run of this isolate has the port.
+      final ServerSocket second = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        port,
+      );
+      await second.close();
+      throw SocketException(
+        'Failed to create server socket',
+        osError: const OSError('Address already in use'),
+        address: InternetAddress.loopbackIPv4,
+        port: port,
+      );
+    }
+    _livePorts.add(port);
+    try {
+      final SocketException? inUse = _heldPorts.containsKey(port)
+          ? null
+          : await _boundByThisProcess(port);
+      final List<HttpServer> servers = await _bindShared(port, alsoIPv6);
+      try {
+        if (_heldPorts.containsKey(port)) {
+          await _releaseHeldPort(port);
+        } else if (inUse != null) {
+          await _yieldOthers(port, inUse);
+        }
+      } on Object {
+        for (final HttpServer server in servers) {
+          await server.close(force: true);
+        }
+        rethrow;
+      }
+      return LoopbackServer._(servers);
+    } on Object {
+      _livePorts.remove(port);
+      rethrow;
+    }
+  }
+
+  /// Whether this process has [port] bound on 127.0.0.1 already: the error of a bind without
+  /// `shared` when it has, null when nothing has the port. Rethrows the error of the system when
+  /// another process has it.
+  ///
+  /// `dart:io` refuses a second bind of this process itself, before it asks the system, with an
+  /// error that carries no code of the system (-1).
+  static Future<SocketException?> _boundByThisProcess(int port) async {
+    try {
+      final ServerSocket probe = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        port,
+      );
+      await probe.close();
+      return null;
+    } on SocketException catch (error) {
+      if (error.osError?.errorCode == -1) {
+        return error;
+      }
+      rethrow;
+    }
+  }
+
+  /// The `shared` servers of [port] (0: any free port): 127.0.0.1 and, with [alsoIPv6], ::1.
+  static Future<List<HttpServer>> _bindShared(int port, bool alsoIPv6) async {
     for (int attempt = 1; ; attempt++) {
       final HttpServer ipv4 = await HttpServer.bind(
         InternetAddress.loopbackIPv4,
@@ -971,8 +1263,7 @@ final class LoopbackServer {
         shared: true,
       );
       if (!alsoIPv6) {
-        await _releaseHeldPort(ipv4.port);
-        return LoopbackServer._(<HttpServer>[ipv4]);
+        return <HttpServer>[ipv4];
       }
       try {
         final HttpServer ipv6 = await HttpServer.bind(
@@ -981,11 +1272,11 @@ final class LoopbackServer {
           v6Only: true,
           shared: true,
         );
-        await _releaseHeldPort(ipv4.port);
-        return LoopbackServer._(<HttpServer>[ipv4, ipv6]);
+        return <HttpServer>[ipv4, ipv6];
       } on SocketException {
-        if (!await hasIPv6Loopback()) {
-          return LoopbackServer._(<HttpServer>[ipv4]);
+        if (!(LoopbackSettings.current.ipv6Loopback ??
+            await hasIPv6Loopback())) {
+          return <HttpServer>[ipv4];
         }
         await ipv4.close(force: true);
         if (port != 0 || attempt == 5) {
@@ -1002,10 +1293,14 @@ final class LoopbackServer {
     }
   }
 
-  /// Closes every address at once, dropping open connections.
-  Future<void> close() => Future.wait(<Future<void>>[
-    for (final HttpServer server in _servers) server.close(force: true),
-  ]);
+  /// Closes every address at once, dropping open connections. The port is free for a new run
+  /// of this isolate from this call on.
+  Future<void> close() {
+    _livePorts.remove(port);
+    return Future.wait(<Future<void>>[
+      for (final HttpServer server in _servers) server.close(force: true),
+    ]);
+  }
 }
 
 /// Whether ::1 can be bound at all on this machine.

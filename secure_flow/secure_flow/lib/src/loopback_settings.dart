@@ -99,7 +99,12 @@ R requiringAccountCheck<R>(R Function() body) =>
 /// [PeerOwner.own], replaced or not.
 final class LoopbackSettings {
   /// Settings; what is left out keeps the value of the settings around it.
-  const LoopbackSettings({this.peerOwner, this.launchGrace, this.launchHold});
+  const LoopbackSettings({
+    this.peerOwner,
+    this.launchGrace,
+    this.launchHold,
+    this.ipv6Loopback,
+  });
 
   /// The settings of the current zone; empty ones outside every [run].
   static LoopbackSettings get current =>
@@ -118,6 +123,10 @@ final class LoopbackSettings {
   /// for the default.
   final Duration? launchHold;
 
+  /// Whether the machine has an IPv6 loopback, asked only when ::1 could not be bound; null to
+  /// ask the system. False stands in for a machine without one.
+  final bool? ipv6Loopback;
+
   /// Runs [body] with these settings on top of the current ones.
   R run<R>(R Function() body) {
     final LoopbackSettings outer = current;
@@ -128,6 +137,7 @@ final class LoopbackSettings {
           peerOwner: peerOwner ?? outer.peerOwner,
           launchGrace: launchGrace ?? outer.launchGrace,
           launchHold: launchHold ?? outer.launchHold,
+          ipv6Loopback: ipv6Loopback ?? outer.ipv6Loopback,
         ),
       },
     );
