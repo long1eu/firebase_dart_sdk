@@ -1,5 +1,8 @@
 ## Unreleased
 
+- The `ArgumentError` for a `.info` path names the member called: `keepSynced` keeps its 0.1.1 message
+  ("keepSynced() can't be called on .info paths."), and `startKeepingSynced` and `stopKeepingSynced` say the same
+  with their own names.
 - `errorCode` is a new member on `FirebaseDatabaseException`; a class that implements it must add it.
 - New: `DatabaseErrorCode` is exported, and `FirebaseDatabaseException.errorCode` returns it: a typed view of `code` to
   `switch` on. A code this version does not know maps to `DatabaseErrorCode.unknown`; `code` is unchanged.

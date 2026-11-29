@@ -544,12 +544,21 @@ void main() {
       });
     }
 
-    test('keepSynced on .info throws', () {
+    test('keepSynced on .info throws with the 0.1.x message', () {
       withDb((FirebaseDatabase db, FakeTime _) {
-        expect(
-          () => db.ref('.info/connected').keepSynced(true),
-          throwsArgumentError,
-        );
+        for (final bool value in <bool>[true, false]) {
+          expect(
+            // ignore: deprecated_member_use_from_same_package
+            () => db.ref('.info/connected').keepSynced(value),
+            throwsA(
+              isA<ArgumentError>().having(
+                (ArgumentError e) => e.message,
+                'message',
+                "keepSynced() can't be called on .info paths.",
+              ),
+            ),
+          );
+        }
       });
     });
   });

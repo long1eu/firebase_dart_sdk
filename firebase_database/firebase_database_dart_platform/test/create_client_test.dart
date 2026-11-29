@@ -59,6 +59,12 @@ void main() {
     'localhost',
     'localhost:abc',
     'localhost:',
+    'localhost:+9000',
+    'localhost: 9000',
+    'localhost:9000 ',
+    'localhost:0x10',
+    'localhost:-1',
+    'localhost:123456',
   ]) {
     test('an emulator host $bad that is not host:port: ArgumentError', () {
       expect(
@@ -75,6 +81,26 @@ void main() {
                 (ArgumentError e) => e.message,
                 'message',
                 'Must be host:port.',
+              ),
+        ),
+      );
+    });
+  }
+
+  for (final String outOfRange in <String>['localhost:0', 'localhost:65536']) {
+    test('an emulator port out of range in $outOfRange: ArgumentError', () {
+      expect(
+        () => createClient(
+          _app(),
+          DatabaseClientSettings(logger: logger, emulatorHost: outOfRange),
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((ArgumentError e) => e.name, 'name', 'port')
+              .having(
+                (ArgumentError e) => e.message,
+                'message',
+                'Must be 1 to 65535.',
               ),
         ),
       );

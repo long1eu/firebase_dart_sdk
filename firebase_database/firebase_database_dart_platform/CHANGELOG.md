@@ -17,6 +17,8 @@
 - Emulator errors when the client is created: an emulator host that is not `host:port` (`localhost`, `localhost:abc`)
   throws `ArgumentError.value` named `emulatorHost` with `Must be host:port.`; a port out of range throws an
   `ArgumentError` named `port`. Before, the first threw a `RangeError` or `FormatException`.
+- The port of an emulator host must be 1 to 5 ASCII digits: a sign, whitespace or a hex prefix (`localhost:+9000`,
+  `localhost: 9000`, `localhost:0x10`) throws the `emulatorHost` error. Before, they were accepted.
 
 ## 0.1.0
 
