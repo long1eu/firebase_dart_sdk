@@ -16,8 +16,8 @@ import 'package:firebase_analytics_dart/src/transport.dart'
     show OutgoingRequest;
 import 'package:test/test.dart';
 
-/// What gtag.js sends that the encoder does not: browser state, its build, its counters, and consent flags
-/// whose encoding is not derived (docs/analytics_gtag.md, section 5).
+/// What gtag.js sends that the encoder does not: browser state, its build, its counters, the EEA flags
+/// `dma` and `_eu`, the consent update marks `gcu` and `gcut`, and `_ee` (docs/analytics_gtag.md, section 5).
 const Set<String> _notSent = <String>{
   'gtm',
   'tag_exp',
@@ -37,14 +37,11 @@ const Set<String> _notSent = <String>{
   'uap',
   'uapv',
   'uaw',
-  'gcd',
   'dma',
-  'dma_cps',
   '_eu',
   'gcu',
   'gcut',
   '_ee',
-  '_c',
 };
 
 /// Values that are times, counters of the page or random: compared by presence only.
@@ -133,11 +130,18 @@ void main() {
     'capture_level': '3',
   };
 
+  // After step 4 of the capture: ad_user_data and ad_personalization granted again.
+  const Map<String, String> granted = <String, String>{
+    'ad_user_data': 'GRANTED',
+    'ad_personalization': 'GRANTED',
+  };
+
   QueuedEvent event(
     String name, {
     Map<String, Object> parameters = const <String, Object>{},
     EventContext context = const EventContext(),
     bool start = false,
+    bool engaged = true,
   }) => QueuedEvent(
     name: name,
     parameters: <String, Object>{
@@ -147,7 +151,12 @@ void main() {
     },
     timestampMicros: sessionId * 1000000,
     context: context,
-    session: SessionFacts(number: 1, sessionStart: start, firstVisit: start),
+    session: SessionFacts(
+      number: 1,
+      sessionStart: start,
+      firstVisit: start,
+      engaged: engaged,
+    ),
   );
 
   test('the fixture holds the nine requests of the capture', () {
@@ -167,7 +176,7 @@ void main() {
 
     test('1: the first page view of a new client', () {
       final OutgoingRequest request = encoder.encode(clientId, <QueuedEvent>[
-        event('page_view', start: true),
+        event('page_view', start: true, engaged: false),
       ]).single;
       expect(request.contentType, captured[0].contentType);
       final sent = _sent(encoder, request);
@@ -179,24 +188,25 @@ void main() {
 
     test('2: six events in one body', () {
       final OutgoingRequest request = encoder.encode(clientId, <QueuedEvent>[
+        // The session is not engaged yet: about 8.4 s of engagement and one page view.
         event(
           'capture_event',
           parameters: <String, Object>{
             'capture_text': 'hello',
             'capture_number': 42,
           },
+          engaged: false,
         ),
         for (int i = 0; i < 5; i++)
           event(
             'capture_batch',
             parameters: <String, Object>{'capture_index': i},
+            engaged: false,
           ),
       ]).single;
       expect(request.contentType, captured[1].contentType);
       final sent = _sent(encoder, request);
-      // gtag.js still sent seg=0: its session was not yet engaged by its own rule, which the client does
-      // not have (it counts a session as engaged from its second event).
-      _expectSame(sent.query, captured[1].query, ignore: <String>{'seg'});
+      _expectSame(sent.query, captured[1].query);
       expect(sent.lines, hasLength(captured[1].lines.length));
       for (int i = 0; i < sent.lines.length; i++) {
         // The capture's fifth line has no _et.
@@ -257,7 +267,10 @@ void main() {
       final OutgoingRequest request = encoder.encode(clientId, <QueuedEvent>[
         event(
           'purchase',
-          context: const EventContext(userId: 'capture-user-1'),
+          context: const EventContext(
+            userId: 'capture-user-1',
+            consent: granted,
+          ),
           parameters: <String, Object>{
             'currency': 'EUR',
             'items': <Map<String, Object>>[
@@ -287,12 +300,18 @@ void main() {
       final OutgoingRequest request = encoder.encode(clientId, <QueuedEvent>[
         event(
           'capture_debug',
-          context: const EventContext(userId: 'capture-user-1'),
+          context: const EventContext(
+            userId: 'capture-user-1',
+            consent: granted,
+          ),
           parameters: <String, Object>{'debug_mode': true},
         ),
         event(
           'capture_long',
-          context: const EventContext(userId: 'capture-user-1'),
+          context: const EventContext(
+            userId: 'capture-user-1',
+            consent: granted,
+          ),
           parameters: <String, Object>{
             'capture_long': 'a' * 150,
             'capture_text': 'ăîșț € 日本',
@@ -321,7 +340,9 @@ void main() {
         parameters: const <String, Object>{'session_id': sessionId},
         timestampMicros: sessionId * 1000000,
         context: const EventContext(),
-        session: const SessionFacts(number: 1),
+        // The session was engaged before the reload, and the reload reset the page's consent to its
+        // defaults.
+        session: const SessionFacts(number: 1, engaged: true),
       );
       final OutgoingRequest request = reloaded.encode(clientId, <QueuedEvent>[
         pageView,

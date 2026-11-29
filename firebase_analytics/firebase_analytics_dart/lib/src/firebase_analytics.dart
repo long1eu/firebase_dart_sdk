@@ -298,12 +298,18 @@ class FirebaseAnalytics {
       final int sessionCount = newSession
           ? min(previousCount + 1, maxSessionCount)
           : max(previousCount, 1);
+      final int engagementMs = _engagementMs(now, peek: true);
+      // A new session starts with nothing, and the engagement of its first event, spent before it started,
+      // does not count towards it. A session whose progress is not known stays so.
+      final SessionEngagement? engagement = newSession
+          ? const SessionEngagement().after(name, 0)
+          : _state.engagement?.after(name, engagementMs);
       final QueuedEvent event = QueuedEvent(
         name: name,
         parameters: <String, Object>{
           ...merged,
           'session_id': sessionId,
-          'engagement_time_msec': _engagementMs(now, peek: true),
+          'engagement_time_msec': engagementMs,
         },
         timestampMicros: nowMicros,
         context: _context(),
@@ -311,6 +317,7 @@ class FirebaseAnalytics {
           number: sessionCount,
           sessionStart: newSession,
           firstVisit: newSession && previousCount == 0,
+          engaged: engagement?.engaged,
         ),
       );
       final String clientId = await _clientId();
@@ -325,7 +332,8 @@ class FirebaseAnalytics {
       _state
         ..sessionId = sessionId
         ..lastEventMicros = nowMicros
-        ..sessionCount = sessionCount;
+        ..sessionCount = sessionCount
+        ..engagement = engagement;
       _enqueue(event);
       await _saveState();
       _scheduleSend();
@@ -477,12 +485,21 @@ class FirebaseAnalytics {
   /// Sets consent; a null argument leaves that consent as it is. Kept in the store. [getConsent] reads it
   /// back.
   ///
-  /// - [adUserData] and [adPersonalization] are sent as the `consent` of each request logged afterwards.
-  ///   Until one of them is set, no `consent` is sent and Google Analytics keeps what it has for the client.
+  /// Each event keeps the advertising consents in force when it was logged, and is sent with them, also when
+  /// they change before the event leaves. How they are sent depends on the transport:
+  ///
+  /// - [adUserData] and [adPersonalization]: over [AnalyticsTransport.relay] and
+  ///   [AnalyticsTransport.direct], the `consent` field of the request. Until one of them is set, no
+  ///   `consent` is sent and Google Analytics keeps what it has for the client. Over
+  ///   [AnalyticsTransport.gtag], `gcd`, `npa` (from [adPersonalization]) and `dma_cps`, as gtag.js sends
+  ///   them.
   /// - [analyticsStorage]: while [ConsentStatus.denied], nothing is queued or sent, the queue is dropped, and
-  ///   [appInstanceId] and [sessionId] are null. The protocol has no field for it, and gtag's cookieless
-  ///   pings have no equivalent here.
-  /// - [adStorage] is kept but changes nothing: the client collects no advertising identifier.
+  ///   [appInstanceId] and [sessionId] are null, whatever the transport. The Measurement Protocol has no
+  ///   field for it, and gtag's cookieless pings have no equivalent here. Over [AnalyticsTransport.gtag],
+  ///   whether it was granted or never set goes in `gcd`.
+  /// - [adStorage]: the Measurement Protocol has no field for it, so over [AnalyticsTransport.relay] and
+  ///   [AnalyticsTransport.direct] it is kept and changes nothing. Over [AnalyticsTransport.gtag] it goes in
+  ///   `gcs` and `gcd`. The client collects no advertising identifier either way.
   Future<void> setConsent({
     ConsentStatus? adUserData,
     ConsentStatus? adPersonalization,
@@ -535,7 +552,8 @@ class FirebaseAnalytics {
         ..userProperties = <String, String>{}
         ..sessionId = null
         ..lastEventMicros = null
-        ..sessionCount = 0;
+        ..sessionCount = 0
+        ..engagement = null;
       _stateUnreadable = false;
       // The queue first: after a crash between the two writes, the old user's events must not go out
       // under the new client id.
@@ -898,9 +916,22 @@ class FirebaseAnalytics {
         }
         // The transport may need more than one request for a batch; each request's events leave the queue
         // once it is delivered, and the first that fails stops the rest.
-        for (final OutgoingRequest request in _sender.requests(
-          batch.outgoing,
-        )) {
+        final List<OutgoingRequest> requests;
+        try {
+          requests = _sender.requests(batch.outgoing);
+        } on Object catch (error) {
+          // An encoding that fails is handled as a request that failed: the events stay queued, and the
+          // attempt is retried with backoff until they expire. Only the type is reported, as for a send.
+          await _locked(() async {
+            _warn(RequestFailed(error.runtimeType));
+            _failures++;
+            if (!_closed) {
+              _scheduleRetry();
+            }
+          }, allowClosed: true);
+          return;
+        }
+        for (final OutgoingRequest request in requests) {
           final SendOutcome outcome = await _sender.send(
             request,
             // Asked just before the request leaves, after the tokens were read: a switch turned off, a
@@ -1009,7 +1040,12 @@ class FirebaseAnalytics {
       jsonEncode(_requestBody(clientId, events, context)),
     );
     return _Batch(
-      OutgoingBatch(clientId: clientId, events: events, json: body),
+      OutgoingBatch(
+        clientId: clientId,
+        events: events,
+        json: body,
+        consent: _state.consent,
+      ),
       _queueGeneration,
     );
   }

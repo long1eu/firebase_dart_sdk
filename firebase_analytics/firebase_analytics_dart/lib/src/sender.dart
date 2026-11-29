@@ -27,6 +27,7 @@ class OutgoingBatch {
     required this.clientId,
     required this.events,
     required this.json,
+    this.consent = const ConsentState(),
   });
 
   /// The client id the events go under.
@@ -37,6 +38,10 @@ class OutgoingBatch {
 
   /// The UTF-8 JSON body of a Measurement Protocol request with all of [events].
   final List<int> json;
+
+  /// The consent in force when the batch was built. The gtag encoding uses it for what an event did not
+  /// record: `analytics_storage`, and `ad_storage` for an event queued by an earlier version.
+  final ConsentState consent;
 }
 
 /// One HTTP request of a batch, encoded for the transport.
@@ -108,7 +113,7 @@ class AnalyticsSender {
   List<OutgoingRequest> requests(OutgoingBatch batch) {
     final GtagEncoder? gtag = _gtag;
     if (gtag != null) {
-      return gtag.encode(batch.clientId, batch.events);
+      return gtag.encode(batch.clientId, batch.events, consent: batch.consent);
     }
     return <OutgoingRequest>[
       OutgoingRequest(

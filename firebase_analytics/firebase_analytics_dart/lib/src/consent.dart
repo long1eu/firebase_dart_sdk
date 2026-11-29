@@ -35,7 +35,9 @@ final class ConsentState {
   /// sent.
   final ConsentStatus? analyticsStorage;
 
-  /// Kept, but changes nothing: the client collects no advertising identifier.
+  /// Whether advertising identifiers may be stored. The client collects none. The Measurement Protocol has
+  /// no field for it, so over the relay and direct transports it is kept and changes nothing; the gtag
+  /// transport sends it in `gcs` and `gcd`.
   final ConsentStatus? adStorage;
 
   /// A copy with the given consents replaced. A null argument keeps the current value; a consent cannot be
