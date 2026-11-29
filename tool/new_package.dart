@@ -11,6 +11,7 @@
 // so that no tool reads them as Dart or YAML, and the placeholders are
 //
 //     __product__  the product in snake case          remote_config
+//     __topic__    the product in kebab case (a pub topic)   remote-config
 //     __Product__  the product in Pascal case         RemoteConfig
 //     __Name__     the product name for people        Remote Config   (--name)
 //     __package__  the package name                   firebase_remote_config_dart
@@ -277,6 +278,7 @@ void main(List<String> args) {
   ).join('/');
   final Map<String, String> placeholders = <String, String>{
     '__product__': product,
+    '__topic__': product.replaceAll('_', '-'),
     '__Product__': _pascal(product),
     '__Name__': name,
     '__package__': packageName,
@@ -385,7 +387,9 @@ What this script cannot do. The checklist with details is docs/contributing_a_pr
   4. pubspec_overrides.yaml: add every sibling the package depends on, directly or through
      another sibling (_firebase_transport_dart, firebase_installations_dart, ...).
   5. tool/public_api/bin/check_public_api.dart: add '$relative' to defaultPackages, then
-     `dart tool/public_api/bin/check_public_api.dart --update` for its golden.
+     `dart tool/public_api/bin/check_public_api.dart --update`, which writes the package's
+     findings into tool/public_api_allowlist.txt; commit that file (a new package should add
+     no line: fix a finding instead).
   6. docs/${product}_parity.md and docs/${product}_decisions.md: fill them in from the official
      SDKs; add a row for $packageName to the package table of the root README.md (with guide,
      parity and decisions links) and its Status paragraph, and add its tab to the "Firebase

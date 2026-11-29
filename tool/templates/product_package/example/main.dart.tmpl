@@ -1,0 +1,26 @@
+// Creates a client of Firebase __Name__ for an app and closes it. Replace the placeholder call with
+// the first real operation of the product.
+//
+//     dart run example/main.dart
+
+import 'package:__package__/__package__.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+
+Future<void> main() async {
+  final FirebaseApp app = FirebaseApp.withOptions(
+    const FirebaseOptions(
+      apiKey: 'my-api-key',
+      appId: '1:1234567890:web:0000000000000000',
+      projectId: 'demo-project',
+    ),
+  );
+  final Firebase__Product__ client = Firebase__Product__(app);
+  try {
+    print('request id: ${client.newRequestId()}');
+  } on Firebase__Product__Exception catch (e) {
+    print('Failed: ${e.code}: ${e.message}');
+  } finally {
+    await client.close();
+    await app.delete();
+  }
+}

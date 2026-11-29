@@ -82,7 +82,8 @@ Future<T> secureFlowErrorsToAuth<T>(
     final String code = switch (e.kind) {
       ProviderAppExceptionKind.nonceMismatch => 'missing-or-invalid-nonce',
       ProviderAppExceptionKind.invalidRequest => 'argument-error',
-      ProviderAppExceptionKind.other => 'internal-error',
+      // `other`, and a kind added in a later secure_flow.
+      _ => 'internal-error',
     };
     _rethrowAs(code, e.message, e, stackTrace);
   } on RecaptchaFailure catch (e, stackTrace) {

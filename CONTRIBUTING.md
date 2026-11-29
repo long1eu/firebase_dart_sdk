@@ -36,7 +36,9 @@ ported keeps the upstream names, so the Android source is the best reference for
 is.
 
 To add a Firebase product that the SDK does not cover yet, follow
-[`docs/contributing_a_product.md`](docs/contributing_a_product.md).
+[`docs/contributing_a_product.md`](docs/contributing_a_product.md). The conventions the packages follow (errors,
+test seams, emulators, lifecycle, streams, API shape, when an API may break) are in
+[`docs/contributing_conventions.md`](docs/contributing_conventions.md).
 
 ## Licence
 
