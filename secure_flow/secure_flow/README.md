@@ -251,8 +251,9 @@ final FacebookDeviceToken token = await FacebookDeviceFlow(
 
 1. `POST https://graph.facebook.com/<facebookGraphApiVersion>/device/login` with `access_token=<app id>|<client
    token>` and `scope` gives the device code, the user code, the verification URL, its lifetime and the interval.
-2. The presenter gets a `DeviceCode`: the user code, the verification URL (`https` only) and the lifetime. Nothing
-   else of the flow reaches it.
+2. The presenter gets a `DeviceCode`: the user code, the verification URL (an `https` page of `facebook.com` or a
+   subdomain of it, printable ASCII only; any other URL fails the run with `response` and nothing is shown), the
+   lifetime, and the app's name when the flow was given one (`appName:`). Nothing else of the flow reaches it.
 3. `POST .../device/login_status` with the device code, at Facebook's interval and never more often than every
    five seconds (`facebookMinimumPollInterval`). Each `slow_down` adds five seconds for that poll and every later one
    (RFC 8628, section 3.5). Facebook's documented errors are matched on the subcode, or on the code when there is no
@@ -262,10 +263,10 @@ final FacebookDeviceToken token = await FacebookDeviceFlow(
 
 `run` throws a `SecureFlowTimeout` when the code expires (Facebook says so, or its `expires_in` passes) or the run's
 timeout comes first, and a `SecureFlowCancelled` when `cancel` completes. In each case the wait is cancelled, the
-request in flight is aborted, and no request is sent afterwards (`SecureFlow.presentDirectlyCancellable`). Other
+request in flight is aborted, and no request is sent afterwards (`SecureFlow.presentDirectlyUntil`). Other
 failures are a `FacebookDeviceFailure`: `network` (no connection, or no answer in 30 seconds), `status` (an HTTP
 error without Facebook's error object), `response` (not a JSON object, larger than 64 KiB, or a field missing or
-unsafe, such as a user code with control characters), `deviceLoginDisabled` ("Invalid API method", error 3: Login
+unsafe, such as a user code with control characters or a verification URL that is not Facebook's), `deviceLoginDisabled` ("Invalid API method", error 3: Login
 from Devices is off; the message names the setting) and `refused` (any other error of Facebook: its `code` and
 `error_subcode` are kept, its text is not). No message, `toString` or presenter call holds
 the client token, the device code or the access token.
@@ -273,8 +274,9 @@ the client token, the device code or the access token.
 **The client token is not a secret.** Facebook's [access token
 guide](https://developers.facebook.com/docs/facebook-login/guides/access-tokens) says: "Because client tokens are
 embedded in apps, they are not secret." Facebook's SDKs embed it in every app (`FacebookClientToken` in an iOS
-`Info.plist`, `com.facebook.sdk.ClientToken` on Android); it lets an app start a sign-in that the person must
-approve, nothing more. It is under App settings, Advanced, Security, Client token. The **app secret** is a secret:
+`Info.plist`, `com.facebook.sdk.ClientToken` on Android); it lets anyone who has it start a device sign-in for your
+Meta app that a person must approve. That is enough for device-code phishing: see [What it does not protect
+against](#what-it-does-not-protect-against). It is under App settings, Advanced, Security, Client token. The **app secret** is a secret:
 no API here has a secret parameter, and the value must be the *client* token, `<app id>|<client token>`. A value
 without exactly one `|` is refused, but an app access token (`<app id>|<app secret>`) has the same shape and
 passes: passing one is a misuse the library cannot detect. Never put the app secret in an app.
@@ -287,6 +289,14 @@ other than `public_profile` need App Review, and `email` may need it too.
 for about two years. To move it forward: read the Graph API changelog for changes to `device/login` and
 `device/login_status`, change the constant in `lib/src/flows/facebook_device_flow.dart`, run the unit tests and the
 kit's `facebook-device` check, and note it in the CHANGELOG; it moves only with a release.
+
+**The app's name and a caution.** `FacebookDeviceFlow(appName: 'Example Notes')` puts the name on the code
+(`DeviceCode.appName`) and in its text, with `DeviceCode.caution`: `ConsolePresenter` then writes "Open
+https://www.facebook.com/device on any device and enter the code A1NWZ9 to sign in to Example Notes. Enter a code
+only if you asked for it yourself, just now." A presenter of your own shows both next to the code. Without `appName`
+the text is as before. The flow does not ask Facebook for the app's name or for the account that signed in (each
+would be one more request, the second with the user's token): the name is yours to give, and the account is yours
+to show after the sign-in (`signInWithFacebookDevice` of `firebase_auth_providers_dart` returns the user).
 
 **A QR code.** `DeviceCode.verificationUriWithCode` is the device page with the code filled in
 (`https://www.facebook.com/device?user_code=<code>`), a form Facebook documents for QR codes.
@@ -474,6 +484,19 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
   their own to make the app sign in to their account (login CSRF), or to link it. The URL is no longer in any
   argument list, and the table above says who can still fetch it. The relay itself is trusted too (see "The relay
   is trusted for integrity").
+- **Device-code phishing (`FacebookDeviceFlow`; RFC 8628, section 5.4).** The client token is public, so an attacker
+  takes `<app id>|<client token>` out of your app, starts a device sign-in of their own, and sends the user code to
+  one of your users together with Facebook's real device page ("enter this code to verify your account"). The user
+  approves it on the genuine `facebook.com` page, and the attacker's poll gets that user's access token for your
+  Meta app: with `signInWithIdp` it is the user's Firebase session in your project. Nothing in this library takes
+  part in that attack, and nothing in it can stop it. What helps:
+  - set **Login from Devices** to Yes only for a Meta app that needs it. The setting exposes every Facebook user of
+    that Meta app (and of the Firebase project behind it), not only the people who use the device sign-in. A Meta
+    app of its own for the desktop or command line client keeps the others out of reach;
+  - show the app's name next to the code, and tell the person to enter only a code they asked for themselves, just
+    now (`appName:` and `DeviceCode.caution`). Facebook's page names the app as well; people who have seen your
+    wording know that a code arriving by message is not yours;
+  - after the sign-in, show which account signed in.
 - **Whoever sees the terminal or its logs** of a `ConsolePresenter`, before the person opens the address. It
   prints the launch address only: no state, no challenge, no nonce. When stderr is captured (a CI log, `journald`, a
   log shipper, `script`, a terminal multiplexer's scrollback), someone who reads the log and fetches the address

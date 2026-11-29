@@ -219,7 +219,8 @@ final class ProviderAppChannel {
         ProviderAppFailureReason.invalidResponse,
       );
     }
-    if (claims['nonce'] != hashedNonce) {
+    final Object? nonce = claims['nonce'];
+    if (nonce is! String || !_constantTimeEquals(nonce, hashedNonce)) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.nonceMismatch,
@@ -254,4 +255,19 @@ Map<String, Object?>? unverifiedClaimsOf(String token) {
   } on FormatException {
     return null;
   }
+}
+
+/// Compares without an early exit, so that the time taken does not tell how much of [a] matched.
+/// The length is not secret (a hashed nonce has a fixed length). The same function as
+/// `constantTimeEquals` of `secure_flow` and of `firebase_auth_providers_dart`, which neither
+/// package exports.
+bool _constantTimeEquals(String a, String b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  int difference = 0;
+  for (int i = 0; i < a.length; i++) {
+    difference |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+  }
+  return difference == 0;
 }

@@ -1545,6 +1545,17 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The project's Facebook provider must be enabled with the same Meta app (its app id and app secret go into the
   /// Firebase console, never into the app), and the Meta app needs "Login from Devices" set to Yes.
   ///
+  /// **Device-code phishing.** The client token is public, so anyone can start a device sign-in for your Meta app,
+  /// send its code to one of your users with Facebook's real device page ("enter this code to verify your account"),
+  /// and, once the user approves it there, sign in to this Firebase project as that user. This is inherent to the
+  /// device grant (RFC 8628, section 5.4); neither this method nor the flow can prevent it:
+  ///
+  /// * set "Login from Devices" to Yes only for a Meta app that needs it: the setting exposes every Facebook user of
+  ///   that Meta app and Firebase project, not only the people who use this sign-in;
+  /// * show your app's name next to the code, and tell the person to enter only a code they asked for themselves
+  ///   (`FacebookDeviceFlow(appName:)` of `secure_flow` 0.4.1 puts both in the `DeviceCode` and its text);
+  /// * after the sign-in, show which account signed in (the `displayName` and `email` of [UserCredential.user]).
+  ///
   /// Throws a [FirebaseAuthException]: `timeout` (the code expired, or [timeout] passed), `user-cancelled` ([cancel]
   /// completed), `network-request-failed` (Facebook could not be reached), `invalid-oauth-response` (Facebook
   /// refused the request, Login from Devices is off, or the answer is unusable; the cause is the

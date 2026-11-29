@@ -177,7 +177,8 @@ When `SecureFlow.run` gives up (its timeout, or its `cancel` future), the presen
 at once with `SecureFlowCancelled`, whose message is neutral: it is the same for a cancel by the person and by the
 app. The SDK cannot close Facebook's login screen from the app, so on both platforms the native side stays busy until
 the SDK reports that login over (the person closes the screen or comes back to the app; Facebook's screen covers the
-app until then), drops that late result, and is free again. A result of one login never answers another.
+app until then), drops that late result (after a late success it still logs out of the SDK, so the dropped token is
+not kept), and is free again. A result of one login never answers another.
 
 One sign-in runs at a time: the native side has one slot per Flutter engine and answers `busy` to a second sign-in
 whichever presenter starts it. Each `FacebookSignInPresenter` (like `AppleSignInPresenter`) has its own channel object
@@ -379,13 +380,14 @@ your own values:
   before any login with every other argument valid, a successful login (Limited Login with tracking `.limited`, the
   hashed nonce and the permissions; the SDK started once, and never by availability checks or refusals; the SDK's ID
   token as the answer, then a logout), a success without an ID token, busy, noWindow, a cancel of a started login
-  that answers once and stays busy until the SDK's callback frees it, a late callback that leaves a newer login
-  alone, and the return-URL filter. CI runs it with the Apple XCTests (`secure-flow-flutter-apple`) and requires at
+  that answers once (`appCanceled`) and stays busy until the SDK's callback frees it (a late success is dropped and
+  logged out all the same), a late callback that leaves a newer login alone, and the return-URL filter. CI runs it with the Apple XCTests (`secure-flow-flutter-apple`) and requires at
   least 13 of them to pass.
 - JVM tests (`android/src/test`, run with `./gradlew :secure_flow_flutter_facebook:testDebugUnitTest` in
   `../secure_flow_flutter/example/android`, with a fake in place of the SDK and the activity): availability without
   starting the SDK, each refusal with every other argument valid, a successful login (the access token, then a
-  logout), busy, a cancel that answers once and stays busy until the late outcome, the activity going away, any
+  logout), busy, a cancel that answers once (`appCanceled`) and stays busy until the late outcome (a late success is
+  dropped and logged out all the same), the activity going away, any
   exception from the login answered once, and errors with a fixed message and only an integer code. CI runs them
   with an APK build of the example and a check of its merged manifest (`tool/check_facebook_manifest.sh`, CI job
   `secure-flow-flutter-android`).

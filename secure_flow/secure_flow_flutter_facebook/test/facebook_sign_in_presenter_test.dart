@@ -822,7 +822,7 @@ void main() {
       await first.cancelPending();
       expect(fake.cancels, isEmpty);
       await second.cancelPending();
-      third.completeError(PlatformException(code: 'canceled'));
+      third.completeError(PlatformException(code: 'appCanceled'));
       await expectLater(cancelled, throwsA(isA<SecureFlowCancelled>()));
       expect(
         (fake.cancels.single.arguments as Map<Object?, Object?>)['generation'],
@@ -903,13 +903,13 @@ void main() {
           _flow().run(presenter: presenter),
         );
 
-        // The app cancels with cancelPending: the native side answers that sign-in `canceled` too.
+        // The app cancels with cancelPending: the native side answers that sign-in `appCanceled`.
         final Completer<Object?> pending = Completer<Object?>();
         fake.onSignIn = (Map<Object?, Object?> _) => pending.future;
         final Future<OAuthResult> running = _flow().run(presenter: presenter);
         await pumpEventQueue();
         await presenter.cancelPending();
-        pending.completeError(PlatformException(code: 'canceled'));
+        pending.completeError(PlatformException(code: 'appCanceled'));
         final String byApp = await cancelledMessage(running);
 
         expect(byPerson, 'Facebook Login was cancelled.');
@@ -932,8 +932,8 @@ void main() {
       await pumpEventQueue();
       await presenter.cancelPending();
       expect(fake.cancels, hasLength(1));
-      // The native side answers a cancelled sign-in with `canceled`.
-      pending.completeError(PlatformException(code: 'canceled'));
+      // The native side answers a sign-in the app cancelled with `appCanceled`.
+      pending.completeError(PlatformException(code: 'appCanceled'));
       await expectLater(first, throwsA(isA<SecureFlowCancelled>()));
 
       fake.onSignIn = null;
