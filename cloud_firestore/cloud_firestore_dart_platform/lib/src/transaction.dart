@@ -13,14 +13,20 @@ import 'value_codec.dart';
 /// it checks that every read comes before the first write and commits when the
 /// handler of `runTransaction` completes.
 class DartTransaction extends TransactionPlatform {
-  /// The platform view of [_transaction], a transaction of [_firestore].
-  DartTransaction(this._firestore, this._transaction);
+  /// The platform view of [_transaction], a transaction of [_firestore] run
+  /// on its `cloud_firestore_dart` instance [_delegate].
+  DartTransaction(this._firestore, this._delegate, this._transaction);
 
   final DartFirebaseFirestore _firestore;
+
+  /// The instance that runs [_transaction]. The references are made on it
+  /// also after a new one replaced it (when its `firebase_app_dart` app was
+  /// deleted), so the transaction fails as on that instance.
+  final fs.FirebaseFirestore _delegate;
   final fs.Transaction _transaction;
 
   fs.DocumentReference<Map<String, Object?>> _ref(String path) =>
-      _firestore.delegate.doc(path);
+      _delegate.doc(path);
 
   /// Not used by this implementation: the writes are applied to the
   /// transaction as they are made, not collected as commands.

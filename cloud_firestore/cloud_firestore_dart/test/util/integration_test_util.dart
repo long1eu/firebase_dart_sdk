@@ -629,15 +629,38 @@ class IntegrationTestUtil {
   /// not retry. The chaos oracle has the same problem and retries its read instead (ChaosEnv.serverDocs).
   ///
   /// The bound is wide: on a busy emulator over long polling a listener took up to 20 s to be in sync, and a
-  /// `Source.server` get, which this replaces, waits without a bound while the client is online.
+  /// `Source.server` get, which this replaces, waits without a bound while the client is online. The listener is
+  /// cancelled when the snapshot comes, on an error and on the timeout.
   static Future<DocumentSnapshot<T>> serverSnapshot<T>(
     DocumentReference<T> doc, {
     Duration timeout = const Duration(seconds: 60),
-  }) {
-    return doc
+  }) async {
+    final Completer<DocumentSnapshot<T>> found =
+        Completer<DocumentSnapshot<T>>();
+    final StreamSubscription<DocumentSnapshot<T>> subscription = doc
         .snapshots(includeMetadataChanges: true)
-        .firstWhere((DocumentSnapshot<T> s) => !s.metadata.isFromCache)
-        .timeout(timeout);
+        .listen(
+          (DocumentSnapshot<T> s) {
+            if (!s.metadata.isFromCache && !found.isCompleted) {
+              found.complete(s);
+            }
+          },
+          onError: (Object e, StackTrace st) {
+            if (!found.isCompleted) {
+              found.completeError(e, st);
+            }
+          },
+          onDone: () {
+            if (!found.isCompleted) {
+              found.completeError(StateError('No snapshot from the server'));
+            }
+          },
+        );
+    try {
+      return await found.future.timeout(timeout);
+    } finally {
+      await subscription.cancel();
+    }
   }
 
   static List<Map<String, Object?>> querySnapshotToValues(

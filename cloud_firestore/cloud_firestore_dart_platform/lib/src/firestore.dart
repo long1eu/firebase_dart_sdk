@@ -393,9 +393,12 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   }) {
     return guard(() async {
       T? result;
-      await delegate.runTransaction<void>(
+      final fs.FirebaseFirestore running = delegate;
+      await running.runTransaction<void>(
         (fs.Transaction transaction) async {
-          result = await transactionHandler(DartTransaction(this, transaction));
+          result = await transactionHandler(
+            DartTransaction(this, running, transaction),
+          );
         },
         timeout: timeout,
         maxAttempts: maxAttempts,

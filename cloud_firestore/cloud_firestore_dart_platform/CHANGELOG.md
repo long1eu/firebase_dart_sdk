@@ -5,8 +5,11 @@
   a new instance on a new `firebase_app_dart` app while the FlutterFire app exists (with the `settings` set in
   between, which no longer go to the shut-down instance); when the FlutterFire app was
   deleted too, it throws `firebase_core`'s `no-app`, as `Firebase.app` does, and creates nothing. Before, the
-  shut-down instance stayed in use, and a later start (after `terminate`) created the `firebase_app_dart` app again
-  even without the FlutterFire app.
+  shut-down instance stayed in use and its operations failed with `failed-precondition` ("The client has already been
+  terminated"), and a later start (after `terminate`) created the `firebase_app_dart` app again even without the
+  FlutterFire app. A `WriteBatch` or transaction opened before the deletion stays on the shut-down instance and still
+  fails with `failed-precondition`. When the FlutterFire app was deleted and created again with other options, the
+  next start throws a `StateError`, as the Realtime Database adapter does, instead of using the earlier options.
 - An IPv6 emulator host is read correctly, with or without brackets: `useFirestoreEmulator('::1', 8080)`,
   `('[::1]', 8080)`, `('fe80::1', 8080)` and `('[fe80::1]', 8080)` reach the emulator at that address, also through
   `Settings(host: '[::1]:8080')`. A bracketed host used to reach `cloud_firestore_dart` with its brackets, and on the

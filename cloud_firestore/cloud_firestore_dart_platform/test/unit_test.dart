@@ -5,7 +5,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart' as fs;
 import 'package:cloud_firestore_dart_platform/cloud_firestore_dart_platform.dart';
 import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart'
-    show FieldValueFactoryPlatform, FirebaseFirestorePlatform;
+    show
+        FieldValueFactoryPlatform,
+        FirebaseFirestorePlatform,
+        WriteBatchPlatform;
 import 'package:cloud_firestore_dart_platform/src/errors.dart';
 import 'package:cloud_firestore_dart_platform/src/value_codec.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
@@ -202,6 +205,61 @@ void main() {
       expect(() => platform.delegate, throwsA(noApp));
       await expectLater(platform.waitForPendingWrites(), throwsA(noApp));
       expect(dartAppNamed(app.name), isFalse);
+    });
+
+    test('with the FlutterFire app created again with other options: the '
+        'next use throws a StateError', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'flutterfire-app-recreated',
+        options: _options,
+      );
+      final DartFirebaseFirestore platform = platformOf(app);
+      final fs.FirebaseFirestore before = platform.delegate;
+      await app.delete();
+      await before.app.delete().catchError((Object _) {});
+      final FirebaseApp again = await Firebase.initializeApp(
+        name: app.name,
+        options: const FirebaseOptions(
+          apiKey: 'test-api-key',
+          appId: '1:1:web:1',
+          messagingSenderId: '1',
+          projectId: 'demo-unit-other',
+        ),
+      );
+
+      expect(() => platform.delegate, throwsStateError);
+      expect(dartAppNamed(app.name), isFalse);
+      await again.delete();
+    });
+
+    test('a batch opened before the deletion stays on its instance: the '
+        'commit fails with failed-precondition', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'dart-app-deleted-batch',
+        options: _options,
+      );
+      final DartFirebaseFirestore platform = platformOf(app);
+      final WriteBatchPlatform batch = platform.batch();
+      await platform.delegate.app.delete();
+
+      batch.set('c/d', <String, dynamic>{'a': 1});
+      await expectLater(
+        batch.commit(),
+        throwsA(
+          isA<FirebaseException>()
+              .having(
+                (FirebaseException e) => e.plugin,
+                'plugin',
+                'cloud_firestore',
+              )
+              .having(
+                (FirebaseException e) => e.code,
+                'code',
+                'failed-precondition',
+              ),
+        ),
+      );
+      await app.delete();
     });
   });
 

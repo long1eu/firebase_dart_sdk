@@ -176,7 +176,7 @@ void main() {
       final DocumentSnapshot<Map<String, Object?>> seen =
           await IntegrationTestUtil.serverSnapshot(doc);
       expect(seen.data(), <String, Object?>{'v': 2});
-    });
+    }, timeout: const Timeout(Duration(seconds: 120)));
 
     test('issued before the first connection land exactly once', () async {
       env.proxy.disconnect();

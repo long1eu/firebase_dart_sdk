@@ -148,7 +148,8 @@ abstract final class FirebaseStorageDart {
   /// streamed, ranged download), `listPages`, `putBytes` without a task, or
   /// `httpStatus` and `serverResponse` on the errors. [bucket] is the default
   /// bucket of the app by default. Only for an app whose `FirebaseStorage`
-  /// this package implements.
+  /// this package implements. Throws `firebase_core`'s `no-app`
+  /// [FirebaseException] when [app] was deleted, and creates nothing.
   static fs.FirebaseStorage clientFor(FirebaseApp app, {String? bucket}) {
     String? name = bucket ?? app.options.storageBucket;
     if (name == null) {
