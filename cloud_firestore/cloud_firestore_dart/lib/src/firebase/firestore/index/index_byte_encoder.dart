@@ -10,8 +10,10 @@ abstract class DirectionalIndexByteEncoder {
   // Note: This code is copied from the backend. Code that is not used by
   // Firestore was removed.
 
+  /// Writes a byte string, ordered as the bytes are.
   void writeBytes(List<int> val);
 
+  /// Writes a string, ordered as its UTF-8 bytes are.
   void writeString(String val);
 
   /// Writes a signed 64-bit integer. An [int] is enough for everything the
@@ -19,10 +21,13 @@ abstract class DirectionalIndexByteEncoder {
   /// [writeInt64] for values that need all 64 bits on the web.
   void writeLong(int val) => writeInt64(Int64(val));
 
+  /// Writes a signed 64-bit integer, ordered numerically.
   void writeInt64(Int64 val);
 
+  /// Writes a double, ordered numerically (see [OrderedCodeWriter.writeDoubleAscending]).
   void writeDouble(double val);
 
+  /// Writes the infinity marker, which sorts after every other value.
   void writeInfinity();
 }
 
@@ -30,6 +35,7 @@ abstract class DirectionalIndexByteEncoder {
 /// actual encoding. Both directions write into the same buffer, so that the
 /// segments of one index entry can have different directions.
 class IndexByteEncoder {
+  /// Creates an encoder with an empty buffer.
   IndexByteEncoder() {
     _ascending = _AscendingIndexByteEncoder(_orderedCode);
     _descending = _DescendingIndexByteEncoder(_orderedCode);
@@ -42,12 +48,16 @@ class IndexByteEncoder {
   /// Appends [encodedBytes] as they are.
   void seed(List<int> encodedBytes) => _orderedCode.seed(encodedBytes);
 
+  /// Returns the encoder that writes the given segment kind: descending for
+  /// [SegmentKind.descending], otherwise ascending. Both write to the same buffer.
   DirectionalIndexByteEncoder forKind(SegmentKind kind) {
     return kind == SegmentKind.descending ? _descending : _ascending;
   }
 
+  /// The bytes written so far by both directions.
   Uint8List get encodedBytes => _orderedCode.encodedBytes();
 
+  /// Clears the buffer so the encoder can be reused.
   void reset() => _orderedCode.reset();
 }
 

@@ -193,13 +193,18 @@ class ExactNumber implements Comparable<ExactNumber> {
     return (digits.substring(start, end), exponent + digits.length - end);
   }
 
+  /// Not a number. It sorts before every other number and equals itself, as Firestore orders NaN.
   static final ExactNumber nan = ExactNumber._decimal(_Kind.nan, false, '', 0);
+
+  /// Positive infinity; it sorts after every finite number.
   static final ExactNumber positiveInfinity = ExactNumber._decimal(
     _Kind.positiveInfinity,
     false,
     '',
     0,
   );
+
+  /// Negative infinity; it sorts before every finite number.
   static final ExactNumber negativeInfinity = ExactNumber._decimal(
     _Kind.negativeInfinity,
     true,
@@ -236,8 +241,10 @@ class ExactNumber implements Comparable<ExactNumber> {
 
   static bool _isDigit(int codeUnit) => codeUnit >= 0x30 && codeUnit <= 0x39;
 
+  /// Whether this is NaN.
   bool get isNaN => _kind == _Kind.nan;
 
+  /// Whether this is positive or negative infinity.
   bool get isInfinite =>
       _kind == _Kind.positiveInfinity || _kind == _Kind.negativeInfinity;
 

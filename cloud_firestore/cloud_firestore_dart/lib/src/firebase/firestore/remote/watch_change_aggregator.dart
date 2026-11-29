@@ -31,6 +31,8 @@ import 'package:firebase_app_dart/internal.dart';
 
 /// A helper class to accumulate watch changes into a [RemoteEvent] and other target information.
 class WatchChangeAggregator {
+  /// Creates an aggregator that reads the targets it needs to know about (their remote keys,
+  /// queries and the database id) from [_targetMetadataProvider].
   WatchChangeAggregator(this._targetMetadataProvider);
 
   final TargetMetadataProvider _targetMetadataProvider;
@@ -428,6 +430,7 @@ class WatchChangeAggregator {
     }
   }
 
+  /// Stops tracking [targetId] and drops its accumulated state.
   void removeTarget(int targetId) => _targetStates.remove(targetId);
 
   /// Returns the current count of documents in the target. This includes both the number of
@@ -508,6 +511,7 @@ class WatchChangeAggregator {
 
 /// Interface implemented by [RemoteStore] to expose target metadata to the [WatchChangeAggregator].
 class TargetMetadataProvider {
+  /// Creates a provider from the three lookups.
   const TargetMetadataProvider({
     required this.getRemoteKeysForTarget,
     required this.getQueryDataForTarget,

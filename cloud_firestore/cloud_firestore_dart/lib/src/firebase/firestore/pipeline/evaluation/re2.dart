@@ -14,6 +14,7 @@
 
 /// Thrown for a pattern RE2 rejects.
 class InvalidPattern implements Exception {
+  /// Creates the exception.
   const InvalidPattern();
 }
 
@@ -21,8 +22,10 @@ class InvalidPattern implements Exception {
 /// file does not implement, or a pattern or an input too large to match
 /// locally within [maxRe2Steps].
 class UnsupportedPattern implements Exception {
+  /// Creates an exception that explains in [message] what is not supported.
   UnsupportedPattern(this.message);
 
+  /// What is not supported, for the log or error text.
   final String message;
 
   @override
@@ -881,14 +884,20 @@ class _Compiler {
 
 /// A match of an [Re2] in a string. Positions are UTF-16 indices.
 class Re2Match {
+  /// Creates a match over [input] with the capture offsets [_captures] (start and end of each
+  /// group, -1 for a group that did not take part) and the group indices of the named groups in
+  /// [_names].
   Re2Match(this.input, this._captures, this._names);
 
+  /// The string that was matched.
   final String input;
   final List<int> _captures;
   final Map<String, int> _names;
 
+  /// The index in [input] where the match starts.
   int get start => _captures[0];
 
+  /// The index in [input] where the match ends, exclusive.
   int get end => _captures[1];
 
   /// The number of capturing groups of the pattern.
@@ -902,6 +911,8 @@ class Re2Match {
     return s < 0 || e < 0 ? null : input.substring(s, e);
   }
 
+  /// The text of the group called [name], or null if it did not take part in the match. Throws an
+  /// [ArgumentError] if the pattern has no such group.
   String? namedGroup(String name) {
     final int? index = _names[name];
     if (index == null) {

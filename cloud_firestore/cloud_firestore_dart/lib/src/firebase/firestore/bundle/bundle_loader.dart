@@ -29,6 +29,9 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/snapshot_versi
 /// A class to process the elements from a bundle, load them into local storage and provide progress update while
 /// loading.
 class BundleLoader {
+  /// Creates a loader for the bundle described by [_bundleMetadata]. It reports progress against
+  /// the totals of the metadata and hands the loaded content to [_bundleCallback] when the bundle
+  /// is complete.
   BundleLoader(this._bundleCallback, this._bundleMetadata);
 
   final BundleCallback _bundleCallback;

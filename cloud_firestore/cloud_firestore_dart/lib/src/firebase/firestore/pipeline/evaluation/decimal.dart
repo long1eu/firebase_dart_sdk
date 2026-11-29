@@ -21,6 +21,9 @@ import 'dart:typed_data';
 class Decimal {
   Decimal._(this._kind, this.negative, this.coefficient, this.exponent);
 
+  /// Creates the number `coefficient * 10^exponent`, negative when [negative] is given as true or,
+  /// by default, when [coefficient] is. The coefficient is stored as its absolute value and rounded
+  /// to 34 digits.
   factory Decimal.finite(BigInt coefficient, int exponent, {bool? negative}) {
     final bool isNegative = negative ?? coefficient.isNegative;
     return Decimal._(
@@ -31,6 +34,7 @@ class Decimal {
     )._rounded();
   }
 
+  /// Creates a decimal with the value of [value].
   factory Decimal.fromInt(int value) => Decimal.finite(BigInt.from(value), 0);
 
   /// The exact value of [value], rounded to 34 digits.
@@ -100,13 +104,18 @@ class Decimal {
     r'^([+-])?(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$',
   );
 
+  /// Not a number. It equals itself and sorts before every other number.
   static final Decimal nan = Decimal._(_DecimalKind.nan, false, BigInt.zero, 0);
+
+  /// Positive infinity.
   static final Decimal infinity = Decimal._(
     _DecimalKind.infinity,
     false,
     BigInt.zero,
     0,
   );
+
+  /// Negative infinity.
   static final Decimal negativeInfinity = Decimal._(
     _DecimalKind.infinity,
     true,
@@ -121,13 +130,26 @@ class Decimal {
   static final BigInt _limit = _ten.pow(precision);
 
   final _DecimalKind _kind;
+
+  /// Whether the number is negative. Also set for negative infinity and negative zero.
   final bool negative;
+
+  /// The digits of the number as a non-negative integer, at most 34 of them for a finite number.
   final BigInt coefficient;
+
+  /// The power of ten the [coefficient] is multiplied by.
   final int exponent;
 
+  /// Whether this is NaN.
   bool get isNaN => _kind == _DecimalKind.nan;
+
+  /// Whether this is positive or negative infinity.
   bool get isInfinite => _kind == _DecimalKind.infinity;
+
+  /// Whether this is neither NaN nor an infinity.
   bool get isFinite => _kind == _DecimalKind.finite;
+
+  /// Whether this is a finite zero (of either sign).
   bool get isZero => isFinite && coefficient == BigInt.zero;
 
   /// The signed coefficient.
@@ -182,12 +204,15 @@ class Decimal {
     );
   }
 
+  /// Returns the number with the opposite sign; NaN is returned as it is.
   Decimal operator -() =>
       isNaN ? this : Decimal._(_kind, !negative, coefficient, exponent);
 
+  /// Returns the number without its sign; NaN and positive numbers are returned as they are.
   Decimal abs() =>
       negative ? Decimal._(_kind, false, coefficient, exponent) : this;
 
+  /// Returns the sum, rounded to 34 digits. Adding infinities of opposite signs gives NaN.
   Decimal operator +(Decimal other) {
     if (isNaN || other.isNaN) {
       return nan;
@@ -248,8 +273,10 @@ class Decimal {
     );
   }
 
+  /// Returns the difference, rounded to 34 digits.
   Decimal operator -(Decimal other) => this + (-other);
 
+  /// Returns the product, rounded to 34 digits. Zero times infinity gives NaN.
   Decimal operator *(Decimal other) {
     if (isNaN || other.isNaN) {
       return nan;
@@ -268,6 +295,9 @@ class Decimal {
     );
   }
 
+  /// Returns the quotient, rounded to 34 digits. Dividing by zero gives an infinity of the matching
+  /// sign, zero over zero and infinity over infinity give NaN, and a finite number over infinity
+  /// gives zero.
   Decimal operator /(Decimal other) {
     if (isNaN || other.isNaN) {
       return nan;
@@ -458,6 +488,8 @@ class Decimal {
     }
   }
 
+  /// Orders the numbers numerically, so equal values with different exponents compare equal. NaN
+  /// equals itself and sorts before every other number.
   int compareTo(Decimal other) {
     // NaN is equal to itself and smaller than every other number.
     if (isNaN || other.isNaN) {
@@ -495,6 +527,8 @@ class Decimal {
     return coefficient % _ten.pow(-exponent) == BigInt.zero;
   }
 
+  /// Returns the nearest double, parsing the decimal string of the number; NaN and the infinities
+  /// map to their double counterparts.
   double toDouble() {
     if (isNaN) {
       return double.nan;

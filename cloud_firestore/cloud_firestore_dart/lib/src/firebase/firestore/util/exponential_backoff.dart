@@ -20,6 +20,9 @@ import 'package:meta/meta.dart';
 /// is performed.
 class ExponentialBackoff {
   // Initial backoff set to 1s according to https://cloud.google.com/apis/design/errors.
+  /// Creates a backoff that schedules its delayed operations on [scheduler] under [taskId]. The
+  /// delay starts at [initialDelay], grows by [backoffFactor] after each attempt and never exceeds
+  /// [maxDelay]; each delay gets random jitter. [now] is the clock, replaceable in tests.
   ExponentialBackoff(
     TaskScheduler scheduler,
     TaskId taskId, {
@@ -102,6 +105,7 @@ class ExponentialBackoff {
     }
   }
 
+  /// Cancels the delayed operation that is waiting to run, if any.
   void cancel() {
     final TimerTask? timerTask = _timerTask;
     if (timerTask != null) {

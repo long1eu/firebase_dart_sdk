@@ -20,6 +20,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.d
 
 /// A document that was saved to a bundle.
 class BundleDocument implements BundleElement {
+  /// Creates an element that carries [document].
   const BundleDocument(this.document);
 
   /// The document.

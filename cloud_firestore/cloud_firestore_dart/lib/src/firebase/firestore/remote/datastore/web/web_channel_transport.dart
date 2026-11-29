@@ -24,6 +24,9 @@ import 'package:protobuf/protobuf.dart';
 /// A [FirestoreTransport] that only needs HTTP requests with streamed
 /// responses. Messages are exchanged as proto3 JSON.
 class WebChannelTransport implements FirestoreTransport {
+  /// Creates a transport for the database in [databaseInfo], sending requests through [_http] with
+  /// the headers of [_options]. Unary RPCs time out after [unaryTimeout];
+  /// [longPollingDetectionTimeout] bounds the auto-detection of long polling.
   WebChannelTransport(
     this._http,
     DatabaseInfo databaseInfo,

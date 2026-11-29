@@ -17,9 +17,11 @@ import 'package:cloud_firestore_dart/src/database_collection/lltb_value_node.dar
 /// in practice than an ArraySortedMap for small collections. It also uses about
 /// twice as much memory.
 class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
+  /// Creates a map ordered by [comparator] over the tree below [root], which is empty by default.
   RBTreeSortedMap(this.comparator, [LLRBNode<K, V>? root])
     : _root = root ?? LLRBEmptyNode<K, V>();
 
+  /// Creates a map from [values], ordered by [comparator].
   factory RBTreeSortedMap.fromMap(Map<K, V> values, Comparator<K> comparator) {
     // One pass over the entries instead of a lookup of every key in the map; already sorted entries (a scan by key)
     // are not sorted again.
@@ -49,6 +51,8 @@ class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
   @override
   Comparator<K> comparator;
 
+  /// Builds a map from [keys], reading the value of each key from [values] under the key
+  /// [translator] gives for it. The [keys] list is sorted in place.
   static RBTreeSortedMap<A, C> buildFrom<A, B, C>(
     List<A> keys,
     Map<B, C> values,
@@ -64,9 +68,11 @@ class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
   }
 
   // For testing purposes
+  /// The root node of the tree. For tests.
   LLRBNode<K, V> get root => _root;
 
   // private
+  /// Returns the node of [key], or null when the tree does not have it.
   LLRBNode<K, V>? getNode(K key) {
     LLRBNode<K, V> node = _root;
     while (!node.isEmpty) {
@@ -250,7 +256,11 @@ class RBTreeSortedMap<K, V> extends ImmutableSortedMap<K, V> {
   }
 }
 
+/// Builds a tree from sorted keys and values in linear time, as the Android SDK's
+/// `RBTreeSortedMap.Builder` does: the length is split into red and black "pennants" of power-of-
+/// two sizes.
 class RBTreeSortedMapBuilder<A, C> {
+  /// Creates a builder over the parallel lists [keys] and [values].
   RBTreeSortedMapBuilder(this.keys, this.values);
 
   /// Sorted.
@@ -302,6 +312,8 @@ class RBTreeSortedMapBuilder<A, C> {
     }
   }
 
+  /// Builds a tree from [keys], reading the value of each key from [values] under the key
+  /// [translator] gives for it. The [keys] list is sorted in place.
   static RBTreeSortedMap<A, C> buildFrom<A, B, C>(
     List<A> keys,
     Map<B, C> values,
@@ -344,13 +356,21 @@ class RBTreeSortedMapBuilder<A, C> {
   }
 }
 
+/// One chunk of the base {1, 2} representation of a size: [chunkSize] elements, and whether its
+/// digit is a one (a single black pennant) or a two (a black and a red one).
 class BooleanChunk {
+  /// Whether the digit of this chunk is a one.
   late bool isOne;
+
+  /// The number of elements in the chunk.
   late int chunkSize;
 }
 
 // ignore: camel_case_types
+/// The digits, most significant first, of the number of entries in base {1, 2}: a numeral system
+/// whose digits are 1 and 2, which gives the sizes of the subtrees [RBTreeSortedMapBuilder] builds.
 class Base1_2 extends Iterable<BooleanChunk> {
+  /// Creates the digits for a map of [size] entries.
   factory Base1_2(int size) {
     final int toCalc = size + 1;
     final int length = (log(toCalc) / log(2)).floor();
@@ -365,6 +385,8 @@ class Base1_2 extends Iterable<BooleanChunk> {
 
   @override
   final int length;
+
+  /// The digits of the number, as a bit mask over [length] positions.
   int value;
 
   /// Iterates over bools for whether or not a particular digit is a '1' in

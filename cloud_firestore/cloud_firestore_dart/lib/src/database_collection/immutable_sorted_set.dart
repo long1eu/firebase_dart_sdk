@@ -5,7 +5,11 @@
 import 'package:cloud_firestore_dart/src/database_collection/immutable_sorted_map.dart';
 import 'package:cloud_firestore_dart/src/database_collection/standard_compartor.dart';
 
+/// A sorted set that is never modified: [insert] and [remove] return a new set. It is an
+/// [ImmutableSortedMap] whose values are not used. Mirrors the Android SDK's `ImmutableSortedSet`.
 class ImmutableSortedSet<T> extends Iterable<T> {
+  /// Creates a set of [elements] ordered by [comparator], which defaults to the natural order of
+  /// the elements.
   factory ImmutableSortedSet([List<T>? elements, Comparator<T>? comparator]) {
     return ImmutableSortedSet<T>._(
       ImmutableSortedMap.buildFrom(
@@ -41,11 +45,13 @@ class ImmutableSortedSet<T> extends Iterable<T> {
     return element is T && _map.containsKey(element);
   }
 
+  /// Returns a set without [entry]; the same set when it is absent.
   ImmutableSortedSet<T> remove(T entry) {
     final ImmutableSortedMap<T, void> newMap = _map.remove(entry);
     return (newMap == _map) ? this : ImmutableSortedSet<T>._(newMap);
   }
 
+  /// Returns a set with [entry] added.
   ImmutableSortedSet<T> insert(T entry) {
     return ImmutableSortedSet<T>._(_map.insert(entry, null));
   }
@@ -65,10 +71,13 @@ class ImmutableSortedSet<T> extends Iterable<T> {
     return result;
   }
 
+  /// The order of the elements.
   Comparator<T> get comparator => _map.comparator;
 
+  /// The smallest element, or null when the set is empty.
   T? get minEntry => _map.minKey;
 
+  /// The largest element, or null when the set is empty.
   T? get maxEntry => _map.maxKey;
 
   @override
@@ -80,20 +89,25 @@ class ImmutableSortedSet<T> extends Iterable<T> {
   @override
   Iterator<T> get iterator => _getIterator(_map.iterator).iterator;
 
+  /// An iterator from the largest element to the smallest.
   Iterator<T> get reverseIterator {
     return _getIterator(_map.reverseIterator).iterator;
   }
 
+  /// An iterator from [key], or the first element after it, upwards.
   Iterator<T> iteratorFrom(T key) {
     return _getIterator(_map.iteratorFrom(key)).iterator;
   }
 
+  /// An iterator from [key], or the first element before it, downwards.
   Iterator<T> reverseIteratorFrom(T key) {
     return _getIterator(_map.reverseIteratorFrom(key)).iterator;
   }
 
+  /// Returns the greatest element smaller than [entry], or null when there is none.
   T? getPredecessorEntry(T entry) => _map.getPredecessorKey(entry);
 
+  /// Returns the position of [entry] in order, or -1 when it is not in the set.
   int indexOf(T entry) => _map.indexOf(entry);
 
   Iterable<T> _getIterator(Iterator<MapEntry<T, void>> it) sync* {

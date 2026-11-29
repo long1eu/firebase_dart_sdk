@@ -7,14 +7,18 @@ import 'package:firebase_app_dart/internal.dart';
 /// Simple wrapper around a nullable UID. Mostly exists to make code more
 /// readable and for use as a key in maps (since keys cannot be null).
 class User {
+  /// Creates a user with the given [uid], or the unauthenticated user when [uid] is null.
   const User([this.uid]);
 
+  /// The user that is not signed in; its [uid] is null.
   static const User unauthenticated = User();
 
   // Porting note: no GOOGLE_CREDENTIALS or FIRST_PARTY on Android, see Token
   // for more details.
+  /// The id of the signed-in user, or null for the unauthenticated user.
   final String? uid;
 
+  /// Whether a user is signed in, that is, whether [uid] is set.
   bool get isAuthenticated => uid != null;
 
   @override

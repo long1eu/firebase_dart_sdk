@@ -15,6 +15,7 @@ const User mockUser = User('mock-user');
 /// `mockUserToken` of the emulator settings. Port of
 /// `EmulatorAuthCredentialsProvider` of the JS SDK.
 class EmulatorCredentialsProvider extends CredentialsProvider {
+  /// Creates a provider that always returns [_token] and reports its user as the only user.
   EmulatorCredentialsProvider(this._token)
     : _onChange = BehaviorSubject<User>.seeded(_token.user);
 

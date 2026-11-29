@@ -20,8 +20,10 @@ import 'package:fixnum/fixnum.dart';
 
 /// Thrown by [BloomFilter.create] if the given arguments are not valid.
 class BloomFilterCreateException implements Exception {
+  /// Creates an exception with the given [message].
   BloomFilterCreateException(this.message);
 
+  /// What was wrong with the arguments.
   final String message;
 
   @override

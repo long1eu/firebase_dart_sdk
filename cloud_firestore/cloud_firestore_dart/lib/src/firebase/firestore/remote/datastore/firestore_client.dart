@@ -8,6 +8,8 @@ part of 'datastore.dart';
 /// [StatusCode.unauthenticated]. The listen and write streams invalidate it themselves, only while they are not
 /// healthy (see [BaseStream]), as upstream does.
 class FirestoreClient {
+  /// Creates a client that sends its calls on [transport] with the metadata of [_optionsProvider].
+  /// A [callReleaser] may be given, for tests; otherwise a new one is used.
   @visibleForTesting
   FirestoreClient(
     FirestoreTransport transport,

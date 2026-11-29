@@ -21,6 +21,8 @@ import 'package:collection/collection.dart';
 
 /// Metadata describing a Firestore document saved in the bundle.
 class BundledDocumentMetadata implements BundleElement {
+  /// Creates the metadata of the document [key], read at [readTime], that matches the queries named
+  /// in [queries]. [exists] is false for a document that was deleted at that time.
   const BundledDocumentMetadata(
     this.key,
     this.readTime,

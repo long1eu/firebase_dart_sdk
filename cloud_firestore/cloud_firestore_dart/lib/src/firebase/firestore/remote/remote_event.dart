@@ -16,6 +16,8 @@ import 'package:firebase_app_dart/internal.dart';
 /// to the state or the set of documents in our watched targets) and
 /// [documentUpdates] (changes to the actual documents).
 class RemoteEvent {
+  /// Creates an event from its parts. Targets, mismatches and the snapshot version default to empty
+  /// or [SnapshotVersion.none].
   const RemoteEvent({
     required this.documentUpdates,
     required this.resolvedLimboDocuments,

@@ -34,17 +34,22 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/value/value_bo
 
 /// An encoder of one direction (`DirectionalIndexByteEncoder` of the JS SDK).
 abstract class JsDirectionalIndexByteEncoder {
+  /// Writes a byte string, ordered as the bytes are.
   void writeBytes(List<int> value);
 
+  /// Writes a string, ordered as its UTF-8 bytes are.
   void writeString(String value);
 
+  /// Writes a number the way the JS SDK does (every number as a double).
   void writeNumber(double value);
 
+  /// Writes the infinity marker, which sorts after every other value.
   void writeInfinity();
 }
 
 /// `IndexByteEncoder` of the JS SDK: both directions write into one buffer.
 class JsIndexByteEncoder {
+  /// Creates an encoder with an empty buffer.
   JsIndexByteEncoder() {
     _ascending = _JsAscending(_orderedCode);
     _descending = _JsDescending(_orderedCode);
@@ -61,6 +66,7 @@ class JsIndexByteEncoder {
   JsDirectionalIndexByteEncoder forKind(SegmentKind kind) =>
       kind == SegmentKind.ascending ? _ascending : _descending;
 
+  /// The bytes written so far by both directions.
   Uint8List get encodedBytes => _orderedCode.encodedBytes();
 }
 
@@ -105,6 +111,7 @@ class _JsDescending implements JsDirectionalIndexByteEncoder {
 class JsIndexValueWriter {
   const JsIndexValueWriter._();
 
+  /// The shared instance; the writer has no state.
   static const JsIndexValueWriter instance = JsIndexValueWriter._();
 
   static const double _typeNull = 5;

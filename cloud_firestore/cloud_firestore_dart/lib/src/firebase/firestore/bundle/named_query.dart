@@ -20,6 +20,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/snapshot_versi
 
 /// Represents a named query saved by the SDK in its local storage.
 class NamedQuery implements BundleElement {
+  /// Creates a named query called [name] for [bundledQuery], valid as of [readTime].
   const NamedQuery(this.name, this.bundledQuery, this.readTime);
 
   /// The name of the query.

@@ -7,7 +7,12 @@ import 'dart:collection';
 import 'package:cloud_firestore_dart/src/database_collection/llrb_node.dart';
 import 'package:cloud_firestore_dart/src/database_collection/lltb_value_node.dart';
 
+/// Iterates the entries of a tree in key order, or in reverse key order, optionally starting at a
+/// given key. It walks the tree with an explicit stack of the nodes still to be visited.
 class ImmutableSortedMapIterator<K, V> implements Iterator<MapEntry<K, V>> {
+  /// Creates an iterator over the tree below [root]. With [startKey] it starts at that key, or at
+  /// the first key after it (before it, when [isReverse]); otherwise at the first entry.
+  /// [comparator] orders the keys.
   ImmutableSortedMapIterator(
     LLRBNode<K, V> root,
     K? startKey,
@@ -47,8 +52,10 @@ class ImmutableSortedMapIterator<K, V> implements Iterator<MapEntry<K, V>> {
     }
   }
 
+  /// The nodes whose entries are still to be visited, the next one last.
   final Queue<LLRBValueNode<K, V>> nodeStack;
 
+  /// Whether the iteration goes from the largest key to the smallest.
   final bool isReverse;
 
   MapEntry<K, V>? _current;

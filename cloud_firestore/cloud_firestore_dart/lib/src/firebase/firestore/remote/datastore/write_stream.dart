@@ -4,7 +4,12 @@
 
 part of 'datastore.dart';
 
+/// The stream that sends mutation batches to the backend and receives their results. A handshake
+/// (the first request, which carries no mutations) must complete before mutations can be written.
+/// Mirrors the Android SDK's `WriteStream`.
 class WriteStream extends BaseStream<proto.WriteRequest, proto.WriteResponse> {
+  /// Creates a write stream on [client] that schedules its timers on [scheduler] and encodes with
+  /// [serializer].
   factory WriteStream({
     required FirestoreClient client,
     required TaskScheduler scheduler,
@@ -16,6 +21,8 @@ class WriteStream extends BaseStream<proto.WriteRequest, proto.WriteResponse> {
     return WriteStream.test(client, scheduler, serializer, controller);
   }
 
+  /// Creates a write stream that publishes on [eventsController]. For tests, which inject their own
+  /// controller.
   @visibleForTesting
   WriteStream.test(
     FirestoreClient client,
@@ -140,13 +147,20 @@ class WriteStream extends BaseStream<proto.WriteRequest, proto.WriteResponse> {
   static final Uint8List emptyStreamToken = Uint8List(0);
 }
 
+/// The handshake request was acknowledged, so the stream accepts mutations. Carries no data.
 class HandshakeCompleteEvent extends StreamEvent {
+  /// Creates the event.
   const HandshakeCompleteEvent();
 }
 
+/// A write response arrived for a batch of mutations.
 class OnWriteResponse extends StreamEvent {
+  /// Creates a response event for the commit [version] and the per-mutation [results].
   const OnWriteResponse(this.version, this.results);
 
+  /// The commit version reported by the backend for the batch.
   final SnapshotVersion version;
+
+  /// The result of each mutation of the batch, in the order the mutations were sent.
   final List<MutationResult> results;
 }

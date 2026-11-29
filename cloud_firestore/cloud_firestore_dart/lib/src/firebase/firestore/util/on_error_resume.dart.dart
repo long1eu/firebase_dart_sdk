@@ -19,11 +19,14 @@ import 'dart:async';
 ///           new Observable.just(e is StateError ? 1 : 0)
 ///       .listen(print); // prints 0
 class OnErrorResumeStreamTransformer<T> extends StreamTransformerBase<T, T> {
+  /// Creates a transformer that, when the source stream emits an error, continues with the stream
+  /// that [recoveryFn] returns for that error.
   OnErrorResumeStreamTransformer(Stream<T> Function(dynamic error) recoveryFn)
     : transformer = _buildTransformer<T>(
         (dynamic error, [StackTrace? stackTrace]) => recoveryFn(error),
       );
 
+  /// The underlying transformer that implements the behaviour.
   final StreamTransformer<T, T> transformer;
 
   @override

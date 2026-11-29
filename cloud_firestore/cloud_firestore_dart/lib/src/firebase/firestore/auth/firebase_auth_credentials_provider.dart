@@ -14,6 +14,8 @@ import 'package:rxdart/rxdart.dart';
 /// [FirebaseAuthCredentialsProvider] uses Firebase Auth via [FirebaseApp] to
 /// get an auth token.
 class FirebaseAuthCredentialsProvider extends CredentialsProvider {
+  /// Creates a provider that gets tokens from [authProvider] and follows its sign-in changes while
+  /// the user changes are being listened to.
   FirebaseAuthCredentialsProvider(this.authProvider) {
     _onUserChange = BehaviorSubject<User>.seeded(
       getUser(),
@@ -66,6 +68,7 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
   StreamSubscription<AuthTokenChange>? _tokenSubscription;
   bool _wasUnsubscribed = false;
 
+  /// The source of auth tokens and sign-in changes, usually the Firebase Auth instance of the app.
   final AuthTokenProvider authProvider;
 
   /// Counter used to detect if the token changed while a getToken request was

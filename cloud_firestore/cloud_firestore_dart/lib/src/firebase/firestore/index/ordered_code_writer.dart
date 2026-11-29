@@ -19,12 +19,22 @@ class OrderedCodeWriter {
   // Note: This code is copied from the backend. Code that is not used by
   // Firestore was removed.
 
+  /// Escape byte that starts the escaped forms of a zero byte ([nullByte]) and of the terminator
+  /// ([separator]).
   static const int escape1 = 0x00;
+
+  /// Follows [escape1] to encode a zero byte of the data.
   static const int nullByte = 0xff; // Combined with escape1
+  /// Follows [escape1] to terminate a byte string or a string.
   static const int separator = 0x01; // Combined with escape1
 
+  /// Escape byte that starts the escaped forms of an 0xff byte ([ffByte]) and of the infinity
+  /// marker ([infinity]).
   static const int escape2 = 0xff;
+
+  /// Follows [escape2] to encode the infinity marker, which sorts after every other value.
   static const int infinity = 0xff; // Combined with escape2
+  /// Follows [escape2] to encode an 0xff byte of the data.
   static const int ffByte = 0x00; // Combined with escape2
 
   /// The default size of the buffer. This is arbitrary, but likely larger than
@@ -52,6 +62,8 @@ class OrderedCodeWriter {
   Uint8List _buffer;
   int _position = 0;
 
+  /// Writes [value] so that encodings compare as the byte strings do. Zero and 0xff bytes are
+  /// escaped and the string ends with a separator, so that one value cannot run into the next.
   void writeBytesAscending(List<int> value) {
     for (int i = 0; i < value.length; ++i) {
       _writeByteAscending(value[i] & 0xff);
@@ -59,6 +71,7 @@ class OrderedCodeWriter {
     _writeSeparatorAscending();
   }
 
+  /// Like [writeBytesAscending], but the encoding sorts in the opposite order.
   void writeBytesDescending(List<int> value) {
     for (int i = 0; i < value.length; ++i) {
       _writeByteDescending(value[i] & 0xff);
@@ -193,6 +206,8 @@ class OrderedCodeWriter {
     writeSignedLongAscending(~value);
   }
 
+  /// Writes [val] as an ordered double: the encodings compare as the doubles do, with -0.0 before
+  /// 0.0 and NaN after all other values.
   void writeDoubleAscending(double val) {
     // This particular encoding has the following properties:
     // The order matches the IEEE 754 floating-point comparison results with the
@@ -203,6 +218,7 @@ class OrderedCodeWriter {
     writeUnsignedLongAscending(_orderedDoubleBits(val));
   }
 
+  /// Like [writeDoubleAscending], but the encoding sorts in the opposite order.
   void writeDoubleDescending(double val) {
     // See note in [writeDoubleAscending]
     writeUnsignedLongDescending(_orderedDoubleBits(val));

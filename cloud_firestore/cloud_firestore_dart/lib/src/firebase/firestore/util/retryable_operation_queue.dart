@@ -19,6 +19,8 @@ import 'package:firebase_app_dart/internal.dart';
 /// ([TaskId.asyncQueueRetry]); any other error removes it from the queue, is thrown to the caller of [enqueue] and,
 /// as in JS, fails `queue`.
 class RetryableOperationQueue {
+  /// Creates a queue that runs its operations on [_queue] and retries a failed one with an
+  /// exponential backoff scheduled on [scheduler].
   RetryableOperationQueue(TaskScheduler scheduler, this._queue)
     : _backoff = ExponentialBackoff(scheduler, TaskId.asyncQueueRetry);
 

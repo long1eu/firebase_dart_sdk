@@ -15,6 +15,7 @@ const int _autoIdLength = 20;
 const String _autoIdAlphabet =
     'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
+/// Source of randomness for [autoId].
 final Random rand = Random();
 
 const int _maxLoggedMessageBytes = 128 * 1024;
@@ -34,6 +35,7 @@ String describeForLog(GeneratedMessage message) {
   return '${message.toProto3Json()}';
 }
 
+/// Returns the bytes as lower case hex digits, two per byte, without separators.
 String toDebugString(List<int> bytes) {
   final int size = bytes.length;
   final StringBuffer result = StringBuffer();
@@ -47,6 +49,7 @@ String toDebugString(List<int> bytes) {
 }
 
 // ignore: avoid_positional_boolean_parameters
+/// Orders [b1] and [b2] with false before true; returns 0 when they are equal.
 int compareBools(bool b1, bool b2) {
   if (b1 == b2) {
     return 0;
@@ -57,6 +60,7 @@ int compareBools(bool b1, bool b2) {
   }
 }
 
+/// Converts a gRPC status into the [FirestoreException] with the matching error code.
 FirestoreException exceptionFromStatus(GrpcError error) {
   return FirestoreException(
     message: error.message ?? '',
@@ -98,6 +102,7 @@ bool _isSurrogate(int codeUnit) => codeUnit >= 0xD800 && codeUnit <= 0xDFFF;
 // Shared instance so that maps built with comparator() compare equal.
 int _compare(dynamic a, dynamic b) => (a as Comparable<dynamic>).compareTo(b);
 
+/// Returns the natural order of a type that is [Comparable] to itself.
 Comparator<T> comparator<T extends Comparable<T>>() => _compare;
 
 /// Compares [before] and [after] using [comparator], which defines equality between elements. Invokes [onAdd] for
@@ -159,6 +164,8 @@ String typeName(Object? value) {
   return value == null ? 'null' : '${value.runtimeType}';
 }
 
+/// Returns a random identifier of 20 characters from the letters and digits, as used for the ids of
+/// new documents.
 String autoId() {
   final StringBuffer builder = StringBuffer();
   const int maxRandom = _autoIdAlphabet.length;
@@ -168,6 +175,8 @@ String autoId() {
   return builder.toString();
 }
 
+/// Runs [operation] and passes its result on. Any error that is not already a [FirestoreException]
+/// is wrapped in one with the unknown error code, keeping the stack trace.
 Future<void> voidErrorTransformer(Future<void> Function() operation) async {
   try {
     await operation();

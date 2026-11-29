@@ -12,8 +12,12 @@ import 'dart:async';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';
 import 'package:firebase_app_dart/internal.dart';
 
+/// A unit of delayed work, run when its timer fires.
 typedef TaskFunction = FutureOr<void> Function();
 
+/// Schedules delayed tasks, at most one per [TaskId], and lets tests list, run early or cancel
+/// them. Used for the timers of the streams, the online state and the retry queues. Mirrors the
+/// delayed operations of the Android SDK's `AsyncQueue`.
 class TaskScheduler {
   /// Tasks whose id is in [manualTasks] never run on their own: only [runUntil] runs them. Tests use it to hold back
   /// a timer that the JS spec runner would still see pending when it checks a step (a timer with no delay that the
@@ -28,6 +32,9 @@ class TaskScheduler {
 
   int _index = 0;
 
+  /// Schedules [function] to run after [delay] and returns its handle. Throws an [ArgumentError] if
+  /// a task with the same [id] is already scheduled; the task leaves the scheduler once it ran or
+  /// was cancelled.
   TimerTask add(TaskId id, Duration delay, TaskFunction function) {
     _log('Adding task $id after $delay');
     if (_tasks.containsKey(id)) {
@@ -50,6 +57,7 @@ class TaskScheduler {
     return _tasks[id] = task;
   }
 
+  /// Returns the task scheduled under [id], or null if there is none.
   TimerTask? getTask(TaskId id) {
     return _tasks[id];
   }
@@ -88,6 +96,8 @@ class TaskScheduler {
   }
 }
 
+/// A task scheduled on a [TaskScheduler]: its due time, and the means to cancel it. Tasks are
+/// ordered by the time they are due, then by the order they were added.
 class TimerTask implements Comparable<TimerTask> {
   TimerTask._({
     required int index,
@@ -116,6 +126,8 @@ class TimerTask implements Comparable<TimerTask> {
   /// Set once the task ran or was canceled; a finished task is never run again.
   bool _finished = false;
 
+  /// Cancels the task so it never runs, and removes it from the scheduler. Safe to call on a task
+  /// that already ran.
   void cancel() {
     _log('Canceling task $_id');
     _finished = true;
@@ -173,9 +185,16 @@ class TaskId implements Comparable<TaskId> {
   /// ALL can be used with [TaskScheduler.runUntil] to run all timers.
   static const TaskId all = TaskId._(0);
 
+  /// Timer of the idle check of the watch stream.
   static const TaskId listenStreamIdle = TaskId._(1);
+
+  /// Timer of the backoff between reconnects of the watch stream.
   static const TaskId listenStreamConnectionBackoff = TaskId._(2);
+
+  /// Timer of the idle check of the write stream.
   static const TaskId writeStreamIdle = TaskId._(3);
+
+  /// Timer of the backoff between reconnects of the write stream.
   static const TaskId writeStreamConnectionBackoff = TaskId._(4);
 
   /// A timer used in [OnlineStateTracker] to transition from
@@ -203,17 +222,24 @@ class TaskId implements Comparable<TaskId> {
   /// for 10 seconds (the Android `TimerId.HEALTH_CHECK_TIMEOUT`, one per stream
   /// here because a scheduler runs one task per id).
   static const TaskId listenStreamHealthCheck = TaskId._(11);
+
+  /// Timer of the health check of the write stream, which marks it healthy once it has been open
+  /// long enough.
   static const TaskId writeStreamHealthCheck = TaskId._(12);
 
   @override
   int compareTo(TaskId other) => _i.compareTo(other._i);
 
+  /// Whether this id was assigned after [other].
   bool operator >(TaskId other) => _i > other._i;
 
+  /// Whether this id was assigned after or is [other].
   bool operator >=(TaskId other) => _i >= other._i;
 
+  /// Whether this id was assigned before [other].
   bool operator <(TaskId other) => _i < other._i;
 
+  /// Whether this id was assigned before or is [other].
   bool operator <=(TaskId other) => _i <= other._i;
 
   @override

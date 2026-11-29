@@ -5,7 +5,10 @@
 import 'package:cloud_firestore_dart/src/database_collection/llrb_node.dart';
 import 'package:cloud_firestore_dart/src/database_collection/llrb_red_value_node.dart';
 
+/// The empty subtree: a leaf that is black, has no key or value, and returns itself for most
+/// operations. Inserting into it makes a red node.
 class LLRBEmptyNode<K, V> implements LLRBNode<K, V> {
+  /// Creates an empty node.
   const LLRBEmptyNode();
 
   @override
