@@ -39,9 +39,9 @@ class BloomFilterCreateException implements Exception {
 class BloomFilter {
   /// Creates a new [BloomFilter] with the given parameters.
   ///
-  /// [padding] is the number of unused bits in the last byte of [bitmap], it
-  /// must be between 0 and 7 (inclusive) and 0 if [bitmap] is empty.
-  /// [hashCount] must be greater than zero unless [bitmap] is empty, in which
+  /// [padding] is the number of unused bits in the last byte of `bitmap`, it
+  /// must be between 0 and 7 (inclusive) and 0 if `bitmap` is empty.
+  /// `hashCount` must be greater than zero unless `bitmap` is empty, in which
   /// case it may be zero. Throws an [ArgumentError] otherwise.
   BloomFilter(this._bitmap, int padding, this._hashCount)
     : _bitCount = _bitmap.length * 8 - padding {

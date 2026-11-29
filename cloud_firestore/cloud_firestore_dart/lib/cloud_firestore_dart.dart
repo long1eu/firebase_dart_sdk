@@ -78,6 +78,15 @@
 /// {@canonicalFor set_options.SetOptions}
 /// {@canonicalFor timestamp.Timestamp}
 /// {@canonicalFor vector_value.VectorValue}
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/document_reference.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/document_snapshot.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/firestore.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/query.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/query_snapshot.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/source.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/transaction.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/util/database.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/write_batch.dart';
 library;
 
 export 'src/firebase/firestore/aggregate_field.dart'

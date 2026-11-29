@@ -62,7 +62,7 @@ class FieldFilter extends Filter {
   }
 
   /// Creates a new filter that compares fields and values. Only intended to be
-  /// called from [Filter.create].
+  /// called from `Filter.create`.
   const FieldFilter._(this.field, this.operator, this.value) : super._();
 
   final FilterOperator operator;

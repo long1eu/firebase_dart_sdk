@@ -116,12 +116,12 @@ void main() {
             ],
           })
           ..addDocumentMetadata(
-              'coll/doc1', 5600000, true, <String>['coll-query'])
+              'coll/doc1', 5600000, exists: true, queries: <String>['coll-query'])
           ..addDocument('coll/doc1', 1200000, 5600000, <String, dynamic>{
             'foo': <String, dynamic>{'stringValue': 'value1'},
           })
           ..addDocumentMetadata(
-              'coll/deleted', 5600001, false, <String>['coll-query']);
+              'coll/deleted', 5600001, exists: false, queries: <String>['coll-query']);
         return builder.build('bundle-1', createTimeMicros, 1);
       }
 
@@ -239,7 +239,7 @@ void main() {
         await load(bundleWithQueryAndDocuments());
 
         final TestBundleBuilder builder = TestBundleBuilder(databaseId)
-          ..addDocumentMetadata('coll/doc1', 7000000, true)
+          ..addDocumentMetadata('coll/doc1', 7000000, exists: true)
           ..addDocument('coll/doc1', 1200000, 7000000, <String, dynamic>{
             'foo': <String, dynamic>{'stringValue': 'value2'},
           });
@@ -274,7 +274,7 @@ void main() {
       test('fails when the number of documents does not match the metadata',
           () async {
         final TestBundleBuilder builder = TestBundleBuilder(databaseId)
-          ..addDocumentMetadata('coll/doc1', 5600000, true)
+          ..addDocumentMetadata('coll/doc1', 5600000, exists: true)
           ..addDocument('coll/doc1', 1200000, 5600000, <String, dynamic>{});
         final String bundle = builder.build('bundle-1', 6000000, 1);
         // Claim two documents in the metadata.

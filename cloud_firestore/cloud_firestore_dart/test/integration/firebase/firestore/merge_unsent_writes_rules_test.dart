@@ -82,7 +82,7 @@ void main() {
   setUpAll(_loadRules);
   tearDown(() => IntegrationTestUtil.tearDown());
 
-  Future<FirebaseFirestore> client(bool merge) =>
+  Future<FirebaseFirestore> client({required bool merge}) =>
       IntegrationTestUtil.testFirestoreInstance(
         _projectId,
         InternalLogLevel.w,
@@ -101,10 +101,10 @@ void main() {
 
   /// Three edits of one document made offline, the last one rejected by the rules; returns the outcome of each
   /// write, and what the cache and the backend hold afterwards.
-  Future<(List<String>, Object?, Object?, bool)> rejectedEdits(
-    bool merge,
-  ) async {
-    final FirebaseFirestore firestore = await client(merge);
+  Future<(List<String>, Object?, Object?, bool)> rejectedEdits({
+    required bool merge,
+  }) async {
+    final FirebaseFirestore firestore = await client(merge: merge);
     final DocumentReference<Map<String, Object?>> ref = run(
       firestore,
       'guarded/x',
@@ -150,7 +150,7 @@ void main() {
         Object? mergedServer,
         bool mergedPending,
       ) = await rejectedEdits(
-        true,
+        merge: true,
       );
       // One write reached the backend: {v: 20, name: first}, rejected.
       expect(merged, <String>[
@@ -169,7 +169,7 @@ void main() {
         Object? separateServer,
         bool separatePending,
       ) = await rejectedEdits(
-        false,
+        merge: false,
       );
       expect(separate, <String>['ok', 'ok', 'permission-denied']);
       expect(separateServer, <String, Object?>{'v': 5, 'name': 'first'});
@@ -179,8 +179,8 @@ void main() {
   );
 
   /// a is made ready, then b is written (allowed only while a is ready), then a is changed again, all offline.
-  Future<(List<String>, Object?, Object?)> orderedWrites(bool merge) async {
-    final FirebaseFirestore firestore = await client(merge);
+  Future<(List<String>, Object?, Object?)> orderedWrites({required bool merge}) async {
+    final FirebaseFirestore firestore = await client(merge: merge);
     final DocumentReference<Map<String, Object?>> a = run(
       firestore,
       'ordered/a',
@@ -209,7 +209,7 @@ void main() {
     'its older state',
     () async {
       final (List<String> separate, Object? separateA, Object? separateB) =
-          await orderedWrites(false);
+          await orderedWrites(merge: false);
       expect(separate, <String>['ok', 'ok', 'ok', 'ok']);
       expect(separateA, <String, Object?>{'state': 'done'});
       expect(separateB, <String, Object?>{'made': 'while a was ready'});
@@ -217,7 +217,7 @@ void main() {
       // With the setting, b reaches the backend before a exists there: the rule's get() fails and b is rejected,
       // although the app wrote it while a was ready.
       final (List<String> merged, Object? mergedA, Object? mergedB) =
-          await orderedWrites(true);
+          await orderedWrites(merge: true);
       expect(merged, <String>['ok', 'ok', 'permission-denied', 'ok']);
       expect(mergedA, <String, Object?>{'state': 'done'});
       expect(mergedB, isNull);

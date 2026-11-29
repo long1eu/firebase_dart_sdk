@@ -56,7 +56,7 @@ final class FakeTime {
       this,
       d,
       callback,
-      periodic,
+      periodic: periodic,
       _now + d,
       _nextId++,
     );
@@ -110,10 +110,10 @@ final class _FakeTimer implements Timer {
     this._time,
     this.duration,
     this.callback,
-    this.periodic,
     this.due,
-    this.id,
-  );
+    this.id, {
+    required this.periodic,
+  });
 
   final FakeTime _time;
   final Duration duration;

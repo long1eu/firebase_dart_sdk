@@ -15,18 +15,18 @@ import 'test_util.dart';
 void main() {
   test('testEquals', () {
     final DocumentSnapshot base =
-        documentSnapshot('rooms/foo', util.map(<dynamic>['a', 1]), false);
+        documentSnapshot('rooms/foo', util.map(<dynamic>['a', 1]), isFromCache: false);
     final DocumentSnapshot baseDup =
-        documentSnapshot('rooms/foo', util.map(<dynamic>['a', 1]), false);
-    final DocumentSnapshot noData = documentSnapshot('rooms/foo', null, false);
+        documentSnapshot('rooms/foo', util.map(<dynamic>['a', 1]), isFromCache: false);
+    final DocumentSnapshot noData = documentSnapshot('rooms/foo', null, isFromCache: false);
     final DocumentSnapshot noDataDup =
-        documentSnapshot('rooms/foo', null, false);
+        documentSnapshot('rooms/foo', null, isFromCache: false);
     final DocumentSnapshot differentPath =
-        documentSnapshot('rooms/bar', util.map(<dynamic>['a', 1]), false);
+        documentSnapshot('rooms/bar', util.map(<dynamic>['a', 1]), isFromCache: false);
     final DocumentSnapshot differentData =
-        documentSnapshot('rooms/foo', util.map(<dynamic>['b', 1]), false);
+        documentSnapshot('rooms/foo', util.map(<dynamic>['b', 1]), isFromCache: false);
     final DocumentSnapshot fromCache =
-        documentSnapshot('rooms/foo', util.map(<dynamic>['a', 1]), true);
+        documentSnapshot('rooms/foo', util.map(<dynamic>['a', 1]), isFromCache: true);
 
     expect(baseDup, base);
     expect(noDataDup, noData);

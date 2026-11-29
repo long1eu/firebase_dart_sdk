@@ -50,7 +50,7 @@ class DoubleValue extends NumberValue {
   @override
   int get hashCode => _value.isNaN ? double.nan.hashCode : _value.hashCode;
 
-  /// Comparing NaN's should return 0, if [this] is NaN it should return -1 and if [other] is NaN it
+  /// Comparing NaN's should return 0, if `this` is NaN it should return -1 and if [other] is NaN it
   /// should return 1
   @override
   int compareTo(FieldValue other) {

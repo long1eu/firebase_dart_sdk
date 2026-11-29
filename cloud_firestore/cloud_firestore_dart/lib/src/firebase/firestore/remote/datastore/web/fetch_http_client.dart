@@ -29,7 +29,7 @@ class FetchHttpClient implements WebHttpClient {
       url,
       headers,
       body,
-      includeCredentials,
+      includeCredentials: includeCredentials,
     );
     _requests.add(request);
     request._done.future.whenComplete(() => _requests.remove(request));
@@ -49,10 +49,16 @@ class _FetchRequest implements WebHttpRequest {
     String method,
     Uri url,
     Map<String, String> headers,
-    String? body,
-    bool includeCredentials,
-  ) {
-    response = _send(method, url, headers, body, includeCredentials);
+    String? body, {
+    required bool includeCredentials,
+  }) {
+    response = _send(
+      method,
+      url,
+      headers,
+      body,
+      includeCredentials: includeCredentials,
+    );
     // The caller may have stopped listening after an abort.
     response.ignore();
   }
@@ -67,9 +73,9 @@ class _FetchRequest implements WebHttpRequest {
     String method,
     Uri url,
     Map<String, String> headers,
-    String? body,
-    bool includeCredentials,
-  ) async {
+    String? body, {
+    required bool includeCredentials,
+  }) async {
     final web.Headers requestHeaders = web.Headers();
     headers.forEach((String name, String value) {
       requestHeaders.append(name, value);

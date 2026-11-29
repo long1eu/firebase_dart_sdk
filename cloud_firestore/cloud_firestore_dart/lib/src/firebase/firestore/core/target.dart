@@ -224,9 +224,9 @@ class Target {
 
       if (ValueBounds.lowerBoundCompare(
             segmentValue,
-            segmentInclusive,
+            leftInclusive: segmentInclusive,
             filterValue,
-            filterInclusive,
+            rightInclusive: filterInclusive,
           ) <
           0) {
         segmentValue = filterValue;
@@ -242,9 +242,9 @@ class Target {
           final FieldValue cursorValue = bound.position[i];
           if (ValueBounds.lowerBoundCompare(
                 segmentValue,
-                segmentInclusive,
+                leftInclusive: segmentInclusive,
                 cursorValue,
-                bound.inclusive,
+                rightInclusive: bound.inclusive,
               ) <
               0) {
             segmentValue = cursorValue;
@@ -291,9 +291,9 @@ class Target {
 
       if (ValueBounds.upperBoundCompare(
             segmentValue,
-            segmentInclusive,
+            leftInclusive: segmentInclusive,
             filterValue,
-            filterInclusive,
+            rightInclusive: filterInclusive,
           ) >
           0) {
         segmentValue = filterValue;
@@ -309,9 +309,9 @@ class Target {
           final FieldValue cursorValue = bound.position[i];
           if (ValueBounds.upperBoundCompare(
                 segmentValue,
-                segmentInclusive,
+                leftInclusive: segmentInclusive,
                 cursorValue,
-                bound.inclusive,
+                rightInclusive: bound.inclusive,
               ) >
               0) {
             segmentValue = cursorValue;

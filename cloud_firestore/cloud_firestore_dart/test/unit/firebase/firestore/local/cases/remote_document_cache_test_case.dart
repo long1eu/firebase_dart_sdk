@@ -45,7 +45,7 @@ class RemoteDocumentCacheTestCase {
   @testMethod
   Future<void> testSetAndReadDocument() async {
     final List<String> paths = <String>['a/b', 'a/b/c/d/e/f'];
-    for (String path in paths) {
+    for (final String path in paths) {
       final Document written = await _addTestDocumentAtPath(path);
       final MaybeDocument? read = await _get(path);
       expect(read, written);
@@ -58,7 +58,7 @@ class RemoteDocumentCacheTestCase {
 
     final Map<DocumentKey, MaybeDocument?> written =
         <DocumentKey, MaybeDocument?>{};
-    for (String path in paths) {
+    for (final String path in paths) {
       written[DocumentKey.fromPathString(path)] = await _addTestDocumentAtPath(
         path,
       );
@@ -73,7 +73,7 @@ class RemoteDocumentCacheTestCase {
     final List<String> paths = <String>['foo/1', 'foo/2'];
     final Map<DocumentKey, MaybeDocument?> written =
         <DocumentKey, MaybeDocument?>{};
-    for (String path in paths) {
+    for (final String path in paths) {
       written[DocumentKey.fromPathString(path)] = await _addTestDocumentAtPath(
         path,
       );
@@ -317,7 +317,7 @@ class RemoteDocumentCacheTestCase {
       for (int i = 0; i < 1000; i++) 'a/${i.toString().padLeft(4, '0')}',
     ];
     await _persistence.runTransaction('add entries', () async {
-      for (String path in <String>[...removed, 'a/kept', 'b/kept']) {
+      for (final String path in <String>[...removed, 'a/kept', 'b/kept']) {
         await _remoteDocumentCache.add(
           doc(path, 42, map(<dynamic>['data', 2])),
           version(42),
@@ -328,7 +328,7 @@ class RemoteDocumentCacheTestCase {
     await _persistence.runTransaction(
       'remove entries',
       () => _remoteDocumentCache.removeAll(<DocumentKey>[
-        for (String path in removed) key(path),
+        for (final String path in removed) key(path),
         key('a/missing'),
       ]),
     );
@@ -422,7 +422,7 @@ class RemoteDocumentCacheTestCase {
   Future<Map<DocumentKey, MaybeDocument?>> _getAll(Iterable<String> paths) {
     final List<DocumentKey> keys = <DocumentKey>[];
 
-    for (String path in paths) {
+    for (final String path in paths) {
       keys.add(key(path));
     }
 

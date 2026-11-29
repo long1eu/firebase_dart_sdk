@@ -1,5 +1,6 @@
 /// Picks the [FirestoreTransport] of the platform, so that the libraries
 /// above it never import `dart:io`.
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/firestore_transport.dart';
 library;
 
 export 'transport_factory_unsupported.dart'

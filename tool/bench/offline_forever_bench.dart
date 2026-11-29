@@ -116,7 +116,9 @@ Future<void> timeQuery(String name, LocalStore store, Query query,
   int rssAfterFirst = rssBefore;
   for (int i = 0; i < reps; i++) {
     final Stopwatch sw = Stopwatch()..start();
-    size = (await store.executeQuery(query, previous)).documents.length;
+    size = (await store.executeQuery(query, usePreviousResults: previous))
+        .documents
+        .length;
     times.add(sw.elapsedMicroseconds / 1000);
     if (i == 0) {
       rssAfterFirst = ProcessInfo.currentRss;
@@ -408,7 +410,7 @@ Future<void> pending(
       final QueryData target = await store.allocateTarget(q.toTarget());
       final List<Document> all = <Document>[
         for (final MapEntry<DocumentKey, Document> e
-            in (await store.executeQuery(q, false)).documents)
+            in (await store.executeQuery(q, usePreviousResults: false)).documents)
           e.value
       ]..sort(q.comparator);
       results[target.targetId] =
@@ -438,8 +440,8 @@ Future<void> pending(
     ));
     await store.notifyLocalViewChanges(<LocalViewChanges>[
       for (final int id in results.keys)
-        LocalViewChanges(
-            id, false, DocumentKey.emptyKeySet, DocumentKey.emptyKeySet)
+        LocalViewChanges(id, DocumentKey.emptyKeySet, DocumentKey.emptyKeySet,
+            fromCache: false)
     ]);
     await queries('acknowledged, in sync once');
     sw = Stopwatch()..start();

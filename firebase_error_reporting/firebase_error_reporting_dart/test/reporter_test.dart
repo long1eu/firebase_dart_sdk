@@ -87,8 +87,13 @@ class _Harness {
   final List<String> logs = <String>[];
   late final ErrorReporter reporter;
 
-  void record(Object error, [StackTrace? stack, bool fatal = false]) {
-    reporter.recordError(error, stack ?? appStack, fatal: fatal);
+  void record(Object error, [StackTrace? stack]) {
+    reporter.recordError(error, stack ?? appStack);
+    async.flushMicrotasks();
+  }
+
+  void recordFatal(Object error, [StackTrace? stack]) {
+    reporter.recordError(error, stack ?? appStack, fatal: true);
     async.flushMicrotasks();
   }
 }
@@ -167,7 +172,7 @@ void main() {
   test('a fatal error is sent at once, with [fatal] in the header', () {
     fakeAsync((FakeAsync async) {
       final _Harness h = _Harness(async);
-      h.record(StateError('down'), appStack, true);
+      h.recordFatal(StateError('down'), appStack);
       async.elapse(Duration.zero);
       expect(
         h.server.requests.single.message,

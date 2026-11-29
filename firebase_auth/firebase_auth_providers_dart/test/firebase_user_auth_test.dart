@@ -1431,7 +1431,7 @@ void main() {
       answering(
         (String method, Map<String, Object?> body) async => json(answer),
       );
-      Matcher internal = throwsA(
+      final Matcher internal = throwsA(
         isA<FirebaseAuthException>().having(
           (FirebaseAuthException e) => e.code,
           'code',

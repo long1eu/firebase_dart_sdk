@@ -2,6 +2,10 @@
 // Lung Razvan <long1eu>
 // on 20/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/server_timestamp_behavior.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/set_options.dart';
+library;
+
 import 'package:collection/collection.dart';
 
 /// Special values for writes: they tell the server how to change a field

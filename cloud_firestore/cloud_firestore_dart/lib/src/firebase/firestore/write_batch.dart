@@ -2,6 +2,11 @@
 // Lung Razvan <long1eu>
 // on 26/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/field_path.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/field_value.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/firestore_error.dart';
+library;
+
 import 'dart:async';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/converter_util.dart';

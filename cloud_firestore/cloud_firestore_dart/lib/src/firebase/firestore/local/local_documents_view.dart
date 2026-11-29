@@ -1,6 +1,9 @@
 // File created by
 // Lung Razvan <long1eu>
 // on 20/09/2018
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/persistance/persistence.dart';
+library;
+
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math';
@@ -122,7 +125,8 @@ class LocalDocumentsView {
 
     ImmutableSortedMap<DocumentKey, MaybeDocument> results =
         DocumentCollections.emptyMaybeDocumentMap();
-    for (MapEntry<DocumentKey, OverlayedDocument> entry in views.entries) {
+    for (final MapEntry<DocumentKey, OverlayedDocument> entry
+        in views.entries) {
       // TODO(long1eu): Don't conflate missing / deleted.
       final MaybeDocument maybeDoc =
           entry.value.document ??
@@ -165,7 +169,7 @@ class LocalDocumentsView {
       existenceStateChanged,
       overlays,
     );
-    for (MapEntry<DocumentKey, MaybeDocument?> entry in docs.entries) {
+    for (final MapEntry<DocumentKey, MaybeDocument?> entry in docs.entries) {
       final DocumentKey key = entry.key;
       final MaybeDocument? doc = entry.value;
       final Overlay? overlay = overlays[key];
@@ -316,8 +320,8 @@ class LocalDocumentsView {
         SplayTreeMap<int, Set<DocumentKey>>();
 
     // Apply mutations from mutation queue to the documents, collecting batch id and field masks along the way.
-    for (MutationBatch batch in batches) {
-      for (DocumentKey key in batch.keys) {
+    for (final MutationBatch batch in batches) {
+      for (final DocumentKey key in batch.keys) {
         if (!views.containsKey(key)) {
           // If this batch has documents not included in passed in `docs`, skip them.
           continue;
@@ -339,9 +343,9 @@ class LocalDocumentsView {
     final Set<DocumentKey> processed = <DocumentKey>{};
     final Set<DocumentKey> withoutOverlay = <DocumentKey>{};
     // Iterate in descending order of batch ids, skip documents that are already saved.
-    for (int batchId in documentsByBatchId.keys.toList().reversed) {
+    for (final int batchId in documentsByBatchId.keys.toList().reversed) {
       final Map<DocumentKey, Mutation> overlays = <DocumentKey, Mutation>{};
-      for (DocumentKey key in documentsByBatchId[batchId]!) {
+      for (final DocumentKey key in documentsByBatchId[batchId]!) {
         if (processed.add(key)) {
           final Mutation? mutation = Mutation.calculateOverlayMutation(
             views[key],
@@ -368,7 +372,7 @@ class LocalDocumentsView {
     });
 
     return <DocumentKey, OverlayedDocument>{
-      for (MapEntry<DocumentKey, MaybeDocument?> entry in views.entries)
+      for (final MapEntry<DocumentKey, MaybeDocument?> entry in views.entries)
         entry.key: OverlayedDocument(
           entry.value,
           masks.containsKey(entry.key) ? masks[entry.key] : FieldMask.empty,
@@ -566,7 +570,7 @@ class LocalDocumentsView {
 
     // Perform a collection query against each parent that contains the
     // collectionId and aggregate the results.
-    for (ResourcePath parent in parents) {
+    for (final ResourcePath parent in parents) {
       final Query collectionQuery = query.asCollectionQueryAtPath(
         parent.appendSegment(collectionId),
       );
@@ -576,7 +580,8 @@ class LocalDocumentsView {
             offset,
             context,
           );
-      for (MapEntry<DocumentKey, Document> docEntry in collectionResults) {
+      for (final MapEntry<DocumentKey, Document> docEntry
+          in collectionResults) {
         results = results.insert(docEntry.key, docEntry.value);
       }
     }
@@ -626,7 +631,7 @@ class LocalDocumentsView {
     // The documents of the overlays (null removes the key), in no particular order.
     final List<DocumentKey> keys = <DocumentKey>[];
     final List<Document?> docs = <Document?>[];
-    for (Overlay overlay in overlays.values) {
+    for (final Overlay overlay in overlays.values) {
       final DocumentKey key = overlay.key;
       final MaybeDocument? base = remoteDocuments[key] ?? patchBases[key];
       final MaybeDocument? doc = overlay.mutation.applyToLocalView(
@@ -637,7 +642,7 @@ class LocalDocumentsView {
       keys.add(key);
       docs.add(doc is Document && query.matches(doc) ? doc : null);
     }
-    for (MapEntry<DocumentKey, Document> entry
+    for (final MapEntry<DocumentKey, Document> entry
         in collectionOverlays.documents.entries) {
       keys.add(entry.key);
       docs.add(entry.value);
@@ -706,7 +711,7 @@ class LocalDocumentsView {
     final Timestamp now = Timestamp.now();
     final List<DocumentKey> keys = <DocumentKey>[];
     final List<Document?> docs = <Document?>[];
-    for (Overlay overlay in overlays.values) {
+    for (final Overlay overlay in overlays.values) {
       final DocumentKey key = overlay.key;
       final MaybeDocument? base = remoteDocuments[key] ?? patchBases[key];
       final MaybeDocument? doc = overlay.mutation.applyToLocalView(
@@ -731,7 +736,7 @@ class LocalDocumentsView {
     ImmutableSortedMap<DocumentKey, Document> remoteDocuments,
   ) async {
     final List<DocumentKey> missingPatchBases = <DocumentKey>[
-      for (Overlay overlay in overlays.values)
+      for (final Overlay overlay in overlays.values)
         if (overlay.mutation is PatchMutation &&
             !remoteDocuments.containsKey(overlay.key))
           overlay.key,
@@ -873,7 +878,7 @@ class _PendingWrites {
       batchIds[next] == batchId;
 
   /// Summarises the batches of [batches] that write [key], or returns null when the summary could differ from
-  /// applying them one by one ([MutationBatch.applyToLocalViewWithMask], as [_recalculateAndSaveOverlays] does).
+  /// applying them one by one ([MutationBatch.applyToLocalViewWithMask], as `_recalculateAndSaveOverlays` does).
   ///
   /// It is made only when, in every batch, the document has one mutation (and any base mutations), each of them a
   /// [PatchMutation] that holds for any [Document] (no precondition, or `exists: true`) and deletes no field, and no

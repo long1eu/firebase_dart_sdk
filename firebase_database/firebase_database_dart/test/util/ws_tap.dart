@@ -451,7 +451,7 @@ final class _OneShot {
 
 /// A parsed frame: its header bits, unmasked payload and the bytes as they came.
 final class _Frame {
-  _Frame(this.fin, this.opcode, this.payload, this.raw);
+  _Frame(this.opcode, this.payload, this.raw, {required this.fin});
 
   final bool fin;
   final int opcode;
@@ -574,7 +574,7 @@ final class _Side {
       }
     }
     final Uint8List raw = take(position + length);
-    return _Frame((raw[0] & 0x80) != 0, raw[0] & 0x0f, payload, raw);
+    return _Frame(fin: (raw[0] & 0x80) != 0, raw[0] & 0x0f, payload, raw);
   }
 
   /// Adds a data frame to the message in progress; returns the whole message (opcode of its
@@ -589,7 +589,7 @@ final class _Side {
       payload.add(part.payload);
     }
     return _Frame(
-      true,
+      fin: true,
       _fragments.first.opcode,
       payload.takeBytes(),
       frame.raw,

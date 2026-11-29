@@ -24,6 +24,8 @@
 class SnapshotMetadata {
   /// Creates the metadata of a snapshot. The SDK creates them; you only need this constructor in
   /// tests.
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   const SnapshotMetadata(this.hasPendingWrites, this.isFromCache);
 
   /// Returns true if the snapshot contains the result of local writes (e.g. set() or update()

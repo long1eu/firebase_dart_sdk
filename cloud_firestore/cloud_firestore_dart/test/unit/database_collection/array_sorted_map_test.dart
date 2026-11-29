@@ -154,30 +154,30 @@ void main() {
   const Generator<int> Function() integers = PrimitiveGenerators.integers;
 
   test('sizeIsCorrect', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       expect(ArraySortedMap<int, int>.fromMap(any, intComparator).length,
           any.length);
     }
   });
 
   test('addWorks', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       ImmutableSortedMap<int, int> map =
           ArraySortedMap<int, int>(intComparator);
-      for (MapEntry<int, int> entry in any.entries) {
+      for (final MapEntry<int, int> entry in any.entries) {
         map = map.insert(entry.key, entry.value);
       }
-      for (MapEntry<int, int> entry in any.entries) {
+      for (final MapEntry<int, int> entry in any.entries) {
         expect(map[entry.key], entry.value);
       }
     }
   });
 
   test('removeWorks', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       ImmutableSortedMap<int, int> map =
           ArraySortedMap<int, int>.fromMap(any, intComparator);
-      for (MapEntry<int, int> entry in any.entries) {
+      for (final MapEntry<int, int> entry in any.entries) {
         map = map.remove(entry.key);
       }
 
@@ -186,7 +186,7 @@ void main() {
   });
 
   test('iterationIsInOrder', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       final List<int> expectedKeys = List<int>.from(any.keys);
       expectedKeys.sort();
 
@@ -194,7 +194,7 @@ void main() {
           ArraySortedMap<int, int>.fromMap(any, intComparator);
 
       final List<int> actualKeys = <int>[];
-      for (MapEntry<int, int> entry in map) {
+      for (final MapEntry<int, int> entry in map) {
         actualKeys.add(entry.key);
       }
 
@@ -203,7 +203,7 @@ void main() {
   });
 
   test('iterationFromKeyIsInOrder', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       final List<int> expectedKeys = List<int>.from(any.keys);
       final int fromKey =
           (expectedKeys.isEmpty || PrimitiveGenerators.booleans().next())
@@ -227,7 +227,7 @@ void main() {
   });
 
   test('reverseIterationIsInOrder', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       List<int> expectedKeys = List<int>.from(any.keys);
       expectedKeys.sort();
       expectedKeys = expectedKeys.reversed.toList();
@@ -246,7 +246,7 @@ void main() {
   });
 
   test('reverseIterationFromKeyIsInOrder', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       List<int> expectedKeys = List<int>.from(any.keys);
       final int fromKey =
           (expectedKeys.isEmpty || PrimitiveGenerators.booleans().next())
@@ -271,13 +271,13 @@ void main() {
   });
 
   test('predecessorKeyIsCorrect', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       final ImmutableSortedMap<int, int> map =
           ArraySortedMap<int, int>.fromMap(any, intComparator);
 
       int? predecessorKey;
 
-      for (MapEntry<int, int> entry in map) {
+      for (final MapEntry<int, int> entry in map) {
         expect(map.getPredecessorKey(entry.key), predecessorKey);
         predecessorKey = entry.key;
       }
@@ -285,13 +285,13 @@ void main() {
   });
 
   test('successorKeyIsCorrect', () {
-    for (Map<int, int> any in someMaps(integers(), integers())) {
+    for (final Map<int, int> any in someMaps(integers(), integers())) {
       final ImmutableSortedMap<int, int> map =
           ArraySortedMap<int, int>.fromMap(any, intComparator);
 
       int? lastKey;
 
-      for (MapEntry<int, int> entry in map) {
+      for (final MapEntry<int, int> entry in map) {
         if (lastKey != null) {
           expect(map.getSuccessorKey(lastKey), entry.key);
         }
@@ -305,7 +305,7 @@ void main() {
   });
 
   test('addAboveLimitYieldsRBTree', () {
-    for (Map<int, int> any
+    for (final Map<int, int> any
         in CombinedGeneratorsIterables.someMapsFromKeysAndValuesOfSize(
       integers(),
       integers(),
@@ -314,11 +314,11 @@ void main() {
       ImmutableSortedMap<int, int> map =
           ArraySortedMap<int, int>(intComparator);
 
-      for (MapEntry<int, int> entry in any.entries) {
+      for (final MapEntry<int, int> entry in any.entries) {
         map = map.insert(entry.key, entry.value);
       }
       expect(map, const TypeMatcher<RBTreeSortedMap<int, int>>());
-      for (MapEntry<int, int> entry in any.entries) {
+      for (final MapEntry<int, int> entry in any.entries) {
         expect(map[entry.key], entry.value);
       }
     }
@@ -341,7 +341,7 @@ void main() {
     it.moveNext();
     final Map<int, int> any = it.current;
 
-    for (MapEntry<int, int> entry in any.entries) {
+    for (final MapEntry<int, int> entry in any.entries) {
       final int key = entry.key;
       final int value = entry.value;
       map = map.insert(key, value);

@@ -20,6 +20,7 @@
 /// decimal string, a reference without a closing marker, and BSON timestamps and object ids in forms of its own. Index
 /// entries written by either SDK on the same database are only usable by the other when the bytes are the same, so
 /// this writer follows the JS one value by value, including its quirks (noted where they are).
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/index/firestore_index_value_writer.dart';
 library;
 
 import 'dart:convert';

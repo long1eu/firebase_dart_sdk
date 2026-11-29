@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 23/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/write_batch.dart';
+library;
+
 import 'dart:typed_data';
 
 import 'package:cloud_firestore_dart/src/database_collection/database_collection.dart';
@@ -89,7 +92,7 @@ class LocalSerializer {
       ..name = rpcSerializer.encodeKey(document.key);
 
     final ObjectValue value = document.data;
-    for (MapEntry<String, FieldValue> entry in value.internalValue) {
+    for (final MapEntry<String, FieldValue> entry in value.internalValue) {
       builder.fields[entry.key] = rpcSerializer.encodeValue(entry.value);
     }
 
@@ -167,10 +170,10 @@ class LocalSerializer {
     final proto.WriteBatch result = proto.WriteBatch.create()
       ..batchId = batch.batchId
       ..localWriteTime = rpcSerializer.encodeTimestamp(batch.localWriteTime);
-    for (Mutation mutation in batch.baseMutations) {
+    for (final Mutation mutation in batch.baseMutations) {
       result.baseWrites.add(rpcSerializer.encodeMutation(mutation));
     }
-    for (Mutation mutation in batch.mutations) {
+    for (final Mutation mutation in batch.mutations) {
       result.writes.add(rpcSerializer.encodeMutation(mutation));
     }
     return result..freeze();
@@ -245,7 +248,7 @@ class LocalSerializer {
       });
     } else if (value is ObjectValue) {
       return ObjectValue.fromMap(<String, FieldValue>{
-        for (MapEntry<String, FieldValue> entry in value.internalValue)
+        for (final MapEntry<String, FieldValue> entry in value.internalValue)
           entry.key: _encodeServerTimestamps(entry.value),
       });
     } else if (value is ArrayValue) {
@@ -274,7 +277,7 @@ class LocalSerializer {
         );
       }
       ImmutableSortedMap<String, FieldValue> result = fields;
-      for (MapEntry<String, FieldValue> entry in fields) {
+      for (final MapEntry<String, FieldValue> entry in fields) {
         final FieldValue child = entry.value;
         if (child is ObjectValue || child is ArrayValue) {
           final FieldValue decoded = _decodeServerTimestamps(child);

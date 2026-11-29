@@ -48,7 +48,7 @@ Values someValues(Gen gen) => Values(<Object?>[
     gen.value(bson: true, reference: util.ref),
 ]);
 
-/// Reports the first pair of [values] for which [holds] is false.
+/// Reports the first pair of [values] for which `holds` is false.
 void forAllPairs(
   Values values,
   String? Function(FieldValue a, FieldValue b) violation,

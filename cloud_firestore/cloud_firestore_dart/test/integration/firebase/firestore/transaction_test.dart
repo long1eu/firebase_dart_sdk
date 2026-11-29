@@ -1157,7 +1157,7 @@ class TransactionTester {
 
   Future<void> _runTransaction() {
     return _db.runTransaction((Transaction transaction) async {
-      for (TransactionStage stage in _stages) {
+      for (final TransactionStage stage in _stages) {
         await stage(transaction, _docRef);
       }
       return;
@@ -1172,7 +1172,7 @@ class TransactionTester {
 
   static String _listStages(List<TransactionStage> stages) {
     final List<String> seqList = <String>[];
-    for (TransactionStage stage in stages) {
+    for (final TransactionStage stage in stages) {
       if (stage == delete1) {
         seqList.add('delete');
       } else if (stage == update1 || stage == update2) {

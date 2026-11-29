@@ -84,7 +84,7 @@ RemoteEvent _currentEvent(int versionMicros, int targetId,
     snapshotVersion: version(versionMicros),
     targetChanges: <int, TargetChange>{
       targetId: TargetChange.createSynthesizedTargetChangeForCurrentChange(
-          true, Uint8List(0)),
+          isCurrent: true, Uint8List(0)),
     },
     documentUpdates: <DocumentKey, Document>{
       for (final Document d in docs) d.key: d

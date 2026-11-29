@@ -124,7 +124,7 @@ void main() {
 
     final List<proto.Target> targets = await _readTargets(db);
     expect(targets, hasLength(3));
-    for (proto.Target target in targets) {
+    for (final proto.Target target in targets) {
       expect(target.hasLastLimboFreeSnapshotVersion(), isFalse);
     }
   });
@@ -245,7 +245,7 @@ void main() {
       expect(allocated.targetId, 2);
       expect(allocated.lastLimboFreeSnapshotVersion, SnapshotVersion.none);
 
-      final QueryResult result = await localStore.executeQuery(q, true);
+      final QueryResult result = await localStore.executeQuery(q, usePreviousResults: true);
       expect(result.remoteKeys.toList(), <DocumentKey>[key('coll/a')]);
       expect(
           result.documents

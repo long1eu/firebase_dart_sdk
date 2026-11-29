@@ -37,13 +37,13 @@ void main() {
     ImmutableSortedMap<DocumentKey, MaybeDocument> updates =
         ImmutableSortedMap<DocumentKey, MaybeDocument>.emptyMap(
             DocumentKey.comparator);
-    for (Document doc in addedList) {
+    for (final Document doc in addedList) {
       updates = updates.insert(doc.key, doc);
     }
-    for (Document doc in modifiedList) {
+    for (final Document doc in modifiedList) {
       updates = updates.insert(doc.key, doc);
     }
-    for (NoDocument doc in removedList) {
+    for (final NoDocument doc in removedList) {
       updates = updates.insert(doc.key, doc);
     }
 
@@ -52,14 +52,14 @@ void main() {
         view.computeDocChanges(initialDocs);
     final TargetChange initialTargetChange = ackTarget(initialDocsList);
     final ViewSnapshot? initialSnapshot =
-        view.applyChanges(initialChanges, initialTargetChange).snapshot;
+        view.applyChanges(initialChanges, targetChange: initialTargetChange).snapshot;
 
     final ViewDocumentChanges updateChanges = view.computeDocChanges(updates);
     final TargetChange updateTargetChange = targetChange(
         Uint8List.fromList(<int>[]), addedList, modifiedList, removedList,
         current: true);
     final ViewSnapshot? updatedSnapshot =
-        view.applyChanges(updateChanges, updateTargetChange).snapshot;
+        view.applyChanges(updateChanges, targetChange: updateTargetChange).snapshot;
 
     if (updatedSnapshot == null) {
       // Nothing changed, no positions to verify
@@ -73,7 +73,7 @@ void main() {
     final List<DocumentChange> changes = DocumentChangeInternal.changesFromSnapshot(
         firestore, MetadataChanges.exclude, updatedSnapshot);
 
-    for (DocumentChange change in changes) {
+    for (final DocumentChange change in changes) {
       if (change.type != DocumentChangeType.added) {
         actual.removeAt(change.oldIndex);
       }

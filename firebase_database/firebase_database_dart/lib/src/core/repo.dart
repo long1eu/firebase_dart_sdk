@@ -585,7 +585,7 @@ final class Repo implements ServerActionsDelegate {
   /// For tests: send a wrong hash with transaction puts (Android `Repo.setHijackHash`).
   // The method is the skeleton's signature (Android's name).
   // ignore: use_setters_to_change_properties
-  void setHijackHash(bool hijackHash) => _hijackHash = hijackHash;
+  void setHijackHash({required bool hijackHash}) => _hijackHash = hijackHash;
 
   /// Shuts the connection down (awaiting [ServerActions.shutdown]) and drops listeners; later
   /// calls fail.

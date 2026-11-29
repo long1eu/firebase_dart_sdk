@@ -1006,17 +1006,17 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
       return;
     }
     isPrimary = primary;
-    _primaryStateListener?.call(primary);
+    _primaryStateListener?.call(isPrimary: primary);
   }
 
   @override
   void setPrimaryStateListener(PrimaryStateListener listener) {
-    _primaryStateListener = (bool isPrimary) {
+    _primaryStateListener = ({required bool isPrimary}) {
       if (started) {
-        listener(isPrimary);
+        listener(isPrimary: isPrimary);
       }
     };
-    listener(isPrimary);
+    listener(isPrimary: isPrimary);
   }
 
   @override
@@ -1100,7 +1100,7 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
   void markClosing() => _setZombied(true);
 
   @override
-  Future<void> setNetworkEnabled(bool enabled) async {
+  Future<void> setNetworkEnabled({required bool enabled}) async {
     if (_networkEnabled != enabled) {
       _networkEnabled = enabled;
       await refreshClientMetadata();
@@ -1336,7 +1336,7 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
   /// Records whether the page of this client is visible and refreshes the metadata: a hidden client gives the lease to
   /// a visible one. Called by the `visibilitychange` event of the document ([multiTab] only), and by tests.
   @visibleForTesting
-  Future<void> setInForeground(bool inForeground) async {
+  Future<void> setInForeground({required bool inForeground}) async {
     if (_foreground == inForeground) {
       return;
     }
@@ -1347,7 +1347,7 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
   void _attachVisibilityHandler() {
     try {
       final JSFunction handler = _visibilityHandler = ((web.Event _) {
-        setInForeground(_documentVisible).catchError((Object e) {
+        setInForeground(inForeground: _documentVisible).catchError((Object e) {
           Log.w(tag, 'Refreshing the client metadata failed: $e');
         });
       }).toJS;

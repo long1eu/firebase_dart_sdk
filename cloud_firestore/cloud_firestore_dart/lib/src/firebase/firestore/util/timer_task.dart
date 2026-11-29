@@ -2,6 +2,11 @@
 // Lung Razvan <long1eu>
 // on 14/03/2020
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/core/online_state.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/remote/online_state_tracker.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/util/retryable_operation_queue.dart';
+library;
+
 import 'dart:async';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';

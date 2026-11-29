@@ -26,7 +26,7 @@ class SQLiteMutationQueue implements MutationQueue {
 
   /// A stream token that was previously sent by the server.
   ///
-  /// See [StreamingWriteRequest] in datastore.proto for more details about usage.
+  /// See `StreamingWriteRequest` in datastore.proto for more details about usage.
   ///
   /// After sending this token, earlier tokens may not be used anymore so only a single stream token is retained.
   Uint8List _lastStreamToken;
@@ -111,12 +111,12 @@ class SQLiteMutationQueue implements MutationQueue {
       // @formatter:on
     );
 
-    for (Map<String, dynamic> row in uidsRows) {
+    for (final Map<String, dynamic> row in uidsRows) {
       uids.add(row['uid']);
     }
 
     _nextBatchId = 0;
-    for (String uid in uids) {
+    for (final String uid in uids) {
       final List<Map<String, dynamic>> result = await db.query(
         // @formatter:off
         '''
@@ -128,7 +128,7 @@ class SQLiteMutationQueue implements MutationQueue {
         <String>[uid],
       );
 
-      for (Map<String, dynamic> row in result) {
+      for (final Map<String, dynamic> row in result) {
         final int? batchId = row['MAX(batch_id)'];
         _nextBatchId = batchId == null
             ? _nextBatchId
@@ -290,7 +290,7 @@ class SQLiteMutationQueue implements MutationQueue {
         ''';
     // @formatter:on
 
-    for (Mutation mutation in mutations) {
+    for (final Mutation mutation in mutations) {
       final DocumentKey key = mutation.key;
       if (!inserted.add(key)) {
         continue;
@@ -368,7 +368,7 @@ class SQLiteMutationQueue implements MutationQueue {
       <dynamic>[uid],
     );
 
-    for (Map<String, dynamic> row in rows) {
+    for (final Map<String, dynamic> row in rows) {
       result.add(decodeMutationBatch(row['mutations']));
     }
 
@@ -399,7 +399,7 @@ class SQLiteMutationQueue implements MutationQueue {
       <String>[uid, path],
     );
 
-    for (Map<String, dynamic> row in rows) {
+    for (final Map<String, dynamic> row in rows) {
       result.add(decodeMutationBatch(row['mutations']));
     }
 
@@ -430,7 +430,7 @@ class SQLiteMutationQueue implements MutationQueue {
     Iterable<DocumentKey> documentKeys,
   ) async {
     final List<Object> args = <Object>[];
-    for (DocumentKey key in documentKeys) {
+    for (final DocumentKey key in documentKeys) {
       args.add(EncodedPath.encode(key.path));
     }
 
@@ -448,7 +448,7 @@ class SQLiteMutationQueue implements MutationQueue {
     while (longQuery.hasMoreSubqueries) {
       final List<Map<String, dynamic>> rows = await longQuery
           .performNextSubquery();
-      for (Map<String, dynamic> row in rows) {
+      for (final Map<String, dynamic> row in rows) {
         final int batchId = row['batch_id'];
         if (!uniqueBatchIds.contains(batchId)) {
           uniqueBatchIds.add(batchId);
@@ -516,7 +516,7 @@ class SQLiteMutationQueue implements MutationQueue {
       <dynamic>[uid, prefixPath, prefixSuccessorPath],
     );
 
-    for (Map<String, dynamic> row in rows) {
+    for (final Map<String, dynamic> row in rows) {
       // Ensure unique batches only. This works because the batches come out in order so we only need to ensure that the
       // batchId of this row is different from the preceding one.
       final int batchId = row['batch_id'];
@@ -592,7 +592,7 @@ class SQLiteMutationQueue implements MutationQueue {
       _batchCount = batchCount - 1;
     }
 
-    for (Mutation mutation in batch.mutations) {
+    for (final Mutation mutation in batch.mutations) {
       final DocumentKey key = mutation.key;
       final String path = EncodedPath.encode(key.path);
       await db.execute(indexDeleter, <dynamic>[uid, path, batchId]);
@@ -622,7 +622,7 @@ class SQLiteMutationQueue implements MutationQueue {
         <String>[uid],
       );
 
-      for (Map<String, dynamic> row in rows) {
+      for (final Map<String, dynamic> row in rows) {
         final ResourcePath path = EncodedPath.decodeResourcePath(row['path']);
         danglingMutationReferences.add(path);
       }

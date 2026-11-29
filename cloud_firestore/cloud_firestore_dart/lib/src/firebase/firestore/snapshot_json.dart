@@ -64,9 +64,9 @@ const String _notSupported = 'NOT SUPPORTED';
 Map<String, Object?> documentSnapshotToJson(
   FirebaseFirestore firestore,
   DocumentKey key,
-  Document? document,
-  bool hasPendingWrites,
-) {
+  Document? document, {
+  required bool hasPendingWrites,
+}) {
   if (hasPendingWrites) {
     throw FirestoreException(
       message:

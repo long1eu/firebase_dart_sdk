@@ -149,7 +149,7 @@ void main() {
     await remoteStore.start();
 
     await remoteStore.disableNetwork();
-    await remoteStore.onNetworkConnectivityChanged(true);
+    await remoteStore.onNetworkConnectivityChanged(isConnected: true);
 
     await localStore.writeLocally(<Mutation>[
       setMutation('foo/bar', map(<String>['a', 'b']))

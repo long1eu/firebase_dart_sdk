@@ -26,7 +26,7 @@ import 'package:test/test.dart';
 /// Port of the JS SDK's `web_storage_shared_client_state.test.ts`, on the in-memory storage bus.
 ///
 /// The JS test captures the storage listener of the client and calls it to simulate the writes of other clients. Here
-/// the other clients write through their own participant of the same bus ([_writeToStorage]), which delivers the same
+/// the other clients write through their own participant of the same bus (`_writeToStorage`), which delivers the same
 /// events to the client under test.
 
 const String _persistencePrefix = 'firestore/[DEFAULT]/test-project';

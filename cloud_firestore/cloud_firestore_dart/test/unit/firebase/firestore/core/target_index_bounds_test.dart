@@ -9,8 +9,8 @@ import '../../../../util/core_helpers.dart';
 import '../../../../util/index_helpers.dart';
 import '../../../../util/test_util.dart';
 
-void verifyBound(Bound bound, bool inclusive,
-    [List<Object?> values = const <Object?>[]]) {
+void verifyBound(Bound bound,
+    {required bool inclusive, List<Object?> values = const <Object?>[]}) {
   expect(bound.inclusive, inclusive, reason: 'inclusive');
   final List<FieldValue> position = bound.position;
   expect(position.length, values.length, reason: 'size');
@@ -29,10 +29,10 @@ void main() {
     final FieldIndex index = fieldIndex('c');
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true);
+    verifyBound(lowerBound, inclusive: true);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true);
+    verifyBound(upperBound, inclusive: true);
   });
 
   test('equalsQueryBound', () {
@@ -42,10 +42,10 @@ void main() {
         fieldIndex('c', fieldsAndKinds: <Object>['foo', SegmentKind.ascending]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['bar']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['bar']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true, <Object?>['bar']);
+    verifyBound(upperBound, inclusive: true, values: <Object?>['bar']);
   });
 
   test('lessThanQueryBound', () {
@@ -55,10 +55,10 @@ void main() {
         fieldsAndKinds: <Object>['foo', SegmentKind.descending]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, false, <Object?>['bar']);
+    verifyBound(lowerBound, inclusive: false, values: <Object?>['bar']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true, <Object?>['']);
+    verifyBound(upperBound, inclusive: true, values: <Object?>['']);
   });
 
   test('lessThanOrEqualsQueryBound', () {
@@ -68,10 +68,10 @@ void main() {
         fieldIndex('c', fieldsAndKinds: <Object>['foo', SegmentKind.ascending]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true, <Object?>['bar']);
+    verifyBound(upperBound, inclusive: true, values: <Object?>['bar']);
   });
 
   test('greaterThanQueryBound', () {
@@ -81,10 +81,10 @@ void main() {
         fieldIndex('c', fieldsAndKinds: <Object>['foo', SegmentKind.ascending]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, false, <Object?>['bar']);
+    verifyBound(lowerBound, inclusive: false, values: <Object?>['bar']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, false, <Object?>[blob()]);
+    verifyBound(upperBound, inclusive: false, values: <Object?>[blob()]);
   });
 
   test('greaterThanOrEqualsQueryBound', () {
@@ -94,10 +94,10 @@ void main() {
         fieldsAndKinds: <Object>['foo', SegmentKind.descending]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, false, <Object?>[blob()]);
+    verifyBound(lowerBound, inclusive: false, values: <Object?>[blob()]);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true, <Object?>['bar']);
+    verifyBound(upperBound, inclusive: true, values: <Object?>['bar']);
   });
 
   test('arrayContainsQueryBound', () {
@@ -109,10 +109,10 @@ void main() {
     expect(target.getArrayValues(index), <FieldValue>[wrap('bar')]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true);
+    verifyBound(lowerBound, inclusive: true);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true);
+    verifyBound(upperBound, inclusive: true);
   });
 
   test('arrayContainsAnyQueryBound', () {
@@ -126,10 +126,10 @@ void main() {
         target.getArrayValues(index), <FieldValue>[wrap('bar'), wrap('baz')]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true);
+    verifyBound(lowerBound, inclusive: true);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true);
+    verifyBound(upperBound, inclusive: true);
   });
 
   test('orderByQueryBound', () {
@@ -156,10 +156,10 @@ void main() {
         fieldIndex('c', fieldsAndKinds: <Object>['foo', SegmentKind.ascending]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, false, <Object?>['bar']);
+    verifyBound(lowerBound, inclusive: false, values: <Object?>['bar']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, false, <Object?>[blob()]);
+    verifyBound(upperBound, inclusive: false, values: <Object?>[blob()]);
   });
 
   test('startAtQueryBound', () {
@@ -170,7 +170,7 @@ void main() {
         fieldIndex('c', fieldsAndKinds: <Object>['foo', SegmentKind.ascending]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['bar']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['bar']);
 
     final Bound upperBound = target.getUpperBound(index);
     expect(upperBound.position.length, 1);
@@ -194,10 +194,10 @@ void main() {
     ]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['a1', 'b1']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['a1', 'b1']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, false, <Object?>[blob(), 'b1']);
+    verifyBound(upperBound, inclusive: false, values: <Object?>[blob(), 'b1']);
   });
 
   test('startAfterWithFilterQueryBound', () {
@@ -215,10 +215,10 @@ void main() {
     ]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, false, <Object?>['a2', 'b1']);
+    verifyBound(lowerBound, inclusive: false, values: <Object?>['a2', 'b1']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, false, <Object?>[blob(), 'b1']);
+    verifyBound(upperBound, inclusive: false, values: <Object?>[blob(), 'b1']);
   });
 
   test('startAfterDoesNotChangeBoundIfNotApplicable', () {
@@ -236,10 +236,10 @@ void main() {
     ]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['a2', 'b2']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['a2', 'b2']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, false, <Object?>[blob(), 'b2']);
+    verifyBound(upperBound, inclusive: false, values: <Object?>[blob(), 'b2']);
   });
 
   test('endAtQueryBound', () {
@@ -255,7 +255,7 @@ void main() {
     expect(lowerBound.inclusive, isTrue);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true, <Object?>['bar']);
+    verifyBound(upperBound, inclusive: true, values: <Object?>['bar']);
   });
 
   test('endAtWithFilterQueryBound', () {
@@ -274,10 +274,10 @@ void main() {
     ]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['', 'b2']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['', 'b2']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true, <Object?>['a1', 'b1']);
+    verifyBound(upperBound, inclusive: true, values: <Object?>['a1', 'b1']);
   });
 
   test('endBeforeWithFilterQueryBound', () {
@@ -295,10 +295,10 @@ void main() {
     ]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['', 'b2']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['', 'b2']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, false, <Object?>['a1', 'b1']);
+    verifyBound(upperBound, inclusive: false, values: <Object?>['a1', 'b1']);
   });
 
   test('endBeforeDoesNotChangeBoundIfNotApplicable', () {
@@ -316,10 +316,10 @@ void main() {
     ]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['', 'b1']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['', 'b1']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true, <Object?>['a1', 'b1']);
+    verifyBound(upperBound, inclusive: true, values: <Object?>['a1', 'b1']);
   });
 
   test('partialIndexMatchQueryBound', () {
@@ -331,9 +331,9 @@ void main() {
         fieldIndex('c', fieldsAndKinds: <Object>['a', SegmentKind.ascending]);
 
     final Bound lowerBound = target.getLowerBound(index);
-    verifyBound(lowerBound, true, <Object?>['a']);
+    verifyBound(lowerBound, inclusive: true, values: <Object?>['a']);
 
     final Bound upperBound = target.getUpperBound(index);
-    verifyBound(upperBound, true, <Object?>['a']);
+    verifyBound(upperBound, inclusive: true, values: <Object?>['a']);
   });
 }

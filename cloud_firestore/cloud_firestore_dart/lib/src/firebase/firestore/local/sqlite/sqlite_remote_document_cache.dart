@@ -98,7 +98,7 @@ class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
     final List<Object?> paths = <Object?>[];
     final Map<DocumentKey, MaybeDocument?> deletedDocs =
         <DocumentKey, MaybeDocument?>{};
-    for (DocumentKey key in documentKeys) {
+    for (final DocumentKey key in documentKeys) {
       paths.add(_pathForKey(key));
       deletedDocs[key] = null;
     }
@@ -158,7 +158,7 @@ class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
     final List<Object?> args = <Object?>[];
     // The requested keys by their stored path, so that the rows need not parse the name of their document.
     final Map<String, DocumentKey> keysByPath = <String, DocumentKey>{};
-    for (DocumentKey key in documentKeys) {
+    for (final DocumentKey key in documentKeys) {
       final String path = EncodedPath.encode(key.path);
       args.add(path);
       keysByPath[path] = key;
@@ -166,7 +166,7 @@ class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
 
     final Map<DocumentKey, MaybeDocument?> results =
         <DocumentKey, MaybeDocument?>{};
-    for (DocumentKey key in documentKeys) {
+    for (final DocumentKey key in documentKeys) {
       // Make sure each key has a corresponding entry, which is null in case the document is not found.
       results[key] = null;
     }
@@ -184,7 +184,7 @@ class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
     while (longQuery.hasMoreSubqueries) {
       final List<Map<String, dynamic>> rows = await longQuery
           .performNextSubquery();
-      for (Map<String, dynamic> row in rows) {
+      for (final Map<String, dynamic> row in rows) {
         final MaybeDocument decoded = _processRow(row, keysByPath[row['path']]);
         results[decoded.key] = decoded;
       }
@@ -460,7 +460,7 @@ class SQLiteRemoteDocumentCache implements RemoteDocumentCache {
     int rowsRead = 0;
     void addRows(List<Map<String, dynamic>> rows) {
       rowsRead += rows.length;
-      for (Map<String, dynamic> row in rows) {
+      for (final Map<String, dynamic> row in rows) {
         // `path_length` keeps the documents of subcollections out (as upstream does), so that they are neither copied
         // out of the database nor their paths decoded.
         final MaybeDocument maybeDoc = _processRow(

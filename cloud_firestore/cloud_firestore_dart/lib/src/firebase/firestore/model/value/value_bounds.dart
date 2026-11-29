@@ -168,10 +168,10 @@ class ValueBounds {
   /// lower one.
   static int lowerBoundCompare(
     FieldValue left,
-    bool leftInclusive,
-    FieldValue right,
-    bool rightInclusive,
-  ) {
+    FieldValue right, {
+    required bool leftInclusive,
+    required bool rightInclusive,
+  }) {
     final int cmp = left.compareTo(right);
     if (cmp != 0) {
       return cmp;
@@ -190,10 +190,10 @@ class ValueBounds {
   /// higher one.
   static int upperBoundCompare(
     FieldValue left,
-    bool leftInclusive,
-    FieldValue right,
-    bool rightInclusive,
-  ) {
+    FieldValue right, {
+    required bool leftInclusive,
+    required bool rightInclusive,
+  }) {
     final int cmp = left.compareTo(right);
     if (cmp != 0) {
       return cmp;

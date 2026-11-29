@@ -73,7 +73,7 @@ Map<String, dynamic> _target(String resumeToken) => <String, dynamic>{
 
 Future<void> _run(String name, List<Map<String, dynamic>> steps) {
   final SpecTestCase testCase = SpecTestCase(
-    (_, String persistenceName) => createSQLitePersistenceForProject(
+    (String persistenceName, {required bool useEagerGc}) => createSQLitePersistenceForProject(
       'test-project',
       'firebase/firestore/spec/held_back_${Uri.encodeQueryComponent(persistenceName)}',
     ),

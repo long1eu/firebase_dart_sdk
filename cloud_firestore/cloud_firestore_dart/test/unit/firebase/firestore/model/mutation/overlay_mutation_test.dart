@@ -60,7 +60,7 @@ void _verifyOverlayRoundTrips(MaybeDocument? doc, List<Mutation> mutations) {
 
   MaybeDocument? docForMutations = doc;
   FieldMask? mask = FieldMask.empty;
-  for (Mutation m in mutations) {
+  for (final Mutation m in mutations) {
     (docForMutations, mask) =
         m.applyToLocalViewWithMask(docForMutations, docForMutations, mask, now);
   }
@@ -84,8 +84,8 @@ void _verifyOverlayRoundTrips(MaybeDocument? doc, List<Mutation> mutations) {
 /// cases.
 int _runPermutationTests(List<MaybeDocument?> docs, List<Mutation> mutations) {
   int testCases = 0;
-  for (MaybeDocument? doc in docs) {
-    for (List<Mutation> permutation in _permutations(mutations)) {
+  for (final MaybeDocument? doc in docs) {
+    for (final List<Mutation> permutation in _permutations(mutations)) {
       _verifyOverlayRoundTrips(doc, permutation);
       testCases++;
     }
@@ -100,7 +100,7 @@ Iterable<List<T>> _permutations<T>(List<T> items) sync* {
   }
   for (int i = 0; i < items.length; i++) {
     final List<T> rest = <T>[...items.sublist(0, i), ...items.sublist(i + 1)];
-    for (List<T> permutation in _permutations(rest)) {
+    for (final List<T> permutation in _permutations(rest)) {
       yield <T>[items[i], ...permutation];
     }
   }
@@ -112,7 +112,7 @@ Iterable<List<T>> _combinations<T>(List<T> items, int size) sync* {
     return;
   }
   for (int i = 0; i <= items.length - size; i++) {
-    for (List<T> rest in _combinations(items.sublist(i + 1), size - 1)) {
+    for (final List<T> rest in _combinations(items.sublist(i + 1), size - 1)) {
       yield <T>[items[i], ...rest];
     }
   }
@@ -121,7 +121,7 @@ Iterable<List<T>> _combinations<T>(List<T> items, int size) sync* {
 int _runCombinationTests(List<MaybeDocument?> docs, List<Mutation> mutations) {
   int testCases = 0;
   for (int subsetSize = 0; subsetSize <= mutations.length; ++subsetSize) {
-    for (List<Mutation> combination in _combinations(mutations, subsetSize)) {
+    for (final List<Mutation> combination in _combinations(mutations, subsetSize)) {
       testCases += _runPermutationTests(docs, combination);
     }
   }

@@ -131,7 +131,7 @@ class _ForwardingService extends Service {
   String get $name => 'google.firestore.v1.Firestore';
 }
 
-/// A gRPC proxy (plaintext HTTP/2) in front of the emulator at [upstreamHost]:[upstreamPort].
+/// A gRPC proxy (plaintext HTTP/2) in front of the emulator at `upstreamHost`:`upstreamPort`.
 class GrpcCredentialsProxy with _Recording {
   GrpcCredentialsProxy._(this._channel) : _client = _RawClient(_channel);
 
@@ -215,7 +215,7 @@ class GrpcCredentialsProxy with _Recording {
 }
 
 /// An HTTP/1.1 reverse proxy for the REST and WebChannel transports, in front of the emulator at
-/// [upstreamHost]:[upstreamPort].
+/// [upstreamHost]:`upstreamPort`.
 class HttpCredentialsProxy with _Recording {
   HttpCredentialsProxy._(this._server, this._upstreamHost, this._upstreamPort);
 

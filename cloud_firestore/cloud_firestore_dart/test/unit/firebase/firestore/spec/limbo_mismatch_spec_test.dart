@@ -227,7 +227,7 @@ void main() {
       in variants.entries) {
     Future<void> run(String name, List<Map<String, Object?>> steps) {
       final SpecTestCase testCase = SpecTestCase(
-        (_, String name) => variant.value(name),
+        (String name, {required bool useEagerGc}) => variant.value(name),
       )..currentName = '${variant.key}_$name';
       return testCase.runSteps(steps, <String, dynamic>{
         'numClients': 1,

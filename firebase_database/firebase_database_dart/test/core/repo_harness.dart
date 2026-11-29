@@ -182,16 +182,17 @@ final class RepoHarness {
       return update(value);
     },
     applyLocally: applyLocally,
-    onComplete: (DatabaseError? error, bool committed, Node? snapshot) {
-      if (error != null) {
-        log.add('T:E(${error.code.code})');
-      } else {
-        log.add(
-          '${committed ? 'T:committed' : 'T:aborted'}'
-          '(${snapshot == null ? 'null' : json(snapshot)})',
-        );
-      }
-    },
+    onComplete:
+        (DatabaseError? error, Node? snapshot, {required bool committed}) {
+          if (error != null) {
+            log.add('T:E(${error.code.code})');
+          } else {
+            log.add(
+              '${committed ? 'T:committed' : 'T:aborted'}'
+              '(${snapshot == null ? 'null' : json(snapshot)})',
+            );
+          }
+        },
   );
 
   /// Starts a get of [path] (with [params]); the answer logs `name:=json` or `name:E(code)`.

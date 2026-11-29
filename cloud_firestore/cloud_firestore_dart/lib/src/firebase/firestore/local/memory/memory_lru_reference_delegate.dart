@@ -82,7 +82,8 @@ class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
   Future<void> forEachOrphanedDocumentSequenceNumber(
     Consumer<int> consumer,
   ) async {
-    for (MapEntry<DocumentKey, int> entry in orphanedSequenceNumbers.entries) {
+    for (final MapEntry<DocumentKey, int> entry
+        in orphanedSequenceNumbers.entries) {
       // Pass in the exact sequence number as the upper bound so we know it won't be pinned by being too recent.
       final bool isPinned = await _isPinned(entry.key, entry.value);
       if (!isPinned) {
@@ -100,7 +101,7 @@ class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
   Future<int> removeOrphanedDocuments(int upperBound) async {
     int count = 0;
     final MemoryRemoteDocumentCache cache = persistence.remoteDocumentCache;
-    for (MapEntry<DocumentKey, MaybeDocument> entry in cache.documents) {
+    for (final MapEntry<DocumentKey, MaybeDocument> entry in cache.documents) {
       final DocumentKey key = entry.key;
       if (!(await _isPinned(key, upperBound))) {
         await cache.remove(key);
@@ -142,7 +143,8 @@ class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
   }
 
   bool _mutationQueuesContainsKey(DocumentKey key) {
-    for (MemoryMutationQueue mutationQueue in persistence.getMutationQueues()) {
+    for (final MemoryMutationQueue mutationQueue
+        in persistence.getMutationQueues()) {
       if (mutationQueue.containsKey(key)) {
         return true;
       }
@@ -150,7 +152,7 @@ class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
     return false;
   }
 
-  /// Returns [true] if there is anything that would keep the given document alive or if the document's sequence number
+  /// Returns `true` if there is anything that would keep the given document alive or if the document's sequence number
   /// is greater than the provided upper bound.
   Future<bool> _isPinned(DocumentKey key, int upperBound) async {
     if (_mutationQueuesContainsKey(key)) {
@@ -176,7 +178,7 @@ class MemoryLruReferenceDelegate implements ReferenceDelegate, LruDelegate {
     int count = 0;
     count += persistence.queryCache.getByteSize(serializer);
     count += persistence.remoteDocumentCache.getByteSize(serializer);
-    for (MemoryMutationQueue queue in persistence.getMutationQueues()) {
+    for (final MemoryMutationQueue queue in persistence.getMutationQueues()) {
       count += queue.getByteSize(serializer);
     }
     return count;

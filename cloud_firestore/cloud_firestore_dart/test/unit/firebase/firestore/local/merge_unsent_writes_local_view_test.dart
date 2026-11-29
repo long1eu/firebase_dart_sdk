@@ -114,7 +114,7 @@ void main() {
         previous: previous,
       ),
     for (final Query q in queries)
-      if ((await localStore.executeQuery(q, false)).documents
+      if ((await localStore.executeQuery(q, usePreviousResults: false)).documents
           case final ImmutableSortedMap<DocumentKey, Document> found)
         () {
           final List<Document> documents = <Document>[

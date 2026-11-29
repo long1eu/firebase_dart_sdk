@@ -30,6 +30,11 @@ cp -R "$TMP"/. "$OUT"/
 # The JSON descriptors (*.pbjson.dart) are for reflection, which nothing here uses: they are not
 # kept, and the barrels below do not export them.
 find "$OUT" -name '*.pbjson.dart' -delete
+# The gRPC stubs are the one generated file that the analyzer reads (analysis_options.yaml excludes
+# the others), and they have no doc comments.
+find "$OUT" -name '*.pbgrpc.dart' -exec sed -i.bak '/^\/\/ @dart = /a\
+\
+// ignore_for_file: public_member_api_docs' {} \; -exec rm {}.bak \;
 # Per-directory index.dart barrels.
 find "$OUT" -type d | while read -r d; do
   : > "$d/index.dart.tmp"

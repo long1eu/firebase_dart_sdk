@@ -37,7 +37,7 @@ import 'package:cloud_firestore_dart/src/proto/index.dart' as proto;
 /// the commit of the transaction fails with `failedPrecondition`, and only
 /// the request on the wire at that moment is waited for.
 class LiteTransactionClient implements TransactionClient {
-  /// A client that sends the requests of a transaction of [firestore].
+  /// A client that sends the requests of a transaction of `firestore`.
   LiteTransactionClient(this._firestore);
 
   final FirebaseFirestore _firestore;

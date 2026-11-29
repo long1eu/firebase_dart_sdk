@@ -332,7 +332,7 @@ class DefaultQueryEngine implements QueryEngine {
       <Document>[],
       query.comparator,
     );
-    for (MapEntry<DocumentKey, MaybeDocument> entry in documents) {
+    for (final MapEntry<DocumentKey, MaybeDocument> entry in documents) {
       final MaybeDocument maybeDoc = entry.value;
       if (maybeDoc is Document && query.matches(maybeDoc)) {
         queryResults = queryResults.insert(maybeDoc);

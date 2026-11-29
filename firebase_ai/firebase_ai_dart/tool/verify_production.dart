@@ -119,7 +119,7 @@ class _Run {
 
 /// A plain HTTP answer.
 class _RawAnswer {
-  _RawAnswer(this.status, this.body, this.truncated);
+  _RawAnswer(this.status, this.body, {required this.truncated});
 
   final int status;
   final Uint8List body;
@@ -478,7 +478,11 @@ Future<_RawAnswer> _post(
     }
     bytes.add(chunk);
   }
-  return _RawAnswer(response.statusCode, bytes.takeBytes(), truncated);
+  return _RawAnswer(
+    response.statusCode,
+    bytes.takeBytes(),
+    truncated: truncated,
+  );
 }
 
 /// The `error` object of an error body, or null when the body holds none.
@@ -1185,7 +1189,7 @@ Future<_StreamFacts> _rawStream(_Run run, Map<String, Object?> body) async {
   if (response.statusCode != 200) {
     final Uint8List bytes = await response.stream.toBytes();
     facts.errorFacts = _errorFacts(
-      _RawAnswer(response.statusCode, bytes, false),
+      _RawAnswer(response.statusCode, bytes, truncated: false),
     );
     return facts;
   }

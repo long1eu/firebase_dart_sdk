@@ -24,9 +24,9 @@ class BundledDocumentMetadata implements BundleElement {
   const BundledDocumentMetadata(
     this.key,
     this.readTime,
-    this.exists,
-    this.queries,
-  );
+    this.queries, {
+    required this.exists,
+  });
 
   /// The document key of a bundled document.
   final DocumentKey key;

@@ -595,7 +595,7 @@ class ViewRun {
 
       final List<String> engine = window(
         (await onQueue(
-          () => localStore.executeQuery(query, false),
+          () => localStore.executeQuery(query, usePreviousResults: false),
         )).documents.map((MapEntry<DocumentKey, Document> e) => e.value),
       );
       final List<String> scan = window(

@@ -65,7 +65,7 @@ void main() {
         await db.query('SELECT key FROM keys ORDER BY key', null);
 
     int i = 0;
-    for (Map<String, dynamic> row in result) {
+    for (final Map<String, dynamic> row in result) {
       final String key = row.values.first;
       selected[i] = key;
       i++;

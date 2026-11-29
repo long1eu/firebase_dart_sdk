@@ -182,7 +182,7 @@ class _Char extends _Node {
 
 /// One literal code point.
 class _Literal extends _Node {
-  _Literal(this.rune, this.ignoreCase) : folded = _fold(rune);
+  _Literal(this.rune, {required this.ignoreCase}) : folded = _fold(rune);
 
   final int rune;
   final bool ignoreCase;
@@ -202,7 +202,7 @@ class _Alternation extends _Node {
 }
 
 class _Repeat extends _Node {
-  _Repeat(this.node, this.min, this.max, this.greedy);
+  _Repeat(this.node, this.min, this.max, {required this.greedy});
 
   final _Node node;
   final int min;
@@ -335,7 +335,7 @@ class _Parser {
       // A possessive or a repeated quantifier.
       throw const InvalidPattern();
     }
-    return <_Node>[...atoms, _Repeat(last, min, max, greedy)];
+    return <_Node>[...atoms, _Repeat(last, min, max, greedy: greedy)];
   }
 
   bool _isQuantifierStart() {
@@ -437,7 +437,7 @@ class _Parser {
         return _escape();
       default:
         i++;
-        return <_Node>[_Literal(c, ignoreCase)];
+        return <_Node>[_Literal(c, ignoreCase: ignoreCase)];
     }
   }
 
@@ -521,7 +521,7 @@ class _Parser {
             !(runes[i] == 0x5c &&
                 i + 1 < runes.length &&
                 runes[i + 1] == 0x45)) {
-          literals.add(_Literal(runes[i], ignoreCase));
+          literals.add(_Literal(runes[i], ignoreCase: ignoreCase));
           i++;
         }
         i += 2;
@@ -539,7 +539,9 @@ class _Parser {
         return <_Node>[_Char(_classEscapeSet()!)];
       default:
         i -= 2;
-        return <_Node>[_Literal(_escapedRune(inClass: false), ignoreCase)];
+        return <_Node>[
+          _Literal(_escapedRune(inClass: false), ignoreCase: ignoreCase),
+        ];
     }
   }
 

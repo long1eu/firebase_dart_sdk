@@ -97,7 +97,7 @@ void main() {
       await localStore.notifyLocalViewChanges(<LocalViewChanges>[
         LocalViewChanges(
           queryData.targetId,
-          /* fromCache= */ false,
+          fromCache: false,
           DocumentKey.emptyKeySet,
           DocumentKey.emptyKeySet,
         ),

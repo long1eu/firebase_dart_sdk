@@ -166,7 +166,7 @@ List<TestDocument> runPipeline(
   ];
 }
 
-/// Asserts that [body] fails the pipeline.
+/// Asserts that `body` fails the pipeline.
 final t.Matcher failsThePipeline = t.throwsA(t.isA<PipelineFailure>());
 
 /// The subset of Truth the tests use on results.

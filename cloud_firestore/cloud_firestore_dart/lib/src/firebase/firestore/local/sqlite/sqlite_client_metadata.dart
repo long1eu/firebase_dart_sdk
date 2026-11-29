@@ -18,7 +18,11 @@ enum PrimaryLeaseMode {
 
 /// The lease as stored in the `primary_client` table.
 class _PrimaryLease {
-  const _PrimaryLease(this.ownerId, this.allowSynchronization, this.timestamp);
+  const _PrimaryLease(
+    this.ownerId,
+    this.timestamp, {
+    required this.allowSynchronization,
+  });
 
   final String ownerId;
   final bool allowSynchronization;
@@ -102,7 +106,7 @@ class SQLiteClientMetadata {
   bool inForeground = true;
 
   /// Called when [isPrimary] changes.
-  void Function(bool isPrimary)? primaryStateListener;
+  void Function({required bool isPrimary})? primaryStateListener;
 
   int _lastGarbageCollectionTime = -maxClientAgeMs;
 
@@ -115,7 +119,7 @@ class SQLiteClientMetadata {
         'Client $clientId ${isPrimary ? 'is' : 'is no longer'} primary',
       );
       _isPrimary = isPrimary;
-      primaryStateListener?.call(isPrimary);
+      primaryStateListener?.call(isPrimary: isPrimary);
     }
   }
 
@@ -179,7 +183,11 @@ class SQLiteClientMetadata {
       );
       return null;
     }
-    return _PrimaryLease(ownerId, allowSynchronization != 0, timestamp);
+    return _PrimaryLease(
+      ownerId,
+      allowSynchronization: allowSynchronization != 0,
+      timestamp,
+    );
   }
 
   bool _isValid(_PrimaryLease? lease) =>

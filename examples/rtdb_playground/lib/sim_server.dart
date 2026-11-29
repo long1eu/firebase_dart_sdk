@@ -77,7 +77,7 @@ final class SimServer {
     if (transaction) {
       _intents.removeWhere((_Intent i) => i.transaction && i.path == key);
     }
-    _intents.add(_Intent(action, key, value, transaction));
+    _intents.add(_Intent(action, key, value, transaction: transaction));
   }
 
   void _poll() {
@@ -235,7 +235,7 @@ final class SimServer {
 }
 
 final class _Intent {
-  _Intent(this.action, this.path, this.value, this.transaction);
+  _Intent(this.action, this.path, this.value, {required this.transaction});
 
   /// `set` or `update`.
   final String action;

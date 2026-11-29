@@ -460,7 +460,7 @@ class SQLitePersistence extends Persistence {
 
   /// Records whether the network of this client is enabled and refreshes the metadata: a client without network
   /// gives the lease to one with network.
-  Future<void> setNetworkEnabled(bool enabled) async {
+  Future<void> setNetworkEnabled({required bool enabled}) async {
     if (clientMetadata.networkEnabled != enabled) {
       clientMetadata.networkEnabled = enabled;
       await refreshClientMetadata();
@@ -471,12 +471,12 @@ class SQLitePersistence extends Persistence {
   /// this persistence is shut down.
   @override
   void setPrimaryStateListener(PrimaryStateListener listener) {
-    clientMetadata.primaryStateListener = (bool isPrimary) {
+    clientMetadata.primaryStateListener = ({required bool isPrimary}) {
       if (started) {
-        listener(isPrimary);
+        listener(isPrimary: isPrimary);
       }
     };
-    listener(isPrimary);
+    listener(isPrimary: isPrimary);
   }
 
   @override

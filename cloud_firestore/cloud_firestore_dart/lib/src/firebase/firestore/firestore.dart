@@ -946,7 +946,7 @@ class FirebaseFirestore {
   /// Listens to the document of a [DocumentSnapshot.toJson] result, starting from that snapshot.
   ///
   /// The document in [json] is loaded into the local cache (as with [loadBundle]) and the document is then listened
-  /// to with [options], so the first event can be raised from the cache. Pass the [converter] of the original
+  /// to with [includeMetadataChanges] and [source], so the first event can be raised from the cache. Pass the [converter] of the original
   /// reference to get typed snapshots. Throws a [FirestoreException] if [json] is not a document snapshot JSON object;
   /// errors loading the bundle are delivered on the stream. The stream is single-subscription and starts with the
   /// current state of the document; it does not replay.
@@ -968,7 +968,7 @@ class FirebaseFirestore {
   /// Listens to the query of a [QuerySnapshot.toJson] result, resuming from that snapshot.
   ///
   /// The query and documents in [json] are loaded into the local cache (as with [loadBundle]) and the query is then
-  /// listened to with [options]. The listen is resumed from the read time of the snapshot, so the backend only sends
+  /// listened to with [includeMetadataChanges] and [source]. The listen is resumed from the read time of the snapshot, so the backend only sends
   /// what changed since then. Pass the [converter] of the original query to get typed snapshots. Throws a
   /// [FirestoreException] if [json] is not a query snapshot JSON object; errors loading the bundle are delivered on the
   /// stream. The stream is single-subscription and starts with the current results; it does not replay.
@@ -1001,8 +1001,10 @@ class FirebaseFirestore {
   /// Enabled is [LogLevel.debug]; disabled goes back to the default,
   /// [LogLevel.warn] (warnings and errors). [setLogLevel] gives finer
   /// control.
+  // Published API; batch B/C.
+  // ignore: avoid_positional_boolean_parameters
   static void setLoggingEnabled(bool enabled) {
-    applyLoggingEnabled(enabled);
+    applyLoggingEnabled(enabled: enabled);
   }
 
   /// Sets the verbosity of the Cloud Firestore logs: from [LogLevel.verbose]

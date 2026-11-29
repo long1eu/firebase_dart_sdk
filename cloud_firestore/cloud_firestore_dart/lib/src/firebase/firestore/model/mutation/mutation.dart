@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 17/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/model/unknown_document.dart';
+library;
+
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/document.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/field_path.dart';
@@ -42,9 +45,9 @@ import 'package:cloud_firestore_dart/src/firebase/timestamp.dart';
 /// |PatchMutation          |null               |null|
 /// |DeleteMutation         |Document(v3)       |NoDocument(v0)|
 ///
-/// For acknowledged mutations, we use the [updateTime] of the [WriteResponse] as the resulting
+/// For acknowledged mutations, we use the `updateTime` of the `WriteResponse` as the resulting
 /// version for Set and Patch mutations. As deletes have no explicit update time, we use
-/// the [commitTime] of the [WriteResponse] for acknowledged deletes.
+/// the `commitTime` of the `WriteResponse` for acknowledged deletes.
 ///
 /// If a mutation is acknowledged by the backend but fails the precondition check locally, we return
 /// an [UnknownDocument] and rely on Watch to send us the updated version.
@@ -142,7 +145,8 @@ abstract class Mutation {
         FieldMask(<FieldPath>{
           ...previousMask.mask,
           ...mutation.mask.mask,
-          for (FieldTransform transform in fieldTransforms) transform.fieldPath,
+          for (final FieldTransform transform in fieldTransforms)
+            transform.fieldPath,
         }),
       );
     } else if (mutation is SetMutation || mutation is DeleteMutation) {
@@ -198,7 +202,7 @@ abstract class Mutation {
     // In order, as upstream (a sorted FieldMask): a deleted parent such as `a.b` must be handled before the fields
     // below it (`a.b.c`), or its own parent (`a`, left as an empty map) is dropped from the overlay.
     final List<FieldPath> paths = mask.mask.toList()..sort();
-    for (FieldPath path in paths) {
+    for (final FieldPath path in paths) {
       if (maskSet.contains(path)) {
         continue;
       }
@@ -295,7 +299,7 @@ abstract class Mutation {
     MaybeDocument? baseDoc,
   ) {
     final List<FieldValue> transformResults = <FieldValue>[];
-    for (FieldTransform fieldTransform in fieldTransforms) {
+    for (final FieldTransform fieldTransform in fieldTransforms) {
       final TransformOperation transform = fieldTransform.operation;
 
       FieldValue? previousValue;
@@ -349,7 +353,7 @@ abstract class Mutation {
   ObjectValue? extractTransformBaseValue(MaybeDocument? maybeDoc) {
     ObjectValue? baseObject;
 
-    for (FieldTransform transform in fieldTransforms) {
+    for (final FieldTransform transform in fieldTransforms) {
       FieldValue? existingValue;
       if (maybeDoc is Document) {
         existingValue = maybeDoc.getField(transform.fieldPath);

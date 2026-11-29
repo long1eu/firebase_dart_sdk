@@ -97,7 +97,7 @@ void main() {
     final List<Map<String, dynamic>> rows = await db.query(
         'SELECT path, sequence_number FROM target_documents WHERE target_id = 0');
     expect(rows, hasLength(10));
-    for (Map<String, dynamic> row in rows) {
+    for (final Map<String, dynamic> row in rows) {
       final String last =
           EncodedPath.decodeResourcePath(row['path'] as String).last;
       final int sequenceNumber = row['sequence_number'] as int;

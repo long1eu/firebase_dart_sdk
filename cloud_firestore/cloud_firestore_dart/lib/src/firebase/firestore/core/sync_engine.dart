@@ -2,6 +2,9 @@
 // Lung Razvan <long1eu>
 // on 17/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/remote/watch_change_aggregator.dart';
+library;
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -104,7 +107,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   /// The remote store for sending writes, watches, etc. to the backend.
   final RemoteStore _remoteStore;
 
-  /// [QueryViews] for all active queries, indexed by query.
+  /// `QueryViews` for all active queries, indexed by query.
   final Map<Query, QueryView> _queryViewsByQuery;
 
   /// Queries mapped to active targets, indexed by target id. Several queries may map to the same target (e.g. a limit
@@ -235,7 +238,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   }) async {
     final QueryResult queryResult = await _localStore.executeQuery(
       query,
-      /* usePreviousResults= */ true,
+      usePreviousResults: true,
     );
 
     final View view = View(
@@ -265,14 +268,14 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     }
     final TargetChange synthesizedCurrentChange =
         TargetChange.createSynthesizedTargetChangeForCurrentChange(
-          targetIsCurrent,
+          isCurrent: targetIsCurrent,
           queryData.resumeToken,
         );
     final ViewChange viewChange = view.applyChanges(
       viewDocChanges,
-      synthesizedCurrentChange,
-      false,
-      mirrorReadTime,
+      targetChange: synthesizedCurrentChange,
+      targetIsPendingReset: false,
+      snapshotVersion: mirrorReadTime,
     );
 
     final QueryView queryView = QueryView(
@@ -423,7 +426,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     }
     _sharedClientState.addPendingMutation(result.batchId);
     _addUserCallback(result.batchId, userTask);
-    for (int mergedBatchId in result.mergedBatchIds) {
+    for (final int mergedBatchId in result.mergedBatchIds) {
       _moveCallbacksOfMergedBatch(mergedBatchId, result.batchId);
     }
     onPendingWritesChanged?.call();
@@ -459,10 +462,10 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     }
 
     final List<int> waiting = <int>[
-      for (int waitingFor in _pendingWritesCallbacks.keys)
+      for (final int waitingFor in _pendingWritesCallbacks.keys)
         if (waitingFor >= mergedBatchId && waitingFor < batchId) waitingFor,
     ];
-    for (int waitingFor in waiting) {
+    for (final int waitingFor in waiting) {
       (_pendingWritesCallbacks[batchId] ??= <Completer<void>>[]).addAll(
         _pendingWritesCallbacks.remove(waitingFor)!,
       );
@@ -607,7 +610,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   /// views of the targets of the other clients and listens to all of them. A client that stops being primary drops the
   /// views of the targets that only other clients listen to, stops all its listens, reconciles its own views and
   /// forgets its limbo resolutions.
-  Future<void> applyPrimaryState(bool isPrimary) async {
+  Future<void> applyPrimaryState({required bool isPrimary}) async {
     if (isPrimary && _primaryState != true) {
       Log.d(_tag, 'Became primary');
       final List<QueryData> activeQueries =
@@ -616,7 +619,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
             transitionToPrimary: true,
           );
       _primaryState = true;
-      await _remoteStore.applyPrimaryState(true);
+      await _remoteStore.applyPrimaryState(isPrimary: true);
       activeQueries.forEach(_listenToRemote);
     } else if (!isPrimary && _primaryState != false) {
       Log.d(_tag, 'Is no longer primary');
@@ -640,7 +643,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
       );
       await _resetLimboDocuments();
       _primaryState = false;
-      await _remoteStore.applyPrimaryState(false);
+      await _remoteStore.applyPrimaryState(isPrimary: false);
     }
   }
 
@@ -715,7 +718,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   ) async {
     final QueryResult queryResult = await _localStore.executeQuery(
       queryView.query,
-      /* usePreviousResults= */ true,
+      usePreviousResults: true,
     );
     final ViewChange viewChange = queryView.view.synchronizeWithPersistedState(
       queryResult,
@@ -741,7 +744,8 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     _assertCallback('handleRemoteEvent');
 
     // Update `receivedDocument` as appropriate for any limbo targets.
-    for (MapEntry<int, TargetChange> entry in event.targetChanges.entries) {
+    for (final MapEntry<int, TargetChange> entry
+        in event.targetChanges.entries) {
       final int targetId = entry.key;
       final TargetChange targetChange = entry.value;
       final _LimboResolution? limboResolution =
@@ -849,7 +853,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
       return;
     }
     final List<ViewSnapshot> newViewSnapshots = <ViewSnapshot>[];
-    for (MapEntry<Query, QueryView> entry in _queryViewsByQuery.entries) {
+    for (final MapEntry<Query, QueryView> entry in _queryViewsByQuery.entries) {
       final View view = entry.value.view;
       final ViewChange viewChange = view.applyOnlineStateChange(onlineState);
       hardAssert(
@@ -882,7 +886,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
         ImmutableSortedSet<DocumentKey> remoteKeys = DocumentKey.emptyKeySet;
         final List<Query>? targetQueries = _queriesByTarget[targetId];
         if (targetQueries != null) {
-          for (Query query in targetQueries) {
+          for (final Query query in targetQueries) {
             final QueryView? queryView = _queryViewsByQuery[query];
             if (queryView != null) {
               remoteKeys = remoteKeys.unionWith(queryView.view.syncedDocuments);
@@ -1080,7 +1084,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
       batchId,
     );
     if (tasks != null) {
-      for (Completer<void> task in tasks) {
+      for (final Completer<void> task in tasks) {
         task.complete();
       }
     }
@@ -1088,11 +1092,11 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
 
   void _failOutstandingPendingWritesAwaitingTasks() {
     final List<Completer<void>> tasks = <Completer<void>>[
-      for (List<Completer<void>> list in _pendingWritesCallbacks.values)
+      for (final List<Completer<void>> list in _pendingWritesCallbacks.values)
         ...list,
     ];
     _pendingWritesCallbacks.clear();
-    for (Completer<void> task in tasks) {
+    for (final Completer<void> task in tasks) {
       task.completeError(
         FirestoreException(
           message:
@@ -1109,7 +1113,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     final List<Completer<void>>? merged = _mergedUserCallbacks[_currentUser]
         ?.remove(batchId);
     if (merged != null) {
-      for (Completer<void> userTask in merged) {
+      for (final Completer<void> userTask in merged) {
         if (userTask.isCompleted) {
           continue;
         }
@@ -1146,7 +1150,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
   /// those queries.
   Future<void> _removeAndCleanupTarget(int targetId, GrpcError? error) async {
     _sharedClientState.removeLocalQueryTarget(targetId);
-    for (Query query in _queriesByTarget[targetId] ?? const <Query>[]) {
+    for (final Query query in _queriesByTarget[targetId] ?? const <Query>[]) {
       _queryViewsByQuery.remove(query);
       if (error != null) {
         _listener.onError(query, error);
@@ -1162,7 +1166,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     final ImmutableSortedSet<DocumentKey> limboKeys = _limboDocumentRefs
         .referencesForId(targetId);
     _limboDocumentRefs.removeReferencesForId(targetId);
-    for (DocumentKey key in limboKeys) {
+    for (final DocumentKey key in limboKeys) {
       if (!_limboDocumentRefs.containsKey(key)) {
         // We removed the last reference for this key.
         await _removeLimboTarget(key);
@@ -1240,7 +1244,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
         final ImmutableSortedMap<DocumentKey, Document> docs =
             (await _localStore.executeQuery(
               queryView.query,
-              /* usePreviousResults= */ false,
+              usePreviousResults: false,
             )).documents;
         viewDocChanges = view.computeDocChanges(docs, viewDocChanges);
         if (!identical(_queryViewsByQuery[queryView.query], queryView)) {
@@ -1250,10 +1254,11 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
       queryView.view.limboResolutionEnabled = _isPrimary;
       final ViewChange viewChange = queryView.view.applyChanges(
         viewDocChanges,
-        targetChange,
-        targetIsPendingReset,
-        remoteEvent?.snapshotVersion,
-        remoteEvent?.currentTargets.contains(queryView.targetId) ?? false,
+        targetChange: targetChange,
+        targetIsPendingReset: targetIsPendingReset,
+        snapshotVersion: remoteEvent?.snapshotVersion,
+        targetCurrentInStream:
+            remoteEvent?.currentTargets.contains(queryView.targetId) ?? false,
       );
       // If there are changes, or this is a global snapshot, tell the other clients the state of the target: it is
       // current if the view is synced, or (without changes) if the target change says so.
@@ -1294,7 +1299,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     List<LimboDocumentChange> limboChanges,
     int targetId,
   ) async {
-    for (LimboDocumentChange limboChange in limboChanges) {
+    for (final LimboDocumentChange limboChange in limboChanges) {
       switch (limboChange.type) {
         case LimboDocumentChangeType.added:
           _limboDocumentRefs.addReference(limboChange.key, targetId);
@@ -1533,7 +1538,7 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
           targetChanges: <int, TargetChange>{
             targetId:
                 TargetChange.createSynthesizedTargetChangeForCurrentChange(
-                  state == QueryTargetState.current,
+                  isCurrent: state == QueryTargetState.current,
                   Uint8List(0),
                 ),
           },

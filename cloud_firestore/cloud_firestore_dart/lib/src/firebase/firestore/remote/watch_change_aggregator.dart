@@ -2,6 +2,10 @@
 // Lung Razvan <long1eu>
 // on 24/09/2018
 
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/local/local_store.dart';
+/// @docImport 'package:cloud_firestore_dart/src/firebase/firestore/remote/remote_store.dart';
+library;
+
 import 'dart:typed_data';
 
 import 'package:cloud_firestore_dart/src/database_collection/database_collection.dart';
@@ -59,7 +63,7 @@ class WatchChangeAggregator {
     final MaybeDocument? document = documentChange.newDocument;
     final DocumentKey documentKey = documentChange.documentKey;
 
-    for (int targetId in documentChange.updatedTargetIds) {
+    for (final int targetId in documentChange.updatedTargetIds) {
       if (document is Document) {
         _addDocumentToTarget(targetId, document);
       } else if (document is NoDocument) {
@@ -67,7 +71,7 @@ class WatchChangeAggregator {
       }
     }
 
-    for (int targetId in documentChange.removedTargetIds) {
+    for (final int targetId in documentChange.removedTargetIds) {
       _removeDocumentFromTarget(
         targetId,
         documentKey,
@@ -78,7 +82,7 @@ class WatchChangeAggregator {
 
   /// Processes and adds the [WatchChangeWatchTargetChange] to the current set of changes.
   void handleTargetChange(WatchChangeWatchTargetChange targetChange) {
-    for (int targetId in _getTargetIds(targetChange)) {
+    for (final int targetId in _getTargetIds(targetChange)) {
       final TargetState? targetState = _targetStates[targetId];
       // An unknown target means the change is for an old target
       // (firebase-js-sdk #9985).
@@ -140,8 +144,8 @@ class WatchChangeAggregator {
     }
   }
 
-  /// Returns all [targetIds] that the watch change applies to: either the [targetIds] explicitly
-  /// listed in the change or the [targetIds] of all currently active targets.
+  /// Returns all `targetIds` that the watch change applies to: either the `targetIds` explicitly
+  /// listed in the change or the `targetIds` of all currently active targets.
   Iterable<int> _getTargetIds(WatchChangeWatchTargetChange targetChange) {
     final List<int> targetIds = targetChange.targetIds;
     if (targetIds.isNotEmpty) {
@@ -152,7 +156,7 @@ class WatchChangeAggregator {
   }
 
   /// Handles existence filters and synthesizes deletes for filter mismatches. Targets that are
-  /// invalidated by filter mismatches are added to [pendingTargetResets].
+  /// invalidated by filter mismatches are added to `pendingTargetResets`.
   void handleExistenceFilter(
     WatchChangeExistenceFilterWatchChange watchChange,
   ) {
@@ -264,7 +268,7 @@ class WatchChangeAggregator {
         .getRemoteKeysForTarget(targetId);
     final DatabaseId databaseId = _targetMetadataProvider.getDatabaseId();
     int removalCount = 0;
-    for (DocumentKey key in existingKeys) {
+    for (final DocumentKey key in existingKeys) {
       final String documentPath =
           'projects/${databaseId.projectId}'
           '/databases/${databaseId.databaseId}'
@@ -283,7 +287,7 @@ class WatchChangeAggregator {
     final Map<int, TargetChange> targetChanges = <int, TargetChange>{};
     final Set<int> currentTargets = <int>{};
 
-    for (MapEntry<int, TargetState> entry in _targetStates.entries) {
+    for (final MapEntry<int, TargetState> entry in _targetStates.entries) {
       final int targetId = entry.key;
       final TargetState targetState = entry.value;
 
@@ -323,14 +327,14 @@ class WatchChangeAggregator {
 
     // We extract the set of limbo-only document updates as the GC logic special-cases documents
     // that do not appear in the query cache.
-    for (MapEntry<DocumentKey, Set<int>> entry
+    for (final MapEntry<DocumentKey, Set<int>> entry
         in _pendingDocumentTargetMapping.entries) {
       final DocumentKey key = entry.key;
       final Set<int> targets = entry.value;
 
       bool isOnlyLimboTarget = true;
 
-      for (int targetId in targets) {
+      for (final int targetId in targets) {
         final QueryData? queryData = _queryDataForActiveTarget(targetId);
         if (queryData != null &&
             queryData.purpose != QueryPurpose.limboResolution) {
@@ -459,7 +463,7 @@ class WatchChangeAggregator {
     return _pendingDocumentTargetMapping[key] ??= <int>{};
   }
 
-  /// Verifies that the user is still interested in this target (by calling [getQueryDataForTarget])
+  /// Verifies that the user is still interested in this target (by calling `getQueryDataForTarget`)
   /// and that we are not waiting for pending ADDs from watch.
   bool _isActiveTarget(int targetId) {
     return _queryDataForActiveTarget(targetId) != null;
@@ -475,7 +479,7 @@ class WatchChangeAggregator {
         : _targetMetadataProvider.getQueryDataForTarget(targetId);
   }
 
-  /// Resets the state of a [Watch] target to its initial state (e.g. sets [current] to false,
+  /// Resets the state of a `Watch` target to its initial state (e.g. sets `current` to false,
   /// clears the resume token and removes its target mapping from all documents).
   void _resetTarget(int targetId) {
     final TargetState? currentState = _targetStates[targetId];
@@ -489,7 +493,7 @@ class WatchChangeAggregator {
     // part of the initial snapshot if [Watch] does not resend these documents.
     final ImmutableSortedSet<DocumentKey> existingKeys = _targetMetadataProvider
         .getRemoteKeysForTarget(targetId);
-    for (DocumentKey key in existingKeys) {
+    for (final DocumentKey key in existingKeys) {
       _removeDocumentFromTarget(targetId, key, null);
     }
   }

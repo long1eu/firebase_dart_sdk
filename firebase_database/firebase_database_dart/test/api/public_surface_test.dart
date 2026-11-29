@@ -190,6 +190,8 @@ void _query(Query q) {
   final _Same<Stream<DatabaseEvent>> _ = q.onChildMoved.exact;
   final _Same<Stream<DatabaseEvent>> _ = q.onChildRemoved.exact;
   final _Same<Stream<DatabaseEvent>> _ = q.onChildEvents.exact;
+  // The published keepSynced(bool).
+  // ignore: avoid_positional_boolean_parameters
   final _Same<Future<void> Function(bool)> _ = q.keepSynced.exact;
   final _Same<bool> _ = (q == q).exact;
   final _Same<int> _ = q.hashCode.exact;

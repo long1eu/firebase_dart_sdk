@@ -55,7 +55,7 @@ class Document extends MaybeDocument implements Comparable<Document> {
       );
 
       ObjectValue result = ObjectValue.empty;
-      for (MapEntry<String, Value> entry in proto!.fields.entries) {
+      for (final MapEntry<String, Value> entry in proto!.fields.entries) {
         final FieldPath path = FieldPath.fromSingleSegment(entry.key);
         final FieldValue value = converter!(entry.value);
         result = result.set(path, value);

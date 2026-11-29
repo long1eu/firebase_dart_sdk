@@ -37,7 +37,7 @@ class ArraySortedMap<K, V> extends ImmutableSortedMap<K, V> {
     keys.sort(comparator);
     final List<A> keyArray = List<A>.of(keys);
     final List<C> valueArray = <C>[
-      for (A k in keys) values[translator(k)] as C,
+      for (final A k in keys) values[translator(k)] as C,
     ];
     return ArraySortedMap<A, C>(comparator, keyArray, valueArray);
   }
@@ -213,7 +213,7 @@ class ArraySortedMap<K, V> extends ImmutableSortedMap<K, V> {
   /// collection size this still should be as fast a as binary search.
   int findKey(K key) {
     int i = 0;
-    for (K otherKey in keys) {
+    for (final K otherKey in keys) {
       if (comparator(key, otherKey) == 0) {
         return i;
       }

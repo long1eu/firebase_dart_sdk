@@ -40,7 +40,7 @@ class ViewSnapshot {
     SnapshotVersion readTime = SnapshotVersion.none,
   }) {
     final List<DocumentViewChange> viewChanges = <DocumentViewChange>[];
-    for (Document doc in documents) {
+    for (final Document doc in documents) {
       viewChanges.add(DocumentViewChange(DocumentViewChangeType.added, doc));
     }
     return ViewSnapshot(

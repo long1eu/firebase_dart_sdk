@@ -70,7 +70,7 @@ class _Fixture {
         snapshotVersion: version(1),
         targetChanges: <int, TargetChange>{
           target: TargetChange.createSynthesizedTargetChangeForCurrentChange(
-            true,
+            isCurrent: true,
             Uint8List(0),
           ),
         },

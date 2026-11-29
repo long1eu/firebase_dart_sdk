@@ -13,11 +13,11 @@ import 'package:firebase_app_dart/internal.dart';
 /// Operations that are retried with a backoff while they fail because the persistence is not available (the
 /// `enqueueRetryable` part of the JS `AsyncQueue`).
 ///
-/// The operations run in the order they were added, on [queue], and an operation only runs once every operation
+/// The operations run in the order they were added, on `queue`, and an operation only runs once every operation
 /// before it succeeded. An operation that fails with a recoverable persistence error (see
 /// [isRecoverablePersistenceError]) stays at the head of the queue and is tried again after a backoff
 /// ([TaskId.asyncQueueRetry]); any other error removes it from the queue, is thrown to the caller of [enqueue] and,
-/// as in JS, fails [queue].
+/// as in JS, fails `queue`.
 class RetryableOperationQueue {
   RetryableOperationQueue(TaskScheduler scheduler, this._queue)
     : _backoff = ExponentialBackoff(scheduler, TaskId.asyncQueueRetry);
@@ -57,8 +57,8 @@ class RetryableOperationQueue {
   bool get hasPendingOperations => _operations.isNotEmpty;
 
   /// Adds [operation] to the queue and tries the operation at its head (which is [operation] when nothing is pending)
-  /// after the operations already on [queue]. Completes after that attempt, also when it failed with a recoverable
-  /// error (the operation is then retried later). Code that runs on [queue] must not wait for it.
+  /// after the operations already on `queue`. Completes after that attempt, also when it failed with a recoverable
+  /// error (the operation is then retried later). Code that runs on `queue` must not wait for it.
   ///
   /// Requested while the operation at the head runs (by that operation), it only adds [operation], which runs after
   /// it.

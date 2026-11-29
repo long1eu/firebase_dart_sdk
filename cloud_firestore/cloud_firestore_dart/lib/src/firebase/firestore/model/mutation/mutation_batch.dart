@@ -180,7 +180,7 @@ class MutationBatch {
 
     ImmutableSortedMap<DocumentKey, MaybeDocument> mutatedDocuments =
         maybeDocumentMap;
-    for (DocumentKey key in keys) {
+    for (final DocumentKey key in keys) {
       final MaybeDocument? mutatedDocument = applyToLocalView(
         key,
         mutatedDocuments[key],
@@ -198,7 +198,7 @@ class MutationBatch {
   /// Returns the set of unique keys referenced by all mutations in the batch.
   Set<DocumentKey> get keys {
     final Set<DocumentKey> set = <DocumentKey>{};
-    for (Mutation mutation in mutations) {
+    for (final Mutation mutation in mutations) {
       set.add(mutation.key);
     }
     return set;

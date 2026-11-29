@@ -27,7 +27,7 @@ import 'spec_test_case.dart';
 void registerSpecTestFiles({
   required Map<String, Map<String, dynamic>> files,
   required String variant,
-  required Future<Persistence> Function(bool useEagerGc, String name)
+  required Future<Persistence> Function(String name, {required bool useEagerGc})
   getPersistence,
   required Map<String, String> excludedTags,
   Future<Persistence> Function(

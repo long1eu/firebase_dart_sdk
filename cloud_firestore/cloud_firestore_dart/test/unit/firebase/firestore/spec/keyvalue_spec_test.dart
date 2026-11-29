@@ -11,7 +11,7 @@ void main() {
   final Map<String, _SpecStore> stores = <String, _SpecStore>{};
   registerSpecTests(
     variant: 'keyvalue',
-    getPersistence: (_, String name) async {
+    getPersistence: (String name, {required bool useEagerGc}) async {
       final _SpecStore store = stores.putIfAbsent(name, _SpecStore.new);
       // A restart releases the persistence of the client while it starts the new one: a store is the cache of one
       // persistence at a time.

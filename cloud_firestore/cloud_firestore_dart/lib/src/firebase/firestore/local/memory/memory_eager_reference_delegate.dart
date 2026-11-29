@@ -59,7 +59,7 @@ class MemoryEagerReferenceDelegate implements ReferenceDelegate {
     final MemoryRemoteDocumentCache remoteDocuments =
         persistence.remoteDocumentCache;
 
-    for (DocumentKey key in orphanedDocuments!) {
+    for (final DocumentKey key in orphanedDocuments!) {
       final bool isReferenced = await _isReferenced(key);
       if (!isReferenced) {
         await remoteDocuments.remove(key);
@@ -79,7 +79,7 @@ class MemoryEagerReferenceDelegate implements ReferenceDelegate {
   }
 
   bool _mutationQueuesContainKey(DocumentKey key) {
-    for (MemoryMutationQueue queue in persistence.getMutationQueues()) {
+    for (final MemoryMutationQueue queue in persistence.getMutationQueues()) {
       if (queue.containsKey(key)) {
         return true;
       }

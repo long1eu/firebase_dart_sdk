@@ -506,7 +506,7 @@ final Matcher throwsTerminated = throwsA(
   ),
 );
 
-/// The outcome of [call]: `null` if it completed (a stream: delivered an
+/// The outcome of `call`: `null` if it completed (a stream: delivered an
 /// event), otherwise the error. A synchronous throw fails the test.
 Future<Object?> outcome(Entry entry, Fixture fixture) async {
   final Object result;

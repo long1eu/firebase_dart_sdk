@@ -148,10 +148,10 @@ class _Client {
       await remoteStore.start();
       // As the client: the primary state is applied on the queue, after the
       // task that changed it.
-      persistence.setPrimaryStateListener((bool isPrimary) {
+      persistence.setPrimaryStateListener(({required bool isPrimary}) {
         unawaited(
           remoteStore.enqueueRetryable(
-            () => syncEngine.applyPrimaryState(isPrimary),
+            () => syncEngine.applyPrimaryState(isPrimary: isPrimary),
           ),
         );
       });
@@ -196,14 +196,14 @@ class _Client {
   }
 
   /// As `FirestoreClient.disableNetwork` and `enableNetwork`.
-  Future<void> setNetwork(bool enabled, int now) async {
+  Future<void> setNetwork(int now, {required bool enabled}) async {
     await queue.run<void>(() async {
       if (enabled) {
         await remoteStore.enableNetwork();
       } else {
         await remoteStore.disableNetwork();
       }
-      await persistence.setNetworkEnabled(enabled);
+      await persistence.setNetworkEnabled(enabled: enabled);
     });
     networkEnabled = enabled;
     lastRefresh = now;
@@ -452,7 +452,7 @@ Future<void> _step(_Run run, Gen gen) async {
   } else if (choice < 77) {
     await run.advance(gen.between(500, 4500));
   } else if (choice < 85) {
-    await client.setNetwork(!client.networkEnabled, run.now);
+    await client.setNetwork(enabled: !client.networkEnabled, run.now);
     run.log(
       '${client.id} ${client.networkEnabled ? 'enables' : 'disables'} '
       'its network',
@@ -491,7 +491,7 @@ Future<void> _drain(_Run run, Gen gen) async {
   for (final _Client turn in run.alive) {
     for (final _Client c in run.alive) {
       if (c.networkEnabled != (c == turn)) {
-        await c.setNetwork(c == turn, run.now);
+        await c.setNetwork(enabled: c == turn, run.now);
       }
     }
     run.log('${turn.id} has its turn');
@@ -515,7 +515,7 @@ Future<void> _drain(_Run run, Gen gen) async {
   }
   for (final _Client c in run.alive) {
     if (!c.networkEnabled) {
-      await c.setNetwork(true, run.now);
+      await c.setNetwork(enabled: true, run.now);
     }
   }
   await run.passTime(

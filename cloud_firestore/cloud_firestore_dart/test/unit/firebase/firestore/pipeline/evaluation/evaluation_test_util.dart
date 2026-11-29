@@ -93,6 +93,8 @@ abstract final class EvaluateResults {
   static final EvaluateResult NULL = EvaluateResult.nullValue;
   static const EvaluateResult TRUE = EvaluateResult.trueValue;
   static const EvaluateResult FALSE = EvaluateResult.falseValue;
+  // The bool is the value of the result, as in the other value helpers.
+  // ignore: avoid_positional_boolean_parameters
   static EvaluateResult boolean(bool? value) =>
       value == null ? NULL : EvaluateValue(encodeValue(value));
   static EvaluateResult long(int value) => EvaluateValue(encodeValue(value));

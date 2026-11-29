@@ -155,7 +155,7 @@ abstract class ImmutableSortedMap<K, V> extends Iterable<MapEntry<K, V>> {
   @override
   int get hashCode {
     int result = 0;
-    for (MapEntry<K, V> entry in this) {
+    for (final MapEntry<K, V> entry in this) {
       result =
           result * 31 + entry.key.hashCode * 31 + entry.value.hashCode * 31;
     }
@@ -169,7 +169,7 @@ abstract class ImmutableSortedMap<K, V> extends Iterable<MapEntry<K, V>> {
       ..write(runtimeType)
       ..write('{');
     bool first = true;
-    for (MapEntry<K, V> entry in this) {
+    for (final MapEntry<K, V> entry in this) {
       if (first) {
         first = false;
       } else {

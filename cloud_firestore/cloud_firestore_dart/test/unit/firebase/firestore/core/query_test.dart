@@ -724,7 +724,7 @@ void main() {
 
   test('testSupportsNullAndNaNInFilters', () {
     final Query query = Query(ResourcePath.fromString('collection'));
-    for (String op in <String>['<', '<=', '>', '>=', '==', '!=']) {
+    for (final String op in <String>['<', '<=', '>', '>=', '==', '!=']) {
       expect(() => query.filter(filter('sort', op, null)), returnsNormally);
       expect(
         () => query.filter(filter('sort', op, double.nan)),
@@ -865,11 +865,11 @@ void main() {
       filter('tags', '==', <dynamic>['foo', true, 1]),
     ];
 
-    for (Filter filter in matchingFilters) {
+    for (final Filter filter in matchingFilters) {
       expect(baseQuery.filter(filter).matches(doc1), isTrue);
     }
 
-    for (Filter filter in nonMatchingFilters) {
+    for (final Filter filter in nonMatchingFilters) {
       expect(baseQuery.filter(filter).matches(doc1), isFalse);
     }
   });
@@ -935,11 +935,11 @@ void main() {
       ),
     ];
 
-    for (Filter filter in matchingFilters) {
+    for (final Filter filter in matchingFilters) {
       expect(baseQuery.filter(filter).matches(doc1), isTrue);
     }
 
-    for (Filter filter in nonMatchingFilters) {
+    for (final Filter filter in nonMatchingFilters) {
       expect(baseQuery.filter(filter).matches(doc1), isFalse);
     }
   });
@@ -1269,27 +1269,27 @@ void main() {
   // Ported from the JS SDK (test/unit/core/query.test.ts).
   group('JS SDK', () {
     test('implements isEqual', () {
-      Bound makeBound(List<Object> values, bool inclusive) =>
+      Bound makeBound(List<Object> values, {required bool inclusive}) =>
           bound(inclusive, values);
 
-      Bound b = makeBound(<Object>[1, 2], true);
-      expect(b == makeBound(<Object>[1, 2], true), isTrue);
+      Bound b = makeBound(<Object>[1, 2], inclusive: true);
+      expect(b == makeBound(<Object>[1, 2], inclusive: true), isTrue);
 
       // Mismatch values
-      expect(b == makeBound(<Object>[2, 2], true), isFalse);
-      expect(b == makeBound(<Object>[1, 3], true), isFalse);
+      expect(b == makeBound(<Object>[2, 2], inclusive: true), isFalse);
+      expect(b == makeBound(<Object>[1, 3], inclusive: true), isFalse);
 
       // Mismatch before
-      expect(b == makeBound(<Object>[1, 2], false), isFalse);
+      expect(b == makeBound(<Object>[1, 2], inclusive: false), isFalse);
 
       // Unequal lengths
-      expect(b == makeBound(<Object>[], true), isFalse);
-      expect(b == makeBound(<Object>[1], true), isFalse);
-      expect(b == makeBound(<Object>[1, 2, 3], true), isFalse);
+      expect(b == makeBound(<Object>[], inclusive: true), isFalse);
+      expect(b == makeBound(<Object>[1], inclusive: true), isFalse);
+      expect(b == makeBound(<Object>[1, 2, 3], inclusive: true), isFalse);
 
       // Zero length
-      b = makeBound(<Object>[], false);
-      expect(b == makeBound(<Object>[], false), isTrue);
+      b = makeBound(<Object>[], inclusive: false);
+      expect(b == makeBound(<Object>[], inclusive: false), isTrue);
     });
 
     test("doesn't crash querying unset fields", () {
@@ -1847,10 +1847,10 @@ void main() {
       List<Document> matching,
       List<Document> nonMatching,
     ) {
-      for (Document d in matching) {
+      for (final Document d in matching) {
         expect(query.matches(d), isTrue, reason: '${d.key} should match');
       }
-      for (Document d in nonMatching) {
+      for (final Document d in nonMatching) {
         expect(query.matches(d), isFalse, reason: '${d.key} should not match');
       }
     }

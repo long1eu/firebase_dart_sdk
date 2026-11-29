@@ -52,7 +52,7 @@ abstract class IndexedDbPersistence extends Persistence {
   Future<void> refreshClientMetadata();
 
   /// Records whether the network of this client is enabled (`networkEnabled` of its client row).
-  Future<void> setNetworkEnabled(bool enabled);
+  Future<void> setNetworkEnabled({required bool enabled});
 
   /// The LRU garbage collector of the cache, on the JS SDK's sequence numbers.
   LruGarbageCollector get garbageCollector;

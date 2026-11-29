@@ -178,7 +178,7 @@ void main() {
 
   test('testEncodesBoolean', () {
     final List<bool> tests = <bool>[true, false];
-    for (bool test in tests) {
+    for (final bool test in tests) {
       final FieldValue value = wrap(test);
       final proto_.Value data = valueBuilder()
         ..booleanValue = test
@@ -198,7 +198,7 @@ void main() {
       IntegerValue.max
     ];
 
-    for (int test in tests) {
+    for (final int test in tests) {
       final FieldValue value = wrap(test);
       final proto_.Value data = valueBuilder()
         ..integerValue = Int64(test)
@@ -228,7 +228,7 @@ void main() {
       double.infinity,
     ];
 
-    for (double test in tests) {
+    for (final double test in tests) {
       final FieldValue value = wrap(test);
       final proto_.Value data = valueBuilder()
         ..doubleValue = test
@@ -246,7 +246,7 @@ void main() {
       '0\ud7ff\ue000\uffff',
       '(╯°□°）╯︵ ┻━┻'
     ];
-    for (String test in tests) {
+    for (final String test in tests) {
       final FieldValue value = wrap(test);
       final proto_.Value data = valueBuilder()
         ..stringValue = test

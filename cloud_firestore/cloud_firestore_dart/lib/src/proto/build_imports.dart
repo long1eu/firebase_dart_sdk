@@ -16,7 +16,7 @@ void main() {
       .toList();
 
   final StringBuffer userExports = StringBuffer();
-  for (Directory dir in dirs) {
+  for (final Directory dir in dirs) {
     final List<String> names =
         dir
             .listSync()
@@ -28,7 +28,7 @@ void main() {
           ..sort();
 
     final StringBuffer buffer = StringBuffer();
-    for (String name in names) {
+    for (final String name in names) {
       buffer.writeln('export \'$name\';');
     }
 

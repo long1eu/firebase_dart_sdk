@@ -58,7 +58,7 @@ class CompositeFilter extends Filter {
   List<FieldFilter> get flattenedFilters {
     return _memoizedFlattenedFilters ??= List<FieldFilter>.unmodifiable(
       <FieldFilter>[
-        for (Filter subfilter in filters) ...subfilter.flattenedFilters,
+        for (final Filter subfilter in filters) ...subfilter.flattenedFilters,
       ],
     );
   }
@@ -85,7 +85,8 @@ class CompositeFilter extends Filter {
   static List<Filter> conjunctionTerms(Filter filter) {
     if (filter is CompositeFilter && filter.isConjunction) {
       return <Filter>[
-        for (Filter subfilter in filter.filters) ...conjunctionTerms(subfilter),
+        for (final Filter subfilter in filter.filters)
+          ...conjunctionTerms(subfilter),
       ];
     }
     return <Filter>[filter];
@@ -101,7 +102,7 @@ class CompositeFilter extends Filter {
   bool matches(Document doc) {
     if (isConjunction) {
       // For conjunctions, all filters must match.
-      for (Filter filter in filters) {
+      for (final Filter filter in filters) {
         if (!filter.matches(doc)) {
           return false;
         }
@@ -109,7 +110,7 @@ class CompositeFilter extends Filter {
       return true;
     } else {
       // For disjunctions, at least one filter should match.
-      for (Filter filter in filters) {
+      for (final Filter filter in filters) {
         if (filter.matches(doc)) {
           return true;
         }
