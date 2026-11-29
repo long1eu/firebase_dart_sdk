@@ -214,6 +214,18 @@ abstract class SecureFlow<T> {
   /// How long [run] waits for an answer when no timeout is given: five minutes.
   static const Duration defaultTimeout = Duration(minutes: 5);
 
+  /// How long the loopback port of a run stays bound after the run ended without an answer (its
+  /// timeout, its cancel, or a presenter that threw after the URL was shown): one hour.
+  ///
+  /// The page the person was sent to may still be open, and its answer can come after the app gave
+  /// up. With the port free, the next program to bind it, another local account's included, would
+  /// receive that answer (for an `AppleWebFlow`, the ID token and the code). So the port stays
+  /// taken: every request to it gets [failedPage] with status 400 and nothing of it is read. The
+  /// hold ends after this time, when the process exits, or when a new run binds the same fixed
+  /// [port]. It does not keep a command line tool from exiting. A run that ended with an answer,
+  /// or before its URL was shown, closes its port at once.
+  static const Duration abandonedPortHold = Duration(hours: 1);
+
   /// What the flow is for.
   SecureFlowPurpose get purpose;
 
@@ -245,9 +257,10 @@ abstract class SecureFlow<T> {
   /// that none fits.
   ///
   /// Throws a [SecureFlowTimeout] when no answer came within [timeout] ([defaultTimeout] when null)
-  /// and a [SecureFlowCancelled] when [cancel] completes (with a value or an error) first; the
-  /// loopback server is closed in both cases, as in every other. An error of [parse], or of the
-  /// presenter, is rethrown as it is.
+  /// and a [SecureFlowCancelled] when [cancel] completes (with a value or an error) first. The
+  /// loopback server takes no answer after either, as after every other exit, but its port stays
+  /// bound for [abandonedPortHold] so that no other program receives an answer that comes late.
+  /// An error of [parse], or of the presenter, is rethrown as it is.
   ///
   /// The timeout and [cancel] bound the whole run, with every presenter, the work of [parse] and
   /// [map] included (an OAuth code exchange): when either comes while an answer is being parsed,

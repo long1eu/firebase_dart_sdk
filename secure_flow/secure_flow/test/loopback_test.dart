@@ -1,6 +1,7 @@
 // The loopback server through a presenter, against a simulated browser: the accept rule and the
-// Host of each flow, the single-use state, the timeout, cancel, and that the server is closed on
-// every exit.
+// Host of each flow, the single-use state, the timeout, cancel, and that the server takes nothing
+// after any exit: closed after an answer, held and refusing after a run that got none (see
+// abandoned_port_test.dart).
 
 @TestOn('vm')
 library;
@@ -57,6 +58,23 @@ Future<void> _expectClosed(Uri url, String marker) async {
       isFalse,
       reason: '::1 still answers',
     );
+  }
+}
+
+/// Expects that the port of [url] is held after a run that ended without an answer: any request,
+/// one with the state of the run too, gets status 400 and the failed page with [failedTitle], on
+/// either address, and never a page of the flow (one with [marker]).
+Future<void> _expectHeld(Uri url, String failedTitle, String marker) async {
+  for (final String address in <String>[
+    '127.0.0.1',
+    if (await hasIPv6()) '::1',
+  ]) {
+    for (final Uri target in <Uri>[url, url.replace(path: '/other')]) {
+      final Answer answer = await send('GET', target, address: address);
+      expect(answer.status, 400, reason: '$address ${target.path}');
+      expect(answer.body, contains(failedTitle));
+      expect(answer.body, isNot(contains(marker)));
+    }
   }
 }
 
@@ -561,6 +579,38 @@ void main() {
       });
       expect(statuses, <int>[400, 413, 400]);
     });
+
+    test(
+      'headers dart:io cannot read are refused like any other request; the run goes on',
+      () async {
+        final List<String> answers = <String>[];
+        // An error without a handler would fail this test (and end a command line tool).
+        final String token = await _run(RecaptchaFlow(siteKey: _siteKey), (
+          Uri url,
+        ) async {
+          final String state = url.queryParameters['state']!;
+          for (final List<String> headers in <List<String>>[
+            <String>[
+              'Origin: http://localhost:${url.port}',
+              'Origin: https://b.example',
+              'Content-Type: application/x-www-form-urlencoded',
+            ],
+            <String>['Content-Type: text/plain; charset="x'],
+          ]) {
+            answers.add(
+              await _rawPost(url, headers, 'state=$state&token=first'),
+            );
+          }
+          await postForm(url, <String, String>{'state': state, 'token': 't'});
+        });
+        expect(token, 't');
+        expect(answers, hasLength(2));
+        expect(answers[0], startsWith('HTTP/1.1 400 '));
+        expect(answers[0], contains('x-secure-flow-refusal: origin'));
+        expect(answers[1], startsWith('HTTP/1.1 400 '));
+        expect(answers[1], contains('x-secure-flow-refusal: malformed'));
+      },
+    );
   });
 
   group('CodeEntryFlow on the server', () {
@@ -654,7 +704,7 @@ void main() {
 
   group('the end of a run', () {
     test(
-      'timeout: a typed error without secrets, and the server is closed',
+      'timeout: a typed error without secrets; the port is held and refuses everything',
       () async {
         late Uri presented;
         final Object error = await _errorOf(
@@ -685,7 +735,7 @@ void main() {
             isNot(contains(_siteKey)),
           ),
         );
-        await _expectClosed(presented, 'reCAPTCHA');
+        await _expectHeld(presented, 'Something went wrong', 'reCAPTCHA');
       },
     );
 
@@ -839,19 +889,22 @@ void main() {
       },
     );
 
-    test('cancel: a typed error, and the server is closed', () async {
-      final Completer<void> cancel = Completer<void>();
-      late Uri presented;
-      final Object error = await _errorOf(
-        _run(RecaptchaFlow(siteKey: _siteKey), (Uri url) async {
-          presented = url;
-          expect((await send('GET', url)).status, 200);
-          cancel.complete();
-        }, cancel: cancel.future),
-      );
-      expect(error, isA<SecureFlowCancelled>());
-      await _expectClosed(presented, 'reCAPTCHA');
-    });
+    test(
+      'cancel: a typed error; the port is held and refuses everything',
+      () async {
+        final Completer<void> cancel = Completer<void>();
+        late Uri presented;
+        final Object error = await _errorOf(
+          _run(RecaptchaFlow(siteKey: _siteKey), (Uri url) async {
+            presented = url;
+            expect((await send('GET', url)).status, 200);
+            cancel.complete();
+          }, cancel: cancel.future),
+        );
+        expect(error, isA<SecureFlowCancelled>());
+        await _expectHeld(presented, 'Something went wrong', 'reCAPTCHA');
+      },
+    );
 
     test('cancel with an error cancels too', () async {
       final Completer<void> cancel = Completer<void>();
@@ -862,7 +915,7 @@ void main() {
     });
 
     test(
-      'a show that throws ends the run with its error and closes the server',
+      'a show that throws ends the run with its error; the port is held and refuses everything',
       () async {
         late Uri presented;
         final Object error = await _errorOf(
@@ -872,7 +925,7 @@ void main() {
           }).run(RecaptchaFlow(siteKey: _siteKey)),
         );
         expect(error, isA<StateError>());
-        await _expectClosed(presented, 'reCAPTCHA');
+        await _expectHeld(presented, 'Something went wrong', 'reCAPTCHA');
       },
     );
 
@@ -932,6 +985,29 @@ final class _FixedPortFlow extends SecureFlow<String> {
 
   @override
   String parse(Map<String, String> parameters, SecureFlowSession session) => '';
+}
+
+/// A form POST of [body] to [url] over a raw socket, with exactly [headers] next to `Host` (a
+/// client of `dart:io` would not send them); returns the whole answer, or `<no answer>`.
+Future<String> _rawPost(Uri url, List<String> headers, String body) async {
+  final Socket socket = await Socket.connect(
+    InternetAddress.loopbackIPv4,
+    url.port,
+  );
+  socket.write(
+    'POST ${url.path} HTTP/1.1\r\n'
+    'Host: ${url.host}:${url.port}\r\n'
+    '${headers.map((String header) => '$header\r\n').join()}'
+    'Content-Length: ${body.length}\r\n'
+    'Connection: close\r\n\r\n$body',
+  );
+  await socket.flush();
+  final String answer = await utf8.decoder
+      .bind(socket)
+      .join()
+      .timeout(const Duration(seconds: 5), onTimeout: () => '<no answer>');
+  socket.destroy();
+  return answer;
 }
 
 /// A form POST over a raw socket whose body is sent later, to hold a request between its headers

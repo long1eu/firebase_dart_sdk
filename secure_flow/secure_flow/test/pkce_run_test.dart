@@ -6,6 +6,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:secure_flow/secure_flow.dart';
 import 'package:test/test.dart';
@@ -78,6 +79,64 @@ void main() {
       expect(result.parameters, <String, String>{'code': 'the-code'});
     },
   );
+
+  test('a flow run again makes a new pair: the redirect of the first run, taken by the second, '
+      'comes with a verifier its code was not issued for', () async {
+    final ServerSocket probe = await ServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    final int port = probe.port;
+    await probe.close();
+    final OAuthFlow flow = OAuthFlow.authorization(
+      providerId: 'oidc.fake',
+      authorizationUrl: (String redirectUri) => Uri.https(
+        'idp.example',
+        '/authorize',
+        <String, String>{'redirect_uri': redirectUri, 'state': 'the-state'},
+      ),
+      state: 'the-state',
+      port: port,
+      pkce: true,
+    );
+    final List<Uri> shown = <Uri>[];
+    // Run 1: the URL is shown, and the run times out before the person is done.
+    await expectLater(
+      flow.run(
+        presenter: CallbackPresenter(shown.add),
+        timeout: const Duration(milliseconds: 200),
+      ),
+      throwsA(isA<SecureFlowTimeout>()),
+    );
+    // Run 2 of the same flow object, on the same fixed port.
+    final Future<OAuthResult> second = flow.run(
+      presenter: CallbackPresenter(shown.add),
+      timeout: const Duration(seconds: 10),
+    );
+    while (shown.length < 2) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final String firstChallenge = shown[0].queryParameters['code_challenge']!;
+    final String secondChallenge = shown[1].queryParameters['code_challenge']!;
+    expect(secondChallenge, isNot(firstChallenge));
+    // The redirect the provider sends for run 1: its code is bound to run 1's challenge.
+    final Answer answer = await send(
+      'GET',
+      Uri.parse(shown[0].queryParameters['redirect_uri']!).replace(
+        path: '/',
+        queryParameters: <String, String>{
+          'code': 'code-of-run-1',
+          'state': 'the-state',
+        },
+      ),
+    );
+    expect(answer.status, 200);
+    final OAuthRedirect result = await second as OAuthRedirect;
+    final String challengeOfResult = Pkce.challengeOf(result.codeVerifier!);
+    // The provider compares this with the challenge of run 1 and refuses the exchange.
+    expect(challengeOfResult, secondChallenge);
+    expect(challengeOfResult, isNot(firstChallenge));
+  });
 
   test(
     'a provider app\'s redirect has no verifier, even with pkce and one of its own',

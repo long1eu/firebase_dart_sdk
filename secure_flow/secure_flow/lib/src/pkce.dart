@@ -78,6 +78,10 @@ int _rotr(int x, int n) => ((x >> n) | (x << (32 - n))) & _mask;
 /// SHA-256 (FIPS 180-4) of [message]. secure_flow has no dependencies, so it carries its own; it
 /// runs on the VM and on the web (every intermediate is masked to 32 bits).
 Uint8List sha256Bytes(List<int> message) {
+  assert(
+    message.every((int byte) => byte >= 0 && byte <= 0xff),
+    'sha256Bytes takes bytes',
+  );
   final int bitLength = message.length * 8;
   final int padded = ((message.length + 9 + 63) ~/ 64) * 64;
   final Uint8List data = Uint8List(padded)

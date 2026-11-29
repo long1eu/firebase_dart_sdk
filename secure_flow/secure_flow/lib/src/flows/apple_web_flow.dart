@@ -38,6 +38,8 @@ final class AppleRelay {
   /// Throws an [ArgumentError] unless [servicesId] is a non-empty identifier (letters, digits,
   /// dots and hyphens, as Apple's identifiers are) and [returnUrl] is an `https` URL whose host is
   /// a domain name (not an IP address and not `localhost`), with no user info, query or fragment.
+  /// A name with letters outside ASCII must be given in its `xn--` form, the one a browser sends as
+  /// the `Origin` of the relay's page; in any other form no answer would ever match it.
   AppleRelay({required this.servicesId, required this.returnUrl}) {
     if (!_identifier.hasMatch(servicesId)) {
       throw ArgumentError.value(
@@ -54,14 +56,15 @@ final class AppleRelay {
         _ipv4.hasMatch(host) ||
         host == 'localhost' ||
         host.endsWith('.localhost') ||
+        !_asciiHost.hasMatch(host) ||
         returnUrl.userInfo.isNotEmpty ||
         returnUrl.hasQuery ||
         returnUrl.hasFragment) {
       throw ArgumentError.value(
         returnUrl.toString(),
         'returnUrl',
-        'must be an https URL on a domain name (not an IP address or localhost), without user '
-            'info, query or fragment',
+        'must be an https URL on a domain name (not an IP address or localhost; an '
+            'internationalized name in its xn-- form), without user info, query or fragment',
       );
     }
   }
@@ -70,6 +73,7 @@ final class AppleRelay {
     r'^[A-Za-z0-9][A-Za-z0-9.\-]{0,254}$',
   );
   static final RegExp _ipv4 = RegExp(r'^[0-9.]+$');
+  static final RegExp _asciiHost = RegExp(r'^[a-z0-9.\-]+$');
 
   /// The Services ID: the `client_id` of the authorization request and the `aud` of the ID token.
   final String servicesId;
@@ -210,7 +214,11 @@ final class AppleWebResult {
 /// 3. The listener takes that POST only on its path, with `Host: 127.0.0.1:<port>`, with an
 ///    `Origin` that is exactly the relay's origin (or none), and with the secret, compared in
 ///    constant time. The first such POST decides the run, whatever it holds; every later request
-///    gets a 404, and the listener closes when the run ends.
+///    gets a 404, and the listener closes when the run ends with an answer. A run that ends
+///    without one (its timeout, or the app's cancel) takes no answer either, but keeps the port
+///    bound for [SecureFlow.abandonedPortHold]: Apple's page may still be open, and with the port
+///    free another program on the machine could bind it and receive the ID token and the code
+///    when the person finishes there. A request in that time gets the failed page, unread.
 /// 4. Then the flow reads the answer: `error=user_cancelled_authorize` is a [SecureFlowCancelled],
 ///    another error an [AppleWebFailure]. The ID token must name Apple as its issuer, the Services
 ///    ID as its audience, not have expired (with [appleClockSkew]), and carry [hashedNonce] as its

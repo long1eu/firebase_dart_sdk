@@ -8,6 +8,7 @@ Future<T> runOnLoopback<T>(
   required Duration timeout,
   Duration? reportedTimeout,
   Future<void>? cancel,
+  Duration? hold,
 }) async => throw UnsupportedError(
   'The loopback server of secure_flow needs dart:io (desktop and command line).',
 );

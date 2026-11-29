@@ -94,10 +94,16 @@ that the page it gets says whether the sign-in worked.
 With `pkce: true`, `OAuthFlow.authorization` and `OAuthFlow.discovery` add PKCE (RFC 7636) with the
 `S256` method to every run:
 
-- The flow makes a verifier of 32 bytes from a cryptographically secure source (base64url without
-  padding, 43 characters) and adds `code_challenge` and `code_challenge_method=S256` to the URL your
-  `authorizationUrl` builds. Don't set those two yourself; the run fails with an `ArgumentError`
+- Each run makes a verifier of 32 bytes from a cryptographically secure source (base64url without
+  padding, 43 characters) and adds `code_challenge` and `code_challenge_method=S256` at the end of
+  the query of the URL your `authorizationUrl` builds; the rest of that URL is sent as you wrote
+  it. Don't set those two yourself (in any letter case); the run fails with an `ArgumentError`
   before anything is shown if you do.
+- A flow object you run again gets a new verifier and challenge each time (RFC 7636 asks for one
+  per authorization request). A code issued for an earlier run, for example from a tab left open
+  after a timeout, then fails at the provider's code exchange, because the verifier of the new run
+  does not match it. The state is still yours and the same for every run of the flow: make a new
+  state, and so a new flow, for each sign-in.
 - The verifier comes back on `OAuthRedirect.codeVerifier`, for your code exchange
   (`code_verifier`). It never goes into the URL, a page, an error or `toString`; a
   `ConsolePresenter` prints only the challenge.
@@ -195,6 +201,13 @@ The timeout and `cancel` of `run` bound the whole run with every presenter, `map
 either comes while the code exchange runs, `run` throws at once, the browser gets the failed page,
 and the late result is dropped. The exchange itself is not stopped, so give it its own timeout,
 shorter than the run's.
+
+After a timeout or a cancel the loopback port stays bound for one hour
+(`SecureFlow.abandonedPortHold`), and every request to it gets the flow's failed page with status
+400. The page the person was sent to may still be open; with the port free, the next program to
+bind it could receive the answer when they finish (see
+[What the loopback server checks](#what-the-loopback-server-checks)). The hold does not keep a
+command line tool from exiting, and a new run on the same fixed port takes the port over at once.
 
 `run(presenter:, environment:, timeout:, cancel:)` throws `SecureFlowTimeout` (five minutes by
 default; a console presenter adds a hint to forward the port of the next run over SSH),
@@ -337,8 +350,17 @@ final AppleWebResult result = await AppleWebFlow(
 3. The listener takes that form only on its path, with `Host: 127.0.0.1:<port>`, with no `Origin` or exactly the
    relay's origin (`SecureAnswer.crossOriginForm`; `Origin: null` never), and with the secret, compared in constant
    time. The first such form decides the run: there is no retry, every later request gets a 404, and the listener
-   closes when the run ends. A refused request gets a 400 page that names the check that refused it (`host`,
-   `origin`, `content-type`, `state`, also in the `x-secure-flow-refusal` header), never a value.
+   closes when the run ends with an answer. A refused request gets a 400 page that names the check that refused it
+   (`host`, `origin`, `content-type`, `malformed`, `state`, also in the `x-secure-flow-refusal` header), never a
+   value.
+
+   When the run ends without an answer (its timeout, or your app's cancel), Apple's page may still be open in the
+   browser. The listener then takes no answer, but its port stays bound for one hour
+   (`SecureFlow.abandonedPortHold`): a form that arrives in that time gets the "Sign-in failed" page with status
+   400, and its body is dropped unread. Before 0.4.1 the port was released at once, and another program on the
+   machine (another local account's too: listening ports are visible to all) could bind it and receive the ID token
+   and the code when the person finished. The hold ends with the process: an app that exits while Apple's page is
+   open releases the port (see [What it does not protect against](#what-it-does-not-protect-against)).
 4. `error=user_cancelled_authorize` is a `SecureFlowCancelled`; another error, no ID token, or a token whose `iss` is
    not `https://appleid.apple.com`, whose `aud` is not the Services ID, whose `exp` passed (60 seconds of skew), or
    whose `nonce` is not the hashed nonce, is an `AppleWebFailure`. The signature is checked by whoever accepts the
@@ -402,7 +424,17 @@ leaked token works there: check nonces everywhere.
   page sends `Referrer-Policy: strict-origin` (Google sees the origin, not the path or the state);
   the other pages load nothing and send `no-referrer`. Pages follow the system's light or dark
   setting.
-- The server is closed on every exit: result, error, timeout, cancel, or a presenter that throws.
+- A request whose headers cannot be read (two `Origin` headers, a `Content-Type` that does not
+  parse) is refused like any other; it does not end the run or the program.
+- The server takes no answer after any exit: result, error, timeout, cancel, or a presenter that
+  throws. After a result or an answer that failed, its port is closed. After a run that showed its
+  URL and got no answer (timeout, cancel, a presenter that throws), the port stays bound for one
+  hour (`SecureFlow.abandonedPortHold`) and answers every request with the failed page and status
+  400 without reading it, so that no other program can bind the port and receive an answer that
+  comes late. The hold lives in an isolate of its own: it ends after the hour, when the process
+  exits (it does not keep a command line tool running), or when a new run of the same isolate binds
+  the same fixed port. The server's sockets are bound `shared` for this, which lets other isolates
+  of the same process bind the port, and no other process.
 - Nothing is logged, and no error message contains the state, the path, a token or a site key.
 
 ## What it does not protect against
@@ -426,6 +458,20 @@ leaked token works there: check nonces everywhere.
   account (login CSRF); there is no code exchange or PKCE to stop it. The same mitigations apply: `hidepid=invisible`
   on `/proc`, or a browser that is already running, so that only the short-lived opener carries the URL. Show the
   person which account they signed in to.
+- **A late answer after the app has exited, or after the hold.** The port of a run that ended without an answer
+  stays bound for one hour, in the same process. If the app exits while the provider's page is still open, or the
+  person finishes there more than an hour later, the port is free, and a program that binds it receives the answer:
+  for `AppleWebFlow` the ID token (good at any backend that accepts Apple tokens of your Services ID without a
+  nonce) and the authorization code; for an OAuth redirect the code, which is useless without the verifier only if
+  you use PKCE. On Windows this relies on `dart:io` binding its sockets for exclusive use, which was not tested
+  here.
+- **Any program on the machine can ask for a token of your Services ID through your relay.** The relay forwards
+  every valid Apple answer for the Services ID to whatever listens on the browser's own `127.0.0.1`, so a local
+  program can open Apple's genuine page for your app with a nonce and a port of its own; if the person approves, it
+  gets an ID token it can sign in to your Firebase project with. This is the client impersonation of RFC 8252
+  section 8.6, the same as for any desktop OAuth client, and it comes with deploying a relay at all. For the same
+  reason the listener's `Origin` rule is not a barrier against other web pages: a page anywhere can post to the
+  relay, which forwards with its own origin. The path and the secret are what bind an answer to a run.
 - **Whoever sees the terminal or its logs** of a `ConsolePresenter`. The URL it prints carries the
   state of the run and, for an OAuth request with PKCE, the code challenge (and the nonce hash when
   one is sent).
@@ -437,7 +483,9 @@ leaked token works there: check nonces everywhere.
   of the user's useless to them, because the verifier is never printed. Where stderr is recorded,
   pass `ConsolePresenter(sink:)` a sink that is not, or use another presenter.
 - **What PKCE does not cover.** `pkce: true` binds the code to this run's verifier, so a code that
-  someone else intercepts is useless to them. It does not stop someone who has the state from
+  someone else intercepts is useless to them. It sends the challenge; it cannot prove that the
+  provider checks it, and a discovery document without `code_challenge_methods_supported` is no
+  evidence either way. It does not stop someone who has the state from
   sending a code for an account of their own (the first point above), and it does nothing for a
   provider app's result or for a URL you build without `pkce: true`. The code exchange, and keeping
   `OAuthRedirect.codeVerifier` out of your own logs, are yours.
@@ -463,7 +511,9 @@ loopback sign-in and a reCAPTCHA v2 token on localhost passed; reCAPTCHA Enterpr
 [report](../../tool/verify_production_secure_flow/reports/2026-11-28.md).
 
 `AppleWebFlow` is tested against a fake Apple and a fake relay (the state format over 5,000 flows, the one delivery,
-the relay's `Origin`, every check of the ID token, both response modes). It has not been run against the real Apple;
+the relay's `Origin`, every check of the ID token, both response modes). That the port of a run without an answer
+cannot be bound by another program is tested with a second process, on macOS and Linux as CI runs them; not on
+Windows. It has not been run against the real Apple;
 the kit's `apple-web` check does that with your Services ID and relay.
 
 `FacebookDeviceFlow` is tested against a fake Graph API in fake time (the interval, `slow_down`, expiry, the run's

@@ -2,8 +2,11 @@
 // appendix B, the verifier rules, and what OAuthFlow adds to the authorization URL and returns on
 // the redirect. No server: these run on the VM and on the web.
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/pkce.dart' show sha256Bytes;
 import 'package:test/test.dart';
@@ -32,6 +35,23 @@ OAuthFlow _flow({
   state: 'client-state',
   pkce: pkce,
 );
+
+/// A flow with `pkce` whose authorization URL has exactly [query] as its query.
+OAuthFlow _flowWithQuery(String query) => OAuthFlow.authorization(
+  providerId: 'oidc.fake',
+  authorizationUrl: (String redirectUri) =>
+      Uri.parse('https://idp.example/authorize?$query'),
+  state: 'client-state',
+  pkce: true,
+);
+
+/// The flow of one run of [flow], as [SecureFlow.run] makes it before the server starts.
+Future<OAuthFlow> _prepared(OAuthFlow flow) async =>
+    await flow.prepare(cancel: Completer<void>().future) as OAuthFlow;
+
+/// The URL of one run of [flow].
+Future<Uri> _startOf(OAuthFlow flow) async =>
+    (await _prepared(flow)).start(_session());
 
 final RegExp _base64UrlNoPadding = RegExp(r'^[A-Za-z0-9_-]+$');
 
@@ -100,6 +120,43 @@ void main() {
       },
     );
 
+    test('the SHA-256 is that of package:crypto for every length 0 to 300', () {
+      final Random random = Random(20261129);
+      for (int length = 0; length <= 300; length++) {
+        final List<int> message = List<int>.generate(
+          length,
+          (_) => random.nextInt(256),
+        );
+        expect(
+          _hex(sha256Bytes(message)),
+          _hex(crypto.sha256.convert(message).bytes),
+          reason: 'length $length',
+        );
+      }
+    });
+
+    test('a verifier is 32 bytes, and every byte value turns up', () {
+      final Set<int> values = <int>{};
+      final List<int> ones = List<int>.filled(8, 0);
+      for (int i = 0; i < 4000; i++) {
+        final List<int> bytes = base64Url.decode(
+          base64Url.normalize(Pkce.generate().verifier),
+        );
+        expect(bytes, hasLength(32));
+        values.addAll(bytes);
+        for (final int byte in bytes) {
+          for (int bit = 0; bit < 8; bit++) {
+            ones[bit] += (byte >> bit) & 1;
+          }
+        }
+      }
+      expect(values, hasLength(256));
+      // Each bit is set in about half of the 128,000 bytes (64,000; five sigma is under 900).
+      for (int bit = 0; bit < 8; bit++) {
+        expect(ones[bit], inInclusiveRange(62000, 66000), reason: 'bit $bit');
+      }
+    });
+
     test('toString shows the challenge, never the verifier', () {
       final Pkce pkce = Pkce.generate();
       expect(pkce.toString(), contains(pkce.challenge));
@@ -133,13 +190,14 @@ void main() {
   group('OAuthFlow with pkce', () {
     test(
       'the URL gains code_challenge and S256 and keeps the caller\'s parameters',
-      () {
-        final OAuthFlow flow = _flow(
-          extra: <String, Object>{
-            'prompt': <String>['consent', 'login'],
-          },
+      () async {
+        final Uri url = await _startOf(
+          _flow(
+            extra: <String, Object>{
+              'prompt': <String>['consent', 'login'],
+            },
+          ),
         );
-        final Uri url = flow.start(_session());
         final Map<String, List<String>> query = url.queryParametersAll;
         expect(query['code_challenge_method'], <String>['S256']);
         expect(query['code_challenge']!.single, hasLength(43));
@@ -154,8 +212,8 @@ void main() {
     test(
       'the redirect returns the verifier whose challenge was in the URL; the URL and toString '
       'never show the verifier',
-      () {
-        final OAuthFlow flow = _flow();
+      () async {
+        final OAuthFlow flow = await _prepared(_flow());
         final Uri url = flow.start(_session());
         final OAuthRedirect redirect = flow.parse(<String, String>{
           'code': 'the-code',
@@ -170,20 +228,52 @@ void main() {
         expect(redirect.toString(), isNot(contains(verifier)));
         expect(redirect.toString(), contains('pkce: true'));
         expect(flow.toString(), isNot(contains(verifier)));
-        // One pair per flow: the URL of a second start carries the same challenge.
+        // Within one run the pair is fixed: a second start shows the same URL.
         expect(flow.start(_session()), url);
+        // An error redirect carries it too.
+        expect(
+          flow.parse(<String, String>{
+            'error': 'access_denied',
+          }, _session()).codeVerifier,
+          verifier,
+        );
       },
     );
 
-    test('two flows get different pairs', () {
+    test('each run of one flow gets a pair of its own', () async {
+      final OAuthFlow flow = _flow();
+      final OAuthFlow first = await _prepared(flow);
+      final OAuthFlow second = await _prepared(flow);
+      String challengeOf(OAuthFlow run) =>
+          run.start(_session()).queryParameters['code_challenge']!;
+      String verifierOf(OAuthFlow run) =>
+          run.parse(<String, String>{'code': 'c'}, _session()).codeVerifier!;
+      expect(challengeOf(first), isNot(challengeOf(second)));
+      expect(verifierOf(first), isNot(verifierOf(second)));
+      expect(Pkce.challengeOf(verifierOf(first)), challengeOf(first));
+      expect(Pkce.challengeOf(verifierOf(second)), challengeOf(second));
+    });
+
+    test('a flow that was not prepared for a run has no pair to use', () {
+      final OAuthFlow flow = _flow();
+      expect(() => flow.start(_session()), throwsStateError);
       expect(
-        _flow().start(_session()).queryParameters['code_challenge'],
-        isNot(_flow().start(_session()).queryParameters['code_challenge']),
+        () => flow.parse(<String, String>{'code': 'c'}, _session()),
+        throwsStateError,
       );
     });
 
-    test('without pkce, nothing is added and there is no verifier', () {
+    test('two flows get different pairs', () async {
+      expect(
+        (await _startOf(_flow())).queryParameters['code_challenge'],
+        isNot((await _startOf(_flow())).queryParameters['code_challenge']),
+      );
+    });
+
+    test('without pkce, nothing is added and there is no verifier', () async {
       final OAuthFlow flow = _flow(pkce: false);
+      // Nothing to prepare: the flow runs as it is.
+      expect(await flow.prepare(cancel: Completer<void>().future), same(flow));
       final Uri url = flow.start(_session());
       expect(url.queryParameters, isNot(contains('code_challenge')));
       expect(url.queryParameters, isNot(contains('code_challenge_method')));
@@ -193,29 +283,145 @@ void main() {
       );
     });
 
-    test('a URL that already sets code_challenge or its method is refused', () {
-      for (final String key in <String>[
-        'code_challenge',
-        'code_challenge_method',
-      ]) {
-        expect(
-          () => _flow(extra: <String, Object>{key: 'x'}).start(_session()),
-          throwsA(
-            isA<ArgumentError>().having(
-              (ArgumentError e) => e.name,
-              'name',
-              'authorizationUrl',
+    test(
+      'the challenge is added at the end; the caller\'s query is sent as written',
+      () async {
+        for (final String query in <String>[
+          'r=1&r=2&x=3&r=4',
+          'login_hint=&flag',
+          'q=a%20b+c',
+          'a=1;b=2',
+          // Escapes that are not UTF-8 pass, as they do without pkce.
+          'n=caf%E9&m=%FF',
+          'k=%2B',
+        ]) {
+          final Uri url = await _startOf(_flowWithQuery(query));
+          expect(
+            url.query,
+            matches(
+              RegExp(
+                '^${RegExp.escape(query)}'
+                r'&code_challenge=[A-Za-z0-9_-]{43}&code_challenge_method=S256$',
+              ),
             ),
+            reason: query,
+          );
+        }
+        final Uri bare = (await _prepared(
+          OAuthFlow.authorization(
+            providerId: 'oidc.fake',
+            authorizationUrl: (String redirectUri) =>
+                Uri.parse('https://idp.example/authorize#part'),
+            state: 'client-state',
+            pkce: true,
           ),
-          reason: key,
-        );
-      }
-      // Without pkce the caller's own PKCE parameters pass through untouched.
-      final Uri own = _flow(
-        pkce: false,
-        extra: <String, Object>{'code_challenge': 'mine'},
-      ).start(_session());
-      expect(own.queryParameters['code_challenge'], 'mine');
+        )).start(_session());
+        expect(bare.query, startsWith('code_challenge='));
+        expect(bare.fragment, 'part');
+      },
+    );
+
+    test(
+      'a URL that already sets code_challenge or its method is refused',
+      () async {
+        for (final String key in <String>[
+          'code_challenge',
+          'code_challenge_method',
+        ]) {
+          final OAuthFlow flow = await _prepared(
+            _flow(extra: <String, Object>{key: 'x'}),
+          );
+          expect(
+            () => flow.start(_session()),
+            throwsA(
+              isA<ArgumentError>().having(
+                (ArgumentError e) => e.name,
+                'name',
+                'authorizationUrl',
+              ),
+            ),
+            reason: key,
+          );
+        }
+        // Without pkce the caller's own PKCE parameters pass through untouched.
+        final Uri own = _flow(
+          pkce: false,
+          extra: <String, Object>{'code_challenge': 'mine'},
+        ).start(_session());
+        expect(own.queryParameters['code_challenge'], 'mine');
+      },
+    );
+
+    test(
+      'the refusal covers other letter cases, escaped names and names without a value, '
+      'and shows neither the URL nor the state',
+      () async {
+        for (final String query in <String>[
+          'state=SECRET-STATE-1234&Code_Challenge=mine',
+          'state=SECRET-STATE-1234&CODE_CHALLENGE_METHOD=plain',
+          'state=SECRET-STATE-1234&code%5Fchallenge=mine',
+          'state=SECRET-STATE-1234&code_challenge',
+        ]) {
+          final OAuthFlow flow = await _prepared(_flowWithQuery(query));
+          expect(
+            () => flow.start(_session()),
+            throwsA(
+              isA<ArgumentError>().having(
+                (ArgumentError e) => e.toString(),
+                'text',
+                allOf(
+                  isNot(contains('SECRET-STATE-1234')),
+                  isNot(contains('idp.example')),
+                ),
+              ),
+            ),
+            reason: query,
+          );
+        }
+        // A name that only contains one of the two is the caller's own parameter.
+        final Uri url = await _startOf(_flowWithQuery('my_code_challenge=1'));
+        expect(url.queryParametersAll['code_challenge'], hasLength(1));
+      },
+    );
+
+    test('toString of a discovery flow never shows the verifier', () async {
+      final Uri issuer = Uri.parse('https://idp.example');
+      final OAuthFlow flow = await _prepared(
+        OAuthFlow.discovery(
+          providerId: 'oidc.fake',
+          issuer: issuer,
+          authorizationUrl: (OidcConfiguration configuration, String uri) =>
+              configuration.authorizationEndpoint,
+          state: 'client-state',
+          discovery: OidcDiscovery(
+            httpGet:
+                (
+                  Uri url,
+                  Map<String, String> headers,
+                  Future<void> abort,
+                ) async => OidcHttpResponse(
+                  statusCode: 200,
+                  headers: const <String, String>{},
+                  body: Stream<List<int>>.value(
+                    utf8.encode(
+                      jsonEncode(<String, Object>{
+                        'issuer': '$issuer',
+                        'authorization_endpoint': '$issuer/authorize',
+                        'token_endpoint': '$issuer/token',
+                        'jwks_uri': '$issuer/keys',
+                      }),
+                    ),
+                  ),
+                ),
+          ),
+          pkce: true,
+        ),
+      );
+      final String verifier = flow.parse(<String, String>{
+        'code': 'c',
+      }, _session()).codeVerifier!;
+      expect(flow.toString(), contains('issuer'));
+      expect(flow.toString(), isNot(contains(verifier)));
     });
   });
 }
