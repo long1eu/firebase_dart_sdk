@@ -1,11 +1,11 @@
-/// Server-side checks of Firebase App Check tokens: `app.appCheck`.
+/// Server-side checks of Firebase App Check tokens: `app.appCheck()`.
 ///
 /// ```dart
 /// import 'package:firebase_admin_dart/app_check.dart';
 ///
 /// Future<bool> fromMyApp(FirebaseAdminApp app, String token) async {
 ///   try {
-///     await app.appCheck.verifyToken(token);
+///     await app.appCheck().verifyToken(token);
 ///     return true;
 ///   } on FirebaseAppCheckAdminException {
 ///     return false;

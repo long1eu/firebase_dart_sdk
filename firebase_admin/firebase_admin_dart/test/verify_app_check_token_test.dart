@@ -118,7 +118,7 @@ void main() {
   }) => jwt(header, claims(extra: extra), signer ?? key);
 
   Future<VerifiedAppCheckToken> verify(String token, {String? projectNumber}) =>
-      app.appCheck.verifyToken(token, projectNumber: projectNumber);
+      app.appCheck().verifyToken(token, projectNumber: projectNumber);
 
   test('a valid token gives the app id and the claims', () async {
     final VerifiedAppCheckToken verified = await verify(token());
@@ -147,8 +147,8 @@ void main() {
     expect(a, isNot(await verify(token(extra: <String, Object?>{'x': 1}))));
   });
 
-  test('app.appCheck is the same object for the same app', () {
-    expect(identical(app.appCheck, app.appCheck), isTrue);
+  test('app.appCheck() is the same object for the same app', () {
+    expect(identical(app.appCheck(), app.appCheck()), isTrue);
   });
 
   group('invalid-token reasons', () {
@@ -186,6 +186,38 @@ void main() {
         token(extra: <String, Object?>{'sub': ''}),
         InvalidAppCheckTokenReason.missingSubject,
       );
+      for (final Map<String, Object?> bad in <Map<String, Object?>>[
+        <String, Object?>{'alg': 'RS512', 'kid': 'kid-1', 'typ': 'JWT'},
+        <String, Object?>{'alg': 'RS256', 'kid': 'kid-1', 'typ': 'JOSE'},
+        <String, Object?>{'alg': 'RS256', 'typ': 'JWT'},
+      ]) {
+        await reason(token(header: bad), InvalidAppCheckTokenReason.badHeader);
+      }
+      await reason(
+        token(extra: <String, Object?>{'iss': 'https://example.com/123456789'}),
+        InvalidAppCheckTokenReason.wrongIssuer,
+      );
+      await expectLater(
+        verify(token(), projectNumber: '987654321'),
+        throwsInvalid(InvalidAppCheckTokenReason.wrongIssuer),
+      );
+      final int now = clock.now.millisecondsSinceEpoch ~/ 1000;
+      for (final Map<String, Object?> times in <Map<String, Object?>>[
+        <String, Object?>{'exp': 'soon'},
+        <String, Object?>{'exp': now - 60},
+        <String, Object?>{'nbf': 'now'},
+      ]) {
+        await reason(token(extra: times), InvalidAppCheckTokenReason.badTimes);
+      }
+      for (final Map<String, Object?> times in <Map<String, Object?>>[
+        <String, Object?>{'iat': now + 600, 'exp': now + 3600},
+        <String, Object?>{'nbf': now + 600},
+      ]) {
+        await reason(
+          token(extra: times),
+          InvalidAppCheckTokenReason.notYetValid,
+        );
+      }
     });
   });
 
@@ -505,14 +537,14 @@ void main() {
 
   test('clockSkew and projectNumber are checked', () {
     expect(
-      () => app.appCheck.verifyToken(
+      () => app.appCheck().verifyToken(
         token(),
         clockSkew: const Duration(minutes: 6),
       ),
       throwsArgumentError,
     );
     expect(
-      () => app.appCheck.verifyToken(token(), projectNumber: 'demo-test'),
+      () => app.appCheck().verifyToken(token(), projectNumber: 'demo-test'),
       throwsArgumentError,
     );
   });
@@ -613,7 +645,7 @@ void main() {
           throwsAppCheck('app-check-token-expired'),
         );
         expect(
-          await app.appCheck.verifyToken(
+          await app.appCheck().verifyToken(
             expired,
             clockSkew: const Duration(minutes: 2),
           ),
@@ -739,7 +771,7 @@ void main() {
         clock: clock.call,
       );
       await expectLater(
-        streaming.appCheck.verifyToken(token()),
+        streaming.appCheck().verifyToken(token()),
         throwsAppCheck('internal-error', contains('too large')),
       );
     });

@@ -12,7 +12,7 @@ import 'exception.dart';
 /// Checks Firebase App Check tokens: the server side of App Check, for a backend of your own (a relay, an API)
 /// that the official SDKs' enforcement does not cover.
 ///
-/// Get it with `app.appCheck` (the same object for the same app).
+/// Get it with `app.appCheck()` (the same object for the same app).
 ///
 /// ```dart
 /// import 'package:firebase_admin_dart/app_check.dart';
@@ -22,7 +22,7 @@ import 'exception.dart';
 ///     return null;
 ///   }
 ///   try {
-///     final VerifiedAppCheckToken token = await app.appCheck.verifyToken(header);
+///     final VerifiedAppCheckToken token = await app.appCheck().verifyToken(header);
 ///     return token.appId;
 ///   } on FirebaseAppCheckAdminException {
 ///     return null;
@@ -510,9 +510,9 @@ final class _Keys {
   final DateTime expiresAt;
 }
 
-/// `app.appCheck`.
+/// `app.appCheck()`, a method like `app.auth()`.
 extension FirebaseAdminAppAppCheck on FirebaseAdminApp {
   /// The App Check checks of this app: the same object every time.
-  FirebaseAppCheckAdmin get appCheck =>
+  FirebaseAppCheckAdmin appCheck() =>
       FirebaseAppCheckAdmin._instances[this] ??= FirebaseAppCheckAdmin._(this);
 }

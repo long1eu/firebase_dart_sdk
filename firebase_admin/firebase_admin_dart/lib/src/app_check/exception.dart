@@ -52,7 +52,7 @@ enum InvalidAppCheckTokenReason {
 ///
 /// Future<bool> accepts(FirebaseAdminApp app, String token) async {
 ///   try {
-///     await app.appCheck.verifyToken(token);
+///     await app.appCheck().verifyToken(token);
 ///     return true;
 ///   } on FirebaseAppCheckAdminException catch (e) {
 ///     return switch (e) {
@@ -65,6 +65,8 @@ enum InvalidAppCheckTokenReason {
 /// ```
 ///
 /// [message] never contains the token.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 sealed class FirebaseAppCheckAdminException extends FirebaseAdminException {
   const FirebaseAppCheckAdminException._({
     required super.code,

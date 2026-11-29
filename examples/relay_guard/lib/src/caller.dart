@@ -84,7 +84,7 @@ final class AdminCallerVerifier implements CallerVerifier {
   @override
   Future<String> appIdOf(String token) async {
     try {
-      return (await app.appCheck.verifyToken(
+      return (await app.appCheck().verifyToken(
         token,
         projectNumber: projectNumber,
       )).appId;

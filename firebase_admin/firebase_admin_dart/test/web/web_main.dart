@@ -19,7 +19,7 @@ Future<void> main() async {
     AdminCredential.serviceAccount,
     AdminCredential.iam,
     const FirebaseAuthAdminException(code: 'c', message: 'm'),
-    app.appCheck.verifyToken,
+    app.appCheck().verifyToken,
     const AppCheckKeysUnavailableException(message: 'm'),
   ]);
   await app.close();
