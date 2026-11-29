@@ -4,9 +4,10 @@
 /// file by a path relative to the repository and run them against their own use of the decoder.
 /// This file imports nothing outside the Dart SDK, so it resolves from any package.
 ///
-/// Each case feeds `chunks` to one decoder, one `add` per chunk, then calls `close` when
-/// `close` is true. `expected` holds one entry per item returned, in order, from
-/// every `add` and from `close`: `event:<data>`, `malformed`, `event-too-large` or
+/// Each case feeds `chunks` to one decoder as the chunks of one body, which ends after the last
+/// chunk (`close` is false only where an item has already ended the decoding). `expected` holds one
+/// entry per item, in order: the events and the error that ended the stream, as `event:<data>`,
+/// `malformed`, `event-too-large` or
 /// `stream-too-large`. Every case uses the caps [sseCaseMaxEventBytes] and
 /// [sseCaseMaxStreamBytes].
 library;

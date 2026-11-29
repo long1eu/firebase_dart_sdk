@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/testing.dart';
 import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
 import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
@@ -46,7 +47,7 @@ ResponseStream<StringValue> _call(
   return caller.startCall(
     echo,
     Stream<StringValue>.value(StringValue(value: 'hello')),
-    tokens: RequestTokens.forTesting(origin: caller.target.origin),
+    tokens: fakeRequestTokens(origin: caller.target.origin),
     auth: AuthHeaderStyle.firebaseAuthToken,
     timeout: timeout,
   );
@@ -66,16 +67,22 @@ Future<void> _waitFor(bool Function() condition, String description) async {
 void main() {
   group('createGrpcChannel', () {
     test('has the documented defaults', () {
-      expect(defaultFlowControlWindow, 262144);
-      expect(defaultConnectTimeout, const Duration(seconds: 15));
-      expect(defaultKeepAlivePingInterval, const Duration(seconds: 30));
-      expect(defaultKeepAliveTimeout, const Duration(seconds: 20));
+      const GrpcChannelOptions options = GrpcChannelOptions(
+        maxInboundMessageBytes: 1,
+      );
+      expect(options.flowControlWindow, 262144);
+      expect(options.connectTimeout, const Duration(seconds: 15));
+      expect(options.keepAlivePingInterval, const Duration(seconds: 30));
+      expect(options.keepAliveTimeout, const Duration(seconds: 20));
     });
 
     test('refuses a maxInboundMessageBytes below 1', () {
       for (final int value in <int>[0, -1]) {
         expect(
-          () => createGrpcChannel(_local(9399), maxInboundMessageBytes: value),
+          () => createGrpcChannel(
+            _local(9399),
+            GrpcChannelOptions(maxInboundMessageBytes: value),
+          ),
           throwsA(
             isA<ArgumentError>().having(
               (ArgumentError e) => e.name,
@@ -92,8 +99,10 @@ void main() {
         expect(
           () => createGrpcChannel(
             _local(9399),
-            maxInboundMessageBytes: 1,
-            flowControlWindow: value,
+            GrpcChannelOptions(
+              maxInboundMessageBytes: 1,
+              flowControlWindow: value,
+            ),
           ),
           throwsA(
             isA<ArgumentError>().having(
@@ -110,8 +119,10 @@ void main() {
       for (final int value in <int>[1, 0x7fffffff]) {
         final ClientChannelBase channel = createGrpcChannel(
           _local(9399),
-          maxInboundMessageBytes: 1,
-          flowControlWindow: value,
+          GrpcChannelOptions(
+            maxInboundMessageBytes: 1,
+            flowControlWindow: value,
+          ),
         );
         await channel.terminate();
       }
@@ -162,7 +173,7 @@ void main() {
     test('a plaintext channel with the defaults makes calls', () async {
       caller = GrpcCaller(
         _local(server.port!),
-        maxInboundMessageBytes: 1 << 20,
+        options: GrpcChannelOptions(maxInboundMessageBytes: 1 << 20),
       );
 
       final List<StringValue> first = await _call(caller).toList();
@@ -173,13 +184,14 @@ void main() {
     });
 
     test('the window of the HTTP/2 default works too', () async {
-      caller = GrpcCaller(
+      caller = GrpcCaller.test(
         _local(server.port!),
-        maxInboundMessageBytes: 1 << 20,
-        channel: createGrpcChannel(
+        createGrpcChannel(
           _local(server.port!),
-          maxInboundMessageBytes: 1 << 20,
-          flowControlWindow: 65535,
+          GrpcChannelOptions(
+            maxInboundMessageBytes: 1 << 20,
+            flowControlWindow: 65535,
+          ),
         ),
       );
 
@@ -193,7 +205,7 @@ void main() {
       () async {
         caller = GrpcCaller(
           _local(server.port!),
-          maxInboundMessageBytes: 1 << 20,
+          options: GrpcChannelOptions(maxInboundMessageBytes: 1 << 20),
         );
         final String big = 'b' * (300 * 1024);
 
@@ -201,7 +213,7 @@ void main() {
             .startCall(
               echo,
               Stream<StringValue>.value(StringValue(value: big)),
-              tokens: RequestTokens.forTesting(origin: caller.target.origin),
+              tokens: fakeRequestTokens(origin: caller.target.origin),
               auth: AuthHeaderStyle.firebaseAuthToken,
               timeout: const Duration(seconds: 30),
             )
@@ -228,14 +240,15 @@ void main() {
         answerPings: answerPings,
       );
       final GrpcTarget target = _local(server.port);
-      caller = GrpcCaller(
+      caller = GrpcCaller.test(
         target,
-        maxInboundMessageBytes: 1 << 20,
-        channel: createGrpcChannel(
+        createGrpcChannel(
           target,
-          maxInboundMessageBytes: 1 << 20,
-          keepAlivePingInterval: pingInterval,
-          keepAliveTimeout: pingTimeout,
+          GrpcChannelOptions(
+            maxInboundMessageBytes: 1 << 20,
+            keepAlivePingInterval: pingInterval,
+            keepAliveTimeout: pingTimeout,
+          ),
         ),
       );
     }
@@ -326,13 +339,14 @@ void main() {
         port: server.port,
         secure: true,
       );
-      caller = GrpcCaller(
+      caller = GrpcCaller.test(
         target,
-        maxInboundMessageBytes: 1 << 20,
-        channel: createGrpcChannel(
+        createGrpcChannel(
           target,
-          maxInboundMessageBytes: 1 << 20,
-          connectTimeout: connectTimeout,
+          GrpcChannelOptions(
+            maxInboundMessageBytes: 1 << 20,
+            connectTimeout: connectTimeout,
+          ),
         ),
       );
 
@@ -365,13 +379,14 @@ void main() {
       const Duration connectTimeout = Duration(milliseconds: 300);
       server = await RawH2Server.start((RawStream _) {}, silent: true);
       final GrpcTarget target = _local(server.port);
-      caller = GrpcCaller(
+      caller = GrpcCaller.test(
         target,
-        maxInboundMessageBytes: 1 << 20,
-        channel: createGrpcChannel(
+        createGrpcChannel(
           target,
-          maxInboundMessageBytes: 1 << 20,
-          connectTimeout: connectTimeout,
+          GrpcChannelOptions(
+            maxInboundMessageBytes: 1 << 20,
+            connectTimeout: connectTimeout,
+          ),
         ),
       );
 
@@ -467,6 +482,7 @@ const String _timelineProbe = r'''
 import 'dart:io';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/testing.dart';
 import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
 import 'package:grpc/grpc.dart';
 import 'package:protobuf/well_known_types/google/protobuf/wrappers.pb.dart';
@@ -517,12 +533,15 @@ Future<void> main(List<String> args) async {
   await control.shutdown();
 
   final GrpcTarget target = GrpcTarget(host: '127.0.0.1', port: port, secure: false);
-  final GrpcCaller caller = GrpcCaller(target, maxInboundMessageBytes: 1 << 20);
+  final GrpcCaller caller = GrpcCaller(
+    target,
+    options: const GrpcChannelOptions(maxInboundMessageBytes: 1 << 20),
+  );
   final List<StringValue> responses = await caller
       .startCall(
         const RpcMethod<StringValue, StringValue>('/test.Timeline/Echo', StringValue.new),
         Stream<StringValue>.value(StringValue(value: args[3])),
-        tokens: RequestTokens.forTesting(
+        tokens: fakeRequestTokens(
           origin: target.origin,
           authToken: args[1],
           appCheckToken: args[2],

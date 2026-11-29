@@ -160,7 +160,7 @@ FirebaseFunctionsException internalError(
   Object? details,
 }) {
   return FirebaseFunctionsException(
-    code: RpcStatus.internal.kebab,
+    code: RpcStatus.internal.firebaseCode,
     message: message,
     details: details,
     httpStatus: httpStatus,
@@ -171,7 +171,7 @@ FirebaseFunctionsException internalError(
 @internal
 FirebaseFunctionsException cancelledError({required bool closed}) {
   return FirebaseFunctionsException(
-    code: RpcStatus.cancelled.kebab,
+    code: RpcStatus.cancelled.firebaseCode,
     message: closed ? closedMessage : cancelledMessage,
   );
 }
@@ -180,7 +180,7 @@ FirebaseFunctionsException cancelledError({required bool closed}) {
 @internal
 FirebaseFunctionsException deadlineError(String message) {
   return FirebaseFunctionsException(
-    code: RpcStatus.deadlineExceeded.kebab,
+    code: RpcStatus.deadlineExceeded.firebaseCode,
     message: message,
   );
 }
@@ -231,7 +231,7 @@ FirebaseFunctionsException _networkError() {
   const String web =
       ' On the web this is also how a response without CORS headers appears.';
   return FirebaseFunctionsException(
-    code: RpcStatus.unavailable.kebab,
+    code: RpcStatus.unavailable.firebaseCode,
     message: isWeb ? '$message$web' : message,
   );
 }
@@ -246,7 +246,7 @@ FirebaseFunctionsException _tokenError(TokenFetchException error) {
     TokenFailure.destinationRefused => 'Tokens may not be sent to this URL.',
   };
   return FirebaseFunctionsException(
-    code: rpcStatusOfFailure(error).kebab,
+    code: rpcStatusOfFailure(error).firebaseCode,
     message: message,
   );
 }

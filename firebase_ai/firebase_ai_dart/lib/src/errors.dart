@@ -180,7 +180,7 @@ FirebaseAIException notAnObjectError() => const FirebaseAIException(
 FirebaseAIException closedError() => aiClosedException();
 
 (String, String) _ofTokenFailure(TokenFetchException error) {
-  final String code = rpcStatusOfFailure(error).kebab;
+  final String code = rpcStatusOfFailure(error).firebaseCode;
   final String type = error.causeType == null ? '' : ' (${error.causeType})';
   final String message = switch (error.failure) {
     TokenFailure.authProviderFailed =>
@@ -223,13 +223,15 @@ FirebaseAIException closedError() => aiClosedException();
 
 String _codeOf(RpcStatus? status, int? httpStatus) {
   if (status != null && status != RpcStatus.ok) {
-    return status.kebab;
+    return status.firebaseCode;
   }
   if (httpStatus == null) {
-    return RpcStatus.unknown.kebab;
+    return RpcStatus.unknown.firebaseCode;
   }
   final RpcStatus byHttp = RpcStatus.fromHttpStatus(httpStatus);
-  return byHttp == RpcStatus.ok ? RpcStatus.unknown.kebab : byHttp.kebab;
+  return byHttp == RpcStatus.ok
+      ? RpcStatus.unknown.firebaseCode
+      : byHttp.firebaseCode;
 }
 
 String _enableHint(String? projectId) {
@@ -252,7 +254,7 @@ String _serverAnswerMessage(
 }
 
 String _wireNameOf(RpcStatus status) =>
-    status.kebab.replaceAll('-', '_').toUpperCase();
+    status.firebaseCode.replaceAll('-', '_').toUpperCase();
 
 /// Whether [body] is JSON within the depth limit, and its decoded value.
 (bool, Object?) _decode(List<int> body) {

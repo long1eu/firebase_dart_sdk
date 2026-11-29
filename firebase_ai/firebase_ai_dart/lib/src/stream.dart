@@ -84,10 +84,6 @@ final class _StreamSend {
   final ErrorContext _errorContext;
   final GenerateContentResponse Function(Map<String, Object?> json) _decode;
 
-  final SseDecoder _decoder = SseDecoder(
-    maxEventBytes: maxSseEventBytes,
-    maxStreamBytes: maxSseStreamBytes,
-  );
   final List<GenerateContentResponse> _emitted = <GenerateContentResponse>[];
   late final StreamController<GenerateContentResponse> _controller =
       StreamController<GenerateContentResponse>(
@@ -96,7 +92,7 @@ final class _StreamSend {
         onResume: _onResume,
         onCancel: _onCancel,
       );
-  StreamSubscription<List<int>>? _body;
+  StreamSubscription<SseEvent>? _body;
   Timer? _eventTimer;
   bool _readingBody = false;
   bool _done = false;
@@ -145,11 +141,14 @@ final class _StreamSend {
   void _listenTo(Stream<List<int>> body) {
     _call.stopDeadline();
     _readingBody = true;
-    final StreamSubscription<List<int>> subscription = _body = body.listen(
-      _onBytes,
-      onError: _onBodyError,
-      onDone: _onBodyDone,
-    );
+    final StreamSubscription<SseEvent> subscription = _body = body
+        .transform(
+          SseDecoder(
+            maxEventBytes: maxSseEventBytes,
+            maxStreamBytes: maxSseStreamBytes,
+          ),
+        )
+        .listen(_onSseEvent, onError: _onBodyError, onDone: _onBodyDone);
     if (_controller.isPaused) {
       subscription.pause();
     } else {
@@ -157,23 +156,12 @@ final class _StreamSend {
     }
   }
 
-  void _onBytes(List<int> chunk) {
-    for (final SseItem item in _decoder.add(chunk)) {
-      if (_done) {
-        return;
-      }
-      _onItem(item);
+  void _onSseEvent(SseEvent event) {
+    if (_done) {
+      return;
     }
-  }
-
-  void _onItem(SseItem item) {
-    switch (item) {
-      case SseEvent(:final String data):
-        _restartEventTimer();
-        _onEvent(data);
-      case SseMalformed() || SseEventTooLarge() || SseStreamTooLarge():
-        _fail(errorFromFailure(item));
-    }
+    _restartEventTimer();
+    _onEvent(event.data);
   }
 
   /// Emits the chunk of one event, or fails the stream on data that is not a response.
@@ -210,6 +198,10 @@ final class _StreamSend {
   /// The no-bytes bound is reported with the text of the event timer: both are the idle timeout,
   /// not the call's deadline, which ended at the headers.
   void _onBodyError(Object error, StackTrace _) {
+    if (error is SseException) {
+      _fail(errorFromFailure(error));
+      return;
+    }
     if (error is TimeoutException) {
       _call.end(CallEnd.eventTimer);
     }
@@ -217,9 +209,6 @@ final class _StreamSend {
   }
 
   void _onBodyDone() {
-    for (final SseItem item in _decoder.close()) {
-      _onItem(item);
-    }
     if (_done) {
       return;
     }

@@ -42,7 +42,7 @@ final class CallableStream {
         onCancel: _onCancel,
       );
   InFlightCall? _call;
-  StreamSubscription<List<int>>? _bodySubscription;
+  StreamSubscription<SseEvent>? _bodySubscription;
   bool _finished = false;
   int _statusCode = 0;
 
@@ -185,57 +185,44 @@ final class CallableStream {
   }
 
   void _listenToEvents(http.StreamedResponse response) {
-    final SseDecoder decoder = SseDecoder(
-      maxEventBytes: successCap,
-      maxStreamBytes: _streamCap,
-    );
-    final StreamSubscription<List<int>> subscription = response.stream.listen(
-      (List<int> chunk) => _onItems(decoder.add(chunk), atEnd: false),
-      onError: (Object error, StackTrace stackTrace) =>
-          _fail(error, stackTrace, deadlineMessage: _idleMessage),
-      onDone: () {
-        _bodySubscription = null;
-        _onItems(decoder.close(), atEnd: true);
-        _finish(
-          error: internalError(_endedEarlyMessage, httpStatus: _statusCode),
+    final StreamSubscription<SseEvent> subscription = response.stream
+        .transform(
+          SseDecoder(maxEventBytes: successCap, maxStreamBytes: _streamCap),
+        )
+        .listen(
+          (SseEvent event) => _onEvent(event.data),
+          onError: (Object error, StackTrace stackTrace) {
+            if (error is SseException) {
+              _onSseError(error);
+            } else {
+              _fail(error, stackTrace, deadlineMessage: _idleMessage);
+            }
+          },
+          onDone: () {
+            _bodySubscription = null;
+            _finish(
+              error: internalError(_endedEarlyMessage, httpStatus: _statusCode),
+            );
+          },
+          cancelOnError: true,
         );
-      },
-      cancelOnError: true,
-    );
     _bodySubscription = subscription;
     if (_controller.isPaused) {
       subscription.pause();
     }
   }
 
-  void _onItems(List<SseItem> items, {required bool atEnd}) {
-    for (final SseItem item in items) {
-      if (_finished) {
-        return;
-      }
-      switch (item) {
-        case SseEvent(:final String data):
-          _onEvent(data);
-        case SseMalformed():
-          _finish(
-            error: internalError(
-              atEnd ? _endedEarlyMessage : _invalidEventMessage,
-              httpStatus: _statusCode,
-            ),
-          );
-        case SseEventTooLarge():
-          _finish(
-            error: internalError(tooLargeMessage, httpStatus: _statusCode),
-          );
-        case SseStreamTooLarge():
-          _finish(
-            error: internalError(
-              'The stream is larger than 1 GiB.',
-              httpStatus: _statusCode,
-            ),
-          );
-      }
+  void _onSseError(SseException error) {
+    if (_finished) {
+      return;
     }
+    final String message = switch (error) {
+      SseMalformed(truncated: true) => _endedEarlyMessage,
+      SseMalformed() => _invalidEventMessage,
+      SseEventTooLarge() => tooLargeMessage,
+      SseStreamTooLarge() => 'The stream is larger than 1 GiB.',
+    };
+    _finish(error: internalError(message, httpStatus: _statusCode));
   }
 
   /// §5.10 rules 4a-4e, in JS's key order: `result`, `message`, `error`; any other object is
@@ -349,7 +336,7 @@ final class CallableStream {
   /// The body's cancel future can fail only with the client's exception, which may print the
   /// request URL and was already reported or is moot once the stream ended, so it is dropped.
   void _stopBody() {
-    final StreamSubscription<List<int>>? subscription = _bodySubscription;
+    final StreamSubscription<SseEvent>? subscription = _bodySubscription;
     _bodySubscription = null;
     if (subscription != null) {
       unawaited(subscription.cancel().catchError((Object _) {}));

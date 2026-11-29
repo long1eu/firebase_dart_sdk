@@ -278,7 +278,7 @@ DataConnectException exceptionOfFailure(WireFailure failure) {
       : failure.status;
   return DataConnectException(
     exceptionCodeOfStatus(status),
-    message: 'The call failed with status ${status.kebab}.',
+    message: 'The call failed with status ${status.firebaseCode}.',
     serverMessage: failure.serverMessage,
   );
 }

@@ -11,12 +11,7 @@ library;
 export 'package:_firebase_transport_grpc_dart/src/grpc_caller.dart'
     show GrpcCaller, RpcMethod, rpcStatusOfGrpcError;
 export 'package:_firebase_transport_grpc_dart/src/grpc_channel.dart'
-    show
-        createGrpcChannel,
-        defaultConnectTimeout,
-        defaultFlowControlWindow,
-        defaultKeepAlivePingInterval,
-        defaultKeepAliveTimeout;
+    show GrpcChannelOptions, createGrpcChannel;
 export 'package:_firebase_transport_grpc_dart/src/grpc_target.dart'
     show GrpcTarget;
 export 'package:_firebase_transport_grpc_dart/src/inbound_limit.dart'
