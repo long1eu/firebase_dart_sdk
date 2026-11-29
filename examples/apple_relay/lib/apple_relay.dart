@@ -22,8 +22,9 @@
 ///    refuses); every other page sends `no-referrer`.
 /// 5. Nothing is stored and nothing is logged: no body, no field, no token.
 /// 6. An `id_token` is checked before anything is forwarded (on by default): its RS256 signature
-///    against Apple's keys, `iss`, `aud` (the Services ID) and `exp` (60 seconds of skew). An answer
-///    with only `error` is forwarded without a token.
+///    against Apple's keys (`verifyRs256Jwt` of `package:secure_flow/crypto.dart`), `iss`, `aud`
+///    (the Services ID) and `exp` (60 seconds of skew). An answer with only `error` is forwarded
+///    without a token.
 ///
 /// Host it on an origin of its own: the app's listener takes forms from this origin.
 library;
@@ -34,6 +35,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/crypto.dart';
 import 'package:shelf/shelf.dart';
 
 /// Where Apple publishes the keys of its ID tokens.
@@ -128,14 +130,14 @@ final class AppleKeys {
   final http.Client _client;
   final Uri _url;
   final DateTime Function() _now;
-  Map<String, _RsaKey> _keys = <String, _RsaKey>{};
+  List<Map<String, Object?>> _keys = const <Map<String, Object?>>[];
   DateTime? _expires;
   DateTime? _fetched;
   DateTime? _failed;
   Future<void>? _fetching;
 
-  // The key kid, or null when Apple has none by that id.
-  Future<_RsaKey?> _keyFor(String kid) async {
+  // Apple's keys, fetched first when there are none or they are too old.
+  Future<List<Map<String, Object?>>> _current() async {
     final DateTime now = _now();
     final DateTime? expires = _expires;
     if (expires == null || !now.isBefore(expires)) {
@@ -144,14 +146,20 @@ final class AppleKeys {
         throw StateError('Apple\'s keys failed to load a moment ago.');
       }
       await _refresh();
-    } else if (!_keys.containsKey(kid)) {
-      final DateTime? fetched = _fetched;
-      if (fetched == null ||
-          now.difference(fetched) >= const Duration(minutes: 1)) {
-        await _refresh();
-      }
     }
-    return _keys[kid];
+    return _keys;
+  }
+
+  // Apple's keys fetched again for a kid that [_current] did not have, or null when they were
+  // fetched less than a minute ago.
+  Future<List<Map<String, Object?>>?> _refetched() async {
+    final DateTime? fetched = _fetched;
+    if (fetched != null &&
+        _now().difference(fetched) < const Duration(minutes: 1)) {
+      return null;
+    }
+    await _refresh();
+    return _keys;
   }
 
   Future<void> _refresh() => _fetching ??= _fetch()
@@ -179,21 +187,8 @@ final class AppleKeys {
     if (list is! List<Object?>) {
       throw const FormatException('Apple\'s keys: no "keys" list');
     }
-    final Map<String, _RsaKey> keys = <String, _RsaKey>{};
-    for (final Object? key in list) {
-      if (key is Map<String, Object?> &&
-          key['kty'] == 'RSA' &&
-          (key['alg'] == null || key['alg'] == 'RS256') &&
-          key['kid'] is String &&
-          key['n'] is String &&
-          key['e'] is String) {
-        keys[key['kid']! as String] = _RsaKey(
-          _unsigned(_b64(key['n']! as String)),
-          _unsigned(_b64(key['e']! as String)),
-        );
-      }
-    }
-    _keys = keys;
+    // Kept as Apple sent them: verifyRs256Jwt judges the key it uses.
+    _keys = list.whereType<Map<String, Object?>>().toList();
     _expires = _fetched!.add(_maxAge(response.headers['cache-control']));
   }
 
@@ -286,33 +281,44 @@ Future<bool> _verify(
   AppleKeys keys,
   DateTime now,
 ) async {
-  final List<String> parts = jwt.split('.');
-  if (parts.length != 3) {
+  // Only to refuse early: a token that does not even claim to be Apple's for this app costs no
+  // fetch of the keys. Nothing is believed before the signature holds.
+  final Map<String, Object?>? claimed = unverifiedJwtClaims(jwt);
+  if (claimed == null || !_claimsFit(claimed, config, now)) {
     return false;
   }
-  final Map<String, Object?>? header = _json(parts[0]);
-  final Map<String, Object?>? claims = _json(parts[1]);
-  final List<int>? signature = _tryB64(parts[2]);
-  if (header == null || claims == null || signature == null) {
-    return false;
+  Map<String, Object?> claims;
+  try {
+    claims = verifyRs256Jwt(jwt, await keys._current());
+  } on Rs256JwtException catch (e) {
+    if (e.failure != Rs256JwtFailure.unknownKey) {
+      return false;
+    }
+    // Apple may have a new key.
+    final List<Map<String, Object?>>? fresh = await keys._refetched();
+    if (fresh == null) {
+      return false;
+    }
+    try {
+      claims = verifyRs256Jwt(jwt, fresh);
+    } on Rs256JwtException {
+      return false;
+    }
   }
-  final Object? kid = header['kid'];
-  if (header['alg'] != 'RS256' || kid is! String) {
-    return false;
-  }
+  return _claimsFit(claims, config, now);
+}
+
+/// Whether [claims] name Apple as the issuer and the Services ID as the audience, and are not
+/// expired at [now] (with the configured skew).
+bool _claimsFit(Map<String, Object?> claims, RelayConfig config, DateTime now) {
   if (claims['iss'] != appleIssuer || claims['aud'] != config.servicesId) {
     return false;
   }
   final Object? exp = claims['exp'];
   // In seconds, so that a forged huge exp cannot overflow.
-  if (exp is! num ||
-      !exp.isFinite ||
-      exp <= now.millisecondsSinceEpoch ~/ 1000 - config.clockSkew.inSeconds) {
-    return false;
-  }
-  final _RsaKey? key = await keys._keyFor(kid);
-  return key != null &&
-      key.verifyRs256(ascii.encode('${parts[0]}.${parts[1]}'), signature);
+  return exp is num &&
+      exp.isFinite &&
+      exp > now.millisecondsSinceEpoch ~/ 1000 - config.clockSkew.inSeconds;
 }
 
 /// The page that hands the answer to the app's listener.
@@ -413,90 +419,4 @@ Future<Uint8List?> _readBody(Request request) async {
     }
   }
   return bytes.takeBytes();
-}
-
-Map<String, Object?>? _json(String part) {
-  final List<int>? bytes = _tryB64(part);
-  if (bytes == null) {
-    return null;
-  }
-  try {
-    final Object? value = jsonDecode(utf8.decode(bytes));
-    return value is Map<String, Object?> ? value : null;
-  } on FormatException {
-    return null;
-  }
-}
-
-List<int>? _tryB64(String part) {
-  try {
-    return _b64(part);
-  } on FormatException {
-    return null;
-  }
-}
-
-List<int> _b64(String value) => base64Url.decode(base64Url.normalize(value));
-
-BigInt _unsigned(List<int> bytes) {
-  BigInt value = BigInt.zero;
-  for (final int byte in bytes) {
-    value = (value << 8) | BigInt.from(byte);
-  }
-  return value;
-}
-
-/// The ASN.1 DigestInfo prefix of a SHA-256 hash (RFC 8017, section 9.2).
-const List<int> _sha256DigestInfo = <int>[
-  0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, //
-  0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
-];
-
-/// An RSA public key of Apple's JWKS.
-final class _RsaKey {
-  _RsaKey(this.modulus, this.exponent);
-
-  final BigInt modulus;
-  final BigInt exponent;
-
-  /// RSASSA-PKCS1-v1_5 with SHA-256: s^e mod n compared byte for byte with the expected encoding.
-  bool verifyRs256(List<int> data, List<int> signature) {
-    if (modulus <= BigInt.one || exponent <= BigInt.one) {
-      return false;
-    }
-    final int length = (modulus.bitLength + 7) ~/ 8;
-    if (signature.length != length) {
-      return false;
-    }
-    final BigInt s = _unsigned(signature);
-    if (s >= modulus) {
-      return false;
-    }
-    final List<int> digest = sha256.convert(data).bytes;
-    final int padding = length - _sha256DigestInfo.length - digest.length - 3;
-    if (padding < 8) {
-      return false;
-    }
-    final Uint8List expected = Uint8List(length)
-      ..[1] = 0x01
-      ..fillRange(2, 2 + padding, 0xff)
-      ..setRange(
-        3 + padding,
-        3 + padding + _sha256DigestInfo.length,
-        _sha256DigestInfo,
-      )
-      ..setRange(length - digest.length, length, digest);
-    BigInt m = s.modPow(exponent, modulus);
-    final Uint8List actual = Uint8List(length);
-    final BigInt mask = BigInt.from(0xff);
-    for (int i = length - 1; i >= 0; i--) {
-      actual[i] = (m & mask).toInt();
-      m = m >> 8;
-    }
-    int difference = 0;
-    for (int i = 0; i < length; i++) {
-      difference |= actual[i] ^ expected[i];
-    }
-    return difference == 0;
-  }
 }

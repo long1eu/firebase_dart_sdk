@@ -1,7 +1,9 @@
+/// @docImport 'package:secure_flow/src/rs256.dart';
 /// @docImport 'package:secure_flow/src/secrets.dart';
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 /// One segment of a JWS compact serialization: base64url without padding (RFC 7515, section 2).
 final RegExp _base64UrlSegment = RegExp(r'^[A-Za-z0-9_-]+$');
@@ -19,7 +21,8 @@ final RegExp _signatureSegment = RegExp(r'^[A-Za-z0-9_-]*$');
 /// * **Never** use the result to decide who someone is, whether they are signed in, or what they
 ///   may do. A token that reaches a server from a client, or an app from a deep link, a file, a
 ///   clipboard or another app, must be verified (signature against the issuer's keys, then `iss`,
-///   `aud`, `exp`) before any claim of it is believed. This package has no such verification.
+///   `aud`, `exp`) before any claim of it is believed. [verifyRs256Jwt] checks the signature of an
+///   RS256 token; the claims stay yours to check.
 /// * It is safe to read the claims of a token that this program **received itself, directly from
 ///   the issuer's token endpoint over TLS, as a confidential client** (it authenticated to the
 ///   endpoint): OpenID Connect Core 3.1.3.7 then lets the TLS server check stand in for the check
@@ -58,15 +61,31 @@ Map<String, Object?>? unverifiedJwtClaims(String jwt) {
 
 /// The JSON object that [segment] encodes, or null.
 Map<String, Object?>? _jsonObjectOf(String segment) {
+  final Uint8List? bytes = base64UrlBytes(segment);
+  return bytes == null ? null : jsonObjectOfBytes(bytes);
+}
+
+/// The bytes of [segment], which must be base64url **without padding** and not empty (RFC 7515,
+/// section 2), or null: `=`, `+`, `/`, percent escapes and whitespace are refused, and so are a
+/// length that no base64 text has and a last character with bits that belong to no byte (a second
+/// spelling of the same bytes).
+Uint8List? base64UrlBytes(String segment) {
   if (!_base64UrlSegment.hasMatch(segment)) {
     return null;
   }
   try {
     // normalize only adds the padding here: the pattern left nothing else for it to change, and
     // it throws for a length that no padding completes.
-    final Object? json = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(segment))),
-    );
+    return base64Url.decode(base64Url.normalize(segment));
+  } on FormatException {
+    return null;
+  }
+}
+
+/// The JSON object that [bytes] are the UTF-8 text of, or null.
+Map<String, Object?>? jsonObjectOfBytes(List<int> bytes) {
+  try {
+    final Object? json = jsonDecode(utf8.decode(bytes));
     return json is Map<String, Object?> ? json : null;
   } on FormatException {
     return null;

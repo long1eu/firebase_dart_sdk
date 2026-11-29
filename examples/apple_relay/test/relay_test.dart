@@ -22,7 +22,8 @@ BigInt _randomBits(int bits) {
   for (int i = 0; i < bits ~/ 8; i++) {
     value = (value << 8) | BigInt.from(_random.nextInt(256));
   }
-  return value | (BigInt.one << (bits - 1)) | BigInt.one;
+  // The two highest bits set: the product of two such primes has twice their bits, never one less.
+  return value | (BigInt.from(3) << (bits - 2)) | BigInt.one;
 }
 
 bool _isProbablePrime(BigInt n) {
@@ -60,7 +61,7 @@ bool _isProbablePrime(BigInt n) {
 
 /// A throwaway RSA key pair.
 final class TestKey {
-  TestKey(this.kid, [int bits = 1024]) {
+  TestKey(this.kid, [int bits = 2048]) {
     BigInt prime() {
       while (true) {
         final BigInt c = _randomBits(bits ~/ 2);
@@ -492,6 +493,35 @@ void main() {
         }),
       );
       expect(response.statusCode, 200);
+    });
+
+    test('a correct signature of a 1024-bit key: 400', () async {
+      final TestKey weak = TestKey('apple-weak', 1024);
+      apple.keys = <TestKey>[appleKey, weak];
+      expect(
+        (await call(
+          post(<String, String>{'state': state, 'id_token': token()}),
+        )).statusCode,
+        200,
+      );
+      final Response response = await call(
+        post(<String, String>{'state': state, 'id_token': token(key: weak)}),
+      );
+      expect(response.statusCode, 400);
+      expect(await response.readAsString(), isNot(contains('127.0.0.1')));
+    });
+
+    test('a token with padded base64: 400', () async {
+      final List<String> parts = token().split('.');
+      expect(parts[2].length % 4, isNot(0));
+      final Response response = await call(
+        post(<String, String>{
+          'state': state,
+          'id_token':
+              '${parts[0]}.${parts[1]}.${base64Url.normalize(parts[2])}',
+        }),
+      );
+      expect(response.statusCode, 400);
     });
 
     test('after a failed key fetch, no refetch for a while', () async {
