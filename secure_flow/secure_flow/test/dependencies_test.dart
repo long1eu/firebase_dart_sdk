@@ -39,7 +39,7 @@ void main() {
         continue;
       }
       for (final Match m in RegExp(
-        r'''^(?:import|export)\s+'package:([a-z0-9_]+)/''',
+        r'''^\s*(?:import|export)\s+['"]package:([a-z0-9_]+)/''',
         multiLine: true,
       ).allMatches(file.readAsStringSync())) {
         expect(m[1], 'secure_flow', reason: file.path);

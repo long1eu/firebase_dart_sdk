@@ -21,21 +21,10 @@ relay ── 200: <form method=post action=http://127.0.0.1:P/R> state=S, id_tok
 
 ## What it does
 
-It answers Apple's two response modes on the same path (`/apple` by default):
+It takes Apple's `form_post` (which `AppleWebFlow` always asks for) on one path, `/apple` by default:
 
-- **`POST` (`response_mode=form_post`)**: what `AppleWebFlow` asks for whenever it requests `name` or `email`
-  (Apple requires `form_post` then). The answer is in the body; the relay checks it and returns the form page.
-- **`GET` (`response_mode=fragment`)**: what `AppleWebFlow` asks for without scopes. Apple redirects the browser to
-  the return URL with the answer in the URL fragment, which browsers never send to a server. The relay returns the
-  same static page to every such request; its one script (allowed by a CSP hash) reads `location.hash`, removes it
-  from the address bar and the history entry (`history.replaceState`), checks the state against the same pattern,
-  and posts the same fields to `http://127.0.0.1:<port>/<path>`. **The relay cannot check the token in this mode**:
-  the app checks its issuer, audience, expiry and nonce, and Firebase its signature. Between Apple's redirect and the
-  script, the token is in the browser's address bar (never in a request, a `Referer` or a server log); ask for a
-  scope if that matters to you.
-
-For the `POST`:
-
+- Takes only `POST`; any other method (a `GET` too) gets a 405, another path a 404, with the same headers and a page
+  that does not echo the request.
 - Takes only `application/x-www-form-urlencoded`, at most 64 KiB.
 - `state` must match `^([0-9]{4,5})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$`, the port from 1024 to 65535. The
   target is always `http://127.0.0.1:<port>/<path>`: nothing else of the request chooses it, so it is no open
@@ -48,11 +37,11 @@ For the `POST`:
   the relay forwards only real Apple tokens for your app.
 - Forwards exactly `state` (the secret part only), `id_token`, `code`, `user` and `error`, each escaped for an HTML
   attribute (`&`, `"`, `'`, `<`, `>`).
-- Headers, on both pages: a `Content-Security-Policy` with the hashes of its one script and one style, `form-action
-  http://127.0.0.1:<port>` (`http://127.0.0.1:*` on the fragment page, whose port only the browser knows),
-  `frame-ancestors 'none'`; `Cache-Control: no-store`; `Referrer-Policy: no-referrer`; `X-Content-Type-Options:
+- Headers, on every page: a `Content-Security-Policy` (on the form page with the hashes of its one script and one
+  style, and `form-action http://127.0.0.1:<port>`; `base-uri 'none'`, `frame-ancestors 'none'`);
+  `X-Frame-Options: DENY`; `Cache-Control: no-store`; `Referrer-Policy: no-referrer`; `X-Content-Type-Options:
   nosniff`. Error pages never echo the request.
-- **Stores nothing and logs nothing** of a request: no body, no field, no fragment, no token. The host's access log
+- **Stores nothing and logs nothing** of a request: no body, no field, no token. The host's access log
   (time, status, client IP, user agent, path) holds no token.
 
 ## What it sees
@@ -188,19 +177,10 @@ gcloud run deploy apple-relay \
 balancer for `apple-relay.example.com`, use its `run.app` address as the host, or put the Hosting rewrite above in
 front of it (`"serviceId": "apple-relay"`).
 
-### Optional: the fragment page on a static host
-
-The `GET` page is also a file, [`static/apple/index.html`](static/apple/index.html) (a test keeps it equal to what
-the relay serves). A sign-in without scopes needs nothing else, so a static `https` host can serve that file at the
-return URL instead of the relay. It carries its content security policy and `no-referrer` in `<meta>` tags; set
-`Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `frame-ancestors 'none'` (or `X-Frame-Options:
-DENY`) in the host's headers. This works only for sign-ins without scopes: with `name` or `email` Apple posts to the
-return URL, which a static file cannot receive, so those need the relay. It is a variant, not the default.
-
 ### 4. Check it
 
-`curl -i -X POST https://apple-relay.example.com/apple` answers `400` with no echo, a `PUT` `405`, and a `GET` the
-fragment page (`200`, with the headers above).
+`curl -i -X POST https://apple-relay.example.com/apple` answers `400` with no echo, and a `GET` `405`, both with the
+headers above.
 
 ### 5. The app
 
@@ -220,5 +200,5 @@ await auth.signInWithApple(relay: relay);
 ## Another relay
 
 A relay written for another host must follow the same rules: the README of `secure_flow` lists them. The tests in
-`test/relay_test.dart` show what each rule refuses (the fragment script runs there in a fake DOM under Node.js, when
-Node.js is installed).
+`test/relay_test.dart` show what each rule refuses; `test/server_test.dart` runs `bin/server.dart` and checks that it
+writes nothing but its start line.

@@ -483,6 +483,34 @@ void main() {
       },
     );
 
+    test(
+      'while an answer is being handled and after it, the page is not served again',
+      () async {
+        final Completer<void> release = Completer<void>();
+        late int during;
+        final String token = await _run(
+          RecaptchaFlow(siteKey: _siteKey).map((String token) async {
+            await release.future;
+            return token;
+          }),
+          (Uri url) async {
+            final String state = url.queryParameters['state']!;
+            final Future<Answer> first = postForm(url, <String, String>{
+              'state': state,
+              'token': 'one',
+            });
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            // The answer is held in map: the page, with the right state, is a 404 now.
+            during = (await send('GET', url)).status;
+            release.complete();
+            expect((await first).status, 200);
+          },
+        );
+        expect(token, 'one');
+        expect(during, HttpStatus.notFound);
+      },
+    );
+
     test('a rejected answer keeps the state for a retry', () async {
       final List<Answer> answers = <Answer>[];
       final String token = await _run(RecaptchaFlow(siteKey: _siteKey), (

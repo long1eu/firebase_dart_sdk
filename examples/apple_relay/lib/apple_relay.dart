@@ -8,9 +8,9 @@
 ///
 /// Its rules (the README of `secure_flow` lists them for anyone who writes their own relay):
 ///
-/// 1. Only `POST <path>` with `application/x-www-form-urlencoded` and at most 64 KiB of body
-///    (`response_mode=form_post`), or `GET <path>` (`response_mode=fragment`, a sign-in without
-///    scopes), which gets the static page [fragmentPageHtml], whose script forwards the fragment.
+/// 1. Only `POST <path>` (`response_mode=form_post`, which `AppleWebFlow` always asks for) with
+///    `application/x-www-form-urlencoded` and at most 64 KiB of body. Any other method gets a 405,
+///    another path a 404, with the same headers and no echo of the request.
 /// 2. `state` must match `^(\d{4,5})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$`, the port from
 ///    1024 to 65535.
 /// 3. The target is always `http://127.0.0.1:<port>/<path>`: nothing of the request but the checked
@@ -107,12 +107,20 @@ final class RelayConfig {
 }
 
 /// Apple's keys, fetched with [client] and kept as long as their `Cache-Control` says (one hour
-/// without one, at most a day). An unknown `kid` fetches them again, at most once a minute.
+/// without one, at most a day). An unknown `kid` fetches them again, at most once a minute. After a
+/// failed fetch, requests fail at once (502) for [retryAfterFailure] instead of fetching again.
 final class AppleKeys {
   /// Keys fetched from [url] with [client].
-  AppleKeys(this._client, {Uri? url, DateTime Function()? now})
-    : _url = url ?? appleKeysUrl,
-      _now = now ?? DateTime.now;
+  AppleKeys(
+    this._client, {
+    Uri? url,
+    DateTime Function()? now,
+    this.retryAfterFailure = const Duration(seconds: 10),
+  }) : _url = url ?? appleKeysUrl,
+       _now = now ?? DateTime.now;
+
+  /// How long after a failed fetch the keys are not fetched again.
+  final Duration retryAfterFailure;
 
   final http.Client _client;
   final Uri _url;
@@ -120,6 +128,7 @@ final class AppleKeys {
   Map<String, _RsaKey> _keys = <String, _RsaKey>{};
   DateTime? _expires;
   DateTime? _fetched;
+  DateTime? _failed;
   Future<void>? _fetching;
 
   // The key kid, or null when Apple has none by that id.
@@ -127,6 +136,10 @@ final class AppleKeys {
     final DateTime now = _now();
     final DateTime? expires = _expires;
     if (expires == null || !now.isBefore(expires)) {
+      final DateTime? failed = _failed;
+      if (failed != null && now.difference(failed) < retryAfterFailure) {
+        throw StateError('Apple\'s keys failed to load a moment ago.');
+      }
       await _refresh();
     } else if (!_keys.containsKey(kid)) {
       final DateTime? fetched = _fetched;
@@ -138,9 +151,17 @@ final class AppleKeys {
     return _keys[kid];
   }
 
-  Future<void> _refresh() => _fetching ??= _fetch().whenComplete(() {
-    _fetching = null;
-  });
+  Future<void> _refresh() => _fetching ??= _fetch()
+      .then<void>(
+        (_) => _failed = null,
+        onError: (Object error, StackTrace stackTrace) {
+          _failed = _now();
+          Error.throwWithStackTrace(error, stackTrace);
+        },
+      )
+      .whenComplete(() {
+        _fetching = null;
+      });
 
   Future<void> _fetch() async {
     _fetched = _now();
@@ -200,9 +221,6 @@ Handler relayHandler(
   return (Request request) async {
     if (request.url.path != config.path.substring(1)) {
       return _problem(404, 'Not found.');
-    }
-    if (request.method == 'GET' || request.method == 'HEAD') {
-      return _fragmentPage();
     }
     if (request.method != 'POST') {
       return _problem(405, 'Only Apple\'s answer is received here.');
@@ -283,10 +301,10 @@ Future<bool> _verify(
     return false;
   }
   final Object? exp = claims['exp'];
+  // In seconds, so that a forged huge exp cannot overflow.
   if (exp is! num ||
       !exp.isFinite ||
-      exp * 1000 <=
-          now.millisecondsSinceEpoch - config.clockSkew.inMilliseconds) {
+      exp <= now.millisecondsSinceEpoch ~/ 1000 - config.clockSkew.inSeconds) {
     return false;
   }
   final _RsaKey? key = await keys._keyFor(kid);
@@ -327,56 +345,6 @@ Response _forward({
     },
   );
 }
-
-/// The page of `response_mode=fragment` (a sign-in without scopes): Apple redirects the browser to
-/// the return URL with the answer in the fragment, which never reaches this server. The page is the
-/// same for every request and holds nothing of it; its script reads the fragment, removes it from
-/// the address bar and the history entry (`history.replaceState`), checks the state against
-/// [stateFormat], and posts the same fields as the `form_post` page to
-/// `http://127.0.0.1:<port>/<path>`. The token cannot be checked here: the app checks its issuer,
-/// audience, expiry and nonce, and Firebase its signature.
-Response _fragmentPage() => Response.ok(
-  fragmentPageHtml,
-  headers: <String, String>{
-    ..._securityHeaders,
-    'content-type': 'text/html; charset=utf-8',
-    'content-security-policy':
-        "$fragmentPageContentSecurityPolicy; frame-ancestors 'none'",
-  },
-);
-
-/// The content security policy of the fragment page, as its `<meta>` carries it (a `<meta>` cannot
-/// carry `frame-ancestors`, which the relay adds to its header).
-final String fragmentPageContentSecurityPolicy =
-    "default-src 'none'; script-src '${_hash(fragmentScript)}'; style-src '${_hash(_style)}'; "
-    "form-action http://127.0.0.1:*; base-uri 'none'";
-
-/// The fragment page, byte for byte what `static/apple/index.html` holds (a test keeps them equal):
-/// the relay serves it on a GET of its path, and a static host can serve the file instead.
-final String fragmentPageHtml =
-    '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-    '<meta http-equiv="Content-Security-Policy" content="$fragmentPageContentSecurityPolicy">'
-    '<meta name="referrer" content="no-referrer">'
-    '<meta name="viewport" content="width=device-width, initial-scale=1">'
-    '<meta name="color-scheme" content="light dark">'
-    '<title>Return to the app</title><style>$_style</style></head><body>'
-    '<p id="m">Signed in with Apple. If the app does not continue by itself, press the button.</p>'
-    '<script>$fragmentScript</script></body></html>\n';
-
-/// The script of the fragment page. Public for tests.
-const String fragmentScript =
-    '(function(){var d=document,h=location.hash.slice(1);'
-    "history.replaceState(null,'',location.pathname);"
-    'var p=new URLSearchParams(h),'
-    "s=/^([0-9]{4,5})\\.([A-Za-z0-9_-]{43})\\.([A-Za-z0-9_-]{43})\$/.exec(p.get('state')||''),"
-    "m=d.getElementById('m');"
-    "if(!s||+s[1]<1024||+s[1]>65535||(p.get('id_token')===null&&p.get('error')===null)){"
-    "m.textContent='This is not an answer of a sign-in in progress. Return to the app and try again.';return;}"
-    "var f=d.createElement('form');f.method='post';f.action='http://127.0.0.1:'+s[1]+'/'+s[2];"
-    "function a(n,v){var i=d.createElement('input');i.type='hidden';i.name=n;i.value=v;f.appendChild(i);}"
-    "a('state',s[3]);['id_token','code','user','error'].forEach(function(n){var v=p.get(n);if(v!==null)a(n,v);});"
-    "var b=d.createElement('button');b.type='submit';b.textContent='Return to the app';f.appendChild(b);"
-    'd.body.appendChild(f);f.submit();})();';
 
 /// The script that submits the form at once.
 const String _script = 'document.forms[0].submit();';

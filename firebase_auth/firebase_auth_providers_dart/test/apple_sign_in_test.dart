@@ -10,6 +10,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 import 'harness.dart';
@@ -394,6 +396,24 @@ void main() {
       expect(result.authorizationCode, isNull);
       expect(result.redirectUri, isNull);
     });
+  });
+
+  test('discover refuses apple.com before it fetches anything', () async {
+    int requests = 0;
+    final http.Client client = MockClient((http.Request _) async {
+      requests++;
+      return http.Response('{}', 200);
+    });
+    await expectLater(
+      OAuthLoopbackProvider.discover(
+        issuer: Uri.parse('https://appleid.apple.com'),
+        providerId: 'apple.com',
+        clientId: _servicesId,
+        httpClient: client,
+      ),
+      throwsArgumentError,
+    );
+    expect(requests, 0);
   });
 
   test('a generic OAuthLoopbackProvider refuses apple.com', () {

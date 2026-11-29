@@ -39,10 +39,11 @@ String appleToken({
   Object? nonce,
   Duration expiresIn = const Duration(minutes: 10),
   bool omitNonce = false,
+  int? exp,
 }) {
   final int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   return '${_b64(<String, Object?>{'alg': 'RS256', 'kid': 'k1'})}.'
-      '${_b64(<String, Object?>{'iss': iss, 'aud': aud, 'sub': '000123.abc', 'iat': now, 'exp': now + expiresIn.inSeconds, if (!omitNonce) 'nonce': nonce ?? hashedNonce})}.'
+      '${_b64(<String, Object?>{'iss': iss, 'aud': aud, 'sub': '000123.abc', 'iat': now, 'exp': exp ?? now + expiresIn.inSeconds, if (!omitNonce) 'nonce': nonce ?? hashedNonce})}.'
       'c2lnbmF0dXJl';
 }
 
@@ -180,23 +181,26 @@ void main() {
       expect(url.query, contains('scope=name%20email'));
     });
 
-    test('without scopes: no scope parameter, response_mode=fragment', () {
-      final AppleWebFlow flow = AppleWebFlow(
-        relay: relay,
-        hashedNonce: hashedNonce,
-        scopes: const <String>[],
-      );
-      final Uri url = flow.start(
-        SecureFlowSession(
-          host: flow.host,
-          port: 4000,
-          path: flow.answer.path!,
-          state: flow.state,
-        ),
-      );
-      expect(url.queryParameters.containsKey('scope'), isFalse);
-      expect(url.queryParameters['response_mode'], 'fragment');
-    });
+    test(
+      'without scopes: no scope parameter, still response_mode=form_post',
+      () {
+        final AppleWebFlow flow = AppleWebFlow(
+          relay: relay,
+          hashedNonce: hashedNonce,
+          scopes: const <String>[],
+        );
+        final Uri url = flow.start(
+          SecureFlowSession(
+            host: flow.host,
+            port: 4000,
+            path: flow.answer.path!,
+            state: flow.state,
+          ),
+        );
+        expect(url.queryParameters.containsKey('scope'), isFalse);
+        expect(url.queryParameters['response_mode'], 'form_post');
+      },
+    );
   });
 
   group('a sign-in through the relay', () {
@@ -227,29 +231,6 @@ void main() {
         'AppleWebResult(idToken: present, authorizationCode: present, user: present)',
       );
       expect(result.user.toString(), isNot(contains('Ada')));
-    });
-
-    test('response_mode=fragment: the relay page posts the same form', () async {
-      late Uri presented;
-      final AppleWebResult result = await _run(
-        AppleWebFlow(
-          relay: relay,
-          hashedNonce: hashedNonce,
-          scopes: const <String>[],
-        ),
-        (Uri url) async {
-          presented = url;
-          // Apple redirects to <returnUrl>#state=...&id_token=...&code=...; the relay's script
-          // reads the fragment and posts it from the relay's origin.
-          final Uri redirect = returnUrl.replace(
-            fragment: Uri(queryParameters: appleAnswer(url)).query,
-          );
-          await relayForward(Uri.splitQueryString(redirect.fragment));
-        },
-      );
-      expect(presented.queryParameters['response_mode'], 'fragment');
-      expect(result.idToken, isNotEmpty);
-      expect(result.authorizationCode, 'c0de');
     });
 
     test('without a code or a user', () async {
@@ -633,6 +614,17 @@ void main() {
         expect(error.toString(), isNot(contains(hashedNonce)));
       });
     }
+
+    test('a huge exp does not overflow into the past', () async {
+      // 2^62 seconds: exp * 1000 would wrap on the VM; compared in seconds it is in the future.
+      final AppleWebResult result = await _run(_flow(), (Uri url) async {
+        await relayForward(<String, String>{
+          ...appleAnswer(url),
+          'id_token': appleToken(exp: 4611686018427387904),
+        });
+      });
+      expect(result.idToken, isNotEmpty);
+    });
 
     test('an ID token that expired within the skew is taken', () async {
       final AppleWebResult result = await _run(_flow(), (Uri url) async {

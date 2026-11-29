@@ -130,6 +130,11 @@ const List<KitCheck> checks = <KitCheck>[
         'within ten minutes',
   ),
   KitCheck._(
+    'apple-no-relay',
+    <String>[],
+    'nothing: Sign in with Apple without a relay must refuse before anything is shown',
+  ),
+  KitCheck._(
     'apple-web',
     <String>[
       'APPLE_SERVICES_ID',
@@ -137,8 +142,7 @@ const List<KitCheck> checks = <KitCheck>[
       'FIREBASE_API_KEY',
       'FIREBASE_TEST_PROJECT_ID',
     ],
-    'first the sign-in without a relay must fail with nothing shown; then the browser shows one '
-        'Sign in with Apple page, and your relay hands the answer back',
+    'the browser shows one Sign in with Apple page, and your relay hands the answer back',
   ),
 ];
 
@@ -568,6 +572,7 @@ final class _Run {
         'recaptcha-v2' => _recaptchaV2(),
         'recaptcha-enterprise' => _recaptchaEnterprise(),
         'facebook-device' => _facebookDevice(),
+        'apple-no-relay' => _appleNoRelay(),
         'apple-web' => _appleWeb(),
         _ => throw ArgumentError.value(id, 'id', 'unknown check'),
       });
@@ -929,28 +934,42 @@ final class _Run {
 
   // --- apple-web --------------------------------------------------------------------------------
 
-  /// Sign in with Apple through the relay at `APPLE_RETURN_URL` (`AppleWebFlow`), then
-  /// `signInWithIdp` with the ID token and the raw nonce, then `revokeToken` with the relay's code
-  /// and `redirectUri`. Before that, the same sign-in without a relay must fail with
-  /// `operation-not-supported-in-this-environment` and show nothing.
-  Future<CheckResult> _appleWeb() async {
-    const String id = 'apple-web';
+  /// Sign in with Apple without a relay or a provider app: `canSignInWithApple` is false, and
+  /// `authorizeWithApple` throws `operation-not-supported-in-this-environment` without showing
+  /// anything. Needs no variable and contacts nothing.
+  Future<CheckResult> _appleNoRelay() async {
+    const String id = 'apple-no-relay';
     final List<Uri> shown = <Uri>[];
+    final CallbackPresenter recorder = CallbackPresenter(shown.add);
+    if (canSignInWithApple(presenter: recorder)) {
+      throw const _KitFailure('canSignInWithApple is true without a relay');
+    }
     try {
-      await authorizeWithApple(
-        presenter: CallbackPresenter((Uri url) => shown.add(url)),
-      );
-      throw const _KitFailure(
-        'without a relay, authorizeWithApple did not refuse to run',
-      );
+      await authorizeWithApple(presenter: recorder);
     } on FirebaseAuthException catch (e) {
-      if (e.code != 'operation-not-supported-in-this-environment' ||
-          shown.isNotEmpty) {
-        throw _KitFailure(
-          'without a relay: ${e.code}${shown.isEmpty ? '' : ', and a URL was shown'}',
+      if (e.code == 'operation-not-supported-in-this-environment' &&
+          shown.isEmpty) {
+        return const CheckResult(
+          id,
+          Outcome.pass,
+          'canSignInWithApple is false and authorizeWithApple refused with '
+          'operation-not-supported-in-this-environment; nothing was shown',
         );
       }
+      throw _KitFailure(
+        '${e.code}${shown.isEmpty ? '' : ', and a URL was shown'}',
+      );
     }
+    throw const _KitFailure(
+      'without a relay, authorizeWithApple did not refuse to run',
+    );
+  }
+
+  /// Sign in with Apple through the relay at `APPLE_RETURN_URL` (`AppleWebFlow`), then
+  /// `signInWithIdp` with the ID token and the raw nonce, then `revokeToken` with the relay's code
+  /// and `redirectUri`.
+  Future<CheckResult> _appleWeb() async {
+    const String id = 'apple-web';
     final AppleRelay relay;
     try {
       relay = AppleRelay(

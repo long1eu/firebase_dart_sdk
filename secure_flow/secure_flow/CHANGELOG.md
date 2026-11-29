@@ -29,7 +29,7 @@ Not published yet.
   the redirect URI it was issued for, and `AppleWebUser` with the first-time name and email); the app decides what to
   do with them. The flow makes its own listener path and secret (32 random bytes each, base64url without padding)
   and sends `state=<port>.<path>.<secret>`, `response_type=code id_token`, the hashed nonce (64 lowercase hex
-  digits), and `response_mode=form_post` with scopes (`name`, `email`) or `fragment` without. Its listener takes only
+  digits), and always `response_mode=form_post`, so that no token is ever in a URL. Its listener takes only
   a form of the relay's origin (or one without `Origin`) carrying the secret; the first one decides the run (no
   retry). It checks `iss`, `aud` (the Services ID), `exp` (60 seconds of skew) and the nonce (constant time), not the
   signature. Apple's cancel is a `SecureFlowCancelled`; other failures an `AppleWebFailure` (`response`, `refused`,

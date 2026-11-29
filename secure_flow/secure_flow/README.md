@@ -288,11 +288,10 @@ final AppleWebResult result = await AppleWebFlow(
 1. The flow binds `127.0.0.1` on a free port and makes two values of 32 random bytes each, base64url without padding
    (43 characters of `[A-Za-z0-9_-]`): the path of its listener and a secret. It opens
    `https://appleid.apple.com/auth/authorize` with the Services ID, the return URL, `response_type=code id_token`,
-   the scopes, the hashed nonce and `state=<port>.<path>.<secret>`. With `name` or `email` it asks for
-   `response_mode=form_post` (Apple requires it then); without scopes for `response_mode=fragment`.
-2. Apple posts the answer to the relay (`form_post`), or redirects the browser to the relay with the answer in the
-   URL fragment (`fragment`). The relay's page posts `state=<secret>`, `id_token`, `code`, `user` and `error` as a
-   top-level form to `http://127.0.0.1:<port>/<path>`.
+   the scopes, the hashed nonce, `state=<port>.<path>.<secret>` and always `response_mode=form_post` (with or
+   without scopes), so that **no token is ever in a URL**: not in the address bar, the history, a `Referer` or a log.
+2. Apple posts the answer to the relay. The relay's page posts `state=<secret>`, `id_token`, `code`, `user` and
+   `error` as a top-level form to `http://127.0.0.1:<port>/<path>`.
 3. The listener takes that form only on its path, with `Host: 127.0.0.1:<port>`, with no `Origin` or exactly the
    relay's origin (`SecureAnswer.crossOriginForm`; `Origin: null` never), and with the secret, compared in constant
    time. The first such form decides the run: there is no retry, every later request gets a 404, and the listener
@@ -313,8 +312,8 @@ read with `AppleSignInPresenter.detailsOf(tokens)` and revoked without a `redire
 A relay of your own must keep all of them; the reference relay does, with a test for each.
 
 0. Run on an origin of its own (a host that serves nothing else): the listener takes forms from that origin.
-1. `POST <return path>` with `application/x-www-form-urlencoded`, at most 64 KiB (`form_post`), and `GET <return
-   path>` (`fragment`). Anything else gets an error page that does not echo the request.
+1. Only `POST <return path>` with `application/x-www-form-urlencoded`, at most 64 KiB. Any other method (a `GET`
+   too) gets a 405 and another path a 404, with the same headers and a page that does not echo the request.
 2. `state` must match `^([0-9]{4,5})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$`, with the port from 1024 to 65535.
 3. The target is always `http://127.0.0.1:<port>/<path>` from the checked state; no URL or host is read from the
    request.
@@ -324,18 +323,16 @@ A relay of your own must keep all of them; the reference relay does, with a test
    http://127.0.0.1:<port>`, `base-uri 'none'`, `frame-ancestors 'none'`), `Cache-Control: no-store`,
    `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`. Never a redirect: a 307 would send
    `Origin: null`, and a GET would put the token in a URL.
-5. Store nothing; never log the body, a field or a fragment.
-6. For `form_post`, check the ID token before forwarding it, by default: its RS256 signature against Apple's keys
+5. Store nothing; never log the body or a field.
+6. Check the ID token before forwarding it, by default: its RS256 signature against Apple's keys
    (`https://appleid.apple.com/auth/keys`), `iss`, `aud` and `exp`. Forward an answer with only `error` without a
-   token. In `fragment` mode the answer never reaches the server, so the page's script forwards it unchecked and
-   only the app and Firebase check it; it removes the fragment from the address bar and the history entry first.
+   token.
 
 ### What the relay sees
 
 Apple's ID token (the person's Apple user id, their email or private relay email, and the hashed nonce), the
 authorization code, on a first sign-in the `user` JSON with their name and email, or an `error`, and the state; and
-the usual request metadata (IP address, user agent, time). In `fragment` mode its server sees none of these: the
-person's browser does. It never sees the raw nonce, so the token alone cannot sign in to Firebase, which refuses an
+the usual request metadata (IP address, user agent, time). It never sees the raw nonce, so the token alone cannot sign in to Firebase, which refuses an
 Apple token with a nonce unless the matching raw nonce comes with it; and it cannot use the code, whose exchange
 needs the Apple private key that only the Firebase console holds. A compromised relay exposes personal data, not
 access. If another backend of yours accepts Apple ID tokens for the same Services ID without checking a nonce, a
@@ -382,8 +379,7 @@ leaked token works there: check nonces everywhere.
   *their* ID token, carrying your nonce, to your listener before yours arrives. Your app then signs in to their
   account (login CSRF); there is no code exchange or PKCE to stop it. The same mitigations apply: `hidepid=invisible`
   on `/proc`, or a browser that is already running, so that only the short-lived opener carries the URL. Show the
-  person which account they signed in to. In `fragment` mode (no scopes) the token is also in the browser's address
-  bar between Apple's redirect and the relay page's script, which removes it from there and from the history entry.
+  person which account they signed in to.
 - **Whoever sees the terminal or its logs** of a `ConsolePresenter`. The URL it prints carries the
   state of the run and, for an OAuth request with PKCE, the code challenge (and the nonce hash when
   one is sent).

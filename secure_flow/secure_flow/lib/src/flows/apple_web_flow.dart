@@ -199,18 +199,14 @@ final class AppleWebResult {
 /// bodies only, never in a URL:
 ///
 /// 1. The flow binds `127.0.0.1` (no other interface) and opens Apple's authorization URL with
-///    `response_type=code id_token`, `response_mode=form_post` (or, without [scopes],
-///    `response_mode=fragment`), the [hashedNonce] and a `state` of
+///    `response_type=code id_token`, `response_mode=form_post` (always, with or without
+///    [scopes]: no other mode keeps the answer out of URLs), the [hashedNonce] and a `state` of
 ///    `<port>.<path>.<secret>`: the port and the path of its one-shot listener, and the secret its
 ///    listener checks. The path and the secret are each 32 random bytes in base64url without
 ///    padding (43 characters of `[A-Za-z0-9_-]`), new for each flow.
 /// 2. Apple posts the answer (`id_token`, `code`, `state`, and `user` on a first sign-in, or
 ///    `error`) to the relay, which answers with a page whose form posts those fields, with only the
-///    secret as `state`, to `http://127.0.0.1:<port>/<path>`. Without scopes Apple redirects the
-///    browser to the relay with the answer in the URL fragment instead, which never reaches the
-///    relay's server: the relay's page reads it in the browser, removes it from the address bar and
-///    the history entry, and posts the same form. The relay cannot check the token in that mode;
-///    this flow checks it as in the other.
+///    secret as `state`, to `http://127.0.0.1:<port>/<path>`.
 /// 3. The listener takes that POST only on its path, with `Host: 127.0.0.1:<port>`, with an
 ///    `Origin` that is exactly the relay's origin (or none), and with the secret, compared in
 ///    constant time. The first such POST decides the run, whatever it holds; every later request
@@ -235,9 +231,8 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   /// A sign-in through [relay] for a token bound to [hashedNonce] (64 lowercase hex digits: the
   /// SHA-256 of a raw nonce the caller keeps).
   ///
-  /// [scopes] are `name` and `email` (the default), one of them, or none. With scopes Apple posts
-  /// its answer (`response_mode=form_post`, which Apple requires then); without, it puts it in the
-  /// URL fragment of the return URL (`response_mode=fragment`), which the relay's page forwards.
+  /// [scopes] are `name` and `email` (the default), one of them, or none. Apple posts its answer
+  /// to the relay in every case (`response_mode=form_post`).
   /// [donePage] is what the browser shows once the answer is taken.
   ///
   /// Throws an [ArgumentError] for a [hashedNonce] that is not 64 lowercase hex digits, or for a
@@ -341,7 +336,7 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
       'client_id=${Uri.encodeQueryComponent(relay.servicesId)}',
       'redirect_uri=${Uri.encodeQueryComponent(relay.returnUrl.toString())}',
       'response_type=code%20id_token',
-      'response_mode=${scopes.isEmpty ? 'fragment' : 'form_post'}',
+      'response_mode=form_post',
       if (scopes.isNotEmpty) 'scope=${scopes.join('%20')}',
       'state=${session.port}.${session.path.substring(1)}.${session.state}',
       'nonce=$hashedNonce',
@@ -408,10 +403,9 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
       );
     }
     final Object? exp = claims['exp'];
-    final int now = DateTime.now().millisecondsSinceEpoch;
-    if (exp is! num ||
-        !exp.isFinite ||
-        exp * 1000 <= now - appleClockSkew.inMilliseconds) {
+    // In seconds, so that a forged huge exp cannot overflow.
+    final int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (exp is! num || !exp.isFinite || exp <= now - appleClockSkew.inSeconds) {
       throw const AppleWebFailure(
         AppleWebFailureReason.claims,
         'The ID token has expired.',

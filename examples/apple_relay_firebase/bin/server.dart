@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:apple_relay/apple_relay.dart';
+import 'package:apple_relay_firebase/apple_relay_firebase.dart';
 import 'package:firebase_functions/firebase_functions.dart';
 import 'package:shelf/shelf.dart' show Handler;
 
@@ -21,14 +22,6 @@ final StringParam servicesId = defineString(
   ),
 );
 
-/// The path of the return URL: `/apple`, or `APPLE_RELAY_PATH` when that is set in the function's
-/// environment (`.env`). A plain variable, not a parameter: a parameter with a default still
-/// blocks `firebase deploy --non-interactive` when `.env` lacks it.
-String get relayPath {
-  final String? path = Platform.environment['APPLE_RELAY_PATH']?.trim();
-  return path == null || path.isEmpty ? '/apple' : path;
-}
-
 Future<void> main() async {
   // Made on the first request: parameter values exist at run time only.
   Handler? relay;
@@ -38,7 +31,10 @@ Future<void> main() async {
       // Apple and the person's browser call it without credentials.
       options: const HttpsOptions(invoker: Invoker.public()),
       (Request request) async => (relay ??= relayHandler(
-        RelayConfig(servicesId: servicesId.value(), path: relayPath),
+        firebaseRelayConfig(
+          servicesId: servicesId.value(),
+          environment: Platform.environment,
+        ),
       ))(request),
     );
   });

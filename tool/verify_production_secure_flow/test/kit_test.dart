@@ -82,6 +82,7 @@ void main() {
       'recaptcha-v2': Outcome.pass,
       'recaptcha-enterprise': Outcome.pass,
       'facebook-device': Outcome.pass,
+      'apple-no-relay': Outcome.pass,
       'apple-web': Outcome.pass,
     }, reason: harness.output);
     expect(results[0].summary, contains('oauth2.googleapis.com/token'));
@@ -91,7 +92,7 @@ void main() {
     expect(results[3].summary, contains('sends an SMS'));
     expect(results[4].summary, contains('Firebase accepted it'));
     expect(
-      results[6].summary,
+      results[7].summary,
       contains('revokeToken with the relay\'s code and redirectUri passed'),
     );
     // Each browser page was answered with the kit's done page.
@@ -707,6 +708,7 @@ void main() {
         'recaptcha-v2': Outcome.pass,
         'recaptcha-enterprise': Outcome.skipped,
         'facebook-device': Outcome.skipped,
+        'apple-no-relay': Outcome.pass,
         'apple-web': Outcome.skipped,
       });
       expect(results[2].summary, contains('GITHUB_CLIENT_SECRET'));

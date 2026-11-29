@@ -3,7 +3,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -139,12 +138,13 @@ String token({
   Object? aud = servicesId,
   Duration expiresIn = const Duration(minutes: 10),
   DateTime? now,
+  int? exp,
 }) {
   final TestKey signer = key ?? appleKey;
   final int t = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
   final String signed =
       '${_segment(<String, String>{'alg': alg, 'kid': kid ?? signer.kid})}.'
-      '${_segment(<String, Object?>{'iss': iss, 'aud': aud, 'sub': '001.abc', 'exp': t + expiresIn.inSeconds, 'nonce': 'ab' * 32})}';
+      '${_segment(<String, Object?>{'iss': iss, 'aud': aud, 'sub': '001.abc', 'exp': exp ?? t + expiresIn.inSeconds, 'nonce': 'ab' * 32})}';
   return '$signed.${_b64(signer.sign(ascii.encode(signed)))}';
 }
 
@@ -292,6 +292,46 @@ void main() {
     expect(apple.fetches, 0);
   });
 
+  test(
+    'a GET (or any other method) is a 405 with the same headers and no echo',
+    () async {
+      for (final String method in <String>['GET', 'HEAD', 'PUT']) {
+        final Response response = await call(
+          Request(
+            method,
+            Uri.parse(
+              'https://apple-relay.example.com/apple?state=$state&id_token=t',
+            ),
+          ),
+        );
+        expect(response.statusCode, 405, reason: method);
+        final String body = await response.readAsString();
+        expect(body, isNot(contains(state)));
+        expect(body, isNot(contains('id_token')));
+        expect(response.headers['cache-control'], 'no-store');
+        expect(response.headers['referrer-policy'], 'no-referrer');
+        expect(response.headers['x-content-type-options'], 'nosniff');
+        expect(response.headers['x-frame-options'], 'DENY');
+        final String csp = response.headers['content-security-policy']!;
+        expect(csp, startsWith("default-src 'none'"));
+        expect(csp, contains("base-uri 'none'"));
+        expect(csp, contains("form-action 'none'"));
+        expect(csp, contains("frame-ancestors 'none'"));
+      }
+    },
+  );
+
+  test('the form page denies framing and base changes too', () async {
+    final Response response = await call(
+      post(<String, String>{'state': state, 'id_token': token()}),
+    );
+    expect(response.headers['x-frame-options'], 'DENY');
+    expect(
+      response.headers['content-security-policy'],
+      contains("base-uri 'none'"),
+    );
+  });
+
   group('refused, with no echo of the input', () {
     for (final String bad in <String>[
       '',
@@ -428,6 +468,42 @@ void main() {
       });
     }
 
+    test('a huge exp does not overflow into the past', () async {
+      final Response response = await call(
+        post(<String, String>{
+          'state': state,
+          'id_token': token(exp: 4611686018427387904),
+        }),
+      );
+      expect(response.statusCode, 200);
+    });
+
+    test('after a failed key fetch, no refetch for a while', () async {
+      int fetches = 0;
+      DateTime clock = DateTime.now();
+      final Handler failing = relayHandler(
+        RelayConfig(servicesId: servicesId),
+        keys: AppleKeys(
+          MockClient((_) async {
+            fetches++;
+            return http.Response('down', 503);
+          }),
+          now: () => clock,
+        ),
+      );
+      Future<int> attempt() async => (await failing(
+        post(<String, String>{'state': state, 'id_token': token()}),
+      )).statusCode;
+      expect(
+        <int>[await attempt(), await attempt(), await attempt()],
+        <int>[502, 502, 502],
+      );
+      expect(fetches, 1);
+      clock = clock.add(const Duration(seconds: 11));
+      expect(await attempt(), 502);
+      expect(fetches, 2);
+    });
+
     test('expired within the skew: forwarded', () async {
       final Response response = await call(
         post(<String, String>{
@@ -527,134 +603,6 @@ void main() {
       ),
     );
     expect(printed, isEmpty);
-  });
-
-  group('response_mode=fragment: the GET page', () {
-    test('static, with the same headers, and a CSP hash of its script', () async {
-      final Response response = await call(
-        Request(
-          'GET',
-          Uri.parse(
-            'https://apple-relay.example.com/apple?state=$state&id_token=x',
-          ),
-        ),
-      );
-      expect(response.statusCode, 200);
-      final String html = await response.readAsString();
-      expect(html, isNot(contains(state)));
-      expect(html, isNot(contains('id_token=x')));
-      expect(html, contains('<script>$fragmentScript</script>'));
-      expect(html, fragmentPageHtml);
-      expect(html, contains('<meta name="referrer" content="no-referrer">'));
-      expect(response.headers['cache-control'], 'no-store');
-      expect(response.headers['referrer-policy'], 'no-referrer');
-      final String csp = response.headers['content-security-policy']!;
-      expect(
-        csp,
-        contains(
-          "script-src 'sha256-${base64.encode(sha256.convert(utf8.encode(fragmentScript)).bytes)}'",
-        ),
-      );
-      expect(csp, contains('form-action http://127.0.0.1:*;'));
-      expect(csp, contains("frame-ancestors 'none'"));
-      final Response other = await call(
-        Request('GET', Uri.parse('https://apple-relay.example.com/apple')),
-      );
-      expect(await other.readAsString(), html);
-    });
-
-    test('static/apple/index.html is the page the relay serves', () {
-      final File file = File('static/apple/index.html');
-      if (Platform.environment['UPDATE_GOLDEN'] == '1') {
-        file
-          ..createSync(recursive: true)
-          ..writeAsStringSync(fragmentPageHtml);
-      }
-      expect(
-        file.readAsStringSync(),
-        fragmentPageHtml,
-        reason:
-            'Regenerate with UPDATE_GOLDEN=1 dart test test/relay_test.dart',
-      );
-    });
-
-    // The script in a fake DOM under Node.js, when Node.js is installed.
-    final bool hasNode = () {
-      try {
-        return Process.runSync('node', <String>['--version']).exitCode == 0;
-      } on ProcessException {
-        return false;
-      }
-    }();
-
-    Future<Map<String, Object?>> runScript(String fragment) async {
-      final String dom =
-          '''
-const out = {replaced: null, submitted: null, message: null};
-const m = {set textContent(v) { out.message = v; }};
-globalThis.location = {hash: ${jsonEncode(fragment)}, pathname: '/apple'};
-globalThis.history = {replaceState: (a, b, url) => { out.replaced = url; }};
-globalThis.document = {
-  getElementById: () => m,
-  body: {appendChild: () => {}},
-  createElement: (tag) => {
-    const e = {tag, children: [], appendChild(c) { this.children.push(c); }};
-    if (tag === 'form') e.submit = () => {
-      out.submitted = {method: e.method, action: e.action,
-        fields: e.children.filter((c) => c.tag === 'input').map((c) => [c.type, c.name, c.value])};
-    };
-    return e;
-  },
-};
-''';
-      final ProcessResult result = await Process.run('node', <String>[
-        '-e',
-        '$dom\n$fragmentScript\nconsole.log(JSON.stringify(out));',
-      ]);
-      expect(result.exitCode, 0, reason: '${result.stderr}');
-      return jsonDecode(result.stdout as String) as Map<String, Object?>;
-    }
-
-    test(
-      'the script posts the fragment to 127.0.0.1 and clears it',
-      () async {
-        final String idToken = token();
-        final Map<String, Object?> out = await runScript(
-          '#${Uri(queryParameters: <String, String>{'state': state, 'id_token': idToken, 'code': 'c', 'extra': 'x'}).query}',
-        );
-        expect(out['replaced'], '/apple');
-        expect(out['submitted'], <String, Object?>{
-          'method': 'post',
-          'action': 'http://127.0.0.1:54321/$path',
-          'fields': <Object?>[
-            <Object?>['hidden', 'state', secret],
-            <Object?>['hidden', 'id_token', idToken],
-            <Object?>['hidden', 'code', 'c'],
-          ],
-        });
-      },
-      skip: hasNode ? false : 'Node.js is not installed',
-    );
-
-    for (final String bad in <String>[
-      '',
-      '#state=1023.$path.$secret&id_token=t',
-      '#state=65536.$path.$secret&id_token=t',
-      '#state=54321.$path.$secret.x&id_token=t',
-      '#state=54321.${'A' * 42}.$secret&id_token=t',
-      '#state=$state',
-    ]) {
-      test(
-        'the script forwards nothing for "$bad"',
-        () async {
-          final Map<String, Object?> out = await runScript(bad);
-          expect(out['submitted'], isNull);
-          expect(out['message'], contains('not an answer'));
-          expect(out['replaced'], '/apple');
-        },
-        skip: hasNode ? false : 'Node.js is not installed',
-      );
-    }
   });
 
   test('the configuration', () {
