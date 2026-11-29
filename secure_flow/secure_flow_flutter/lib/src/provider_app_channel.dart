@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+import 'package:secure_flow/crypto.dart';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow_flutter/src/provider_app_exception.dart';
 import 'package:secure_flow_flutter/src/provider_app_messages.dart';
@@ -212,7 +213,7 @@ final class ProviderAppChannel {
         ProviderAppFailureReason.invalidResponse,
       );
     }
-    final Map<String, Object?>? claims = unverifiedClaimsOf(idToken);
+    final Map<String, Object?>? claims = unverifiedJwtClaims(idToken);
     if (claims == null) {
       throw ProviderAppSignInException(
         providerId,
@@ -220,7 +221,7 @@ final class ProviderAppChannel {
       );
     }
     final Object? nonce = claims['nonce'];
-    if (nonce is! String || !_constantTimeEquals(nonce, hashedNonce)) {
+    if (nonce is! String || !constantTimeEquals(nonce, hashedNonce)) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.nonceMismatch,
@@ -239,35 +240,3 @@ final class _Attempt {
 }
 
 final RegExp _sha256Hex = RegExp(r'^[0-9a-f]{64}$');
-
-/// The claims of the JWT [token], unverified (the signature is not checked), or null when it is
-/// not a JWT. Not exported.
-Map<String, Object?>? unverifiedClaimsOf(String token) {
-  final List<String> parts = token.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
-}
-
-/// Compares without an early exit, so that the time taken does not tell how much of [a] matched.
-/// The length is not secret (a hashed nonce has a fixed length). The same function as
-/// `constantTimeEquals` of `secure_flow` and of `firebase_auth_providers_dart`, which neither
-/// package exports.
-bool _constantTimeEquals(String a, String b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  int difference = 0;
-  for (int i = 0; i < a.length; i++) {
-    difference |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
-  }
-  return difference == 0;
-}

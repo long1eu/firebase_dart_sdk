@@ -1,13 +1,13 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:secure_flow/crypto.dart';
 import 'package:secure_flow/secure_flow.dart';
 
 import 'auth_constants.dart';
 import 'auth_credential.dart';
 import 'auth_exception.dart';
 import 'secure_flow_errors.dart';
-import 'secure_random.dart';
 
 /// The message of `operation-not-supported-in-this-environment` when Sign in with Apple cannot run.
 const String _unsupportedMessage =
@@ -234,7 +234,7 @@ Future<AppleSignInResult> _withProviderApp(
       message: 'The provider app returned no Apple ID token.',
     );
   }
-  final Object? nonce = _claimsOf(idToken)?['nonce'];
+  final Object? nonce = unverifiedJwtClaims(idToken)?['nonce'];
   if (nonce is! String || !constantTimeEquals(nonce, hashedNonce)) {
     throw const FirebaseAuthException(
       code: 'missing-or-invalid-nonce',
@@ -247,19 +247,4 @@ Future<AppleSignInResult> _withProviderApp(
     rawNonce: rawNonce,
     providerAppTokens: result as OAuthTokens,
   );
-}
-
-Map<String, Object?>? _claimsOf(String jwt) {
-  final List<String> parts = jwt.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
 }

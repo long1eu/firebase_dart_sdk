@@ -4,11 +4,11 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/crypto.dart';
 import 'package:secure_flow/secure_flow.dart';
 
 import '../auth_exception.dart';
 import '../secure_flow_errors.dart';
-import '../secure_random.dart';
 import 'oauth_loopback.dart';
 
 /// Signs the user in to [provider] in the system browser and returns the provider's tokens with a
@@ -346,7 +346,7 @@ void _checkNonce(
   if (idToken == null || hashedNonce == null) {
     return;
   }
-  final Object? nonce = _claimsOf(idToken)?['nonce'];
+  final Object? nonce = unverifiedJwtClaims(idToken)?['nonce'];
   if (nonce == null && required) {
     throw const FirebaseAuthException(
       code: 'missing-or-invalid-nonce',
@@ -474,22 +474,6 @@ Future<Map<String, Object?>> _exchange(
 /// The SHA-256 of [value] as lowercase hex: the hashed nonce sent to the provider.
 String _sha256Hex(String value) =>
     sha256.convert(utf8.encode(value)).toString();
-
-/// The claims of a JWT, without checking its signature (the Firebase backend checks it), or null if it is not one.
-Map<String, Object?>? _claimsOf(String jwt) {
-  final List<String> parts = jwt.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
-}
 
 /// How long a request of the code exchange may take before it fails with `network-request-failed`.
 const Duration _networkTimeout = Duration(seconds: 30);
