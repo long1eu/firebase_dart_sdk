@@ -18,6 +18,12 @@ The package has never been published, so these change the API of 0.1.0 before it
   the sealed family.
 - The exception constructor is gone; the package creates its exceptions and tests build them through
   `installationsError` from `src/exception.dart`. `code` and `errorCode` keep their values.
+- `FirebaseInstallations.isClosed` reports whether `close()` ran. A call made after `close()` throws a
+  `StateError` instead of failing with `installations-closed`, which now means only a call in flight when the
+  instance closed. A second `close()` returns the future of the first. Migration: catch `StateError` (or check
+  `isClosed`) where code matched `installations-closed` on a call made after `close()`. `isClosed` is also true
+  once the app is deleted, before its `onDeleteApp` event, and a call made then throws the `StateError` and closes
+  the instance.
 - `firebaseInstallationsExceptionCodes` is removed. Migration: `InstallationsErrorCode.values`.
 - The deprecated `serverOrigin`, `clock`, `random`, `randomBytes` and `delay` parameters of the
   `FirebaseInstallations` constructor and `runCommand` and `clock` of the `FileKeyValueStore` constructor are

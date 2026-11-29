@@ -30,7 +30,8 @@ enum InstallationsErrorCode {
   /// The store is misconfigured, in use by another process, or could not be written.
   storageError('storage-error'),
 
-  /// The instance was closed.
+  /// The instance was closed while the call was in flight. A call made after `close()` throws a
+  /// `StateError` instead.
   installationsClosed('installations-closed'),
 
   /// A code this version does not know.

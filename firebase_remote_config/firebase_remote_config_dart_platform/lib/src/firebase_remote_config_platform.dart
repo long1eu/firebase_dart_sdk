@@ -307,8 +307,10 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
       rc.RemoteConfigFetchStatus.noFetchYet =>
         RemoteConfigFetchStatus.noFetchYet,
       rc.RemoteConfigFetchStatus.success => RemoteConfigFetchStatus.success,
-      rc.RemoteConfigFetchStatus.failure => RemoteConfigFetchStatus.failure,
       rc.RemoteConfigFetchStatus.throttled => RemoteConfigFetchStatus.throttle,
+      // `failure`, and a status added in a later firebase_remote_config_dart: the enum may grow in
+      // a minor release, and a status the platform interface cannot name counts as a failed fetch.
+      _ => RemoteConfigFetchStatus.failure,
     };
   }
 

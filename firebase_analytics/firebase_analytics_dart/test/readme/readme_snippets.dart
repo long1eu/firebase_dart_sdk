@@ -113,8 +113,8 @@ Future<void> analyticsGuideLine169() async {
   }
 }
 
-// ../../docs/guides/analytics.md:197
-Future<void> analyticsGuideLine197() async {
+// ../../docs/guides/analytics.md:198
+Future<void> analyticsGuideLine198() async {
   Future<void> safeLog(FirebaseAnalytics analytics, String name) async {
     try {
       await analytics.logEvent(name: name);

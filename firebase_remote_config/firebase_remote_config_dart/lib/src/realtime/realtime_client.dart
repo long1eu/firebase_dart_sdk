@@ -366,7 +366,15 @@ final class RealtimeClient {
       return;
     } catch (error) {
       if (!connection.finished) {
-        _finish(connection, const _Transport());
+        // A StateError from an Installations that is closed (also through its app's deletion) is
+        // the closed call, as `installations-closed`. Any other error, a StateError of a bug
+        // included, is a transport failure.
+        _finish(
+          connection,
+          error is StateError && _installations.isClosed
+              ? const _End()
+              : const _Transport(),
+        );
       }
       return;
     }

@@ -96,8 +96,9 @@ DataConnect createClient() {
 ```
 
 There is no global cache: every `DataConnect(...)` is a new instance with its own connection. Create one per
-connector and keep it. `close()` ends the connection; calls in flight and later calls fail with the code
-`client-closed`. The instance also closes itself when its app is deleted.
+connector and keep it. `close()` ends the connection; calls in flight fail with the code `client-closed`, later
+calls (`query()`, `mutation()` and `subscribe()` included) throw a `StateError`, and `isClosed` tells whether it ran. A `subscribe()` stream
+obtained before `close()` ends with `client-closed`. The instance also closes itself when its app is deleted.
 
 The constructor also takes `requestTimeout` (the deadline of one attempt, 60 seconds by default), `logger`, and an
 `httpClient` that the web transport uses and the instance never closes. `callerSdkType` (`CallerSdkType.base` or
@@ -216,7 +217,8 @@ instance fetches. Each call makes a new stream; any number of listeners may list
   of an id cancels, nothing is kept.
 - A `decode` that throws is a `codecFailed` error event on its own stream; variables that break the value rules
   end the stream with the `ArgumentError`.
-- After `close()`, or when the app is deleted, the streams emit `clientClosed` and close.
+- After `close()`, or when the app is deleted, the streams obtained before emit `clientClosed` and close, also
+  one first listened to afterwards; calling `subscribe()` then throws a `StateError`.
 - Cancel with `StreamSubscription.cancel`. The stream never shows changes made elsewhere. A later release will keep
   the same signature and add server push.
 
@@ -254,7 +256,7 @@ branch.
 | `partialError` (`partial-error`) | GraphQL `errors` in a response with transport status OK (queries and mutations) |
 | `invalidResponse` (`invalid-response`) | a body or message over the limits above, a non-finite number, an OK response with neither `errors` nor `data` |
 | `codecFailed` (`codec-failed`) | your `decode` threw and the response had no GraphQL errors |
-| `clientClosed` (`client-closed`) | the call was running when `close()` was called, or came after it |
+| `clientClosed` (`client-closed`) | the call was running when `close()` was called (a call made after it throws a `StateError`) |
 
 `partial-error` is a `DataConnectOperationException<Data>`: its `errors` (`GraphqlError` with `message`, `path`
 a list of `GraphqlFieldSegment` and `GraphqlIndexSegment` (a sealed `GraphqlPathSegment`), `locations` and

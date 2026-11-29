@@ -90,7 +90,9 @@ the process or browser; `en` when empty or blank), `httpClient` and `logger`. `f
 
 `close()` ends `onConfigUpdated`, aborts requests and closes the HTTP client if the instance created it;
 it does not close the Installations instance or the store. Both close themselves when the app is
-deleted.
+deleted. A second `close()` returns the future of the first, and `isClosed` tells whether it ran. After it,
+`fetch`, `activate`, `fetchAndActivate`, `reset` and `setCustomSignals` throw a `StateError`; reads keep
+answering from memory.
 
 ## Fetch and activate
 
@@ -363,7 +365,7 @@ try {
 | `realtime-unavailable` | the server disabled realtime for the app; `onConfigUpdated` ends |
 | `update-message-invalid` | a realtime message could not be read (`onRealtimeWarning`) |
 | `update-not-fetched` | the fetch after a realtime update failed or did not get the new template (`onRealtimeWarning`) |
-| `remote-config-closed` | the instance was closed |
+| `remote-config-closed` | the instance was closed while the call was in flight |
 
 Messages never hold tokens, the API key, request bodies or signal values.
 

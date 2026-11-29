@@ -160,14 +160,17 @@ void main() {
     await a.logEvent(name: 'first');
     final closing = a.close(); // flush: request 1 in flight
     await Future<void>.delayed(const Duration(milliseconds: 20));
-    // 60 more events while close waits for the request.
-    final logs = <Future<void>>[
-      for (int i = 0; i < 60; i++) a.logEvent(name: 'e$i'),
+    // 60 more events while close waits for the request: refused, since close() was called.
+    final logs = <Future<Object?>>[
+      for (int i = 0; i < 60; i++)
+        a
+            .logEvent(name: 'e$i')
+            .then<Object?>((_) => null, onError: (Object e) => e),
     ];
     gate.complete();
     await closing;
     final atClose = reqs.length;
-    await Future.wait(logs.map((f) => f.catchError((_) {})));
+    expect(await Future.wait(logs), everyElement(isA<StateError>()));
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(reqs.length, atClose, reason: 'requests after close returned');
   });

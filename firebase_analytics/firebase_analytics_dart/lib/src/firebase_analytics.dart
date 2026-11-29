@@ -145,6 +145,9 @@ class FirebaseAnalytics {
       httpClient: httpClient,
     );
     _activeSince = _clock();
+    // A deleted app's name throws, so a deleted app is refused here: its onDeleteApp would never fire.
+    final String _ = app.name;
+    _appDeleted = app.onDeleteApp.listen((String _) => _closeQuietly());
   }
 
   static String _resolveMeasurementId(FirebaseApp app, String? given) {
@@ -206,6 +209,8 @@ class FirebaseAnalytics {
   Future<void>? _loading;
   Future<void> _tail = Future<void>.value();
   bool _closed = false;
+  Future<void>? _closing;
+  late final StreamSubscription<String> _appDeleted;
 
   /// Bumped whenever the queue is emptied by the user, so a batch in flight does not remove other events.
   int _queueGeneration = 0;
@@ -539,11 +544,12 @@ class FirebaseAnalytics {
 
   /// Tells the client whether the app is in use: in the foreground and focused. Engagement time counts only
   /// while it is, and going inactive sends the queue. Without calls the app counts as active, which suits a
-  /// command-line tool or a server.
+  /// command-line tool or a server. Does nothing once [close] was called, also while it is still sending, or
+  /// once the app was deleted.
   // Published API; batch B/C.
   // ignore: avoid_positional_boolean_parameters
   void setAppActive(bool active) {
-    if (_closed || active == _active) {
+    if (_isClosedOrClose() || active == _active) {
       return;
     }
     final DateTime now = _clock();
@@ -562,11 +568,16 @@ class FirebaseAnalytics {
 
   /// Sends every queued event now, without waiting for the batch delay or a retry. Completes when the queue
   /// is empty or a request failed in a way worth retrying; the events of that request stay queued and are
-  /// retried later with backoff. Never throws; does nothing once [close] was called.
+  /// retried later with backoff. Never throws; does nothing once [close] was called, also while it is still
+  /// sending, or once the app was deleted.
   Future<void> flush() async {
-    if (_closed) {
+    if (_isClosedOrClose()) {
       return;
     }
+    await _flush();
+  }
+
+  Future<void> _flush() async {
     _batchTimer?.cancel();
     _batchTimer = null;
     _retryTimer?.cancel();
@@ -575,13 +586,19 @@ class FirebaseAnalytics {
     await _locked(_saveQueueNow, allowClosed: true);
   }
 
-  /// Sends what is queued, as [flush] does, saves the state and releases the HTTP client. Later calls throw a
-  /// [StateError]; [flush] and [setAppActive] do nothing.
-  Future<void> close() async {
-    if (_closed) {
-      return;
-    }
-    await flush();
+  /// Whether [close] was called or the app was deleted (which closes the instance). Reading it has no effect.
+  bool get isClosed => _closing != null || _isAppDeleted;
+
+  /// Sends what is queued, as [flush] does, saves the state and releases the HTTP client. Calls made before
+  /// it complete. Calls made once it is called, also while it is still sending, throw a [StateError]; [flush]
+  /// and [setAppActive] do nothing then. Idempotent: calling it again returns the same future. It runs by
+  /// itself when the app is deleted.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    // Not awaited: cancelling a broadcast subscription takes effect at once.
+    unawaited(_appDeleted.cancel());
+    await _flush();
     await _locked(() async {
       _closed = true;
       _batchTimer?.cancel();
@@ -600,12 +617,41 @@ class FirebaseAnalytics {
       (_state.collectionEnabled ?? options.collectionEnabledByDefault) &&
       _state.consent.analyticsStorage != ConsentStatus.denied;
 
-  /// Runs [action] after every earlier action, with the stored state loaded.
+  bool get _isAppDeleted {
+    try {
+      app.name;
+      return false;
+    } on StateError {
+      return true;
+    }
+  }
+
+  /// [isClosed], and when the app was deleted but its event has not arrived yet, closes the instance now, so
+  /// that a call made in between already finds it closed.
+  bool _isClosedOrClose() {
+    if (_closing != null) {
+      return true;
+    }
+    if (_isAppDeleted) {
+      _closeQuietly();
+      return true;
+    }
+    return false;
+  }
+
+  void _closeQuietly() {
+    close().catchError((Object error) {
+      _warn(SendingStopped(error.runtimeType));
+    });
+  }
+
+  /// Runs [action] after every earlier action, with the stored state loaded. Unless [allowClosed], it fails
+  /// with a [StateError] when called after [close].
   Future<T> _locked<T>(
     Future<T> Function() action, {
     bool allowClosed = false,
   }) {
-    if (_closed && !allowClosed) {
+    if (!allowClosed && _isClosedOrClose()) {
       return Future<T>.error(StateError('This FirebaseAnalytics was closed.'));
     }
     final Future<T> result = _tail.then((_) async {

@@ -504,7 +504,8 @@ void main() {
 
   group('closed (5.4)', () {
     fakeTest(
-      '5.4 activate after close is remote-config-closed; reads keep answering',
+      '5.4 activate and reset after close throw a StateError; isClosed; a '
+      'second close returns the same future; reads keep answering',
       (FakeAsync async, Harness h) {
         final RcEnv env = h.env(defaults: <String, Object>{'b': 'default'});
         env.backend.enqueue(
@@ -512,13 +513,14 @@ void main() {
           _template(<String, String>{'a': 'remote'}, version: '1'),
         );
         h.settle(env.remoteConfig.fetchAndActivate());
-        h.settle(env.remoteConfig.close());
-        h.settle(env.remoteConfig.close());
+        expect(env.remoteConfig.isClosed, isFalse);
+        final Future<void> closing = env.remoteConfig.close();
+        expect(env.remoteConfig.isClosed, isTrue);
+        expect(env.remoteConfig.close(), same(closing));
+        h.settle(closing);
 
-        expect(
-          h.rcError(env.remoteConfig.activate()).code,
-          'remote-config-closed',
-        );
+        h.stateError(env.remoteConfig.activate());
+        h.stateError(env.remoteConfig.reset());
         expect(env.remoteConfig.getString('a'), 'remote');
         expect(env.remoteConfig.getString('b'), 'default');
       },
@@ -550,6 +552,47 @@ void main() {
       },
     );
 
+    fakeTest(
+      '5.4 a call in the deletion window, before onDeleteApp arrives, throws a '
+      'StateError; reads keep answering',
+      (FakeAsync async, Harness h) {
+        final RcEnv env = h.env(defaults: <String, Object>{'b': 'default'});
+        unawaited(env.app.delete());
+        expect(env.remoteConfig.isClosed, isTrue);
+        h.stateError(env.remoteConfig.fetch());
+        expect(env.remoteConfig.getString('b'), 'default');
+        async.flushMicrotasks();
+      },
+    );
+
+    fakeTest(
+      '5.4 fetchAndActivate closed between its fetch and its activate fails '
+      'with remote-config-closed, not a StateError',
+      (FakeAsync async, Harness h) {
+        final ScriptedStore store = ScriptedStore();
+        final RcEnv env = h.env(store: store);
+        env.backend.enqueue(
+          FakeRoute.fetch,
+          _template(<String, String>{'a': 'remote'}, version: '1'),
+        );
+        h.settle(env.remoteConfig.fetch());
+
+        // The cached fetch ends with a meta update; closing there leaves the fetch successful
+        // and the activate step finds the instance closed.
+        store.before = (StoreOp op, String key) {
+          if (op == StoreOp.update && key == env.recordKey('meta')) {
+            unawaited(env.remoteConfig.close());
+          }
+          return null;
+        };
+        expect(
+          h.rcError(env.remoteConfig.fetchAndActivate()).code,
+          'remote-config-closed',
+        );
+        expect(env.remoteConfig.getString('a'), '');
+      },
+    );
+
     fakeTest('5.4 deleting the app closes the instance', (
       FakeAsync async,
       Harness h,
@@ -557,10 +600,8 @@ void main() {
       final RcEnv env = h.env();
       h.settle(env.app.delete());
 
-      expect(
-        h.rcError(env.remoteConfig.activate()).code,
-        'remote-config-closed',
-      );
+      expect(env.remoteConfig.isClosed, isTrue);
+      h.stateError(env.remoteConfig.activate());
     });
   });
 }

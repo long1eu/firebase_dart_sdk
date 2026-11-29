@@ -66,7 +66,7 @@ binary, and it reports to an app stream through a channel this package cannot us
 | Measurement target | Firebase config's `measurementId` | `google-services.json` | `GoogleService-Info.plist` | app options | `measurementId:` (a web stream, `G-…`) | first release | Web streams only (protocol §5). |
 | API secret | none | none | none | none | `AnalyticsTransport.direct(apiSecret:)` or a relay | first release | A Measurement Protocol requirement with no SDK counterpart (spec section 2). |
 | EU collection | gtag setting | none | none | none | `AnalyticsTransport.direct(region: AnalyticsRegion.eu)` | first release | `region1.google-analytics.com` (protocol §1). |
-| Shut down | `deleteApp` | none | none | `Terminate()`; `NotifyAppLifecycleChange(kTermination)` on Windows | `close()`, which flushes | first release | `close()` is the counterpart of the Windows termination call. |
+| Shut down | `deleteApp` | none | none | `Terminate()`; `NotifyAppLifecycleChange(kTermination)` on Windows | `close()`, which flushes; it also runs when the app is deleted | first release | `close()` is the counterpart of the Windows termination call. |
 | Upload now | none | none | none | Windows termination only | `flush()` | first release | |
 | Log callback | none | none | none | `SetLogCallback` (Windows) | `package:logging` logger | first release | The same logger as the other packages. |
 | Debug mode | `debug_mode` parameter | adb property | launch argument | `SetDesktopDebugMode` (Windows) | `debug_mode` parameter on events, documented | first release | Puts events in DebugView (protocol §2). No separate switch. |

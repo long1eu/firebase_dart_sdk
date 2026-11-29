@@ -17,6 +17,8 @@
     `ProviderAppChannel.restartGenerations()` is removed. A hot restart still makes new channels with new starting
     numbers, and a test shows that a request left alive natively cannot complete or be cancelled by a new sign-in.
   - `ProviderAppAvailability` and `ProviderAppMessages` are new.
+- `ProviderAppAvailability` ends its doc with the closed-set line, verbatim: new values may be added in any minor
+  release, so a `switch` over it needs a `default` (or wildcard) branch. No change in behaviour.
 - `AppleSignInDetails` and `AppleFullName` have `==` and `hashCode` (their `toString` still leaves out every
   personal field).
 - Doc-only references use `@docImport` instead of imports.

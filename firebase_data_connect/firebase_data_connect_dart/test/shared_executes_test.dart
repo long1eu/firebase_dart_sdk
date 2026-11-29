@@ -294,17 +294,11 @@ void main() {
         throwsA(isA<DataConnectException>()),
       );
       await settle();
-      final Future<void> closing = dc.close();
-      await expectLater(
-        _ref(dc).execute(),
-        throwsA(
-          isA<DataConnectException>().having(
-            (DataConnectException e) => e.code,
-            'code',
-            'client-closed',
-          ),
-        ),
+      final QueryRef<Map<String, Object?>, Map<String, Object?>> made = _ref(
+        dc,
       );
+      final Future<void> closing = dc.close();
+      await expectLater(made.execute(), throwsStateError);
       await closing;
       await check;
       expect(transport.calls, hasLength(1));

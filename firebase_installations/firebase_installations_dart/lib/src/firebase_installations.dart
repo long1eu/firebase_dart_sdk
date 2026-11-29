@@ -208,6 +208,7 @@ class FirebaseInstallations {
   late final String _nonce = base64Url.encode(_secureBytes(12));
   int _claims = 0;
   bool _closed = false;
+  Future<void>? _closing;
 
   /// One entry per public call in flight: it fails the call with `installations-closed`.
   final Set<void Function()> _pendingCalls = <void Function()>{};
@@ -290,13 +291,40 @@ class FirebaseInstallations {
   /// to hold the installation of another instance, that one is used and its FID is emitted.
   Stream<String> get onIdChange => _idChanges.stream;
 
-  /// Releases the instance: ends [onIdChange], stops listening to the app, and closes the HTTP client if
-  /// this instance created it. Pending and later calls fail with `installations-closed`. Idempotent; the
-  /// store stays open. Called by the instance itself when the app is deleted.
-  Future<void> close() async {
-    if (_closed) {
-      return;
+  /// Whether [close] was called or the app was deleted (which closes the instance). Reading it has no
+  /// effect.
+  bool get isClosed => _closed || _isAppDeleted;
+
+  /// True when [app] was deleted, also before its `onDeleteApp` event arrived.
+  bool get _isAppDeleted {
+    try {
+      app.name;
+      return false;
+    } on StateError {
+      return true;
     }
+  }
+
+  /// [isClosed], and when the app was deleted but its event has not arrived yet, closes the instance
+  /// now, so that a call made in between already finds it closed.
+  bool _isClosedOrClose() {
+    if (_closed) {
+      return true;
+    }
+    if (_isAppDeleted) {
+      unawaited(close());
+      return true;
+    }
+    return false;
+  }
+
+  /// Releases the instance: ends [onIdChange], stops listening to the app, and closes the HTTP client if
+  /// this instance created it. Calls in flight fail with `installations-closed`; later calls throw a
+  /// [StateError]. Idempotent: calling it again returns the same future. The store stays open. Called by
+  /// the instance itself when the app is deleted.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     _closed = true;
     for (final void Function() fail in _pendingCalls.toList()) {
       fail();
@@ -1211,10 +1239,12 @@ class FirebaseInstallations {
   }
 
   /// The operation [start] returns, with the 60 s call deadline and the close signal. Nothing starts
-  /// when the instance is closed.
+  /// when the instance is closed: the call fails with a [StateError].
   Future<T> _guard<T>(Future<T> Function() start) {
-    if (_closed) {
-      return Future<T>.error(_closedError());
+    if (_isClosedOrClose()) {
+      return Future<T>.error(
+        StateError('This FirebaseInstallations instance was closed.'),
+      );
     }
     final Completer<T> result = Completer<T>();
     void fail(Object error, [StackTrace? stackTrace]) {

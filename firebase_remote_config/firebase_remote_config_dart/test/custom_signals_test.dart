@@ -306,17 +306,11 @@ void main() {
       });
     });
 
-    test('5.8 a closed instance refuses with remote-config-closed', () async {
+    test('5.8 a closed instance refuses with a StateError', () async {
       await rc.close();
       await expectLater(
         rc.setCustomSignals(<String, Object?>{'a': '1'}),
-        throwsA(
-          isA<FirebaseRemoteConfigException>().having(
-            (FirebaseRemoteConfigException e) => e.code,
-            'code',
-            'remote-config-closed',
-          ),
-        ),
+        throwsStateError,
       );
     });
   });

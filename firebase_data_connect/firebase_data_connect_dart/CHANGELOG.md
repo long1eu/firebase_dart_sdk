@@ -50,7 +50,14 @@ what to write instead.
   `DataConnect.test(...)`.
 - `DataConnect.isClosed` is public and has no side effect: it is true after `close()` and once the app is deleted.
   The instance still closes itself when the app is deleted, and a call made between the deletion and its event
-  still fails with `client-closed`.
+  finds it closed.
+- A call made after `close()` (or once the app is deleted) throws a `StateError` instead of failing with
+  `client-closed`, which now means only a call in flight when the instance closed. `QueryRef.subscribe()` is a call
+  too: after `close()` it throws a `StateError` at once, where it returned a stream that ended with `client-closed`.
+  A stream obtained before `close()` still ends with `client-closed`, whether it was listened to before or after.
+  `DataConnect.query()` and `mutation()` throw a `StateError` at once after `close()` too; a reference made before
+  still fails its `execute()` with one. Migration: catch `StateError` (or check `isClosed`) where code matched
+  `client-closed` on a call made after `close()`, `query()`, `mutation()` and `subscribe()` included.
 - `DataConnect.close()` now waits for the subscription streams to end, not only for the transport. It does not
   wait for its listeners on the app's streams (`onTokenChanged`, the deletion event) to be cancelled.
 - `QueryRef.subscribe()` documents its stream (broadcast, first listener fetches, late listeners get the last

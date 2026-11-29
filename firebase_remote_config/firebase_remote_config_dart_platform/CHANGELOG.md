@@ -7,6 +7,11 @@
   as an error event after which `onConfigUpdated` stays open, as before, although the Dart client's own stream now
   ends there. Only `realtime-unavailable` ends it, as before, and the client's close (also when the app is deleted)
   ends it and the adapter's subscription to the warnings.
+- Follows the lifecycle change of `firebase_remote_config_dart` and `firebase_installations_dart` (a call after
+  `close()` throws a `StateError`; `remote-config-closed` is now only a call in flight when the client closed). The
+  adapter's behaviour is unchanged: it never calls a closed client, since it creates new clients after the app is
+  deleted, and a call in flight at the deletion still reports `remote-config-closed` on the web and `internal` on the
+  VM. `lastFetchStatus` maps a fetch status added in a later `firebase_remote_config_dart` to `failure`.
 
 ## 0.1.0
 

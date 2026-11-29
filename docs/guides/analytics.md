@@ -174,7 +174,8 @@ Future<void> finish(FirebaseAnalytics analytics) async {
 ```
 
 Always `close()` a short-lived program, or its last events wait for the next run (with a file store) or are lost
-(with memory). After `close()`, calls throw a `StateError`.
+(with memory). After `close()` is called, even while it is still sending, calls throw a `StateError`; `isClosed` tells
+whether it was called, and a second `close()` returns the future of the first. Deleting the app closes it too.
 
 ## Errors
 

@@ -89,6 +89,17 @@ final class Harness {
     }
   }
 
+  /// Waits for [future] and returns the [StateError] it fails with (a call after `close()`); fails
+  /// the test when it succeeds or fails with something else.
+  StateError stateError(Future<Object?> future) {
+    try {
+      final Object? value = async.settle(future);
+      fail('Expected a StateError, got $value.');
+    } on StateError catch (error) {
+      return error;
+    }
+  }
+
   /// As [rcError], moving the clock in steps of 100 ms for at most [limit].
   FirebaseRemoteConfigException rcErrorWithin(
     Future<Object?> future,
