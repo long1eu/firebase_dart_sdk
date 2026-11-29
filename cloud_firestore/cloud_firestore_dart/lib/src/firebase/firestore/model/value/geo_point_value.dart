@@ -6,8 +6,10 @@ part of 'field_value.dart';
 
 /// A wrapper for geo point values in Firestore.
 class GeoPointValue extends FieldValue {
+  /// Creates a value over [_value].
   const GeoPointValue(this._value);
 
+  /// Creates a value over [value].
   factory GeoPointValue.valueOf(GeoPoint value) => GeoPointValue(value);
 
   final GeoPoint _value;

@@ -22,6 +22,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/mutation/mutat
 /// mutation is the result of applying every pending mutation batch of a document to its remote version: applying it
 /// to the remote document yields the local view of the document.
 class Overlay {
+  /// Creates an overlay of [mutation] that comes from batches up to [largestBatchId].
   const Overlay(this.largestBatchId, this.mutation);
 
   /// The id of the newest mutation batch that contributed to this overlay.
@@ -31,6 +32,7 @@ class Overlay {
   /// precondition or field transforms).
   final Mutation mutation;
 
+  /// The key of the document this overlay applies to.
   DocumentKey get key => mutation.key;
 
   @override

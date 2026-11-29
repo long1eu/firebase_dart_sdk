@@ -9,6 +9,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';
 import 'package:cloud_firestore_dart/src/proto/google/firestore/v1/document.pb.dart';
 import 'package:cloud_firestore_dart/src/proto/index.dart' as pb;
 
+/// Converts a proto [Value] of a document into the model [FieldValue].
 typedef Converter = FieldValue Function(Value value);
 
 /// Describes the hasPendingWrites state of a document.
@@ -23,11 +24,16 @@ enum DocumentState {
   synced,
 }
 
+/// A document that exists at a given version, with its field data.
+///
+/// A document built from a proto keeps the proto and decodes it lazily: all of it on the first read of [data], or one field at a time through [getField] until then.
 class Document extends MaybeDocument implements Comparable<Document> {
+  /// Creates a document whose data is already decoded as [_objectValue].
   Document(super.key, super.version, this.documentState, this._objectValue)
     : proto = null,
       converter = null;
 
+  /// Creates a document whose data is decoded lazily from [proto] with [converter].
   Document.fromProto(
     super.key,
     super.version,
@@ -36,14 +42,20 @@ class Document extends MaybeDocument implements Comparable<Document> {
     this.converter,
   ) : _objectValue = null;
 
+  /// Whether this document comes from Watch or carries local or acknowledged mutations that Watch has not yet confirmed.
   final DocumentState documentState;
+
+  /// The proto the data is decoded from, or null for a document built from an [ObjectValue].
   final pb.Document? proto;
+
+  /// Converts the values of [proto]; null exactly when [proto] is null.
   final Converter? converter;
 
   /// A cache for FieldValues that have already been deserialized in [getField]
   Map<FieldPath, FieldValue>? _fieldValueCache;
   ObjectValue? _objectValue;
 
+  /// The fields of this document; decodes and caches the whole proto on the first access.
   ObjectValue get data {
     ObjectValue? objectValue = _objectValue;
     if (objectValue == null) {
@@ -70,6 +82,9 @@ class Document extends MaybeDocument implements Comparable<Document> {
     return objectValue;
   }
 
+  /// Returns the value at [path], or null if the field does not exist.
+  ///
+  /// Before [data] has been decoded, only the requested field is converted (and cached), which keeps query filtering cheap.
   FieldValue? getField(FieldPath path) {
     final ObjectValue? objectValue = _objectValue;
     if (objectValue != null) {
@@ -109,15 +124,18 @@ class Document extends MaybeDocument implements Comparable<Document> {
     }
   }
 
+  /// Returns the user-facing value of the field at [path] (see [FieldValue.value]), or null if it does not exist.
   Object? getFieldValue(FieldPath path) {
     final FieldValue? value = getField(path);
     return value?.value;
   }
 
+  /// Whether this document has mutations applied locally that are not yet acknowledged.
   bool get hasLocalMutations {
     return documentState == DocumentState.localMutations;
   }
 
+  /// Whether this document has mutations applied from a write acknowledgement, and the backend has not yet confirmed them through Watch.
   bool get hasCommittedMutations {
     return documentState == DocumentState.committedMutations;
   }
@@ -125,6 +143,7 @@ class Document extends MaybeDocument implements Comparable<Document> {
   @override
   bool get hasPendingWrites => hasLocalMutations || hasCommittedMutations;
 
+  /// Orders documents by key only, ignoring their data.
   static int keyComparator(Document left, Document right) =>
       left.key.compareTo(right.key);
 

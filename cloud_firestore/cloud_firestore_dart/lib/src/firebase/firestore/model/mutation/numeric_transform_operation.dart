@@ -22,8 +22,10 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';
 /// Base class for the numeric transforms (increment, minimum and maximum). It
 /// holds the numeric [operand] and the shared helpers and equality.
 abstract class NumericTransformOperation implements TransformOperation {
+  /// Creates the operation for [operand].
   NumericTransformOperation(this.operand);
 
+  /// The number the operation combines with the current value of the field.
   final NumberValue operand;
 
   @override
@@ -39,6 +41,7 @@ abstract class NumericTransformOperation implements TransformOperation {
   @override
   FieldValue? computeBaseValue(FieldValue? previousValue) => null;
 
+  /// The operand as a double, converting integer and decimal operands.
   double operandAsDouble() {
     final NumberValue operand = this.operand;
     if (operand is DoubleValue) {
@@ -56,6 +59,7 @@ abstract class NumericTransformOperation implements TransformOperation {
     }
   }
 
+  /// The operand as an int, truncating double and decimal operands.
   int operandAsInt() {
     final NumberValue operand = this.operand;
     if (operand is DoubleValue) {

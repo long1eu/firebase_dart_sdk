@@ -6,8 +6,10 @@ part of 'field_value.dart';
 
 /// A wrapper for blob values in Firestore.
 class BlobValue extends FieldValue {
+  /// Creates a value over [_value].
   const BlobValue(this._value);
 
+  /// Creates a value over [blob].
   factory BlobValue.valueOf(Blob blob) => BlobValue(blob);
 
   final Blob _value;

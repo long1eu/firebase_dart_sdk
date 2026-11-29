@@ -13,6 +13,7 @@ import 'package:firebase_app_dart/internal.dart';
 
 /// Represents a Delete operation
 class DeleteMutation extends Mutation {
+  /// Creates a mutation that deletes the document at [key] when [precondition] holds.
   const DeleteMutation(super.key, super.precondition);
 
   @override

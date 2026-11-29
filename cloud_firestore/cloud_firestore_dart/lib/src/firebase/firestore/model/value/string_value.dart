@@ -7,8 +7,10 @@ part of 'field_value.dart';
 /// A wrapper for string values in Firestore.
 // TODO(long1eu): Add truncation support
 class StringValue extends FieldValue {
+  /// Creates a value over [_value].
   const StringValue(this._value);
 
+  /// Creates a value over [value].
   factory StringValue.valueOf(String value) {
     return StringValue(value);
   }

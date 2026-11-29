@@ -8,6 +8,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/snapshot_versi
 /// The result of a lookup for a given path may be an existing document or a marker that this
 /// document does not exist at a given version.
 abstract class MaybeDocument {
+  /// Creates a record of the document at [key] as known at [version].
   const MaybeDocument(this.key, this.version);
 
   /// The key for this document

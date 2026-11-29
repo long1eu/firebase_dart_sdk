@@ -7,6 +7,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/maybe_document
 /// A class representing an existing document whose data is unknown (e.g. a document that was
 /// updated without a known base document).
 class UnknownDocument extends MaybeDocument {
+  /// Creates a record of a document at [key] that exists, but whose data is unknown, at [version].
   UnknownDocument(super.key, super.version);
 
   @override

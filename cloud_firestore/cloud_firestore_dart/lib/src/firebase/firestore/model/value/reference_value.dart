@@ -6,13 +6,18 @@ part of 'field_value.dart';
 
 /// A wrapper for reference values in Firestore.
 class ReferenceValue extends FieldValue {
+  /// Creates a reference to the document [key] of the database [databaseId].
   const ReferenceValue(this.databaseId, this.key);
 
+  /// Creates a reference to the document [key] of the database [databaseId].
   factory ReferenceValue.valueOf(DatabaseId databaseId, DocumentKey key) {
     return ReferenceValue(databaseId, key);
   }
 
+  /// The database the referenced document belongs to.
   final DatabaseId databaseId;
+
+  /// The key of the referenced document.
   final DocumentKey key;
 
   @override

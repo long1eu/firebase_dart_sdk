@@ -18,6 +18,7 @@ import 'package:firebase_app_dart/internal.dart';
 /// A mutation that creates or replaces the document at the given key with the object value
 /// contents.
 class SetMutation extends Mutation {
+  /// Creates a mutation that sets the document at [key] to [value] when [precondition] holds.
   SetMutation(
     DocumentKey key,
     this.value,

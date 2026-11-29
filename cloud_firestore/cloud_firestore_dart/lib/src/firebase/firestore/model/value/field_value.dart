@@ -63,31 +63,64 @@ part 'vector_field_value.dart';
 ///   * Array
 ///   * Object
 abstract class FieldValue implements Comparable<FieldValue> {
+  /// Creates a value; the subclasses are immutable.
   const FieldValue();
 
   // This order is the order of the backend. The numbers are only compared in
   // memory, they are never persisted.
+  /// The position of null in the backend order of types.
   static const int typeOrderNull = 0;
+
+  /// The position of min key in the backend order of types.
   static const int typeOrderMinKey = 1;
+
+  /// The position of booleans in the backend order of types.
   static const int typeOrderBool = 2;
   // All the numbers (64-bit integers, doubles, 32-bit integers and 128-bit
   // decimals) sort together by their numeric value.
+  /// The position of numbers of every kind in the backend order of types.
   static const int typeOrderNumber = 3;
+
+  /// The position of timestamps in the backend order of types.
   static const int typeOrderTimestamp = 4;
+
+  /// The position of BSON timestamps in the backend order of types.
   static const int typeOrderBsonTimestamp = 5;
+
+  /// The position of pending server timestamps in the backend order of types.
   static const int typeOrderServerTimestamp = 6;
+
+  /// The position of strings in the backend order of types.
   static const int typeOrderString = 7;
   // Blobs with a subtype (BSON binary data) sort with the regular blobs.
+  /// The position of blobs in the backend order of types.
   static const int typeOrderBlob = 8;
+
+  /// The position of document references in the backend order of types.
   static const int typeOrderReference = 9;
+
+  /// The position of BSON ObjectIds in the backend order of types.
   static const int typeOrderBsonObjectId = 10;
+
+  /// The position of geo points in the backend order of types.
   static const int typeOrderGeopoint = 11;
+
+  /// The position of regular expressions in the backend order of types.
   static const int typeOrderRegex = 12;
+
+  /// The position of arrays in the backend order of types.
   static const int typeOrderArray = 13;
+
+  /// The position of vectors in the backend order of types.
   static const int typeOrderVector = 14;
+
+  /// The position of objects in the backend order of types.
   static const int typeOrderObject = 15;
+
+  /// The position of max key in the backend order of types.
   static const int typeOrderMaxKey = 16;
 
+  /// The position of the type of this value in the backend order of types; values of different types compare by it.
   int get typeOrder;
 
   /// Converts a [FieldValue] into the value that users will see in document snapshots using the
@@ -109,6 +142,7 @@ abstract class FieldValue implements Comparable<FieldValue> {
     return val == null ? 'null' : val.toString();
   }
 
+  /// Compares by [typeOrder]; for subclasses to call once they know [other] is not of their own type, and it asserts that the orders differ.
   int defaultCompareTo(FieldValue other) {
     final int cmp = typeOrder.compareTo(other.typeOrder);
     hardAssert(

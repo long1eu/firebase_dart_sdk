@@ -10,6 +10,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/util/assert.dart';
 /// Encodes a precondition for a mutation. This follows the model that the backend accepts with the
 /// special case of an explicit 'empty' precondition (meaning no precondition).
 class Precondition {
+  /// Creates a precondition on [updateTime] or on [exists]; setting both is an error.
   Precondition({this.updateTime, this.exists}) {
     hardAssert(
       updateTime == null || exists == null,
@@ -19,6 +20,7 @@ class Precondition {
 
   const Precondition._() : updateTime = null, exists = null;
 
+  /// The precondition that always holds.
   static const Precondition none = Precondition._();
 
   /// If set, preconditions a mutation based on the last updateTime.
