@@ -87,6 +87,8 @@ typedef DatabaseClientFactory =
       DatabaseClientSettings settings,
     );
 
+final RegExp _portDigits = RegExp(r'^[0-9]{1,5}$');
+
 /// The default [DatabaseClientFactory]: `fs.FirebaseDatabase(app,
 /// databaseUrl:, persistence:, logger:)`, or `fs.FirebaseDatabase.emulator`
 /// with the host and port of [DatabaseClientSettings.emulatorHost].
@@ -103,14 +105,14 @@ fs.FirebaseDatabase createClient(
       logger: settings.logger,
     );
   }
-  // `host:port`, the host bracketed when it is IPv6.
+  // `host:port`, the host bracketed when it is IPv6. The port is 1 to 5 ASCII
+  // digits; FirebaseDatabase.emulator checks its range.
   final int colon = emulator.lastIndexOf(':');
-  final int? port = colon < 0
-      ? null
-      : int.tryParse(emulator.substring(colon + 1));
-  if (port == null) {
+  final String digits = colon < 0 ? '' : emulator.substring(colon + 1);
+  if (!_portDigits.hasMatch(digits)) {
     throw ArgumentError.value(emulator, 'emulatorHost', 'Must be host:port.');
   }
+  final int port = int.parse(digits);
   String host = emulator.substring(0, colon);
   if (host.startsWith('[') && host.endsWith(']')) {
     host = host.substring(1, host.length - 1);

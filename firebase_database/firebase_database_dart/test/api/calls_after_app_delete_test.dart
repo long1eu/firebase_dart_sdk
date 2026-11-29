@@ -76,6 +76,28 @@ void main() {
     },
   );
 
+  test(
+    'creating a database on an app already deleted throws app-deleted',
+    () async {
+      final FirebaseApp app = newTestApp();
+      await app.delete();
+      final Matcher appDeleted = throwsA(
+        isA<AppDeletedException>().having(
+          (AppDeletedException e) => e.code,
+          'code',
+          'app-deleted',
+        ),
+      );
+
+      expect(() => FirebaseDatabase(app), appDeleted);
+      expect(() => FirebaseDatabase.emulator(app, port: 9000), appDeleted);
+      expect(
+        () => databaseWithFakeServer(app, FakeDatabaseServer()),
+        appDeleted,
+      );
+    },
+  );
+
   test('an app outside the registry is never taken for deleted', () {
     fakeTime((FakeTime time) {
       final FakeDatabaseServer server = FakeDatabaseServer();
