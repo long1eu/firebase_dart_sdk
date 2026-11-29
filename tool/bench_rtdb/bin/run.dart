@@ -279,6 +279,9 @@ Future<void> main(List<String> args) async {
   final List<List<Map<String, Object?>>> perRepeat =
       <List<Map<String, Object?>>>[];
   final List<List<String>> orders = <List<String>>[];
+  // Built before the suite, so a header that cannot be read fails in the first minute.
+  final Map<String, Object?> header = await buildHeader(date);
+  final File partial = File('${outDir.path}/partial_per_repeat.json');
   for (int rep = 0; rep < repeats; rep++) {
     stdout.writeln('=== repeat ${rep + 1} of $repeats ===');
     // every repeat starts from a fresh emulator process (empty namespace, cold JVM)
@@ -289,9 +292,14 @@ Future<void> main(List<String> args) async {
     orders.add(order.map((Driver d) => d.name).toList());
     perRepeat
         .add(await runSuite(order, wantScenarios, o, o['quick'] == 'true'));
+    // Each finished repeat is kept on disk, so a later failure does not lose the run.
+    partial.writeAsStringSync(jsonEncode(<String, Object?>{
+      'header': header,
+      'driver_order_per_repeat': orders,
+      'per_repeat': perRepeat,
+    }));
   }
 
-  final Map<String, Object?> header = await buildHeader(date);
   header['schema_version'] = schemaVersion;
   header['dataset_sha256'] = datasetSha;
   header['compile_failures'] = compileFailures;
@@ -317,6 +325,7 @@ Future<void> main(List<String> args) async {
   File('${outDir.path}/numbers.json')
       .writeAsStringSync(const JsonEncoder.withIndent('  ').convert(doc));
   File('${outDir.path}/RESULTS.md').writeAsStringSync(renderMarkdown(doc, sc));
+  if (partial.existsSync()) partial.deleteSync();
   stdout.writeln('wrote ${outDir.path}/numbers.json and RESULTS.md');
   exit(0);
 }
@@ -464,22 +473,7 @@ Future<Map<String, Object?>> buildHeader(String date) async {
   final String repo = Directory(here).parent.parent.path;
   return <String, Object?>{
     'date': date,
-    'machine_model': await sh('sysctl', <String>['-n', 'hw.model']),
-    'cpu': await sh('sysctl', <String>['-n', 'machdep.cpu.brand_string']),
-    'cores': await sh('sysctl', <String>['-n', 'hw.ncpu']),
-    'ram_gb': int.parse(await sh('sysctl', <String>['-n', 'hw.memsize'])) ~/
-        (1 << 30),
-    'os': 'macOS ${await sh('sw_vers', <String>['-productVersion'])}',
-    'thermal': (await sh('pmset', <String>['-g', 'therm']))
-        .split('\n')
-        .take(3)
-        .join(' / '),
-    'power': (await sh('pmset', <String>['-g', 'batt'])).split('\n').first,
-    // Low Power Mode about halves every number; runs in different modes are not comparable.
-    'low_power_mode': RegExp(r'lowpowermode\s+(\d)')
-            .firstMatch(await sh('pmset', <String>['-g']))
-            ?.group(1) ??
-        'unknown',
+    ...Platform.isLinux ? await _linuxMachine() : await _macMachine(),
     'dart': Platform.version.split(' (').first,
     'dart_mode': 'AOT (dart compile exe) for the Dart drivers',
     'node': await sh('node', <String>['--version']),
@@ -514,6 +508,56 @@ Future<Map<String, Object?>> buildHeader(String date) async {
     'project': sc.project,
     'proxy':
         'every cell goes through the counting proxy (rtt 0 = no added delay)',
+  };
+}
+
+Future<Map<String, Object?>> _macMachine() async => <String, Object?>{
+      'machine_model': await sh('sysctl', <String>['-n', 'hw.model']),
+      'cpu': await sh('sysctl', <String>['-n', 'machdep.cpu.brand_string']),
+      'cores': await sh('sysctl', <String>['-n', 'hw.ncpu']),
+      'ram_gb':
+          int.parse(await sh('sysctl', <String>['-n', 'hw.memsize'])) ~/
+              (1 << 30),
+      'os': 'macOS ${await sh('sw_vers', <String>['-productVersion'])}',
+      'thermal': (await sh('pmset', <String>['-g', 'therm']))
+          .split('\n')
+          .take(3)
+          .join(' / '),
+      'power': (await sh('pmset', <String>['-g', 'batt'])).split('\n').first,
+      // Low Power Mode about halves every number; runs in different modes are not comparable.
+      'low_power_mode': RegExp(r'lowpowermode\s+(\d)')
+              .firstMatch(await sh('pmset', <String>['-g']))
+              ?.group(1) ??
+          'unknown',
+    };
+
+/// The same fields on Linux; a container reports its own cores and memory limit where it has them.
+Future<Map<String, Object?>> _linuxMachine() async {
+  String field(String file, String key) {
+    try {
+      for (final String line in File(file).readAsLinesSync()) {
+        if (line.startsWith(key)) {
+          final String value = line.substring(line.indexOf(RegExp('[:=]')) + 1);
+          return value.trim().replaceAll('"', '');
+        }
+      }
+    } on FileSystemException {
+      return 'n/a';
+    }
+    return 'n/a';
+  }
+
+  final String memKb = field('/proc/meminfo', 'MemTotal').split(' ').first;
+  return <String, Object?>{
+    'machine_model': await sh('systemd-detect-virt', <String>[]),
+    'cpu': field('/proc/cpuinfo', 'model name'),
+    'cores': await sh('nproc', <String>[]),
+    'ram_gb': (int.tryParse(memKb) ?? 0) ~/ (1 << 20),
+    'os': '${field('/etc/os-release', 'PRETTY_NAME')}, '
+        'kernel ${await sh('uname', <String>['-r'])}',
+    'thermal': 'n/a on Linux',
+    'power': 'n/a on Linux',
+    'low_power_mode': 'n/a on Linux',
   };
 }
 
