@@ -380,7 +380,9 @@ void main() {
     // computes it from the results of the writes, before anything is read
     // back.
     final Document? acknowledged = (await doc.get(GetOptions(source: Source.cache))).document;
-    final Document? onServer = (await doc.get(GetOptions(source: Source.server))).document;
+    final Document? onServer = (await IntegrationTestUtil.serverSnapshot(
+      doc,
+    )).document;
     expect(
       acknowledged == null,
       onServer == null,
