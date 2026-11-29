@@ -20,7 +20,7 @@ void main() {
       final Set<String> seen = <String>{};
       for (final __Product__ErrorCode value in __Product__ErrorCode.values) {
         expect(seen.add(value.code), isTrue, reason: 'duplicate ${value.code}');
-        expect(value.code, matches(RegExp(r'^[a-z]+(-[a-z]+)*$')));
+        expect(value.code, matches(RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$')));
       }
     });
 

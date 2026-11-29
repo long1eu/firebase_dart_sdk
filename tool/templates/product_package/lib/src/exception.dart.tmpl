@@ -33,7 +33,7 @@ enum __Product__ErrorCode {
   }
 }
 
-/// Thrown when a call to Firebase __Product__ fails.
+/// Thrown when a call to Firebase __Name__ fails.
 ///
 /// It extends [FirebaseException] with the plugin `__plugin__`, so
 /// `on FirebaseException catch (e)` catches it too. Branch on [errorCode], the typed form of
@@ -46,7 +46,7 @@ enum __Product__ErrorCode {
 ///
 /// Misuse of the API (a call after `close`, an invalid argument) is not one of these: it is a
 /// [StateError] or an [ArgumentError].
-class Firebase__Product__Exception extends FirebaseException {
+final class Firebase__Product__Exception extends FirebaseException {
   /// Creates an exception with [code] and [message]. The package creates them; you need this only
   /// in tests.
   const Firebase__Product__Exception({
