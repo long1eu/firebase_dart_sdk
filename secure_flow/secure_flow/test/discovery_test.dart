@@ -1819,8 +1819,11 @@ void main() {
 /// The permission bits of [path].
 int _mode(String path) => File(path).statSync().mode & 0x1ff;
 
-/// Whether the tests run as root (Linux and macOS), whom file modes do not stop.
+/// Whether the tests run as root (Linux and macOS), whom file modes do not stop. Never on
+/// Windows, which has no `id`: `skip:` arguments are evaluated while the file loads, on every
+/// platform, even for a test that is `testOn` another one.
 bool _isRoot() =>
+    !Platform.isWindows &&
     (Process.runSync('id', <String>['-u']).stdout as String).trim() == '0';
 
 Future<void> _chmod(String mode, String path) async {
