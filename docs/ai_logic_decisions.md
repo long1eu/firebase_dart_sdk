@@ -98,17 +98,25 @@ and code-execution replies put such parts in the history. A fixed table drifts f
 
 ### Row 6. `models/<name>` gives `models/<name>`
 
-**Decision.** A model name with a leading `models/` is accepted, and the prefix is removed. Other `/` forms are an
-`ArgumentError`.
+**Decision.** A model name with a leading `models/` is accepted, and the prefix is removed. On Agent Platform, two
+resource forms for tuned and custom models are also accepted and kept: `publishers/<publisher>/models/<model>` and
+`endpoints/<endpoint>`, each segment matching the plain-name pattern. They go after
+`projects/<project>/locations/<location>/`, as JS sends them. Other `/` forms are an `ArgumentError`, and on the
+Gemini Developer API every `/` form but `models/` is.
 
-**Why.** JS sends `models/models/x` on the Developer API (`JS/models/ai-model.ts:89-91`). Custom resource forms
-(tuned models) are a non-goal: Android and iOS hard-code the model path too, and nothing shows the proxy serves them.
+**Why.** JS sends `models/models/x` on the Developer API (`JS/models/ai-model.ts:89-91`). JS passes any other `/` form
+into the Agent Platform path unchecked (`JS/models/ai-model.ts:96-111`), so a name such as
+`projects/other/locations/l/...` or one with `..` would build another resource's path; the two fixed shapes and the
+per-segment pattern keep the name inside the instance's project and location. The Developer API path has no place for
+them: JS prefixes every name with `models/` there.
 
-**Rejected.** Passing `/` forms into the path as JS does for Agent Platform: per-segment validation can be added later.
+**Rejected.** JS's unchecked pass-through; a fully qualified `projects/...` form, which would let a name pick the
+project and location.
 
-**Pinned by.** `model_name_test.dart`, groups "name table, $backend" and test "Developer API:
-models/<name> does not double the prefix"; the refused forms in the test "${_describe(name)} is
-refused".
+**Pinned by.** `model_name_test.dart`, groups "name table, $backend" and "tuned and custom model
+names", and test "Developer API: models/<name> does not double the prefix"; the refused forms in
+the tests "${_describe(name)} is refused" and "Agent Platform: ${_describe(name)} is refused before
+any request".
 
 ### Row 7. Missing safety fields stay null
 
@@ -458,6 +466,37 @@ in row 15.
 
 **Pinned by.** `chat_test.dart`, group "the empty-text-part skip, unary replies too".
 
+### Row 34. A multi-speaker configuration takes exactly two speakers
+
+**Decision.** A call whose `SpeechConfig.multiSpeaker` does not list exactly two speakers, or lists a speaker name twice,
+is an `ArgumentError` naming the field, thrown before anything is sent.
+
+**Why.** The Firebase AI Logic documentation ("Generate speech with multiple speakers") states that
+`MultiSpeakerVoiceConfig` requires 2 core prebuilt voices per request, and sends more speakers to one single-speaker
+request each. Speech is billed audio output; a local check names the field instead of a generic `INVALID_ARGUMENT`.
+It is the one service rule the package copies (see "Request validation" below); when the service raises the limit,
+the constant `_multiSpeakerCount` in `validation.dart` moves with it. No official SDK checks the count
+(`JS/types/requests.ts:974-989`, `AND/type/SpeechConfig.kt`, `IOS/Types/Public/MultiSpeakerVoiceConfig.swift`).
+
+**Rejected.** Passing any count through, as the official SDKs do.
+
+**Pinned by.** `speech_video_version_test.dart`, group "multi-speaker speech".
+
+### Row 35. Video metadata on both backends and on file data
+
+**Decision.** `videoMetadata` is a field of `InlineDataPart` and `FileData`, sent on both backends and read back on
+both. Offsets are `Duration`s, written as protobuf JSON durations; an offset that is not one decodes as null and stays
+in `raw`.
+
+**Why.** JS models it on its inline-data part only (`JS/types/content.ts:117-142`), while the wire puts it on the part,
+next to `fileData` too, which is how a long video in storage is clipped. JS's Developer API mapper throws when a
+response part has it (`JS/googleai-mappers.ts:174-185`), but a response never carries the request's clip, and that
+throw fails the whole answer; the request is what bills the video, and it is sent as written.
+
+**Rejected.** JS's response-side `unsupported` on the Developer API; protobuf strings in the API.
+
+**Pinned by.** `speech_video_version_test.dart`, group "videoMetadata".
+
 ## Choices against Android and iOS that are not departures
 
 JS is the reference for these, so they are rows of [ai_logic_parity.md](ai_logic_parity.md) and not departures:
@@ -522,7 +561,7 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 | Instances | named constructors, one instance per call | FlutterFire's static map (`FF/firebase_ai.dart:62,76`) and JS's `already-initialized` (`JS/api.ts:102-118`): no global state |
 | Model layer | hand-written immutable classes with `raw` | (a) Generated from protos: the proxy's protos are not published. (b) Plain maps: no type checks, and FlutterFire apps expect classes |
 | Unknown response data | lenient decoding, `raw`, `unknown` enum values, `UnknownPart` | Strict decoding: the API adds fields and enum values between releases, and a strict client breaks on each |
-| Request validation | client-protecting checks only | Copying server rules (MIME patterns, name patterns, part tables): they drift and reject valid requests |
+| Request validation | client-protecting checks only, and row 34's speaker checks | Copying server rules (MIME patterns, name patterns, part tables): they drift and reject valid requests |
 | Stream result | `Stream<GenerateContentResponse>`; the aggregate stays internal | A public aggregate (JS's `{stream, response}` or a `collect()`): it fixes the merge rules as an API contract |
 | Backend differences | port JS's field renames; refuse `SafetySetting.method` locally | Let the server reject everything: the Developer API's citation field would silently decode as absent |
 | Error codes | canonical status codes plus a few AI codes; `reason`; `retryAfter` | (a) JS's `fetch-error` for every status. (b) FlutterFire's exception classes, built from message matching |
@@ -539,7 +578,7 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 | Data-collection header | follow `app.isAutomaticDataCollectionEnabled` per request | A per-instance flag: an app that turned data collection off would still send the app id |
 | Shared helpers | `_firebase_transport_dart` as a prerequisite | Local copies: a third copy of security-critical helpers |
 | Identity headers for restricted keys | none | A `headers` option with the three names (as Installations has): a value typed by a non-mobile build is a false claim to the key restriction; the App Check client made the same choice |
-| Tuned and custom models | not supported in 0.1.0 | Passing `/` forms into the path as JS does: Android and iOS do not, nothing shows the proxy serves them, and per-segment validation can be added later |
+| Tuned and custom models | Agent Platform only, two fixed shapes with each segment checked (row 6) | Passing `/` forms into the path unchecked as JS does: a name could then build another project's or location's path |
 | Caps | fixed | Caps an app may change: a setting apps can set badly; raising a cap is a patch release |
 
 ## FlutterFire firebase_ai on the shim: probe outcome

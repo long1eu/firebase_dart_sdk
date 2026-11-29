@@ -216,6 +216,7 @@ final class GenerateContentResponse {
     List<Candidate> candidates = const <Candidate>[],
     this.promptFeedback,
     this.usageMetadata,
+    this.modelVersion,
     Map<String, Object?> raw = const <String, Object?>{},
   }) : candidates = List<Candidate>.unmodifiable(candidates),
        raw = UnmodifiableMapView<String, Object?>(raw);
@@ -231,6 +232,7 @@ final class GenerateContentResponse {
       ],
       promptFeedback: _decode(json['promptFeedback'], _promptFeedback),
       usageMetadata: _decode(json['usageMetadata'], _usageMetadata),
+      modelVersion: _string(json['modelVersion']),
       raw: json,
     );
   }
@@ -243,6 +245,10 @@ final class GenerateContentResponse {
 
   /// The token counts of the request and the answer.
   final UsageMetadata? usageMetadata;
+
+  /// The model version that answered, for example `gemini-2.5-flash-001` (wire `modelVersion`);
+  /// null when the answer has none, as on Android.
+  final String? modelVersion;
 
   /// The decoded JSON object, so fields this version does not model can be read. Only its top level
   /// is unmodifiable. On the Gemini Developer API, `citationMetadata.citationSources` appears in it

@@ -24,7 +24,8 @@ final class GenerativeModel {
 
   final ModelCore _core;
 
-  /// The plain model name, for example `gemini-2.5-flash`.
+  /// The plain model name, for example `gemini-2.5-flash`; on Agent Platform, a tuned or custom
+  /// form (`publishers/<publisher>/models/<model>` or `endpoints/<endpoint>`) as given.
   String get model => _core.model;
 
   /// Sends one request with [prompt] and returns the decoded response.
@@ -206,7 +207,7 @@ final class ModelCore {
   /// The project id of the app's options, as read at construction.
   final String? projectId;
 
-  /// The plain model name.
+  /// The plain model name, or the tuned or custom Agent Platform form as given.
   final String model;
 
   /// The model's safety settings.

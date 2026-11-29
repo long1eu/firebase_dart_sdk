@@ -78,7 +78,11 @@ final GenerativeModel model = ai.generativeModel(model: '<a model name>');
   Platform and takes a `location` (`global` by default, or for example `us-central1`).
 - **No default model.** Model names change between releases, so `model` is required. A name starts with a letter or
   digit, then letters, digits, `.`, `_` and `-`, up to 128 characters in all; a leading `models/` is accepted and
-  removed. Tuned and custom model resource names are not supported in 0.1.0.
+  removed. On Agent Platform, a tuned or custom model is also accepted as `publishers/<publisher>/models/<model>` or
+  `endpoints/<endpoint>`; each segment follows the same rule, and the name goes after
+  `projects/<project>/locations/<location>/`, so it cannot point at another project or location. The Gemini Developer
+  API takes plain names only. A model id that starts with neither `gemini-` nor `gemma-` gives the logger a warning,
+  as Android and iOS do.
 - **Nothing is sent by a constructor.** A malformed value (an API key that is not a valid header value, a project id
   or location that does not fit its pattern, a bad model name, a negative duration) is an `ArgumentError`. A missing
   or empty API key or project id is a `StateError` at the first call that needs it, so a program can
@@ -333,9 +337,16 @@ print(described.text);
   about 75 MB. The service's limit for inline data, and the error it returns past it, are not settled yet.
 - **File URIs** (`FileData(mimeType, fileUri)`) point at media the service can read itself; use them for large media.
   Which URI schemes each backend accepts is not settled yet either; the production kit checks them.
+- **Video clips.** `InlineDataPart` and `FileData` take a `videoMetadata` (`VideoMetadata(startOffset:, endOffset:)`,
+  two `Duration`s sent as `"12s"` or `"12.500s"`), so the model reads only that part of a video.
 - **Image and audio output.** `GenerationConfig.responseModalities`, `speechConfig` and `imageConfig` are passed
   through. Image replies come back as `InlineDataPart`s (`response.inlineDataParts`). `imageConfig.aspectRatio` and
   `imageSize` are strings, because the service adds values over time.
+- **Several speakers.** `SpeechConfig.multiSpeaker(multiSpeakerVoiceConfig: MultiSpeakerVoiceConfig(...))` takes
+  exactly two `SpeakerVoiceConfig`s with distinct names, the limit the Firebase documentation states; give each turn as
+  a `TextPart` with `speechMetadata: SpeechMetadata(speaker: ..., style: ...)`. Any other count is an
+  `ArgumentError` before sending.
+- **Model version.** `response.modelVersion` is the version that answered, or null when the answer has none.
 
 ## Function calling
 

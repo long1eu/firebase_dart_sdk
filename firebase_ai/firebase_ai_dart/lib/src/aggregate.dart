@@ -23,9 +23,10 @@ const List<String> _lastValueFields = <String>[
 /// - parts are concatenated in order; a text part with empty text and no `thoughtSignature` is
 ///   skipped, and adjacent text parts are not merged;
 /// - the role is the first non-null one seen, else `model`;
-/// - `promptFeedback` and `usageMetadata` are each the last non-null one.
+/// - `promptFeedback` and `usageMetadata` are each the last non-null one, and `modelVersion` the
+///   last one that is text.
 ///
-/// The result's `raw` is the last chunk's top-level map with those three entries replaced, so the
+/// The result's `raw` is the last chunk's top-level map with those four entries replaced, so the
 /// unknown fields of earlier chunks are not kept.
 GenerateContentResponse aggregateResponses(
   List<GenerateContentResponse> chunks,
@@ -35,6 +36,7 @@ GenerateContentResponse aggregateResponses(
       SplayTreeMap<int, _CandidateAggregate>();
   Object? promptFeedback;
   Object? usageMetadata;
+  String? modelVersion;
   for (final GenerateContentResponse chunk in chunks) {
     final Map<String, Object?> raw = chunk.raw;
     final Object? list = raw['candidates'];
@@ -48,6 +50,9 @@ GenerateContentResponse aggregateResponses(
     }
     promptFeedback = raw['promptFeedback'] ?? promptFeedback;
     usageMetadata = raw['usageMetadata'] ?? usageMetadata;
+    if (raw['modelVersion'] case final String version) {
+      modelVersion = version;
+    }
   }
   final Map<String, Object?> result =
       <String, Object?>{
@@ -59,12 +64,16 @@ GenerateContentResponse aggregateResponses(
           ],
         }
         ..remove('promptFeedback')
-        ..remove('usageMetadata');
+        ..remove('usageMetadata')
+        ..remove('modelVersion');
   if (promptFeedback != null) {
     result['promptFeedback'] = promptFeedback;
   }
   if (usageMetadata != null) {
     result['usageMetadata'] = usageMetadata;
+  }
+  if (modelVersion != null) {
+    result['modelVersion'] = modelVersion;
   }
   return GenerateContentResponse.fromJson(result);
 }
