@@ -73,7 +73,6 @@ final FirebaseFunctions functions = FirebaseFunctions(
 |---|---|
 | `region` | `us-central1` by default; one DNS label such as `europe-west1`. A URL is not accepted: use `customDomain` |
 | `customDomain` | an `https` URL, or `http` to a loopback host. A path is kept and trailing slashes are removed |
-| `emulatorHost` | `host:port`, IPv6 in brackets; no scheme, no path, no Google host. It wins over a custom domain |
 | `timeout` | the default of every callable, 70 seconds; any positive duration, clamped to 2147483647 ms |
 | `httpClient` | your own `http.Client`; `close()` does not close it |
 | `onWarning` | receives the token warnings; by default they go to `dart:developer`'s `log` |
@@ -86,10 +85,14 @@ cannot form a host label (`example.com:project`) works with the emulator, `custo
 
 ```dart
 final HttpsCallable echo = functions.httpsCallable('echo');
-final HttpsCallableResult result = await echo.call(<String, Object?>{'name': 'Ada'});
+final HttpsCallableResult<Map<String, Object?>> result = await echo.call<Map<String, Object?>>(
+  data: <String, Object?>{'name': 'Ada'},
+);
 print(result.data);
 ```
 
+`data` and `abortTrigger` are named parameters. `call<T>` returns an `HttpsCallableResult<T>`; a response that is
+not a `T` fails the call with `internal`, so `result.data` needs no cast. Without `T` it is `dynamic`.
 `httpsCallableFromUrl(Uri)` takes the URL as given (the emulator setting does not rewrite it); it must have no query,
 fragment or user info, and `http` only for loopback or the configured emulator. A call with no argument sends
 `{"data": null}`.
@@ -122,8 +125,10 @@ most 512 levels (the value's own levels, not the callable envelope around it). A
 A result is decoded as JSON: `null`, `bool`, `int`, `double`, `String`, `List<Object?>`, `Map<String, Object?>`.
 
 ```dart
-final HttpsCallableResult result = await functions.httpsCallable('profile').call();
-final Map<String, Object?> profile = result.data! as Map<String, Object?>;
+final HttpsCallableResult<Map<String, Object?>> result = await functions
+    .httpsCallable('profile')
+    .call<Map<String, Object?>>();
+final Map<String, Object?> profile = result.data;
 final int visits = (profile['visits']! as num).toInt();
 print('${profile['name']} visited $visits times');
 ```
@@ -142,7 +147,7 @@ on the calling isolate; a Flutter app that expects megabytes decodes them in a b
 
 ```dart
 try {
-  await functions.httpsCallable('createItem').call(<String, Object?>{'id': 7});
+  await functions.httpsCallable('createItem').call(data: <String, Object?>{'id': 7});
 } on FirebaseFunctionsException catch (error) {
   switch (error.code) {
     case 'already-exists':
@@ -159,7 +164,7 @@ try {
 ```
 
 `FirebaseFunctionsException` has `code`, `message`, `details` (the decoded `details` the function passed to
-`HttpsError`, or null), `httpStatus` (null when no response arrived) and `cause`, which is always null in 0.1.0.
+`HttpsError`, or null), `httpStatus` (null when no response arrived).
 `toString()` is `[firebase_functions/<code>] <message>`, plus ` (HTTP <n>)` when there was a response, never with details. There are 16 codes
 (`errorCode` gives them as a `FunctionsErrorCode`; a `switch` over it needs a `default` branch, since new
 codes may come in a minor release): `cancelled`, `unknown`, `invalid-argument`, `deadline-exceeded`, `not-found`,
@@ -184,7 +189,9 @@ is cut at 1 KiB. A function that throws a plain `Error` gives `internal` with th
 sends nothing else. A status `OK` in an error body, with no result, is `internal`, not a null result.
 
 Programmer errors are not `FirebaseFunctionsException`: an invalid name, URL, region, option or value is an
-`ArgumentError`, a missing `projectId` or a use after `close()` a `StateError`.
+`ArgumentError`, a missing `projectId` or a use after `close()` a `StateError` (`FirebaseFunctions.isClosed`; a stream made before
+`close()` and listened to afterwards reports it as an error event). A call in flight when the instance closes ends
+`cancelled` instead.
 
 ## Timeouts and cancellation
 
@@ -197,9 +204,9 @@ not be retried blindly.
 import 'dart:async';
 
 final Completer<void> cancel = Completer<void>();
-final Future<HttpsCallableResult> pending = functions
+final Future<HttpsCallableResult<Object?>> pending = functions
     .httpsCallable('slow')
-    .call(null, cancel.future);
+    .call<Object?>(abortTrigger: cancel.future);
 Timer(const Duration(seconds: 2), cancel.complete);
 try {
   await pending;
@@ -221,7 +228,7 @@ as the last event, or an error.
 ```dart
 final Stream<CallableStreamEvent> events = functions
     .httpsCallable('summarize')
-    .stream(<String, Object?>{'text': 'long text'});
+    .stream(data: <String, Object?>{'text': 'long text'});
 final StreamSubscription<CallableStreamEvent> subscription = events.listen(
   (CallableStreamEvent event) {
     switch (event) {
@@ -255,7 +262,7 @@ is emitted. Pausing the subscription pauses the reading of the response.
 
 ## The emulator
 
-Start the repository's emulator and call its fixture, or point `emulatorHost` at your own `firebase emulators:start`:
+Start the repository's emulator and call its fixture, or point `FirebaseFunctions.emulator` at your own `firebase emulators:start`:
 
 ```sh
 npm ci --prefix tool/functions_emulator/functions    # once
@@ -264,13 +271,14 @@ export FIREBASE_FUNCTIONS_EMULATOR_HOST=127.0.0.1:9501
 ```
 
 ```dart
-final FirebaseFunctions emulated = FirebaseFunctions(
-  app,
-  emulatorHost: FirebaseFunctions.emulatorHostFromEnvironment ?? '127.0.0.1:5001',
-);
+final ({String host, int port})? address = FirebaseFunctions.emulatorFromEnvironment;
+final FirebaseFunctions emulated = address == null
+    ? FirebaseFunctions.emulator(app)
+    : FirebaseFunctions.emulator(app, host: address.host, port: address.port);
 ```
 
-The Firebase CLI does not export a variable for the Functions emulator, so `emulatorHostFromEnvironment` reads
+`FirebaseFunctions.emulator` takes `host` and `port` (127.0.0.1 and 5001 by default), no custom domain. The
+Firebase CLI does not export a variable for the Functions emulator, so `emulatorFromEnvironment` reads
 `FIREBASE_FUNCTIONS_EMULATOR_HOST`, which you set (always null on the web). A host that is not loopback works but
 logs a warning once, because the user's tokens then travel over plain `http`.
 
@@ -297,7 +305,7 @@ await auth.signInWithEmailAndPassword(
   email: 'user@example.com',
   password: 'a password',
 );
-final HttpsCallableResult result = await functions.httpsCallable('whoami').call();
+final HttpsCallableResult<Object?> result = await functions.httpsCallable('whoami').call<Object?>();
 print(result.data);
 ```
 
@@ -324,7 +332,7 @@ the CORS preflight for `content-type`, `authorization`, `x-firebase-appcheck` an
 (`cors: true`), and the answer of a deployed function is unmeasured. A CORS rejection, a network failure and a
 crashing backend look alike to a page and are all `unavailable`. dart2js numbers are JavaScript numbers: an `int`
 above 2^53 − 1 cannot be held, so a wrapped 64-bit result beyond it is an `internal` error there, and
-`emulatorHostFromEnvironment` is null.
+`emulatorFromEnvironment` is null.
 
 ## Security notes
 

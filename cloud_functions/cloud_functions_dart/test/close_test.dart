@@ -298,11 +298,11 @@ void main() {
           expect(_syncError(callable.stream), _closedStateError);
           // Data that cannot be encoded: the closed check comes first.
           expect(
-            _syncError(() => callable.call(DateTime.utc(2026))),
+            _syncError(() => callable.call(data: DateTime.utc(2026))),
             _closedStateError,
           );
           expect(
-            _syncError(() => callable.stream(<Object?>{1})),
+            _syncError(() => callable.stream(data: <Object?>{1})),
             _closedStateError,
           );
         }
@@ -312,8 +312,8 @@ void main() {
       });
     });
 
-    test('a stream made before close and listened to after it emits '
-        'cancelled and sends nothing', () {
+    test('a stream made before close and listened to after it emits a '
+        'StateError and sends nothing', () {
       fakeAsync((FakeAsync async) {
         final FirebaseApp app = newTestApp();
         final FakeServer server = FakeServer(
@@ -325,12 +325,13 @@ void main() {
             .stream();
         unawaited(functions.close());
         async.flushMicrotasks();
+        expect(functions.isClosed, isTrue);
 
         final StreamRecorder<CallableStreamEvent> stream =
             StreamRecorder<CallableStreamEvent>(unlistened);
         async.elapse(const Duration(seconds: 1));
         expect(stream.events, isEmpty);
-        expect(stream.errors, <Matcher>[_closed]);
+        expect(stream.errors, <Matcher>[_closedStateError]);
         expect(stream.done, isTrue);
         expect(server.requests, isEmpty);
         _end(async, app);

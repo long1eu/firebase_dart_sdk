@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:cloud_functions_dart/src/call_engine.dart';
 import 'package:cloud_functions_dart/src/exception.dart';
 import 'package:cloud_functions_dart/src/https_callable.dart';
 import 'package:cloud_functions_dart/src/request.dart';
@@ -84,9 +85,10 @@ final class CallableStream {
     }
     final InFlightCall call;
     try {
-      call = _request.functions.startCall(_abortTrigger);
-    } on StateError {
-      _finish(error: cancelledError(closed: true));
+      call = _request.engine.startCall(_abortTrigger);
+    } on StateError catch (error, stackTrace) {
+      // Listening to a stream after close is a use after close, as `stream()` itself is.
+      _finish(error: error, stackTrace: stackTrace);
       return;
     }
     _call = call;
@@ -117,7 +119,7 @@ final class CallableStream {
       // In the same synchronous step as the send (sendStreaming calls the client before its first
       // await), so a cancel, a close or an app deletion that landed as the tokens arrived sends
       // nothing; the abort handler ends the stream.
-      if (_request.functions.abortedBeforeSend(call) || _finished) {
+      if (_request.engine.abortedBeforeSend(call) || _finished) {
         return;
       }
       final http.StreamedResponse response = await _send(tokens, call);
@@ -141,7 +143,7 @@ final class CallableStream {
     final Duration headersDeadline = _request.timeLeft(call);
     try {
       return await sendStreaming(
-        _request.functions.httpClient,
+        _request.engine.httpClient,
         (Future<void> abort) => buildCallableRequest(
           url: _request.url,
           body: _request.body,
@@ -343,7 +345,7 @@ final class CallableStream {
     final FirebaseFunctionsException? mapped = exceptionOfFailure(
       error,
       closed: _call?.reason == AbortReason.closed,
-      instanceClosed: _request.functions.isClosed,
+      instanceClosed: _request.engine.isClosed,
       deadlineMessage: deadlineMessage,
     );
     _finish(error: mapped ?? error, stackTrace: stackTrace);

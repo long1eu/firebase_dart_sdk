@@ -11,7 +11,8 @@ import 'package:cloud_functions_dart/cloud_functions_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:test/test.dart';
 
-final String? _host = FirebaseFunctions.emulatorHostFromEnvironment;
+final ({String host, int port})? _emulator =
+    FirebaseFunctions.emulatorFromEnvironment;
 
 /// An unsigned JWT for [uid]: the emulator decodes it without checking a signature.
 String unsignedJwt(String uid) {
@@ -83,11 +84,15 @@ void main() {
       ),
       name: 'functions-it-${DateTime.now().microsecondsSinceEpoch}',
     );
-    functions = FirebaseFunctions(
-      app,
-      emulatorHost: _host,
-      onWarning: warnings.add,
-    );
+    final ({String host, int port})? emulator = _emulator;
+    functions = emulator == null
+        ? FirebaseFunctions(app, onWarning: warnings.add)
+        : FirebaseFunctions.emulator(
+            app,
+            host: emulator.host,
+            port: emulator.port,
+            onWarning: warnings.add,
+          );
   });
 
   tearDown(() async {
@@ -96,7 +101,7 @@ void main() {
   });
 
   Future<Object?> call(String name, [Object? data]) async =>
-      (await functions.httpsCallable(name).call(data)).data;
+      (await functions.httpsCallable(name).call(data: data)).data;
 
   Future<FirebaseFunctionsException> failure(
     Future<Object?> Function() action,
@@ -112,11 +117,13 @@ void main() {
   Future<List<CallableStreamEvent>> events(
     HttpsCallable callable, [
     Object? data,
-  ]) => callable.stream(data).toList();
+  ]) => callable.stream(data: data).toList();
 
   group(
     'unary calls',
-    skip: _host == null ? 'FIREBASE_FUNCTIONS_EMULATOR_HOST is not set' : false,
+    skip: _emulator == null
+        ? 'FIREBASE_FUNCTIONS_EMULATOR_HOST is not set'
+        : false,
     () {
       test('echo returns every value type', () async {
         final Map<String, Object?> values = <String, Object?>{
@@ -322,7 +329,9 @@ void main() {
 
   group(
     'streaming calls',
-    skip: _host == null ? 'FIREBASE_FUNCTIONS_EMULATOR_HOST is not set' : false,
+    skip: _emulator == null
+        ? 'FIREBASE_FUNCTIONS_EMULATOR_HOST is not set'
+        : false,
     () {
       test('stream emits the chunks, then the result', () async {
         final List<CallableStreamEvent> all = await events(
@@ -433,9 +442,10 @@ void main() {
 
       test('an error before the first chunk is thrown by the stream', () async {
         final FirebaseFunctionsException error = await failure(
-          () => functions.httpsCallable('fail').stream(<String, Object?>{
-            'code': 'permission-denied',
-          }).toList(),
+          () => functions
+              .httpsCallable('fail')
+              .stream(data: <String, Object?>{'code': 'permission-denied'})
+              .toList(),
         );
         expect(error.code, 'permission-denied');
       });
@@ -481,7 +491,7 @@ void main() {
         Object? error;
         final Future<void> done = functions
             .httpsCallable('streamSlow')
-            .stream(null, abort.future)
+            .stream(data: null, abortTrigger: abort.future)
             .handleError((Object e) => error = e)
             .forEach((CallableStreamEvent event) {
               seen.add((event as CallableMessage).data);

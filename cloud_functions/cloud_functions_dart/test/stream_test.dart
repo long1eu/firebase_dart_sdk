@@ -41,7 +41,7 @@ FirebaseFunctions _functionsOn(
   FirebaseApp? app,
   Duration timeout = const Duration(seconds: 70),
 }) {
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     app ?? testApp(),
     httpClient: server,
     timeout: timeout,
@@ -94,8 +94,7 @@ Matcher _error({
       'httpStatus',
       httpStatus,
     )
-    .having((FirebaseFunctionsException e) => e.details, 'details', details)
-    .having((FirebaseFunctionsException e) => e.cause, 'cause', isNull);
+    .having((FirebaseFunctionsException e) => e.details, 'details', details);
 
 Matcher _internal(String message, {int? httpStatus = 200, Object? details}) =>
     _error(
@@ -1243,7 +1242,9 @@ void main() {
     final Completer<void> trigger = Completer<void>();
     final StreamRecorder<CallableStreamEvent> recorder =
         StreamRecorder<CallableStreamEvent>(
-          _functionsOn(server).httpsCallable('f').stream(null, trigger.future),
+          _functionsOn(
+            server,
+          ).httpsCallable('f').stream(data: null, abortTrigger: trigger.future),
         );
     await _until(
       () =>
@@ -1266,7 +1267,9 @@ void main() {
     final Completer<void> failing = Completer<void>();
     final StreamRecorder<CallableStreamEvent> early =
         StreamRecorder<CallableStreamEvent>(
-          _functionsOn(waiting).httpsCallable('f').stream(null, failing.future),
+          _functionsOn(
+            waiting,
+          ).httpsCallable('f').stream(data: null, abortTrigger: failing.future),
         );
     await _until(() => waiting.requests.isNotEmpty);
     failing.completeError(StateError('the trigger failed'));
@@ -1309,7 +1312,7 @@ void main() {
       final Future<void> trigger = Future<void>.value();
       final Stream<CallableStreamEvent> stream = _functionsOn(
         server,
-      ).httpsCallable('f').stream(null, trigger);
+      ).httpsCallable('f').stream(data: null, abortTrigger: trigger);
       await trigger;
       await Future<void>.delayed(Duration.zero);
       final _Outcome outcome = await _collect(stream);
@@ -1340,7 +1343,7 @@ void main() {
     );
     final Stream<CallableStreamEvent> stream = _functionsOn(
       server,
-    ).httpsCallable('f').stream(<String, Object?>{'x': 1});
+    ).httpsCallable('f').stream(data: <String, Object?>{'x': 1});
     await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(server.requests, isEmpty);
     expect((await _collect(stream)).events, <List<Object?>>[_result(1)]);
@@ -1358,7 +1361,7 @@ void main() {
       _functionsOn(
         server,
         app: app,
-      ).httpsCallable('f').stream(<String, Object?>{'x': 1}),
+      ).httpsCallable('f').stream(data: <String, Object?>{'x': 1}),
     );
     final RecordedRequest request = server.requests.single;
     expect(request.method, 'POST');

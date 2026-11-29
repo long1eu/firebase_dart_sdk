@@ -154,7 +154,7 @@ void main() {
           timeout: const Duration(seconds: 3),
         );
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(<String, Object?>{'a': 1}),
+          functions.httpsCallable('f').call(data: <String, Object?>{'a': 1}),
         );
         async.flushMicrotasks();
         expect(server.requests.single.aborted, isFalse);
@@ -439,7 +439,9 @@ void main() {
         );
         final Completer<void> trigger = Completer<void>();
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(null, trigger.future),
+          functions
+              .httpsCallable('f')
+              .call(data: null, abortTrigger: trigger.future),
         );
         async.flushMicrotasks();
         expect(server.requests, hasLength(1));
@@ -468,7 +470,9 @@ void main() {
         final Completer<void> trigger = Completer<void>();
         final StreamRecorder<CallableStreamEvent> stream =
             StreamRecorder<CallableStreamEvent>(
-              functions.httpsCallable('f').stream(null, trigger.future),
+              functions
+                  .httpsCallable('f')
+                  .stream(data: null, abortTrigger: trigger.future),
             );
         async.flushMicrotasks();
         server.exchanges.single.body.addText(sseMessage(1));
@@ -502,7 +506,9 @@ void main() {
           );
           final Completer<void> trigger = Completer<void>();
           final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
-            functions.httpsCallable('f').call(null, trigger.future),
+            functions
+                .httpsCallable('f')
+                .call(data: null, abortTrigger: trigger.future),
           );
           async.flushMicrotasks();
           expect(call.value.data, 'done');
@@ -535,7 +541,9 @@ void main() {
           final Completer<void> trigger = Completer<void>();
           final StreamRecorder<CallableStreamEvent> stream =
               StreamRecorder<CallableStreamEvent>(
-                functions.httpsCallable('f').stream(null, trigger.future),
+                functions
+                    .httpsCallable('f')
+                    .stream(data: null, abortTrigger: trigger.future),
               );
           async.flushMicrotasks();
           expect(stream.events, <Matcher>[_resultOf('done')]);
@@ -569,7 +577,9 @@ void main() {
         );
         final Completer<void> trigger = Completer<void>();
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(null, trigger.future),
+          functions
+              .httpsCallable('f')
+              .call(data: null, abortTrigger: trigger.future),
         );
         async.flushMicrotasks();
 
@@ -597,7 +607,9 @@ void main() {
         final Completer<void> trigger = Completer<void>();
         final StreamRecorder<CallableStreamEvent> stream =
             StreamRecorder<CallableStreamEvent>(
-              functions.httpsCallable('f').stream(null, trigger.future),
+              functions
+                  .httpsCallable('f')
+                  .stream(data: null, abortTrigger: trigger.future),
             );
         async.flushMicrotasks();
 
@@ -628,7 +640,9 @@ void main() {
         );
         final Completer<void> trigger = Completer<void>();
         final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
-          functions.httpsCallable('f').call(null, trigger.future),
+          functions
+              .httpsCallable('f')
+              .call(data: null, abortTrigger: trigger.future),
         );
         async.flushMicrotasks();
         expect(auth.waiting, hasLength(1));
@@ -661,7 +675,9 @@ void main() {
         final Completer<void> trigger = Completer<void>();
         final StreamRecorder<CallableStreamEvent> stream =
             StreamRecorder<CallableStreamEvent>(
-              functions.httpsCallable('f').stream(null, trigger.future),
+              functions
+                  .httpsCallable('f')
+                  .stream(data: null, abortTrigger: trigger.future),
             );
         async.flushMicrotasks();
         expect(auth.waiting, hasLength(1));
@@ -697,7 +713,9 @@ void main() {
           );
           final Completer<void> trigger = Completer<void>();
           final Probe<HttpsCallableResult> call = Probe<HttpsCallableResult>(
-            functions.httpsCallable('f').call(null, trigger.future),
+            functions
+                .httpsCallable('f')
+                .call(data: null, abortTrigger: trigger.future),
           );
           async.flushMicrotasks();
 
@@ -730,7 +748,9 @@ void main() {
           final Completer<void> trigger = Completer<void>();
           final StreamRecorder<CallableStreamEvent> stream =
               StreamRecorder<CallableStreamEvent>(
-                functions.httpsCallable('f').stream(null, trigger.future),
+                functions
+                    .httpsCallable('f')
+                    .stream(data: null, abortTrigger: trigger.future),
               );
           async.flushMicrotasks();
 

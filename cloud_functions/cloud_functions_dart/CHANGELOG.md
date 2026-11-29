@@ -1,9 +1,37 @@
 ## Unreleased
 
+### Breaking (unreleased API)
+
+The package has never been published, so these change the 0.1.0 API in place.
+
+- `HttpsCallableResult<T>` and `call<T>()`: `data` is a `T`. A response of another type fails the call with
+  `internal` instead of a `TypeError` at the caller's cast. Migration: `call<Map<String, Object?>>()` replaces
+  `result.data! as Map<String, Object?>`; without `T` the type is `dynamic`.
+- `HttpsCallable.call` and `.stream` take `data` and `abortTrigger` as named parameters (an optional positional and a
+  named parameter cannot be mixed). Migration: `call(x, trigger)` becomes `call(data: x, abortTrigger: trigger)`,
+  `call()` and `stream()` are unchanged.
+- `CallableStreamEvent.data` is declared once on the sealed base, so a payload is read without a `switch`.
+- `FirebaseFunctions.emulator(app, host:, port:, ...)` replaces the `emulatorHost: 'host:port'` string of the main
+  constructor, which is removed; the emulator has no custom domain there. `emulatorHost` (the field) becomes
+  `emulatorAddress`, a `(host:, port:)` record, and `emulatorHostFromEnvironment` becomes `emulatorFromEnvironment`,
+  a `(host:, port:)` record that throws an `ArgumentError` for a malformed variable. Migration:
+  `FirebaseFunctions(app, emulatorHost: '127.0.0.1:5001')` becomes `FirebaseFunctions.emulator(app)`.
+- `FirebaseFunctions.isClosed` is public (it was `@internal`). A use after `close()` is a `StateError` everywhere: a
+  stream made before `close()` and listened to afterwards now emits it as an error event instead of `cancelled`; a
+  call in flight when the instance closes still ends `cancelled`.
+- `HttpsCallable.internal` and the `@internal` members of `FirebaseFunctions` (`httpClient`, `startCall`,
+  `tokensFor`, `bareUnauthorized`, `abortedBeforeSend`) are removed; the plumbing lives in a `CallEngine` that is not
+  exported. `HttpsCallable` has no public constructor.
+- `FirebaseFunctionsException.cause` is removed; it was always null.
+- Removed what the previous change had only deprecated: `firebaseFunctionsExceptionCodes` (use
+  `FunctionsErrorCode.values`) and the `elapsed` parameter of the main constructor (use `FirebaseFunctions.test`).
+
+### Added
+
 - `FunctionsErrorCode` and `FirebaseFunctionsException.errorCode`: the 16 canonical codes as an enum, with
-  `unknown` for a code the package does not know. `firebaseFunctionsExceptionCodes` is deprecated.
-- `FirebaseFunctions.test(...)` takes the clock for tests; the `elapsed` parameter of the main constructor is
-  deprecated.
+  `unknown` for a code the package does not know. `FirebaseFunctionsException` is `final`, so the new member breaks
+  no implementer.
+- `FirebaseFunctions.test(...)` takes the clock and a `host:port` string for the emulator, for tests.
 - `HttpsCallableResult.data` documents that `Int64Value` and `UInt64Value` arrive as `int`.
 
 ## 0.1.0

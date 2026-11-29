@@ -9,7 +9,7 @@
 /// ```dart
 /// final FirebaseApp app = testApp();
 /// final FakeServer server = FakeServer()..enqueue(ScriptedAnswer.result(<String, Object?>{'a': 1}));
-/// final FirebaseFunctions functions = FirebaseFunctions(app, httpClient: server);
+/// final FirebaseFunctions functions = FirebaseFunctions.test(app, httpClient: server);
 /// final HttpsCallableResult result = await functions.httpsCallable('f').call(<String, Object?>{});
 /// expect(server.requests.single.json, <String, Object?>{'data': <String, Object?>{}});
 /// ```
@@ -1081,7 +1081,9 @@ final class FakeTimeStream {
   StreamRecorder<CallableStreamEvent> listen([Future<void>? abortTrigger]) {
     final StreamRecorder<CallableStreamEvent> recorder =
         StreamRecorder<CallableStreamEvent>(
-          functions.httpsCallable('f').stream(null, abortTrigger),
+          functions
+              .httpsCallable('f')
+              .stream(data: null, abortTrigger: abortTrigger),
         );
     async.flushMicrotasks();
     return recorder;
@@ -1135,10 +1137,12 @@ final class TokenArrival {
     final HttpsCallable callable = functions.httpsCallable('f');
     if (stream) {
       recorder = StreamRecorder<CallableStreamEvent>(
-        callable.stream(null, trigger.future),
+        callable.stream(data: null, abortTrigger: trigger.future),
       );
     } else {
-      call = Probe<HttpsCallableResult>(callable.call(null, trigger.future));
+      call = Probe<HttpsCallableResult>(
+        callable.call(data: null, abortTrigger: trigger.future),
+      );
     }
     async.flushMicrotasks();
     expect(auth.waiting, hasLength(1));

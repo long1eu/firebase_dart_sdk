@@ -30,7 +30,11 @@ void main() {
       ),
       name: 'functions-web-${DateTime.now().microsecondsSinceEpoch}',
     );
-    functions = FirebaseFunctions(app, emulatorHost: emulatorHost);
+    functions = FirebaseFunctions.emulator(
+      app,
+      host: emulatorHostName,
+      port: emulatorPort,
+    );
   });
 
   tearDown(() async {
@@ -47,17 +51,21 @@ void main() {
     };
     final HttpsCallableResult result = await functions
         .httpsCallable('echo')
-        .call(data);
+        .call(data: data);
     expect(result.data, data);
   });
 
   test('an error code of the function reaches the caller', () async {
     await expectLater(
-      functions.httpsCallable('fail').call(<String, Object?>{
-        'code': 'permission-denied',
-        'message': 'not for you',
-        'details': <String, Object?>{'why': 'test'},
-      }),
+      functions
+          .httpsCallable('fail')
+          .call(
+            data: <String, Object?>{
+              'code': 'permission-denied',
+              'message': 'not for you',
+              'details': <String, Object?>{'why': 'test'},
+            },
+          ),
       throwsA(
         isA<FirebaseFunctionsException>()
             .having((e) => e.code, 'code', 'permission-denied')
@@ -121,7 +129,7 @@ void main() {
     final List<Object?> seen = <Object?>[];
     final Future<void> done = functions
         .httpsCallable('streamSlow')
-        .stream(null, abort.future)
+        .stream(data: null, abortTrigger: abort.future)
         .forEach((CallableStreamEvent event) {
           seen.add((event as CallableMessage).data);
           abort.complete();

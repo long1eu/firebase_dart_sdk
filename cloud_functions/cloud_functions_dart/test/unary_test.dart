@@ -23,7 +23,7 @@ String _noEnvelope(int status) =>
 
 /// The callable `f` of a new instance whose client is [server].
 HttpsCallable _callableOn(FakeServer server, {FirebaseApp? app}) {
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     app ?? testApp(),
     httpClient: server,
   );
@@ -67,7 +67,6 @@ Matcher _error({
       httpStatus,
     )
     .having((FirebaseFunctionsException e) => e.details, 'details', details)
-    .having((FirebaseFunctionsException e) => e.cause, 'cause', isNull)
     .having(
       (FirebaseFunctionsException e) => e.plugin,
       'plugin',
@@ -109,7 +108,7 @@ void main() {
     await _callableOn(
       server,
       app: app,
-    ).call(<String, Object?>{'a': 1, 's': 'é'});
+    ).call(data: <String, Object?>{'a': 1, 's': 'é'});
 
     final RecordedRequest request = server.requests.single;
     expect(request.method, 'POST');

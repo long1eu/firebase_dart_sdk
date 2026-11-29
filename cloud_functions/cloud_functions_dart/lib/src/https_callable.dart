@@ -1,14 +1,11 @@
 import 'dart:async';
-import 'dart:typed_data';
 
-import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:cloud_functions_dart/src/call_engine.dart';
 import 'package:cloud_functions_dart/src/exception.dart';
 import 'package:cloud_functions_dart/src/firebase_functions.dart';
 import 'package:cloud_functions_dart/src/request.dart';
-import 'package:cloud_functions_dart/src/response.dart';
 import 'package:cloud_functions_dart/src/serializer.dart';
 import 'package:cloud_functions_dart/src/streaming.dart';
-import 'package:meta/meta.dart';
 
 /// The options of one callable.
 final class HttpsCallableOptions {
@@ -34,25 +31,19 @@ final class HttpsCallableOptions {
 }
 
 /// A reference to one callable function, from [FirebaseFunctions.httpsCallable] or
-/// [FirebaseFunctions.httpsCallableFromUrl].
+/// [FirebaseFunctions.httpsCallableFromUrl]; it has no public constructor.
 ///
 /// It holds no connection: each [call] and each listen to a [stream] sends one request.
 final class HttpsCallable {
-  /// A callable at [url] of [functions]. Created by [FirebaseFunctions] only.
-  ///
-  /// [timeout] is the effective timeout, already checked and clamped; [originChosenByApplication]
-  /// is true only for [FirebaseFunctions.httpsCallableFromUrl].
-  @internal
-  HttpsCallable.internal(
-    FirebaseFunctions functions, {
+  HttpsCallable._(
+    this._engine, {
     required this.url,
     required this.options,
     required this.timeout,
     required bool originChosenByApplication,
-  }) : _functions = functions,
-       _originChosenByApplication = originChosenByApplication;
+  }) : _originChosenByApplication = originChosenByApplication;
 
-  final FirebaseFunctions _functions;
+  final CallEngine _engine;
   final bool _originChosenByApplication;
 
   /// The URL the call goes to.
@@ -66,9 +57,17 @@ final class HttpsCallable {
 
   /// Calls the function with [data] and returns its result.
   ///
+  /// [T] is the type the caller expects `result.data` to have, for example
+  /// `call<Map<String, Object?>>(...)`; without it [T] is `dynamic`. A result of another type
+  /// fails the call with a [FirebaseFunctionsException] whose code is `internal`; the decoded
+  /// types are listed at [HttpsCallableResult.data].
+  ///
   /// [data] is encoded synchronously: a value that is not JSON (null, bool, finite num, String,
-  /// List, Map with String keys, at most 512 levels deep) throws an [ArgumentError] at once. A
-  /// [StateError] is thrown at once after [FirebaseFunctions.close].
+  /// List, Map with String keys, at most 512 levels deep) throws an [ArgumentError] at once.
+  ///
+  /// Throws a [StateError] at once, before [data] is encoded, when the [FirebaseFunctions] was
+  /// closed ([FirebaseFunctions.isClosed]). A call that is in flight when it is closed fails with
+  /// the code `cancelled` instead.
   ///
   /// When [abortTrigger] completes, with a value or an error, the request is aborted and the
   /// future fails with a [FirebaseFunctionsException] whose code is `cancelled`; completing it
@@ -77,12 +76,15 @@ final class HttpsCallable {
   /// Fails with a [FirebaseFunctionsException] for an error the function threw, a network
   /// failure, the timeout (which covers the token wait) and an invalid response. The function may
   /// still run to its end on the server after a timeout or a cancel.
-  Future<HttpsCallableResult> call([Object? data, Future<void>? abortTrigger]) {
+  Future<HttpsCallableResult<T>> call<T>({
+    Object? data,
+    Future<void>? abortTrigger,
+  }) {
     // Handled before anything can throw, so a trigger that fails later is never unhandled.
     abortTrigger?.ignore();
     final CallRequest request = _request(data);
-    final InFlightCall inFlight = _functions.startCall(abortTrigger);
-    return request.send(inFlight);
+    final InFlightCall inFlight = _engine.startCall(abortTrigger);
+    return request.send(inFlight).then(_typed<T>);
   }
 
   /// Calls a streaming function with [data]; emits each chunk as a [CallableMessage] and the
@@ -97,10 +99,10 @@ final class HttpsCallable {
   /// [timeout] bounds the wait for the response headers (token wait included) and each silence in
   /// the body, not the stream's total time: keep it above the function's `heartbeatSeconds`.
   /// Errors are [FirebaseFunctionsException]s, each followed by done.
-  Stream<CallableStreamEvent> stream([
+  Stream<CallableStreamEvent> stream({
     Object? data,
     Future<void>? abortTrigger,
-  ]) {
+  }) {
     // Handled before anything can throw, so a trigger that fails later is never unhandled.
     abortTrigger?.ignore();
     return CallableStream(_request(data), abortTrigger).stream;
@@ -108,11 +110,9 @@ final class HttpsCallable {
 
   /// The closed check comes before the encoding.
   CallRequest _request(Object? data) {
-    if (_functions.isClosed) {
-      throw StateError(closedMessage);
-    }
+    _engine.throwIfClosed();
     return CallRequest(
-      functions: _functions,
+      engine: _engine,
       url: url,
       body: encodeRequestBody(data),
       timeout: timeout,
@@ -123,7 +123,11 @@ final class HttpsCallable {
 }
 
 /// The result of [HttpsCallable.call].
-final class HttpsCallableResult {
+///
+/// [T] is the type of [data] that the caller asked for in `call<T>`; the call fails with an
+/// `internal` [FirebaseFunctionsException] when the response is of another type, so a result
+/// always holds a `T`.
+final class HttpsCallableResult<T> {
   /// A result holding [data].
   const HttpsCallableResult(this.data);
 
@@ -133,148 +137,68 @@ final class HttpsCallableResult {
   /// The protocol's 64-bit wrappers (`Int64Value` and `UInt64Value`) have no Dart type: they
   /// arrive here as plain `int`s. One outside the range of a Dart `int` (or, on the web, outside
   /// ±(2^53 - 1)) fails the call with an `internal` [FirebaseFunctionsException].
-  final Object? data;
+  final T data;
 }
 
-/// An event of [HttpsCallable.stream].
+/// An event of [HttpsCallable.stream]: a [CallableMessage] for each chunk, then a
+/// [CallableResult].
+///
+/// Read the payload with [data], or match the kind of event:
+///
+/// ```dart
+/// await for (final CallableStreamEvent event in callable.stream(data: input)) {
+///   switch (event) {
+///     case CallableMessage(:final Object? data):
+///       print('chunk: $data');
+///     case CallableResult(:final Object? data):
+///       print('result: $data');
+///   }
+/// }
+/// ```
 sealed class CallableStreamEvent {
   /// Subclasses only.
-  const CallableStreamEvent();
+  const CallableStreamEvent(this.data);
+
+  /// The decoded payload of the event, typed as [HttpsCallableResult.data].
+  final Object? data;
 }
 
 /// A chunk the function sent with `sendChunk`.
 final class CallableMessage extends CallableStreamEvent {
   /// A chunk holding [data].
-  const CallableMessage(this.data);
-
-  /// The decoded chunk, typed as [HttpsCallableResult.data].
-  final Object? data;
+  const CallableMessage(super.data);
 }
 
 /// The function's return value; always the last event.
 final class CallableResult extends CallableStreamEvent {
   /// A result holding [data].
-  const CallableResult(this.data);
-
-  /// The decoded value, typed as [HttpsCallableResult.data].
-  final Object? data;
+  const CallableResult(super.data);
 }
 
-/// One encoded call of a callable: what a unary call and a stream share.
-@internal
-final class CallRequest {
-  /// The call of [url] through [functions] with the encoded [body].
-  const CallRequest({
-    required this.functions,
-    required this.url,
-    required this.body,
-    required this.timeout,
-    required this.limitedUseAppCheckTokens,
-    required this.originChosenByApplication,
-  });
+/// The callable of [url] for [engine]; the only way to make one, so [HttpsCallable] has no
+/// public constructor.
+///
+/// [timeout] is the effective timeout, already checked and clamped; [originChosenByApplication]
+/// is true only for `FirebaseFunctions.httpsCallableFromUrl`.
+HttpsCallable newCallable(
+  CallEngine engine, {
+  required Uri url,
+  required HttpsCallableOptions options,
+  required Duration timeout,
+  required bool originChosenByApplication,
+}) {
+  return HttpsCallable._(
+    engine,
+    url: url,
+    options: options,
+    timeout: timeout,
+    originChosenByApplication: originChosenByApplication,
+  );
+}
 
-  /// The instance the call belongs to.
-  final FirebaseFunctions functions;
-
-  /// The URL called.
-  final Uri url;
-
-  /// The UTF-8 bytes of `{"data": ...}`.
-  final Uint8List body;
-
-  /// The effective timeout.
-  final Duration timeout;
-
-  /// Whether a limited-use App Check token is asked for.
-  final bool limitedUseAppCheckTokens;
-
-  /// True only for `httpsCallableFromUrl`.
-  final bool originChosenByApplication;
-
-  /// "The call did not finish within `<t>`.": the unary deadline and the token wait.
-  String get callDeadlineMessage =>
-      'The call did not finish within ${describeDuration(timeout)}.';
-
-  /// The tokens of the one request of [call], fetched within its time left.
-  ///
-  /// Throws what [FirebaseFunctions.tokensFor] throws: a cancelled [TransportException] when
-  /// [call] was aborted (nothing may be sent then), a [TimeoutException], a
-  /// [TokenFetchException] or a [StateError].
-  Future<RequestTokens> tokensFor(InFlightCall call) {
-    return functions.tokensFor(
-      call,
-      url,
-      timeout: timeout,
-      limitedUseAppCheck: limitedUseAppCheckTokens,
-      originChosenByApplication: originChosenByApplication,
-    );
+HttpsCallableResult<T> _typed<T>(Object? value) {
+  if (value is! T) {
+    throw internalError('The result is not of the type the call asked for.');
   }
-
-  /// What is left of [timeout] for [call]; throws [TimeoutException] when nothing is left.
-  Duration timeLeft(InFlightCall call) {
-    final Duration left = call.timeLeft(timeout);
-    if (left <= Duration.zero) {
-      throw TimeoutException('The call ran out of time.', timeout);
-    }
-    return left;
-  }
-
-  /// After a bare transport 401 the next call forces an Auth refresh when this request carried an
-  /// Auth token. Never for a callable envelope or an error frame.
-  void afterResponse(int statusCode, DecodedBody body, RequestTokens tokens) {
-    if (isBareUnauthorized(statusCode, body)) {
-      functions.bareUnauthorized(tokens);
-    }
-  }
-
-  /// The [HttpsCallable.call] flow: tokens, one capped send, the unary response rules.
-  /// Settles [call] whatever the outcome.
-  Future<HttpsCallableResult> send(InFlightCall call) async {
-    try {
-      final RequestTokens tokens = await tokensFor(call);
-      // In the same synchronous step as the send (sendCapped calls the client before its first
-      // await), so a cancel, a close or an app deletion that landed as the tokens arrived sends
-      // nothing.
-      if (functions.abortedBeforeSend(call)) {
-        throw call.reason == AbortReason.deadline
-            ? TimeoutException('The call ran out of time.', timeout)
-            : const TransportException(TransportFailure.cancelled);
-      }
-      final CappedResponse response = await sendCapped(
-        functions.httpClient,
-        (Future<void> abort) => buildCallableRequest(
-          url: url,
-          body: body,
-          tokens: tokens,
-          abort: abort,
-        ),
-        successCap: successCap,
-        errorCap: errorCap,
-        deadline: timeLeft(call),
-        cancel: call.aborted,
-      );
-      final DecodedBody decoded = DecodedBody.of(
-        response.body,
-        truncated: response.truncated,
-      );
-      afterResponse(response.statusCode, decoded, tokens);
-      return HttpsCallableResult(valueOfResponse(response.statusCode, decoded));
-    } on Object catch (error, stackTrace) {
-      if (error is TimeoutException) {
-        call.abort(AbortReason.deadline);
-      }
-      final FirebaseFunctionsException? mapped = exceptionOfFailure(
-        error,
-        closed: call.reason == AbortReason.closed,
-        instanceClosed: functions.isClosed,
-        deadlineMessage: callDeadlineMessage,
-      );
-      if (mapped == null) {
-        rethrow;
-      }
-      Error.throwWithStackTrace(mapped, stackTrace);
-    } finally {
-      call.settle();
-    }
-  }
+  return HttpsCallableResult<T>(value);
 }

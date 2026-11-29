@@ -33,7 +33,7 @@ const String _webSuffix =
 
 /// A [FirebaseFunctions] of [app] (a new test app by default) whose client is [server].
 FirebaseFunctions _functionsOn(FakeServer server, {FirebaseApp? app}) {
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     app ?? testApp(),
     httpClient: server,
   );
@@ -96,8 +96,7 @@ Matcher _error({
       'httpStatus',
       httpStatus,
     )
-    .having((FirebaseFunctionsException e) => e.details, 'details', details)
-    .having((FirebaseFunctionsException e) => e.cause, 'cause', isNull);
+    .having((FirebaseFunctionsException e) => e.details, 'details', details);
 
 /// [exceptionOfFailure] of [error] for a call that was not closed.
 FirebaseFunctionsException? _mapped(Object error, {bool closed = false}) =>
@@ -229,26 +228,28 @@ void main() {
     );
   });
 
-  test('firebaseFunctionsExceptionCodes has 16 entries', () {
-    expect(firebaseFunctionsExceptionCodes, hasLength(16));
-    expect(firebaseFunctionsExceptionCodes, <String>{
-      'cancelled',
-      'unknown',
-      'invalid-argument',
-      'deadline-exceeded',
-      'not-found',
-      'already-exists',
-      'permission-denied',
-      'resource-exhausted',
-      'failed-precondition',
-      'aborted',
-      'out-of-range',
-      'unimplemented',
-      'internal',
-      'unavailable',
-      'data-loss',
-      'unauthenticated',
-    });
+  test('FunctionsErrorCode has the 16 canonical codes', () {
+    expect(
+      FunctionsErrorCode.values.map((FunctionsErrorCode c) => c.code),
+      <String>{
+        'cancelled',
+        'unknown',
+        'invalid-argument',
+        'deadline-exceeded',
+        'not-found',
+        'already-exists',
+        'permission-denied',
+        'resource-exhausted',
+        'failed-precondition',
+        'aborted',
+        'out-of-range',
+        'unimplemented',
+        'internal',
+        'unavailable',
+        'data-loss',
+        'unauthenticated',
+      },
+    );
   });
 
   test('network error is unavailable', () async {
@@ -414,7 +415,7 @@ void main() {
       final Completer<void> trigger = Completer<void>();
       final Future<HttpsCallableResult> call = _functionsOn(
         waiting,
-      ).httpsCallable('f').call(null, trigger.future);
+      ).httpsCallable('f').call(data: null, abortTrigger: trigger.future);
       await _until(() => waiting.requests.isNotEmpty);
       trigger.complete();
       await expectLater(
@@ -431,7 +432,7 @@ void main() {
       final Completer<void> later = Completer<void>();
       final Future<HttpsCallableResult> second = _functionsOn(
         reading,
-      ).httpsCallable('f').call(null, later.future);
+      ).httpsCallable('f').call(data: null, abortTrigger: later.future);
       await _until(
         () =>
             reading.exchanges.isNotEmpty &&

@@ -98,7 +98,7 @@ FirebaseFunctions _open(
   String? customDomain,
   String? emulatorHost,
 }) {
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     app,
     customDomain: customDomain == null ? null : Uri.parse(customDomain),
     emulatorHost: emulatorHost,
@@ -205,7 +205,7 @@ void main() {
             answer: ScriptedAnswer.result('ok'),
           );
           expect(
-            () => FirebaseFunctions(
+            () => FirebaseFunctions.test(
               app,
               customDomain: Uri.parse(domain),
               httpClient: server,
@@ -286,7 +286,7 @@ void main() {
         'demo-functions.web.app:443',
       ]) {
         expect(
-          () => FirebaseFunctions(
+          () => FirebaseFunctions.test(
             app,
             emulatorHost: host,
             httpClient: FakeServer(),
@@ -350,11 +350,6 @@ void main() {
                 .having(
                   (FirebaseFunctionsException e) => e.httpStatus,
                   'httpStatus',
-                  isNull,
-                )
-                .having(
-                  (FirebaseFunctionsException e) => e.cause,
-                  'cause',
                   isNull,
                 ),
           ),
