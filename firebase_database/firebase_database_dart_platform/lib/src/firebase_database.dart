@@ -4,6 +4,8 @@
 /// client created on first use.
 library;
 
+import 'dart:async';
+
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database_dart/firebase_database_dart.dart' as fs;
@@ -145,13 +147,14 @@ fs.FirebaseDatabase createClient(
 /// has when the delete starts. A use while the delete runs (`firebase_core`
 /// has disposed the services, the core still has the app) throws
 /// `firebase_core`'s `no-app` exception and creates no client, unless it is
-/// this package's first use of that app (see `dartAppFor`): the client made
-/// then is not closed by that delete, and the app created again with the
-/// same options takes it over and closes it with its own. A later use,
-/// after an app of the same name was created again with the same options,
-/// creates a new client with the stored settings when the instance has none
-/// open; with other options it throws a [StateError] (see [forApp]). After
-/// the client is created:
+/// this package's first use of that app (see `dartAppFor`): that delete
+/// does not close the client made then. The next use after the delete closes
+/// it, deletes the `firebase_app_dart` app this package created for it, and
+/// goes on as below, so it is never used again. A later use, after an app of
+/// the same name was created again with the same options, creates a new
+/// client with the stored settings when the instance has none open; with
+/// other options it throws a [StateError] (see [forApp]); with no app of the
+/// name it throws `no-app`. After the client is created:
 ///
 /// | Setter | Before the client | After it |
 /// |---|---|---|
@@ -298,14 +301,25 @@ class DartFirebaseDatabase extends DatabasePlatform {
   /// [app] now (FlutterFire's `FirebaseDatabase` keeps the app object it was
   /// made with, also after that app was deleted and created again).
   ///
+  /// A client made while a delete of the app ran (no service closes it) or
+  /// whose `firebase_app_dart` app was deleted directly is not returned: it is
+  /// closed, with the `firebase_app_dart` app this package created for it,
+  /// before a new client is made or one of the errors below is thrown.
+  ///
   /// Throws a [StateError] on the registered instance, which has no app, and
   /// when the app was deleted and created again with other options (as
   /// [forApp]); `firebase_core`'s `no-app` exception when the app was deleted
-  /// and not created again.
+  /// and not created again, and while its delete runs.
   fs.FirebaseDatabase get client {
     final fs.FirebaseDatabase? existing = _client;
-    if (existing != null && !_appDeleted && _closedWithApp) {
-      return existing;
+    if (existing != null) {
+      if (!_appDeleted && _closedWithApp) {
+        return existing;
+      }
+      // Made while a delete of the app ran (firebase_core forgot the service
+      // that closes it), or its firebase_app_dart app was deleted directly:
+      // never reused, also before a throw below.
+      _discardClient(existing);
     }
     final FirebaseApp? stored = this.app;
     if (stored == null) {
@@ -318,23 +332,53 @@ class DartFirebaseDatabase extends DatabasePlatform {
     if (app != stored) {
       throw _recreatedWithOtherOptions(stored.name);
     }
+    final String dartName = app.name.trim();
+    final bool found = dart_app.Firebase.apps.any(
+      (dart_app.FirebaseApp candidate) => candidate.name == dartName,
+    );
     final dart_app.FirebaseApp dartApp = dartAppFor(
       app,
       tokenProviderFor: config.tokenProviderFor,
       appCheckProviderFor: config.appCheckProviderFor,
     );
-    if (existing != null && identical(existing.app, dartApp)) {
-      // Made while a delete of the app ran: firebase_core forgot the service
-      // that closes it, and dartAppFor now deletes its firebase_app_dart app
-      // with the app created again.
-      _registerClose(app);
-      return existing;
+    if (!found) {
+      _createdHere[dartApp] = true;
     }
     final DatabaseClientSettings settings = _clientSettings();
     final fs.FirebaseDatabase created = clientFactory(dartApp, settings);
     _registerClose(app);
     _settings = settings;
     return _client = created;
+  }
+
+  /// The `firebase_app_dart` apps that [dartAppFor] created for a client of
+  /// this package (no app of the name existed before the call); another
+  /// package's apps are not in it.
+  static final Expando<bool> _createdHere = Expando<bool>(
+    'firebase_app_dart app created by firebase_database_dart_platform',
+  );
+
+  /// Forgets [client] and what it was created with, closes it, and deletes
+  /// its `firebase_app_dart` app when this package created that app, so that
+  /// neither keeps the token or App Check provider minted for it. Awaits
+  /// nothing: [client] is a synchronous getter, and the delete of a
+  /// `firebase_app_dart` app takes effect when the call returns.
+  void _discardClient(fs.FirebaseDatabase client) {
+    _client = null;
+    _settings = null;
+    unawaited(
+      client.close().catchError((Object error) {
+        debugPrint(
+          'firebase_database_dart_platform: closing a client that is not '
+          'reused after a delete of its app failed ($error).',
+        );
+      }),
+    );
+    final dart_app.FirebaseApp dartApp = client.app;
+    if (_createdHere[dartApp] ?? false) {
+      _createdHere[dartApp] = null;
+      unawaited(dartApp.delete());
+    }
   }
 
   /// Whether the service that closes this instance's client with its

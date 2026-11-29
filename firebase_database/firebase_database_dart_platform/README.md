@@ -161,8 +161,14 @@ none. The client keys the cache by app name and database URL, so one directory s
   throws `firebase_core`'s `no-app` exception and creates no client, on every core; the object works again once the app
   is created again. After a delete of a named app that failed, its uses throw `no-app` until a delete succeeds. When this
   package's first use of the app comes while the delete runs, it cannot tell, and makes a client that this delete does
-  not close; the app created again (same options) takes it over and closes it with its own delete, and without one the
-  next use throws `no-app`.
+  not close. The next use of the object after the delete closes that client and deletes the `firebase_app_dart` app
+  this package created for it, then goes on as after any delete: a new client, with providers the factories return for
+  the app created again (same options), `no-app` without one, the `StateError` below with other options. Left open:
+  when another package created the `firebase_app_dart` app of the name while the delete ran, this package cannot tell
+  it from one set up before the delete and does not delete it, and the new client uses it, with its providers.
+- A `DatabaseReference` or `Query` made before a delete reaches the client through its `FirebaseDatabase` object at
+  each call: after the delete its `get`, `set`, `onValue` and transactions throw `no-app` (a listen gets it as an
+  error event), and after the app is created again they use the new client.
 - When the `firebase_app_dart` app of the name is deleted directly and the FlutterFire app is kept, the next call
   creates a new client with the object's settings.
 - Created again under the same name with other options (any field that `FirebaseOptions ==` compares; `recaptchaSiteKey`
