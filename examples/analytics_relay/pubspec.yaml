@@ -7,13 +7,10 @@ description: >-
 publish_to: none
 
 environment:
-  sdk: ^3.8.0
+  sdk: ^3.9.0
 
 dependencies:
-  firebase_admin_dart:
-    path: ../../firebase_admin/firebase_admin_dart
-  firebase_auth_providers_dart:
-    path: ../../firebase_auth/firebase_auth_providers_dart
+  firebase_admin_sdk: ^0.5.6
   http: ^1.5.0
   relay_guard:
     path: ../relay_guard
@@ -32,8 +29,6 @@ dev_dependencies:
 # The examples run against the code of this repository. Outside the repository, remove this section and depend
 # on the versions on pub.dev.
 dependency_overrides:
-  firebase_admin_dart:
-    path: ../../firebase_admin/firebase_admin_dart
   firebase_analytics_dart:
     path: ../../firebase_analytics/firebase_analytics_dart
   firebase_app_dart:

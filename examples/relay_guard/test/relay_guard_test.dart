@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:firebase_admin_dart/firebase_admin_dart.dart';
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
@@ -447,46 +446,6 @@ void main() {
     expect(response.statusCode, 200);
     await response.drain<void>();
   });
-
-  test(
-    'AdminCallerVerifier refuses malformed tokens without a request',
-    () async {
-      final AdminCallerVerifier admin = AdminCallerVerifier(
-        FirebaseAdminApp.emulator(
-          projectId: 'demo-test',
-          authEmulatorHost: '127.0.0.1:1',
-        ),
-        allowEmulator: true,
-      );
-      await expectLater(
-        admin.appIdOf('not.a.jwt'),
-        throwsA(isA<CallerRejected>()),
-      );
-      await expectLater(
-        admin.uidOf('not-a-jwt'),
-        throwsA(isA<CallerRejected>()),
-      );
-    },
-  );
-
-  test(
-    'AdminCallerVerifier refuses an emulator app unless allowed, and a malformed project number',
-    () {
-      final FirebaseAdminApp emulator = FirebaseAdminApp.emulator(
-        projectId: 'demo-test',
-        authEmulatorHost: '127.0.0.1:1',
-      );
-      expect(() => AdminCallerVerifier(emulator), throwsArgumentError);
-      expect(
-        () => AdminCallerVerifier(
-          emulator,
-          allowEmulator: true,
-          projectNumber: '',
-        ),
-        throwsArgumentError,
-      );
-    },
-  );
 }
 
 /// Runs in its own isolate: serves, optionally answers one keep-alive request, and closes the server.

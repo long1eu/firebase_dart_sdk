@@ -4,7 +4,8 @@
 //   GA_API_SECRET       a Measurement Protocol API secret of that stream; never printed
 //   GA_REGION           optional: "eu" forwards to region1.google-analytics.com (default: www.google-analytics.com)
 //   PROJECT_ID          the Firebase project whose App Check and ID tokens are accepted
-//   PROJECT_NUMBER      optional: makes the App Check check exact
+//   PROJECT_NUMBER      the number of that project: App Check tokens name the project by its number, so the
+//                       check is exact only with it
 //   ALLOWED_APP_IDS     optional: the Firebase app ids that may send, comma-separated (checked against the
 //                       verified App Check token)
 //   REQUIRE_USER        "true" to accept only requests with a valid ID token (default: anonymous allowed; a
@@ -23,8 +24,7 @@
 import 'dart:io';
 
 import 'package:analytics_relay/analytics_relay.dart';
-import 'package:firebase_admin_dart/firebase_admin_dart.dart';
-import 'package:firebase_auth_providers_dart/adc.dart';
+import 'package:firebase_admin_sdk/firebase_admin_sdk.dart';
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
 
@@ -47,6 +47,12 @@ Future<void> main() async {
   };
   final String projectId =
       value('PROJECT_ID') ?? (throw StateError('Set PROJECT_ID.'));
+  final String projectNumber =
+      value('PROJECT_NUMBER') ??
+      (throw StateError(
+        'Set PROJECT_NUMBER to the number of the project (Firebase console > Project settings > General): '
+        'the App Check check needs it to be exact.',
+      ));
   final String? appIds = value('ALLOWED_APP_IDS');
   final Set<String>? allowedAppIds = appIds
       ?.split(',')
@@ -85,18 +91,15 @@ Future<void> main() async {
     );
   }
 
-  // FirebaseAdminApp needs a credential, but checking tokens never uses it: the keys are public. Application
-  // Default Credentials are looked up only if something asks for a token.
-  final FirebaseAdminApp admin = FirebaseAdminApp(
-    projectId: projectId,
-    credential: AdminCredential.iam(
-      applicationDefaultCredentials(scopes: AdminCredential.scopes),
-    ),
+  // Checking tokens needs no credential: the keys are public. Without one in the options, Application Default
+  // Credentials would be looked up only if something asked for an access token.
+  final FirebaseApp admin = FirebaseApp.initializeApp(
+    options: AppOptions(projectId: projectId),
   );
   // Throws at start for a PROJECT_NUMBER that is not a number.
   final AdminCallerVerifier verifier = AdminCallerVerifier(
     admin,
-    projectNumber: value('PROJECT_NUMBER'),
+    projectNumber: projectNumber,
   );
 
   final Handler handler = const Pipeline()

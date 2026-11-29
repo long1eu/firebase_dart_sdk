@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Discontinued: this package is no longer developed. Use Google's
+  [`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk); the README has a migration table. The
+  examples of this repository (`relay_guard`, `analytics_relay`, `error_reporting_relay`) moved to it.
 - `FirebaseAdminErrorCode` (enum, `unknown` for a code not listed) and `FirebaseAdminException.errorCode`, the
   typed form of `code`. `code` is unchanged. New values may come in any minor release, so a `switch` needs a
   `default` branch. `errorCode` is a new member of `FirebaseAdminException`: a class that implements it must add

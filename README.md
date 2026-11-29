@@ -103,7 +103,7 @@ from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migratio
 | [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) | 0.2.0 | Flutter apps written against the official `firebase_auth` API, on Linux or by choice elsewhere; needs `firebase_auth_providers_dart` 0.3.2 |
 | [`firebase_auth_secure_storage_dart`](firebase_auth/firebase_auth_secure_storage_dart/) | 0.1.0 | Command line tools and servers that keep the signed-in session in the system's secret store (macOS Keychain; Linux and Windows untested) instead of a file |
 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) | 0.2.0 | Apps and servers that upload, download and list Cloud Storage for Firebase objects ([guide](docs/guides/storage.md), [parity](docs/storage_parity.md)) |
-| [`firebase_admin_dart`](firebase_admin/firebase_admin_dart/) | 0.1.2 | Servers, tools and integration tests that mint custom tokens, manage users or verify ID tokens |
+| [`firebase_admin_dart`](firebase_admin/firebase_admin_dart/) | 0.1.2, discontinued | Nobody new: for custom tokens, users, ID token and App Check checks use Google's [`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk) ([Admin calls](docs/guides/admin.md)) |
 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) | 0.1.1 | Dart programs, servers and web apps that use the Realtime Database through this client ([guide](docs/guides/database.md), [parity](docs/database_parity.md)) |
 | [`firebase_database_dart_sqlite`](firebase_database/firebase_database_dart_sqlite/) | 0.1.1 | Anyone who wants the Realtime Database cache on disk on the VM or in Flutter |
 | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) | 0.1.0 | Flutter apps written against the official `firebase_database` API, on desktop |
@@ -256,7 +256,7 @@ code; he reviews and tests it. Response times are in the [support policy](docs/s
 
 This repository ports Firestore and the Firebase Core pieces it needs, a Firebase Auth client in
 `firebase_auth/firebase_auth_providers_dart`, and a few Firebase Auth admin calls in
-`firebase_admin/firebase_admin_dart`. `firebase_auth/firebase_auth_dart_platform` runs the official `firebase_auth` API
+`firebase_admin/firebase_admin_dart` (discontinued: use Google's `firebase_admin_sdk`). `firebase_auth/firebase_auth_dart_platform` runs the official `firebase_auth` API
 on top of the Auth client. The Auth client covers email, anonymous, custom token, email link and provider sign-in (with
 tokens the app holds, or through a loopback browser flow on desktop), phone sign-in, account management, linking, and
 TOTP and SMS multi-factor; it has no popup or redirect sign-in. Phone sign-in and SMS second factors were run against
@@ -301,7 +301,8 @@ older code from the original project and are not part of the migrated, tested se
 ## Packages
 
 The table at the top lists the packages. `cloud_firestore_dart` was formerly `cloud_firestore_vm` and
-`firebase_app_dart` was `firebase_core_vm`. `firebase_admin_dart` 0.1.0 is checked with unit
+`firebase_app_dart` was `firebase_core_vm`. `firebase_admin_dart` is discontinued in favour of Google's
+`firebase_admin_sdk`, which the examples use. Its 0.1.0 was checked with unit
 tests and the Auth emulator; on 2026-11-18 its main path also passed against one real project, keyless
 (Application Default Credentials of a person, custom tokens signed by IAM `signBlob`). Local signing with
 a key file, `findUserByEmail`, `updateUser`, `deleteUsers` and tenants were not run against a real
