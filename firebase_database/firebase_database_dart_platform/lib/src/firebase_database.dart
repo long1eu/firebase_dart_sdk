@@ -140,16 +140,14 @@ fs.FirebaseDatabase createClient(
 /// query operation that does I/O. `ref`, `child`, `parent`, `root`, `key`,
 /// `path`, `onDisconnect()` and an event stream not listened to yet do not
 /// create it. Deleting the FlutterFire app closes the client the instance
-/// has when the delete starts, unless that client was created while an
-/// earlier delete ran. A use while the delete runs (`firebase_core`
-/// has disposed the services, the core still has the app) creates a client
-/// that neither that delete nor a later one closes; on a core that keeps the
-/// `firebase_app_dart` app (the native and web ones) the instance keeps
-/// using it, also after the app was created again. A later use, after an
-/// app of the same name was created again with the same options, creates a
-/// new client with the stored settings when the instance has none open;
-/// with other options it throws a [StateError] (see [forApp]). After the
-/// client is created:
+/// has when the delete starts. A use while the delete runs (`firebase_core`
+/// has disposed the services, the core still has the app) throws
+/// `firebase_core`'s `no-app` exception and creates no client, unless it is
+/// this package's first use of that app (see `dartAppFor`). A later use,
+/// after an app of the same name was created again with the same options,
+/// creates a new client with the stored settings when the instance has none
+/// open; with other options it throws a [StateError] (see [forApp]). After
+/// the client is created:
 ///
 /// | Setter | Before the client | After it |
 /// |---|---|---|
