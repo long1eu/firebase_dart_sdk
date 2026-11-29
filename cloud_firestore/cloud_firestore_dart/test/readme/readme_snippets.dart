@@ -26,7 +26,6 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 import 'package:firebase_storage_dart/io.dart';
 import 'package:http/http.dart' as http;
-import 'package:rxdart/rxdart.dart';
 import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
 
@@ -112,13 +111,6 @@ class SortedMapStore implements CacheStore {
     }
     deletes.forEach(_data.remove);
   }
-}
-
-class AppDependencies extends PlatformDependencies {
-  final BehaviorSubject<bool> connectivity = BehaviorSubject<bool>.seeded(true);
-
-  @override
-  BehaviorSubject<bool> get onNetworkConnected => connectivity;
 }
 
 class City {
@@ -1095,9 +1087,9 @@ Future<void> firebaseAppGuideLine9() async {
   print(identical(Firebase.app('secondary'), secondary)); // true
 }
 
-// ../../docs/guides/firebase_app.md:93
-Future<void> firebaseAppGuideLine93() async {
-  final AppDependencies dependencies = AppDependencies();
+// ../../docs/guides/firebase_app.md:101
+Future<void> firebaseAppGuideLine101() async {
+  final StreamController<bool> connectivity = StreamController<bool>();
   final FirebaseApp connectedApp = FirebaseApp.withOptions(
     const FirebaseOptions(
       apiKey: '<YOUR_API_KEY>',
@@ -1105,11 +1097,13 @@ Future<void> firebaseAppGuideLine93() async {
       projectId: 'my-project',
     ),
     name: 'connected',
-    dependencies: dependencies,
+    dependencies: PlatformDependencies(
+      onNetworkConnectedChange: connectivity.stream,
+    ),
   );
 
   // From the plugin's callback:
-  dependencies.connectivity.add(true);
+  connectivity.add(true);
 }
 
 // ../../docs/guides/for_ai_agents.md:40

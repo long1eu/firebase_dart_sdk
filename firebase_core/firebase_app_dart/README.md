@@ -88,8 +88,8 @@ has the details.
   it in this repository (tokens come from `firebase_auth_providers_dart` or your own provider).
 - No heartbeat or analytics: `dataCollectionEnabled`, `trackingId`, `databaseURL`,
   `storageBucket` and `messagingSenderId` are stored, not used.
-- `onBackgroundChanged`, `headersBuilder` and `setAutomaticResourceManagementEnabled` are kept
-  from the original project; no service here reads them.
+- `headersBuilder` is kept from the original project; no service here reads it.
+  `setAutomaticResourceManagementEnabled` is deprecated: nothing reads the setting.
 - `FirebaseOptions.fromJson` reads its own key names (those of `toJson`), not
   `google-services.json` or the web config object.
 - The app reads its `PlatformDependencies` once, when it is created, and Firestore reads the

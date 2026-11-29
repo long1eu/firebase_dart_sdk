@@ -4,8 +4,8 @@
 
 import 'dart:async';
 
+import '../util/to_string_helper.dart';
 import 'auth.dart';
-import 'util/to_string_helper.dart';
 
 /// The source of the token that Firestore sends with each request (`Authorization: Bearer`).
 ///

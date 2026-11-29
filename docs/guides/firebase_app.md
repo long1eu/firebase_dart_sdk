@@ -75,33 +75,35 @@ Where the values come from:
 
 ## Platform dependencies
 
-A subclass of `PlatformDependencies` (from
-`package:firebase_app_dart/platform_dependencies.dart`), passed as `dependencies:` to
-`FirebaseApp.withOptions`, connects the app to its platform. Every member has a default:
+`PlatformDependencies` (from `package:firebase_app_dart/platform_dependencies.dart`), passed as
+`dependencies:` to `FirebaseApp.withOptions`, connects the app to its platform. Give its
+constructor the values you have (or subclass it and override the getters); every member has a
+default:
 
 | Member | What it is for | Default |
 | --- | --- | --- |
-| `onNetworkConnected` | emits `true` when the network is back; Firestore restarts its streams at once instead of waiting for its backoff | the built-in detector of `cloud_firestore_dart` on the VM, the browser events on the web |
-| `onBackgroundChanged` | emits `true` when the app goes to the background | never in the background |
+| `onNetworkConnectedChange`, `isNetworkConnected` | emits `true` when the network is back; Firestore restarts its streams at once instead of waiting for its backoff | the built-in detector of `cloud_firestore_dart` on the VM, the browser events on the web |
+| `onBackgroundChange`, `isInBackground` | emits `true` when the app goes to the background | never in the background |
 | `storage` | key/value storage that survives restarts | in memory |
 | `authProvider` | the ID or access token sent with Firestore requests | none: unauthenticated |
 | `appCheckProvider` | the App Check token sent in `x-firebase-appcheck` | none |
 | `headersBuilder` | extra request headers | none; Firestore does not use it |
 
+The app listens to the two streams once, when it is created; they need not replay their value,
+which starts as `isNetworkConnected` and `isInBackground`. The app passes them on as
+`app.onNetworkConnectedChange` and `app.onBackgroundChange`, broadcast streams without replay,
+and keeps the last values in `app.isNetworkConnected` and `app.isInBackground`. The
+`BehaviorSubject` getters `onNetworkConnected` and `onBackgroundChanged` of 0.2 still work, and
+are deprecated on `PlatformDependencies`.
+
 For example, connectivity events from a plugin such as `connectivity_plus`:
 
 ```dart
+import 'dart:async';
+
 import 'package:firebase_app_dart/platform_dependencies.dart';
-import 'package:rxdart/rxdart.dart';
 
-class AppDependencies extends PlatformDependencies {
-  final BehaviorSubject<bool> connectivity = BehaviorSubject<bool>.seeded(true);
-
-  @override
-  BehaviorSubject<bool> get onNetworkConnected => connectivity;
-}
-
-final AppDependencies dependencies = AppDependencies();
+final StreamController<bool> connectivity = StreamController<bool>();
 final FirebaseApp connectedApp = FirebaseApp.withOptions(
   const FirebaseOptions(
     apiKey: '<YOUR_API_KEY>',
@@ -109,11 +111,13 @@ final FirebaseApp connectedApp = FirebaseApp.withOptions(
     projectId: 'my-project',
   ),
   name: 'connected',
-  dependencies: dependencies,
+  dependencies: PlatformDependencies(
+    onNetworkConnectedChange: connectivity.stream,
+  ),
 );
 
 // From the plugin's callback:
-dependencies.connectivity.add(true);
+connectivity.add(true);
 ```
 
 `authProvider` and `appCheckProvider` can also be set on the app later

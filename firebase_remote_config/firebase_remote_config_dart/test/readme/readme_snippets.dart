@@ -14,23 +14,11 @@ import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 import 'package:firebase_installations_dart/io.dart';
 import 'package:firebase_installations_dart/web.dart';
 import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart';
-import 'package:rxdart/rxdart.dart';
 
 late FirebaseApp app;
 late KeyValueStore store;
 late FirebaseInstallations installations;
 late FirebaseRemoteConfig remoteConfig;
-
-class AppDependencies extends PlatformDependencies {
-  final BehaviorSubject<bool> background = BehaviorSubject<bool>.seeded(false);
-  final BehaviorSubject<bool> connectivity = BehaviorSubject<bool>.seeded(true);
-
-  @override
-  BehaviorSubject<bool> get onBackgroundChanged => background;
-
-  @override
-  BehaviorSubject<bool> get onNetworkConnected => connectivity;
-}
 
 // README.md:62
 Future<void> remoteConfigReadmeLine62() async {
@@ -368,20 +356,26 @@ Future<void> remoteConfigGuideLine368() async {
 
 // ../../docs/guides/remote_config.md:407
 Future<void> remoteConfigGuideLine407() async {
-  FirebaseApp appWithLifecycle(AppDependencies dependencies) {
+  final StreamController<bool> background = StreamController<bool>();
+  final StreamController<bool> connectivity = StreamController<bool>();
+
+  FirebaseApp appWithLifecycle() {
     return FirebaseApp.withOptions(
       const FirebaseOptions(
         apiKey: 'AIzaSyDummyDummyDummyDummyDummyDummyDum', // placeholder: use your own key
         appId: '1:123456789012:web:0123456789abcdef',
         projectId: 'my-project',
       ),
-      dependencies: dependencies,
+      dependencies: PlatformDependencies(
+        onBackgroundChange: background.stream,
+        onNetworkConnectedChange: connectivity.stream,
+      ),
     );
   }
 }
 
-// ../../docs/guides/remote_config.md:524
-Future<void> remoteConfigGuideLine524() async {
+// ../../docs/guides/remote_config.md:520
+Future<void> remoteConfigGuideLine520() async {
   Future<void> safeFetch(FirebaseRemoteConfig remoteConfig) async {
     try {
       await remoteConfig.fetchAndActivate();
@@ -400,8 +394,8 @@ Future<void> remoteConfigGuideLine524() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:563
-Future<void> remoteConfigGuideLine563() async {
+// ../../docs/guides/remote_config.md:559
+Future<void> remoteConfigGuideLine559() async {
   FirebaseInstallations restricted(FirebaseApp app, KeyValueStore store) {
     return FirebaseInstallations(
       app,

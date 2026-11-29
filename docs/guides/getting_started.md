@@ -166,7 +166,7 @@ Two Flutter specifics:
   client takes the cache over (see [Several clients on one cache](multiple_clients.md)).
 - **Connectivity**: on the VM the client notices a new network address by itself while it is
   offline. You can also feed it the connectivity events of a plugin through
-  `PlatformDependencies.onNetworkConnected`; see
+  `PlatformDependencies.onNetworkConnectedChange`; see
   [Connectivity](offline_persistence.md#connectivity).
 
 ## The web

@@ -19,6 +19,31 @@
 - Documentation: stream semantics of `onDeleteApp` and `onDataCollectionChange` (broadcast, no replay, closed on
   delete). The library comments use `@docImport` instead of imports that only the documentation needs.
 
+- `PlatformDependencies` takes its values as named constructor parameters: `onNetworkConnectedChange` and
+  `isNetworkConnected`, `onBackgroundChange` and `isInBackground` (plain `Stream<bool>`s and their values before the
+  first event), `storage`, `authProvider` and `appCheckProvider`. A subclass that overrides the getters keeps working.
+  Migration: `PlatformDependencies(onNetworkConnectedChange: connectivity.stream)` instead of a subclass that
+  returns a `BehaviorSubject`.
+- `FirebaseApp.onNetworkConnectedChange`, `isNetworkConnected`, `onBackgroundChange` and `isInBackground`: the
+  events of the platform dependencies as broadcast streams without replay, closed when the app is deleted, and the
+  last values. They follow both the new streams and the `BehaviorSubject`s of 0.2. Deleting the app cancels its
+  subscription to the streams of the dependencies.
+- Deprecated `PlatformDependencies.onNetworkConnected` and `onBackgroundChanged` (`BehaviorSubject`s of
+  `package:rxdart`). The app reads them only when the new streams are null. Migration: override or pass
+  `onNetworkConnectedChange` / `onBackgroundChange`, and read `app.isNetworkConnected` / `app.isInBackground`
+  instead of `.value`. `FirebaseApp.onNetworkConnected` and `onBackgroundChanged` are not deprecated yet: the other
+  packages of this repository still read them.
+- Deprecated `FirebaseApp.setAutomaticResourceManagementEnabled`: nothing reads the setting. Migration: remove the
+  call.
+- Deprecated the members through which `FirebaseApp` is a `LocalStorage` and an `AuthTokenProvider` (`get`, `set`,
+  `getAccessToken`, `uid`, `onTokenChanged`); the app stops implementing those interfaces in the next breaking
+  release. Migration: `app.storage.get(key)`, `app.storage.set(key, value)`, `app.authProvider.getAccessToken(...)`,
+  `app.authProvider.uid`, `app.authProvider.onTokenChanged`.
+- Deprecated the top-level `isMobile`, `isDesktop` and `isWeb`. Migration: `Platform` of `dart:io`, `kIsWeb` of
+  Flutter, or `bool.fromEnvironment('dart.library.js_interop')`.
+- Internal: the sources under `lib/src/internal/` moved to `lib/src/providers/` and `lib/src/util/`; the libraries
+  `firebase_app_dart.dart` and `internal.dart` export the same names.
+
 ## 0.2.3
 
 - Doc comments of `isAutomaticDataCollectionEnabled` name its reader.

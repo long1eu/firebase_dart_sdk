@@ -108,7 +108,7 @@ abstract final class Firebase {
 /// Each name can be used by one app at a time: [delete] an app to free its name.
 ///
 /// The app also connects the services to the platform they run on. It implements
-/// `PlatformDependencies`: every member ([onNetworkConnected], [storage], [authProvider],
+/// `PlatformDependencies`: every member ([onNetworkConnectedChange], [storage], [authProvider],
 /// [appCheckProvider], ...) answers with the value of the `dependencies` passed to
 /// [FirebaseApp.withOptions], or with a default when there are none. A service reads them when it
 /// is created, so set [authProvider] and [appCheckProvider] before you create the Firestore
@@ -270,6 +270,7 @@ class FirebaseApp with _PlatformDependenciesMixin {
       _deleteSink.add(_name);
       _deleteSink.close();
       _dataCollectionChangeSink.close();
+      _closePlatformDependencies();
     }
     return Future<void>.value();
   }
@@ -281,6 +282,9 @@ class FirebaseApp with _PlatformDependenciesMixin {
   ///
   /// Throws a [StateError] after [delete]. The setting changes before the call returns; the future
   /// completes right away.
+  @Deprecated(
+    'Nothing reads this setting; removed in the next breaking release.',
+  )
   // Published API; batch B/C.
   // ignore: avoid_positional_boolean_parameters
   Future<void> setAutomaticResourceManagementEnabled(bool enabled) {
@@ -415,30 +419,112 @@ mixin _PlatformDependenciesMixin
 
   BehaviorSubject<bool>? _onBackgroundChanged;
   BehaviorSubject<bool>? _onNetworkConnected;
+  final StreamController<bool> _backgroundChangeSink =
+      StreamController<bool>.broadcast();
+  final StreamController<bool> _networkConnectedChangeSink =
+      StreamController<bool>.broadcast();
+  final List<StreamSubscription<bool>> _platformSubscriptions =
+      <StreamSubscription<bool>>[];
   HeaderBuilder? _headersBuilder;
   LocalStorage? _storage;
   AuthTokenProvider? _authProvider;
   AppCheckTokenProvider? _appCheckProvider;
 
   void _initPlatformDependencies() {
+    final PlatformDependencies? dependencies = _dependencies;
     // Without platform dependencies the defaults are created once, so that
     // everything that listens (or adds) works on the same subject.
-    _onBackgroundChanged =
-        _dependencies?.onBackgroundChanged ??
-        BehaviorSubject<bool>.seeded(false);
-    _onNetworkConnected =
-        _dependencies?.onNetworkConnected ?? BehaviorSubject<bool>.seeded(true);
-    _headersBuilder = _dependencies?.headersBuilder;
-    _storage = _dependencies?.storage;
-    _authProvider = _dependencies?.authProvider;
-    _appCheckProvider = _dependencies?.appCheckProvider;
+    _onBackgroundChanged = _platformSubject(
+      dependencies?.onBackgroundChange,
+      dependencies?.isInBackground ?? false,
+      () => dependencies?.onBackgroundChanged,
+      _backgroundChangeSink,
+    );
+    _onNetworkConnected = _platformSubject(
+      dependencies?.onNetworkConnectedChange,
+      dependencies?.isNetworkConnected ?? true,
+      () => dependencies?.onNetworkConnected,
+      _networkConnectedChangeSink,
+    );
+    _headersBuilder = dependencies?.headersBuilder;
+    _storage = dependencies?.storage;
+    _authProvider = dependencies?.authProvider;
+    _appCheckProvider = dependencies?.appCheckProvider;
   }
+
+  /// The subject behind a legacy getter: fed by [changes] when the dependencies give that stream,
+  /// else the [legacy] subject of the dependencies, else a subject of its own. Every later event
+  /// of the subject (not the value it replays now) goes to [sink].
+  BehaviorSubject<bool> _platformSubject(
+    Stream<bool>? changes,
+    bool initial,
+    BehaviorSubject<bool>? Function() legacy,
+    StreamController<bool> sink,
+  ) {
+    final BehaviorSubject<bool> subject;
+    if (changes != null) {
+      subject = BehaviorSubject<bool>.seeded(initial);
+      _platformSubscriptions.add(
+        changes.listen(subject.add, onError: subject.addError),
+      );
+    } else {
+      subject = legacy() ?? BehaviorSubject<bool>.seeded(initial);
+    }
+    _platformSubscriptions.add(
+      subject
+          .skip(subject.hasValue ? 1 : 0)
+          .listen(sink.add, onError: sink.addError),
+    );
+    return subject;
+  }
+
+  void _closePlatformDependencies() {
+    // The streams of the dependencies belong to the caller: the cancels are
+    // not awaited.
+    for (final StreamSubscription<bool> subscription
+        in _platformSubscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _platformSubscriptions.clear();
+    _backgroundChangeSink.close();
+    _networkConnectedChangeSink.close();
+  }
+
+  /// Emits `true` when the device has a network connection and `false` when it lost it: the
+  /// events of the platform dependencies (their `onNetworkConnectedChange`, or the deprecated
+  /// `onNetworkConnected`). Without dependencies only an `add` to [onNetworkConnected] feeds it.
+  ///
+  /// A broadcast stream that does not replay: read [isNetworkConnected] for the current value. It
+  /// closes when the app is deleted.
+  @override
+  Stream<bool> get onNetworkConnectedChange =>
+      _networkConnectedChangeSink.stream;
+
+  /// Whether the device has a network connection: the last event of [onNetworkConnectedChange],
+  /// or the initial value of the platform dependencies (default `true`).
+  @override
+  bool get isNetworkConnected => _onNetworkConnected!.valueOrNull ?? true;
+
+  /// Emits `true` when the app goes to the background and `false` when it comes back: the events
+  /// of the platform dependencies (their `onBackgroundChange`, or the deprecated
+  /// `onBackgroundChanged`). Without dependencies only an `add` to [onBackgroundChanged] feeds it.
+  ///
+  /// A broadcast stream that does not replay: read [isInBackground] for the current value. It
+  /// closes when the app is deleted. Remote Config realtime closes its stream while the app is in
+  /// the background.
+  @override
+  Stream<bool> get onBackgroundChange => _backgroundChangeSink.stream;
+
+  /// Whether the app is in the background: the last event of [onBackgroundChange], or the initial
+  /// value of the platform dependencies (default `false`).
+  @override
+  bool get isInBackground => _onBackgroundChanged!.valueOrNull ?? false;
 
   /// Emits `true` when the app goes to the background and `false` when it comes back.
   ///
   /// The subject of the platform dependencies, read once when the app was created; without
-  /// dependencies a subject of its own, seeded with `false`. No service of this repository reads
-  /// it.
+  /// dependencies a subject of its own, seeded with `false`. Superseded by [onBackgroundChange]
+  /// and [isInBackground]: it will be deprecated once the packages of this repository read those.
   @override
   BehaviorSubject<bool> get onBackgroundChanged {
     return _onBackgroundChanged!;
@@ -449,7 +535,8 @@ mixin _PlatformDependenciesMixin
   /// The subject of the platform dependencies, read once when the app was created; without
   /// dependencies a subject of its own, seeded with `true`. `cloud_firestore_dart` listens to it
   /// (skipping the current value): a `true` restarts failed streams at once instead of after their
-  /// backoff.
+  /// backoff. Superseded by [onNetworkConnectedChange] and [isNetworkConnected]: it will be
+  /// deprecated once the packages of this repository read those.
   @override
   BehaviorSubject<bool> get onNetworkConnected {
     return _onNetworkConnected!;
@@ -512,6 +599,9 @@ mixin _PlatformDependenciesMixin
 
   /// The value stored in memory under [key], or null. Used when the app has no platform
   /// dependencies with a storage of their own; read [storage] instead of calling this.
+  @Deprecated(
+    'Use storage.get; FirebaseApp stops implementing LocalStorage in the next breaking release.',
+  )
   @override
   String? get(String key) {
     return _map[key];
@@ -519,6 +609,9 @@ mixin _PlatformDependenciesMixin
 
   /// Stores [value] in memory under [key]; null removes it. Used when the app has no platform
   /// dependencies with a storage of their own; use [storage] instead of calling this.
+  @Deprecated(
+    'Use storage.set; FirebaseApp stops implementing LocalStorage in the next breaking release.',
+  )
   @override
   Future<void> set(String key, String? value) async {
     if (value == null) {
@@ -532,17 +625,29 @@ mixin _PlatformDependenciesMixin
 
   /// Always throws a [StateError]: the app is the token provider of last resort, which has no
   /// user. Call `authProvider.getAccessToken` instead.
+  @Deprecated(
+    'Use authProvider.getAccessToken; FirebaseApp stops implementing AuthTokenProvider in the next '
+    'breaking release.',
+  )
   @override
   Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
     throw StateError('No AuthTokenProvider has been set on this app.');
   }
 
   /// Always throws a [StateError] (see [getAccessToken]). Read `authProvider.uid` instead.
+  @Deprecated(
+    'Use authProvider.uid; FirebaseApp stops implementing AuthTokenProvider in the next breaking '
+    'release.',
+  )
   @override
   String get uid =>
       throw StateError('No AuthTokenProvider has been set on this app.');
 
   /// An empty stream (see [getAccessToken]). Listen to `authProvider.onTokenChanged` instead.
+  @Deprecated(
+    'Use authProvider.onTokenChanged; FirebaseApp stops implementing AuthTokenProvider in the next '
+    'breaking release.',
+  )
   @override
   Stream<AuthTokenChange> get onTokenChanged =>
       const Stream<AuthTokenChange>.empty();

@@ -6,7 +6,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 
-import 'util/to_string_helper.dart';
+import '../util/to_string_helper.dart';
 
 /// A token returned by `AuthTokenProvider.getAccessToken`, with the claims of its payload.
 ///

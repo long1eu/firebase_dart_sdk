@@ -10,69 +10,120 @@ import 'package:rxdart/rxdart.dart';
 /// The services a `FirebaseApp` needs from the platform it runs on: storage, connectivity and
 /// background events, and the auth and App Check token providers.
 ///
-/// Subclass it, override the members you can supply, and pass an instance as `dependencies:` to
-/// `FirebaseApp.withOptions`. The app reads each member **once**, when it is created, so a member
-/// that returns a stream must return the same object every time: keep it in a field. Every member
-/// has a default:
+/// Pass the values to the constructor, or subclass it and override the members you can supply, and
+/// give the instance as `dependencies:` to `FirebaseApp.withOptions`. The app reads each member
+/// **once**, when it is created. Every member has a default:
 ///
 /// | Member | Default | Who reads it |
 /// | --- | --- | --- |
-/// | [onNetworkConnected] | always connected | Firestore, Realtime Database and Remote Config realtime: `true` retries at once |
-/// | [onBackgroundChanged] | never in the background | Remote Config realtime: `true` closes the stream, `false` reopens it |
+/// | [onNetworkConnectedChange], [isNetworkConnected] | always connected | Firestore, Realtime Database and Remote Config realtime: `true` retries at once |
+/// | [onBackgroundChange], [isInBackground] | never in the background | Remote Config realtime: `true` closes the stream, `false` reopens it |
 /// | [storage] | this object, in memory | `FirebaseApp.setAutomaticDataCollectionEnabled` |
 /// | [authProvider] | none: requests carry no token | Firestore, Storage, Realtime Database, Analytics, Error Reporting |
 /// | [appCheckProvider] | none: no App Check header | Firestore, `FirebaseUserAuth`, Storage, Realtime Database, Analytics, Error Reporting |
 /// | [headersBuilder] | none | nobody in this repository |
 ///
 /// ```dart
+/// import 'dart:async';
+///
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
 /// import 'package:firebase_app_dart/platform_dependencies.dart';
-/// import 'package:rxdart/rxdart.dart';
-///
-/// class AppDependencies extends PlatformDependencies {
-///   /// Fed by a connectivity plugin, for example `connectivity_plus`.
-///   final BehaviorSubject<bool> connectivity = BehaviorSubject<bool>.seeded(true);
-///
-///   @override
-///   BehaviorSubject<bool> get onNetworkConnected => connectivity;
-/// }
 ///
 /// void main() {
-///   final AppDependencies dependencies = AppDependencies();
+///   // Fed by a connectivity plugin, for example `connectivity_plus`.
+///   final StreamController<bool> connectivity = StreamController<bool>();
 ///   FirebaseApp.withOptions(
 ///     const FirebaseOptions(
 ///       apiKey: '<YOUR_API_KEY>',
 ///       appId: '1:1234567890:dart:example',
 ///       projectId: 'my-project',
 ///     ),
-///     dependencies: dependencies,
+///     dependencies: PlatformDependencies(
+///       onNetworkConnectedChange: connectivity.stream,
+///     ),
 ///   );
-///   dependencies.connectivity.add(false); // the device went offline
+///   connectivity.add(false); // the device went offline
 /// }
 /// ```
 class PlatformDependencies extends LocalStorage {
-  /// Creates the default dependencies: an in-memory [LocalStorage], always connected, never in the
-  /// background, and no token providers.
-  PlatformDependencies();
+  /// Creates the dependencies. Each parameter left out keeps its default: an in-memory
+  /// [LocalStorage], always connected, never in the background, and no token providers.
+  ///
+  /// [onNetworkConnectedChange] and [onBackgroundChange] are listened to once, by the app, when it
+  /// is created; [isNetworkConnected] and [isInBackground] are the values before their first event.
+  PlatformDependencies({
+    Stream<bool>? onNetworkConnectedChange,
+    bool isNetworkConnected = true,
+    Stream<bool>? onBackgroundChange,
+    bool isInBackground = false,
+    LocalStorage? storage,
+    AuthTokenProvider? authProvider,
+    AppCheckTokenProvider? appCheckProvider,
+  }) : _onNetworkConnectedChange = onNetworkConnectedChange,
+       _isNetworkConnected = isNetworkConnected,
+       _onBackgroundChange = onBackgroundChange,
+       _isInBackground = isInBackground,
+       _storage = storage,
+       _authProvider = authProvider,
+       _appCheckProvider = appCheckProvider;
+
+  final Stream<bool>? _onNetworkConnectedChange;
+  final bool _isNetworkConnected;
+  final Stream<bool>? _onBackgroundChange;
+  final bool _isInBackground;
+  final LocalStorage? _storage;
+  final AuthTokenProvider? _authProvider;
+  final AppCheckTokenProvider? _appCheckProvider;
 
   final Map<String, String> _map = <String, String>{};
 
+  /// Emits `true` when the device has a network connection and `false` when it lost it; null (the
+  /// default) when the dependencies give no connectivity events.
+  ///
+  /// The app listens to it once, when it is created, and the stream need not replay: the value
+  /// before its first event is [isNetworkConnected]. Firestore restarts the streams that failed at
+  /// every `true`, without waiting for their backoff, and the first event switches off the
+  /// built-in connectivity detector of `cloud_firestore_dart` for good.
+  ///
+  /// When it is null, the app reads the deprecated [onNetworkConnected] instead.
+  Stream<bool>? get onNetworkConnectedChange => _onNetworkConnectedChange;
+
+  /// Whether the device has a network connection before [onNetworkConnectedChange] emits. Default
+  /// `true`.
+  bool get isNetworkConnected => _isNetworkConnected;
+
+  /// Emits `true` when the app goes to the background and `false` when it comes back; null (the
+  /// default) when the dependencies give no lifecycle events.
+  ///
+  /// The app listens to it once, when it is created; the value before its first event is
+  /// [isInBackground]. When it is null, the app reads the deprecated [onBackgroundChanged]
+  /// instead.
+  Stream<bool>? get onBackgroundChange => _onBackgroundChange;
+
+  /// Whether the app is in the background before [onBackgroundChange] emits. Default `false`.
+  bool get isInBackground => _isInBackground;
+
   /// Emits `true` when the app goes to the background and `false` when it comes back.
   ///
-  /// The default returns a new subject seeded with `false` on every call. No service of this
-  /// repository reads it.
+  /// Read by the app only when [onBackgroundChange] is null. The default returns a new subject
+  /// seeded with [isInBackground] on every call.
+  @Deprecated(
+    'Use onBackgroundChange and isInBackground; removed in the next breaking release.',
+  )
   BehaviorSubject<bool> get onBackgroundChanged {
-    return BehaviorSubject<bool>.seeded(false);
+    return BehaviorSubject<bool>.seeded(isInBackground);
   }
 
   /// Emits `true` when the device has a network connection and `false` when it lost it.
   ///
-  /// The default returns a new subject seeded with `true` on every call. Override it with a field
-  /// that your connectivity source feeds. Firestore skips the current value; every later `true`
-  /// restarts the streams that failed, without waiting for their backoff, and the first event
-  /// switches off the built-in connectivity detector of `cloud_firestore_dart` for good.
+  /// Read by the app only when [onNetworkConnectedChange] is null. The default returns a new
+  /// subject seeded with [isNetworkConnected] on every call; an override returns the same subject
+  /// every time (a field).
+  @Deprecated(
+    'Use onNetworkConnectedChange and isNetworkConnected; removed in the next breaking release.',
+  )
   BehaviorSubject<bool> get onNetworkConnected {
-    return BehaviorSubject<bool>.seeded(true);
+    return BehaviorSubject<bool>.seeded(isNetworkConnected);
   }
 
   /// Extra headers for the requests of Firebase services. Default null.
@@ -80,27 +131,28 @@ class PlatformDependencies extends LocalStorage {
   /// Kept from the original project: no service of this repository calls it.
   HeaderBuilder? get headersBuilder => null;
 
-  /// Key/value storage that survives a restart of the app. The default is this object, which keeps
-  /// the values in memory ([get] and [set]).
+  /// Key/value storage that survives a restart of the app: the `storage` given to the
+  /// constructor, else this object, which keeps the values in memory ([get] and [set]).
   ///
   /// `FirebaseApp` keeps the data collection setting in it. Firebase Auth sessions are not kept
   /// here: `FirebaseUserAuth` has an `AuthStorage` of its own.
-  LocalStorage get storage => this;
+  LocalStorage get storage => _storage ?? this;
 
-  /// The source of the token that Firestore sends with each request. Default null: requests carry
-  /// no token, and the security rules see no user.
+  /// The source of the token that Firestore sends with each request: the `authProvider` given to
+  /// the constructor, else null (requests carry no token, and the security rules see no user).
   ///
   /// You can also leave it null and set `FirebaseApp.authProvider` later, before the Firestore
   /// instance is created; `FirebaseUserAuth.forApp` of `package:firebase_auth_providers_dart` does
   /// that.
-  AuthTokenProvider? get authProvider => null;
+  AuthTokenProvider? get authProvider => _authProvider;
 
   /// Firestore sends the token of this provider in the `x-firebase-appcheck` header of every
-  /// request. Default null: no App Check header is sent.
+  /// request: the `appCheckProvider` given to the constructor, else null (no App Check header is
+  /// sent).
   ///
   /// Firestore, `FirebaseUserAuth` and the Realtime Database read it once, when they are created: set
   /// it before. The other services read it at each request.
-  AppCheckTokenProvider? get appCheckProvider => null;
+  AppCheckTokenProvider? get appCheckProvider => _appCheckProvider;
 
   /// The value stored in memory under [key], or null.
   @override

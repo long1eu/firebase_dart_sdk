@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:firebase_app_dart/src/internal/auth.dart';
-import 'package:firebase_app_dart/src/internal/util/base64_utils.dart';
+import 'package:firebase_app_dart/src/providers/auth.dart';
+import 'package:firebase_app_dart/src/util/base64_utils.dart';
 import 'package:test/test.dart';
 
 String _jwt(Map<String, dynamic> claims) {

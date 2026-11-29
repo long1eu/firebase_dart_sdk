@@ -1,3 +1,9 @@
+## Unreleased
+
+- `dartAppFor` with `dependencies` and a token provider: the app gets the connectivity and background streams of
+  those dependencies (`onNetworkConnectedChange`, `onBackgroundChange` of `firebase_app_dart`) and their initial
+  values, as it already got their `BehaviorSubject`s. Needs the release of `firebase_app_dart` that adds them.
+
 ## 0.1.3
 
 - `FlutterFireLimitedUseAppCheckProvider`: the bridge with `getLimitedUseToken`. It extends

@@ -32,11 +32,12 @@ library;
 export 'src/firebase_app.dart';
 export 'src/firebase_error.dart';
 export 'src/firebase_options.dart';
-export 'src/internal/app_check.dart'
+export 'src/providers/app_check.dart'
     show
         AppCheckTokenResult,
         AppCheckTokenProvider,
         LimitedUseAppCheckTokenProvider;
-export 'src/internal/auth.dart' show GetTokenResult;
-export 'src/internal/internal.dart' show AuthTokenProvider, AuthTokenChange;
+export 'src/providers/auth.dart' show GetTokenResult;
+export 'src/providers/auth_token_provider.dart'
+    show AuthTokenProvider, AuthTokenChange;
 export 'src/platform_js.dart' if (dart.library.io) 'src/platform_io.dart';

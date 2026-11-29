@@ -501,7 +501,7 @@ it retry at once instead of waiting for the backoff:
   has no timer. In a test, after a 16 second outage a listener received a change 40 to 140 ms
   after such a hint, and 2 to 8 seconds after the network was back without one (the rest of
   the backoff, which is random). Only tested on macOS; the hint itself was simulated.
-- **From your app**: subclass `PlatformDependencies`, override `onNetworkConnected` and feed
+- **From your app**: give `PlatformDependencies` an `onNetworkConnectedChange` stream and feed
   it from your own source (for example the `connectivity_plus` plugin in a Flutter app).
   Firestore restarts its streams, resetting the backoff, on every `true` event (after a 5
   second debounce); `false` is ignored. The first event from the app switches the built-in

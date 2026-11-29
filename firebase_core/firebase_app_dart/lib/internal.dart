@@ -6,9 +6,9 @@
 /// releases, without notice. Do not import it from application code.
 library;
 
-export 'src/internal/app_check.dart';
-export 'src/internal/auth.dart';
-export 'src/internal/internal.dart';
-export 'src/internal/util/log.dart';
-export 'src/internal/util/preconditions.dart';
-export 'src/internal/util/to_string_helper.dart';
+export 'src/providers/app_check.dart';
+export 'src/providers/auth.dart';
+export 'src/providers/auth_token_provider.dart';
+export 'src/util/log.dart';
+export 'src/util/preconditions.dart';
+export 'src/util/to_string_helper.dart';

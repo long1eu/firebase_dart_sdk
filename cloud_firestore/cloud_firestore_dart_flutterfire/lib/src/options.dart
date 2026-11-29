@@ -101,11 +101,29 @@ class _BridgeDependencies extends PlatformDependencies {
       _appCheck ?? _inner?.appCheckProvider;
 
   @override
+  Stream<bool>? get onNetworkConnectedChange =>
+      _inner?.onNetworkConnectedChange;
+
+  @override
+  bool get isNetworkConnected =>
+      _inner?.isNetworkConnected ?? super.isNetworkConnected;
+
+  @override
+  Stream<bool>? get onBackgroundChange => _inner?.onBackgroundChange;
+
+  @override
+  bool get isInBackground => _inner?.isInBackground ?? super.isInBackground;
+
+  // Forwarded for dependencies that still override the deprecated subjects; the app reads them
+  // only when the streams above are null.
+  @override
   BehaviorSubject<bool> get onNetworkConnected =>
+      // ignore: deprecated_member_use
       _inner?.onNetworkConnected ?? super.onNetworkConnected;
 
   @override
   BehaviorSubject<bool> get onBackgroundChanged =>
+      // ignore: deprecated_member_use
       _inner?.onBackgroundChanged ?? super.onBackgroundChanged;
 
   @override

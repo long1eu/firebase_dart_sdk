@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:firebase_app_dart/platform_dependencies.dart';
 import 'package:firebase_core/firebase_core.dart' as flutterfire;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -284,6 +285,26 @@ void main() {
         ),
         throwsStateError,
       );
+    });
+
+    test('dartAppFor keeps the connectivity of the dependencies', () async {
+      final StreamController<bool> network = StreamController<bool>();
+      final FirebaseApp app = dartAppFor(
+        '[DEFAULT]',
+        options,
+        dependencies: PlatformDependencies(
+          onNetworkConnectedChange: network.stream,
+          isNetworkConnected: false,
+          onBackgroundChange: const Stream<bool>.empty(),
+          isInBackground: true,
+        ),
+        authProvider: FakeAuth().provider(),
+      );
+      expect(app.isNetworkConnected, isFalse);
+      expect(app.isInBackground, isTrue);
+      network.add(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(app.isNetworkConnected, isTrue);
     });
   });
 }

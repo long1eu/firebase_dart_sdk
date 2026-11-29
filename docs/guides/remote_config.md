@@ -398,36 +398,32 @@ How it behaves:
   stream that never has an error event: `stream-error` after 8 consecutive failures (it keeps reconnecting),
   `update-message-invalid` and `update-not-fetched`.
 - **Tell the app about the network and the foreground.** `FirebaseApp` has two streams for it,
-  `onBackgroundChanged` and `onNetworkConnected`. By default the first never says "background" and the second never
-  says "offline", and a desktop program has no operating system that feeds them. Overriding these two getters of
-  `PlatformDependencies` is all that is needed; your program feeds the two subjects (when the window is hidden, when
-  the network drops). The web needs no override for the foreground: a hidden tab already counts as the background.
-  Give the app your own source:
+  `onBackgroundChange` and `onNetworkConnectedChange`. By default the first never says "background" and the second
+  never says "offline", and a desktop program has no operating system that feeds them. Giving `PlatformDependencies`
+  two streams is all that is needed; your program feeds them (when the window is hidden, when the network drops).
+  The web needs no stream for the foreground: a hidden tab already counts as the background. Give the app your own
+  source:
 
 ```dart
+import 'dart:async';
+
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_app_dart/platform_dependencies.dart';
-import 'package:rxdart/rxdart.dart';
 
-class AppDependencies extends PlatformDependencies {
-  final BehaviorSubject<bool> background = BehaviorSubject<bool>.seeded(false);
-  final BehaviorSubject<bool> connectivity = BehaviorSubject<bool>.seeded(true);
+final StreamController<bool> background = StreamController<bool>();
+final StreamController<bool> connectivity = StreamController<bool>();
 
-  @override
-  BehaviorSubject<bool> get onBackgroundChanged => background;
-
-  @override
-  BehaviorSubject<bool> get onNetworkConnected => connectivity;
-}
-
-FirebaseApp appWithLifecycle(AppDependencies dependencies) {
+FirebaseApp appWithLifecycle() {
   return FirebaseApp.withOptions(
     const FirebaseOptions(
       apiKey: 'AIzaSyDummyDummyDummyDummyDummyDummyDum', // placeholder: use your own key
       appId: '1:123456789012:web:0123456789abcdef',
       projectId: 'my-project',
     ),
-    dependencies: dependencies,
+    dependencies: PlatformDependencies(
+      onBackgroundChange: background.stream,
+      onNetworkConnectedChange: connectivity.stream,
+    ),
   );
 }
 ```

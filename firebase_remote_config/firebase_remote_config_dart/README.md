@@ -227,9 +227,9 @@ final StreamSubscription<FirebaseRemoteConfigException> warnings = remoteConfig.
   refused request that retrying will not change, a configuration error). Listen again to try again.
 - The problems it recovers from go to `onRealtimeWarning` instead (a broadcast stream that never has an error
   event): `stream-error` after eight failures in a row, `update-message-invalid` and `update-not-fetched`.
-- Feed the app's `onBackgroundChanged` and `onNetworkConnected` (through `PlatformDependencies`); by
-  default the app never goes to the background and is always connected. A change of
-  `onNetworkConnected` from `false` to `true` clears the failure backoff and reconnects at once, still after the 1 s floor and
+- Feed the app's background and network events (`onBackgroundChange` and `onNetworkConnectedChange` of
+  `PlatformDependencies`); by default the app never goes to the background and is always connected. A change of
+  the network from `false` to `true` clears the failure backoff and reconnects at once, still after the 1 s floor and
   after any pause the server asked for with `retryIntervalSeconds`; a `true` that follows a `true` does nothing.
 - On failures the client backs off (seconds for network failures, at most about 7 minutes; minutes for
   server throttling) and keeps trying; after eight failures in a row it reports one `stream-error` on `onRealtimeWarning`. A connection with
