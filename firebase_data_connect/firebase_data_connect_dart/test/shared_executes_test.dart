@@ -486,6 +486,11 @@ void main() {
       final List<Future<_Result>> results = <Future<_Result>>[
         for (int i = 0; i < 3; i++) _ref(dc).execute(),
       ];
+      // Each caller's error is checked below, one after another; until then it must not count as
+      // unhandled (dart2wasm reports it as soon as the first expectation is awaited).
+      for (final Future<_Result> result in results) {
+        result.ignore();
+      }
       await settle();
       transport.held.single.complete(const WireFailure(RpcStatus.unavailable));
       for (final Future<_Result> result in results) {
@@ -515,6 +520,8 @@ void main() {
               variables: <String, Object?>{'limit': 3},
             )
             .execute();
+        first.ignore();
+        second.ignore();
         await settle();
         transport.held.single.complete(
           WireResponse(
@@ -550,6 +557,8 @@ void main() {
       transport.hold();
       final Future<_Result> first = _ref(dc).execute();
       final Future<_Result> second = _ref(dc).execute();
+      first.ignore();
+      second.ignore();
       await settle();
       transport.held.single.complete(
         WireResponse(
