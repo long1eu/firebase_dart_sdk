@@ -7,6 +7,9 @@ import 'package:firebase_data_connect_dart/src/errors.dart' as core;
 import 'package:meta/meta.dart';
 
 /// The kinds of Data Connect errors.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum DataConnectErrorCode {
   /// The service could not be reached, or did not answer in time.
   unavailable,
@@ -87,6 +90,8 @@ class DataConnectOperationFailureResponseErrorInfo {
 }
 
 /// A segment of the path of a GraphQL error.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 @immutable
 sealed class DataConnectPathSegment {}
 
@@ -183,8 +188,8 @@ Object compatFailureOf<Data>(Object error) {
 ///
 /// `unauthenticated` is [DataConnectErrorCode.unauthorized]; `unavailable` and
 /// `deadline-exceeded` are [DataConnectErrorCode.unavailable]; `codec-failed` and
-/// `invalid-response` are [DataConnectErrorCode.codecFailed]; `cache-miss` is
-/// [DataConnectErrorCode.cacheMiss]; `partial-error` is a [DataConnectOperationError] of kind
+/// `invalid-response` are [DataConnectErrorCode.codecFailed]; `partial-error` is a
+/// [DataConnectOperationError] of kind
 /// [DataConnectErrorCode.other] with the errors, the raw data and the decoded data; every other
 /// code is [DataConnectErrorCode.other].
 DataConnectError compatErrorOf<Data>(core.DataConnectException error) {
@@ -207,32 +212,35 @@ DataConnectError compatErrorOf<Data>(core.DataConnectException error) {
       cause: error,
     );
   }
-  return DataConnectError(_codeOf(error.code), error.message, cause: error);
+  return DataConnectError(
+    _codeOf(error.errorCode),
+    error.message,
+    cause: error,
+  );
 }
 
-DataConnectErrorCode _codeOf(String code) {
-  switch (code) {
-    case 'unauthenticated':
-      return DataConnectErrorCode.unauthorized;
-    case 'unavailable':
-    case 'deadline-exceeded':
-      return DataConnectErrorCode.unavailable;
-    case 'codec-failed':
-    case 'invalid-response':
-      return DataConnectErrorCode.codecFailed;
-    case 'cache-miss':
-      return DataConnectErrorCode.cacheMiss;
-    default:
-      return DataConnectErrorCode.other;
-  }
+DataConnectErrorCode _codeOf(core.DataConnectExceptionCode code) {
+  return switch (code) {
+    core.DataConnectExceptionCode.unauthenticated =>
+      DataConnectErrorCode.unauthorized,
+    core.DataConnectExceptionCode.unavailable ||
+    core.DataConnectExceptionCode.deadlineExceeded =>
+      DataConnectErrorCode.unavailable,
+    core.DataConnectExceptionCode.codecFailed ||
+    core.DataConnectExceptionCode.invalidResponse =>
+      DataConnectErrorCode.codecFailed,
+    _ => DataConnectErrorCode.other,
+  };
 }
 
-List<DataConnectPathSegment> _pathOf(List<Object> path) {
+List<DataConnectPathSegment> _pathOf(List<core.GraphqlPathSegment> path) {
   return <DataConnectPathSegment>[
-    for (final Object segment in path)
-      if (segment is int)
-        DataConnectListIndexPathSegment(segment)
-      else
-        DataConnectFieldPathSegment(segment.toString()),
+    for (final core.GraphqlPathSegment segment in path)
+      switch (segment) {
+        core.GraphqlIndexSegment(:final int index) =>
+          DataConnectListIndexPathSegment(index),
+        core.GraphqlFieldSegment(:final String name) =>
+          DataConnectFieldPathSegment(name),
+      },
   ];
 }

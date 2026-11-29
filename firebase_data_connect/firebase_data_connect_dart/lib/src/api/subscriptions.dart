@@ -85,7 +85,7 @@ final class SubscriptionHub {
   /// its error goes to that listener only.
   Future<void> _fetchFirst(_Listener<Object?, Object?> listener) async {
     try {
-      await listener.ref.fetchForSubscription();
+      await fetchQueryData(listener.ref);
     } on Object catch (error) {
       listener.fail(error);
     }
@@ -185,7 +185,7 @@ final class _Listener<Data, Variables> {
       return;
     }
     try {
-      _controller.add(ref.resultOf(data, fetchTime));
+      _controller.add(queryResultOf(ref, data, fetchTime));
     } on DataConnectException catch (error) {
       _controller.addError(error);
     }

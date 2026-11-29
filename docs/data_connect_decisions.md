@@ -97,17 +97,20 @@ Implemented in: `value/json_values.dart` (`resultNumber`, `normalizedResult`), u
 
 ### 4. `cacheOnly` with no cache
 
-**What differs.** With no cache, `QueryFetchPolicy.cacheOnly` throws `DataConnectException('cache-miss')` without a
-network call. `preferCache` and `serverOnly` go to the server and report `DataSource.server`.
+**What differs.** The core library has no fetch policy and no `DataSource` while there is no cache: `execute()`
+always asks the server. The FlutterFire-shaped library keeps `QueryFetchPolicy`, and its `cacheOnly` throws
+`DataConnectError` of kind `cacheMiss` without a network call; `preferCache` and `serverOnly` go to the server and
+report `DataSource.server`.
 
 **The failure it fixes.** FlutterFire sends `cacheOnly` to the server (`FF/lib/src/core/ref.dart:281-296`); iOS
 returns null data, which typed code cannot tell from an empty result. JS answers a later `preferCache` from an
 implicit last-result map that never expires (`JS/core/query/QueryManager.ts:77-91,262-271`); that is not done here.
+The core API does not offer values it cannot honour: they are added, as an additive change, with the cache.
 
-**Pinned by.** `fetch_policy_test.dart`: "cacheOnly throws cache-miss with no call", "preferCache asks the server
-again: no result is kept"; `compat/compat_test.dart`: "through a ref: cacheOnly is cacheMiss with no call".
+**Pinned by.** `query_execute_test.dart`: "execute asks the server again: no result is kept", "the core library
+exports no cache vocabulary"; `compat/compat_test.dart`: "through a ref: cacheOnly is cacheMiss with no call".
 
-Implemented in: `api/refs.dart` (`QueryRef.execute`); the compat mapping is `compat/errors.dart`.
+Implemented in: `api/refs.dart` (`QueryRef.execute`); the compat policy is `compat/refs.dart`.
 
 ### 5. REST error codes from the body first
 
@@ -200,8 +203,8 @@ known. For the six known keys (`file`, `code`, `debugDetails`, `resource`, `warn
 platforms drop the default values and give the same map when the server writes names (`"code":"NOT_FOUND"`). They
 differ in two places: REST keeps a numeric `code` (`5`) as the number the server
 sent, where gRPC writes the name (`NOT_FOUND`); and REST keeps each `workarounds` entry as sent, including fields
-that hold their default, where gRPC leaves an empty field out of the entry. `GraphqlError.code` reads both forms and
-gives the same kebab string.
+that hold their default, where gRPC leaves an empty field out of the entry. `GraphqlError.errorCode` reads both forms and
+gives the same `DataConnectExceptionCode`.
 
 **Pinned by.** `extensions_test.dart`: "unknown key, web only" (the asymmetry), "the six known keys" (the agreement).
 The two gaps in the paragraph above (a numeric `code`, a `workarounds` entry) are not pinned yet.
@@ -272,17 +275,27 @@ Implemented in: `transport/rest/rest_transport.dart` (`execute`).
 
 ## Departure from the first design
 
-### 14. `GraphqlError.code` is a string
+### 14. `GraphqlError.errorCode` is a `DataConnectExceptionCode`
 
-**What differs.** The first design of the core client gave a GraphQL error's code the type `RpcStatus`. The code is a
-kebab-case `String` (`internal` when the server sent none), because the shared transport package's types stay out of
-a product's public API.
+**What differs.** The first design of the core client gave a GraphQL error's code the type `RpcStatus`. The code is
+`GraphqlError.errorCode`, a `DataConnectExceptionCode` (`internal` when the server sent none, `OK`, or a value that is
+neither a status name nor a code from 1 to 16). An earlier version of this entry made it a kebab-case `String`
+(`GraphqlError.code`); the enum replaced the string before the first release, as `DataConnectException.errorCode`
+did for the exception.
 
-**Why.** An application would otherwise depend on an internal package's enum. The string carries the same value.
+**Why.** An application would otherwise depend on an internal package's enum (`RpcStatus` lives in the shared
+transport package). The product's own enum carries the same value, can be compared without string literals, and is
+the type of `DataConnectException.errorCode`, so one `switch` covers both. Its kebab text is still
+`errorCode.code`.
+
+The enum is named `DataConnectExceptionCode`, not `DataConnectErrorCode` as the `XxxErrorCode` enums of the other
+packages would suggest: `flutterfire.dart` already exports a FlutterFire `DataConnectErrorCode` with other values
+(`unavailable`, `unauthorized`, `cacheMiss`, `codecFailed`, `other`), and an application that imports both libraries
+must not meet two enums of the same name. The name follows the exception it belongs to.
 
 **Pinned by.** `extensions_test.dart`: "a present code is its kebab name on both decoders", "absent code → internal".
 
-Implemented in: `errors.dart` (`GraphqlError.code`).
+Implemented in: `errors.dart` (`GraphqlError.errorCode`, `DataConnectExceptionCode`).
 
 ## Alternatives considered
 

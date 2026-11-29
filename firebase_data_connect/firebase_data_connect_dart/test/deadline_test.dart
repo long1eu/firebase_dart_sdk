@@ -49,7 +49,7 @@ final class _Outcome<T> {
 void main() {
   test('60 s default', () async {
     final FakeTransport transport = FakeTransport();
-    final DataConnect dc = DataConnect(
+    final DataConnect dc = DataConnect.test(
       newTestApp(),
       connector: _connector,
       transportFactory: transport.create,
@@ -63,7 +63,7 @@ void main() {
 
   test('a 1 s value is accepted', () async {
     final FakeTransport transport = FakeTransport();
-    final DataConnect dc = DataConnect(
+    final DataConnect dc = DataConnect.test(
       newTestApp(),
       connector: _connector,
       requestTimeout: const Duration(seconds: 1),
@@ -84,7 +84,7 @@ void main() {
     ]) {
       final FakeTransport transport = FakeTransport();
       expect(
-        () => DataConnect(
+        () => DataConnect.test(
           newTestApp(),
           connector: _connector,
           requestTimeout: timeout,
@@ -110,7 +110,7 @@ void main() {
         final FakeAuthProvider auth = FakeAuthProvider()..holdCalls();
         installAuth(app, auth);
         final FakeTransport transport = FakeTransport();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           requestTimeout: const Duration(seconds: 3),
@@ -137,7 +137,7 @@ void main() {
         installAuth(app, FakeAuthProvider());
         app.appCheckProvider = FakeAppCheckProvider()..holdCalls();
         final FakeTransport transport = FakeTransport();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           requestTimeout: const Duration(seconds: 3),
@@ -172,7 +172,7 @@ void main() {
             const Duration(seconds: 2),
             const WireFailure(RpcStatus.unauthenticated),
           );
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           requestTimeout: const Duration(seconds: 3),
@@ -203,7 +203,7 @@ void main() {
       final FakeAuthProvider auth = FakeAuthProvider()..holdCalls();
       installAuth(app, auth);
       final FakeTransport transport = FakeTransport();
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         app,
         connector: _connector,
         requestTimeout: const Duration(seconds: 5),
@@ -235,7 +235,7 @@ void main() {
         final FirebaseApp app = newTestApp();
         installAuth(app, FakeAuthProvider()..holdCalls());
         final FakeTransport transport = FakeTransport();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           transportFactory: transport.create,
@@ -268,7 +268,7 @@ void main() {
           ),
         );
         final FakeTransport transport = FakeTransport();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           requestTimeout: const Duration(seconds: 5),
@@ -306,7 +306,7 @@ void main() {
             const Duration(seconds: 2),
             const WireFailure(RpcStatus.unauthenticated),
           );
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           app,
           connector: _connector,
           requestTimeout: const Duration(seconds: 5),
@@ -338,7 +338,7 @@ void main() {
     final FakeTransport transport = FakeTransport()
       ..fail(RpcStatus.deadlineExceeded)
       ..respond(<String, Object?>{'id': 'item-1'});
-    final DataConnect dc = DataConnect(
+    final DataConnect dc = DataConnect.test(
       app,
       connector: _connector,
       transportFactory: transport.create,

@@ -97,14 +97,16 @@ Future<void> main() async {
         ..authProvider = _Auth()
         ..appCheckProvider = _AppCheck();
       final _RecordingClient client = _RecordingClient(http.Client());
-      final DataConnect dataConnect = DataConnect(
+      final Uri emulator = Uri.parse('http://${emulatorHost!}');
+      final DataConnect dataConnect = DataConnect.emulator(
         app,
         connector: const ConnectorConfig(
           location: 'us-central1',
           serviceId: 'test-service',
           connector: 'test-connector',
         ),
-        emulatorHost: emulatorHost,
+        host: emulator.host,
+        port: emulator.port,
         callerSdkType: CallerSdkType.generated,
         httpClient: client,
       );

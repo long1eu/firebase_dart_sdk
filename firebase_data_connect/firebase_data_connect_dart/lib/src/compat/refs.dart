@@ -13,6 +13,9 @@ import 'package:firebase_data_connect_dart/src/value/canonical_json.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 
 /// Where a result came from.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum DataSource {
   /// The cache (never in 0.1.0).
   cache,
@@ -124,15 +127,21 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
 
   /// Executes the query. With no cache in 0.1.0, [QueryFetchPolicy.preferCache] and
   /// [QueryFetchPolicy.serverOnly] go to the server, and [QueryFetchPolicy.cacheOnly] throws a
-  /// [DataConnectError] of kind [DataConnectErrorCode.cacheMiss]. Every failure is a
-  /// [DataConnectError] (see [compatFailureOf]).
+  /// [DataConnectError] of kind [DataConnectErrorCode.cacheMiss] without a call (the core client
+  /// has no fetch policy). Every failure is a [DataConnectError] (see [compatFailureOf]).
   @override
   Future<QueryResult<Data, Variables>> execute({
     QueryFetchPolicy fetchPolicy = QueryFetchPolicy.preferCache,
   }) async {
+    if (fetchPolicy == QueryFetchPolicy.cacheOnly) {
+      throw DataConnectError(
+        DataConnectErrorCode.cacheMiss,
+        'This version has no cache, so cacheOnly never has a result.',
+      );
+    }
     try {
       final core.QueryResult<Data, Map<String, Object?>> result =
-          await _coreRef().execute(fetchPolicy: _corePolicy(fetchPolicy));
+          await _coreRef().execute();
       return _resultOf(result);
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(compatFailureOf<Data>(error), stackTrace);
@@ -194,11 +203,12 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
   QueryResult<Data, Variables> _resultOf(
     core.QueryResult<Data, Map<String, Object?>> result,
   ) {
-    final DataSource source = switch (result.source) {
-      core.DataSource.cache => DataSource.cache,
-      core.DataSource.server => DataSource.server,
-    };
-    return QueryResult<Data, Variables>(dataConnect, result.data, source, this);
+    return QueryResult<Data, Variables>(
+      dataConnect,
+      result.data,
+      DataSource.server,
+      this,
+    );
   }
 
   core.QueryRef<Data, Map<String, Object?>> _coreRef() {
@@ -208,17 +218,6 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
       variables: _encodedVariables(),
       encodeVariables: _identity,
     );
-  }
-
-  static core.QueryFetchPolicy _corePolicy(QueryFetchPolicy policy) {
-    switch (policy) {
-      case QueryFetchPolicy.preferCache:
-        return core.QueryFetchPolicy.preferCache;
-      case QueryFetchPolicy.cacheOnly:
-        return core.QueryFetchPolicy.cacheOnly;
-      case QueryFetchPolicy.serverOnly:
-        return core.QueryFetchPolicy.serverOnly;
-    }
   }
 }
 

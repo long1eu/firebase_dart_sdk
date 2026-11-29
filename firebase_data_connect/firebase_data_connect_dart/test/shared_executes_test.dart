@@ -45,7 +45,7 @@ void main() {
     transport = FakeTransport();
     app = newTestApp();
     int ticks = 0;
-    dc = DataConnect(
+    dc = DataConnect.test(
       app,
       connector: _connector,
       transportFactory: transport.create,
@@ -211,7 +211,7 @@ void main() {
     });
 
     test('two instances of one connector', () async {
-      final DataConnect other = DataConnect(
+      final DataConnect other = DataConnect.test(
         app,
         connector: _connector,
         transportFactory: transport.create,
@@ -638,7 +638,7 @@ void main() {
     test('its own timeout leaves the others their result', () {
       fakeAsync((FakeAsync async) {
         final FakeTransport transport = FakeTransport();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           newTestApp(),
           connector: _connector,
           transportFactory: transport.create,
@@ -678,7 +678,7 @@ void main() {
     test('the request timeout ends every caller with deadline-exceeded', () {
       fakeAsync((FakeAsync async) {
         final FakeTransport transport = FakeTransport();
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.test(
           newTestApp(),
           connector: _connector,
           requestTimeout: const Duration(seconds: 2),

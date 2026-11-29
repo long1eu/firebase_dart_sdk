@@ -37,35 +37,127 @@ const String _emulatorHostVariable = 'FIREBASE_DATA_CONNECT_EMULATOR_HOST';
 /// query joins a request that was started before the last event of `authProvider.onTokenChanged`
 /// (a sign-in, sign-out, user switch or new token) or before a mutation was sent; the callers
 /// that already wait get what the request returns, as a single call would. A mutation is never
-/// shared. This holds for every fetch policy: `serverOnly` may join a request that started
-/// before it was called.
+/// shared. A query may so get the response of a request that started before it was called.
 final class DataConnect {
-  /// An instance for the [connector] of the project of [app].
+  /// An instance for the [connector] of the project of [app], in production.
   ///
-  /// [emulatorHost], `host:port` or `[ipv6]:port`, targets the emulator, over plaintext, or over
-  /// TLS when [emulatorSecure]. Tokens are sent to it; when it is not on this machine and
-  /// [emulatorSecure] is false, [logger] gets one warning that they travel in clear text.
-  /// [emulatorHostFromEnvironment] reads the usual environment variable; the constructor does not.
+  /// Use [DataConnect.emulator] for the emulator; [emulatorFromEnvironment] reads the usual
+  /// environment variable (this constructor does not).
   ///
   /// [requestTimeout] bounds each attempt of a call, including its wait for the tokens. A call
   /// that is sent a second time after an Auth refusal can take up to twice as long.
   ///
   /// [callerSdkType] is for generated code and changes only a client header. [httpClient] is used
   /// on the web only, and [close] does not close it. [logger] receives warnings: fixed text and
-  /// type names, never a token or a URL. [elapsed], [now] and [transportFactory] are for tests.
+  /// type names, never a token or a URL.
   ///
   /// Throws an [ArgumentError] when:
   /// - the project id of [app] is missing, has a `/`, is `.` or `..`, or is not printable ASCII;
   /// - a part of [connector] is not 1 to 63 characters of `a-z`, `0-9` and `-`, or starts or
   ///   ends with `-`;
   /// - the app id or the API key of [app] is set and cannot be sent in a header;
-  /// - [emulatorHost] is not a host and a port from 1 to 65535, or names a production host;
-  /// - [emulatorSecure] is true without an [emulatorHost];
   /// - [requestTimeout] is zero or negative.
   ///
   /// The message of such an error names the option and never repeats its value. A missing app id
   /// or API key is not an error here: it is a [StateError] of the first call that needs it.
   factory DataConnect(
+    FirebaseApp app, {
+    required ConnectorConfig connector,
+    CallerSdkType callerSdkType = CallerSdkType.base,
+    Duration requestTimeout = const Duration(seconds: 60),
+    http.Client? httpClient,
+    void Function(String message)? logger,
+  }) => DataConnect._create(
+    app,
+    connector: connector,
+    emulator: null,
+    secureEmulator: false,
+    callerSdkType: callerSdkType,
+    requestTimeout: requestTimeout,
+    httpClient: httpClient,
+    logger: logger,
+  );
+
+  /// An instance for the [connector] of the project of [app], served by the Data Connect emulator
+  /// at [host] and [port] instead of production.
+  ///
+  /// [host] is a name or an IP address (an IPv6 address with or without brackets; no scheme, path
+  /// or user info) and not a production host of Google or Firebase; [port] is from 1 to 65535.
+  /// Tokens are sent to the emulator. Over plaintext (the default), when it is not on this machine
+  /// [logger] gets one warning that they travel in clear text; with [secure] it uses TLS.
+  ///
+  /// The other options are those of the main constructor, which also lists the [ArgumentError]s;
+  /// a refused [host] or [port] is one more, and its message never repeats the input.
+  ///
+  /// ```dart
+  /// final DataConnect dc = DataConnect.emulator(app, connector: connector, port: 9399);
+  /// ```
+  factory DataConnect.emulator(
+    FirebaseApp app, {
+    required ConnectorConfig connector,
+    String host = 'localhost',
+    required int port,
+    bool secure = false,
+    CallerSdkType callerSdkType = CallerSdkType.base,
+    Duration requestTimeout = const Duration(seconds: 60),
+    http.Client? httpClient,
+    void Function(String message)? logger,
+  }) => DataConnect._create(
+    app,
+    connector: connector,
+    emulator: _emulatorHost(host, port),
+    secureEmulator: secure,
+    callerSdkType: callerSdkType,
+    requestTimeout: requestTimeout,
+    httpClient: httpClient,
+    logger: logger,
+  );
+
+  /// [DataConnect.emulator] at the `host:port` (or `[ipv6]:port`) of the environment variable
+  /// `FIREBASE_DATA_CONNECT_EMULATOR_HOST`; null when the variable is unset or empty, and on the
+  /// web. The options are those of [DataConnect.emulator].
+  ///
+  /// Throws an [ArgumentError] that never repeats the variable when it is set to something that
+  /// is not a valid address.
+  ///
+  /// ```dart
+  /// final DataConnect dc =
+  ///     DataConnect.emulatorFromEnvironment(app, connector: connector) ??
+  ///     DataConnect(app, connector: connector);
+  /// ```
+  static DataConnect? emulatorFromEnvironment(
+    FirebaseApp app, {
+    required ConnectorConfig connector,
+    bool secure = false,
+    CallerSdkType callerSdkType = CallerSdkType.base,
+    Duration requestTimeout = const Duration(seconds: 60),
+    http.Client? httpClient,
+    void Function(String message)? logger,
+  }) {
+    final String? value = environment.environmentVariable(
+      _emulatorHostVariable,
+    );
+    if (value == null) {
+      return null;
+    }
+    return DataConnect._create(
+      app,
+      connector: connector,
+      emulator: EmulatorHost.parse(value),
+      secureEmulator: secure,
+      callerSdkType: callerSdkType,
+      requestTimeout: requestTimeout,
+      httpClient: httpClient,
+      logger: logger,
+    );
+  }
+
+  /// An instance for tests: [DataConnect] with the seams a test replaces. [emulatorHost]
+  /// (`host:port`, an IPv6 host in brackets) selects the emulator, over TLS when [emulatorSecure].
+  /// [elapsed] is the clock of the call budgets, [now] the clock of `fetchTime`, and
+  /// [transportFactory] makes the transport (a fake, for example).
+  @visibleForTesting
+  factory DataConnect.test(
     FirebaseApp app, {
     required ConnectorConfig connector,
     String? emulatorHost,
@@ -74,29 +166,58 @@ final class DataConnect {
     Duration requestTimeout = const Duration(seconds: 60),
     http.Client? httpClient,
     void Function(String message)? logger,
-    @visibleForTesting Duration Function()? elapsed,
-    @visibleForTesting DateTime Function()? now,
-    @visibleForTesting
+    Duration Function()? elapsed,
+    DateTime Function()? now,
+    OperationTransport Function(TransportConfig config)? transportFactory,
+  }) => DataConnect._create(
+    app,
+    connector: connector,
+    emulator: emulatorHost == null ? null : EmulatorHost.parse(emulatorHost),
+    secureEmulator: emulatorSecure,
+    callerSdkType: callerSdkType,
+    requestTimeout: requestTimeout,
+    httpClient: httpClient,
+    logger: logger,
+    elapsed: elapsed,
+    now: now,
+    transportFactory: transportFactory,
+  );
+
+  /// The checked emulator address of [host] (brackets around an IPv6 address are dropped) and
+  /// [port].
+  static EmulatorHost _emulatorHost(String host, int port) {
+    final String bare = host.startsWith('[') && host.endsWith(']')
+        ? host.substring(1, host.length - 1)
+        : host;
+    return EmulatorHost(bare, port);
+  }
+
+  factory DataConnect._create(
+    FirebaseApp app, {
+    required ConnectorConfig connector,
+    required EmulatorHost? emulator,
+    required bool secureEmulator,
+    required CallerSdkType callerSdkType,
+    required Duration requestTimeout,
+    required http.Client? httpClient,
+    required void Function(String message)? logger,
+    Duration Function()? elapsed,
+    DateTime Function()? now,
     OperationTransport Function(TransportConfig config)? transportFactory,
   }) {
     if (requestTimeout <= Duration.zero) {
       throw ArgumentError('requestTimeout must be positive');
-    }
-    if (emulatorSecure && emulatorHost == null) {
-      throw ArgumentError('emulatorSecure needs an emulatorHost');
     }
     connector.check();
     final FirebaseOptions options = app.options;
     final String projectId = _checkedProjectId(options.projectId);
     final String? appId = _checkedOption('appId', options.appId);
     final String? apiKey = _checkedOption('apiKey', options.apiKey);
-    final EmulatorHost? emulator = emulatorHost == null
-        ? null
-        : EmulatorHost.parse(emulatorHost);
+    final EmulatorHost? emulatorHost = emulator;
     final TransportConfig config = TransportConfig(
-      host: emulator?.host ?? _productionHost,
-      port: emulator?.port ?? _productionPort,
-      secure: emulator == null || emulatorSecure,
+      host: emulatorHost?.host ?? _productionHost,
+      port: emulatorHost?.port ?? _productionPort,
+      secure: emulatorHost == null || secureEmulator,
       connectorResourceName: connector.resourceName(projectId),
       location: connector.location,
       projectId: projectId,
@@ -112,10 +233,14 @@ final class DataConnect {
         Uri(scheme: 'https', host: _productionHost),
         // An emulator behind TLS is one more HTTPS origin: its tokens are not in clear text, so
         // it is not declared as an emulator, which would log the clear-text warning.
-        if (emulator != null && emulatorSecure)
-          Uri(scheme: 'https', host: emulator.host, port: emulator.port),
+        if (emulatorHost != null && secureEmulator)
+          Uri(
+            scheme: 'https',
+            host: emulatorHost.host,
+            port: emulatorHost.port,
+          ),
       ],
-      emulator: emulatorSecure ? null : emulator,
+      emulator: secureEmulator ? null : emulatorHost,
       onWarning: logger,
       // The shared package marks its clock argument as test-only; this passes on the test-only
       // argument of this constructor, which is null outside tests.
@@ -153,16 +278,9 @@ final class DataConnect {
       tokenSource: tokenSource,
       requestTimeout: requestTimeout,
       elapsed: elapsed,
-      isClosed: () => isClosed,
+      isClosed: _isClosedOrClose,
     );
     _deleteSubscription = app.onDeleteApp.listen((String _) => _closeQuietly());
-  }
-
-  /// The value of the environment variable `FIREBASE_DATA_CONNECT_EMULATOR_HOST`, for the
-  /// `emulatorHost` argument of the constructor; null on the web, and when the variable is unset
-  /// or empty.
-  static String? get emulatorHostFromEnvironment {
-    return environment.environmentVariable(_emulatorHostVariable);
   }
 
   /// The app whose project and tokens this instance uses.
@@ -199,15 +317,20 @@ final class DataConnect {
   OperationTransport? _transport;
   bool _closed = false;
 
-  /// Whether [close] was called or the app was deleted. A deleted app closes the instance.
-  @internal
-  bool get isClosed {
+  /// Whether [close] was called or the app was deleted (which closes the instance).
+  ///
+  /// Reading it has no effect. Calls on a closed instance fail with
+  /// [DataConnectExceptionCode.clientClosed].
+  bool get isClosed => _closed || _isAppDeleted;
+
+  /// [isClosed], and when the app was deleted but its event has not arrived yet, closes the
+  /// instance now: a call made in between must already find it closed. For the code that starts
+  /// or continues a call.
+  bool _isClosedOrClose() {
     if (_closed) {
       return true;
     }
     if (_isAppDeleted) {
-      // `onDeleteApp` reports the deletion one event later; a call made in between must already
-      // find the instance closed.
       _closeQuietly();
       return true;
     }
@@ -269,7 +392,7 @@ final class DataConnect {
     Variables? variables,
     Map<String, Object?> Function(Variables variables)? encodeVariables,
   }) {
-    return QueryRef<Data, Variables>.internal(
+    return newQueryRef<Data, Variables>(
       this,
       operationName,
       decode: decode,
@@ -289,7 +412,7 @@ final class DataConnect {
     Variables? variables,
     Map<String, Object?> Function(Variables variables)? encodeVariables,
   }) {
-    return MutationRef<Data, Variables>.internal(
+    return newMutationRef<Data, Variables>(
       this,
       operationName,
       decode: decode,
@@ -316,7 +439,7 @@ final class DataConnect {
     String operationName,
     Map<String, Object?>? variables,
   ) async {
-    if (isClosed) {
+    if (_isClosedOrClose()) {
       throw clientClosedException();
     }
     if (kind == OperationKind.mutation) {
@@ -358,7 +481,7 @@ final class DataConnect {
     String operationName,
     Map<String, Object?>? variables,
   ) {
-    if (isClosed) {
+    if (_isClosedOrClose()) {
       return Future<FetchedResponse>.error(clientClosedException());
     }
     _watchAuth();
@@ -430,8 +553,10 @@ final class DataConnect {
   /// Closes the connection.
   ///
   /// Calls in flight and later calls throw a [DataConnectException] with the code
-  /// `client-closed`; the streams of `subscribe()` get that error and close. Calling it again
-  /// returns the same future. It runs by itself when the app is deleted.
+  /// `client-closed`; the streams of `subscribe()` get that error and close. It is idempotent:
+  /// calling it again returns the same future. It runs by itself when the app is deleted.
+  ///
+  /// The instance does not close an `httpClient` it was given.
   Future<void> close() {
     if (!_closed) {
       _closed = true;
@@ -441,11 +566,12 @@ final class DataConnect {
   }
 
   Future<void> _close() async {
+    _sharedQueries.clear();
+    // Not awaited: the Auth subscription is on the caller's own stream, whose cancel may never
+    // complete; the hub's streams and the transport are this instance's own.
     unawaited(_deleteSubscription.cancel());
     unawaited(_authSubscription?.cancel());
-    _sharedQueries.clear();
-    // Not awaited: the hub tells its streams before it returns.
-    unawaited(subscriptions.close());
+    await subscriptions.close();
     await _transport?.close();
   }
 

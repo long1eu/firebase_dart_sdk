@@ -91,7 +91,7 @@ DataConnect _rest(
   FirebaseApp app,
   MockRestClient client, {
   CallerSdkType caller = CallerSdkType.base,
-}) => DataConnect(
+}) => DataConnect.test(
   app,
   connector: _connector,
   callerSdkType: caller,
@@ -162,11 +162,12 @@ void main() {
       test('exact headers, in order, for a ${caller.name} caller', () async {
         final _GrpcServer server = await _GrpcServer.start();
         addTearDown(server.stop);
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.emulator(
           _signedInApp(),
           connector: _connector,
           callerSdkType: caller,
-          emulatorHost: '127.0.0.1:${server.port}',
+          host: '127.0.0.1',
+          port: server.port,
         );
         addTearDown(dc.close);
 
@@ -202,10 +203,11 @@ void main() {
     test('no API key on gRPC', () async {
       final _GrpcServer server = await _GrpcServer.start();
       addTearDown(server.stop);
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.emulator(
         _signedInApp(),
         connector: _connector,
-        emulatorHost: '127.0.0.1:${server.port}',
+        host: '127.0.0.1',
+        port: server.port,
       );
       addTearDown(dc.close);
 
@@ -221,10 +223,11 @@ void main() {
     test('a gRPC call without an API key is sent', () async {
       final _GrpcServer server = await _GrpcServer.start();
       addTearDown(server.stop);
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.emulator(
         _signedInApp(apiKey: null),
         connector: _connector,
-        emulatorHost: '127.0.0.1:${server.port}',
+        host: '127.0.0.1',
+        port: server.port,
       );
       addTearDown(dc.close);
 
@@ -349,7 +352,7 @@ void main() {
 
     test('a missing API key is no error on the VM', () async {
       final FakeTransport transport = FakeTransport();
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         _signedInApp(apiKey: null),
         connector: _connector,
         transportFactory: transport.create,
@@ -366,7 +369,7 @@ void main() {
       final FakeAuthProvider auth = FakeAuthProvider();
       installAuth(app, auth);
       final FakeTransport transport = FakeTransport();
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.test(
         app,
         connector: _connector,
         transportFactory: transport.create,
@@ -403,7 +406,7 @@ void main() {
         test('$option ${jsonEncode(value)} names the option only', () {
           final FakeTransport transport = FakeTransport();
           expect(
-            () => DataConnect(
+            () => DataConnect.test(
               newTestApp(
                 appId: option == 'appId' ? value : fakeAppId,
                 apiKey: option == 'apiKey' ? value : fakeApiKey,

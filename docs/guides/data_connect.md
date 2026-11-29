@@ -167,7 +167,7 @@ Future<void> typed(DataConnect dataConnect) async {
     ],
   );
   final QueryResult<List<Item>, void> result = await listItems.execute();
-  print('${result.data.length} items from ${result.source.name}');
+  print('${result.data.length} items, fetched ${result.fetchTime}');
 
   final MutationRef<String, CreateItemVariables> createItem =
       dataConnect.mutation<String, CreateItemVariables>(
@@ -182,34 +182,43 @@ Future<void> typed(DataConnect dataConnect) async {
 }
 ```
 
-If `decode` throws, the call fails with `DataConnectException` code `codec-failed`, the thrown object as `cause`
+If `decode` throws, the call fails with a `DataConnectException` whose `errorCode` is `codecFailed`, the thrown object as `cause`
 and none of the data in the message. `operationId` of a reference is the operation name plus the canonical JSON of
 its encoded variables (keys sorted); two references with equal ids on one instance are the same query for
 `subscribe()`.
 
 Results carry `fetchTime`, the time the response arrived by the device clock, in UTC. Queries with the same
 `operationId` on one instance, for the same signed-in user, share one request while it is in flight: every caller
-gets the same response, with the same `fetchTime`, or the same error; `serverOnly` too, so it may get the response
-to a request sent just before it. Mutations are never shared. A query started after a mutation, or after an event of
+gets the same response, with the same `fetchTime`, or the same error, so a call may get the response to a request
+sent just before it. Mutations are never shared. A query started after a mutation, or after an event of
 the Auth provider's `onTokenChanged` (a sign-in, sign-out, user switch or new token), does not join a request sent
 before it. A caller that stops waiting, for example with its own `timeout`, leaves the request running for the
 others; it ends at `requestTimeout`, or after up to about twice that when the Auth retry sends it again.
 
-### Fetch policy
+### No cache
 
-`execute({fetchPolicy})` accepts `QueryFetchPolicy.preferCache` (the default), `cacheOnly` and `serverOnly`.
-There is no cache in 0.1.0, so `preferCache` and `serverOnly` both go to the server and report
-`DataSource.server`, and `cacheOnly` throws `cache-miss` without a network call. The JS SDK answers a repeated
-`preferCache` query from an implicit in-memory map of the last result; this client does not.
+There is no cache in 0.1.0, so `execute()` has no fetch policy: every call goes to the server (or joins an
+identical request in flight). The core library has no `QueryFetchPolicy` and no `DataSource`; they will be added
+with the cache. The JS SDK answers a repeated `preferCache` query from an implicit in-memory map of the last
+result; this client does not. The FlutterFire-shaped library (`flutterfire.dart`) keeps both names for generated
+code.
 
 ### Subscribe
 
-`QueryRef.subscribe()` returns a broadcast stream. The first listener of an `operationId` causes one
-`execute(serverOnly)` and receives the result or the error. While a listener exists, every successful `execute()`
-of a reference with the same id on this instance hands its data to every listener, each decoded by its own
-reference; a listener that joins later gets the last data, unless the signed-in user changed. When the last
-listener cancels, nothing is kept. The stream never shows changes made elsewhere. A later release will keep the
-same signature and add server push.
+`QueryRef.subscribe()` is not a server-side subscription: it returns a broadcast stream of the results this
+instance fetches. Each call makes a new stream; any number of listeners may listen to it.
+
+- The first listener of an `operationId` on the instance causes one fetch and receives its result or its error. A
+  failed first fetch is an error event on that listener's stream only, and the stream stays open.
+- While a listener exists, every successful `execute()` or `executeQuery` of a reference with the same id on this
+  instance hands its data to every listener, each decoded by its own reference, each with its own copy.
+- A listener that joins later first gets the last data, unless the signed-in user changed. When the last listener
+  of an id cancels, nothing is kept.
+- A `decode` that throws is a `codecFailed` error event on its own stream; variables that break the value rules
+  end the stream with the `ArgumentError`.
+- After `close()`, or when the app is deleted, the streams emit `clientClosed` and close.
+- Cancel with `StreamSubscription.cancel`. The stream never shows changes made elsewhere. A later release will keep
+  the same signature and add server push.
 
 ## Values
 
@@ -231,23 +240,25 @@ Variables and results are JSON values: `null`, `bool`, `int`, `double`, `String`
 ## Errors
 
 Everything the client throws about a call is a `DataConnectException` (a `FirebaseException` of `firebase_app_dart`
-with plugin `data_connect`): a kebab-case `code`, a `message` that names the failure, an optional `serverMessage`
+with plugin `data_connect`): an `errorCode` (a `DataConnectExceptionCode`; `code` is its kebab-case text), a `message` that names the failure, an optional `serverMessage`
 (the server's text, shortened and sanitised) and an optional `cause`. A `GraphqlError` in `errors`, and `rawData`, are
 different: they carry the server's own message and data as it sent them, so treat them as untrusted and do not log
 them blindly.
 
-| Code | When |
+New values may be added to `DataConnectExceptionCode` in any minor release, so a `switch` over it needs a default
+branch.
+
+| `errorCode` (`code`) | When |
 |---|---|
-| `cancelled`, `unknown`, `invalid-argument`, `deadline-exceeded`, `not-found`, `already-exists`, `permission-denied`, `resource-exhausted`, `failed-precondition`, `aborted`, `out-of-range`, `unimplemented`, `internal`, `unavailable`, `data-loss`, `unauthenticated` | the gRPC status, or on the web the one in the error body, else the one of the HTTP status; a connection lost mid-call is `unavailable` on both, and `unknown` only comes from the server |
-| `partial-error` | GraphQL `errors` in a response with transport status OK (queries and mutations) |
-| `invalid-response` | a body or message over the limits above, a non-finite number, an OK response with neither `errors` nor `data` |
-| `codec-failed` | your `decode` threw and the response had no GraphQL errors |
-| `cache-miss` | `cacheOnly` |
-| `client-closed` | the call was running when `close()` was called, or came after it |
+| `cancelled`, `unknown`, `invalidArgument`, `deadlineExceeded`, `notFound`, `alreadyExists`, `permissionDenied`, `resourceExhausted`, `failedPrecondition`, `aborted`, `outOfRange`, `unimplemented`, `internal`, `unavailable`, `dataLoss`, `unauthenticated` (`invalid-argument`, `not-found`, ...) | the gRPC status, or on the web the one in the error body, else the one of the HTTP status; a connection lost mid-call is `unavailable` on both, and `unknown` only comes from the server |
+| `partialError` (`partial-error`) | GraphQL `errors` in a response with transport status OK (queries and mutations) |
+| `invalidResponse` (`invalid-response`) | a body or message over the limits above, a non-finite number, an OK response with neither `errors` nor `data` |
+| `codecFailed` (`codec-failed`) | your `decode` threw and the response had no GraphQL errors |
+| `clientClosed` (`client-closed`) | the call was running when `close()` was called, or came after it |
 
 `partial-error` is a `DataConnectOperationException<Data>`: its `errors` (`GraphqlError` with `message`, `path`
-made of field names and list indexes, `locations` and `extensions`, and a `code` getter: the status name in
-`extensions`, as a kebab-case string), the `rawData` map the server returned and the decoded `data` when `decode` accepted it.
+a list of `GraphqlFieldSegment` and `GraphqlIndexSegment` (a sealed `GraphqlPathSegment`), `locations` and
+`extensions`, and an `errorCode` getter: the status name in `extensions`, as a `DataConnectExceptionCode`), the `rawData` map the server returned and the decoded `data` when `decode` accepted it.
 
 ```dart
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
@@ -257,7 +268,7 @@ Future<void> readErrors(DataConnect dataConnect) async {
     await dataConnect.executeMutation('DeleteItem', variables: <String, Object?>{'id': 'not-a-uuid'});
   } on DataConnectOperationException<Object?> catch (e) {
     for (final GraphqlError error in e.errors) {
-      print('${error.path.join('.')}: ${error.message} (${error.code})');
+      print('${error.path.join('.')}: ${error.message} (${error.errorCode.code})');
     }
     print('the server also returned: ${e.rawData}');
   } on DataConnectException catch (e) {
@@ -290,25 +301,27 @@ a token provider.
 
 ## The emulator and tests
 
-`firebase emulators:start --only dataconnect` (port 9399 by default) serves REST and gRPC on one port. Pass
-`emulatorHost` (`host:port` or `[ipv6]:port`; no scheme and no Google production host, otherwise `ArgumentError`).
-The plain transport is used unless `emulatorSecure` is true; a non-loopback host without TLS makes the client log
-one warning that tokens go to it in clear text. `DataConnect.emulatorHostFromEnvironment` reads
-`FIREBASE_DATA_CONNECT_EMULATOR_HOST` (null on the web); the constructor never reads it by itself.
+`firebase emulators:start --only dataconnect` (port 9399 by default) serves REST and gRPC on one port. Make the
+instance with `DataConnect.emulator(app, connector: ..., host: ..., port: ...)`; `host` is `localhost` by default
+and may be a name or an IP address (an IPv6 address with or without brackets). The address is checked when the
+instance is made: no scheme and no Google production host, otherwise `ArgumentError`. The plain transport is used
+unless you pass `secure: true`; a non-loopback host without TLS makes the client log one warning that tokens go to
+it in clear text. `DataConnect.emulatorFromEnvironment` reads `FIREBASE_DATA_CONNECT_EMULATOR_HOST` (`host:port`)
+and gives null on the web and when the variable is unset; no constructor reads it by itself.
 
 ```dart
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
 
-DataConnect testClient(FirebaseApp app) => DataConnect(
-  app,
-  connector: const ConnectorConfig(
-    location: 'us-central1',
-    serviceId: 'test-service',
-    connector: 'test-connector',
-  ),
-  emulatorHost: DataConnect.emulatorHostFromEnvironment ?? '127.0.0.1:9499',
+const ConnectorConfig connector = ConnectorConfig(
+  location: 'us-central1',
+  serviceId: 'test-service',
+  connector: 'test-connector',
 );
+
+DataConnect testClient(FirebaseApp app) =>
+    DataConnect.emulatorFromEnvironment(app, connector: connector) ??
+    DataConnect.emulator(app, connector: connector, port: 9499);
 ```
 
 The emulator checks no signature: an ID token whose payload has `sub` or `user_id` is accepted, a token without
@@ -347,8 +360,9 @@ refuses (exit 1, nothing written) a file that imports any other `package:flutter
 would change. Your app then depends on `firebase_data_connect_dart` and `meta`.
 
 The generated connector class finds its instance with `FirebaseDataConnect.instanceFor`, which uses the default app
-of `firebase_app_dart`; initialise it first. Both libraries define `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef`,
-`QueryResult`, `QueryFetchPolicy` and `DataSource`; an app imports one, or the other with a prefix.
+of `firebase_app_dart`; initialise it first. Both libraries define `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef` and
+`QueryResult`; an app imports one, or the other with a prefix. `QueryFetchPolicy` and `DataSource` exist only in
+the FlutterFire-shaped library.
 
 ```dart
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -406,10 +420,9 @@ verification kit measures. An `httpClient` can be passed for tests.
 
 | Symptom | Likely cause |
 |---|---|
-| `ArgumentError` with the message `emulator host: expected host:port` (or one that names the port or a production host) | a scheme (`http://`), no port, or a Google production host; pass `host:port` |
+| `ArgumentError` with the message `emulator host: expected host:port` (or one that names the port or a production host) | a scheme (`http://`) in `host`, a port out of range, or a Google production host; pass the bare host to `DataConnect.emulator`, and `host:port` in the variable |
 | `StateError` naming the app id or the API key | the `FirebaseOptions` lack it; the web needs the key, every platform needs the app id |
 | `unauthenticated` against the emulator | the ID token has no `sub` or `user_id`; or an `@auth(level: USER)` operation was called with no token |
 | `not-found` on every call | wrong `location`, `serviceId` or connector name, or the operation is not in the deployed connector |
-| `unavailable` on the VM against the emulator | the emulator speaks plaintext only: do not set `emulatorSecure` |
-| `cache-miss` | the call asked for `cacheOnly`; there is no cache in 0.1.0 |
+| `unavailable` on the VM against the emulator | the emulator speaks plaintext only: do not pass `secure: true` to `DataConnect.emulator` |
 | generated code does not compile after generate | run `rewrite_generated` again on the directory |

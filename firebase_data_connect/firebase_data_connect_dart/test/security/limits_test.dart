@@ -25,7 +25,7 @@ const int _errorCap = 16 * 1024;
 DataConnect _rest(MockRestClient client) {
   final FirebaseApp app = newTestApp();
   installAuth(app, FakeAuthProvider());
-  return DataConnect(
+  return DataConnect.test(
     app,
     connector: _connector,
     httpClient: client,
