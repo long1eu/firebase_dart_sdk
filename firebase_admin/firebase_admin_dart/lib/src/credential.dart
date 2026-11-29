@@ -10,6 +10,9 @@ import 'app.dart';
 ///   (`signBlob`), so no private key is held. For Google Cloud with Application Default Credentials:
 ///   `applicationDefaultCredential()` in `package:firebase_admin_dart/adc.dart` builds one.
 ///
+/// The concrete kinds, `ServiceAccountCredential` and `IamCredential`, are not exported: they hold the key or the
+/// token source, which application code has no need to read. Build one with the factories below.
+///
 /// For the emulators use [FirebaseAdminApp.emulator], which needs no credential.
 ///
 /// **Admin credentials bypass security rules and can act as any user.** Never put a service account key in an

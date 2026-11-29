@@ -1,5 +1,16 @@
 ## Unreleased
 
+- `FirebaseAdminErrorCode` (enum, `unknown` for a code not listed) and `FirebaseAdminException.errorCode`, the
+  typed form of `code`. `code` is unchanged. New values may come in any minor release, so a `switch` needs a
+  `default` branch. `errorCode` is a new member of `FirebaseAdminException`: a class that implements it must add
+  it.
+- `FirebaseAdminApp.test(...)` throws an `ArgumentError` unless exactly one of `credential` and
+  `authEmulatorHost` is given.
+- `FirebaseAdminApp.test(...)` carries the `clock` for tests; the `clock` parameter of `FirebaseAdminApp` and
+  `FirebaseAdminApp.emulator` is deprecated in its favour.
+- App Check: the constants of `FirebaseAppCheckAdmin` are private (they were never released);
+  `VerifiedAppCheckToken` has final fields set once, unmodifiable `claims` and `audience`, and `==`/`hashCode`.
+- Docs: the credential kinds `ServiceAccountCredential` and `IamCredential` are documented as not exported.
 - `package:firebase_admin_dart/app_check.dart`: `FirebaseAppCheckAdmin` (`app.appCheck()`) with
   `verifyToken(token, {projectNumber, clockSkew})`, which checks a Firebase App Check token as the Node and
   Python Admin SDKs do (the JWKS of `firebaseappcheck.googleapis.com`, kept for six hours, fetched again at most
