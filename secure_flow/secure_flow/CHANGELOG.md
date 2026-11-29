@@ -2,6 +2,15 @@
 
 Not published yet.
 
+- PKCE (RFC 7636, `S256`) is built in: `OAuthFlow.authorization` and `OAuthFlow.discovery` take
+  `pkce: true` (off by default). The flow makes a verifier of 32 secure random bytes (base64url,
+  43 characters), adds `code_challenge` and `code_challenge_method=S256` to the authorization URL
+  the caller builds (an `ArgumentError` if the caller set them), and returns the verifier on the new
+  `OAuthRedirect.codeVerifier`; never in a URL, page, error or `toString`. With discovery, a document
+  whose `code_challenge_methods_supported` lacks `S256` fails the run before the browser opens; a
+  document without the field is accepted. A provider app's redirect has no verifier. `Pkce.generate()`
+  and `Pkce.challengeOf(verifier)` are public for apps that build their own request. secure_flow
+  still has no dependencies: it carries its own SHA-256 (FIPS 180-4 vectors, VM and web).
 - **Breaking:** `SecureFlowPurpose.deviceCode`, the purpose of a device sign-in. A `switch` over
   `SecureFlowPurpose` without a `default` (or a wildcard) no longer compiles until it handles the new case.
 - `FacebookDeviceFlow`: Facebook Login for Devices, for desktop apps and command line tools.
