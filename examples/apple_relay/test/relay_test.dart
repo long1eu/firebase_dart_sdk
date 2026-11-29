@@ -242,13 +242,22 @@ void main() {
       });
       expect(html, contains('Return to the app'));
       expect(response.headers['cache-control'], 'no-store');
-      // The form must reach the app with the relay's Origin: under no-referrer browsers send
-      // `Origin: null` (Fetch, "serializing a request origin"), which the listener refuses.
-      // Origin only, never the full URL.
-      expect(response.headers['referrer-policy'], 'strict-origin');
+      // The form must reach the app with the relay's Origin. Measured in Chrome (https page ->
+      // http://127.0.0.1 form, top-level): no-referrer and the strict-* policies send
+      // `Origin: null`, which the listener refuses; `origin` sends the origin and nothing more;
+      // unsafe-url would put the full URL in the Referer.
+      expect(response.headers['referrer-policy'], 'origin');
       expect(
         response.headers['referrer-policy'],
-        isNot(anyOf('no-referrer', 'unsafe-url', 'no-referrer-when-downgrade')),
+        isNot(
+          anyOf(<String>[
+            'no-referrer',
+            'strict-origin',
+            'strict-origin-when-cross-origin',
+            'no-referrer-when-downgrade',
+            'unsafe-url',
+          ]),
+        ),
       );
       expect(response.headers['x-content-type-options'], 'nosniff');
       final String csp = response.headers['content-security-policy']!;

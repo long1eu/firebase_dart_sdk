@@ -40,9 +40,11 @@ It takes Apple's `form_post` (which `AppleWebFlow` always asks for) on one path,
 - Headers, on every page: a `Content-Security-Policy` (on the form page with the hashes of its one script and one
   style, and `form-action http://127.0.0.1:<port>`; `base-uri 'none'`, `frame-ancestors 'none'`);
   `X-Frame-Options: DENY`; `Cache-Control: no-store`; `X-Content-Type-Options: nosniff`; `Referrer-Policy:
-  strict-origin` on the form page and `no-referrer` on the others. The form page must not use `no-referrer`: under it
-  a browser sends the form with `Origin: null`, which the app's listener refuses; `strict-origin` gives the relay's
-  origin and nothing more (its URL holds no token anyway). Error pages never echo the request.
+  origin` on the form page and `no-referrer` on the others. Measured in Chrome for this form (https page to
+  `http://127.0.0.1`, a top-level navigation): under `no-referrer` and the `strict-*` policies the browser treats the
+  step to http loopback as a downgrade and sends `Origin: null`, which the app's listener refuses; `origin` sends the
+  relay's origin and nothing more; `unsafe-url` would put the full URL in the `Referer`. The page's URL holds no token
+  anyway. Error pages never echo the request.
 - **Stores nothing and logs nothing** of a request: no body, no field, no token. The host's access log
   (time, status, client IP, user agent, path) holds no token.
 

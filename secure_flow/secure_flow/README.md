@@ -322,8 +322,9 @@ A relay of your own must keep all of them; the reference relay does, with a test
    double-quoted HTML attribute (`&`, `"`, `'`, `<`, `>`), in a form submitted at once by a script allowed by a CSP
    hash, with a "Return to the app" button. Headers: that CSP (`default-src 'none'`, `form-action
    http://127.0.0.1:<port>`, `base-uri 'none'`, `frame-ancestors 'none'`), `Cache-Control: no-store`,
-   `Referrer-Policy: strict-origin` (not `no-referrer`, under which browsers send the form with `Origin: null` and the
-   listener refuses it; never `unsafe-url`), `X-Content-Type-Options: nosniff`. Never a redirect: a 307 would send
+   `Referrer-Policy: origin` (measured in Chrome: under `no-referrer` and the `strict-*` policies the https page's
+   form to `http://127.0.0.1` goes with `Origin: null`, which the listener refuses; never `unsafe-url`, which sends the
+   full URL), `X-Content-Type-Options: nosniff`. Never a redirect: a 307 would send
    `Origin: null`, and a GET would put the token in a URL.
 5. Store nothing; never log the body or a field.
 6. Check the ID token before forwarding it, by default: its RS256 signature against Apple's keys
