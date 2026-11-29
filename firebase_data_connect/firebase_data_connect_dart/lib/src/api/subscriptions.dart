@@ -14,8 +14,9 @@ import 'package:meta/meta.dart';
 /// One stream returned by `subscribe` is one listener of its group. The first listener of a group
 /// runs the query once; every successful query of that id on the instance then reaches every
 /// listener, each decoding its own copy with its own reference. A listener that joins later gets
-/// the last data, unless the signed-in user changed since it was stored. When the last listener of
-/// a group cancels, the group is dropped with its data.
+/// the last data, unless the signed-in user changed since it was stored. A response to a request
+/// that started before the one last published for a group is dropped: it would replace newer data
+/// with older. When the last listener of a group cancels, the group is dropped with its data.
 @internal
 final class SubscriptionHub {
   /// A hub that reads the signed-in user's id with [uid] (`app.authProvider.uid`).
@@ -23,7 +24,14 @@ final class SubscriptionHub {
 
   final String? Function() _uid;
   final Map<String, _Group> _groups = <String, _Group>{};
+  int _lastSequence = 0;
   bool _closed = false;
+
+  /// The sequence number of a query request that starts now, to pass to [publish] with its data.
+  ///
+  /// One counter for the instance: the numbers of the requests of one `operationId` grow in the
+  /// order they started.
+  int nextSequence() => ++_lastSequence;
 
   /// A broadcast stream of [ref]'s results.
   ///
@@ -100,18 +108,27 @@ final class SubscriptionHub {
   ///
   /// [uid] is the user who was signed in when the query was sent. When another user (or none) is
   /// signed in now, the data is neither delivered nor kept: the listeners may be that other user's.
-  /// Does nothing without listeners.
+  ///
+  /// [sequence] is the [nextSequence] taken when the request started. Data of a request older than
+  /// the one last published for the group is neither delivered nor kept; the same or a newer one
+  /// is. Does nothing without listeners.
   void publish(
     String operationId,
     Map<String, Object?> data,
     DateTime fetchTime, {
     required String? uid,
+    required int sequence,
   }) {
     final _Group? group = _groups[operationId];
     if (group == null || group.listeners.isEmpty || _uid() != uid) {
       return;
     }
+    final int? lastSequence = group.lastSequence;
+    if (lastSequence != null && sequence < lastSequence) {
+      return;
+    }
     group
+      ..lastSequence = sequence
       ..lastData = copyJsonObject(data)
       ..lastFetchTime = fetchTime
       ..lastUid = uid;
@@ -146,6 +163,9 @@ final class _Group {
   Map<String, Object?>? lastData;
   DateTime? lastFetchTime;
   String? lastUid;
+
+  /// The [SubscriptionHub.nextSequence] of the request whose data was published last.
+  int? lastSequence;
 }
 
 /// One stream returned by [SubscriptionHub.subscribe], with the reference that decodes for it.
