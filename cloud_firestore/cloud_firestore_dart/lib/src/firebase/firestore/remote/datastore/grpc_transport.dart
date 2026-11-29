@@ -31,6 +31,8 @@ FirestoreTransport createTransport(
 
 /// A [FirestoreTransport] on top of a `package:grpc` channel.
 class GrpcTransport extends Client implements FirestoreTransport {
+  /// Creates a transport that sends its calls on [channel] with the call options of [options]. The connection state is
+  /// logged.
   GrpcTransport(ClientChannelBase channel, ChannelOptionsProvider options)
     : _channel = channel,
       super(channel, options: options.callOptions) {

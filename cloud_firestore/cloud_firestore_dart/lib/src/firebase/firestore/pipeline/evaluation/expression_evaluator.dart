@@ -49,6 +49,7 @@ part 'vectors.dart';
 /// What an expression is evaluated against: the fields of a document or of
 /// an intermediate result of a pipeline.
 class EvaluationInput {
+  /// Creates an input over [fields], with the key and times of the document when it still is one.
   const EvaluationInput(
     this.fields, {
     this.key,
@@ -75,8 +76,10 @@ class EvaluationInput {
 /// [EvaluateResult.error] this says nothing about the data: the caller has to
 /// send the pipeline to the backend instead.
 class UnsupportedExpression implements Exception {
+  /// Creates an exception that explains in [message] why the expression cannot be evaluated locally.
   UnsupportedExpression(this.message);
 
+  /// Why the expression cannot be evaluated locally.
   final String message;
 
   @override
@@ -134,6 +137,8 @@ typedef _Function = EvaluateResult Function(_Call call);
 
 /// Evaluates pipeline expressions for the database [databaseId].
 class ExpressionEvaluator {
+  /// Creates an evaluator for the database [databaseId]. [now] provides the current time and [random] the random
+  /// numbers, both replaceable in tests.
   ExpressionEvaluator(
     this.databaseId, {
     Timestamp Function()? now,
@@ -142,6 +147,7 @@ class ExpressionEvaluator {
        _now = now ?? Timestamp.now,
        _random = random ?? math.Random();
 
+  /// The database that references in the expressions belong to.
   final DatabaseId databaseId;
   final RemoteSerializer _serializer;
   final Timestamp Function() _now;

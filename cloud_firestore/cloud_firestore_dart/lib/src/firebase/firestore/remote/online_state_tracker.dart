@@ -25,6 +25,9 @@ typedef OnlineStateCallback = Future<void> Function(OnlineState onlineState);
 /// [OnlineState.offline], and the client will behave as if it is offline (get() calls will return
 /// cached data, etc.).
 class OnlineStateTracker {
+  /// Creates a tracker that starts in [OnlineState.unknown], schedules its timeout on [_scheduler] and reports changes
+  /// through [_onlineStateCallback]. [runOnQueue] runs the timeout's work on the owner's queue; by default it runs at
+  /// once.
   OnlineStateTracker(
     this._scheduler,
     this._onlineStateCallback, {

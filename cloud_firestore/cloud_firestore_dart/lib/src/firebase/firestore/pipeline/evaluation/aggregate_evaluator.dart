@@ -26,6 +26,7 @@ abstract class Accumulator {
 /// Evaluates aggregate functions (`count`, `sum`, `average`, ...) in their
 /// wire form.
 class AggregateEvaluator {
+  /// Creates an evaluator whose aggregate functions evaluate their arguments with [expressions].
   AggregateEvaluator(this.expressions);
 
   /// Evaluates the arguments of the functions.
@@ -210,6 +211,7 @@ class SumAccumulator implements Accumulator {
     }
   }
 
+  /// How many numbers were added; other values are not counted.
   int get count => _count;
 
   /// The sum as a decimal, when a decimal was added.
@@ -225,8 +227,10 @@ class SumAccumulator implements Accumulator {
     return total;
   }
 
+  /// The sum as a double: the doubles added plus the integers added converted to a double.
   double get asDouble => _doubles + _integers.toDouble();
 
+  /// Whether the integer sum overflowed 64 bits, which makes the result an error.
   bool get failed => _overflow;
 
   @override

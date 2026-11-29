@@ -20,6 +20,8 @@ import 'package:protobuf/protobuf.dart';
 /// exchanged as proto3 JSON. A client-streaming RPC (Listen, Write) fails with
 /// UNIMPLEMENTED.
 class RestTransport implements FirestoreTransport {
+  /// Creates a transport for the database in [databaseInfo], sending requests through [_http] with the headers of
+  /// [_options]; each call times out after [timeout].
   RestTransport(
     this._http,
     DatabaseInfo databaseInfo,

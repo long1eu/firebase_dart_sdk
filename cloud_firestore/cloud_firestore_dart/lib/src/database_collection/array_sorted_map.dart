@@ -13,10 +13,13 @@ import 'immutable_sorted_map.dart';
 /// performance with increasing collection size it will automatically convert to
 /// a [RBTreeSortedMap] after an insert call above a certain threshold.
 class ArraySortedMap<K, V> extends ImmutableSortedMap<K, V> {
+  /// Creates a map ordered by [comparator] over the parallel lists [keys] and [values], which must be sorted and of the
+  /// same length; both default to empty. The lists are kept, not copied.
   ArraySortedMap(this.comparator, [List<K>? keys, List<V>? values])
     : keys = keys ?? <K>[],
       values = values ?? <V>[];
 
+  /// Creates a map from [map], sorting its keys with [comparator].
   factory ArraySortedMap.fromMap(Map<K, V> map, Comparator<K> comparator) {
     return buildFrom<K, K, V>(
       List<K>.from(map.keys),
@@ -28,6 +31,8 @@ class ArraySortedMap<K, V> extends ImmutableSortedMap<K, V> {
 
   // constructors can't have types
   // ignore: prefer_constructors_over_static_methods
+  /// Builds a map from [keys] (sorted in place), reading the value of each key from [values] under the key [translator]
+  /// gives for it.
   static ArraySortedMap<A, C> buildFrom<A, B, C>(
     List<A> keys,
     Map<B, C> values,
@@ -42,7 +47,10 @@ class ArraySortedMap<K, V> extends ImmutableSortedMap<K, V> {
     return ArraySortedMap<A, C>(comparator, keyArray, valueArray);
   }
 
+  /// The keys in comparator order; the key at an index goes with the value at the same index of [values].
   final List<K> keys;
+
+  /// The values in key order, so that [values] and [keys] stay aligned.
   final List<V> values;
 
   @override

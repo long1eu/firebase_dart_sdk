@@ -54,8 +54,10 @@ import 'package:cloud_firestore_dart/src/proto/google/firestore/v1/index.dart'
 /// The backend would fail the pipeline: an expression of a stage evaluated
 /// to an error, or the stages are invalid.
 class PipelineFailure implements Exception {
+  /// Creates a failure that explains itself in [message].
   PipelineFailure(this.message);
 
+  /// What went wrong, as the backend would report it.
   final String message;
 
   @override
@@ -64,12 +66,15 @@ class PipelineFailure implements Exception {
 
 /// Runs pipelines locally.
 class PipelineExecutor {
+  /// Creates an executor for the database [databaseId]. [now] provides the current time and [random] the random
+  /// numbers, both replaceable in tests.
   PipelineExecutor(
     this.databaseId, {
     Timestamp Function()? now,
     math.Random? random,
   }) : expressions = ExpressionEvaluator(databaseId, now: now, random: random);
 
+  /// The database that the pipeline's documents and references belong to.
   final DatabaseId databaseId;
 
   /// Evaluates the expressions of the stages.
