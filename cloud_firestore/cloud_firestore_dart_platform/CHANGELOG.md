@@ -1,4 +1,4 @@
-## (unreleased)
+## 0.1.3
 
 - Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
   this package created for it, which shuts down its `cloud_firestore_dart` instances, on every platform; before, only

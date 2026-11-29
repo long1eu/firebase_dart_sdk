@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.1
 
 - A deleted `firebase_app_dart` app is no longer created again for a deleted FlutterFire app. When another package
   deletes the `firebase_app_dart` app, the next call creates a new client on a new `firebase_app_dart` app while the

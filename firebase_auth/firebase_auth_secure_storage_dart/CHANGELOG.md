@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.1
 
 - The package description is shorter (180 characters at most), as pub.dev scores it.
 - New: `example/main.dart`, the typical use of `SecureAuthStorage` with a fallback file.

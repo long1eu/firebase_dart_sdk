@@ -1,4 +1,4 @@
-## (unreleased)
+## 0.3.3
 
 - `Settings` also refuses a host with NUL or another control character (U+0000 to U+001F, U+007F to U+009F), with the
   same `ArgumentError` that does not repeat the host. Such a host was not the production host for the `sslEnabled`

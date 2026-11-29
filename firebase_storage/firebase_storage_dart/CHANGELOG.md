@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.1
 
 - New: `example/main.dart`, a short upload and download that points to the other examples, so that pub.dev shows an
   example.
