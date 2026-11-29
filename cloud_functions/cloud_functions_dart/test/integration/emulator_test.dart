@@ -6,12 +6,14 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_functions_dart/cloud_functions_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:test/test.dart';
 
-final String? _host = FirebaseFunctions.emulatorHostFromEnvironment;
+final bool _noEmulator =
+    Platform.environment['FIREBASE_FUNCTIONS_EMULATOR_HOST'] == null;
 
 /// An unsigned JWT for [uid]: the emulator decodes it without checking a signature.
 String unsignedJwt(String uid) {
@@ -83,11 +85,12 @@ void main() {
       ),
       name: 'functions-it-${DateTime.now().microsecondsSinceEpoch}',
     );
-    functions = FirebaseFunctions(
-      app,
-      emulatorHost: _host,
-      onWarning: warnings.add,
-    );
+    functions =
+        FirebaseFunctions.emulatorFromEnvironment(
+          app,
+          onWarning: warnings.add,
+        ) ??
+        FirebaseFunctions(app, onWarning: warnings.add);
   });
 
   tearDown(() async {
@@ -116,7 +119,7 @@ void main() {
 
   group(
     'unary calls',
-    skip: _host == null ? 'FIREBASE_FUNCTIONS_EMULATOR_HOST is not set' : false,
+    skip: _noEmulator ? 'FIREBASE_FUNCTIONS_EMULATOR_HOST is not set' : false,
     () {
       test('echo returns every value type', () async {
         final Map<String, Object?> values = <String, Object?>{
@@ -322,7 +325,7 @@ void main() {
 
   group(
     'streaming calls',
-    skip: _host == null ? 'FIREBASE_FUNCTIONS_EMULATOR_HOST is not set' : false,
+    skip: _noEmulator ? 'FIREBASE_FUNCTIONS_EMULATOR_HOST is not set' : false,
     () {
       test('stream emits the chunks, then the result', () async {
         final List<CallableStreamEvent> all = await events(
@@ -473,23 +476,6 @@ void main() {
           () => events(functions.httpsCallable('doesNotExist')),
         );
         expect(error.code, 'not-found');
-      });
-
-      test('abortTrigger cancels a running stream', () async {
-        final Completer<void> abort = Completer<void>();
-        final List<Object?> seen = <Object?>[];
-        Object? error;
-        final Future<void> done = functions
-            .httpsCallable('streamSlow')
-            .stream(null, abort.future)
-            .handleError((Object e) => error = e)
-            .forEach((CallableStreamEvent event) {
-              seen.add((event as CallableMessage).data);
-              abort.complete();
-            });
-        await done;
-        expect(seen, <Object?>['a']);
-        expect((error! as FirebaseFunctionsException).code, 'cancelled');
       });
     },
   );

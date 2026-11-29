@@ -12,6 +12,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_functions_dart/cloud_functions_dart.dart';
+import 'package:cloud_functions_dart/src/firebase_functions.dart'
+    show callEngineOf;
+import 'package:cloud_functions_dart/src/https_callable.dart' show newCallable;
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
@@ -69,7 +72,6 @@ List<String> _textsOf(Object? object) => <String>[
   if (object is FirebaseFunctionsException) ...<String>[
     '${object.message}',
     object.code,
-    '${object.cause}',
     '${object.details}',
     '${object.httpStatus}',
   ],
@@ -386,7 +388,6 @@ void main() {
           (error as FirebaseFunctionsException).message,
           contains('_LeakyError'),
         );
-        expect(error.cause, isNull);
         _expectClean('auth throws', error);
         expect(server.requests, isEmpty);
       }
@@ -595,8 +596,8 @@ void main() {
       final FakeServer server = FakeServer(answer: ScriptedAnswer.result(1));
       final FirebaseFunctions functions = _functions(server);
       final Object error = await _errorOf(
-        HttpsCallable.internal(
-          functions,
+        newCallable(
+          callEngineOf(functions),
           url: Uri.parse('https://SENTINEL.example.test/f'),
           options: const HttpsCallableOptions(),
           timeout: const Duration(seconds: 70),
@@ -617,7 +618,6 @@ void main() {
           _functions(server).httpsCallable('f').call(_data()),
         );
         expect(error, isA<FirebaseFunctionsException>());
-        expect((error as FirebaseFunctionsException).cause, isNull);
         _expectSentinelsSent(server.requests.single);
         _expectClean(label, error);
       });
@@ -637,7 +637,9 @@ void main() {
           );
           final Completer<void> trigger = Completer<void>();
           final Probe<HttpsCallableResult> probe = Probe<HttpsCallableResult>(
-            functions.httpsCallable('f').call(_data(), trigger.future),
+            functions
+                .httpsCallable('f')
+                .callAbortable(_data(), abortTrigger: trigger.future),
           );
           async.flushMicrotasks();
           _expectSentinelsSent(server.requests.single);
@@ -664,18 +666,16 @@ void main() {
           _functions(server).httpsCallable('f').stream(_data()),
         );
         expect(error, isA<FirebaseFunctionsException>());
-        expect((error as FirebaseFunctionsException).cause, isNull);
         _expectSentinelsSent(server.requests.single);
         _expectClean(label, error);
       });
     }
 
-    test('stream: headers deadline, idle timeout, cancel and close', () {
+    test('stream: headers deadline, idle timeout and close', () {
       fakeAsync((FakeAsync async) {
         for (final String how in <String>[
           'headers deadline',
           'idle timeout',
-          'trigger',
           'close',
         ]) {
           final FakeServer server = FakeServer(
@@ -690,18 +690,14 @@ void main() {
             elapsed: () => async.elapsed,
             fake: true,
           );
-          final Completer<void> trigger = Completer<void>();
           final StreamRecorder<CallableStreamEvent> recorder =
               StreamRecorder<CallableStreamEvent>(
-                functions.httpsCallable('f').stream(_data(), trigger.future),
+                functions.httpsCallable('f').stream(_data()),
               );
           async.flushMicrotasks();
           _expectSentinelsSent(server.requests.single);
-          switch (how) {
-            case 'trigger':
-              trigger.complete();
-            case 'close':
-              unawaited(functions.close());
+          if (how == 'close') {
+            unawaited(functions.close());
           }
           async.elapse(const Duration(seconds: 5));
           expect(recorder.errors, hasLength(1), reason: how);
@@ -760,7 +756,7 @@ void main() {
           in <(String, void Function())>[
             (
               'region as a URL',
-              () => FirebaseFunctions(
+              () => FirebaseFunctions.test(
                 testApp(),
                 region: 'https://user:SENTINEL@host.test/?key=SENTINEL',
                 httpClient: server,
@@ -768,7 +764,7 @@ void main() {
             ),
             (
               'region not a label',
-              () => FirebaseFunctions(
+              () => FirebaseFunctions.test(
                 testApp(),
                 region: 'SENTINEL_REGION',
                 httpClient: server,
@@ -776,7 +772,7 @@ void main() {
             ),
             (
               'customDomain with user info and a query',
-              () => FirebaseFunctions(
+              () => FirebaseFunctions.test(
                 testApp(),
                 customDomain: Uri.parse(
                   'https://user:SENTINEL@host.test/?key=SENTINEL',
@@ -786,7 +782,7 @@ void main() {
             ),
             (
               'customDomain over http to a named host',
-              () => FirebaseFunctions(
+              () => FirebaseFunctions.test(
                 testApp(),
                 customDomain: Uri.parse('http://SENTINEL.example.test'),
                 httpClient: server,
@@ -794,7 +790,7 @@ void main() {
             ),
             (
               'emulator host with user info',
-              () => FirebaseFunctions(
+              () => FirebaseFunctions.test(
                 testApp(),
                 emulatorHost: 'user:SENTINEL@127.0.0.1:5001',
                 httpClient: server,
@@ -802,7 +798,7 @@ void main() {
             ),
             (
               'emulator host on a production host',
-              () => FirebaseFunctions(
+              () => FirebaseFunctions.test(
                 testApp(),
                 emulatorHost: 'sentinel-SENTINEL.cloudfunctions.net:443',
                 httpClient: server,
@@ -854,7 +850,6 @@ void main() {
         final FirebaseFunctionsException exception =
             error as FirebaseFunctionsException;
         expect(exception.code, 'unavailable');
-        expect(exception.cause, isNull);
         expect(exception.details, isNull);
         expect(exception.httpStatus, isNull);
         _expectClean(label, exception);

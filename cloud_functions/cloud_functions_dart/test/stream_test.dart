@@ -19,7 +19,6 @@ const String _endedEarly =
     'The stream ended before the function returned a result.';
 const String _tooLarge = 'Response is larger than 32 MiB.';
 const String _streamTooLarge = 'The stream is larger than 1 GiB.';
-const String _cancelled = 'The call was cancelled.';
 const String _closed = 'This FirebaseFunctions was closed.';
 
 /// What a stream gave: its events as `['message' | 'result', data]` lists, the errors and
@@ -41,7 +40,7 @@ FirebaseFunctions _functionsOn(
   FirebaseApp? app,
   Duration timeout = const Duration(seconds: 70),
 }) {
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     app ?? testApp(),
     httpClient: server,
     timeout: timeout,
@@ -94,8 +93,7 @@ Matcher _error({
       'httpStatus',
       httpStatus,
     )
-    .having((FirebaseFunctionsException e) => e.details, 'details', details)
-    .having((FirebaseFunctionsException e) => e.cause, 'cause', isNull);
+    .having((FirebaseFunctionsException e) => e.details, 'details', details);
 
 Matcher _internal(String message, {int? httpStatus = 200, Object? details}) =>
     _error(
@@ -1238,45 +1236,6 @@ void main() {
     expect(recorder.errors, isEmpty);
   });
 
-  test('abortTrigger is cancelled', () async {
-    final FakeServer server = FakeServer(answer: ScriptedAnswer.live());
-    final Completer<void> trigger = Completer<void>();
-    final StreamRecorder<CallableStreamEvent> recorder =
-        StreamRecorder<CallableStreamEvent>(
-          _functionsOn(server).httpsCallable('f').stream(null, trigger.future),
-        );
-    await _until(
-      () =>
-          server.exchanges.isNotEmpty && server.exchanges.single.body.listened,
-    );
-    server.exchanges.single.body.addText('data: {"message":1}\n\n');
-    await _until(() => recorder.events.isNotEmpty);
-    trigger.complete();
-    await _until(() => recorder.done);
-    expect(recorder.events.map(_describe), <List<Object?>>[_message(1)]);
-    expect(recorder.errors, <Matcher>[
-      _error(code: 'cancelled', message: _cancelled, httpStatus: null),
-    ]);
-    expect(server.requests.single.aborted, isTrue);
-
-    // Before the headers, and with a trigger that completes with an error.
-    final FakeServer waiting = FakeServer(
-      answer: ScriptedAnswer.live(holdHeaders: true),
-    );
-    final Completer<void> failing = Completer<void>();
-    final StreamRecorder<CallableStreamEvent> early =
-        StreamRecorder<CallableStreamEvent>(
-          _functionsOn(waiting).httpsCallable('f').stream(null, failing.future),
-        );
-    await _until(() => waiting.requests.isNotEmpty);
-    failing.completeError(StateError('the trigger failed'));
-    await _until(() => early.done);
-    expect(early.errors, <Matcher>[
-      _error(code: 'cancelled', message: _cancelled, httpStatus: null),
-    ]);
-    expect(waiting.requests.single.aborted, isTrue);
-  });
-
   test(
     'close() during a stream is cancelled with the close\'s message',
     () async {
@@ -1297,27 +1256,6 @@ void main() {
         _error(code: 'cancelled', message: _closed, httpStatus: null),
       ]);
       expect(server.requests.single.aborted, isTrue);
-    },
-  );
-
-  test(
-    'trigger completed before listen is cancelled and nothing is sent',
-    () async {
-      final FakeServer server = FakeServer(
-        answer: ScriptedAnswer.sse(sseResult(1)),
-      );
-      final Future<void> trigger = Future<void>.value();
-      final Stream<CallableStreamEvent> stream = _functionsOn(
-        server,
-      ).httpsCallable('f').stream(null, trigger);
-      await trigger;
-      await Future<void>.delayed(Duration.zero);
-      final _Outcome outcome = await _collect(stream);
-      expect(outcome.events, isEmpty);
-      expect(outcome.errors, <Matcher>[
-        _error(code: 'cancelled', message: _cancelled, httpStatus: null),
-      ]);
-      expect(server.requests, isEmpty);
     },
   );
 

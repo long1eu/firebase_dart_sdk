@@ -74,7 +74,7 @@ Future<void> _timeoutAndCancel(FirebaseFunctions functions) async {
   final Completer<void> cancel = Completer<void>();
   final Future<HttpsCallableResult> pending = functions
       .httpsCallable('slow')
-      .call(null, cancel.future);
+      .callAbortable(null, abortTrigger: cancel.future);
   Timer(const Duration(milliseconds: 200), cancel.complete);
   try {
     await pending;

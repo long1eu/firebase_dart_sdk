@@ -34,5 +34,4 @@ Future<void> loadEmulatorPort() => _loading ??= () async {
   }
 }();
 
-/// `host:port` of the emulator, as `FirebaseFunctions(emulatorHost: ...)` takes it.
-String get emulatorHost => '$emulatorHostName:$emulatorPort';
+/// `host:port` of the emulator, for `FirebaseFunctions.emulator`.

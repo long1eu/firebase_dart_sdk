@@ -7,6 +7,9 @@ library;
 import 'dart:async';
 
 import 'package:cloud_functions_dart/cloud_functions_dart.dart';
+import 'package:cloud_functions_dart/src/firebase_functions.dart'
+    show callEngineOf;
+import 'package:cloud_functions_dart/src/https_callable.dart' show newCallable;
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:test/test.dart';
@@ -86,7 +89,6 @@ void _expectClientError(
   expect(error.code, code);
   expect(error.message, message);
   expect(error.plugin, 'firebase_functions');
-  expect(error.cause, isNull);
   expect(error.details, isNull);
   expect(error.httpStatus, isNull);
 }
@@ -354,7 +356,6 @@ void main() {
         final FirebaseFunctionsException error = await _failure(
           functions.httpsCallable('f').call(),
         );
-        expect(error.cause, isNull, reason: error.message);
         expect(error.httpStatus, isNull, reason: error.message);
       }
     });
@@ -936,8 +937,8 @@ void main() {
       installAuth(app, auth);
       final FakeServer server = _okServer();
       final FirebaseFunctions functions = _open(app, server);
-      final HttpsCallable callable = HttpsCallable.internal(
-        functions,
+      final HttpsCallable callable = newCallable(
+        callEngineOf(functions),
         url: Uri.parse('https://callable.example.test/run'),
         options: const HttpsCallableOptions(),
         timeout: const Duration(seconds: 70),
@@ -1055,7 +1056,7 @@ void main() {
       final List<String> printed = <String>[];
       await runZoned(
         () async {
-          final FirebaseFunctions functions = FirebaseFunctions(
+          final FirebaseFunctions functions = FirebaseFunctions.test(
             app,
             httpClient: _okServer(),
           );
@@ -1089,14 +1090,20 @@ void main() {
               arrival.answerToken();
               afterHops(hop, () {
                 expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
-                arrival.trigger.complete();
+                arrival.abort();
               });
               async.elapse(Duration.zero);
-              _expectClientError(
-                arrival.error as FirebaseFunctionsException,
-                code: 'cancelled',
-                message: 'The call was cancelled.',
-              );
+              if (stream) {
+                // A cancelled subscription receives nothing more.
+                expect(arrival.recorder!.errors, isEmpty, reason: 'hop: $hop');
+                expect(arrival.recorder!.events, isEmpty, reason: 'hop: $hop');
+              } else {
+                _expectClientError(
+                  arrival.error as FirebaseFunctionsException,
+                  code: 'cancelled',
+                  message: 'The call was cancelled.',
+                );
+              }
               async.elapse(const Duration(seconds: 1));
               expect(arrival.server.requests, isEmpty, reason: 'hop: $hop');
               _endAndCheckTimers(async, arrival.functions, arrival.app);

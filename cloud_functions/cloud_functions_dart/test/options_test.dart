@@ -16,8 +16,8 @@ const Duration _max = Duration(milliseconds: 2147483647);
 FirebaseFunctions _functions({Duration? timeout}) {
   final FirebaseApp app = testApp();
   final FirebaseFunctions functions = timeout == null
-      ? FirebaseFunctions(app, httpClient: FakeServer())
-      : FirebaseFunctions(app, httpClient: FakeServer(), timeout: timeout);
+      ? FirebaseFunctions.test(app, httpClient: FakeServer())
+      : FirebaseFunctions.test(app, httpClient: FakeServer(), timeout: timeout);
   addTearDown(functions.close);
   return functions;
 }
@@ -38,7 +38,7 @@ void main() {
       for (final Duration timeout in _refused) {
         final FirebaseApp app = testApp();
         expect(
-          () => FirebaseFunctions(
+          () => FirebaseFunctions.test(
             app,
             httpClient: FakeServer(),
             timeout: timeout,

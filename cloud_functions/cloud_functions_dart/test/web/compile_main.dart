@@ -11,7 +11,7 @@ Future<void> main() async {
       projectId: 'demo-test',
     ),
   );
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     app,
     region: 'europe-west1',
     timeout: const Duration(seconds: 30),

@@ -32,10 +32,7 @@
 library;
 
 export 'package:cloud_functions_dart/src/exception.dart'
-    show
-        FirebaseFunctionsException,
-        FunctionsErrorCode,
-        firebaseFunctionsExceptionCodes;
+    show FirebaseFunctionsException, FunctionsErrorCode;
 export 'package:cloud_functions_dart/src/firebase_functions.dart'
     show FirebaseFunctions;
 export 'package:cloud_functions_dart/src/https_callable.dart'

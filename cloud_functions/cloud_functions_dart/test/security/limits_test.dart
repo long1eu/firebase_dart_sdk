@@ -50,7 +50,7 @@ Iterable<List<int>> _endlessAfter(List<int> prefix, List<int> chunk) sync* {
 }
 
 FirebaseFunctions _open(http.Client client) {
-  final FirebaseFunctions functions = FirebaseFunctions(
+  final FirebaseFunctions functions = FirebaseFunctions.test(
     testApp(),
     httpClient: client,
     onWarning: (String _) {},
@@ -108,7 +108,6 @@ void main() {
       expect(error.code, 'internal');
       expect(error.message, _tooLarge);
       expect(error.httpStatus, isNull);
-      expect(error.cause, isNull);
       await _expectStoppedNear(server.exchanges.single.body, _successCap, _mib);
       expect(server.exchanges.single.request.aborted, isTrue);
     });

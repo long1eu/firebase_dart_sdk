@@ -9,7 +9,7 @@
 /// ```dart
 /// final FirebaseApp app = testApp();
 /// final FakeServer server = FakeServer()..enqueue(ScriptedAnswer.result(<String, Object?>{'a': 1}));
-/// final FirebaseFunctions functions = FirebaseFunctions(app, httpClient: server);
+/// final FirebaseFunctions functions = FirebaseFunctions.test(app, httpClient: server);
 /// final HttpsCallableResult result = await functions.httpsCallable('f').call(<String, Object?>{});
 /// expect(server.requests.single.json, <String, Object?>{'data': <String, Object?>{}});
 /// ```
@@ -1077,11 +1077,11 @@ final class FakeTimeStream {
   /// The instance under test.
   late final FirebaseFunctions functions;
 
-  /// Listens to a stream of `f` with [abortTrigger] and lets the request reach the server.
-  StreamRecorder<CallableStreamEvent> listen([Future<void>? abortTrigger]) {
+  /// Listens to a stream of `f` and lets the request reach the server.
+  StreamRecorder<CallableStreamEvent> listen() {
     final StreamRecorder<CallableStreamEvent> recorder =
         StreamRecorder<CallableStreamEvent>(
-          functions.httpsCallable('f').stream(null, abortTrigger),
+          functions.httpsCallable('f').stream(),
         );
     async.flushMicrotasks();
     return recorder;
@@ -1112,8 +1112,8 @@ final class FakeTimeStream {
 /// test ([answerToken]): for landing an abort a chosen number of microtask hops after the token
 /// arrives (§5.9 "No send after a cancel").
 ///
-/// The abort trigger is a synchronous completer, so completing it aborts the call in the same
-/// step. [sendHop] measures, on a run without an abort, the hop at which the request reaches the
+/// [abort] completes the call's trigger, a synchronous completer, or cancels the stream's
+/// subscription, so the call or the stream is aborted in the same step. [sendHop] measures, on a run without an abort, the hop at which the request reaches the
 /// server; an abort [afterHops] `sendHop - 1` lands on the last hop before the send, after the
 /// token has arrived.
 final class TokenArrival {
@@ -1134,11 +1134,11 @@ final class TokenArrival {
     );
     final HttpsCallable callable = functions.httpsCallable('f');
     if (stream) {
-      recorder = StreamRecorder<CallableStreamEvent>(
-        callable.stream(null, trigger.future),
-      );
+      recorder = StreamRecorder<CallableStreamEvent>(callable.stream());
     } else {
-      call = Probe<HttpsCallableResult>(callable.call(null, trigger.future));
+      call = Probe<HttpsCallableResult>(
+        callable.callAbortable(null, abortTrigger: trigger.future),
+      );
     }
     async.flushMicrotasks();
     expect(auth.waiting, hasLength(1));
@@ -1175,8 +1175,18 @@ final class TokenArrival {
   /// The instance under test.
   late final FirebaseFunctions functions;
 
-  /// The abort trigger of the call or stream; synchronous.
+  /// The abort trigger of the call; synchronous. A stream has none: see [abort].
   final Completer<void> trigger = Completer<void>.sync();
+
+  /// Aborts the call or the stream in this step: completes [trigger], or cancels the
+  /// subscription of [recorder]. After a cancel the stream emits nothing more.
+  void abort() {
+    if (stream) {
+      unawaited(recorder!.subscription.cancel());
+    } else {
+      trigger.complete();
+    }
+  }
 
   /// The call, when not [stream].
   Probe<HttpsCallableResult>? call;

@@ -70,8 +70,6 @@ Settings are fixed at construction:
   URL.
 - `customDomain`: an `https` URL (or `http` to a loopback host) that serves your functions, for example through
   Hosting rewrites. A path is kept: `https://example.com/api/` calls `https://example.com/api/<name>`.
-- `emulatorHost`: `host:port` of the Functions emulator. It wins over a custom domain. A scheme, a path, a
-  missing port or a Google host is an `ArgumentError`.
 - `timeout`: the default of every callable of the instance, 70 seconds. Any positive duration; one above
   2147483647 ms is clamped to it.
 - `httpClient`: your own `http.Client`, which `close()` does not close. Without it the instance creates one and
@@ -81,20 +79,22 @@ Settings are fixed at construction:
   the IDE, not stdout; a command-line program that wants them on screen passes `print`.
 
 `close()` aborts the calls and streams in flight (they fail with `cancelled`), waits until they settle and closes
-the HTTP client the instance created. It also runs when the app is deleted. After it, `httpsCallable` and `call`
-throw a `StateError`.
+the HTTP client the instance created. It also runs when the app is deleted and is idempotent. After it
+(`isClosed` is true), `httpsCallable`, `httpsCallableFromUrl`, `call` and `stream` throw a `StateError`, also for
+callables made before; a stream made before and listened to afterwards reports it as an error event.
 
 ### The emulator
 
 ```dart
-final FirebaseFunctions emulated = FirebaseFunctions(
-  app,
-  emulatorHost: FirebaseFunctions.emulatorHostFromEnvironment ?? '127.0.0.1:5001',
-);
+final FirebaseFunctions emulated = FirebaseFunctions.emulator(app, port: 5001);
 ```
 
-`emulatorHostFromEnvironment` reads `FIREBASE_FUNCTIONS_EMULATOR_HOST` (always null on the web). The Firebase CLI
-does not set it for other processes: export it yourself, or pass the host as above. The repository has a fixture
+`FirebaseFunctions.emulator` takes the `host` (`localhost` by default) and the required `port` of the emulator
+(`firebase emulators:start` uses 5001), the `region`, `timeout`, `httpClient` and `onWarning` of the main
+constructor, and no custom domain. A scheme or a Google host is an `ArgumentError`.
+`FirebaseFunctions.emulatorFromEnvironment(app)` returns such an instance for the `host:port` in
+`FIREBASE_FUNCTIONS_EMULATOR_HOST`, or null when it is not set (always on the web). The Firebase CLI does not set
+it for other processes: export it yourself, or pass the address as above. The repository has a fixture
 and a script for tests: `tool/start_functions_emulator.sh` (see `tool/README.md`). The emulator does not verify
 ID tokens; it accepts an unsigned JWT, which an `AuthTokenProvider` of your own can hand out (`example/emulator.dart`).
 
@@ -102,13 +102,19 @@ ID tokens; it accepts an unsigned JWT, which an `AuthTokenProvider` of your own 
 
 ```dart
 final HttpsCallable echo = functions.httpsCallable('echo');
-final HttpsCallableResult result = await echo.call(<String, Object?>{
-  'hello': 'world',
-  'numbers': <int>[1, 2, 3],
-});
+final HttpsCallableResult<Map<String, Object?>> result = await echo.call(
+  <String, Object?>{
+    'hello': 'world',
+    'numbers': <int>[1, 2, 3],
+  },
+);
 print(result.data);
 ```
 
+`call<T>` returns an `HttpsCallableResult<T>`: `T` is the type you expect `data` to have (here inferred from the
+variable), and a response of another type fails the call with `internal`. Without `T` it is `dynamic`. Decoded
+lists are `List<Object?>`, so ask for that, not `List<String>`. As in FlutterFire, `data` is positional:
+`echo(data)` is `echo.call(data)`.
 `httpsCallableFromUrl(Uri)` calls a function by its URL (a Cloud Run service, or a function of another project);
 the emulator setting does not rewrite it. A URL must not have a query, a fragment or user info, and an `http` URL
 must point to a loopback host or the configured emulator.
@@ -172,14 +178,15 @@ branch, since new codes may come in a minor release): `cancelled`, `unknown`, `i
 | An answer without a callable body (an HTML page, a proxy) | from the HTTP status: 400 `invalid-argument`, 404 `not-found`, ... |
 | The request did not reach the server, the connection broke, a redirect (on the web also a response without CORS headers) | `unavailable` |
 | The timeout ran out (token wait, headers, whole call, or silence on a stream) | `deadline-exceeded`; on a stream the message is "No response arrived within <t>." for the token wait and the headers, "The call did not finish within <t>." while reading a non-2xx or JSON answer, "The stream sent nothing for <t>." for silence |
-| `abortTrigger` completed, or the instance was closed or its app deleted during the call ("This FirebaseFunctions was closed.") | `cancelled` |
+| The `abortTrigger` of `callAbortable` completed, or the instance was closed or its app deleted during the call ("This FirebaseFunctions was closed.") | `cancelled` |
 | The Auth provider failed | `unauthenticated` |
 | The Auth provider did not answer in 10 seconds | `unavailable` |
 | The ID token is longer than 8192 characters, or tokens may not go to the URL | `failed-precondition` |
 | The answer is not what the protocol says (not JSON, no result, invalid value, too large) | `internal` |
 
 Messages never hold a token, request values or a URL with a query (a short plain map key may appear in a path; see Values). A bad argument, an invalid region or a call
-after `close()` is an `ArgumentError` or a `StateError`, not a `FirebaseFunctionsException`.
+after `close()` is an `ArgumentError` or a `StateError`, not a `FirebaseFunctionsException`; a call that is in flight
+when the instance closes is the `cancelled` above.
 
 ## Timeouts and cancellation
 
@@ -191,9 +198,9 @@ is not idempotent. Nothing is retried automatically.
 import 'dart:async';
 
 final Completer<void> cancel = Completer<void>();
-final Future<HttpsCallableResult> pending = functions
+final Future<HttpsCallableResult<Object?>> pending = functions
     .httpsCallable('slow')
-    .call(null, cancel.future);
+    .callAbortable<Object?>(null, abortTrigger: cancel.future);
 cancel.complete();
 try {
   await pending;
@@ -219,7 +226,7 @@ makes the signed-in user the app's provider; without a user the call goes out wi
 ## Streaming
 
 ```dart
-final Stream<CallableStreamEvent> events = functions.httpsCallable('stream').stream(null);
+final Stream<CallableStreamEvent> events = functions.httpsCallable('stream').stream();
 await for (final CallableStreamEvent event in events) {
   switch (event) {
     case CallableMessage(:final Object? data):
@@ -231,7 +238,8 @@ await for (final CallableStreamEvent event in events) {
 ```
 
 A stream is single-subscription, sends its request when it is listened to, emits `CallableMessage`s and ends with
-one `CallableResult` or an error. Cancelling the subscription or completing `abortTrigger` aborts the request.
+one `CallableResult` or an error. Cancelling the subscription aborts the request. Every event
+has the payload as `data`; match `CallableMessage` and `CallableResult` to tell them apart.
 
 - `timeout` is the wait for the response headers and the longest silence in the body, not the stream's total time.
   A stream may run for hours while the function keeps sending. Keep `timeout` above the function's
@@ -260,8 +268,9 @@ CORS headers, a network failure and a crashed backend look alike to a page: all 
 - No global instance: create `FirebaseFunctions(app)` and close it; `region` and `customDomain` are separate
   parameters.
 - The default timeout is 70 seconds (FlutterFire's is 60), and the timeout aborts the request.
-- A call can be cancelled with `abortTrigger` on every platform; a stream's result is its last event.
-- `DateTime` is refused instead of encoded; results are not generic.
+- A call can be cancelled on every platform with `callAbortable(data, abortTrigger: ...)`, a stream by cancelling
+  its subscription; a stream's result is its last event.
+- `DateTime` is refused instead of encoded, and `call<T>` checks the type of the result.
 - An Auth provider error fails the call instead of being ignored.
 - No FCM token header, no Cloud Workstations emulator, no typed (Codable) layer.
 

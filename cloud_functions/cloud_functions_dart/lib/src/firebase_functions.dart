@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
-import 'package:cloud_functions_dart/src/exception.dart' show closedMessage;
+import 'package:cloud_functions_dart/src/call_engine.dart';
 import 'package:cloud_functions_dart/src/https_callable.dart';
 import 'package:cloud_functions_dart/src/request.dart';
 import 'package:cloud_functions_dart/src/urls.dart';
@@ -32,11 +32,6 @@ final class FirebaseFunctions {
   /// query or a fragment, and use `https`, or `http` to a loopback host. A path is kept, without
   /// its trailing slashes.
   ///
-  /// [emulatorHost] is the `host:port` of the Functions emulator (an IPv6 host in brackets); calls
-  /// by name then go to it over `http`, and it wins over [customDomain]. A scheme, a path, a
-  /// missing port and a production host of Google are refused. Tokens sent to an emulator that is
-  /// not on this machine travel in clear text; that is reported once through [onWarning].
-  ///
   /// [timeout] is the timeout of every callable that does not set its own: any positive duration,
   /// clamped to 2147483647 ms.
   ///
@@ -48,36 +43,62 @@ final class FirebaseFunctions {
   /// they go to `dart:developer`'s `log` under the name `cloud_functions_dart`; pass `print` to
   /// see them on the console.
   ///
-  /// [elapsed] is deprecated: use [FirebaseFunctions.test].
+  /// To talk to the Functions emulator use [FirebaseFunctions.emulator].
   ///
-  /// Throws an [ArgumentError] for a [region], [customDomain], [emulatorHost] or [timeout] that
-  /// breaks these rules.
+  /// Throws an [ArgumentError] for a [region], [customDomain] or [timeout] that breaks these
+  /// rules.
   FirebaseFunctions(
     FirebaseApp app, {
     String region = 'us-central1',
     Uri? customDomain,
-    String? emulatorHost,
     Duration timeout = const Duration(seconds: 70),
     http.Client? httpClient,
     void Function(String message)? onWarning,
-    @Deprecated('Use FirebaseFunctions.test') Duration Function()? elapsed,
   }) : this._(
          app,
          region: checkRegion(region),
          customDomain: customDomain == null
              ? null
              : checkCustomDomain(customDomain),
-         emulatorHost: emulatorHost,
-         emulator: emulatorHost == null
-             ? null
-             : EmulatorHost.parse(emulatorHost),
+         emulator: null,
          timeout: checkTimeout(timeout),
          httpClient: httpClient,
          onWarning: onWarning ?? _logWarning,
-         elapsed: elapsed ?? _stopwatchClock(),
+         elapsed: _stopwatchClock(),
        );
 
-  /// Like the main constructor, with [elapsed], a monotonic clock, for tests.
+  /// The functions of [app]'s project, served by the Functions emulator at [host] and [port]
+  /// (`firebase emulators:start` uses 5001 unless `firebase.json` says otherwise).
+  ///
+  /// Calls by name go to the emulator over `http`. [host] is a name or an IP address (an IPv6
+  /// address without brackets); a production host of Google is refused, and so is a port outside
+  /// 1 to 65535. Tokens sent to an emulator that is not on this machine travel in clear text;
+  /// that is reported once through [onWarning]. The other parameters are those of the main
+  /// constructor, which has no custom domain here: the emulator wins over one.
+  ///
+  /// Throws an [ArgumentError] for a [host], [port], [region] or [timeout] that breaks these
+  /// rules.
+  FirebaseFunctions.emulator(
+    FirebaseApp app, {
+    String host = 'localhost',
+    required int port,
+    String region = 'us-central1',
+    Duration timeout = const Duration(seconds: 70),
+    http.Client? httpClient,
+    void Function(String message)? onWarning,
+  }) : this._(
+         app,
+         region: checkRegion(region),
+         customDomain: null,
+         emulator: EmulatorHost(host, port),
+         timeout: checkTimeout(timeout),
+         httpClient: httpClient,
+         onWarning: onWarning ?? _logWarning,
+         elapsed: _stopwatchClock(),
+       );
+
+  /// Like the main constructor, for tests: [emulatorHost] (`host:port`, an IPv6 host in brackets)
+  /// selects the emulator and wins over [customDomain], and [elapsed] is a monotonic clock.
   @visibleForTesting
   FirebaseFunctions.test(
     FirebaseApp app, {
@@ -88,23 +109,25 @@ final class FirebaseFunctions {
     http.Client? httpClient,
     void Function(String message)? onWarning,
     Duration Function()? elapsed,
-  }) : this(
+  }) : this._(
          app,
-         region: region,
-         customDomain: customDomain,
-         emulatorHost: emulatorHost,
-         timeout: timeout,
+         region: checkRegion(region),
+         customDomain: customDomain == null
+             ? null
+             : checkCustomDomain(customDomain),
+         emulator: emulatorHost == null
+             ? null
+             : EmulatorHost.parse(emulatorHost),
+         timeout: checkTimeout(timeout),
          httpClient: httpClient,
-         onWarning: onWarning,
-         // ignore: deprecated_member_use_from_same_package
-         elapsed: elapsed,
+         onWarning: onWarning ?? _logWarning,
+         elapsed: elapsed ?? _stopwatchClock(),
        );
 
   FirebaseFunctions._(
     this.app, {
     required this.region,
     required this.customDomain,
-    required this.emulatorHost,
     required EmulatorHost? emulator,
     required this.timeout,
     required http.Client? httpClient,
@@ -112,33 +135,58 @@ final class FirebaseFunctions {
     required Duration Function() elapsed,
   }) : _emulator = emulator,
        _projectId = app.options.projectId,
-       _ownsClient = httpClient == null,
-       _client = httpClient ?? http.Client(),
-       _elapsed = elapsed,
-       _tokenSource = TokenSource(
-         app,
-         origins: _tokenOrigins(
-           projectId: app.options.projectId,
-           region: region,
-           customDomain: customDomain,
-         ),
-         emulator: emulator,
-         onWarning: onWarning,
-         // The clock is passed on so that the call's start times and the token source's
-         // intervals are measured by one source, the instance's own.
-         // ignore: invalid_use_of_visible_for_testing_member
+       _engine = CallEngine(
+         app: app,
+         httpClient: httpClient,
          elapsed: elapsed,
-       ) {
-    _appDeleted = app.onDeleteApp.listen((String _) => unawaited(close()));
-  }
+         tokenSource: TokenSource(
+           app,
+           origins: _tokenOrigins(
+             projectId: app.options.projectId,
+             region: region,
+             customDomain: customDomain,
+           ),
+           emulator: emulator,
+           onWarning: onWarning,
+           // The clock is passed on so that the call's start times and the token source's
+           // intervals are measured by one source, the instance's own.
+           // ignore: invalid_use_of_visible_for_testing_member
+           elapsed: elapsed,
+         ),
+       );
 
-  /// The `host:port` of the Functions emulator from the `FIREBASE_FUNCTIONS_EMULATOR_HOST`
-  /// environment variable, or null when it is not set (always null on the web).
+  /// A [FirebaseFunctions.emulator] for the `host:port` in the `FIREBASE_FUNCTIONS_EMULATOR_HOST`
+  /// environment variable (an IPv6 host in brackets), or null when it is not set (always null on
+  /// the web).
   ///
-  /// The instance never reads it by itself: pass it as `emulatorHost`. The Firebase CLI does not
-  /// set this variable.
-  static String? get emulatorHostFromEnvironment =>
-      environmentVariable(_emulatorHostVariable);
+  /// The other constructors never read the variable, and the Firebase CLI does not set it:
+  /// `FirebaseFunctions.emulatorFromEnvironment(app) ?? FirebaseFunctions(app)` uses it when you
+  /// export it. The parameters are those of [FirebaseFunctions.emulator].
+  ///
+  /// Throws an [ArgumentError] when the variable is set to something that is not an emulator's
+  /// `host:port`, and for a [region] or [timeout] that the constructor refuses.
+  static FirebaseFunctions? emulatorFromEnvironment(
+    FirebaseApp app, {
+    String region = 'us-central1',
+    Duration timeout = const Duration(seconds: 70),
+    http.Client? httpClient,
+    void Function(String message)? onWarning,
+  }) {
+    final String? value = environmentVariable(_emulatorHostVariable);
+    if (value == null) {
+      return null;
+    }
+    final EmulatorHost emulator = EmulatorHost.parse(value);
+    return FirebaseFunctions.emulator(
+      app,
+      host: emulator.host,
+      port: emulator.port,
+      region: region,
+      timeout: timeout,
+      httpClient: httpClient,
+      onWarning: onWarning,
+    );
+  }
 
   /// The app whose project and tokens the calls use.
   final FirebaseApp app;
@@ -149,21 +197,19 @@ final class FirebaseFunctions {
   /// The custom domain, without trailing slashes in its path; null when none was given.
   final Uri? customDomain;
 
-  /// The `host:port` of the emulator as it was given; null when none was given.
-  final String? emulatorHost;
-
   /// The timeout of a callable that does not set its own.
   final Duration timeout;
 
   final EmulatorHost? _emulator;
   final String? _projectId;
-  final bool _ownsClient;
-  final http.Client _client;
-  final Duration Function() _elapsed;
-  final TokenSource _tokenSource;
-  final Set<InFlightCall> _inFlight = <InFlightCall>{};
-  late final StreamSubscription<String> _appDeleted;
-  Future<void>? _closing;
+  final CallEngine _engine;
+
+  /// Whether [close] was called, or the app was deleted.
+  ///
+  /// After that [httpsCallable], [httpsCallableFromUrl], and [HttpsCallable.call] and
+  /// [HttpsCallable.stream] of callables made before, throw a [StateError]; a stream made before
+  /// that is listened to later reports it as an error event.
+  bool get isClosed => _engine.isClosed;
 
   /// A callable of this project by its [name]: 1 to 63 characters, not `.` or `..`, and none of
   /// `/`, `?`, `#`, `%`, `:`, whitespace or control characters.
@@ -178,7 +224,7 @@ final class FirebaseFunctions {
     String name, {
     HttpsCallableOptions options = const HttpsCallableOptions(),
   }) {
-    _throwIfClosed();
+    _engine.throwIfClosed();
     final Uri url = callableUrl(
       projectId: _projectId,
       region: region,
@@ -186,8 +232,8 @@ final class FirebaseFunctions {
       customDomain: customDomain,
       emulator: _emulator,
     );
-    return HttpsCallable.internal(
-      this,
+    return newCallable(
+      _engine,
       url: url,
       options: options,
       timeout: _timeoutOf(options),
@@ -207,9 +253,9 @@ final class FirebaseFunctions {
     Uri url, {
     HttpsCallableOptions options = const HttpsCallableOptions(),
   }) {
-    _throwIfClosed();
-    return HttpsCallable.internal(
-      this,
+    _engine.throwIfClosed();
+    return newCallable(
+      _engine,
       url: checkCallableUrl(url, emulator: _emulator),
       options: options,
       timeout: _timeoutOf(options),
@@ -221,171 +267,10 @@ final class FirebaseFunctions {
   /// client when the instance created it.
   ///
   /// The aborted calls fail with the code `cancelled`. Afterwards [httpsCallable],
-  /// [httpsCallableFromUrl] and the callables made before throw a [StateError]. A second call
-  /// returns the same future. It also runs when [app] is deleted.
-  Future<void> close() => _closing ??= _close();
-
-  Future<void> _close() async {
-    // Not awaited: the cancel future of a subscription made in another zone may never complete
-    // under a fake clock.
-    unawaited(_appDeleted.cancel());
-    final List<Future<void>> settlements = <Future<void>>[
-      for (final InFlightCall call in _inFlight.toList())
-        (call..abort(AbortReason.closed)).settled,
-    ];
-    await Future.wait<void>(settlements);
-    if (_ownsClient) {
-      _client.close();
-    }
-  }
-
-  /// The client the requests are sent with.
-  @internal
-  http.Client get httpClient => _client;
-
-  /// Whether [close] was called.
-  @internal
-  bool get isClosed => _closing != null;
-
-  /// Whether [call] must not be sent: it was aborted, or [app] was deleted. Called in the same
-  /// synchronous step as the send.
-  ///
-  /// The deletion reaches [close] one microtask after `FirebaseApp.delete`, so an app deleted in
-  /// the last microtask before the send is not yet seen as a close; [call] is then aborted with
-  /// [AbortReason.closed] here, and ends `cancelled` "This FirebaseFunctions was closed.".
-  @internal
-  bool abortedBeforeSend(InFlightCall call) {
-    if (!call.isAborted && _isAppDeleted) {
-      call.abort(AbortReason.closed);
-    }
-    return call.isAborted;
-  }
-
-  bool get _isAppDeleted {
-    try {
-      // Reading the name of a deleted app throws.
-      app.name;
-    } on StateError {
-      return true;
-    }
-    return false;
-  }
-
-  /// Registers a call or a stream that is about to start and watches [abortTrigger] for it.
-  ///
-  /// The caller must call [InFlightCall.settle] exactly when the call ended, whatever its outcome:
-  /// [close] waits for it.
-  ///
-  /// Throws a [StateError] after [close].
-  @internal
-  InFlightCall startCall([Future<void>? abortTrigger]) {
-    _throwIfClosed();
-    final InFlightCall call = InFlightCall(
-      elapsed: _elapsed,
-      onSettled: _inFlight.remove,
-    );
-    _inFlight.add(call);
-    return call..watch(abortTrigger);
-  }
-
-  /// The tokens of the one request [call] makes to [url], fetched within what is left of
-  /// [timeout].
-  ///
-  /// [originChosenByApplication] is true only for a callable made by [httpsCallableFromUrl]. When
-  /// the future completes with tokens, [call] was not aborted meanwhile and the request may be
-  /// sent at once.
-  ///
-  /// Throws, through the future:
-  /// - a [TransportException] with [TransportFailure.cancelled] when [call] was aborted before or
-  ///   during the wait; [InFlightCall.reason] says why. The token result is then ignored and
-  ///   nothing may be sent;
-  /// - a [TimeoutException] when the time of the call ran out before or during the wait; the
-  ///   reason [AbortReason.deadline] is recorded;
-  /// - a [TokenFetchException] and a [StateError] (a deleted app) as [TokenSource.tokensFor]
-  ///   throws them.
-  @internal
-  Future<RequestTokens> tokensFor(
-    InFlightCall call,
-    Uri url, {
-    required Duration timeout,
-    required bool limitedUseAppCheck,
-    required bool originChosenByApplication,
-  }) async {
-    const TransportException cancelled = TransportException(
-      TransportFailure.cancelled,
-    );
-    if (call.isAborted) {
-      throw cancelled;
-    }
-    final Duration timeLeft = call.timeLeft(timeout);
-    if (timeLeft <= Duration.zero) {
-      call.abort(AbortReason.deadline);
-      throw TimeoutException('The call ran out of time.', timeout);
-    }
-    final Completer<RequestTokens> result = Completer<RequestTokens>();
-    unawaited(
-      _tokenSource
-          .tokensFor(
-            url,
-            limitedUseAppCheck: limitedUseAppCheck,
-            originChosenByApplication: originChosenByApplication,
-            timeLeft: timeLeft,
-          )
-          .then<void>(
-            (RequestTokens tokens) {
-              if (!result.isCompleted) {
-                result.complete(tokens);
-              }
-            },
-            onError: (Object error, StackTrace stackTrace) {
-              // After an abort the late failure of a provider is dropped here.
-              if (!result.isCompleted) {
-                result.completeError(error, stackTrace);
-              }
-            },
-          ),
-    );
-    unawaited(
-      call.aborted.then<void>((_) {
-        if (!result.isCompleted) {
-          result.completeError(cancelled);
-        }
-      }),
-    );
-    final RequestTokens tokens;
-    try {
-      tokens = await result.future;
-    } on TimeoutException {
-      call.abort(AbortReason.deadline);
-      rethrow;
-    }
-    // An abort that came after the tokens arrived and before this point found the result
-    // already completed. The caller repeats this check in the step that sends.
-    if (call.isAborted) {
-      throw cancelled;
-    }
-    return tokens;
-  }
-
-  /// Records that the transport itself answered HTTP 401, without a callable error body, to the
-  /// request that carried [tokens].
-  ///
-  /// When that request carried an Auth token, the next call forces a refresh of it, at most once
-  /// per [TokenSource.authForcedRefreshMinInterval]. Never call it for an `UNAUTHENTICATED`
-  /// envelope or stream event: that is the answer of the callable layer or of the function. The
-  /// App Check token is never invalidated, and the failed call is not sent again.
-  @internal
-  void bareUnauthorized(RequestTokens tokens) {
-    if (tokens.hasAuthToken) {
-      _tokenSource.invalidate(TokenKind.auth);
-    }
-  }
-
-  void _throwIfClosed() {
-    if (isClosed) {
-      throw StateError(closedMessage);
-    }
-  }
+  /// [httpsCallableFromUrl] and the callables made before throw a [StateError] (see [isClosed]).
+  /// Closing is idempotent: a second call returns the same future. It also runs when [app] is
+  /// deleted.
+  Future<void> close() => _engine.close();
 
   Duration _timeoutOf(HttpsCallableOptions options) {
     final Duration? own = options.timeout;
@@ -415,3 +300,9 @@ final class FirebaseFunctions {
     return () => stopwatch.elapsed;
   }
 }
+
+/// The engine of [functions], for the tests that build a callable the public API cannot make.
+///
+/// Not exported from the package library.
+@visibleForTesting
+CallEngine callEngineOf(FirebaseFunctions functions) => functions._engine;
