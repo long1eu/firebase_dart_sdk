@@ -34,7 +34,8 @@ class ConsentState {
   );
 
   /// The `consent` field of a request, or null when neither advertising consent was set: without the field,
-  /// Google Analytics keeps the consent it already has for the client (protocol §6).
+  /// Google Analytics keeps the consent it already has for the client.
+  // Source: protocol §6.
   Map<String, String>? toRequest() {
     if (adUserData == null && adPersonalization == null) {
       return null;

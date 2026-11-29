@@ -106,7 +106,7 @@ class _Env {
     Duration sessionTimeout = const Duration(minutes: 30),
     AnalyticsDevice? device,
     int seed = 7,
-  }) => FirebaseAnalytics(
+  }) => FirebaseAnalytics.test(
     app ?? this.app,
     measurementId: measurementId,
     transport: AnalyticsTransport.direct(apiSecret: 'secret123'),

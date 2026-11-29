@@ -12,13 +12,27 @@ const Duration usableMargin = Duration(minutes: 5);
 /// it.
 final class AppCheckToken {
   /// A token with its expiry. A custom provider returns one from its callback.
-  const AppCheckToken({required this.token, required this.expireTime});
+  const AppCheckToken({required this.token, required DateTime expireTime})
+    : _expireTime = expireTime;
 
   /// The token: the value of the `X-Firebase-AppCheck` header.
   final String token;
 
-  /// When the token stops being valid. The package gives it in UTC.
-  final DateTime expireTime;
+  /// When the token stops being valid, always in UTC, whatever zone a custom provider gave.
+  DateTime get expireTime => _expireTime.toUtc();
+
+  final DateTime _expireTime;
+
+  /// Two tokens are equal when their token text and expiry moment are equal.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppCheckToken &&
+          other.token == token &&
+          other._expireTime.isAtSameMomentAs(_expireTime);
+
+  @override
+  int get hashCode => Object.hash(token, _expireTime.microsecondsSinceEpoch);
 
   @override
   String toString() =>

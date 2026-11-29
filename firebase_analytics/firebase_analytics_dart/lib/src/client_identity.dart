@@ -6,11 +6,12 @@ import 'package:meta/meta.dart';
 ///
 /// The client targets a GA4 **web stream**: the request names the stream with `measurement_id` in the query
 /// and the installation with `client_id` in the body, a value the client generates on first use in the
-/// documented form "two positive numbers, joined by a period" (docs/analytics_protocol.md, sections 3 and 5).
+/// documented form "two positive numbers, joined by a period".
 ///
 /// Whether Google Analytics reports events from a `client_id` that gtag.js never used is checked by
 /// `tool/analytics_probe.dart`. If it does not, this is the class to change; nothing else in the package
 /// builds or parses an identifier.
+// Source: docs/analytics_protocol.md, sections 3 and 5.
 @internal
 abstract final class ClientIdentity {
   static final RegExp _pattern = RegExp(r'^[1-9][0-9]{0,9}\.[1-9][0-9]{0,11}$');

@@ -8,9 +8,10 @@ import 'device_stub.dart'
 ///
 /// The client sends none unless one is passed to the `FirebaseAnalytics` constructor. The reference calls
 /// every field optional, but the validation server in strict mode refused a block without `model` and
-/// `browser` (measured on 2026-11-28; docs/analytics_protocol.md, section 7), and what the production
+/// `browser` (measured on 2026-11-28), and what the production
 /// endpoint does with such a block is not documented. Pass one only when you can fill it. A null field is
 /// not sent. [AnalyticsDevice.detect] gives what the platform tells a Dart program, to start from.
+// Source: docs/analytics_protocol.md, section 7.
 @immutable
 class AnalyticsDevice {
   /// A device block with the given fields.
@@ -57,6 +58,30 @@ class AnalyticsDevice {
 
   /// The version of the browser.
   final String? browserVersion;
+
+  /// A copy with the given fields replaced. A null argument keeps the field; it cannot clear one.
+  AnalyticsDevice copyWith({
+    String? category,
+    String? language,
+    String? screenResolution,
+    String? operatingSystem,
+    String? operatingSystemVersion,
+    String? model,
+    String? brand,
+    String? browser,
+    String? browserVersion,
+  }) => AnalyticsDevice(
+    category: category ?? this.category,
+    language: language ?? this.language,
+    screenResolution: screenResolution ?? this.screenResolution,
+    operatingSystem: operatingSystem ?? this.operatingSystem,
+    operatingSystemVersion:
+        operatingSystemVersion ?? this.operatingSystemVersion,
+    model: model ?? this.model,
+    brand: brand ?? this.brand,
+    browser: browser ?? this.browser,
+    browserVersion: browserVersion ?? this.browserVersion,
+  );
 
   /// A copy with the non-null fields of [other] replacing these.
   AnalyticsDevice merge(AnalyticsDevice other) => AnalyticsDevice(
@@ -148,6 +173,21 @@ class AnalyticsUserLocation {
 
   /// The continent, UN M49: `019`.
   final String? continentId;
+
+  /// A copy with the given fields replaced. A null argument keeps the field; it cannot clear one.
+  AnalyticsUserLocation copyWith({
+    String? city,
+    String? regionId,
+    String? countryId,
+    String? subcontinentId,
+    String? continentId,
+  }) => AnalyticsUserLocation(
+    city: city ?? this.city,
+    regionId: regionId ?? this.regionId,
+    countryId: countryId ?? this.countryId,
+    subcontinentId: subcontinentId ?? this.subcontinentId,
+    continentId: continentId ?? this.continentId,
+  );
 
   /// The `user_location` field of a request, or null when no field is set.
   @internal

@@ -61,7 +61,7 @@ void main() {
       ),
       name: 'analytics-io-test',
     );
-    FirebaseAnalytics open() => FirebaseAnalytics(
+    FirebaseAnalytics open() => FirebaseAnalytics.test(
       app,
       measurementId: 'G-TEST1234',
       transport: AnalyticsTransport.direct(apiSecret: 'secret'),

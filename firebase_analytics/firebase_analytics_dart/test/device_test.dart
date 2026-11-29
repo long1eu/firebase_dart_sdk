@@ -11,7 +11,7 @@ int _apps = 0;
 
 Future<Map<String, Object?>> _sentBody({AnalyticsDevice? device}) async {
   final List<http.Request> requests = <http.Request>[];
-  final FirebaseAnalytics analytics = FirebaseAnalytics(
+  final FirebaseAnalytics analytics = FirebaseAnalytics.test(
     FirebaseApp.withOptions(
       const FirebaseOptions(
         apiKey: 'key',

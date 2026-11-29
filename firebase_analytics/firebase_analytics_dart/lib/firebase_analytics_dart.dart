@@ -10,7 +10,7 @@ import 'src/firebase_analytics.dart';
 import 'src/transport.dart';
 
 export 'src/device.dart' show AnalyticsDevice, AnalyticsUserLocation;
-export 'src/exception.dart' show FirebaseAnalyticsException;
+export 'src/exception.dart' show AnalyticsErrorCode, FirebaseAnalyticsException;
 export 'src/firebase_analytics.dart' show FirebaseAnalytics;
 export 'src/limits.dart' show AnalyticsLimits;
 export 'src/store.dart' show AnalyticsStore;

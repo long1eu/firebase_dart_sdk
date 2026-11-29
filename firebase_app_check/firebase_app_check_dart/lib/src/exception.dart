@@ -1,7 +1,56 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:meta/meta.dart';
 
+/// The codes of [FirebaseAppCheckException], as a typed value.
+///
+/// [FirebaseAppCheckException.errorCode] gives the one of an exception; [unknown] stands for a
+/// code this version does not know.
+enum AppCheckErrorCode {
+  /// The token request could not be sent or its answer could not be read.
+  fetchNetworkError('fetch-network-error'),
+
+  /// No complete response in time.
+  fetchTimeout('fetch-timeout'),
+
+  /// The server answered with a status other than 200.
+  fetchStatusError('fetch-status-error'),
+
+  /// The answer is not the JSON the client expects, or is too large.
+  fetchParseError('fetch-parse-error'),
+
+  /// Token requests are paused after a failure.
+  throttled('throttled'),
+
+  /// The custom provider's callback threw or returned a token that breaks a rule.
+  providerError('provider-error'),
+
+  /// The custom provider's callback did not answer in time.
+  providerTimeout('provider-timeout'),
+
+  /// The instance was closed.
+  appCheckClosed('app-check-closed'),
+
+  /// A code that this version does not know.
+  unknown('unknown');
+
+  const AppCheckErrorCode(this.code);
+
+  /// The string form, as in [FirebaseAppCheckException.code].
+  final String code;
+
+  /// The value for [code], or [unknown] when there is none.
+  static AppCheckErrorCode fromCode(String code) {
+    for (final AppCheckErrorCode value in values) {
+      if (value.code == code) {
+        return value;
+      }
+    }
+    return unknown;
+  }
+}
+
 /// The codes of [FirebaseAppCheckException], in the order of its table.
+@Deprecated('Use AppCheckErrorCode')
 const List<String> firebaseAppCheckExceptionCodes = <String>[
   'fetch-network-error',
   'fetch-timeout',
@@ -17,7 +66,7 @@ const List<String> firebaseAppCheckExceptionCodes = <String>[
 ///
 /// It extends [FirebaseException] with the [plugin] `firebase_app_check`, so
 /// `on FirebaseException catch (e)` catches it too. Branch on [code]; [message] is a fixed text for
-/// people. The codes are in [firebaseAppCheckExceptionCodes]:
+/// people. [errorCode] is the typed form of [code]:
 ///
 /// | Code | When |
 /// | --- | --- |
@@ -45,6 +94,9 @@ class FirebaseAppCheckException extends FirebaseException {
     this.cause,
     super.stackTrace,
   }) : super(plugin: 'firebase_app_check', code: code, message: message);
+
+  /// The typed form of [code]; [AppCheckErrorCode.unknown] for a code that is not in the table.
+  AppCheckErrorCode get errorCode => AppCheckErrorCode.fromCode(code);
 
   /// The HTTP status of the response that caused the error. For `throttled`, the status of the
   /// failure that started the pause. Null when there was none.

@@ -14,7 +14,11 @@ import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 export 'package:firebase_app_check_dart/src/app_check_token.dart'
     show AppCheckToken;
 export 'package:firebase_app_check_dart/src/exception.dart'
-    show FirebaseAppCheckException, firebaseAppCheckExceptionCodes;
+    show
+        AppCheckErrorCode,
+        FirebaseAppCheckException,
+        // ignore: deprecated_member_use_from_same_package
+        firebaseAppCheckExceptionCodes;
 export 'package:firebase_app_check_dart/src/firebase_app_check.dart'
     show FirebaseAppCheck;
 export 'package:firebase_app_check_dart/src/logger.dart'

@@ -1,3 +1,9 @@
+## Unreleased
+
+- Added `AppCheckErrorCode` and `FirebaseAppCheckException.errorCode`, the typed form of `code`. `firebaseAppCheckExceptionCodes` is deprecated.
+- Added `FirebaseAppCheck.test` for the clock, elapsed, random and server origin hooks. The same parameters on the main constructor are deprecated.
+- `AppCheckToken` has `==` and `hashCode`, and `expireTime` is always in UTC.
+
 ## 0.1.0
 
 - `FirebaseAppCheck` with `getToken`, `getLimitedUseToken`, `onTokenChanged`, automatic refresh, rate control,
