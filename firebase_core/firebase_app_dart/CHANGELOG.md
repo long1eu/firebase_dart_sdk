@@ -1,3 +1,17 @@
+## Unreleased
+
+- `DuplicateAppException`, `NoAppException` and `AppDeletedException`: `FirebaseException` subtypes (codes
+  `duplicate-app`, `no-app`, `app-deleted`, plugin `core`) that `Firebase.app`, `Firebase.initializeApp`,
+  `FirebaseApp.withOptions`, `FirebaseApp.instance` and the members of a deleted app now throw. They also implement
+  `StateError`, so code that catches the `StateError` of those calls keeps working; the messages are unchanged.
+- `FirebaseApp.delete()` closes `onDeleteApp` and `onDataCollectionChange` after the last event, so `await for` loops
+  over them end.
+- Fix: reading the claims of a token whose payload has a length of a form that base64 padding does not fix no longer
+  throws a bare `Exception`; the token gives no claims, like any other malformed token.
+- `AppCheckTokenResult` has `==` and `hashCode` (token and error).
+- Documentation: stream semantics of `onDeleteApp` and `onDataCollectionChange` (broadcast, no replay, closed on
+  delete). The library comments use `@docImport` instead of imports that only the documentation needs.
+
 ## 0.2.3
 
 - Doc comments of `isAutomaticDataCollectionEnabled` name its reader.

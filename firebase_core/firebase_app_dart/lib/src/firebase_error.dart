@@ -101,3 +101,60 @@ class FirebaseApiNotAvailableException extends FirebaseException {
   const FirebaseApiNotAvailableException([String? message])
     : super(plugin: 'core', code: 'api-not-available', message: message);
 }
+
+/// Thrown when an app with this name exists already and cannot be created again.
+///
+/// Its [code] is `duplicate-app`. It is also a [StateError], so code that catches the
+/// [StateError] of `FirebaseApp.withOptions` keeps working.
+///
+/// ```dart
+/// import 'package:firebase_app_dart/firebase_app_dart.dart';
+///
+/// const DuplicateAppException error = DuplicateAppException('A Firebase App named "x" exists.');
+/// ```
+class DuplicateAppException extends FirebaseException implements StateError {
+  /// Creates the exception with a [message]; its [code] is `duplicate-app`.
+  const DuplicateAppException(String message)
+    : super(plugin: 'core', code: 'duplicate-app', message: message);
+
+  @override
+  String get message => super.message!;
+}
+
+/// Thrown when there is no app with the requested name: it was not created, or it was deleted.
+///
+/// Its [code] is `no-app`. It is also a [StateError], so code that catches the [StateError] of
+/// `FirebaseApp.instance` keeps working.
+///
+/// ```dart
+/// import 'package:firebase_app_dart/firebase_app_dart.dart';
+///
+/// const NoAppException error = NoAppException('No Firebase App named "x" exists.');
+/// ```
+class NoAppException extends FirebaseException implements StateError {
+  /// Creates the exception with a [message]; its [code] is `no-app`.
+  const NoAppException(String message)
+    : super(plugin: 'core', code: 'no-app', message: message);
+
+  @override
+  String get message => super.message!;
+}
+
+/// Thrown when a deleted `FirebaseApp` is used.
+///
+/// Its [code] is `app-deleted`. It is also a [StateError], so code that catches the
+/// [StateError] of a deleted app keeps working.
+///
+/// ```dart
+/// import 'package:firebase_app_dart/firebase_app_dart.dart';
+///
+/// const AppDeletedException error = AppDeletedException('FirebaseApp was deleted');
+/// ```
+class AppDeletedException extends FirebaseException implements StateError {
+  /// Creates the exception with a [message]; its [code] is `app-deleted`.
+  const AppDeletedException(String message)
+    : super(plugin: 'core', code: 'app-deleted', message: message);
+
+  @override
+  String get message => super.message!;
+}
