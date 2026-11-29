@@ -6,6 +6,9 @@ Unreleased.
   `QueryRef` and `MutationRef`, with GraphQL errors and partial data, Auth and App Check tokens, the emulator
   and `close()`.
 - gRPC on the Dart VM and REST on the web.
+- `QueryResult.fetchTime` and `MutationResult.fetchTime`: when the response arrived, in UTC.
+- Identical queries in flight on one instance, for the same signed-in user, share one request; mutations are never
+  shared.
 - `QueryRef.subscribe()` emits only the results this instance fetched; server-pushed updates and the
   entity cache are not part of 0.1.0.
 - `package:firebase_data_connect_dart/flutterfire.dart`: the symbols code from `firebase dataconnect:sdk:generate`

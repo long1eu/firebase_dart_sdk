@@ -256,16 +256,20 @@ void main() {
       final _Recorder<Map<String, Object?>> recorder =
           _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
       async.flushMicrotasks();
+      // The mutation in between keeps the second execute from joining the first one's request.
       transport
         ..answerAfter(
           const Duration(seconds: 2),
           WireResponse(data: _items(2), errors: const <GraphqlError>[]),
         )
+        ..respond(<String, Object?>{})
         ..answerAfter(
           const Duration(seconds: 1),
           WireResponse(data: _items(3), errors: const <GraphqlError>[]),
         );
       unawaited(_ref(dc).execute());
+      async.flushMicrotasks();
+      unawaited(dc.executeMutation('Touch'));
       async.flushMicrotasks();
       unawaited(_ref(dc).execute());
       async.elapse(const Duration(seconds: 3));

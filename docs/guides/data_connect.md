@@ -187,6 +187,12 @@ and none of the data in the message. `operationId` of a reference is the operati
 its encoded variables (keys sorted); two references with equal ids on one instance are the same query for
 `subscribe()`.
 
+Results carry `fetchTime`, the time the response arrived by the device clock, in UTC. Queries with the same
+`operationId` on one instance, for the same signed-in user, share one request while it is in flight: every caller
+gets the same response, with the same `fetchTime`, or the same error. Mutations are never shared, and a query
+started after a mutation does not join a request sent before it. A caller that stops waiting, for example with its
+own `timeout`, leaves the request running for the others.
+
 ### Fetch policy
 
 `execute({fetchPolicy})` accepts `QueryFetchPolicy.preferCache` (the default), `cacheOnly` and `serverOnly`.

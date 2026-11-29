@@ -67,8 +67,9 @@ final class SubscriptionHub {
       return;
     }
     final Map<String, Object?>? last = group.lastData;
-    if (last != null && group.lastUid == _uid()) {
-      listener.deliver(copyJsonObject(last));
+    final DateTime? lastFetchTime = group.lastFetchTime;
+    if (last != null && lastFetchTime != null && group.lastUid == _uid()) {
+      listener.deliver(copyJsonObject(last), lastFetchTime);
     }
   }
 
@@ -94,20 +95,25 @@ final class SubscriptionHub {
     }
   }
 
-  /// Hands [data], the data of a successful query with [operationId], to every listener of that id,
-  /// each as its own copy, and keeps it for listeners that join later. Does nothing without
-  /// listeners.
-  void publish(String operationId, Map<String, Object?> data) {
+  /// Hands [data], the data of a successful query with [operationId] that arrived at [fetchTime], to
+  /// every listener of that id, each as its own copy, and keeps both for listeners that join later.
+  /// Does nothing without listeners.
+  void publish(
+    String operationId,
+    Map<String, Object?> data,
+    DateTime fetchTime,
+  ) {
     final _Group? group = _groups[operationId];
     if (group == null || group.listeners.isEmpty) {
       return;
     }
     group
       ..lastData = copyJsonObject(data)
+      ..lastFetchTime = fetchTime
       ..lastUid = _uid();
     for (final _Listener<Object?, Object?> listener
         in group.listeners.toList()) {
-      listener.deliver(copyJsonObject(data));
+      listener.deliver(copyJsonObject(data), fetchTime);
     }
   }
 
@@ -134,6 +140,7 @@ final class _Group {
   final List<_Listener<Object?, Object?>> listeners =
       <_Listener<Object?, Object?>>[];
   Map<String, Object?>? lastData;
+  DateTime? lastFetchTime;
   String? lastUid;
 }
 
@@ -147,13 +154,14 @@ final class _Listener<Data, Variables> {
   /// The group joined; null before the first listen.
   String? id;
 
-  /// Emits [data] read by [ref], or the `codec-failed` error of its `decode` on this stream only.
-  void deliver(Map<String, Object?> data) {
+  /// Emits [data], fetched at [fetchTime], read by [ref], or the `codec-failed` error of its
+  /// `decode` on this stream only.
+  void deliver(Map<String, Object?> data, DateTime fetchTime) {
     if (_controller.isClosed) {
       return;
     }
     try {
-      _controller.add(ref.resultOf(data));
+      _controller.add(ref.resultOf(data, fetchTime));
     } on DataConnectException catch (error) {
       _controller.addError(error);
     }
