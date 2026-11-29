@@ -20,13 +20,13 @@
   that throws the other-options `StateError`, closes every client made then and deletes the `firebase_app_dart` app
   this package created for them, then goes on as after any delete: a new client on a new `firebase_app_dart` app, with
   providers the factories return for the app created again (same options), whichever database is used first; `no-app`
-  with no app of the name; the other-options `StateError`. Deleting the app this package created also closes, once,
+  with no app of the name; the other-options `StateError`. When the persistence or client factory throws, the
+  `firebase_app_dart` app created for that use is deleted. Deleting the app this package created also closes, once,
   clients another package made on it. Before, the object kept the client and its providers, a second database used
   first after the create again took that `firebase_app_dart` app over with the providers minted during the delete,
   and the delete of the app created again closed neither. Left open until the shared `dartAppFor` fix of
   `firebase_app_dart` 0.2.4: a `firebase_app_dart` app of the name that this package did not create, found while the
-  delete runs, gets the providers minted then when it has none and is not deleted, and neither is the one this package
-  created for a use whose client or persistence factory threw then; the new client uses that app with those providers.
+  delete runs, gets the providers minted then when it has none and is not deleted; the new client uses it with them.
 - A `DatabaseReference` or `Query` made before a delete no longer keeps the client it first used: each call goes
   through its `FirebaseDatabase` object, so after the delete `get`, `set`, `onValue` and transactions throw `no-app`,
   and after the app is created again they use the new client.

@@ -1,5 +1,11 @@
 # Why use this library instead of the official ones
 
+> **A dated note about Firestore, last revised 2026-11-20.** It is kept as the record of the evidence behind
+> [the README](../README.md); the README and [status details](status_details.md) are current. Since then
+> `firebase_admin_dart`, which this note mentions, was discontinued and removed (use Google's `firebase_admin_sdk`),
+> and the repository gained Linux adapters for Auth, Realtime Database, Storage and Remote Config, and
+> clients for Analytics, Error Reporting, App Check, Functions, AI Logic and Data Connect, none of which this note covers.
+
 A note for the maintainer, to decide where to aim the project. It answers one question: when would a developer
 pick `cloud_firestore_dart` over FlutterFire (`cloud_firestore`, `firebase_core`, `firebase_auth`) or, on a
 server, over the Dart Admin SDK (`firebase_admin_sdk` / `google_cloud_firestore`), `googleapis` or `firedart`?

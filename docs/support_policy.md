@@ -1,13 +1,15 @@
 # Support policy
 
 What this repository supports today, how it follows upstream Firestore, and how versions are
-numbered. The packages are `cloud_firestore_dart`, `firebase_app_dart` and
-`firebase_auth_providers_dart`; the current versions are 0.3.2 (`cloud_firestore_dart`), 0.3.0
-(`firebase_auth_providers_dart`) and 0.2.0 (`firebase_app_dart`).
+numbered. The sections on Dart, platforms and upstream describe the three core packages,
+`cloud_firestore_dart`, `firebase_app_dart` and `firebase_auth_providers_dart` (on pub.dev on 2026-11-29: 0.3.3,
+0.2.3 and 0.4.2). The other packages of the repository, listed with their versions in the
+[README](../README.md) and in each package's CHANGELOG, follow the same Dart floor, versioning and
+release rules; their platform notes are in their own READMEs.
 
 ## Dart and Flutter SDKs
 
-- All three packages declare `sdk: ^3.8.0` in their `pubspec.yaml`: Dart 3.8.0 or later, below
+- The core packages declare `sdk: ^3.8.0` in their `pubspec.yaml`: Dart 3.8.0 or later, below
   4.0.0. The floor comes from `grpc` 5, which needs Dart 3.8.
 - CI runs the unit suites of the three packages on Dart **3.8.0** (the lowest supported SDK) and
   on the current **stable** SDK, on every pull request and every push to `main`
@@ -28,9 +30,10 @@ As tested in this repository (details in [docs/guides/platforms.md](guides/platf
 | Platform | How it is tested | Status |
 |---|---|---|
 | Dart VM on macOS | Development machine: unit, integration (gRPC and web transport), chaos and soak suites against the emulator | supported |
-| Dart VM on Linux | CI on Ubuntu x64: the unit, integration (three transports) and Enterprise suites on every change, the browser suite on dart2wasm when a change touches what it covers, and nightly the browser suite on both compilers, the scale soak and the long property runs; unit and standard integration suites in a Debian arm64 container (`tool/linux/run_in_container.sh`); the unit suite in a Debian container on linux/amd64 nightly | supported |
-| Dart VM on Windows | not tested | expected to work; see the notes on `sqlite3.dll` and file locks in the platforms guide |
-| Flutter apps (Android, iOS, desktop) | not run by the tests; the client runs on the Dart VM there, like on a server | expected to work |
+| Dart VM on Linux | CI on a Linux x64 runner: the unit, integration (three transports) and Enterprise suites on every change, the browser suite on dart2wasm when a change touches what it covers, and nightly the browser suite on both compilers, the scale soak and the long property runs; unit and standard integration suites in a Debian arm64 container (`tool/linux/run_in_container.sh`); the unit suite in a Debian container on linux/amd64 nightly | supported |
+| Dart VM on Windows | one Windows 11 VM, against the emulator, not in CI: the unit and standard integration suites; the secret-store job (DPAPI) of `firebase_auth_secure_storage_dart` and `secure_flow` run on a Windows runner in CI | supported on that evidence; see the notes on `sqlite3.dll` and file locks in the platforms guide |
+| Flutter desktop apps | example apps built and run: Linux (Debian 13 x86_64 and arm64 containers, under a virtual display) and macOS against the emulator; two Flutter debug apps on the Windows VM; see [platforms](guides/platforms.md) | supported on that evidence, never on a physical Linux desktop |
+| Flutter on Android and iOS | not run by the tests; the client runs on the Dart VM there, like on a server | expected to work; FlutterFire has native SDKs there |
 | Web, Chrome | browser suite in Chrome with dart2wasm and dart2js against the emulator; the standard integration suite on the VM over the web transport (REST, WebChannel, WebChannel with long polling) | **supported in Chrome** |
 | Web, other browsers | not tested | unknown |
 
@@ -71,10 +74,9 @@ Behaviour is ported in Dart, not copied. Where the port deliberately differs fro
 
 ## Versions and breaking changes
 
-- The three packages are versioned together so far (0.1.0, 0.1.1 and 0.2.0; `cloud_firestore_dart` is at 0.3.2, `firebase_auth_providers_dart` at 0.3.0,
-  `firebase_app_dart` stays at 0.2.0, which it has no change to release for). A release tag `v<version>` checks that
-  all three are at that version; a tag `<package>-v<version>` checks one package
-  (`.github/workflows/release.yml`, which validates and never publishes).
+- Each package has its own version. A tag `<package>-v<version>` checks one package
+  (`.github/workflows/release.yml`, which validates and never publishes); the old tag `v<version>` checked the
+  three core packages together, when they were released as one.
 - Publishing to pub.dev is done by the `Publish to pub.dev` workflow (`.github/workflows/publish.yml`),
   one package per tag `<package>-v<version>`. It stores no secret: pub.dev trusts a short-lived
   token that GitHub issues to that one job. The gate is the tag: only repository admins may create a `*-v*` tag
@@ -89,7 +91,7 @@ Behaviour is ported in Dart, not copied. Where the port deliberately differs fro
   once, and pushes the tags `<package>-v<version>` one at a time at that one commit, each after the one before it is on
   pub.dev. It stops at the first failure and says how to resume (tool/README.md). `publish.yml` runs release_plan's
   `--check-tag` on every tag and stops one whose package has nothing to release (`CHANGELOG.md` and the version line
-  alone are not a change).
+  alone are not a change). A package that is not on pub.dev yet is published by hand the first time.
 - Each package has a `CHANGELOG.md` with a heading for every version.
 - Versions follow [semantic versioning](https://semver.org/) as pub applies it before
   1.0: while the version is 0.x, a breaking change increments the minor version (0.1.x to

@@ -170,14 +170,14 @@ none. The client keys the cache by app name and database URL, so one directory s
   the cache file the closed one may still hold: when `persistenceFor` returns a new `sqlitePersistence` per call, its
   first calls wait about 7.5 s for the file; when it returns one object for every call, the client keeps its data in
   memory for the session.
+- When the persistence or client factory throws, the `firebase_app_dart` app that this package created for that use
+  is deleted, so an app created while the delete ran is not left for the app created again.
 - Left open, until the shared `dartAppFor` fix of `firebase_app_dart` 0.2.4 (`FirebaseApp.host`: a
-  `firebase_app_dart` app made while the delete ran is deleted and a new one created, and one whose client factory
-  threw is deleted), this package deletes only the `firebase_app_dart` app of a client of its own that it closes. A
-  `firebase_app_dart` app of the name that this package did not create, found while the delete runs, gets the token
-  and App Check providers minted then when it has none (one another package created while the delete ran, or one set
-  up before the delete) and is never deleted by this package. So is the one this package created for a use whose
-  client or persistence factory threw while the delete ran. After the app is created again the new client uses that
-  app with those providers.
+  `firebase_app_dart` app made while the delete ran is deleted and a new one created), this package deletes only the
+  `firebase_app_dart` apps it created. A `firebase_app_dart` app of the name that this package did not create, found
+  while the delete runs, gets the token and App Check providers minted then when it has none (one another package
+  created while the delete ran, or one set up before the delete) and is never deleted by this package. After the app
+  is created again the new client uses that app with those providers.
 - A `DatabaseReference` or `Query` made before a delete reaches the client through its `FirebaseDatabase` object at
   each call: after the delete its `get`, `set`, `onValue` and transactions throw `no-app` (a listen started then gets
   it as an error event; one started before the delete ends, without an error, when the delete closes its client), and
