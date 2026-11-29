@@ -2,8 +2,11 @@
 
 - Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
   this package created for it, which shuts down its `cloud_firestore_dart` instances, on every platform; before, only
-  the Dart core of Linux did. A FlutterFire app created again under the same name with the same options therefore
-  gets a new `firebase_app_dart` app, and `tokenProviderFor` is asked again. Before, the earlier app and its token
+  the Dart core of Linux did. Only an app this package created is deleted: when the Storage, Realtime Database, Remote
+  Config or Analytics adapter created the shared `firebase_app_dart` app first, it has no such hook, and outside
+  Linux it stays (with its token provider) after the FlutterFire app is deleted. When this package created it, a
+  FlutterFire app created again under the same name with the same options gets a new `firebase_app_dart` app, and
+  `tokenProviderFor` is asked again. Before, the earlier app and its token
   provider stayed in use: with `FlutterFireAuthTokenProvider(FirebaseAuth.instanceFor(app: app))` that is the
   `FirebaseAuth` of the deleted app, which `firebase_auth` has disposed. A `firebase_app_dart` app that another
   package set up is not deleted, and neither is that of the default app outside the web, whose `delete()` always

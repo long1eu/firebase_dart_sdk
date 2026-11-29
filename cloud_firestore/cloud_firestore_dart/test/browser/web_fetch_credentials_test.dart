@@ -270,6 +270,8 @@ void main() {
       ]);
     });
 
+    // The server is of another origin, where the default 'same-origin' sends no cookie either: this pins the
+    // opt-in (includeCredentials), and the fake-fetch tests above pin `credentials: 'omit'` itself.
     test('the cookies of the browser are not sent, unless asked for', () async {
       web.document.cookie = 'fs_probe=1; path=/';
       addTearDown(() => web.document.cookie = 'fs_probe=; path=/; max-age=0');
