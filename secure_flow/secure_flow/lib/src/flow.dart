@@ -15,7 +15,9 @@ import 'package:secure_flow/src/presenter.dart';
 /// that does not know a purpose (one added later) must still show what the flow hands it: the URL
 /// of a loopback flow, the code of a device flow.
 enum SecureFlowPurpose {
-  /// An OAuth 2.0 authorization code request whose redirect comes back to the loopback server.
+  /// An OAuth sign-in: an authorization code request whose redirect comes back to the loopback
+  /// server, a provider app, a relay's form post, or a device authorization (a code the person
+  /// types on another device while the flow polls the provider).
   oauth,
 
   /// A reCAPTCHA check served from the loopback server.
@@ -23,11 +25,6 @@ enum SecureFlowPurpose {
 
   /// A code typed by the person into a page of the loopback server.
   codeEntry,
-
-  /// A device sign-in (OAuth 2.0 device authorization, RFC 8628, or a provider's variant of it):
-  /// the person opens a page on another device and types a code there, while the flow polls the
-  /// provider. No loopback server.
-  deviceCode,
 }
 
 /// The host name the browser uses to reach the loopback server. The server checks that every

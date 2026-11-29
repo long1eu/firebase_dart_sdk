@@ -2,8 +2,20 @@
 
 Not published yet.
 
-- **Breaking:** `SecureFlowPurpose.deviceCode`, the purpose of a device sign-in. A `switch` over
-  `SecureFlowPurpose` without a `default` (or a wildcard) no longer compiles until it handles the new case.
+### Breaking (unreleased API)
+
+These change symbols that first appear in 0.4.0 (0.3.0 is the last published version), so nothing published breaks.
+
+- `FacebookDeviceFailure`, `AppleWebFailure` and `ProviderAppException` are now subtypes of the sealed
+  `SecureFlowException` (they were unrelated `Exception`s), so one `on SecureFlowException` clause catches every
+  failure of a flow. A `switch` over `SecureFlowException` without a `default` must handle them, and
+  `ProviderAppException.message` is now the `message` of `SecureFlowException`.
+  Migration: a subclass of `ProviderAppException` passes its text to the constructor
+  (`MyError() : super('text')`) instead of overriding the `message` getter; catch clauses that name the classes keep
+  working. `ProviderAppException` stays extendable by other packages (it is no longer a `base` class).
+- `SecureFlowPurpose.deviceCode` is not added: `FacebookDeviceFlow.purpose` is `SecureFlowPurpose.oauth` (the purpose
+  only words messages), so a `switch` over `SecureFlowPurpose` keeps compiling.
+
 - `FacebookDeviceFlow`: Facebook Login for Devices, for desktop apps and command line tools.
   `POST graph.facebook.com/<facebookGraphApiVersion>/device/login` with `access_token=<app id>|<client token>` and
   `scope`; the user code and the verification URL go to a `DeviceCodePresenter`, and polling of
@@ -55,7 +67,7 @@ Not published yet.
   default calls `presentDirectly`, so a flow that extends `SecureFlow` and was written for 0.3.0 works unchanged.
   Breaking for a class that `implements SecureFlow` (rather than extending it): it must add
   `presentDirectlyUntil`. `OAuthFlow` and `map` pass the signal on.
-- `ProviderAppException`: an `abstract base class` for the errors of provider apps, with a coarse `kind`, a
+- `ProviderAppException`: an `abstract class` (a `SecureFlowException`) for the errors of provider apps, with a coarse `kind`, a
   `ProviderAppExceptionKind` (`nonceMismatch`, `invalidRequest`, `other`; `other` by default), for callers to map.
   A new kind comes only in a breaking version.
 - `SecureFlowCancelled` also covers a person's cancel in a provider app.

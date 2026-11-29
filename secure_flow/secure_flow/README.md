@@ -221,7 +221,7 @@ final FacebookDeviceToken token = await FacebookDeviceFlow(
 `run` throws a `SecureFlowTimeout` when the code expires (Facebook says so, or its `expires_in` passes) or the run's
 timeout comes first, and a `SecureFlowCancelled` when `cancel` completes. In each case the wait is cancelled, the
 request in flight is aborted, and no request is sent afterwards (`SecureFlow.presentDirectlyCancellable`). Other
-failures are a `FacebookDeviceFailure`: `network` (no connection, or no answer in 30 seconds), `status` (an HTTP
+failures are a `FacebookDeviceFailure` (a `SecureFlowException`, like `AppleWebFailure` and `ProviderAppException`): `network` (no connection, or no answer in 30 seconds), `status` (an HTTP
 error without Facebook's error object), `response` (not a JSON object, larger than 64 KiB, or a field missing or
 unsafe, such as a user code with control characters), `deviceLoginDisabled` ("Invalid API method", error 3: Login
 from Devices is off; the message names the setting) and `refused` (any other error of Facebook: its `code` and

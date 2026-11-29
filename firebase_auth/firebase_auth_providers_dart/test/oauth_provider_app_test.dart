@@ -809,15 +809,12 @@ void main() {
 }
 
 final class _AppFailure extends ProviderAppException {
-  const _AppFailure([this._kind]);
+  const _AppFailure([this._kind]) : super('The provider reported a failure.');
 
   final ProviderAppExceptionKind? _kind;
 
   @override
   String get providerId => 'oidc.fake';
-
-  @override
-  String get message => 'The provider reported a failure.';
 
   /// The default of the base class unless a kind is given.
   @override

@@ -41,8 +41,8 @@ enum ProviderAppFailureReason {
   unknown,
 }
 
-/// A provider app of this package could not sign in. Not a `SecureFlowException`: it comes from the
-/// presenter, and `SecureFlow.run` rethrows it as it is. It is a [ProviderAppException] whose
+/// A provider app of this package could not sign in. It is a [ProviderAppException] (so a
+/// `SecureFlowException`), which `SecureFlow.run` rethrows as it is, and whose
 /// [kind] `firebase_auth_providers_dart` maps to a `FirebaseAuthException`
 /// (`missing-or-invalid-nonce`, `argument-error` or `internal-error`). A cancel is a
 /// `SecureFlowCancelled` instead, and a presenter that cannot run here is a `SecureFlowRefused`.
@@ -53,7 +53,7 @@ final class ProviderAppSignInException extends ProviderAppException {
   /// A failure of the sign-in with [providerId] for [reason]. [nativeCode] is the numeric code of the
   /// native error, when there was one.
   ProviderAppSignInException(this.providerId, this.reason, {this.nativeCode})
-    : message = _message(reason, nativeCode);
+    : super(_message(reason, nativeCode));
 
   /// The Firebase provider id (`apple.com`, ...).
   @override
@@ -75,10 +75,6 @@ final class ProviderAppSignInException extends ProviderAppException {
       ProviderAppExceptionKind.invalidRequest,
     _ => ProviderAppExceptionKind.other,
   };
-
-  /// What happened, for a person.
-  @override
-  final String message;
 
   static String _message(ProviderAppFailureReason reason, int? nativeCode) {
     final String text = switch (reason) {
