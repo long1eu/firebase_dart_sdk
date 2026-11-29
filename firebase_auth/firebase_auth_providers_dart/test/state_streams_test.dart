@@ -176,6 +176,54 @@ void main() {
       expect(events, <(String, String?)>[('', null)]);
     });
 
+    test('a refresh under way at dispose that rotates the refresh token '
+        'writes nothing to the storage, and emits nothing', () async {
+      const String key = 'firebase_auth_providers_dart:$apiKey';
+      await auth.signInAnonymously();
+      final List<String> tokens = <String>[];
+      auth.onTokenChanged.listen(
+        (AuthTokenChange change) => tokens.add(change.token),
+      );
+      final Completer<void> gate = Completer<void>();
+      backend.overrides['token'] = (Map<String, Object?> body) async {
+        await gate.future;
+        return jsonResponse(<String, Object?>{
+          'id_token': idToken(
+            'anon-user',
+            expires: backend.clock.now.add(const Duration(hours: 1)),
+            tag: 'late',
+          ),
+          'refresh_token': 'refresh:anon-user:rotated',
+          'expires_in': '3600',
+        });
+      };
+      final Future<void> refresh = expectLater(
+        auth.getAccessToken(forceRefresh: true),
+        throwsA(isA<FirebaseUserAuthDisposedError>()),
+      );
+      await pump();
+      expect(backend.requests.last.url.pathSegments.last, 'token');
+
+      await auth.dispose();
+      expect(tokens, <String>['']);
+      // The next instance on the same storage, with another user.
+      final FirebaseUserAuth next = backend.create();
+      await next.signInWithEmailAndPassword(
+        email: 'b@example.com',
+        password: 'secret',
+      );
+      final String? stored = backend.storage.read(key);
+      expect(stored, contains('uid-of-b@example.com'));
+
+      gate.complete();
+      await refresh;
+      await pump();
+      expect(backend.storage.read(key), stored);
+      expect(tokens, <String>['']);
+      expect(auth.uid, isNull);
+      await next.dispose();
+    });
+
     test('no sign-out event when nobody was signed in', () async {
       final List<AuthTokenChange> events = <AuthTokenChange>[];
       final Completer<void> done = Completer<void>();

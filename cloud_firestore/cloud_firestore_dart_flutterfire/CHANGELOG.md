@@ -26,8 +26,10 @@
     provider is closed all the same).
   - On the web the provider never cancels its subscription to `idTokenChanges()`, also in `dispose()`: it
     drops it and ignores its events. The cancel handler of `firebase_auth_web` would close the streams of a new
-    app of that name, and with the app alive it can throw an uncaught `Unexpected null value`. The listener of
-    a disposed provider stays attached to the plugin's stream.
+    app of that name, and with the app alive it can throw an uncaught `Unexpected null value`. What is
+    left behind is one listener chain on the plugin's stream per disposed (or closed) provider, per app name.
+    `fromSource` still cancels in `dispose()` on every platform: on the web, do not pass it
+    `FirebaseAuth.idTokenChanges()`.
   - A token is only returned for the user it names. The provider compares the `sub` claim of the ID token with
     its `uid` instead of trusting `FirebaseAuth.currentUser`; a token of another user is dropped, and a token
     of `firebase_auth` that names no user throws a `StateError`. With `fromSource`, a token that is not a JWT

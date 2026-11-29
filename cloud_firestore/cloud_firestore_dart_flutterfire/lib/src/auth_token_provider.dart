@@ -90,9 +90,9 @@ class FlutterFireAuthProviderClosedError extends StateError {
 /// a `FirebaseAuth` that was replaced is never asked: on the web, asking it would cut the listeners of the new
 /// app off their streams. On the web the provider also never cancels its subscription, not in [dispose] either: it
 /// drops it and ignores its events. The cancel handler of `firebase_auth_web` closes streams by app name, those
-/// of a new app included, and can throw an error that nothing catches. A check that runs while `FirebaseApp.delete()` is still under
-/// way finds the app without a `FirebaseAuth` and makes `firebase_auth` create one for it; the provider is
-/// closed all the same.
+/// of a new app included, and can throw an error that nothing catches. A check that runs while
+/// `FirebaseApp.delete()` is still under way finds the app without a `FirebaseAuth` and makes `firebase_auth`
+/// create one for it; the provider is closed all the same.
 ///
 /// **Whose token it is.** A token is only returned for [uid]. The ID token of `firebase_auth` names its user
 /// (the `sub` claim), and a token that names another user, or none, is never returned: the plugin fetches the
@@ -100,7 +100,9 @@ class FlutterFireAuthProviderClosedError extends StateError {
 class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   /// Creates the provider for [auth], for example `FirebaseAuth.instance`.
   ///
-  /// It starts listening to `auth.idTokenChanges()` at once and stops in [dispose], or when the stream ends.
+  /// It starts listening to `auth.idTokenChanges()` at once. Off the web it stops in [dispose] or when the
+  /// stream ends; on the web it listens again when the stream ends, and a provider that is closed or disposed
+  /// ignores the events instead of cancelling (see the class documentation).
   factory FlutterFireAuthTokenProvider(
     flutterfire.FirebaseAuth auth, {
     Duration userChangeTimeout = const Duration(seconds: 10),
@@ -122,7 +124,11 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   /// [userChangeTimeout] bounds the waits for an event that [currentUser] announces (see [getAccessToken] and
   /// [waitForCurrentUser]).
   ///
-  /// The provider is closed when [idTokenChanges] ends (see the class documentation). A token that is a JWT
+  /// The provider is closed when [idTokenChanges] ends (see the class documentation), and [dispose] cancels
+  /// its subscription to [idTokenChanges] on every platform. So do not pass `FirebaseAuth.idTokenChanges()`
+  /// here on the web: the stream can end with the app alive, which closes this provider for good, and the
+  /// cancel runs the cancel handler of `firebase_auth_web`, which the constructor for a `FirebaseAuth` avoids.
+  /// Use that constructor for the plugin. A token that is a JWT
   /// with a `sub` (or `user_id`) claim is only returned when the claim is the uid of its user; a token of
   /// another form is returned as it is.
   FlutterFireAuthTokenProvider.fromSource({
@@ -338,9 +344,11 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
     return _currentUser();
   }
 
-  /// Stops listening to the plugin, closes the provider ([isClosed]) and ends [onTokenChanged], after a sign-out
-  /// event when a user was signed in. Terminate the Firestore instances that use the provider first: they keep
-  /// calling [getAccessToken], which throws a [FlutterFireAuthProviderClosedError] from now on.
+  /// Closes the provider ([isClosed]) and ends [onTokenChanged], after a sign-out event when a user was signed
+  /// in. It cancels the subscription to the source, except on the web for a provider of a `FirebaseAuth`: there
+  /// the subscription is dropped and its events are ignored (see the class documentation). Terminate the
+  /// Firestore instances that use the provider first: they keep calling [getAccessToken], which throws a
+  /// [FlutterFireAuthProviderClosedError] from now on.
   Future<void> dispose() async {
     if (_disposed) {
       return;

@@ -3322,7 +3322,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// An [update] of the signed-in user's session in an [ObservableAuthStorage] reads the storage
   /// first, and is not written when another tab replaced the stored session (see
   /// [_replacedElsewhere]). That read lets other code run before the write: a [signOut], a sign-in
-  /// of another user or [dispose] may come in between. When [session] is no longer the current one
+  /// of another user or [dispose] may come in between. After [dispose] nothing is set or written at all, with
+  /// any storage. When [session] is no longer the current one
   /// or the instance is disposed by then, the newer operation owns the storage and [session] is not
   /// written; otherwise the old session would land after the sign-out's deletion (or over the new
   /// user) and the next [restore] would bring it back. A read that fails or finds a value this class
@@ -3332,6 +3333,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
     required bool persist,
     bool update = false,
   }) async {
+    if (_disposed) {
+      // A call that was under way at dispose (a refresh that rotated the refresh token, for example). The
+      // stored session may belong to a new instance by now, with another user: nothing is written.
+      return;
+    }
     _session = session;
     _sessionOfUser[session.user] = (apiKey, session);
     try {
@@ -3585,6 +3591,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Tells the token listeners (Firestore) and [idTokenChanges] about a new ID token of the current session, or an
   /// empty one after a sign-out.
   void _emitToken(String idToken) {
+    if (_disposed) {
+      // dispose has sent the sign-out; nothing follows it, also while it still closes the streams.
+      return;
+    }
     if (!_tokenChanges.isClosed) {
       _tokenChanges.add(AuthTokenChange(idToken));
     }

@@ -7,6 +7,10 @@
   instance as its token provider (for example after the FlutterFire app of `firebase_auth_dart_platform` was
   deleted) now fails its requests instead of sending them for a session nobody follows. The session stays in
   the storage, as before.
+- **Security: a call that finishes after `dispose()` no longer writes the session.** A token refresh that was
+  under way at `dispose()` and came back with a new refresh token wrote its session to the storage (with a
+  storage that is not an `ObservableAuthStorage`), over the session of a new instance that may be of another
+  user. After `dispose()` nothing is written, and no token event follows the sign-out event.
 
 ## 0.4.2
 

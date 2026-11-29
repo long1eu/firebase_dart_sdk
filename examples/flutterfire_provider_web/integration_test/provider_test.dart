@@ -245,8 +245,8 @@ void main() {
 
     // The old provider, asked after the new app has its user: never a token. getAccessToken is asked first, as
     // Firestore would.
-    // The first call closes the provider, which then cancels its subscription: errors that reach the zone
-    // from there (the cancel handlers of the plugin) are recorded.
+    // The first call closes the provider, which drops its subscription without a cancel: errors that reach
+    // the zone all the same (the cancel handlers of the plugin) are recorded.
     Object? error;
     final List<Object> zoneErrors = <Object>[];
     await runZonedGuarded<Future<void>>(() async {
@@ -376,95 +376,106 @@ void main() {
     await app.delete();
   });
 
-  testWidgets(
-    '5. the old provider, cancelled after a recreate, leaves the new app on its streams',
-    (WidgetTester tester) async {
-      // firebase_auth_web 6.4.0 keeps its stream controllers in static maps keyed by the app NAME, and the
-      // onCancel handlers of the old FirebaseAuthWeb look them up by that name. After a userChanges listener
-      // of the old app cancelled (as a disposed StreamBuilder does), the old instance has _cancelUserStream
-      // set. When the old provider later cancels its idTokenChanges subscription, that onCancel may close the
-      // controllers of the NEW app of the same name.
-      final String name = 's5-$_run';
-      final (FirebaseApp app1, FirebaseAuth auth1) = await _openApp(name);
-      final String uidA = await _createUser(auth1, 's5-a');
-      final FlutterFireAuthTokenProvider old = FlutterFireAuthTokenProvider(
-        auth1,
-      );
-      await old.ready;
-      expect(old.uid, uidA);
+  for (final bool disposeFirst in <bool>[false, true]) {
+    final String s5 = disposeFirst ? 's5b' : 's5';
+    testWidgets(
+      disposeFirst
+          ? '5b. the old provider, disposed first thing after a recreate, leaves the new app on its streams'
+          : '5. the old provider, asked after a recreate, leaves the new app on its streams',
+      (WidgetTester tester) async {
+        // firebase_auth_web 6.4.0 keeps its stream controllers in static maps keyed by the app NAME, and the
+        // onCancel handlers of the old FirebaseAuthWeb look them up by that name. After a userChanges listener
+        // of the old app cancelled (as a disposed StreamBuilder does), the old instance has _cancelUserStream
+        // set. If the old provider cancelled its idTokenChanges subscription then, that onCancel could close the
+        // controllers of the NEW app of the same name. The provider drops the subscription instead, whether the
+        // first call after the recreate is a read (5) or dispose() (5b).
+        final String name = '$s5-$_run';
+        final (FirebaseApp app1, FirebaseAuth auth1) = await _openApp(name);
+        final String uidA = await _createUser(auth1, '$s5-a');
+        final FlutterFireAuthTokenProvider old = FlutterFireAuthTokenProvider(
+          auth1,
+        );
+        await old.ready;
+        expect(old.uid, uidA);
 
-      final List<String?> oldUserEvents = <String?>[];
-      final StreamSubscription<User?> oldUserSub = auth1.userChanges().listen(
-        (User? user) => oldUserEvents.add(user?.uid),
-      );
-      await _until(() => oldUserEvents.isNotEmpty, 'userChanges of app1');
-      await _settle();
-      await oldUserSub.cancel();
-      _log('5: a userChanges listener of app1 was added and cancelled');
-
-      await app1.delete();
-      final (FirebaseApp app2, FirebaseAuth auth2) = await _openApp(name);
-      if (auth2.currentUser != null) {
-        await auth2.signOut();
-      }
-
-      final List<String?> userEvents = <String?>[];
-      final List<String?> idTokenEvents = <String?>[];
-      bool userDone = false;
-      bool idTokenDone = false;
-      final StreamSubscription<User?> userSub = auth2.userChanges().listen(
-        (User? user) => userEvents.add(user?.uid),
-        onDone: () => userDone = true,
-      );
-      final StreamSubscription<User?> idTokenSub = auth2
-          .idTokenChanges()
-          .listen(
-            (User? user) => idTokenEvents.add(user?.uid),
-            onDone: () => idTokenDone = true,
-          );
-      await _until(
-        () => userEvents.isNotEmpty && idTokenEvents.isNotEmpty,
-        'the first events of app2',
-      );
-      await _settle();
-
-      // Any call on the old provider: it sees the replacement and cancels its subscription.
-      final List<Object> zoneErrors = <Object>[];
-      await runZonedGuarded<Future<void>>(() async {
-        expect(old.uid, isNull);
-        expect(old.isClosed, isTrue);
+        final List<String?> oldUserEvents = <String?>[];
+        final StreamSubscription<User?> oldUserSub = auth1.userChanges().listen(
+          (User? user) => oldUserEvents.add(user?.uid),
+        );
+        await _until(() => oldUserEvents.isNotEmpty, 'userChanges of app1');
         await _settle();
-      }, (Object error, StackTrace stackTrace) => zoneErrors.add(error));
-      _log(
-        '5: old provider asked (uid=null, isClosed=true); zone errors $zoneErrors; '
-        'app2 userChanges done=$userDone, idTokenChanges done=$idTokenDone',
-      );
+        await oldUserSub.cancel();
+        _log('$s5: a userChanges listener of app1 was added and cancelled');
 
-      final String uidB = await _createUser(auth2, 's5-b');
-      await _settle();
-      await auth2.signOut();
-      await _settle();
-      _log(
-        '5: after sign-in B=$uidB and sign-out on app2: userChanges $userEvents (done=$userDone), '
-        'idTokenChanges $idTokenEvents (done=$idTokenDone)',
-      );
+        await app1.delete();
+        final (FirebaseApp app2, FirebaseAuth auth2) = await _openApp(name);
+        if (auth2.currentUser != null) {
+          await auth2.signOut();
+        }
 
-      expect(zoneErrors, isEmpty);
-      expect(userDone, isFalse, reason: 'userChanges() of the new app ended');
-      expect(
-        idTokenDone,
-        isFalse,
-        reason: 'idTokenChanges() of the new app ended',
-      );
-      expect(userEvents, containsAllInOrder(<String?>[uidB, null]));
-      expect(idTokenEvents, containsAllInOrder(<String?>[uidB, null]));
+        final List<String?> userEvents = <String?>[];
+        final List<String?> idTokenEvents = <String?>[];
+        bool userDone = false;
+        bool idTokenDone = false;
+        final StreamSubscription<User?> userSub = auth2.userChanges().listen(
+          (User? user) => userEvents.add(user?.uid),
+          onDone: () => userDone = true,
+        );
+        final StreamSubscription<User?> idTokenSub = auth2
+            .idTokenChanges()
+            .listen(
+              (User? user) => idTokenEvents.add(user?.uid),
+              onDone: () => idTokenDone = true,
+            );
+        await _until(
+          () => userEvents.isNotEmpty && idTokenEvents.isNotEmpty,
+          'the first events of app2',
+        );
+        await _settle();
 
-      await userSub.cancel();
-      await idTokenSub.cancel();
-      await old.dispose();
-      await app2.delete();
-    },
-  );
+        // The first call on the old provider: it sees the replacement and drops its subscription, without a
+        // cancel.
+        final List<Object> zoneErrors = <Object>[];
+        await runZonedGuarded<Future<void>>(() async {
+          if (disposeFirst) {
+            await old.dispose();
+          }
+          expect(old.uid, isNull);
+          expect(old.isClosed, isTrue);
+          await _settle();
+        }, (Object error, StackTrace stackTrace) => zoneErrors.add(error));
+        _log(
+          '$s5: old provider ${disposeFirst ? 'disposed' : 'asked'} (uid=null, isClosed=true); '
+          'zone errors $zoneErrors; '
+          'app2 userChanges done=$userDone, idTokenChanges done=$idTokenDone',
+        );
+
+        final String uidB = await _createUser(auth2, '$s5-b');
+        await _settle();
+        await auth2.signOut();
+        await _settle();
+        _log(
+          '$s5: after sign-in B=$uidB and sign-out on app2: userChanges $userEvents (done=$userDone), '
+          'idTokenChanges $idTokenEvents (done=$idTokenDone)',
+        );
+
+        expect(zoneErrors, isEmpty);
+        expect(userDone, isFalse, reason: 'userChanges() of the new app ended');
+        expect(
+          idTokenDone,
+          isFalse,
+          reason: 'idTokenChanges() of the new app ended',
+        );
+        expect(userEvents, containsAllInOrder(<String?>[uidB, null]));
+        expect(idTokenEvents, containsAllInOrder(<String?>[uidB, null]));
+
+        await userSub.cancel();
+        await idTokenSub.cancel();
+        await old.dispose();
+        await app2.delete();
+      },
+    );
+  }
 
   group('1. a spurious end of idTokenChanges()', () {
     // firebase_auth_web 6.4.0 (_createStreamListener): when the idTokenChanges controller loses its last

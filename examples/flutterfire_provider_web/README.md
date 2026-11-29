@@ -13,7 +13,8 @@ emulator, for the web behaviour that fakes did not reproduce:
 3. The same with the same user: the old provider is closed too.
 4. Sign-in, refresh, switch of users, sign-out: every token's `sub` is the provider's `uid`.
 5. A `userChanges()` listener of the old app cancelled before the delete: asking the old provider
-   after the recreate leaves the new app's `userChanges()` and `idTokenChanges()` open.
+   after the recreate, or disposing it as the first call (5b), leaves the new app's `userChanges()`
+   and `idTokenChanges()` open.
 
 The dependency ranges are those of `cloud_firestore_dart_flutterfire`; `pubspec.lock` records the
 `firebase_auth_web` version the run used. No real Firebase project is used: the app options are
