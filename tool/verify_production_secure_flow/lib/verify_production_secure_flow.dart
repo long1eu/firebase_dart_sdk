@@ -15,11 +15,11 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/crypto.dart';
 import 'package:secure_flow/secure_flow.dart' show OAuthFlow, SecurePage;
 
 /// The issuer whose discovery document the first check reads.
@@ -501,7 +501,7 @@ final class _Run {
     }
     _accounts.add(_Account(check, auth, credential.uid, isNew: isNew));
     final String token = (await auth.getAccessToken(forceRefresh: false)).token;
-    final Object? audience = jwtClaims(token)?['aud'];
+    final Object? audience = unverifiedJwtClaims(token)?['aud'];
     if (audience != config.projectId) {
       throw const _KitFailure(
         'signed in, but the Firebase ID token is for another project than FIREBASE_TEST_PROJECT_ID: '
@@ -619,9 +619,9 @@ final class _Run {
   Future<_GoogleSignIn> _googleSignIn() async {
     final String clientId = config['GOOGLE_DESKTOP_CLIENT_ID']!;
     final String clientSecret = config['GOOGLE_DESKTOP_CLIENT_SECRET']!;
-    final String state = randomString(32);
-    final String codeVerifier = randomString(64);
-    final String rawNonce = randomString(32);
+    final String state = randomUnreservedString(32);
+    final String codeVerifier = randomUnreservedString(64);
+    final String rawNonce = randomUnreservedString(32);
     final String hashedNonce = sha256Hex(rawNonce);
     discoveryLog.clear();
     final OidcDiscovery discovery = OidcDiscovery(
@@ -784,7 +784,7 @@ final class _Run {
     // The ID token of google-discovery when it got one in this run, else one more browser sign-in.
     final String googleIdToken =
         _googleIdToken ?? (await _googleSignIn()).idToken;
-    final Object? googleEmail = jwtClaims(googleIdToken)?['email'];
+    final Object? googleEmail = unverifiedJwtClaims(googleIdToken)?['email'];
     if (googleEmail is! String ||
         googleEmail.toLowerCase() != email.toLowerCase()) {
       return CheckResult(
@@ -988,7 +988,7 @@ final class _Run {
       cancel: cancel,
     );
     final Map<String, Object?> claims =
-        jwtClaims(apple.idToken) ?? const <String, Object?>{};
+        unverifiedJwtClaims(apple.idToken) ?? const <String, Object?>{};
     final FirebaseUserAuth auth = newAuth();
     final UserCredential credential;
     try {
@@ -1179,8 +1179,9 @@ final class _Run {
     final UserCredential credential;
     try {
       credential = await auth.createUserWithEmailAndPassword(
-        email: 'secure-flow-kit-${randomString(12).toLowerCase()}@example.com',
-        password: randomString(24),
+        email:
+            'secure-flow-kit-${randomUnreservedString(12).toLowerCase()}@example.com',
+        password: randomUnreservedString(24),
       );
     } on FirebaseAuthException catch (error) {
       final (int count, _) = tokens();
@@ -1326,12 +1327,12 @@ Future<String> exchangeGoogleCode(
   if (idToken is! String || idToken.isEmpty) {
     throw const _KitFailure('the token endpoint returned no ID token');
   }
-  final Map<String, Object?>? claims = jwtClaims(idToken);
+  final Map<String, Object?>? claims = unverifiedJwtClaims(idToken);
   if (claims == null) {
     throw const _KitFailure('the ID token is not a JWT');
   }
   final Object? nonce = claims['nonce'];
-  if (nonce is! String || !_constantTimeEquals(nonce, hashedNonce)) {
+  if (nonce is! String || !constantTimeEquals(nonce, hashedNonce)) {
     throw _KitFailure(
       nonce == null
           ? 'the ID token carries no nonce'
@@ -1423,32 +1424,6 @@ String hint(Object error) {
   };
 }
 
-/// The claims of [jwt], unverified, or null when it is not a JWT.
-Map<String, Object?>? jwtClaims(String jwt) {
-  final List<String> parts = jwt.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
-}
-
-final Random _random = Random.secure();
-const String _alphabet =
-    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
-
-/// [length] random characters of RFC 3986's unreserved set.
-String randomString(int length) => String.fromCharCodes(<int>[
-  for (int i = 0; i < length; i++)
-    _alphabet.codeUnitAt(_random.nextInt(_alphabet.length)),
-]);
-
 /// The SHA-256 of [value] in hex: the nonce sent to Google.
 String sha256Hex(String value) => sha256.convert(utf8.encode(value)).toString();
 
@@ -1456,17 +1431,6 @@ String sha256Hex(String value) => sha256.convert(utf8.encode(value)).toString();
 String codeChallenge(String verifier) => base64Url
     .encode(sha256.convert(ascii.encode(verifier)).bytes)
     .replaceAll('=', '');
-
-bool _constantTimeEquals(String a, String b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  int difference = 0;
-  for (int i = 0; i < a.length; i++) {
-    difference |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
-  }
-  return difference == 0;
-}
 
 /// [text] when it looks like an OAuth error code, else `(not shown)`.
 String _code(String text) =>

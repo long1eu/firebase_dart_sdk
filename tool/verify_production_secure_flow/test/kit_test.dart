@@ -150,6 +150,30 @@ void main() {
     },
   );
 
+  // The nonce is the right one in both: only the strict reading of
+  // package:secure_flow/crypto.dart refuses them.
+  for (final (String name, String Function(String) spoil)
+      in <(String, String Function(String))>[
+        ('padded base64', padded),
+        ('a header that is no JSON object', withStringHeader),
+      ]) {
+    test('an ID token that cannot be read ($name) fails before Firebase '
+        'although it carries the nonce', () async {
+      harness = created = Harness();
+      harness.services.spoilIdToken = spoil;
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'google-discovery'},
+      );
+
+      expect(results[0].outcome, Outcome.fail);
+      expect(results[0].summary, contains('not a JWT'));
+      expect(
+        harness.services.methods,
+        isNot(contains('accounts:signInWithIdp')),
+      );
+    });
+  }
+
   test(
     'an ID token with another nonce fails before Firebase; the cache check still runs',
     () async {

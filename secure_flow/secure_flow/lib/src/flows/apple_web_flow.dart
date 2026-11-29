@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/flow.dart';
+import 'package:secure_flow/src/jwt_claims.dart';
 import 'package:secure_flow/src/presenter.dart';
 import 'package:secure_flow/src/run_once.dart';
 import 'package:secure_flow/src/secrets.dart';
@@ -406,7 +407,7 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   }
 
   void _checkClaims(String idToken) {
-    final Map<String, Object?>? claims = _claimsOf(idToken);
+    final Map<String, Object?>? claims = unverifiedJwtClaims(idToken);
     if (claims == null) {
       throw const AppleWebFailure(
         AppleWebFailureReason.response,
@@ -474,22 +475,6 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   @override
   String toString() =>
       'AppleWebFlow(servicesId: ${relay.servicesId}, returnUrl: ${relay.returnUrl})';
-}
-
-/// The claims of a JWT, without checking its signature, or null if it is not one.
-Map<String, Object?>? _claimsOf(String jwt) {
-  final List<String> parts = jwt.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
 }
 
 /// The `user` JSON of Apple's first answer (`{"name": {"firstName", "lastName"}, "email"}`), or

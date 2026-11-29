@@ -28,6 +28,29 @@ String _jwt(Map<String, Object?> claims) {
   return '${part(<String, Object?>{'alg': 'none'})}.${part(claims)}.sig';
 }
 
+/// [token] with its payload padded with `=`, as base64 (not base64url of a JWT) writes it. The
+/// claims are the same ones; a `pad` claim makes the length need padding.
+String _padded(String token) {
+  final List<String> parts = token.split('.');
+  final Map<String, Object?> claims =
+      jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))))
+          as Map<String, Object?>;
+  for (int i = 0; ; i++) {
+    final String payload = base64Url.encode(
+      utf8.encode(jsonEncode(<String, Object?>{...claims, 'pad': 'x' * i})),
+    );
+    if (payload.endsWith('=')) {
+      return '${parts[0]}.$payload.${parts[2]}';
+    }
+  }
+}
+
+/// [token] with a header that is JSON but not an object.
+String _withStringHeader(String token) {
+  final List<String> parts = token.split('.');
+  return '${base64Url.encode(utf8.encode(jsonEncode('RS256'))).replaceAll('=', '')}.${parts[1]}.${parts[2]}';
+}
+
 /// The identity provider: `/authorize` redirects to the redirect URL with a code (or what the test sets), `/token`
 /// takes the form of RFC 6749.
 class FakeIdentityProvider {
@@ -52,6 +75,9 @@ class FakeIdentityProvider {
   String? Function(Map<String, String> authorization) nonceClaim =
       (Map<String, String> a) => a['nonce'];
 
+  /// What the token endpoint does to the ID token before it returns it; by default nothing.
+  String Function(String idToken) spoil = (String token) => token;
+
   int tokenStatus = 200;
   String? tokenError;
 
@@ -64,10 +90,12 @@ class FakeIdentityProvider {
 
   Map<String, Object?> _tokens() => <String, Object?>{
     'access_token': 'the-access-token',
-    'id_token': _jwt(<String, Object?>{
-      'sub': 'user-1',
-      'nonce': ?nonceClaim(authorization),
-    }),
+    'id_token': spoil(
+      _jwt(<String, Object?>{
+        'sub': 'user-1',
+        'nonce': ?nonceClaim(authorization),
+      }),
+    ),
     'refresh_token': 'the-refresh-token',
     'expires_in': 3599,
     'scope': 'openid email profile',
@@ -479,6 +507,28 @@ void main() {
       run(oidc()),
       throwsA(authError('missing-or-invalid-nonce')),
     );
+  });
+
+  test('an ID token without the nonce passes after the code exchange: the '
+      'only lenient case', () async {
+    idp.nonceClaim = (_) => null;
+    expect((await run(oidc())).idToken, isNotNull);
+  });
+
+  // The nonce is the right one in both: before, a token that could not be read skipped the check.
+  test('an ID token that cannot be read (padded base64, or a header that is '
+      'no JSON object) is refused although it carries the nonce', () async {
+    for (final String Function(String token) spoil in <String Function(String)>[
+      _padded,
+      _withStringHeader,
+      (_) => 'not-a-jwt',
+    ]) {
+      idp.spoil = spoil;
+      await expectLater(
+        run(oidc()),
+        throwsA(authError('missing-or-invalid-nonce')),
+      );
+    }
   });
 
   test('timeout, and the server is closed afterwards', () async {
