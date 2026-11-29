@@ -452,30 +452,40 @@ base class Query {
     EventType.childChanged,
   });
 
-  /// Keeps this query's data synchronised even with no listener when [value] is true, and stops when it is
-  /// false.
+  /// Keeps this query's data synchronised even with no listener, until [stopKeepingSynced].
   ///
-  /// It is a flag, not a counter: calling it with true twice and false once turns it off. Without
-  /// persistence it keeps the in-memory data and the server listen. The Future completes when the
-  /// flag has been applied here, not when the data has arrived; after [FirebaseDatabase.close] it
-  /// fails with `database-closed`. A `.info` path throws an [ArgumentError] at the call, not
-  /// through the Future.
+  /// It is a flag, not a counter: calling it twice and [stopKeepingSynced] once turns it off.
+  /// Without persistence it keeps the in-memory data and the server listen. The Future completes
+  /// when the flag has been applied here, not when the data has arrived; after
+  /// [FirebaseDatabase.close] it fails with `database-closed`. A `.info` path throws an
+  /// [ArgumentError] at the call, not through the Future.
   ///
   /// ```dart
-  /// await db.ref('scores').orderByValue().limitToLast(10).keepSynced(true);
+  /// await db.ref('scores').orderByValue().limitToLast(10).startKeepingSynced();
   /// ```
-  // Published API; batch B/C.
+  Future<void> startKeepingSynced() => _keepSynced(keep: true);
+
+  /// Stops what [startKeepingSynced] started: the query's data is kept only while it has a
+  /// listener. Completes, fails and throws as [startKeepingSynced] does.
+  Future<void> stopKeepingSynced() => _keepSynced(keep: false);
+
+  /// [startKeepingSynced] when [value] is true, [stopKeepingSynced] when it is false.
+  @Deprecated(
+    'Use startKeepingSynced or stopKeepingSynced; removed in the next breaking release.',
+  )
   // ignore: avoid_positional_boolean_parameters
-  Future<void> keepSynced(bool value) {
+  Future<void> keepSynced(bool value) => _keepSynced(keep: value);
+
+  Future<void> _keepSynced({required bool keep}) {
     if (spec.path.front == ChildKey.info) {
-      throw ArgumentError("keepSynced() can't be called on .info paths.");
+      throw ArgumentError("A .info path can't be kept synced.");
     }
     return database.request<void>((
       Repo repo,
       void Function(void) complete,
       void Function(Object, [StackTrace?]) fail,
     ) {
-      repo.keepSynced(spec, keep: value);
+      repo.keepSynced(spec, keep: keep);
       complete(null);
     });
   }

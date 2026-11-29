@@ -1,7 +1,7 @@
 /// Native presenters for `secure_flow` in Flutter apps: the provider's own SDK signs in and returns
 /// its tokens to an `OAuthFlow`, without a browser or a loopback server.
 ///
-/// * [AppleSignInPresenter]: Sign in with Apple on iOS 13+ and macOS 10.15+, a
+/// * [AppleSignInPresenter]: Sign in with Apple on iOS 15+ and macOS 10.15+, a
 ///   `ProviderAppPresenter` of kind `providerApp` for `apple.com`.
 ///
 /// Every presenter fails the same way: a cancel by the person is a `SecureFlowCancelled`, a

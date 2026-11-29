@@ -86,6 +86,39 @@ void main() {
       expect(redactTokens('key $_oauth'), 'key <redacted>');
     });
 
+    test('removes a UUID standing by itself: an App Check debug token', () {
+      const String lower = '3f2a9c1e-7b4d-4e8a-9c2f-1d5e6a7b8c9d';
+      const String upper = '3F2A9C1E-7B4D-4E8A-9C2F-1D5E6A7B8C9D';
+      expect(
+        redactTokens('debug token $lower was rejected'),
+        'debug token <redacted> was rejected',
+      );
+      expect(redactTokens(upper), '<redacted>');
+      expect(
+        redactTokens('exchange failed: "$lower"'),
+        'exchange failed: "<redacted>"',
+      );
+      expect(redactTokens('($upper)'), '(<redacted>)');
+      expect(redactTokens('debug=$lower, retry'), 'debug=<redacted>, retry');
+      expect(redactTokens('$lower\n$upper'), '<redacted>\n<redacted>');
+    });
+
+    test('keeps a UUID that is a path segment (a document id) and near misses', () {
+      const String uuid = '3f2a9c1e-7b4d-4e8a-9c2f-1d5e6a7b8c9d';
+      for (final String message in <String>[
+        // Short of the 40 characters of the opaque rule, which takes a longer path as a whole.
+        'at b/$uuid',
+        'r/$uuid: not found',
+        // Not a UUID: a group too short, a letter that is no hex digit, one group more.
+        'id 3f2a9c1e-7b4d-4e8a-9c2f-1d5e6a7b8c9',
+        'id 3f2a9c1e-7b4d-4e8a-9c2f-1d5e6a7b8c9g',
+        'id $uuid-1',
+        'id x$uuid',
+      ]) {
+        expect(redactTokens(message), message);
+      }
+    });
+
     test('keeps ordinary messages as they are', () {
       for (final String message in <String>[
         'Bad state: no attestation provider',

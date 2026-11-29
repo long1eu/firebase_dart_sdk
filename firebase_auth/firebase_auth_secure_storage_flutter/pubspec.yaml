@@ -1,9 +1,9 @@
 name: firebase_auth_secure_storage_flutter
 description: >-
   Unofficial secure storage for the Firebase Auth session of
-  firebase_auth_providers_dart in Flutter apps: the Keychain, the Android
-  Keystore, libsecret and DPAPI through flutter_secure_storage.
-version: 0.1.1
+  firebase_auth_providers_dart in Flutter apps: Keychain, Keystore, libsecret and
+  DPAPI.
+version: 0.1.2
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_auth/firebase_auth_secure_storage_flutter
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

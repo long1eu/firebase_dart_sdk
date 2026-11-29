@@ -18,5 +18,5 @@ Future<void> guideLine155() async {
       projectId: '<the projectId>',
     ),
   );
-  final FirebaseDatabase database = FirebaseDatabase(app, emulatorHost: '127.0.0.1:9100');
+  final FirebaseDatabase database = FirebaseDatabase.emulator(app, host: '127.0.0.1', port: 9100);
 }

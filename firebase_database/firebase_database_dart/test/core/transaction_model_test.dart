@@ -150,30 +150,30 @@ final class _Model {
         runs++;
         switch (kind) {
           case 0:
-            return TransactionSuccess(value is int ? value + 1 : 1);
+            return CommitOutcome(value is int ? value + 1 : 1);
           case 1:
             return value is int && value.isEven
                 ? TransactionOutcome.abort
-                : TransactionSuccess(rng.nextInt(50));
+                : CommitOutcome(rng.nextInt(50));
           case 2:
             if (runs == 2) {
               throw StateError('handler failure');
             }
-            return TransactionSuccess(7);
+            return CommitOutcome(7);
           case 3:
             // Writes to its own path on its second run.
             if (runs == 2) {
               _set(path, 60 + rng.nextInt(10));
             }
-            return TransactionSuccess(runs);
+            return CommitOutcome(runs);
           case 4:
-            return TransactionSuccess(<String, Object?>{'n': runs});
+            return CommitOutcome(<String, Object?>{'n': runs});
           default:
             if (runs == 3) {
               trace.add('  purge from handler');
               h.repo.purgeOutstandingWrites();
             }
-            return TransactionSuccess(runs * 10);
+            return CommitOutcome(runs * 10);
         }
       },
       applyLocally: applyLocally,
@@ -337,7 +337,7 @@ void main() {
     h.answer('c', 0);
     await settle();
     h.log.clear();
-    h.transaction('c', (Object? v) => TransactionSuccess((v! as int) + 1));
+    h.transaction('c', (Object? v) => CommitOutcome((v! as int) + 1));
     await settle();
     final ServerCall put = h.server.callsOf('put').single;
     // The server stores the value, pushes it and accepts the put; the connection has the answer

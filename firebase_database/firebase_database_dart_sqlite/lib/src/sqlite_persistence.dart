@@ -59,7 +59,7 @@ DatabasePersistence sqlitePersistence(
 /// spellings of a production URL that the constructor accepts (a trailing `/`, `wss://`, the case
 /// of the host, port 443, a `?ns=` equal to the first label of the host). An emulator cache is
 /// named by `http://<host>[:<port>]?ns=<namespace>` (`https` on a cloud workstation), with the
-/// host and port of the constructor's `emulatorHost`, not those of its database URL. An emulator
+/// host and port given to `FirebaseDatabase.emulator`, not those of its database URL. An emulator
 /// URL must carry `?ns=`; `FirebaseDatabase.databaseUrl` always has it. The cloud-workstation
 /// cases where a spelling names another cache are described at [persistenceDatabaseUrl]. Fails
 /// with an [ArgumentError] for a URL that is not a database URL and for an emulator URL without

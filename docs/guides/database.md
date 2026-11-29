@@ -40,7 +40,7 @@ providers). The adapter's README has the registration details and the options of
 
 A `FirebaseDatabase` is one WebSocket to one database. There is no instance cache: two instances on one URL are two
 connections, and every setting is a constructor argument. A new instance opens no connection: the first read, listener
-(`.info/connected` included), write, transaction, `onDisconnect` call or `keepSynced(true)`, or `goOnline()`, does, so a
+(`.info/connected` included), write, transaction, `onDisconnect` call, `startKeepingSynced()` or `goOnline()` does, so a
 database that is created and closed without use opens no socket. The URL is the `databaseURL` of the app's options, else
 `https://<projectId>-default-rtdb.firebaseio.com`; another region or a second database needs its own `databaseUrl`. The
 constructor refuses, with an `ArgumentError` before any connection, a URL with a path, a custom domain without `?ns=`, a
@@ -60,8 +60,9 @@ the answers:
 - On the Dart VM the App Check token and the app id also travel in the headers of the upgrade request
   (`X-Firebase-AppCheck`, `X-Firebase-GMPID`). A browser socket cannot set headers, so on the web they are the `ac` and
   `p` query parameters of the WebSocket URL, visible in the network panel. The ID token is never in a URL, on either.
-- Tokens go only over TLS or to the exact `host:port` given as `emulatorHost`. A plain-text `databaseUrl` is refused
-  outside the emulator (the message says to use an https URL or `emulatorHost`), so a real token cannot go over plain
+- Tokens go only over TLS or to the exact host and port given to `FirebaseDatabase.emulator`. A plain-text
+  `databaseUrl` is refused outside the emulator (the message says to use an https URL or `FirebaseDatabase.emulator`),
+  so a real token cannot go over plain
   text. The server may
   name another host in its hello or in a reset; the client follows it only if it is on `firebaseio.com` or
   `firebasedatabase.app` (or the configured host).
@@ -264,8 +265,9 @@ ProcessSignal.sigterm.watch().first.then((ProcessSignal _) async {
 and the Firebase CLI, see [tool/README.md](../../tool/README.md)) on `127.0.0.1:9100` for the project `demo-test`;
 `tool/stop_database_emulator.sh [port]` stops only the one it started. The default is 9100 because 9000 is the port of
 the CLI's own emulator: the script refuses that one and the other shared defaults (8080, 8181, 9099, 9199, 4400 and
-4500), so a private emulator never meets a shared one. Pass `emulatorHost: '127.0.0.1:9100'` (or
-`FirebaseDatabase.emulatorHostFromEnvironment`, which reads `FIREBASE_DATABASE_EMULATOR_HOST` only when you ask for it).
+4500), so a private emulator never meets a shared one. Use `FirebaseDatabase.emulator(app, host: '127.0.0.1', port:
+9100)` (or `FirebaseDatabase.emulatorFromEnvironment(app)`, which reads `FIREBASE_DATABASE_EMULATOR_HOST` only when you
+ask for it).
 
 Facts measured on the emulator (v4.11.2): the rules file you give it (`DATABASE_RULES=<file>`) applies only to
 `<projectId>-default-rtdb`, and every other namespace starts with open rules; namespaces never see each other's data, so
@@ -278,9 +280,10 @@ user, so the rules run for that user:
 ```dart
 import 'package:firebase_database_dart/firebase_database_dart.dart';
 
-final FirebaseDatabase asAda = FirebaseDatabase(
+final FirebaseDatabase asAda = FirebaseDatabase.emulator(
   app,
-  emulatorHost: '127.0.0.1:9100',
+  host: '127.0.0.1',
+  port: 9100,
   mockUserToken: mockUserTokenFor('ada', projectId: 'demo-test', claims: <String, Object?>{'role': 'editor'}),
 );
 await asAda.ref('private/ada').set('hello');
@@ -290,7 +293,7 @@ await asAda.close();
 Do not pass a plain string as `mockUserToken`. The emulator treats a string that is not a JWT, the literal `'owner'`
 included, as an admin credential, and the rules are bypassed, so a test that expects `permission-denied` passes
 silently with the wrong result. A bearer header or an `access_token` is an administrator on the emulator too, which is
-why the ID token goes in the `auth` request. `mockUserToken` without an `emulatorHost` is refused.
+why the ID token goes in the `auth` request. Only `FirebaseDatabase.emulator` takes a `mockUserToken`.
 
 **Without a network.** `package:firebase_database_dart/testing.dart` has `FakeDatabaseServer`, a scripted server at the
 connection seam, `databaseWithFakeServer(app, server)` and `fakePersistence()`. The test answers what the client asks:

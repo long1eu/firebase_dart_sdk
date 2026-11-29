@@ -13,13 +13,16 @@ import 'package:firebase_database_dart/firebase_database_dart.dart';
 import 'package:firebase_database_dart_sqlite/firebase_database_dart_sqlite.dart';
 
 Future<void> main() async {
-  final String? host = FirebaseDatabase.emulatorHostFromEnvironment;
+  final String? host = Platform.environment['FIREBASE_DATABASE_EMULATOR_HOST']
+      ?.trim();
   if (host == null || host.isEmpty) {
     stderr.writeln(
       'Set FIREBASE_DATABASE_EMULATOR_HOST=host:port (the local emulator).',
     );
     exit(64);
   }
+  // `host:port`, an IPv6 host in brackets; Uri gives the host without them.
+  final Uri emulator = Uri.parse('http://$host');
 
   final FirebaseApp app = FirebaseApp.withOptions(
     const FirebaseOptions(
@@ -37,14 +40,15 @@ Future<void> main() async {
   const String written = 'hello from the first session';
 
   try {
-    // Session 1: online. Only data under a listener or keepSynced is cached.
-    final FirebaseDatabase first = FirebaseDatabase(
+    // Session 1: online. Only data under a listener or startKeepingSynced is cached.
+    final FirebaseDatabase first = FirebaseDatabase.emulator(
       app,
-      emulatorHost: host,
+      host: emulator.host,
+      port: emulator.port,
       persistence: sqlitePersistence(path),
     );
     final DatabaseReference ref = first.ref(key);
-    await ref.keepSynced(true);
+    await ref.startKeepingSynced();
     await ref.set(written);
     print('session 1 wrote: $written');
     print('session 1 persistence on disk: ${first.persistenceEnabled}');
@@ -52,9 +56,10 @@ Future<void> main() async {
 
     // Session 2: a new instance on the same cache file, offline from the start. The server is
     // not reachable for it, so the value can only come from the SQLite file.
-    final FirebaseDatabase second = FirebaseDatabase(
+    final FirebaseDatabase second = FirebaseDatabase.emulator(
       app,
-      emulatorHost: host,
+      host: emulator.host,
+      port: emulator.port,
       persistence: sqlitePersistence(path),
     );
     second.goOffline();
@@ -73,7 +78,11 @@ Future<void> main() async {
     }
 
     // Remove the test data from the server.
-    final FirebaseDatabase cleanup = FirebaseDatabase(app, emulatorHost: host);
+    final FirebaseDatabase cleanup = FirebaseDatabase.emulator(
+      app,
+      host: emulator.host,
+      port: emulator.port,
+    );
     await cleanup.ref(key).remove();
     await cleanup.close();
   } finally {

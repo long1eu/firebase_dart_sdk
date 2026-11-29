@@ -124,7 +124,7 @@ extension _RepoTransactions on Repo {
       );
       return;
     }
-    if (outcome is! TransactionSuccess) {
+    if (outcome is! CommitOutcome) {
       transaction
         ..currentOutputSnapshotRaw = null
         ..currentOutputSnapshotResolved = null
@@ -378,7 +378,7 @@ extension _RepoTransactions on Repo {
             // write and queued the callback.
             continue;
           }
-          if (outcome is TransactionSuccess) {
+          if (outcome is CommitOutcome) {
             final WriteId oldWriteId = transaction.currentWriteId!;
             final Node newDataNode = _transactionOutput(
               outcome.value,

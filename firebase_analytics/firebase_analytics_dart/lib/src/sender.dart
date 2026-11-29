@@ -27,6 +27,7 @@ class OutgoingBatch {
     required this.clientId,
     required this.events,
     required this.json,
+    this.consent = const ConsentState(),
   });
 
   /// The client id the events go under.
@@ -37,6 +38,10 @@ class OutgoingBatch {
 
   /// The UTF-8 JSON body of a Measurement Protocol request with all of [events].
   final List<int> json;
+
+  /// The consent in force when the batch was built. The gtag encoding uses it for what an event did not
+  /// record: `analytics_storage`, and `ad_storage` for an event queued by an earlier version.
+  final ConsentState consent;
 }
 
 /// One HTTP request of a batch, encoded for the transport.
@@ -60,6 +65,22 @@ class OutgoingRequest {
 
   /// The query parameters the encoding puts in the URL, besides those of the transport.
   final Map<String, String> query;
+}
+
+/// A queued event that no request carries, with the warning its caller reports when it drops the event.
+@internal
+typedef DroppedEvent = ({QueuedEvent event, AnalyticsWarning warning});
+
+/// What [AnalyticsSender.requests] made of a batch.
+@internal
+class EncodedBatch {
+  EncodedBatch(this.requests, [this.dropped = const <DroppedEvent>[]]);
+
+  /// The requests, in the order they are to be sent.
+  final List<OutgoingRequest> requests;
+
+  /// The events of the batch in none of [requests]: the caller drops them from the queue.
+  final List<DroppedEvent> dropped;
 }
 
 /// Sends request bodies over a transport. It never reads, logs or rethrows anything that could carry the
@@ -104,19 +125,53 @@ class AnalyticsSender {
   /// The largest part of an answer that is read before it is dropped.
   static const int maxResponseBytes = 16 * 1024;
 
-  /// The requests that carry [batch] over the transport, in the order they are to be sent.
-  List<OutgoingRequest> requests(OutgoingBatch batch) {
+  /// The requests that carry [batch] over the transport, in the order they are to be sent, and the events of
+  /// [batch] that no request carries, each with the warning to report when the caller drops it. Never
+  /// throws.
+  ///
+  /// The gtag encoding leaves out an event too large for a request of its own ([StoredEventTooLarge]). When
+  /// it throws, the events are encoded one at a time: one that throws again is left out
+  /// ([EventNotEncoded]), so it cannot hold back the events queued after it, and the others are sent.
+  EncodedBatch requests(OutgoingBatch batch) {
     final GtagEncoder? gtag = _gtag;
-    if (gtag != null) {
-      return gtag.encode(batch.clientId, batch.events);
+    if (gtag == null) {
+      return EncodedBatch(<OutgoingRequest>[
+        OutgoingRequest(
+          events: batch.events,
+          body: batch.json,
+          contentType: 'application/json',
+        ),
+      ]);
     }
-    return <OutgoingRequest>[
-      OutgoingRequest(
-        events: batch.events,
-        body: batch.json,
-        contentType: 'application/json',
-      ),
-    ];
+    final List<DroppedEvent> dropped = <DroppedEvent>[];
+    List<OutgoingRequest> encode(List<QueuedEvent> events) => gtag.encode(
+      batch.clientId,
+      events,
+      consent: batch.consent,
+      onTooLarge: (QueuedEvent event) =>
+          dropped.add((event: event, warning: const StoredEventTooLarge())),
+    );
+    try {
+      return EncodedBatch(encode(batch.events), dropped);
+    } on Object {
+      dropped.clear();
+    }
+    final List<OutgoingRequest> requests = <OutgoingRequest>[];
+    for (final QueuedEvent event in batch.events) {
+      try {
+        requests.addAll(encode(<QueuedEvent>[event]));
+      } on Object catch (error) {
+        // Only the type and the event's name: the message could quote the event's parameters.
+        dropped.add((
+          event: event,
+          warning: EventNotEncoded(
+            eventName: event.name,
+            errorType: error.runtimeType,
+          ),
+        ));
+      }
+    }
+    return EncodedBatch(requests, dropped);
   }
 
   /// Sends one request, once.

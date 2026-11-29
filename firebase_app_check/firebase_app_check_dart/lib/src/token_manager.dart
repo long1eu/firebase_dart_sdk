@@ -148,6 +148,15 @@ final class TokenManager {
   final Set<void Function()> _closers = <void Function()>{};
 
   SessionToken? _current;
+
+  /// The limited-use tokens a custom callback was last given credit for, newest last: at most
+  /// [_limitedUseMemory], and none that expired. A session answer may not be one of them (see
+  /// [_onCustomAnswer]).
+  final List<SessionToken> _handedOutLimitedUse = <SessionToken>[];
+
+  /// How many limited-use tokens are remembered. A callback that ignores `limitedUse` returns
+  /// the one token it caches, so a few are enough; the bound keeps a long-lived instance small.
+  static const int _limitedUseMemory = 16;
   _Flight? _flight;
   Completer<void>? _loadWait;
   Timer? _loadTimer;
@@ -469,6 +478,9 @@ final class TokenManager {
     final String? replacing = forceRefresh && !limitedUse
         ? _current?.token
         : null;
+    // The session token cached now: a limited-use answer may not be that string (see
+    // [_onCustomAnswer]).
+    final String? session = limitedUse ? _current?.token : null;
     final Timer deadline = Timer(providerDeadline, () {
       if (!done.isCompleted) {
         done.completeError(providerTimeout(), StackTrace.current);
@@ -491,6 +503,7 @@ final class TokenManager {
             done,
             limitedUse: limitedUse,
             replacing: replacing,
+            session: session,
           );
         },
         onError: (Object error, StackTrace stack) {
@@ -509,11 +522,22 @@ final class TokenManager {
 
   /// The callback returned [answer]: in time, it settles [done]; late, a session answer that
   /// passes the rules is kept and one that fails a rule is dropped.
+  ///
+  /// A limited-use answer that is the session token is refused with `provider-error`: a callback
+  /// that ignores `limitedUse` would otherwise hand the cached session token to a backend that
+  /// consumes it, and every later request of the session would be rejected. It is compared with
+  /// the token cached when the call began ([session]) and with the one cached now.
+  ///
+  /// The other direction is refused in the same way: a session answer that is a limited-use
+  /// token this instance handed out and that has not expired. The backend that got it may have
+  /// consumed it already, so as the session token it would be rejected from the first request
+  /// on. In time or late, such an answer is never cached.
   void _onCustomAnswer(
     AppCheckToken answer,
     Completer<SessionToken> done, {
     required bool limitedUse,
     required String? replacing,
+    required String? session,
   }) {
     if (_closed) {
       return;
@@ -525,7 +549,17 @@ final class TokenManager {
         _clocks,
         replacing: replacing,
       );
+      if (limitedUse &&
+          (token.token == session || token.token == _current?.token)) {
+        throw providerError(ProviderProblem.sessionTokenForLimitedUse);
+      }
+      if (!limitedUse && _wasHandedOutForLimitedUse(token.token)) {
+        throw providerError(ProviderProblem.limitedUseTokenForSession);
+      }
       if (!late) {
+        if (limitedUse) {
+          _rememberLimitedUse(token);
+        }
         done.complete(token);
       } else if (!limitedUse) {
         _sessionGate.succeeded(_sessionGate.begin());
@@ -543,6 +577,28 @@ final class TokenManager {
           stack,
         );
       }
+    }
+  }
+
+  /// Whether [token] is a limited-use token of [_handedOutLimitedUse] that has not expired.
+  bool _wasHandedOutForLimitedUse(String token) {
+    _handedOutLimitedUse.removeWhere(
+      (SessionToken given) => !given.isUnexpired(_clocks),
+    );
+    return _handedOutLimitedUse.any(
+      (SessionToken given) => given.token == token,
+    );
+  }
+
+  void _rememberLimitedUse(SessionToken token) {
+    _handedOutLimitedUse
+      ..removeWhere(
+        (SessionToken given) =>
+            given.token == token.token || !given.isUnexpired(_clocks),
+      )
+      ..add(token);
+    if (_handedOutLimitedUse.length > _limitedUseMemory) {
+      _handedOutLimitedUse.removeAt(0);
     }
   }
 

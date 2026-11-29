@@ -359,7 +359,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// The value of `X-Client-Version`, in the format of the JS SDK (`Chrome/JsCore/<version>/FirebaseCore-web`):
   /// platform, implementation, version of the package, framework.
-  static const String clientVersion = 'Dart/DartCore/0.4.1/FirebaseCore-dart';
+  static const String clientVersion = 'Dart/DartCore/0.4.2/FirebaseCore-dart';
 
   /// `http://host:port` (or `https://...`) of the Auth emulator; null for the real service.
   String? get _emulatorOrigin {
@@ -1469,6 +1469,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The parameters are those of [signInWithOAuthLoopback]. It throws `null-user` before the browser opens when
   /// nobody is signed in, then what both steps throw: `timeout`, `user-cancelled`, `provider-already-linked`,
   /// `credential-already-in-use`, ...
+  ///
+  /// A link runs only where the loopback server can check that a connection comes from this program's own
+  /// account: on macOS (with `/usr/sbin/lsof`) and Linux (with a readable `/proc/net`) it accepts the browser's
+  /// connections of that account only, and on Windows another account cannot read the address the browser is
+  /// opened with. On Android and iOS it runs without a check: the browser is opened through the system, and apps
+  /// are sandboxed from each other. Anywhere else, and where that check does not work (a sandbox without `lsof`
+  /// or `/proc/net`), it
+  /// throws `operation-not-supported-in-this-environment` before the browser opens: another account of the
+  /// computer could complete the flow and link its identity to the signed-in user. Sign in with the provider
+  /// instead ([signInWithOAuthLoopback] goes on there, holding the answer for a time), or link from a session
+  /// where the check works. If you run the two steps yourself, pass `requireAccountCheck: true` to
+  /// [authorizeWithOAuthLoopback] to get the same guard.
   Future<UserCredential> linkWithOAuthLoopback(
     OAuthLoopbackProvider provider, {
     SecurePresenter? presenter,
@@ -1484,6 +1496,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
       environment: environment,
       timeout: timeout,
       httpClient: httpClient ?? _http,
+      // Another account of the computer must not be able to complete a link.
+      requireAccountCheck: true,
     );
     return linkWithCredential(result.credential);
   }
@@ -1495,6 +1509,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The parameters are those of [signInWithOAuthLoopback]. It throws `null-user` before the browser opens when
   /// nobody is signed in, then what both steps throw: `timeout`, `user-cancelled`, `user-mismatch` (the user signed
   /// in to the provider with another account), ...
+  ///
+  /// Unlike a link, it also runs where the loopback server cannot check the account of a connection (the answer
+  /// is then held for a time): a credential of another user ends in `user-mismatch`, so another account of the
+  /// computer that completes the flow gains nothing.
   Future<UserCredential> reauthenticateWithOAuthLoopback(
     OAuthLoopbackProvider provider, {
     SecurePresenter? presenter,
@@ -1527,6 +1545,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// The project's Facebook provider must be enabled with the same Meta app (its app id and app secret go into the
   /// Firebase console, never into the app), and the Meta app needs "Login from Devices" set to Yes.
+  ///
+  /// **Device-code phishing.** The client token is public, so anyone can start a device sign-in for your Meta app,
+  /// send its code to one of your users with Facebook's real device page ("enter this code to verify your account"),
+  /// and, once the user approves it there, sign in to this Firebase project as that user. This is inherent to the
+  /// device grant (RFC 8628, section 5.4); neither this method nor the flow can prevent it:
+  ///
+  /// * set "Login from Devices" to Yes only for a Meta app that needs it: the setting exposes every Facebook user of
+  ///   that Meta app and Firebase project, not only the people who use this sign-in;
+  /// * show your app's name next to the code, and tell the person to enter only a code they asked for themselves
+  ///   (the text of a `DeviceCode` of `secure_flow` 0.4.1 always ends with that caution, and
+  ///   `FacebookDeviceFlow(appName:)` puts the name in it);
+  /// * after the sign-in, show which account signed in (the `displayName` and `email` of [UserCredential.user]).
   ///
   /// Throws a [FirebaseAuthException]: `timeout` (the code expired, or [timeout] passed), `user-cancelled` ([cancel]
   /// completed), `network-request-failed` (Facebook could not be reached), `invalid-oauth-response` (Facebook
@@ -1609,6 +1639,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// Links Apple to the signed-in user: [authorizeWithApple], then [linkWithCredential]. Throws `null-user` before
   /// anything is shown when nobody is signed in; otherwise as [signInWithApple].
+  ///
+  /// Through a [relay] (the browser and the loopback server), a link runs only where the server can check that a
+  /// connection comes from this program's own account (macOS with `/usr/sbin/lsof`, Linux with a readable
+  /// `/proc/net`) and on Windows, Android and iOS, as for [linkWithOAuthLoopback]; elsewhere it throws
+  /// `operation-not-supported-in-this-environment` before the browser opens, while [signInWithApple] goes on.
+  /// The native sheet is not affected. If you run the two steps yourself, pass `requireAccountCheck: true` to
+  /// [authorizeWithApple] to get the same guard.
   Future<UserCredential> linkWithApple({
     AppleRelay? relay,
     List<String> scopes = const <String>['name', 'email'],
@@ -1626,6 +1663,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
       environment: environment,
       timeout: timeout,
       cancel: cancel,
+      // Another account of the computer must not be able to complete a link.
+      requireAccountCheck: true,
     );
     return linkWithCredential(result.credential);
   }

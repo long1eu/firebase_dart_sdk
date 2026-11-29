@@ -268,7 +268,7 @@ class FacebookRunnerTests: XCTestCase {
     XCTAssertEqual(runner.completions.count, 1)
   }
 
-  /// A started login: a cancel answers `canceled` at once but keeps the plugin busy, because the
+  /// A started login: a cancel answers `appCanceled` at once but keeps the plugin busy, because the
   /// SDK cannot close its screen; the SDK's callback (through the plugin's real completion) frees
   /// it, without a second answer.
   func testACancelledLoginStaysBusyUntilTheSDKCallsBack() {
@@ -284,16 +284,19 @@ class FacebookRunnerTests: XCTestCase {
     XCTAssertNil(call(plugin, "cancel", ["generation": 6]))
     XCTAssertTrue(first.isEmpty)
 
-    // Its generation: answered `canceled` once; still busy while the SDK may show its screen.
+    // Its generation: answered `appCanceled` once; still busy while the SDK may show its screen.
     XCTAssertNil(call(plugin, "cancel", ["generation": 7]))
     XCTAssertEqual(first.count, 1)
-    XCTAssertEqual((first[0] as? FlutterError)?.code, "canceled")
+    XCTAssertEqual((first[0] as? FlutterError)?.code, "appCanceled")
     XCTAssertNotNil(plugin.active)
     XCTAssertEqual((call(plugin, "signIn", validSignIn(8)) as? FlutterError)?.code, "busy")
     XCTAssertEqual(runner.completions.count, 1)
 
-    // The SDK calls back: no second answer, and the plugin is free.
+    // The SDK calls back with a success: no second answer, and the plugin is free. Nobody gets
+    // that token, and the SDK must not keep it either: it is logged out all the same.
+    XCTAssertEqual(runner.logOuts, 0)
     runner.completions[0](.success(granted: [], declined: [], token: nil))
+    XCTAssertEqual(runner.logOuts, 1)
     XCTAssertEqual(first.count, 1)
     XCTAssertNil(plugin.active)
 

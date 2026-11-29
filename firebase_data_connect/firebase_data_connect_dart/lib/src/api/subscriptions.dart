@@ -14,17 +14,30 @@ import 'package:meta/meta.dart';
 /// One stream returned by `subscribe` is one listener of its group. The first listener of a group
 /// runs the query once; every successful query of that id on the instance then reaches every
 /// listener, each decoding its own copy with its own reference. A listener that joins later gets
-/// the last data, unless the signed-in user changed since it was stored. A response to a request
+/// the last data, unless the signed-in user changed since it was stored or [forget] ran (the Auth
+/// token changed or the Auth provider was replaced). A response to a request
 /// that started before the one last published for a group is dropped: it would replace newer data
 /// with older. When the last listener of a group cancels, the group is dropped with its data.
 @internal
 final class SubscriptionHub {
   /// A hub that reads the signed-in user's id with [uid] (`app.authProvider.uid`).
-  SubscriptionHub({required String? Function() uid}) : _uid = uid;
+  ///
+  /// [beforeJoin] runs when a stream gets its first listener, before anything is replayed to it:
+  /// the place to notice a replaced Auth provider and call [forget].
+  SubscriptionHub({
+    required String? Function() uid,
+    void Function()? beforeJoin,
+  }) : _uid = uid,
+       _beforeJoin = beforeJoin;
 
   final String? Function() _uid;
+  final void Function()? _beforeJoin;
   final Map<String, _Group> _groups = <String, _Group>{};
   int _lastSequence = 0;
+
+  /// Requests with a sequence number up to this one are not published: they started under an Auth
+  /// provider that was replaced since.
+  int _droppedThrough = 0;
   bool _closed = false;
 
   /// The sequence number of a query request that starts now, to pass to [publish] with its data.
@@ -52,7 +65,33 @@ final class SubscriptionHub {
     return controller.stream;
   }
 
+  /// Drops the data every group keeps for listeners that join later: it was fetched with a token
+  /// that is no longer the current one, so two identities with the same user id (none, for two
+  /// service accounts) or one user whose claims changed never get it replayed.
+  ///
+  /// With [inFlight] the responses of the requests that already started are not published either.
+  /// That is for a replaced Auth provider: its requests carry the old identity. It is not for a
+  /// token change of the same provider, which the Auth retry of a request in flight causes itself.
+  void forget({required bool inFlight}) {
+    for (final _Group group in _groups.values) {
+      group
+        ..lastData = null
+        ..lastFetchTime = null
+        ..lastUid = null;
+    }
+    if (inFlight) {
+      _droppedThrough = _lastSequence;
+    }
+  }
+
   void _join(_Listener<Object?, Object?> listener) {
+    try {
+      _beforeJoin?.call();
+    } on Object catch (error) {
+      // The Auth provider could not be watched: nothing is replayed or fetched for this stream.
+      listener.end(error);
+      return;
+    }
     if (_closed) {
       listener.end(clientClosedException());
       return;
@@ -111,7 +150,8 @@ final class SubscriptionHub {
   ///
   /// [sequence] is the [nextSequence] taken when the request started. Data of a request older than
   /// the one last published for the group is neither delivered nor kept; the same or a newer one
-  /// is. Does nothing without listeners.
+  /// is. Neither is data of a request that started before the last [forget] with `inFlight`. Does
+  /// nothing without listeners.
   void publish(
     String operationId,
     Map<String, Object?> data,
@@ -121,6 +161,9 @@ final class SubscriptionHub {
   }) {
     final _Group? group = _groups[operationId];
     if (group == null || group.listeners.isEmpty || _uid() != uid) {
+      return;
+    }
+    if (sequence <= _droppedThrough) {
       return;
     }
     final int? lastSequence = group.lastSequence;

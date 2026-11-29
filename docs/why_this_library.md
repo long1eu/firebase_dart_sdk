@@ -372,7 +372,7 @@ is still the weakest place to aim; for a Flutter web app where FlutterFire works
 | Flutter app on Windows, shipped to users | `cloud_firestore`, "development only", C++ SDK gaps | run on one Windows 11 VM against the emulator; sum, average and the disk cache work | unclear until tested; the official option is not supported in production |
 | Dart server reacting to changes | Admin SDK: no listeners (drafts in progress); polling | listeners with resume and backoff | this library today; may change in months |
 | Dart server or CLI acting as a user under rules, or working offline | none (Admin bypasses rules; `firedart` has no cache, no queries) | yes | this library |
-| Dart server doing admin jobs (bulk writes, user management, recursive delete) | Admin SDK | Firestore: not built for it; `firebase_admin_dart` 0.1.0 (emulator, and one keyless run against a real project): Auth users, custom tokens, ID tokens | Admin SDK |
+| Dart server doing admin jobs (bulk writes, user management, recursive delete) | Admin SDK | Firestore: not built for it; `firebase_admin_dart` is discontinued | Admin SDK (`firebase_admin_sdk`) |
 | Listener on a Flutter background isolate | not supported, not planned | runs in any isolate | this library (not tried in Flutter yet) |
 | Testing Firestore code without a device | fake (`fake_cloud_firestore`) or device tests | real client under `dart test` with the emulator; `cloud_firestore` code through `cloud_firestore_dart_platform` | this library, with no outside user of the second path yet |
 | Flutter app on Android or iOS | `cloud_firestore`, Google-supported, native SDKs | works as plain Dart, never run on a device | official |
@@ -399,8 +399,9 @@ is still the weakest place to aim; for a Flutter web app where FlutterFire works
 - Web: Chrome only, emulator only; Firefox, Safari and a production backend were not tested.
 - High load or long running time in production: only a 15-check verification kit ran against a real
   database; the integration suite's real-project mode and long load have not (`docs/parity.md`, limitation 1).
-- Admin work on a server: use `firebase_admin_sdk`. `firebase_admin_dart` here covers only a few Auth calls, and
-  ran against a real project once (2026-11-18, keyless; local key signing and several calls not run).
+- Admin work on a server: use `firebase_admin_sdk`. `firebase_admin_dart` here is discontinued (2026-11-29): it
+  covered only a few Auth calls and ran against a real project once (2026-11-18, keyless), and the examples of this
+  repository moved to `firebase_admin_sdk`.
 - When you need a vendor to call: there is no SLA and no Google support; it is not affiliated with Google.
 
 ## What would make the case stronger

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:meta/meta.dart';
 
@@ -20,6 +21,7 @@ class AnalyticsState {
     this.sessionId,
     this.lastEventMicros,
     this.sessionCount = 0,
+    this.engagement,
   }) : userProperties = userProperties ?? <String, String>{},
        defaultParameters = defaultParameters ?? <String, Object>{};
 
@@ -43,6 +45,11 @@ class AnalyticsState {
   /// otherwise, so an existing installation is never taken for a new one.
   int sessionCount;
 
+  /// How far the current session has come towards being engaged; null when not known: a state written
+  /// before the field existed, or one whose field could not be read. The events of such a session are sent
+  /// as engaged, as they were before the client had a rule.
+  SessionEngagement? engagement;
+
   String encode() => jsonEncode(<String, Object>{
     'v': 1,
     'clientId': ?clientId,
@@ -54,6 +61,7 @@ class AnalyticsState {
     'sessionId': ?sessionId,
     'lastEventMicros': ?lastEventMicros,
     if (sessionCount > 0) 'sessionCount': sessionCount,
+    'engagement': ?engagement?.toJson(),
   });
 
   /// Reads a stored state, or returns null when it cannot be read at all, or when the collection switch or
@@ -148,6 +156,13 @@ class AnalyticsState {
       // Missing in a state written before the field existed: a stored session means the client is not new.
       state.sessionCount = sessionId != null ? 1 : 0;
     }
+    final Object? engagement = json['engagement'];
+    if (engagement != null) {
+      state.engagement = SessionEngagement.fromJson(engagement);
+      if (state.engagement == null) {
+        warn(const StoredStateRepaired(StoredStateField.session));
+      }
+    }
     return state;
   }
 }
@@ -161,23 +176,35 @@ class EventContext {
     this.userProperties = const <String, String>{},
     this.consent,
     this.adStorage,
+    this.knowsAdStorage = true,
   });
 
   final String? userId;
   final Map<String, String> userProperties;
 
-  /// The `consent` field of a Measurement Protocol request (`ad_user_data`, `ad_personalization`).
+  /// The `consent` field of a Measurement Protocol request (`ad_user_data`, `ad_personalization`): a
+  /// consent missing from it was never set when the event was logged.
   final Map<String, String>? consent;
 
-  /// The `ad_storage` consent when the event was logged; null when never set. The Measurement Protocol
-  /// has no field for it; the gtag encoding sends it in `gcs`.
+  /// The `ad_storage` consent when the event was logged; null when never set, or when not known (see
+  /// [knowsAdStorage]). The Measurement Protocol has no field for it; the gtag encoding sends it in `gcs`
+  /// and `gcd`.
   final ConsentStatus? adStorage;
 
-  Map<String, Object> toJson() => <String, Object>{
+  /// Whether [adStorage] was recorded: false for an event queued before the client kept it, for one queued
+  /// by the first version of the gtag transport while `ad_storage` was never set (that version left `a` out
+  /// then), or for one whose stored value could not be read. The gtag encoding then uses the consent in
+  /// force when the batch is built.
+  final bool knowsAdStorage;
+
+  /// The stored form. `a` is `true`, `false`, or `null` for an `ad_storage` never set; it is left out only
+  /// when [knowsAdStorage] is false, which is how an event queued by an earlier version reads.
+  Map<String, Object?> toJson() => <String, Object?>{
     'u': ?userId,
     if (userProperties.isNotEmpty) 'p': userProperties,
     'c': ?consent,
-    if (adStorage != null) 'a': adStorage == ConsentStatus.granted,
+    if (knowsAdStorage)
+      'a': adStorage == null ? null : adStorage == ConsentStatus.granted,
   };
 
   static EventContext? fromJson(Object? json) {
@@ -187,11 +214,12 @@ class EventContext {
     final Object? userId = json['u'];
     final Object? properties = json['p'] ?? const <String, String>{};
     final Object? consent = json['c'];
+    // Absent in an event queued before the field existed; a value that is not a boolean or null is not
+    // trusted. Either way the consent is unknown, and the event is still sent.
     final Object? adStorage = json['a'];
+    final bool knowsAdStorage =
+        json.containsKey('a') && (adStorage == null || adStorage is bool);
     if (userId != null && userId is! String) {
-      return null;
-    }
-    if (adStorage != null && adStorage is! bool) {
       return null;
     }
     if (properties is! Map || (consent != null && consent is! Map)) {
@@ -225,11 +253,14 @@ class EventContext {
         userId: userId,
         userProperties: checked,
         consent: checkedConsent,
-        adStorage: switch (adStorage) {
-          true => ConsentStatus.granted,
-          false => ConsentStatus.denied,
-          _ => null,
-        },
+        adStorage: !knowsAdStorage
+            ? null
+            : switch (adStorage) {
+                true => ConsentStatus.granted,
+                false => ConsentStatus.denied,
+                _ => null,
+              },
+        knowsAdStorage: knowsAdStorage,
       );
     } on Object {
       return null;
@@ -242,7 +273,8 @@ class EventContext {
       other.userId == userId &&
       _mapEquals(other.userProperties, userProperties) &&
       _mapEquals(other.consent, consent) &&
-      other.adStorage == adStorage;
+      other.adStorage == adStorage &&
+      other.knowsAdStorage == knowsAdStorage;
 
   @override
   int get hashCode => Object.hash(
@@ -260,6 +292,7 @@ class EventContext {
             ),
           ),
     adStorage,
+    knowsAdStorage,
   );
 }
 
@@ -330,13 +363,12 @@ class QueuedEvent {
     final Object? parameters = json['p'];
     final Object? timestamp = json['t'];
     final EventContext? context = EventContext.fromJson(json['x']);
-    final SessionFacts? facts = SessionFacts.fromJson(json['s']);
+    final SessionFacts facts = SessionFacts.fromJson(json['s']);
     final int latestMicros = now.add(_clockSlack).microsecondsSinceEpoch;
     if (name is! String ||
         parameters is! Map ||
         !isStoredCount(timestamp, latestMicros) ||
-        context == null ||
-        facts == null) {
+        context == null) {
       return null;
     }
     try {
@@ -385,6 +417,7 @@ class SessionFacts {
     this.number,
     this.sessionStart = false,
     this.firstVisit = false,
+    this.engaged,
   });
 
   /// The number of the session for this client, from 1; null for an event queued before the client counted
@@ -397,35 +430,115 @@ class SessionFacts {
   /// Whether the event is the first the client ever logged.
   final bool firstVisit;
 
+  /// Whether the session counted as engaged with this event (see [SessionEngagement]); null when not known:
+  /// an event queued before the client had the rule, or logged in a session whose stored progress could not
+  /// be read.
+  final bool? engaged;
+
   /// Whether nothing is known: an event queued before the client counted sessions.
-  bool get isUnknown => number == null && !sessionStart && !firstVisit;
+  bool get isUnknown =>
+      number == null && !sessionStart && !firstVisit && engaged == null;
 
   Map<String, Object> toJson() => <String, Object>{
     'n': ?number,
     if (sessionStart) 's': true,
     if (firstVisit) 'f': true,
+    'e': ?engaged,
   };
 
-  /// Reads the stored form; absent is [isUnknown], and null means it cannot be trusted.
-  static SessionFacts? fromJson(Object? json) {
-    if (json == null) {
-      return const SessionFacts();
-    }
+  /// Reads the stored form. Absent, or in a form that cannot be trusted, it is [isUnknown]: the event is
+  /// still sent, as an event of an earlier version is.
+  static SessionFacts fromJson(Object? json) {
     if (json is! Map) {
-      return null;
+      return const SessionFacts();
     }
     final Object? number = json['n'];
     final Object? start = json['s'] ?? false;
     final Object? first = json['f'] ?? false;
+    final Object? engaged = json['e'];
     if ((number != null && !isStoredCount(number, maxSessionCount)) ||
         start is! bool ||
-        first is! bool) {
-      return null;
+        first is! bool ||
+        (engaged != null && engaged is! bool)) {
+      return const SessionFacts();
     }
     return SessionFacts(
       number: number as int?,
       sessionStart: start,
       firstVisit: first,
+      engaged: engaged as bool?,
+    );
+  }
+}
+
+/// How far a session has come towards being engaged, approximating the rule of Google Analytics 4: a
+/// session is engaged once its engagement time reaches 10 seconds, once it has a second page or screen
+/// view, or once it has a key event. The client knows one key event, `purchase`, the only one Google
+/// Analytics marked in the capture (docs/analytics_gtag.md, section 3); the key events a property marks
+/// are not known to the client.
+@internal
+@immutable
+class SessionEngagement {
+  const SessionEngagement({
+    this.engagementMs = 0,
+    this.views = 0,
+    this.keyEvent = false,
+  });
+
+  /// The engagement time that makes a session engaged.
+  static const int engagedAfterMs = 10000;
+
+  /// The events that count as page or screen views.
+  static const Set<String> viewEvents = <String>{'page_view', 'screen_view'};
+
+  /// The events that count as key events.
+  static const Set<String> keyEvents = <String>{'purchase'};
+
+  /// The engagement time of the session so far, in ms, kept up to [engagedAfterMs].
+  final int engagementMs;
+
+  /// The page and screen views of the session so far, kept up to 2.
+  final int views;
+
+  /// Whether the session had a key event.
+  final bool keyEvent;
+
+  bool get engaged => keyEvent || views >= 2 || engagementMs >= engagedAfterMs;
+
+  /// The session after an event [name] with [engagementMs] of engagement.
+  SessionEngagement after(String name, int engagementMs) => SessionEngagement(
+    engagementMs: min(this.engagementMs + max(engagementMs, 0), engagedAfterMs),
+    views: min(views + (viewEvents.contains(name) ? 1 : 0), 2),
+    keyEvent: keyEvent || keyEvents.contains(name),
+  );
+
+  Map<String, Object> toJson() => <String, Object>{
+    'ms': engagementMs,
+    'v': views,
+    if (keyEvent) 'k': true,
+  };
+
+  /// Reads the stored form, or returns null when it cannot be trusted.
+  static SessionEngagement? fromJson(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final Object? ms = json['ms'];
+    final Object? views = json['v'];
+    final Object? key = json['k'] ?? false;
+    bool inRange(Object? value, int max) =>
+        value is num &&
+        value.isFinite &&
+        value is int &&
+        value >= 0 &&
+        value <= max;
+    if (!inRange(ms, engagedAfterMs) || !inRange(views, 2) || key is! bool) {
+      return null;
+    }
+    return SessionEngagement(
+      engagementMs: ms! as int,
+      views: views! as int,
+      keyEvent: key,
     );
   }
 }

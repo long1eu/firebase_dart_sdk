@@ -161,7 +161,8 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
   ///   emits on every listener's stream, read by that stream's reference's `decode`, each with its
   ///   own copy of the data.
   /// - A listener that joins while others listen first gets the last data, with its
-  ///   [QueryResult.fetchTime], unless the signed-in user changed since. When the last listener of
+  ///   [QueryResult.fetchTime], unless the signed-in user changed since, the Auth provider
+  ///   announced a new token, or the app's Auth provider was replaced. When the last listener of
   ///   an id cancels, nothing is kept.
   /// - A failure of the first fetch is emitted as an error event to that first listener only, and
   ///   the stream stays open (a later [execute] can still emit on it). A `decode` that throws is

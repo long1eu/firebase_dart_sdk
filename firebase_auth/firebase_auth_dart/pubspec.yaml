@@ -1,5 +1,5 @@
 name: firebase_auth_dart
-description: Dart implementation of firebase_auth using firebase_auth_vm
+description: Dart implementation of firebase_auth using firebase_auth_vm, a pure-Dart Firebase Auth SDK for Flutter apps.
 version: 0.0.1
 homepage: https://github.com/fluttercommunity/firebase_dart_sdk/tree/develop/firebase_auth/firebase_auth_dart
 

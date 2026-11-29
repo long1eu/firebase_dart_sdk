@@ -24,6 +24,14 @@ import 'package:meta/meta.dart';
 /// ```
 @immutable
 final class DatabaseEvent {
+  /// Creates an event of [type] with [snapshot], for a fake or a test; the client's own events come from
+  /// the streams of `Query`. [previousChildKey] follows the rules of the field.
+  const DatabaseEvent({
+    required this.type,
+    required this.snapshot,
+    this.previousChildKey,
+  });
+
   /// Creates an event. The client creates them; use a stream of `Query` instead.
   @internal
   const DatabaseEvent.internal(

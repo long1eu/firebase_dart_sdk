@@ -60,7 +60,7 @@ RepoInfo parseDatabaseUrl(String url) {
   if (scheme == 'http' || scheme == 'ws') {
     throw const FormatException(
       'Database URL must use https: a plain-text database is only reachable as the Database '
-      "emulator; pass emulatorHost: 'host:port' to FirebaseDatabase (in FlutterFire, call "
+      'emulator; use FirebaseDatabase.emulator(app, host: host, port: port) (in FlutterFire, call '
       'useDatabaseEmulator(host, port))',
     );
   }

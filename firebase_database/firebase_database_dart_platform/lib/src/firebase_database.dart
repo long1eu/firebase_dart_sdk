@@ -88,17 +88,42 @@ typedef DatabaseClientFactory =
     );
 
 /// The default [DatabaseClientFactory]: `fs.FirebaseDatabase(app,
-/// databaseUrl:, emulatorHost:, persistence:, logger:)`.
+/// databaseUrl:, persistence:, logger:)`, or `fs.FirebaseDatabase.emulator`
+/// with the host and port of [DatabaseClientSettings.emulatorHost].
 fs.FirebaseDatabase createClient(
   dart_app.FirebaseApp app,
   DatabaseClientSettings settings,
-) => fs.FirebaseDatabase(
-  app,
-  databaseUrl: settings.databaseUrl,
-  emulatorHost: settings.emulatorHost,
-  persistence: settings.persistence,
-  logger: settings.logger,
-);
+) {
+  final String? emulator = settings.emulatorHost;
+  if (emulator == null) {
+    return fs.FirebaseDatabase(
+      app,
+      databaseUrl: settings.databaseUrl,
+      persistence: settings.persistence,
+      logger: settings.logger,
+    );
+  }
+  // `host:port`, the host bracketed when it is IPv6.
+  final int colon = emulator.lastIndexOf(':');
+  final int? port = colon < 0
+      ? null
+      : int.tryParse(emulator.substring(colon + 1));
+  if (port == null) {
+    throw ArgumentError.value(emulator, 'emulatorHost', 'Must be host:port.');
+  }
+  String host = emulator.substring(0, colon);
+  if (host.startsWith('[') && host.endsWith(']')) {
+    host = host.substring(1, host.length - 1);
+  }
+  return fs.FirebaseDatabase.emulator(
+    app,
+    host: host,
+    port: port,
+    databaseUrl: settings.databaseUrl,
+    persistence: settings.persistence,
+    logger: settings.logger,
+  );
+}
 
 /// The implementation of [DatabasePlatform] on top of
 /// `firebase_database_dart`: one instance per FlutterFire app and database
@@ -355,8 +380,9 @@ class DartFirebaseDatabase extends DatabasePlatform {
   @override
   DatabaseReferencePlatform ref([String? path]) => DartReference(this, path);
 
-  /// `DatabasePlatform.useDatabaseEmulator`: the client's `emulatorHost`,
-  /// `host:port`, an IPv6 [host] in brackets. See the table of the class.
+  /// `DatabasePlatform.useDatabaseEmulator`: the client's
+  /// `FirebaseDatabase.emulator`, kept as `host:port` (an IPv6 [host] in
+  /// brackets). See the table of the class.
   @override
   void useDatabaseEmulator(String host, int port) {
     final String emulator = host.contains(':') && !host.startsWith('[')

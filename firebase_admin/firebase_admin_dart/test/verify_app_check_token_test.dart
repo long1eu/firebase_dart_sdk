@@ -1,9 +1,11 @@
 // verifyToken of FirebaseAppCheckAdmin: tokens signed in the test by keys that a fake of the App Check JWKS
 // endpoint serves.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:firebase_admin_dart/app_check.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -12,6 +14,21 @@ import 'package:test/test.dart';
 import 'app_check_keys.dart';
 import 'fake_backend.dart';
 import 'support.dart';
+
+/// A client that records each request and answers with what [answer] gives; it does nothing by itself when
+/// a request is aborted, so what the package does on a timeout is seen from outside.
+final class _RecordingClient extends http.BaseClient {
+  _RecordingClient(this.answer);
+
+  final Future<http.StreamedResponse> Function(http.BaseRequest request) answer;
+  final List<http.BaseRequest> requests = <http.BaseRequest>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    requests.add(request);
+    return answer(request);
+  }
+}
 
 Matcher throwsAppCheck(String code, [Object? message]) => throwsA(
   isA<FirebaseAppCheckAdminException>()
@@ -774,6 +791,150 @@ void main() {
         streaming.appCheck().verifyToken(token()),
         throwsAppCheck('internal-error', contains('too large')),
       );
+    });
+
+    group('a key endpoint that stalls', () {
+      /// Runs one check against [client] in fake time and returns its error once it has one.
+      ({Object? Function() error, FirebaseAdminApp app}) check(
+        FakeAsync async,
+        _RecordingClient client,
+      ) {
+        final FirebaseAdminApp stalled = FirebaseAdminApp(
+          projectId: 'demo-test',
+          credential: AdminCredential.serviceAccount(
+            credentialKey.serviceAccount(),
+          ),
+          httpClient: client,
+          clock: clock.call,
+        );
+        Object? error;
+        stalled
+            .appCheck()
+            .verifyToken(token())
+            .then<void>(
+              (VerifiedAppCheckToken _) => error = 'verified',
+              onError: (Object e) => error = e,
+            );
+        async.flushMicrotasks();
+        return (error: () => error, app: stalled);
+      }
+
+      final Matcher unavailable = isA<AppCheckKeysUnavailableException>()
+          .having(
+            (AppCheckKeysUnavailableException e) => e.code,
+            'code',
+            'internal-error',
+          );
+
+      test('the fetch is one GET without redirects, given up after exactly '
+          '10 seconds, and aborted then', () {
+        fakeAsync((FakeAsync async) {
+          final _RecordingClient client = _RecordingClient(
+            (http.BaseRequest _) => Completer<http.StreamedResponse>().future,
+          );
+          final ({Object? Function() error, FirebaseAdminApp app}) run = check(
+            async,
+            client,
+          );
+          expect(client.requests, hasLength(1));
+          final http.BaseRequest request = client.requests.single;
+          expect(request.method, 'GET');
+          expect(
+            request.url,
+            Uri.parse('https://firebaseappcheck.googleapis.com/v1/jwks'),
+          );
+          expect(request.followRedirects, isFalse);
+          expect(request, isA<http.AbortableRequest>());
+          bool aborted = false;
+          (request as http.AbortableRequest).abortTrigger!.then(
+            (_) => aborted = true,
+          );
+
+          async.elapse(const Duration(milliseconds: 9999));
+          expect(run.error(), isNull);
+          expect(aborted, isFalse);
+
+          async.elapse(const Duration(milliseconds: 1));
+          expect(run.error(), unavailable);
+          expect(aborted, isTrue);
+          expect(client.requests, hasLength(1));
+        });
+      });
+
+      test('an answer that stops after its headers has its stream cancelled '
+          'at 10 seconds', () {
+        fakeAsync((FakeAsync async) {
+          bool cancelled = false;
+          final StreamController<List<int>> body = StreamController<List<int>>(
+            onCancel: () => cancelled = true,
+          );
+          final _RecordingClient client = _RecordingClient(
+            (http.BaseRequest _) async =>
+                http.StreamedResponse(body.stream, 200),
+          );
+          final ({Object? Function() error, FirebaseAdminApp app}) run = check(
+            async,
+            client,
+          );
+          body.add(utf8.encode('{"keys":['));
+          async.elapse(const Duration(milliseconds: 9999));
+          expect(body.hasListener, isTrue);
+          expect(cancelled, isFalse);
+          expect(run.error(), isNull);
+
+          async.elapse(const Duration(milliseconds: 1));
+          expect(cancelled, isTrue);
+          expect(run.error(), unavailable);
+        });
+      });
+
+      test(
+        'an answer whose headers come after the timeout has its stream cancelled',
+        () {
+          fakeAsync((FakeAsync async) {
+            bool listened = false;
+            bool cancelled = false;
+            final StreamController<List<int>> body =
+                StreamController<List<int>>(
+                  onListen: () => listened = true,
+                  onCancel: () => cancelled = true,
+                );
+            final Completer<http.StreamedResponse> headers =
+                Completer<http.StreamedResponse>();
+            final _RecordingClient client = _RecordingClient(
+              (http.BaseRequest _) => headers.future,
+            );
+            final ({Object? Function() error, FirebaseAdminApp app}) run =
+                check(async, client);
+            async.elapse(const Duration(seconds: 10));
+            expect(run.error(), unavailable);
+
+            headers.complete(http.StreamedResponse(body.stream, 200));
+            async.flushMicrotasks();
+            expect(listened, isTrue);
+            expect(cancelled, isTrue);
+          });
+        },
+      );
+
+      test('an answer in time leaves no timer behind', () {
+        fakeAsync((FakeAsync async) {
+          final _RecordingClient client = _RecordingClient(
+            (http.BaseRequest _) async => http.StreamedResponse(
+              Stream<List<int>>.value(
+                utf8.encode(jsonEncode(<String, Object?>{'keys': keys})),
+              ),
+              200,
+            ),
+          );
+          final ({Object? Function() error, FirebaseAdminApp app}) run = check(
+            async,
+            client,
+          );
+          expect(run.error(), 'verified');
+          expect(async.pendingTimers, isEmpty);
+        });
+      });
     });
 
     test('a network error is internal-error', () async {

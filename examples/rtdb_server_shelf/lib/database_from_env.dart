@@ -53,7 +53,17 @@ FirebaseDatabase databaseFromEnvironment({Map<String, String>? environment}) {
     ),
     name: 'rtdb-server-${DateTime.now().microsecondsSinceEpoch}',
   );
-  return FirebaseDatabase(app, databaseUrl: url, emulatorHost: emulator);
+  if (emulator == null) {
+    return FirebaseDatabase(app, databaseUrl: url);
+  }
+  // `host:port`, an IPv6 host in brackets; Uri gives the host without them.
+  final Uri address = Uri.parse('http://$emulator');
+  return FirebaseDatabase.emulator(
+    app,
+    host: address.host,
+    port: address.port,
+    databaseUrl: url,
+  );
 }
 
 final RegExp _hostPort = RegExp(r'^(\[[0-9a-fA-F:]+\]|[^:\s]+):\d+$');

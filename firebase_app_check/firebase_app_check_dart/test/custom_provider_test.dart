@@ -564,6 +564,260 @@ void main() {
     },
   );
 
+  // A callback that ignores `limitedUse` must not get the session token accepted as a limited-use
+  // one: a backend that consumes it would burn the token of every later request.
+  group('the session token as the answer to a limited-use request', () {
+    const String sessionMessage =
+        'The custom App Check provider returned the session token for a '
+        'limited-use request.';
+
+    test('is provider-error; the session token stays, and a token of its own '
+        'is accepted', () {
+      fakeAsync((FakeAsync async) {
+        const String fixed = 'fake-fixed-token';
+        final _Callback callback = _Callback();
+        final AppCheckRig rig = _rig(async, callback);
+        callback
+          ..then(() async => _token(rig.clocks, fixed))
+          ..then(() async => _token(rig.clocks, fixed))
+          ..then(() async => _token(rig.clocks, 'fake-limited-use-token'));
+        expect(_run(async, rig.appCheck.getToken()).value.token, fixed);
+
+        expect(
+          _run(async, rig.appCheck.getLimitedUseToken()).error,
+          _appCheckError('provider-error', message: sessionMessage),
+        );
+        // The session token is untouched and needs no new call.
+        expect(_run(async, rig.appCheck.getToken()).value.token, fixed);
+
+        // Past the window of the limited-use gate.
+        async.elapse(const Duration(seconds: 2));
+        expect(
+          _run(async, rig.appCheck.getLimitedUseToken()).value.token,
+          'fake-limited-use-token',
+        );
+        expect(callback.calls, <({bool limitedUse, bool forceRefresh})>[
+          (limitedUse: false, forceRefresh: false),
+          (limitedUse: true, forceRefresh: false),
+          (limitedUse: true, forceRefresh: false),
+        ]);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('is refused when the session token was cached while the callback '
+        'ran', () {
+      fakeAsync((FakeAsync async) {
+        const String fixed = 'fake-fixed-token';
+        final _Callback callback = _Callback();
+        final AppCheckRig rig = _rig(async, callback);
+        final Completer<AppCheckToken> limited = Completer<AppCheckToken>();
+        callback
+          ..then(() => limited.future)
+          ..then(() async => _token(rig.clocks, fixed));
+        final _Call<AppCheckToken> call = _run(
+          async,
+          rig.appCheck.getLimitedUseToken(),
+        );
+        expect(_run(async, rig.appCheck.getToken()).value.token, fixed);
+
+        limited.complete(_token(rig.clocks, fixed));
+        async.flushMicrotasks();
+        expect(
+          call.error,
+          _appCheckError('provider-error', message: sessionMessage),
+        );
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('is refused when the session token was replaced while the callback '
+        'ran', () {
+      fakeAsync((FakeAsync async) {
+        const String first = 'fake-first-session-token';
+        final _Callback callback = _Callback();
+        final AppCheckRig rig = _rig(async, callback);
+        final Completer<AppCheckToken> limited = Completer<AppCheckToken>();
+        callback
+          ..then(() async => _token(rig.clocks, first))
+          ..then(() => limited.future)
+          ..then(() async => _token(rig.clocks, 'fake-second-session-token'));
+        expect(_run(async, rig.appCheck.getToken()).value.token, first);
+        async.elapse(const Duration(seconds: 31));
+        final _Call<AppCheckToken> call = _run(
+          async,
+          rig.appCheck.getLimitedUseToken(),
+        );
+        expect(
+          _run(async, rig.appCheck.getToken(forceRefresh: true)).value.token,
+          'fake-second-session-token',
+        );
+
+        limited.complete(_token(rig.clocks, first));
+        async.flushMicrotasks();
+        expect(
+          call.error,
+          _appCheckError('provider-error', message: sessionMessage),
+        );
+        rig.tearDownInFake(async);
+      });
+    });
+  });
+
+  // The other direction: the backend that got the limited-use token may have consumed it, so it
+  // must not become the token every later request of the session sends.
+  group('a limited-use token as the answer to a session request', () {
+    const String limitedMessage =
+        'The custom App Check provider returned, for a session request, a '
+        'token it had given for a limited-use request.';
+
+    test('is provider-error and is not cached; a token of its own is accepted '
+        'afterwards', () {
+      fakeAsync((FakeAsync async) {
+        const String fixed = 'fake-fixed-token';
+        final _Callback callback = _Callback();
+        final AppCheckRig rig = _rig(async, callback);
+        callback
+          ..then(() async => _token(rig.clocks, fixed))
+          ..then(() async => _token(rig.clocks, fixed))
+          ..then(() async => _token(rig.clocks, 'fake-session-token'));
+        // No session token yet: the limited-use answer is accepted.
+        expect(
+          _run(async, rig.appCheck.getLimitedUseToken()).value.token,
+          fixed,
+        );
+
+        expect(
+          _run(async, rig.appCheck.getToken()).error,
+          _appCheckError('provider-error', message: limitedMessage),
+        );
+        // Past the window of the session gate: nothing was cached, so the callback is asked.
+        async.elapse(const Duration(seconds: 2));
+        expect(
+          _run(async, rig.appCheck.getToken()).value.token,
+          'fake-session-token',
+        );
+        expect(callback.calls, <({bool limitedUse, bool forceRefresh})>[
+          (limitedUse: true, forceRefresh: false),
+          (limitedUse: false, forceRefresh: false),
+          (limitedUse: false, forceRefresh: false),
+        ]);
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('is refused when the limited-use token was handed out while the '
+        'callback ran', () {
+      fakeAsync((FakeAsync async) {
+        const String fixed = 'fake-fixed-token';
+        final _Callback callback = _Callback();
+        final AppCheckRig rig = _rig(async, callback);
+        final Completer<AppCheckToken> session = Completer<AppCheckToken>();
+        callback
+          ..then(() => session.future)
+          ..then(() async => _token(rig.clocks, fixed));
+        final _Call<AppCheckToken> call = _run(async, rig.appCheck.getToken());
+        expect(
+          _run(async, rig.appCheck.getLimitedUseToken()).value.token,
+          fixed,
+        );
+
+        session.complete(_token(rig.clocks, fixed));
+        async.flushMicrotasks();
+        expect(
+          call.error,
+          _appCheckError('provider-error', message: limitedMessage),
+        );
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('a late session answer that is one is dropped, not cached', () {
+      fakeAsync((FakeAsync async) {
+        const String fixed = 'fake-fixed-token';
+        final _Callback callback = _Callback();
+        final AppCheckRig rig = _rig(async, callback);
+        final Completer<AppCheckToken> session = Completer<AppCheckToken>();
+        callback
+          ..then(() => session.future)
+          ..then(() async => _token(rig.clocks, fixed))
+          ..then(() async => _token(rig.clocks, 'fake-session-token'));
+        final _Call<AppCheckToken> call = _run(async, rig.appCheck.getToken());
+        async.elapse(const Duration(seconds: 8));
+        expect(call.error, _appCheckError('provider-timeout'));
+        expect(
+          _run(async, rig.appCheck.getLimitedUseToken()).value.token,
+          fixed,
+        );
+        // The late answer of the session call.
+        session.complete(_token(rig.clocks, fixed));
+        async.flushMicrotasks();
+        // Had it been kept, this call would give it without asking the callback.
+        async.elapse(const Duration(minutes: 5));
+        expect(
+          _run(async, rig.appCheck.getToken()).value.token,
+          'fake-session-token',
+        );
+        rig.tearDownInFake(async);
+      });
+    });
+
+    test('is accepted once the limited-use token has expired, and only the '
+        'last 16 are remembered', () {
+      fakeAsync((FakeAsync async) {
+        final _Callback callback = _Callback();
+        final AppCheckRig rig = _rig(async, callback);
+        callback.then(
+          () async => _token(
+            rig.clocks,
+            'fake-short-token',
+            const Duration(minutes: 2),
+          ),
+        );
+        expect(
+          _run(async, rig.appCheck.getLimitedUseToken()).value.token,
+          'fake-short-token',
+        );
+        async.elapse(const Duration(minutes: 2, seconds: 1));
+        // The same string with a new expiry: what was handed out has expired.
+        callback.then(() async => _token(rig.clocks, 'fake-short-token'));
+        expect(
+          _run(async, rig.appCheck.getToken()).value.token,
+          'fake-short-token',
+        );
+        rig.tearDownInFake(async);
+      });
+      fakeAsync((FakeAsync async) {
+        final _Callback callback = _Callback();
+        final AppCheckRig rig = _rig(async, callback);
+        for (int i = 0; i < 17; i++) {
+          callback.then(() async => _token(rig.clocks, 'fake-limited-$i'));
+          expect(
+            _run(async, rig.appCheck.getLimitedUseToken()).value.token,
+            'fake-limited-$i',
+          );
+        }
+        // The newest and the sixteenth newest are remembered.
+        for (final int i in <int>[16, 1]) {
+          callback.then(() async => _token(rig.clocks, 'fake-limited-$i'));
+          expect(
+            _run(async, rig.appCheck.getToken()).error,
+            _appCheckError('provider-error', message: limitedMessage),
+            reason: '$i',
+          );
+          async.elapse(const Duration(minutes: 10));
+        }
+        // The oldest of the seventeen is not.
+        callback.then(() async => _token(rig.clocks, 'fake-limited-0'));
+        expect(
+          _run(async, rig.appCheck.getToken()).value.token,
+          'fake-limited-0',
+        );
+        rig.tearDownInFake(async);
+      });
+    });
+  });
+
   test('a throwing callback closes the gate', () {
     fakeAsync((FakeAsync async) {
       final _Callback callback = _Callback();

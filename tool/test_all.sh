@@ -35,14 +35,16 @@
 # The example programs in examples/ are analyzed only (their tests need an emulator), except those with a
 # .test_without_emulator file, whose tests run too; select
 # them alone with the name "examples", or one with "examples/<name>". An example whose `sdk:` floor is
-# above the running SDK is skipped (on Dart 3.8.0, apple_relay_firebase). The web builds of the
+# above the running SDK is skipped (on Dart 3.8.0, apple_relay_firebase and the three relay examples,
+# which need 3.9 for firebase_admin_sdk). The web builds of the
 # gallery and their smoke test are not run here: tool/build_gallery.sh, tool/check_gallery.sh and
 # tool/smoke_gallery.mjs (the CI job "gallery").
 # The Flutter packages (cloud_firestore_dart_flutterfire, cloud_firestore_dart_platform,
 # firebase_auth_dart_platform, firebase_storage_dart_platform, firebase_database_dart_platform,
 # firebase_remote_config_dart_platform, firebase_analytics_dart_platform,
-# firebase_auth_secure_storage_flutter, secure_flow_flutter, secure_flow_flutter_facebook) and the
-# Flutter examples need the Flutter SDK and are skipped without it; the CI job "flutter" runs them
+# firebase_auth_secure_storage_flutter, secure_flow_flutter, secure_flow_flutter_facebook,
+# google_sign_in_dartio) and the Flutter examples need the Flutter SDK and are skipped without it;
+# the CI job "flutter" runs them
 # (with FIRESTORE_EMULATOR_HOST, FIREBASE_AUTH_EMULATOR_HOST and FIREBASE_DATABASE_EMULATOR_HOST
 # set, so that the emulator tests of the platform packages run).
 # A Flutter example with a web/index.html is also built for the web, with dart2js
@@ -176,7 +178,8 @@ for pubspec in "$ROOT"/examples/*/pubspec.yaml; do
     tool=flutter
   fi
   # An example may need a newer SDK than the floor of the packages (apple_relay_firebase needs 3.11 for
-  # package:firebase_functions): on an older SDK it is skipped, and the stable leg of CI runs it.
+  # package:firebase_functions, relay_guard and the relays 3.9 for package:firebase_admin_sdk): on an older SDK
+  # it is skipped, and the stable leg of CI runs it.
   floor="$(sed -nE 's/^[[:space:]]+sdk:[[:space:]]*["'\'']?\^([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$pubspec" | head -1)"
   if [ "$tool" = dart ] && [ -n "$floor" ]; then
     current="$(dart --version 2>&1 | sed -nE 's/.*Dart SDK version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')"
@@ -238,7 +241,7 @@ done
 # firebase_auth_secure_storage_flutter has unit tests only (a fake of the plugin's channel);
 # secure_flow_flutter has unit tests only (a fake of its Apple channel; its XCTests and builds run
 # in the CI job "secure-flow-flutter-apple"); so has secure_flow_flutter_facebook (a fake of its
-# Facebook channel).
+# Facebook channel); google_sign_in_dartio has unit tests only (an in-memory Store, no browser).
 for entry in "cloud_firestore_dart_flutterfire|cloud_firestore/cloud_firestore_dart_flutterfire" \
   "cloud_firestore_dart_platform|cloud_firestore/cloud_firestore_dart_platform" \
   "firebase_auth_dart_platform|firebase_auth/firebase_auth_dart_platform" \
@@ -248,7 +251,8 @@ for entry in "cloud_firestore_dart_flutterfire|cloud_firestore/cloud_firestore_d
   "firebase_analytics_dart_platform|firebase_analytics/firebase_analytics_dart_platform" \
   "firebase_auth_secure_storage_flutter|firebase_auth/firebase_auth_secure_storage_flutter" \
   "secure_flow_flutter|secure_flow/secure_flow_flutter" \
-  "secure_flow_flutter_facebook|secure_flow/secure_flow_flutter_facebook"; do
+  "secure_flow_flutter_facebook|secure_flow/secure_flow_flutter_facebook" \
+  "google_sign_in_dartio|google_sign_in/google_sign_in_dartio"; do
   IFS='|' read -r name dir <<<"$entry"
   if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name"; then continue; fi
   echo "=== $name ==="

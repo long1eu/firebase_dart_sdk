@@ -26,9 +26,12 @@ What it does with each report, on `POST /errors` only:
 
 ```
 export PROJECT_ID=my-project
+export PROJECT_NUMBER=123456789012
 export SERVICES=notes-desktop,notes-web
 dart run bin/relay.dart
 ```
+
+It needs Dart 3.9 or later (`sdk: ^3.9.0`), the minimum of `firebase_admin_sdk`, which checks the tokens.
 
 The forwarding credential is Application Default Credentials. On Cloud Run, give the service its own service
 account with the role Error Reporting Writer (`roles/errorreporting.writer`) and nothing else, enable the Error
@@ -40,7 +43,7 @@ this repository creates the service account or grants the role.
 | `PROJECT_ID` | the project |
 | `SERVICES` | the allowed services, comma-separated |
 | `APP_SERVICES` | optional: `service@appId` pairs, so each app reports only as its own services |
-| `PROJECT_NUMBER` | optional: makes the App Check check exact; checked at start |
+| `PROJECT_NUMBER` | the number of that project (Firebase console > Project settings): makes the App Check check exact. The relay does not start without it |
 | `TRUSTED_PROXY_HOPS` | proxies in front of the relay that append to `X-Forwarded-For` (1 on Cloud Run) |
 | `REQUIRE_APP_CHECK` | `false` accepts requests without App Check: development only, refused unless `HOST` is loopback |
 | `HOST`, `PORT` | where to listen (default `0.0.0.0:8080`) |

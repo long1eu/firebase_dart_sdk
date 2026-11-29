@@ -59,8 +59,11 @@ No answer has a body, and the log holds statuses and error types only: never the
 export GA_MEASUREMENT_ID=G-XXXXXXXXXX
 read -rs GA_API_SECRET && export GA_API_SECRET   # typed, so it stays out of the shell history
 export PROJECT_ID=my-project
+export PROJECT_NUMBER=123456789012
 dart run bin/relay.dart
 ```
+
+It needs Dart 3.9 or later (`sdk: ^3.9.0`), the minimum of `firebase_admin_sdk`, which checks the tokens.
 
 For a local try with a client on the same machine, `HOST=127.0.0.1 REQUIRE_APP_CHECK=false` accepts requests
 without App Check (the client may then use `http://127.0.0.1:8080/collect`). Events still go to the real stream:
@@ -72,7 +75,7 @@ use a stream made for testing.
 | `GA_API_SECRET` | a Measurement Protocol API secret of that stream (Admin > Data streams > the stream > Measurement Protocol API secrets) |
 | `GA_REGION` | optional: `eu` collects at `region1.google-analytics.com` |
 | `PROJECT_ID` | the Firebase project whose App Check and ID tokens are accepted |
-| `PROJECT_NUMBER` | optional: makes the App Check check exact; checked at start |
+| `PROJECT_NUMBER` | the number of that project (Firebase console > Project settings): makes the App Check check exact. The relay does not start without it |
 | `ALLOWED_APP_IDS` | optional: the Firebase app ids that may send, comma-separated |
 | `REQUIRE_USER` | `true` accepts only requests with a valid ID token; `false` (the default) also anonymous ones. Any other value stops the relay at start |
 | `TRUSTED_PROXY_HOPS` | proxies in front of the relay that append to `X-Forwarded-For` (1 on Cloud Run) |

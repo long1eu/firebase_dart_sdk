@@ -8,6 +8,28 @@
 - Docs: the query streams (`onValue`, `onChildAdded`, ...) and `onConnected` say that each access returns a new
   multi-listener stream and what a new listener gets first. Implementation citations are out of the public doc comments.
 - Lint: the libraries use `library;`, and the barrels no longer import files only for their doc references.
+- New: `FirebaseDatabase.emulator(app, {host = 'localhost', required port, databaseUrl, mockUserToken, persistence,
+  logger})` connects to the Database emulator, and `FirebaseDatabase.emulatorFromEnvironment(app, ...)` returns one for
+  `FIREBASE_DATABASE_EMULATOR_HOST`, or null when the variable is not set. An IPv6 host is given without brackets (`::1`); `[::1]` is accepted too.
+- Deprecated: the `emulatorHost` and `mockUserToken` parameters of `FirebaseDatabase(...)`, and the static
+  `FirebaseDatabase.emulatorHostFromEnvironment`. They still work. Migrate
+  `FirebaseDatabase(app, emulatorHost: '127.0.0.1:9000', mockUserToken: t)` to
+  `FirebaseDatabase.emulator(app, host: '127.0.0.1', port: 9000, mockUserToken: t)`, and
+  `FirebaseDatabase(app, emulatorHost: FirebaseDatabase.emulatorHostFromEnvironment)` to
+  `FirebaseDatabase.emulatorFromEnvironment(app) ?? FirebaseDatabase(app)`.
+- New: `Query.startKeepingSynced()` and `Query.stopKeepingSynced()`. Deprecated: `Query.keepSynced(bool)`, which still
+  works. Migrate `keepSynced(true)` to `startKeepingSynced()` and `keepSynced(false)` to `stopKeepingSynced()`.
+- New: `FirebaseDatabase.isClosed`, true once `close()` was called or the app was deleted.
+- A call made after `app.delete()` is called, before the close that the deletion starts has run, finds the instance
+  closed: a Future fails with `database-closed` and sends nothing, a stream ends with done, and `goOnline` and
+  `goOffline` do nothing. Before, such a call was sent and failed only at the close.
+- New: `Transaction` is sealed, with the subtypes `TransactionSuccess` (`value`, `priority`) and `TransactionAbort`,
+  so a test can `switch` over a handler's answer. `Transaction.success` and `Transaction.abort` are unchanged; no
+  migration is needed.
+- New: public const constructors `DatabaseEvent({type, snapshot, previousChildKey})` and
+  `TransactionResult({committed, snapshot})`, for fakes and tests.
+- The `ArgumentError` for a plain-text `http://` database URL now points to `FirebaseDatabase.emulator`.
+- Docs: the doc of `DatabaseErrorCode` has the growth line of the conventions verbatim.
 
 ## 0.1.1
 

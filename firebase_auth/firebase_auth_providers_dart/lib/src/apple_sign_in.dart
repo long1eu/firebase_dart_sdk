@@ -62,8 +62,15 @@ final class AppleSignInResult {
   /// Apple sent one.
   final OAuthCredential credential;
 
-  /// Apple's ID token. Its issuer, audience, expiry and nonce were checked; its signature is checked
-  /// by whoever accepts it (Firebase). Secret.
+  /// Apple's ID token. Secret. What was checked depends on the path, and never includes the
+  /// signature:
+  ///
+  /// * through the relay: its issuer, audience, expiry and nonce;
+  /// * through a provider app (the native sheet): only its `nonce` claim, against the nonce of this
+  ///   sign-in. Its issuer, audience and expiry were not checked here.
+  ///
+  /// Whoever accepts the token (Firebase, or a backend of the app) must verify the signature, and
+  /// with it the issuer, the audience and the expiry.
   final String idToken;
 
   /// The nonce whose SHA-256 is in [idToken]: Firebase, or a backend, needs it with the token.
@@ -112,6 +119,13 @@ final class AppleSignInResult {
 /// expired, or another Apple error; the `cause` is the [AppleWebFailure]), `argument-error` (the
 /// flow refuses [presenter], or a scope that Apple does not know), and
 /// `operation-not-supported-in-this-environment` as above.
+///
+/// With [requireAccountCheck] (`SecureFlowAccountCheck.runWithAccountCheck` of `secure_flow`) the relay path runs on the loopback
+/// server only where the system tells which account of the computer a connection belongs to, and
+/// throws `operation-not-supported-in-this-environment` before anything is shown where it cannot
+/// (the `cause` is the `SecureFlowRefused`, whose `accountCheckUnavailable` is true). Pass true
+/// when you link the result to the signed-in user yourself (`linkWithCredential`);
+/// `FirebaseUserAuth.linkWithApple` always does. It changes nothing for the native sheet.
 Future<AppleSignInResult> authorizeWithApple({
   AppleRelay? relay,
   List<String> scopes = const <String>['name', 'email'],
@@ -119,6 +133,7 @@ Future<AppleSignInResult> authorizeWithApple({
   SecureEnvironment? environment,
   Duration timeout = const Duration(minutes: 5),
   Future<void>? cancel,
+  bool requireAccountCheck = false,
 }) async {
   final SecureEnvironment env = environment ?? SecureEnvironment.current();
   if (!canSignInWithApple(
@@ -165,6 +180,7 @@ Future<AppleSignInResult> authorizeWithApple({
         'back from the relay. If the browser showed a "Return to the app" button, it was not '
         'pressed in time, or the browser blocked the step to 127.0.0.1.',
     cancel: cancel,
+    requireAccountCheck: requireAccountCheck,
   );
   final AppleWebUser? user = result.user;
   return AppleSignInResult(

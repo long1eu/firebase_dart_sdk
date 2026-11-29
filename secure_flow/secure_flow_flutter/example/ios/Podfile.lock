@@ -1,0 +1,49 @@
+PODS:
+  - FBAEMKit (19.0.0):
+    - FBSDKCoreKit_Basics (= 19.0.0)
+  - FBSDKCoreKit (19.0.0):
+    - FBAEMKit (= 19.0.0)
+    - FBSDKCoreKit_Basics (= 19.0.0)
+  - FBSDKCoreKit_Basics (19.0.0)
+  - FBSDKLoginKit (19.0.0):
+    - FBSDKCoreKit (= 19.0.0)
+  - Flutter (1.0.0)
+  - secure_flow_flutter (0.1.0):
+    - Flutter
+    - FlutterMacOS
+  - secure_flow_flutter_facebook (0.1.0):
+    - FBSDKLoginKit (~> 19.0)
+    - Flutter
+
+DEPENDENCIES:
+  - Flutter (from `Flutter`)
+  - secure_flow_flutter (from `.symlinks/plugins/secure_flow_flutter/darwin`)
+  - secure_flow_flutter_facebook (from `.symlinks/plugins/secure_flow_flutter_facebook/ios`)
+
+SPEC REPOS:
+  trunk:
+    - FBAEMKit
+    - FBSDKCoreKit
+    - FBSDKCoreKit_Basics
+    - FBSDKLoginKit
+
+EXTERNAL SOURCES:
+  Flutter:
+    :path: Flutter
+  secure_flow_flutter:
+    :path: ".symlinks/plugins/secure_flow_flutter/darwin"
+  secure_flow_flutter_facebook:
+    :path: ".symlinks/plugins/secure_flow_flutter_facebook/ios"
+
+SPEC CHECKSUMS:
+  FBAEMKit: feeb39dc63c2de0ce729b642749766f872bb5cae
+  FBSDKCoreKit: 8ab2f41763606700686aff3dde1f997e3e7669c8
+  FBSDKCoreKit_Basics: 89dc0713ac15ffd0b2cf22a05bbf083eb426d6da
+  FBSDKLoginKit: 8b2bf8df66f7aa19865d49a0fe234dbb937a1062
+  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
+  secure_flow_flutter: 11fc5afe496f8a9334cedd498d1172dca37eed47
+  secure_flow_flutter_facebook: fef06de824737ed1365c7f18798b84b5e801b7df
+
+PODFILE CHECKSUM: 5ac29e00ccd3fb4be691cd445ad5f846be2e293c
+
+COCOAPODS: 1.17.0

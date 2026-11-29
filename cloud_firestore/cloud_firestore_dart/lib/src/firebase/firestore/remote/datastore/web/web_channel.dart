@@ -34,6 +34,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/rpc_error.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/web_http_client.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/grpc_status.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/util/redact_tokens.dart';
 import 'package:firebase_app_dart/internal.dart';
 
 /// Splits a WebChannel response body into its JSON chunks.
@@ -460,7 +461,10 @@ class WebChannelStream {
         _fail(
           e is GrpcError
               ? e
-              : GrpcError.unavailable('The stream request failed: $e'),
+              // The error of the HTTP layer may quote what it could not send, and this request carries the tokens.
+              : GrpcError.unavailable(
+                  'The stream request failed: ${redactTokens('$e')}',
+                ),
         );
       }
       return;

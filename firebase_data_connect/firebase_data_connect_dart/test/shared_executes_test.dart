@@ -33,6 +33,23 @@ QueryRef<Map<String, Object?>, Map<String, Object?>> _ref(
   variables: variables,
 );
 
+/// An Auth provider whose `onTokenChanged` stream a test replaces.
+final class _SwitchableAuth extends AuthTokenProvider {
+  _SwitchableAuth(this.changes);
+
+  Stream<AuthTokenChange> changes;
+
+  @override
+  String? get uid => 'user-a';
+
+  @override
+  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      GetTokenResult('token-a');
+
+  @override
+  Stream<AuthTokenChange> get onTokenChanged => changes;
+}
+
 WireResponse _response(Map<String, Object?> data) =>
     WireResponse(data: data, errors: const <GraphqlError>[]);
 
@@ -364,22 +381,73 @@ void main() {
       await Future.wait(<Future<_Result>>[first, second]);
     });
 
-    test('two users of one app with the same query: two requests', () async {
-      transport
-        ..hold()
-        ..hold();
+    test('two users of one app with the same query: never one request', () async {
+      transport.hold();
       final Future<_Result> userA = _ref(dc).execute();
+      // The switch comes before user-a's tokens: that call is not sent (retry_test.dart), and
+      // user-b's identical query does not join it.
+      final Future<void> aborted = expectLater(
+        userA,
+        throwsA(
+          isA<DataConnectException>().having(
+            (DataConnectException e) => e.code,
+            'code',
+            'aborted',
+          ),
+        ),
+      );
       auth
         ..changeUser('user-b', 'token-b')
         ..giveToken('token-b');
       final Future<_Result> userB = _ref(dc).execute();
       await settle();
-      expect(transport.calls, hasLength(2));
-      transport.held[0].complete(_response(<String, Object?>{'user': 'a'}));
-      transport.held[1].complete(_response(<String, Object?>{'user': 'b'}));
-      expect((await userA).data, <String, Object?>{'user': 'a'});
+      await aborted;
+      expect(transport.calls.map((FakeCall c) => c.authToken), <String>[
+        'token-b',
+      ]);
+      transport.held.single.complete(_response(<String, Object?>{'user': 'b'}));
       expect((await userB).data, <String, Object?>{'user': 'b'});
     });
+
+    test(
+      'a provider that cannot be listened to is not counted as watched',
+      () async {
+        // A single-subscription stream that already has its listener: listen throws.
+        final StreamController<AuthTokenChange> taken =
+            StreamController<AuthTokenChange>();
+        addTearDown(taken.close);
+        taken.stream.listen((AuthTokenChange _) {});
+        final _SwitchableAuth provider = _SwitchableAuth(taken.stream);
+        app.authProvider = provider;
+
+        await expectLater(_ref(dc).execute(), throwsStateError);
+        await expectLater(
+          _ref(dc).execute(),
+          throwsStateError,
+          reason: 'not watched: the next query must not run unwatched',
+        );
+        expect(transport.calls, isEmpty);
+
+        // Once the stream can be listened to, its token changes end the shares.
+        final StreamController<AuthTokenChange> changes =
+            StreamController<AuthTokenChange>.broadcast(sync: true);
+        addTearDown(changes.close);
+        provider.changes = changes.stream;
+        transport
+          ..hold()
+          ..hold();
+        final Future<_Result> first = _ref(dc).execute();
+        await settle();
+        changes.add(AuthTokenChange('token-2'));
+        final Future<_Result> second = _ref(dc).execute();
+        await settle();
+        expect(transport.calls, hasLength(2));
+        for (final Completer<WireResult> held in transport.held) {
+          held.complete(_response(<String, Object?>{}));
+        }
+        await Future.wait(<Future<_Result>>[first, second]);
+      },
+    );
 
     test('a new token of the same user starts a new request', () async {
       transport

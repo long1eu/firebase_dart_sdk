@@ -8,6 +8,7 @@ import 'package:secure_flow/src/environment.dart';
 import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/loopback_runner_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/loopback_server.dart';
+import 'package:secure_flow/src/loopback_settings.dart';
 import 'package:secure_flow/src/origins.dart';
 import 'package:secure_flow/src/presenter.dart';
 
@@ -214,6 +215,30 @@ abstract class SecureFlow<T> {
   /// How long [run] waits for an answer when no timeout is given: five minutes.
   static const Duration defaultTimeout = Duration(minutes: 5);
 
+  /// How long the loopback port of a run stays bound after the run ended without a taken answer
+  /// (its timeout, its cancel, a presenter that threw after the launch address was fetched, or a
+  /// request that ended the run): one hour.
+  ///
+  /// The page the person was sent to may still be open, and its answer can come after the app gave
+  /// up. With the port free, the next program to bind it, another local account's included, would
+  /// receive that answer (for an `AppleWebFlow`, the ID token and the code). So the port stays
+  /// taken: every request to it, the launch address of the ended run included, gets [failedPage]
+  /// with status 400 and nothing of it is read. The hold ends after this time, when the process
+  /// exits, or when a new run binds the same fixed [port]; that run has a launch address and a
+  /// state of its own. It does not keep a command line tool from exiting. A run that ended with an
+  /// answer, or before its launch address was shown, or whose presenter threw before anything
+  /// fetched the launch address (nobody was sent to a page), closes its port at once.
+  ///
+  /// An isolate holds at most four ports: a fifth abandoned run releases the oldest hold, so a
+  /// program whose runs keep timing out does not gather ports and isolates for an hour each. A
+  /// hold made by another isolate of the process stops answering when a new run binds its port,
+  /// and keeps the port bound until its time is over.
+  ///
+  /// While a run is going on, a second run on the same fixed [port] fails with the
+  /// `SocketException` of a port in use; two servers on one port would each get a part of the
+  /// connections.
+  static const Duration abandonedPortHold = Duration(hours: 1);
+
   /// What the flow is for.
   SecureFlowPurpose get purpose;
 
@@ -245,9 +270,22 @@ abstract class SecureFlow<T> {
   /// that none fits.
   ///
   /// Throws a [SecureFlowTimeout] when no answer came within [timeout] ([defaultTimeout] when null)
-  /// and a [SecureFlowCancelled] when [cancel] completes (with a value or an error) first; the
-  /// loopback server is closed in both cases, as in every other. An error of [parse], or of the
-  /// presenter, is rethrown as it is.
+  /// and a [SecureFlowCancelled] when [cancel] completes (with a value or an error) first. The
+  /// loopback server takes no answer after either, as after every other exit, but its port stays
+  /// bound for [abandonedPortHold] so that no other program receives an answer that comes late.
+  /// An error of [parse], or of the presenter, is rethrown as it is.
+  ///
+  /// On the loopback server, a [SecureFlowRefused] also ends a run that something else took part
+  /// in: a second request to the launch address ([LoopbackPresenter.show]), a request to it that
+  /// is not a GET, or a request from a connection of another account of the machine (on Linux and
+  /// macOS, where the system tells; everywhere, one that does not come from 127.0.0.1 or ::1). No
+  /// answer is accepted after that; run the flow again. A request to a path that is not part of
+  /// the flow gets a 404 and changes nothing. An answer is never taken sooner than 3 seconds
+  /// after the launch address was fetched, so that a second fetch of it can still end the run;
+  /// where the system cannot tell the account of a connection, the wait is 15 seconds.
+  ///
+  /// A run whose result changes an account for good (a link) can require the check of the
+  /// account: see [SecureFlowAccountCheck.runWithAccountCheck].
   ///
   /// The timeout and [cancel] bound the whole run, with every presenter, the work of [parse] and
   /// [map] included (an OAuth code exchange): when either comes while an answer is being parsed,
@@ -285,6 +323,14 @@ abstract class SecureFlow<T> {
       );
     }
     final Stopwatch clock = Stopwatch()..start();
+    if (accountCheckRequired) {
+      // Before prepare(): a run that is refused fetches nothing (no discovery document).
+      await withDeadline(
+        ensureAccountCheck(),
+        timeout: timeout,
+        cancel: cancel,
+      );
+    }
     final Completer<void> stop = Completer<void>();
     final SecureFlow<T> prepared;
     try {
@@ -355,7 +401,8 @@ abstract class SecureFlow<T> {
   /// The state the answer must carry, or null (the default) for a new random one for each run.
   String? get state => null;
 
-  /// The URL the presenter opens for [session].
+  /// The URL the browser is sent to for [session]: the loopback server redirects to it from the
+  /// launch address the presenter is shown ([LoopbackPresenter.show]). Called once for each run.
   Uri start(SecureFlowSession session);
 
   /// The page served on a GET of the session path whose `state` query parameter is the session's,
@@ -398,6 +445,42 @@ abstract class SecureFlow<T> {
   /// and the cancel of [run]: when either ends the run first, its result is dropped.
   SecureFlow<R> map<R>(FutureOr<R> Function(T value) convert) =>
       _MappedFlow<T, R>(this, convert);
+}
+
+/// [SecureFlow.run] for a result that changes an account for good.
+extension SecureFlowAccountCheck<T> on SecureFlow<T> {
+  /// [SecureFlow.run], which takes part on the loopback server only where the system tells which
+  /// account a connection belongs to.
+  ///
+  /// Where it cannot (the 15 second case of [SecureFlow.run]), the run throws a
+  /// [SecureFlowRefused] with [SecureFlowRefused.accountCheckUnavailable] before the flow is
+  /// prepared (no discovery document is fetched), before the server is bound and before anything
+  /// is shown, and a connection whose account cannot be told during the run ends it instead of
+  /// being held. Use it when the result changes an account for good and without a sign the
+  /// person would notice: linking a provider to the signed-in user, for example. A sign-in that
+  /// another account completes signs the app in to that account's identity, which the person
+  /// sees; a link it completes adds its identity to the person's account.
+  ///
+  /// It changes nothing for a presenter that completes the flow itself
+  /// ([SecureFlow.presentDirectly]: a provider app, a terminal prompt, a device code, so every
+  /// `FacebookDeviceFlow`), which has no loopback server.
+  ///
+  /// The requirement holds for every run that starts inside this one (a flow that a `map` or a
+  /// presenter of yours runs), and for a flow whose `run` is overridden as long as it ends in
+  /// [SecureFlow.run]; the parameters are those of [SecureFlow.run].
+  Future<T> runWithAccountCheck({
+    SecurePresenter? presenter,
+    SecureEnvironment? environment,
+    Duration? timeout,
+    Future<void>? cancel,
+  }) => requiringAccountCheck(
+    () => run(
+      presenter: presenter,
+      environment: environment,
+      timeout: timeout,
+      cancel: cancel,
+    ),
+  );
 }
 
 final class _MappedFlow<T, R> extends SecureFlow<R> {

@@ -50,6 +50,7 @@ export 'package:firebase_analytics_dart/firebase_analytics_dart.dart'
         DeviceCategory,
         EndpointRefused,
         EndpointUnavailable,
+        EventNotEncoded,
         EventsExpired,
         IdTokenUnavailable,
         QueueOverflow,

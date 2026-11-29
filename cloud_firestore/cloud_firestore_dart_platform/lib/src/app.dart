@@ -1,5 +1,8 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart' as core;
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
+    show defaultFirebaseAppName;
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// Returns the token provider that the Firestore requests of the FlutterFire
 /// [app] use, or null for requests without a user.
@@ -45,6 +48,16 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// with other options, and `firebase_core`'s `no-app`
 /// [core.FirebaseException] when the FlutterFire app no longer exists: no
 /// `firebase_app_dart` app is created for a deleted FlutterFire app.
+///
+/// The app this function created is deleted with its FlutterFire app
+/// (`FirebaseApp.delete` of `firebase_core`), which shuts down its
+/// `cloud_firestore_dart` instances. A FlutterFire app created again under
+/// the name, also with the same options, therefore gets a new
+/// `firebase_app_dart` app and [tokenProviderFor] is asked again: the earlier
+/// provider belongs to the deleted app (`firebase_auth` disposes the
+/// `FirebaseAuth` of a deleted app, and `FirebaseAuth.instanceFor` returns
+/// another one for the new app). An app that another package set up is not
+/// deleted.
 dart_app.FirebaseApp dartAppFor(
   core.FirebaseApp app,
   TokenProviderFactory? tokenProviderFor,
@@ -80,5 +93,20 @@ dart_app.FirebaseApp dartAppFor(
   if (provider != null) {
     created.authProvider = provider;
   }
+  // firebase_core disposes the services of an app at the start of its
+  // delete(), also when the delete then fails: it always does for the default
+  // app, except on the web. Keep the app in that case.
+  if (app.name != defaultFirebaseAppName || kIsWeb) {
+    app.registerService<_DartAppOfFlutterFireApp>(
+      _DartAppOfFlutterFireApp(),
+      // Nothing when it is deleted already. Not the app of that name: by
+      // then it may be one that another package set up.
+      dispose: (_) => created.delete(),
+    );
+  }
   return created;
 }
+
+/// Registered with the FlutterFire app for which [dartAppFor] created a
+/// `firebase_app_dart` app, to be told when that app is deleted.
+class _DartAppOfFlutterFireApp implements core.FirebaseService {}

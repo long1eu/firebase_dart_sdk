@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -49,7 +50,8 @@ final class DataConnect {
   ///
   /// [callerSdkType] is for generated code and changes only a client header. [httpClient] is used
   /// on the web only, and [close] does not close it. [logger] receives warnings: fixed text and
-  /// type names, never a token or a URL.
+  /// type names, never a token or a URL. Without one they go to the log of `dart:developer`
+  /// under the name `firebase_data_connect_dart`.
   ///
   /// Throws an [ArgumentError] when:
   /// - the project id of [app] is missing, has a `/`, is `.` or `..`, or is not printable ASCII;
@@ -208,6 +210,9 @@ final class DataConnect {
     if (requestTimeout <= Duration.zero) {
       throw ArgumentError('requestTimeout must be positive');
     }
+    // A warning must not depend on the application passing a logger: the clear-text warning of a
+    // remote emulator is the only sign that tokens leave the machine unencrypted.
+    final void Function(String message) warn = logger ?? debugDefaultLogger;
     connector.check();
     final FirebaseOptions options = app.options;
     final String projectId = _checkedProjectId(options.projectId);
@@ -241,7 +246,7 @@ final class DataConnect {
           ),
       ],
       emulator: secureEmulator ? null : emulatorHost,
-      onWarning: logger,
+      onWarning: warn,
       // The shared package marks its clock argument as test-only; this passes on the test-only
       // argument of this constructor, which is null outside tests.
       // ignore: invalid_use_of_visible_for_testing_member
@@ -256,7 +261,7 @@ final class DataConnect {
       elapsed: elapsed ?? _stopwatchClock(),
       now: now ?? _utcNow,
       transportFactory: transportFactory ?? createTransport,
-      logger: logger,
+      logger: warn,
     );
   }
 
@@ -270,7 +275,7 @@ final class DataConnect {
     required this.now,
     required OperationTransport Function(TransportConfig config)
     transportFactory,
-    required void Function(String message)? logger,
+    required void Function(String message) logger,
   }) : _config = config,
        _transportFactory = transportFactory,
        _logger = logger {
@@ -279,6 +284,7 @@ final class DataConnect {
       requestTimeout: requestTimeout,
       elapsed: elapsed,
       isClosed: _isClosedOrClose,
+      caller: _caller,
     );
     _deleteSubscription = app.onDeleteApp.listen((String _) => _closeQuietly());
   }
@@ -291,7 +297,7 @@ final class DataConnect {
 
   final TransportConfig _config;
   final OperationTransport Function(TransportConfig config) _transportFactory;
-  final void Function(String message)? _logger;
+  final void Function(String message) _logger;
   late final OperationRunner _runner;
   late final StreamSubscription<String> _deleteSubscription;
 
@@ -305,13 +311,17 @@ final class DataConnect {
   final Map<(String?, String), Future<FetchedResponse>> _sharedQueries =
       <(String?, String), Future<FetchedResponse>>{};
 
-  /// The Auth provider whose `onTokenChanged` clears [_sharedQueries], and that subscription.
+  /// The Auth provider whose `onTokenChanged` clears [_sharedQueries] and the data the
+  /// subscription streams keep, and that subscription.
   AuthTokenProvider? _watchedAuth;
   StreamSubscription<AuthTokenChange>? _authSubscription;
 
   /// The streams of `QueryRef.subscribe()` on this instance; [close] closes them.
   @internal
-  late final SubscriptionHub subscriptions = SubscriptionHub(uid: _uid);
+  late final SubscriptionHub subscriptions = SubscriptionHub(
+    uid: _uid,
+    beforeJoin: _watchAuthOfJoin,
+  );
 
   final Completer<void> _closeDone = Completer<void>();
   OperationTransport? _transport;
@@ -433,7 +443,10 @@ final class DataConnect {
   /// [close] runs while it is in flight; the status of a
   /// failed call in kebab case (`unauthenticated`, `not-found`, `unavailable`, …);
   /// `invalid-response` when the response could not be read; `deadline-exceeded` when an attempt
-  /// ran out of time. No such exception has a `cause`, and its message names only the failure.
+  /// ran out of time; `aborted`, with nothing sent for the new user, when the signed-in user or
+  /// the Auth provider changed while the call waited for its tokens or before its retry (a call
+  /// made with no user is sent without an Auth token instead when a user signs in meanwhile). No
+  /// such exception has a `cause`, and its message names only the failure.
   /// Throws a [StateError] when the app has no app id, or on the web no API key; nothing is sent
   /// then.
   @internal
@@ -512,19 +525,46 @@ final class DataConnect {
   }
 
   /// Listens to `onTokenChanged` of the current Auth provider, which the app may have replaced
-  /// since the last call; a replaced provider also ends every share.
+  /// since the last call.
+  ///
+  /// A token change ends every share and drops the data kept for later `subscribe()` listeners:
+  /// both came from the token before. A replaced provider does the same and also keeps the
+  /// responses of its requests in flight from the streams: two providers may both have no user
+  /// id, so the id cannot tell their data apart.
+  ///
+  /// The provider counts as watched only once the listen succeeded. When it throws (a
+  /// single-subscription stream that is already listened to), the error reaches the caller and
+  /// the next call tries again; no query runs unwatched.
   void _watchAuth() {
     final AuthTokenProvider provider = app.authProvider;
     if (identical(provider, _watchedAuth)) {
       return;
     }
     _sharedQueries.clear();
+    subscriptions.forget(inFlight: true);
     unawaited(_authSubscription?.cancel());
-    _watchedAuth = provider;
+    _authSubscription = null;
+    _watchedAuth = null;
     _authSubscription = provider.onTokenChanged.listen(
-      (AuthTokenChange _) => _sharedQueries.clear(),
-      onError: (Object _) => _sharedQueries.clear(),
+      (AuthTokenChange _) => _forgetToken(),
+      onError: (Object _) => _forgetToken(),
     );
+    _watchedAuth = provider;
+  }
+
+  /// The token of the watched provider changed.
+  void _forgetToken() {
+    _sharedQueries.clear();
+    subscriptions.forget(inFlight: false);
+  }
+
+  /// [_watchAuth] for a `subscribe()` stream that gets its first listener: what the hub kept
+  /// under a replaced provider must go before it is replayed. A closed instance is left to the
+  /// hub, which ends the stream.
+  void _watchAuthOfJoin() {
+    if (!_isClosedOrClose()) {
+      _watchAuth();
+    }
   }
 
   Future<FetchedResponse> _sendQuery(
@@ -542,6 +582,10 @@ final class DataConnect {
     final DateTime fetchTime = now();
     final Map<String, Object?>? data = response.data;
     if (response.errors.isEmpty && data != null) {
+      // A provider replaced while the request was in flight is noticed here at the latest. [uid]
+      // was read in the synchronous turn in which the runner read the caller of the call, and the
+      // runner sent it only for that caller (without an Auth token when there was no user).
+      _watchAuth();
       subscriptions.publish(
         operationId,
         data,
@@ -596,7 +640,7 @@ final class DataConnect {
     close().then<void>(
       (_) {},
       onError: (Object error) {
-        _logger?.call(
+        _logger(
           'Data Connect: closing the connection failed with '
           '${error.runtimeType}.',
         );
@@ -606,9 +650,15 @@ final class DataConnect {
 
   /// The id of the signed-in user. An app without an Auth provider answers as its own provider,
   /// and its `uid` throws; such an app has no user.
-  String? _uid() {
+  String? _uid() => _caller().uid;
+
+  /// The Auth provider of the app and its signed-in user: who a call is made for.
+  Caller _caller() {
     final AuthTokenProvider provider = app.authProvider;
-    return identical(provider, app) ? null : provider.uid;
+    return (
+      provider: provider,
+      uid: identical(provider, app) ? null : provider.uid,
+    );
   }
 
   bool get _isAppDeleted {
@@ -674,6 +724,14 @@ final class DataConnect {
 }
 
 Map<String, Object?> _sameMap(Map<String, Object?> map) => map;
+
+/// Where the warnings of an instance go when the application gave it no `logger`: the log of
+/// `dart:developer`, as in the other packages. A test replaces it to read them.
+@visibleForTesting
+void Function(String message) debugDefaultLogger = _developerLog;
+
+void _developerLog(String message) =>
+    developer.log(message, name: 'firebase_data_connect_dart');
 
 /// A response of the service and the time it arrived.
 @internal

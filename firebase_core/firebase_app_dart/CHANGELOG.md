@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.3
 
 - `DuplicateAppException`, `NoAppException` and `AppDeletedException`: `FirebaseException` subtypes (codes
   `duplicate-app`, `no-app`, `app-deleted`, plugin `core`) that `Firebase.app`, `Firebase.initializeApp`,
@@ -18,9 +18,6 @@
 - `AppCheckTokenResult` has `==` and `hashCode` (token and error).
 - Documentation: stream semantics of `onDeleteApp` and `onDataCollectionChange` (broadcast, no replay, closed on
   delete). The library comments use `@docImport` instead of imports that only the documentation needs.
-
-## 0.2.3
-
 - Doc comments of `isAutomaticDataCollectionEnabled` name its reader.
 - Documentation: point S8 of the provider contract: a `getToken(forceRefresh: true)` that cannot run answers with
   the cached token when it is still valid, with no error; callers never throttle forced refreshes themselves. S2
