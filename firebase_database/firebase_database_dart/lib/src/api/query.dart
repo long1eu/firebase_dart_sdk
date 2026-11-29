@@ -1,5 +1,5 @@
-/// A sorted, filtered view of a location. JS: `api/Reference_impl.ts` (`QueryImpl`, query constraints);
-/// Android: `Query.java`.
+// A sorted, filtered view of a location. JS: `api/Reference_impl.ts` (`QueryImpl`, query constraints);
+// Android: `Query.java`.
 library;
 
 import 'dart:async';
@@ -39,7 +39,7 @@ import 'package:meta/meta.dart';
 /// priority order, not the value: `ref.startAt(2)` keeps the children whose priority is at least
 /// 2, so on data written without priorities it keeps none. Call an `orderBy*` first.
 ///
-/// Validation. The client checks a query when you build it, in release builds too, with the JS SDK's rules:
+/// Validation. The client checks a query when you build it, in release builds too:
 /// one `orderBy*`; at most one start bound and one end bound; [equalTo] excludes both; a `key:` argument only
 /// where the order allows it; a bound of a type the order allows (a `String` for [orderByKey];
 /// `null`, a number or a `String` for the priority order; no non-empty map or list for any
@@ -333,8 +333,7 @@ base class Query {
   /// Outside case 1 the answer does not include this client's pending writes.
   ///
   /// A query with an order but no range and no limit asks the server for all the data at its path and
-  /// orders the children here, as a listener does, so it needs no `.indexOn` rule (JS sends the ordered
-  /// query and the server refuses it without one). A query with a range or a limit is sent as it is and
+  /// orders the children here, as a listener does, so it needs no `.indexOn` rule. A query with a range or a limit is sent as it is and
   /// fails with `index-not-defined` when the rules have no `.indexOn` for its order.
   Future<DataSnapshot> get() {
     final DatabaseReference location = ref;
@@ -408,28 +407,44 @@ base class Query {
   /// comes from data the client already holds, else it waits for the server; the loss of the
   /// connection is not an error of the stream (see [FirebaseDatabase.onConnected]). Read the
   /// children in the query's order from [DataSnapshot.children], not from the `value` map.
+  ///
+  /// Each access returns a new stream that can be listened to once or many times (it behaves like a
+  /// broadcast stream); every listener makes its own listen on the server. A new listener gets the current
+  /// value first, but not earlier events. The stream ends with done when the database is closed.
   Stream<DatabaseEvent> get onValue => _stream(<EventType>{EventType.value});
 
   /// A [DatabaseEventType.childAdded] event per child, first for each existing child, then for each new
   /// one. An empty location gives no event until a child appears.
+  ///
+  /// Each access returns a new multi-listener stream, as [onValue] does. A new listener gets the existing
+  /// children as events, but not earlier events.
   Stream<DatabaseEvent> get onChildAdded =>
       _stream(<EventType>{EventType.childAdded});
 
   /// A [DatabaseEventType.childChanged] event each time a child's data changes.
+  ///
+  /// Each access returns a new multi-listener stream, as [onValue] does; a new listener gets no earlier events.
   Stream<DatabaseEvent> get onChildChanged =>
       _stream(<EventType>{EventType.childChanged});
 
   /// A [DatabaseEventType.childMoved] event each time a child changes place in the order.
+  ///
+  /// Each access returns a new multi-listener stream, as [onValue] does; a new listener gets no earlier events.
   Stream<DatabaseEvent> get onChildMoved =>
       _stream(<EventType>{EventType.childMoved});
 
   /// A [DatabaseEventType.childRemoved] event each time a child leaves the results.
+  ///
+  /// Each access returns a new multi-listener stream, as [onValue] does; a new listener gets no earlier events.
   Stream<DatabaseEvent> get onChildRemoved =>
       _stream(<EventType>{EventType.childRemoved});
 
   /// The four child event kinds in one stream, in their true order, with no value events and no batching
   /// per change; switch on [DatabaseEvent.type]. Unlike four separate streams, it keeps the order of child
   /// events under pause and `await for`.
+  ///
+  /// Each access returns a new multi-listener stream, as [onValue] does. A new listener gets the existing
+  /// children as [DatabaseEventType.childAdded] events, but not earlier events.
   Stream<DatabaseEvent> get onChildEvents => _stream(<EventType>{
     EventType.childRemoved,
     EventType.childAdded,

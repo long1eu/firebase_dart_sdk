@@ -1,3 +1,15 @@
+## Unreleased
+
+- New: `StorageErrorCode` and `FirebaseStorageException.errorCode`, a typed view of `code` to `switch` on. A code this
+  version does not know maps to `StorageErrorCode.unknown`; `code` is unchanged.
+- New: `FirebaseStorage.test(...)` (`@visibleForTesting`) takes the `clock`, `random` and `delay` of the retry logic.
+  The same parameters of the `FirebaseStorage(...)` constructor are deprecated ("Use FirebaseStorage.test") and still
+  work.
+- New: `ListResult` has `==` and `hashCode` by content.
+- Docs: the progress streams say that they are multi-listener and replay only the current snapshot; `listPages` and
+  `openRead` say that they are single-subscription; `maxUploadChunkSize` documents that it reports the rounded value.
+  Implementation citations are out of the public doc comments.
+
 ## 0.2.0
 
 - `startStreamUpload` takes the `length` as an optional argument. Without it the stream is uploaded in a

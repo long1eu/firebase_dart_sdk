@@ -1,4 +1,4 @@
-/// Placeholders the server replaces with a value. JS: `api/ServerValue.ts`; Android: `ServerValue.java`.
+// Placeholders the server replaces with a value. JS: `api/ServerValue.ts`; Android: `ServerValue.java`.
 library;
 
 /// Values the server fills in when it applies a write.

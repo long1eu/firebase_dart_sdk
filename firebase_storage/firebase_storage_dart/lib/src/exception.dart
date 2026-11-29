@@ -1,12 +1,84 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
+/// The failure codes of [FirebaseStorageException], as a type you can `switch` on.
+///
+/// Each value carries the string of [FirebaseException.code] in [code]; [StorageErrorCode.fromCode] maps the
+/// string back. A code this version does not know maps to [unknown].
+enum StorageErrorCode {
+  /// There is no object at the reference (HTTP 404 on an object operation).
+  objectNotFound('object-not-found'),
+
+  /// The security rules need a signed-in user, or the token was refused (HTTP 401).
+  unauthenticated('unauthenticated'),
+
+  /// The backend refused the App Check token (HTTP 401).
+  unauthorizedApp('unauthorized-app'),
+
+  /// The security rules deny the operation (HTTP 403).
+  unauthorized('unauthorized'),
+
+  /// The quota of the bucket is used up (HTTP 402).
+  quotaExceeded('quota-exceeded'),
+
+  /// The operation kept failing with retryable errors for longer than its `StorageRetryPolicy` time.
+  retryLimitExceeded('retry-limit-exceeded'),
+
+  /// The operation was canceled.
+  canceled('canceled'),
+
+  /// An argument is out of range.
+  invalidArgument('invalid-argument'),
+
+  /// The string of `Reference.putString` does not match its format.
+  invalidFormat('invalid-format'),
+
+  /// `FirebaseStorage.refFromUrl` was given something that is not a Cloud Storage URL.
+  invalidUrl('invalid-url'),
+
+  /// The operation needs an object and the reference is the root of the bucket.
+  invalidRootOperation('invalid-root-operation'),
+
+  /// The object has no download token.
+  noDownloadUrl('no-download-url'),
+
+  /// The object is larger than the `maxSize` of `Reference.getBytes`.
+  downloadSizeExceeded('download-size-exceeded'),
+
+  /// The server reports a different size for an uploaded file than the client sent.
+  serverFileWrongSize('server-file-wrong-size'),
+
+  /// A state the client believes impossible; it points at a bug, worth reporting.
+  internalError('internal-error'),
+
+  /// The object got a new generation during a download to a file.
+  objectChanged('object-changed'),
+
+  /// Anything else, or a code this version does not know.
+  unknown('unknown');
+
+  const StorageErrorCode(this.code);
+
+  /// The string of [FirebaseException.code] for this value, for example `object-not-found`.
+  final String code;
+
+  /// The value for [code], or [unknown] when no value has it.
+  static StorageErrorCode fromCode(String code) {
+    for (final StorageErrorCode value in values) {
+      if (value.code == code) {
+        return value;
+      }
+    }
+    return unknown;
+  }
+}
+
 /// Thrown when a Cloud Storage operation fails.
 ///
 /// It extends [FirebaseException] with the [plugin] `firebase_storage`, like FlutterFire's exception of the same
-/// package, so `on FirebaseException catch (e)` catches it too. Branch on [code]; [message] is for people,
+/// package, so `on FirebaseException catch (e)` catches it too. Branch on [errorCode] (or on the string [code]); [message] is for people,
 /// [httpStatus] and [serverResponse] are for logs.
 ///
-/// The codes are those of the Firebase JS SDK without the `storage/` prefix:
+/// The codes are those of the Firebase SDKs without the `storage/` prefix:
 ///
 /// | Code | Meaning |
 /// | --- | --- |
@@ -24,17 +96,17 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 /// | `no-download-url` | the object has no download token |
 /// | `download-size-exceeded` | the object is larger than the `maxSize` of `Reference.getBytes` |
 /// | `internal-error` | a state the client believes impossible, such as an upload session that reports bytes it was never sent; it points at a bug, worth reporting |
-/// | `object-changed` | the object got a new generation during a download of `startDownloadToFile` or `writeToFile` (`package:firebase_storage_dart/io.dart`), so its parts would come from two versions (Dart only; Android reports "The ETag on the server changed") |
+/// | `object-changed` | the object got a new generation during a download of `startDownloadToFile` or `writeToFile` (`package:firebase_storage_dart/io.dart`), so its parts would come from two versions |
 /// | `unknown` | anything else, for example HTTP 400 or a response that cannot be read; see [httpStatus] and [serverResponse] |
 ///
-/// Unlike the JS SDK, every error that comes from a response carries its [httpStatus], and [serverResponse]
-/// holds the body of that response.
+/// Every error that comes from a response carries its [httpStatus], and [serverResponse] holds the body of
+/// that response.
 ///
 /// ```dart
 /// try {
 ///   await storage.ref('avatars/me.png').metadata();
 /// } on FirebaseStorageException catch (e) {
-///   if (e.code == 'object-not-found') {
+///   if (e.errorCode == StorageErrorCode.objectNotFound) {
 ///     print('No avatar yet.');
 ///   } else {
 ///     rethrow;
@@ -52,6 +124,10 @@ class FirebaseStorageException extends FirebaseException {
     this.cause,
     super.stackTrace,
   }) : super(plugin: 'firebase_storage', code: code, message: message);
+
+  /// The failure as an enum, derived from [code]: [StorageErrorCode.unknown] for a code this version does not
+  /// know. Use it to `switch` exhaustively; [code] stays for compatibility with `FirebaseException`.
+  StorageErrorCode get errorCode => StorageErrorCode.fromCode(code);
 
   /// The HTTP status of the response that caused the error, or null when there was no response (a network
   /// error, a cancellation, a check before the request).

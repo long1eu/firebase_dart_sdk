@@ -1,13 +1,15 @@
-/// Error codes and the internal error value. JS: `core/util/util.ts` (`errorForServerCode`),
-/// `core/Repo.ts` (`repoCallOnCompleteCallback`); Android: `DatabaseError.java`.
+/// Error codes and the internal error value.
 ///
 /// The one error vocabulary of the client: the realtime half maps wire status strings to
 /// [DatabaseErrorCode] and declares no exception class of its own for server statuses; the public
 /// `FirebaseDatabaseException` is defined once, in the public API layer.
 library;
 
-/// A Realtime Database error code: the public kebab-case [code] and the [wireStatus] the server or
-/// the connection uses for it.
+/// The failure codes of a `FirebaseDatabaseException`, as a type you can `switch` on: the public
+/// kebab-case [code] and the [wireStatus] the server or the connection uses for it.
+///
+/// `FirebaseDatabaseException.errorCode` returns one. [userCodeException] is internal: a throwing
+/// transaction handler fails with its own error object, so it does not reach a caller as an exception.
 enum DatabaseErrorCode {
   /// The transaction needs to be run again with current data.
   dataStale('data-stale', 'datastale'),
@@ -61,14 +63,22 @@ enum DatabaseErrorCode {
   /// The status string the server sends (or the connection synthesises) for this code.
   final String wireStatus;
 
-  /// The code for a wire [status]; JS-only local statuses map as follows: `disconnect` to
+  /// The value for a public [code] such as `permission-denied`, or [unknown] when no value has it.
+  static DatabaseErrorCode fromCode(String code) {
+    for (final DatabaseErrorCode value in values) {
+      if (value.code == code) {
+        return value;
+      }
+    }
+    return unknown;
+  }
+
+  /// The code for a wire [status]; the local statuses map as follows: `disconnect` to
   /// [disconnected], `maxretry` to [maxRetries], `set` to [overriddenBySet], anything else to
   /// [unknown]. The status of a local-only code ([databaseClosed]) also maps to [unknown], so a
   /// server cannot imitate a close.
   ///
-  /// Matching ignores case, as Android `DatabaseError.fromStatus` lower-cases the status, so
-  /// Android's local `overriddenBySet` also maps to [overriddenBySet]. JS: `errorForServerCode`;
-  /// Android: `DatabaseError.fromStatus`.
+  /// Matching ignores case, so `overriddenBySet` also maps to [overriddenBySet].
   static DatabaseErrorCode fromWireStatus(String status) {
     final String lower = status.toLowerCase();
     switch (lower) {

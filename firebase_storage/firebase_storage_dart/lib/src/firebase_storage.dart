@@ -52,8 +52,8 @@ class FirebaseStorage {
   /// * [emulatorHost] (`host:port`) sends the requests to the Cloud Storage emulator over plain HTTP; see
   ///   [emulatorHostFromEnvironment]. Anything else than a host and a port throws an [ArgumentError]. The
   ///   tokens of the app are sent to it in clear text: set it only for an emulator you run.
-  /// * [mockUserToken] is sent as the user token in place of the app's auth provider, like the
-  ///   `mockUserToken` string of `connectStorageEmulator` in the JS SDK. Only with [emulatorHost]; an
+  /// * [mockUserToken] is sent as the user token in place of the app's auth provider, as the
+  ///   user of the requests. Only with [emulatorHost]; an
   ///   [ArgumentError] otherwise.
   /// * [retry] sets how long requests keep being retried.
   /// * [httpClient] sends the requests and is not closed by [close]; without it one is created and closed.
@@ -67,8 +67,43 @@ class FirebaseStorage {
   ///   rest of an upload of bytes or of a file in one request on the VM, and chunks of up to 16 MiB on the web
   ///   and for streams. A value is rounded down to a multiple of 256 KiB, with 256 KiB as the minimum; zero
   ///   or less is an [ArgumentError].
-  /// * [clock], [random] and [delay] are for tests.
+  /// * [clock], [random] and [delay] are for tests; use [FirebaseStorage.test] for them.
   FirebaseStorage(
+    FirebaseApp app, {
+    String? bucket,
+    String? emulatorHost,
+    String? mockUserToken,
+    StorageRetryPolicy retry = const StorageRetryPolicy(),
+    http.Client? httpClient,
+    Duration requestTimeout = const Duration(minutes: 1),
+    int maxConcurrentUploads = 8,
+    int? maxUploadChunkSize,
+    @Deprecated('Use FirebaseStorage.test') DateTime Function()? clock,
+    @Deprecated('Use FirebaseStorage.test') double Function()? random,
+    @Deprecated('Use FirebaseStorage.test')
+    Future<void> Function(Duration duration)? delay,
+  }) : this.test(
+         app,
+         bucket: bucket,
+         emulatorHost: emulatorHost,
+         mockUserToken: mockUserToken,
+         retry: retry,
+         httpClient: httpClient,
+         requestTimeout: requestTimeout,
+         maxConcurrentUploads: maxConcurrentUploads,
+         maxUploadChunkSize: maxUploadChunkSize,
+         clock: clock,
+         random: random,
+         delay: delay,
+       );
+
+  /// Creates an instance like the main constructor, with the [clock], [random] and [delay] that the retry
+  /// logic uses, so a test can run without waiting. The other parameters are those of the main constructor.
+  ///
+  /// [clock] is the current time, [random] the jitter source (a value in [0, 1)) and [delay] waits between
+  /// attempts.
+  @visibleForTesting
+  FirebaseStorage.test(
     this.app, {
     String? bucket,
     this.emulatorHost,
@@ -78,9 +113,9 @@ class FirebaseStorage {
     Duration requestTimeout = const Duration(minutes: 1),
     this.maxConcurrentUploads = 8,
     int? maxUploadChunkSize,
-    @visibleForTesting DateTime Function()? clock,
-    @visibleForTesting double Function()? random,
-    @visibleForTesting Future<void> Function(Duration duration)? delay,
+    DateTime Function()? clock,
+    double Function()? random,
+    Future<void> Function(Duration duration)? delay,
   }) : host = _hostOf(emulatorHost),
        bucket = _bucketOf(
          bucket ?? app.options.storageBucket,
@@ -130,6 +165,9 @@ class FirebaseStorage {
 
   /// The largest request of a resumable upload, a multiple of 256 KiB; null for one request on the VM (see
   /// the constructor).
+  ///
+  /// This is the value after rounding, not the one passed: the constructor rounds it down to a multiple of
+  /// 256 KiB (at least 256 KiB), so `FirebaseStorage(app, maxUploadChunkSize: 300 * 1024)` reports 262144.
   final int? maxUploadChunkSize;
 
   /// The queue that [maxConcurrentUploads] sets.
@@ -158,8 +196,7 @@ class FirebaseStorage {
   /// (`https://storage.googleapis.com/bucket/path`). The bucket of the URL is kept, even when it is not [bucket].
   ///
   /// The path of an HTTP URL is percent-decoded and its query (a download token) is dropped; the path of a
-  /// `gs://` URL is taken as it is. Throws a `FirebaseStorageException` (`invalid-url`) for anything else, like
-  /// the JS SDK.
+  /// `gs://` URL is taken as it is. Throws a `FirebaseStorageException` (`invalid-url`) for anything else.
   Reference refFromUrl(String url) =>
       Reference.fromLocation(this, Location.fromUrl(url, host));
 

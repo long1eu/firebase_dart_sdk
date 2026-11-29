@@ -1,20 +1,20 @@
-/// The persistence option of a database instance: an engine opener plus the cache size. JS:
-/// none; Android: `core/DatabaseConfig.java` (`setPersistenceEnabled`, `setPersistenceCacheSizeBytes`,
-/// :140-170) and `core/Context.java:37` (`DEFAULT_CACHE_SIZE`).
-///
-/// The client reads it through [DatabasePersistenceInternal], which no public library exports.
+// The persistence option of a database instance: an engine opener plus the cache size. JS:
+// none; Android: `core/DatabaseConfig.java` (`setPersistenceEnabled`, `setPersistenceCacheSizeBytes`,
+// :140-170) and `core/Context.java:37` (`DEFAULT_CACHE_SIZE`).
+//
+// The client reads it through [DatabasePersistenceInternal], which no public library exports.
 library;
 
 import 'package:firebase_database_dart/src/core/persistence/persistence_storage_engine_opener.dart';
 import 'package:meta/meta.dart';
 
-/// The default cache size, 10 MiB. Android: `core/Context.java:37`.
+/// The default cache size, 10 MiB.
 const int defaultPersistenceCacheSizeBytes = 10 * 1024 * 1024;
 
-/// The smallest cache size, 1 MiB. Android: `core/DatabaseConfig.java:165-167`.
+/// The smallest cache size, 1 MiB.
 const int minPersistenceCacheSizeBytes = 1024 * 1024;
 
-/// The largest cache size, 100 MiB. Android: `core/DatabaseConfig.java:168-170`.
+/// The largest cache size, 100 MiB.
 const int maxPersistenceCacheSizeBytes = 100 * 1024 * 1024;
 
 /// Persistence for one database instance: an opener of a storage engine plus the cache size. Build
@@ -41,7 +41,6 @@ final class DatabasePersistence {
 /// server as it does without persistence. [cacheSizeBytes] then has nothing to prune.
 ///
 /// Throws an [ArgumentError] when [cacheSizeBytes] is below 1 MiB or above 100 MiB.
-/// Android: `core/DatabaseConfig.java:162-171` (`DatabaseException` there).
 DatabasePersistence databasePersistence({
   required PersistenceStorageEngineOpener opener,
   int? cacheSizeBytes,

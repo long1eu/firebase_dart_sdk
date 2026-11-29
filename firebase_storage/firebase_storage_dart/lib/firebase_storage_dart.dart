@@ -1,7 +1,7 @@
 /// An unofficial, pure-Dart client of Cloud Storage for Firebase.
 ///
-/// Create a [FirebaseStorage] for a `FirebaseApp`, get a [Reference] with [FirebaseStorage.ref], and read,
-/// write, list and delete objects through it. Errors are [FirebaseStorageException]s.
+/// Create a `FirebaseStorage` for a `FirebaseApp`, get a `Reference` with `FirebaseStorage.ref`, and read,
+/// write, list and delete objects through it. Errors are `FirebaseStorageException`s.
 ///
 /// ```dart
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -25,11 +25,6 @@
 /// }
 /// ```
 library;
-
-// Imported for the references in the documentation above.
-import 'src/exception.dart';
-import 'src/firebase_storage.dart';
-import 'src/reference.dart';
 
 export 'src/exception.dart';
 export 'src/firebase_storage.dart';

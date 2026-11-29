@@ -190,7 +190,7 @@ FirebaseStorage slowStorage(
   int? maxUploadChunkSize = chunkedUploads,
   Duration requestTimeout = const Duration(minutes: 1),
 }) {
-  return FirebaseStorage(
+  return FirebaseStorage.test(
     app,
     maxUploadChunkSize: maxUploadChunkSize,
     requestTimeout: requestTimeout,

@@ -1,3 +1,13 @@
+## Unreleased
+
+- New: `DatabaseErrorCode` is exported, and `FirebaseDatabaseException.errorCode` returns it: a typed view of `code` to
+  `switch` on. A code this version does not know maps to `DatabaseErrorCode.unknown`; `code` is unchanged.
+- New: `FirebaseDatabase.test(...)` (`@visibleForTesting`) takes the `clock` and `random` of the client. The same
+  parameters of the `FirebaseDatabase(...)` constructor are deprecated ("Use FirebaseDatabase.test") and still work.
+- Docs: the query streams (`onValue`, `onChildAdded`, ...) and `onConnected` say that each access returns a new
+  multi-listener stream and what a new listener gets first. Implementation citations are out of the public doc comments.
+- Lint: the libraries use `library;`, and the barrels no longer import files only for their doc references.
+
 ## 0.1.1
 
 - A node keeps its priority when its last child is removed and another is added: the client that made the writes

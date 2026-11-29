@@ -229,8 +229,9 @@ final class UploadTask {
   /// The progress of the upload: the current [snapshot] when you listen, then events while data is sent (on
   /// the VM at most one per 64 KiB and 100 ms, plus one per confirmed chunk; on the web one per chunk) and on
   /// each change of state ([UploadState.paused], back to [UploadState.running], and the final one). The
-  /// stream closes after the final event; errors are not sent on it but in [result]. It can be listened to
-  /// any number of times, and earlier events are not replayed.
+  /// stream closes after the final event; errors are not sent on it but in [result]. It is a multi-listener
+  /// stream (as a broadcast stream, each access can be listened to any number of times) that replays only the
+  /// current [snapshot] to each new listener; earlier events are not replayed.
   ///
   /// The stream can close before an event you wait for arrives: an upload can finish before a pause takes
   /// effect, and then no [UploadState.paused] event comes. `progress.firstWhere(...)` then throws a
@@ -270,7 +271,7 @@ final class UploadTask {
   Uri? get sessionUri => _sessionUrl;
 
   /// Pauses a running task: the request in flight is aborted. Returns false when the task is not running,
-  /// for example when it already finished, as `UploadTask.pause` of the JS SDK does. After true, the paused
+  /// for example when it already finished. After true, the paused
   /// event follows on [progress] unless the task ends first (see [progress]).
   bool pause() {
     if (_phase != _Phase.running) {

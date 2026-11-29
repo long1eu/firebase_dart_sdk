@@ -191,8 +191,9 @@ final class DownloadTask {
   /// The progress of the download: the current [snapshot] when you listen, then events while bytes are written
   /// (at most one per 64 KiB and 100 ms), when the metadata gives the size, and on each change of state
   /// ([DownloadState.paused], back to [DownloadState.running], and the final one). The stream closes after the
-  /// final event; errors are not sent on it but in [result]. It can be listened to any number of times, and
-  /// earlier events are not replayed.
+  /// final event; errors are not sent on it but in [result]. It is a multi-listener stream (as a broadcast
+  /// stream, it can be listened to any number of times) that replays only the current [snapshot] to each new
+  /// listener; earlier events are not replayed.
   ///
   /// As with `UploadTask.progress`, the download can finish before a pause takes effect; check what [pause]
   /// returns, or wait for an event with an `orElse`.

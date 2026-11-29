@@ -1,5 +1,5 @@
-/// Factories of `package:firebase_database_dart/testing.dart`. JS: none; Android: none. Built over
-/// `lib/src/testing/fake_server_actions.dart` and `lib/src/testing/in_memory_persistence_storage_engine.dart`.
+// Factories of `package:firebase_database_dart/testing.dart`. JS: none; Android: none. Built over
+// `lib/src/testing/fake_server_actions.dart` and `lib/src/testing/in_memory_persistence_storage_engine.dart`.
 library;
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';

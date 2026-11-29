@@ -463,7 +463,7 @@ void main() {
             : Stream<List<int>>.value('{"name":"o"}'.codeUnits);
         return http.StreamedResponse(body, 200);
       });
-      final FirebaseStorage storage = FirebaseStorage(
+      final FirebaseStorage storage = FirebaseStorage.test(
         app,
         httpClient: client,
         requestTimeout: const Duration(milliseconds: 20),
@@ -537,7 +537,7 @@ void main() {
 
     test('ends a backoff wait', () async {
       final Completer<void> trigger = Completer<void>();
-      final FirebaseStorage storage = FirebaseStorage(
+      final FirebaseStorage storage = FirebaseStorage.test(
         app,
         httpClient: MockClient((_) async => http.Response('', 503)),
         clock: time.clock,
@@ -612,7 +612,7 @@ void main() {
 
     test('an operation waiting to retry throws a StateError', () async {
       late FirebaseStorage storage;
-      storage = FirebaseStorage(
+      storage = FirebaseStorage.test(
         app,
         httpClient: MockClient((_) async => http.Response('', 503)),
         clock: time.clock,

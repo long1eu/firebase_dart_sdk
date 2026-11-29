@@ -1,5 +1,5 @@
-/// The entry point: one database of one app. JS: `api/Database.ts`; Android: `FirebaseDatabase.java`;
-/// iOS: `Api/FIRDatabase.m`.
+// The entry point: one database of one app. JS: `api/Database.ts`; Android: `FirebaseDatabase.java`;
+// iOS: `Api/FIRDatabase.m`.
 library;
 
 import 'dart:async';
@@ -125,16 +125,41 @@ final class FirebaseDatabase {
   /// do. A loopback host is kept as written (lowercased), so `localhost`, `127.0.0.1` and
   /// `[::1]` give three caches for one server, production or emulator.
   ///
-  /// [clock] and [random] replace the wall clock and the random source (push ids, backoff), for tests.
+  /// [clock] and [random] replace the wall clock and the random source (push ids, backoff), for tests; use
+  /// [FirebaseDatabase.test] for them.
   FirebaseDatabase(
+    FirebaseApp app, {
+    String? databaseUrl,
+    String? emulatorHost,
+    String? mockUserToken,
+    DatabasePersistence? persistence,
+    DatabaseLogger? logger,
+    @Deprecated('Use FirebaseDatabase.test') DateTime Function()? clock,
+    @Deprecated('Use FirebaseDatabase.test') double Function()? random,
+  }) : this.test(
+         app,
+         databaseUrl: databaseUrl,
+         emulatorHost: emulatorHost,
+         mockUserToken: mockUserToken,
+         persistence: persistence,
+         logger: logger,
+         clock: clock,
+         random: random,
+       );
+
+  /// Creates a database like the main constructor, with the [clock] (the wall clock) and the [random]
+  /// source (a value in [0, 1), used for push ids and the reconnect backoff) replaced, so a test is
+  /// deterministic. The other parameters are those of the main constructor.
+  @visibleForTesting
+  FirebaseDatabase.test(
     this.app, {
     String? databaseUrl,
     String? emulatorHost,
     String? mockUserToken,
     DatabasePersistence? persistence,
     DatabaseLogger? logger,
-    @visibleForTesting DateTime Function()? clock,
-    @visibleForTesting double Function()? random,
+    DateTime Function()? clock,
+    double Function()? random,
   }) {
     final _Target target = _Target.resolve(
       app,
@@ -567,6 +592,9 @@ final class FirebaseDatabase {
   ///
   /// [close] (also run when the app is deleted) ends the stream with done and no error; no final
   /// `false` event comes before it.
+  ///
+  /// Each access returns a new multi-listener stream (it behaves like a broadcast stream) that replays the
+  /// current state to a new listener but not earlier changes.
   Stream<bool> get onConnected => ref(
     '.info/connected',
   ).onValue.map((DatabaseEvent event) => event.snapshot.value == true);
@@ -940,8 +968,7 @@ final class _FunctionRandom implements Random {
 final class _Target {
   _Target(this.info, this.databaseUrl, {this.namespaceWarning});
 
-  /// The target for [app] and the constructor arguments (contract C27). JS: `api/Database.ts`
-  /// (`repoManagerDatabaseFromApp`, `connectDatabaseEmulator`).
+  /// The target for [app] and the constructor arguments.
   factory _Target.resolve(
     FirebaseApp app, {
     String? databaseUrl,
