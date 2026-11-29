@@ -1,17 +1,21 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import 'client_identity.dart';
+import 'device.dart';
+import 'gtag_encoder.dart';
+import 'state.dart';
 import 'warning.dart';
 
 part 'sender.dart';
 
-/// Where the Measurement Protocol is collected: Google's global endpoint, or the one that collects in the EU
-/// (`region1.google-analytics.com`). It is a setting of [AnalyticsTransport.direct]; a relay chooses for
-/// itself.
+/// Where events are collected: Google's global endpoint, or the one that collects in the EU
+/// (`region1.google-analytics.com`). It is a setting of [AnalyticsTransport.direct] and
+/// [AnalyticsTransport.gtag]; a relay chooses for itself.
 ///
 /// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 enum AnalyticsRegion {
@@ -37,6 +41,9 @@ enum AnalyticsRegion {
 ///   request, adds the secret and forwards the body to Google.
 /// - [AnalyticsTransport.direct]: events go to Google with the secret. Use it only where the secret stays
 ///   private: a server, or an internal tool whose users you trust.
+///
+/// A third, [AnalyticsTransport.gtag], is experimental: it speaks the undocumented protocol of gtag.js, which
+/// needs no secret.
 ///
 /// Adding a subtype is a breaking change and ships only in a major release.
 sealed class AnalyticsTransport {
@@ -68,6 +75,36 @@ sealed class AnalyticsTransport {
     required String apiSecret,
     AnalyticsRegion region = AnalyticsRegion.global,
   }) => DirectTransport._(apiSecret: apiSecret, region: region);
+
+  /// **Experimental.** Sends events the way gtag.js does from a web page: a `POST` to `/g/collect` on the
+  /// collection endpoint of [region], with the public [measurementId] and no API secret, so an app needs
+  /// neither a relay nor a secret.
+  ///
+  /// What it costs:
+  ///
+  /// - **Not documented.** `/g/collect` is the protocol of gtag.js, which Google does not document and can
+  ///   change at any time without notice. The encoding follows one capture of gtag.js traffic. A change
+  ///   shows as missing data, not as an error: the endpoint answers 2xx to almost anything.
+  /// - **Web traffic.** As with the other transports, the events land in a web stream and show as web
+  ///   traffic, not as an app.
+  /// - **Terms.** Whether a program other than a browser may send this traffic under the Google Analytics
+  ///   terms is for you to judge.
+  /// - **No validation server.** The client checks events against the Measurement Protocol's limits, as
+  ///   for the other transports; nothing on Google's side checks this encoding.
+  ///
+  /// The queue, the batching, the retries and the stores are those of the other transports; only the
+  /// encoding and the endpoint differ. The answers are read as for [AnalyticsTransport.direct]: 2xx is
+  /// delivered; 401, 403, 408, 429 and 5xx keep the events for a later attempt; any other answer drops the
+  /// request. No auth or App Check token is sent to Google.
+  ///
+  /// [measurementId] must be the `G-…` id the client sends to; `FirebaseAnalytics` throws an
+  /// [ArgumentError] when its own `measurementId` is a different one. This throws an [ArgumentError] when
+  /// [measurementId] is not a `G-` id.
+  @experimental
+  factory AnalyticsTransport.gtag({
+    required String measurementId,
+    AnalyticsRegion region = AnalyticsRegion.global,
+  }) => GtagTransport._(measurementId: measurementId, region: region);
 }
 
 /// The transport of [AnalyticsTransport.relay].
@@ -122,6 +159,35 @@ final class DirectTransport extends AnalyticsTransport {
   String toString() =>
       'AnalyticsTransport.direct(apiSecret: <hidden>, region: ${region.name})';
 }
+
+/// The transport of [AnalyticsTransport.gtag]. **Experimental**; see there.
+@experimental
+final class GtagTransport extends AnalyticsTransport {
+  GtagTransport._({required this.measurementId, required this.region})
+    : super._() {
+    if (!measurementIdPattern.hasMatch(measurementId)) {
+      throw ArgumentError.value(
+        measurementId,
+        'measurementId',
+        'Must be the Measurement ID of a GA4 web data stream (G- followed by letters and digits)',
+      );
+    }
+  }
+
+  /// The Measurement ID of the GA4 web data stream the events go to.
+  final String measurementId;
+
+  /// The collection endpoint the requests go to.
+  final AnalyticsRegion region;
+
+  @override
+  String toString() =>
+      'AnalyticsTransport.gtag(measurementId: $measurementId, region: ${region.name})';
+}
+
+/// The form of a Measurement ID of a GA4 web data stream.
+@internal
+final RegExp measurementIdPattern = RegExp(r'^G-[A-Z0-9]{4,20}$');
 
 /// Whether [host] names this machine.
 @internal

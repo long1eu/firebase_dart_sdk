@@ -20,6 +20,48 @@ enum SendOutcome {
   skipped,
 }
 
+/// The events the client chose to send together, with their Measurement Protocol body.
+@internal
+class OutgoingBatch {
+  OutgoingBatch({
+    required this.clientId,
+    required this.events,
+    required this.json,
+  });
+
+  /// The client id the events go under.
+  final String clientId;
+
+  /// The events, oldest first; they share one [EventContext].
+  final List<QueuedEvent> events;
+
+  /// The UTF-8 JSON body of a Measurement Protocol request with all of [events].
+  final List<int> json;
+}
+
+/// One HTTP request of a batch, encoded for the transport.
+@internal
+class OutgoingRequest {
+  OutgoingRequest({
+    required this.events,
+    required this.body,
+    this.contentType,
+    this.query = const <String, String>{},
+  });
+
+  /// The events the request carries: they leave the queue once it is delivered.
+  final List<QueuedEvent> events;
+
+  /// The body; may be empty.
+  final List<int> body;
+
+  /// The `Content-Type` header, or null for none.
+  final String? contentType;
+
+  /// The query parameters the encoding puts in the URL, besides those of the transport.
+  final Map<String, String> query;
+}
+
 /// Sends request bodies over a transport. It never reads, logs or rethrows anything that could carry the
 /// API secret: the URL of a direct request holds it, and the message of an HTTP client error can quote the
 /// URL, so only error types are reported.
@@ -31,10 +73,19 @@ class AnalyticsSender {
     required this.measurementId,
     required this.warn,
     http.Client? httpClient,
+    AnalyticsDevice? device,
+    Random? random,
     this.timeout = const Duration(seconds: 30),
     this.tokenTimeout = const Duration(seconds: 10),
   }) : _client = httpClient ?? http.Client(),
-       _ownsClient = httpClient == null;
+       _ownsClient = httpClient == null,
+       _gtag = transport is GtagTransport
+           ? GtagEncoder(
+               measurementId: measurementId,
+               device: device,
+               random: random ?? Random.secure(),
+             )
+           : null;
 
   final AnalyticsTransport transport;
   final FirebaseApp app;
@@ -47,10 +98,28 @@ class AnalyticsSender {
   final http.Client _client;
   final bool _ownsClient;
 
+  /// The wire format of a gtag transport; null for the others, which send the Measurement Protocol body.
+  final GtagEncoder? _gtag;
+
   /// The largest part of an answer that is read before it is dropped.
   static const int maxResponseBytes = 16 * 1024;
 
-  /// Sends one request body, once.
+  /// The requests that carry [batch] over the transport, in the order they are to be sent.
+  List<OutgoingRequest> requests(OutgoingBatch batch) {
+    final GtagEncoder? gtag = _gtag;
+    if (gtag != null) {
+      return gtag.encode(batch.clientId, batch.events);
+    }
+    return <OutgoingRequest>[
+      OutgoingRequest(
+        events: batch.events,
+        body: batch.json,
+        contentType: 'application/json',
+      ),
+    ];
+  }
+
+  /// Sends one request, once.
   ///
   /// The whole attempt (reading the tokens, sending, reading the answer) is bounded by [timeout]; a request
   /// still running then is aborted. [stillWanted] is asked once the tokens are read, just before the request
@@ -60,12 +129,12 @@ class AnalyticsSender {
   /// A request that times out may still have reached the endpoint, and its events are sent again later: the
   /// Measurement Protocol has no way to recognise a repeated request, so delivery is at least once.
   Future<SendOutcome> send(
-    List<int> body, {
+    OutgoingRequest request, {
     required Future<bool> Function() stillWanted,
   }) async {
     final Completer<void> abort = Completer<void>();
     try {
-      return await _attempt(body, stillWanted, abort.future).timeout(
+      return await _attempt(request, stillWanted, abort.future).timeout(
         timeout,
         onTimeout: () {
           if (!abort.isCompleted) {
@@ -83,10 +152,11 @@ class AnalyticsSender {
   }
 
   Future<SendOutcome> _attempt(
-    List<int> body,
+    OutgoingRequest outgoing,
     Future<bool> Function() stillWanted,
     Future<void> abortTrigger,
   ) async {
+    final List<int> body = outgoing.body;
     final Uri url;
     Map<String, String> headers = const <String, String>{};
     switch (transport) {
@@ -103,6 +173,9 @@ class AnalyticsSender {
           ...ClientIdentity.streamQuery(measurementId),
           'api_secret': direct._apiSecret,
         });
+      case final GtagTransport gtag:
+        // No headers: a gtag request carries no token and no app id, as from a web page.
+        url = _gtag!.url(gtag.region.host, outgoing);
     }
     if (!await stillWanted()) {
       return SendOutcome.skipped;
@@ -114,8 +187,11 @@ class AnalyticsSender {
       // out instead of being dropped; it is still never followed.
       ..followRedirects = false
       ..headers.addAll(headers)
-      ..headers['Content-Type'] = 'application/json'
       ..bodyBytes = body;
+    final String? contentType = outgoing.contentType;
+    if (contentType != null) {
+      request.headers['Content-Type'] = contentType;
+    }
     final http.StreamedResponse response = await _client.send(request);
     await _drain(response);
     final int status = response.statusCode;

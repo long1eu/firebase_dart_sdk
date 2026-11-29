@@ -32,10 +32,18 @@ anyone can extract it and send fake events into your property.
 |---|---|---|
 | `AnalyticsTransport.relay(Uri)` | Apps. Recommended. | Only on your server. The client sends the App Check token and, when someone is signed in, the ID token; the relay checks them, adds the secret and forwards the body. |
 | `AnalyticsTransport.direct(apiSecret: ...)` | Servers and internal tools. | In the program. |
+| `AnalyticsTransport.gtag(measurementId: ...)` | Experimental. Apps that cannot run a relay. | None. |
 
 A relay is a small server. [`examples/analytics_relay`](../../examples/analytics_relay/README.md) is one on
 `package:shelf`, with the checks and the limits it applies. The relay URL must be `https`, or `http` to a loopback
 host for local development.
+
+The gtag transport sends events the way gtag.js does from a web page, to `/g/collect` with the public measurement
+id and no secret. That protocol is not documented: Google can change it without notice, a change shows as missing
+data rather than as an error, nothing validates what the client sends, and whether a program other than a browser
+may send this traffic under the Google Analytics terms is for you to judge. Its format comes from one capture of
+gtag.js traffic; what it sends and where it departs from gtag.js are in
+[analytics_gtag.md](../analytics_gtag.md).
 
 ## Set up
 
@@ -275,5 +283,5 @@ without `user_location`, and the exact limits the validation server applies are 
 [analytics_protocol.md, section 10](../analytics_protocol.md). Do not rely on the package for reporting you need
 yet.
 
-A second transport that speaks gtag.js's own protocol, so that events have a client id Google Analytics already
-knows, is planned and not built: [analytics_gtag.md](../analytics_gtag.md).
+The experimental gtag transport leaves its own questions open (the codes of most item fields, the limits of
+`/g/collect`, whether user properties reach the reports): [analytics_gtag.md](../analytics_gtag.md), section 5.
