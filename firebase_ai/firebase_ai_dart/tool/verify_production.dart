@@ -279,10 +279,10 @@ String? _invalidOption(
   final String? imageModel = flags['image-model'] as String?;
   try {
     checkAppOptions(options);
-    checkModelName(model);
+    checkModelName(model, agentPlatform: false);
     checkLocation(flags['location'] as String);
     if (imageModel != null && imageModel.isNotEmpty) {
-      checkModelName(imageModel);
+      checkModelName(imageModel, agentPlatform: false);
     }
     if (unconfigured != null && unconfigured.isNotEmpty) {
       checkAppOptions(

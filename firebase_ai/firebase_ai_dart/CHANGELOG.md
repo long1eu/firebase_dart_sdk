@@ -1,3 +1,15 @@
+## Unreleased
+
+- Tuned and custom model names on Agent Platform: `publishers/<publisher>/models/<model>` and `endpoints/<endpoint>`,
+  each segment checked; the Gemini Developer API still takes plain names only.
+- A `warning` through the `logger` for a model id that starts with neither `gemini-` nor `gemma-`, as Android and iOS
+  warn.
+- `GenerateContentResponse.modelVersion`; a stream's aggregate takes the last one.
+- `VideoMetadata` (`startOffset`, `endOffset`) on `InlineDataPart` and `FileData`, sent and read as protobuf durations.
+- `SpeechMetadata` (`speaker`, `style`) on `TextPart`, sent and read.
+- `SpeechConfig.multiSpeaker` with `MultiSpeakerVoiceConfig` and `SpeakerVoiceConfig`; a call refuses any count other
+  than two speakers, or a repeated or empty speaker name.
+
 ## 0.1.0
 
 - Both backends: the Gemini Developer API, and Agent Platform with a location.

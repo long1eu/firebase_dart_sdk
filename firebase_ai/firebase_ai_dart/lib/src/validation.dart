@@ -49,21 +49,62 @@ const Set<FinishReason> blockingFinishReasons = <FinishReason>{
 bool isBlockingFinishReason(FinishReason? reason) =>
     blockingFinishReasons.contains(reason);
 
-/// Returns the plain model name of [model]: a name matching
-/// `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`, optionally prefixed with `models/`, which is removed.
-String checkModelName(String model) {
+/// Returns the model name sent in the URL path for [model].
+///
+/// Every backend takes a plain name matching `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`, optionally
+/// prefixed with `models/`, which is removed. When [agentPlatform] is true, two resource forms for
+/// tuned and custom models are also taken and returned unchanged: `publishers/<publisher>/models/<model>`
+/// and `endpoints/<endpoint>`, each segment matching the same pattern. They go after
+/// `projects/<project>/locations/<location>/`, so no name can reach another project or location.
+String checkModelName(String model, {required bool agentPlatform}) {
   final String name = model.startsWith(_modelsPrefix)
       ? model.substring(_modelsPrefix.length)
       : model;
-  if (!_modelName.hasMatch(name)) {
-    throw ArgumentError.value(
-      model,
-      'model',
-      'Expected a plain model name such as gemini-x, optionally prefixed '
-          'with models/',
-    );
+  if (_modelName.hasMatch(name)) {
+    return name;
   }
-  return name;
+  if (agentPlatform && _isResourceModelName(model)) {
+    return model;
+  }
+  throw ArgumentError.value(
+    model,
+    'model',
+    agentPlatform
+        ? 'Expected a plain model name such as gemini-x, optionally prefixed '
+              'with models/, or publishers/<publisher>/models/<model> or '
+              'endpoints/<endpoint>'
+        : 'Expected a plain model name such as gemini-x, optionally prefixed '
+              'with models/; tuned and custom model forms are for Agent '
+              'Platform only',
+  );
+}
+
+/// The model id that the prefix warning reads: the plain name, or the last segment of a
+/// `publishers/.../models/<model>` form; null for an `endpoints/<endpoint>` form, whose id is not
+/// a model name.
+String? modelIdForWarning(String checkedName) {
+  final List<String> segments = checkedName.split('/');
+  return switch (segments) {
+    [final String plain] => plain,
+    ['publishers', _, 'models', final String id] => id,
+    _ => null,
+  };
+}
+
+/// Whether the model id [id] has a prefix the official SDKs do not warn about: `gemini-`
+/// (Android) or `gemma-` (iOS).
+bool hasSupportedModelPrefix(String id) =>
+    id.startsWith('gemini-') || id.startsWith('gemma-');
+
+bool _isResourceModelName(String model) {
+  final List<String> segments = model.split('/');
+  final bool shape = switch (segments) {
+    ['publishers', _, 'models', _] => true,
+    ['endpoints', _] => true,
+    _ => false,
+  };
+  return shape &&
+      segments.every((String segment) => _modelName.hasMatch(segment));
 }
 
 /// Checks an Agent Platform [location], for example `global` or `us-central1`.
@@ -323,6 +364,54 @@ void _checkGenerationConfig(GenerationConfig config) {
   final Schema? schema = config.responseSchema;
   if (schema != null) {
     _checkSchema(schema, 'generationConfig.responseSchema');
+  }
+  final MultiSpeakerVoiceConfig? speakers =
+      config.speechConfig?.multiSpeakerVoiceConfig;
+  if (speakers != null) {
+    _checkSpeakers(speakers.speakerVoiceConfigs);
+  }
+}
+
+/// The number of speakers a multi-speaker request takes: "MultiSpeakerVoiceConfig requires 2 core
+/// prebuilt voices per request" (Firebase AI Logic, "Generate speech with multiple speakers").
+const int _multiSpeakerCount = 2;
+
+void _checkSpeakers(List<SpeakerVoiceConfig> speakers) {
+  const String name =
+      'generationConfig.speechConfig.multiSpeakerVoiceConfig.'
+      'speakerVoiceConfigs';
+  if (speakers.length != _multiSpeakerCount) {
+    throw ArgumentError.value(
+      speakers.length,
+      name,
+      'A multi-speaker configuration takes exactly $_multiSpeakerCount '
+      'speakers; for more, send one single-speaker request per speaker',
+    );
+  }
+  final Set<String> seen = <String>{};
+  for (int i = 0; i < speakers.length; i++) {
+    final SpeakerVoiceConfig speaker = speakers[i];
+    if (speaker.speaker.isEmpty) {
+      throw ArgumentError.value(
+        speaker.speaker,
+        '$name[$i].speaker',
+        'Must not be empty',
+      );
+    }
+    if (!seen.add(speaker.speaker)) {
+      throw ArgumentError.value(
+        speaker.speaker,
+        '$name[$i].speaker',
+        'Each speaker needs a distinct name',
+      );
+    }
+    if (speaker.voiceName.isEmpty) {
+      throw ArgumentError.value(
+        speaker.voiceName,
+        '$name[$i].voiceName',
+        'Must not be empty',
+      );
+    }
   }
 }
 

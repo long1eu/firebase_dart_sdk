@@ -20,13 +20,13 @@ final List<Content> _prompt = <Content>[Content.text('Say hi')];
 /// Answers every task of the model `ok` with a success.
 FakeServer _okServer() => FakeServer(
   handler: routes(<String, ScriptedAnswer Function()>{
-    'ok:generateContent': () => ScriptedAnswer.json(
+    'gemini-ok:generateContent': () => ScriptedAnswer.json(
       generateResponseJson(text: 'hello', finishReason: 'STOP'),
     ),
-    'ok:streamGenerateContent': () => sseBody(<Object?>[
+    'gemini-ok:streamGenerateContent': () => sseBody(<Object?>[
       generateResponseJson(text: 'hello', finishReason: 'STOP'),
     ]),
-    'ok:countTokens': () =>
+    'gemini-ok:countTokens': () =>
         ScriptedAnswer.json(<String, Object?>{'totalTokens': 3}),
   }),
 );
@@ -88,7 +88,7 @@ void main() {
         final FakeAuthProvider auth = FakeAuthProvider();
         env.installAuth(auth);
         final GenerativeModel model = env.googleAI().generativeModel(
-          model: 'ok',
+          model: 'gemini-ok',
         );
         for (final Future<Object?> Function() call in _callKinds(
           model,
@@ -109,7 +109,7 @@ void main() {
         final AiTestEnv env = AiTestEnv(server: _okServer());
         final GenerateContentResponse response = await env
             .googleAI()
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .generateContent(_prompt);
         expect(response.text, 'hello');
         expect(env.server.requests.single.header('Authorization'), isNull);
@@ -126,7 +126,7 @@ void main() {
         env.installAuth(auth);
         await env
             .googleAI()
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .generateContent(_prompt);
         expect(auth.calls, <bool>[false]);
         expect(env.server.requests.single.header('Authorization'), isNull);
@@ -138,7 +138,9 @@ void main() {
     test('ThrowingAuth → unauthenticated, naming the causeType', () async {
       final AiTestEnv env = AiTestEnv(server: _okServer());
       env.installAuth(ThrowingAuth());
-      final GenerativeModel model = env.googleAI().generativeModel(model: 'ok');
+      final GenerativeModel model = env.googleAI().generativeModel(
+        model: 'gemini-ok',
+      );
       for (final MapEntry<String, Future<Object?> Function()> kind
           in _callKinds(model).entries) {
         final FirebaseAIException error = await _failure(kind.value());
@@ -164,7 +166,10 @@ void main() {
         final AiTestEnv env = AiTestEnv(server: _okServer());
         env.installAuth(FakeAuthProvider('FAKE AUTH TOKEN'));
         final FirebaseAIException error = await _failure(
-          env.googleAI().generativeModel(model: 'ok').generateContent(_prompt),
+          env
+              .googleAI()
+              .generativeModel(model: 'gemini-ok')
+              .generateContent(_prompt),
         );
         _expectTokenFailure(
           error,
@@ -188,7 +193,7 @@ void main() {
             Probe<GenerateContentResponse>(
               env
                   .googleAI()
-                  .generativeModel(model: 'ok')
+                  .generativeModel(model: 'gemini-ok')
                   .generateContent(_prompt),
             );
         async.elapse(const Duration(milliseconds: 9999));
@@ -218,7 +223,7 @@ void main() {
             StreamRecorder<GenerateContentResponse>(
               env
                   .googleAI()
-                  .generativeModel(model: 'ok')
+                  .generativeModel(model: 'gemini-ok')
                   .generateContentStream(_prompt),
             );
         async.elapse(const Duration(seconds: 10));
@@ -241,7 +246,10 @@ void main() {
       final AiTestEnv env = AiTestEnv(server: _okServer());
       env.installAuth(FakeAuthProvider('a' * 8193));
       final FirebaseAIException error = await _failure(
-        env.googleAI().generativeModel(model: 'ok').generateContent(_prompt),
+        env
+            .googleAI()
+            .generativeModel(model: 'gemini-ok')
+            .generateContent(_prompt),
       );
       _expectTokenFailure(
         error,
@@ -258,7 +266,7 @@ void main() {
       env.installAuth(FakeAuthProvider(token));
       await env
           .googleAI()
-          .generativeModel(model: 'ok')
+          .generativeModel(model: 'gemini-ok')
           .generateContent(_prompt);
       expect(
         env.server.requests.single.header('Authorization'),
@@ -281,7 +289,7 @@ void main() {
               Probe<GenerateContentResponse>(
                 env
                     .googleAI()
-                    .generativeModel(model: 'ok')
+                    .generativeModel(model: 'gemini-ok')
                     .generateContent(
                       _prompt,
                       timeout: const Duration(seconds: 3),
@@ -316,7 +324,7 @@ void main() {
               StreamRecorder<GenerateContentResponse>(
                 env
                     .googleAI()
-                    .generativeModel(model: 'ok')
+                    .generativeModel(model: 'gemini-ok')
                     .generateContentStream(
                       _prompt,
                       timeout: const Duration(seconds: 3),
@@ -346,7 +354,7 @@ void main() {
       env.appCheck = appCheck;
       await env
           .googleAI()
-          .generativeModel(model: 'ok')
+          .generativeModel(model: 'gemini-ok')
           .generateContent(_prompt);
       expect(
         env.server.requests.single.header('X-Firebase-AppCheck'),
@@ -363,7 +371,7 @@ void main() {
         env.appCheck = FailingAppCheck();
         final GenerateContentResponse response = await env
             .googleAI()
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .generateContent(_prompt);
         expect(response.text, 'hello');
         expect(
@@ -385,7 +393,7 @@ void main() {
         );
         final GenerateContentResponse response = await env
             .googleAI()
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .generateContent(_prompt);
         expect(response.text, 'hello');
         expect(
@@ -411,7 +419,7 @@ void main() {
               Probe<GenerateContentResponse>(
                 env
                     .googleAI()
-                    .generativeModel(model: 'ok')
+                    .generativeModel(model: 'gemini-ok')
                     .generateContent(_prompt),
               );
           async.elapse(const Duration(milliseconds: 9999));
@@ -444,7 +452,7 @@ void main() {
         env.appCheck = appCheck;
         final GenerativeModel model = env
             .googleAI(useLimitedUseAppCheckTokens: true)
-            .generativeModel(model: 'ok');
+            .generativeModel(model: 'gemini-ok');
         final ChatSession chat = model.startChat();
         await model.generateContent(_prompt);
         await model.generateContentStream(_prompt).toList();
@@ -478,7 +486,7 @@ void main() {
         env.appCheck = appCheck;
         final GenerateContentResponse response = await env
             .googleAI(useLimitedUseAppCheckTokens: true)
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .generateContent(_prompt);
         expect(response.text, 'hello');
         expect(
@@ -500,7 +508,7 @@ void main() {
       env.appCheck = appCheck;
       final GenerativeModel model = env
           .googleAI(useLimitedUseAppCheckTokens: true)
-          .generativeModel(model: 'ok');
+          .generativeModel(model: 'gemini-ok');
       final GenerateContentResponse response = await model.generateContent(
         _prompt,
       );
@@ -531,7 +539,7 @@ void main() {
         env.appCheck = appCheck;
         final GenerateContentResponse response = await env
             .googleAI(useLimitedUseAppCheckTokens: true)
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .generateContent(_prompt);
         expect(response.text, 'hello');
         expect(
@@ -560,7 +568,7 @@ void main() {
               Probe<GenerateContentResponse>(
                 env
                     .googleAI(useLimitedUseAppCheckTokens: true)
-                    .generativeModel(model: 'ok')
+                    .generativeModel(model: 'gemini-ok')
                     .generateContent(_prompt),
               );
           async.elapse(const Duration(seconds: 10));
@@ -583,7 +591,7 @@ void main() {
       env.appCheck = appCheck;
       final GenerativeModel model = env
           .googleAI(useLimitedUseAppCheckTokens: true)
-          .generativeModel(model: 'ok');
+          .generativeModel(model: 'gemini-ok');
       await model.generateContent(_prompt);
       await model.generateContentStream(_prompt).toList();
       await model.startChat().sendMessage(Content.text('Say hi'));
@@ -609,7 +617,7 @@ void main() {
       () async {
         final AiTestEnv env = AiTestEnv(server: _okServer());
         final GenerativeModel model = env.googleAI().generativeModel(
-          model: 'ok',
+          model: 'gemini-ok',
         );
         expect(
           env.log.lines,
@@ -629,7 +637,7 @@ void main() {
       env.appCheck = SessionOnlyAppCheck();
       await env
           .googleAI()
-          .generativeModel(model: 'ok')
+          .generativeModel(model: 'gemini-ok')
           .generateContent(_prompt);
       expect(env.log.lines, isEmpty);
     });
@@ -646,7 +654,7 @@ void main() {
                 throw StateError('a broken logger');
               },
             )
-            .generativeModel(model: 'ok');
+            .generativeModel(model: 'gemini-ok');
         expect((await model.generateContent(_prompt)).text, 'hello');
         env.appCheck = FailingAppCheck();
         expect((await model.generateContent(_prompt)).text, 'hello');
@@ -665,7 +673,7 @@ void main() {
       () async {
         final AiTestEnv env = AiTestEnv(server: _okServer());
         final GenerativeModel model = env.googleAI().generativeModel(
-          model: 'ok',
+          model: 'gemini-ok',
         );
         await model.generateContent(_prompt);
         env
@@ -693,7 +701,7 @@ void main() {
         final FakeAuthProvider auth = FakeAuthProvider();
         env.installAuth(auth);
         final GenerativeModel model = env.googleAI().generativeModel(
-          model: 'ok',
+          model: 'gemini-ok',
         );
         final FirebaseAIException error = await _failure(
           model.generateContent(_prompt),
@@ -719,7 +727,7 @@ void main() {
         final FakeAuthProvider auth = FakeAuthProvider();
         env.installAuth(auth);
         final GenerativeModel model = env.googleAI().generativeModel(
-          model: 'ok',
+          model: 'gemini-ok',
         );
         final FirebaseAIException error = await _failure(
           model.generateContentStream(_prompt).toList(),
@@ -737,7 +745,9 @@ void main() {
         const FirebaseNoSignedInUserException('signed out'),
       );
       env.installAuth(auth);
-      final GenerativeModel model = env.googleAI().generativeModel(model: 'ok');
+      final GenerativeModel model = env.googleAI().generativeModel(
+        model: 'gemini-ok',
+      );
       await _failure(model.generateContent(_prompt));
       expect(env.server.requests.single.header('Authorization'), isNull);
       auth.answer = (bool _) async => GetTokenResult(fakeAuthToken);
@@ -756,7 +766,9 @@ void main() {
       env
         ..installAuth(auth)
         ..appCheck = appCheck;
-      final GenerativeModel model = env.googleAI().generativeModel(model: 'ok');
+      final GenerativeModel model = env.googleAI().generativeModel(
+        model: 'gemini-ok',
+      );
       await _failure(model.generateContent(_prompt));
       await _failure(model.generateContent(_prompt));
       await _failure(model.generateContent(_prompt));
@@ -772,7 +784,9 @@ void main() {
       env
         ..installAuth(auth)
         ..appCheck = appCheck;
-      final GenerativeModel model = env.googleAI().generativeModel(model: 'ok');
+      final GenerativeModel model = env.googleAI().generativeModel(
+        model: 'gemini-ok',
+      );
       final FirebaseAIException error = await _failure(
         model.generateContent(_prompt),
       );
@@ -796,7 +810,9 @@ void main() {
       );
       final FakeAuthProvider auth = FakeAuthProvider();
       env.installAuth(auth);
-      final GenerativeModel model = env.googleAI().generativeModel(model: 'ok');
+      final GenerativeModel model = env.googleAI().generativeModel(
+        model: 'gemini-ok',
+      );
       final FirebaseAIException error = await _failure(
         model.generateContent(_prompt),
       );
@@ -819,7 +835,9 @@ void main() {
       );
       final FakeAuthProvider auth = FakeAuthProvider();
       env.installAuth(auth);
-      final GenerativeModel model = env.googleAI().generativeModel(model: 'ok');
+      final GenerativeModel model = env.googleAI().generativeModel(
+        model: 'gemini-ok',
+      );
       final FirebaseAIException error = await _failure(
         model.generateContentStream(_prompt).toList(),
       );
@@ -855,7 +873,7 @@ void main() {
           final FirebaseAIException error = await _failure(
             env
                 .googleAI(useLimitedUseAppCheckTokens: outcome.value.$2)
-                .generativeModel(model: 'ok')
+                .generativeModel(model: 'gemini-ok')
                 .generateContent(_prompt),
           );
           expect(error.httpStatus, status);
@@ -873,7 +891,7 @@ void main() {
       final FirebaseAIException error = await _failure(
         env
             .googleAI()
-            .generativeModel(model: 'ok')
+            .generativeModel(model: 'gemini-ok')
             .generateContentStream(_prompt)
             .toList(),
       );
@@ -897,7 +915,10 @@ void main() {
         );
         env.appCheck = SessionOnlyAppCheck();
         final FirebaseAIException error = await _failure(
-          env.googleAI().generativeModel(model: 'ok').generateContent(_prompt),
+          env
+              .googleAI()
+              .generativeModel(model: 'gemini-ok')
+              .generateContent(_prompt),
         );
         expect(error.message, 'The server answered $status $wire.');
       }
@@ -919,7 +940,7 @@ void main() {
           ..appCheck = appCheck;
         final GenerativeModel model = env
             .googleAI(useLimitedUseAppCheckTokens: true)
-            .generativeModel(model: 'ok');
+            .generativeModel(model: 'gemini-ok');
         for (final MapEntry<String, Future<Object?> Function()> kind
             in _callKinds(model).entries) {
           await expectLater(
@@ -957,7 +978,7 @@ void main() {
               ..appCheck = appCheck;
             final GenerativeModel model = env
                 .googleAI(useLimitedUseAppCheckTokens: true)
-                .generativeModel(model: 'ok');
+                .generativeModel(model: 'gemini-ok');
             Future<void> trigger() {
               final Future<void> done = withError
                   ? Future<void>.error(StateError('FAKE-TRIGGER-ERROR'))

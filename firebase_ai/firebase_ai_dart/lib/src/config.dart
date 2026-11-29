@@ -238,11 +238,23 @@ final class ThinkingConfig {
   };
 }
 
-/// Options for spoken output.
+/// Options for spoken output: one voice, or several speakers each with a voice.
 @immutable
 final class SpeechConfig {
-  /// Creates speech options.
-  const SpeechConfig({this.languageCode, this.voiceName});
+  /// Creates single-speaker speech options.
+  const SpeechConfig({this.languageCode, this.voiceName})
+    : multiSpeakerVoiceConfig = null;
+
+  /// Creates multi-speaker speech options.
+  ///
+  /// Give each turn of the prompt as a `TextPart` whose `SpeechMetadata.speaker` names one of the
+  /// speakers. A call with this configuration throws [ArgumentError] unless it has exactly two
+  /// speakers with distinct, non-empty names and voices: the limit of the Firebase AI Logic
+  /// documentation ("Generate speech with multiple speakers").
+  const SpeechConfig.multiSpeaker({
+    required MultiSpeakerVoiceConfig this.multiSpeakerVoiceConfig,
+    this.languageCode,
+  }) : voiceName = null;
 
   /// The language, for example `en-US`.
   final String? languageCode;
@@ -250,15 +262,58 @@ final class SpeechConfig {
   /// The name of a prebuilt voice (wire `voiceConfig.prebuiltVoiceConfig.voiceName`).
   final String? voiceName;
 
+  /// The speakers and their voices; null for single-speaker options.
+  final MultiSpeakerVoiceConfig? multiSpeakerVoiceConfig;
+
   /// The `speechConfig` JSON object.
   Map<String, Object?> toJson() => <String, Object?>{
     'languageCode': ?languageCode,
     if (voiceName case final String voiceName)
-      'voiceConfig': <String, Object?>{
-        'prebuiltVoiceConfig': <String, Object?>{'voiceName': voiceName},
-      },
+      'voiceConfig': _voiceConfig(voiceName),
+    'multiSpeakerVoiceConfig': ?multiSpeakerVoiceConfig?.toJson(),
   };
 }
+
+/// The speakers of a multi-speaker [SpeechConfig].
+@immutable
+final class MultiSpeakerVoiceConfig {
+  /// Creates the speaker list. The list is kept as given; do not change it afterwards.
+  const MultiSpeakerVoiceConfig({required this.speakerVoiceConfigs});
+
+  /// The speakers, each with a voice.
+  final List<SpeakerVoiceConfig> speakerVoiceConfigs;
+
+  /// The `multiSpeakerVoiceConfig` JSON object.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'speakerVoiceConfigs': <Object?>[
+      for (final SpeakerVoiceConfig speaker in speakerVoiceConfigs)
+        speaker.toJson(),
+    ],
+  };
+}
+
+/// One speaker of a [MultiSpeakerVoiceConfig] and the prebuilt voice it speaks with.
+@immutable
+final class SpeakerVoiceConfig {
+  /// Creates a speaker.
+  const SpeakerVoiceConfig({required this.speaker, required this.voiceName});
+
+  /// The speaker's name, as the prompt's `SpeechMetadata.speaker` gives it.
+  final String speaker;
+
+  /// The name of a prebuilt voice (wire `voiceConfig.prebuiltVoiceConfig.voiceName`).
+  final String voiceName;
+
+  /// The `speakerVoiceConfigs` entry.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'speaker': speaker,
+    'voiceConfig': _voiceConfig(voiceName),
+  };
+}
+
+Map<String, Object?> _voiceConfig(String voiceName) => <String, Object?>{
+  'prebuiltVoiceConfig': <String, Object?>{'voiceName': voiceName},
+};
 
 /// Options for image output.
 @immutable

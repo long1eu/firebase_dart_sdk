@@ -11,7 +11,7 @@ const String _generateBody =
 int _appCounter = 0;
 
 final class _Rig {
-  _Rig({this.agentPlatform = false, String? location}) {
+  _Rig({this.agentPlatform = false, String? location, AILogger? logger}) {
     app = FirebaseApp.withOptions(
       const FirebaseOptions(
         apiKey: 'test-api-key-marker',
@@ -44,11 +44,13 @@ final class _Rig {
             app: app,
             location: location ?? 'global',
             httpClient: client,
+            logger: logger,
             serverOrigin: origin,
           )
         : FirebaseAI.googleAI(
             app: app,
             httpClient: client,
+            logger: logger,
             serverOrigin: origin,
           );
   }
@@ -127,7 +129,8 @@ void main() {
         'models/models/x',
         'models/x/y',
         'models/x:generateContent',
-        'publishers/google/models/x',
+        if (!agentPlatform) 'publishers/google/models/x',
+        if (!agentPlatform) 'endpoints/123',
         'projects/p/locations/l/publishers/google/models/x',
         'tunedModels/x',
         'MODELS/x',
@@ -236,6 +239,205 @@ void main() {
       final _Rig rig = _Rig();
       addTearDown(rig.close);
       expect(rig.ai.location, isNull);
+    });
+  });
+
+  group('tuned and custom model names', () {
+    const String base = '/v1beta/projects/demo-test/locations/us-central1';
+
+    test(
+      'Agent Platform: publishers/<p>/models/<m> goes after the location',
+      () async {
+        final _Rig rig = _Rig(agentPlatform: true, location: 'us-central1');
+        addTearDown(rig.close);
+        final GenerativeModel model = rig.ai.generativeModel(
+          model: 'publishers/acme/models/gemini-tuned_1.0',
+        );
+        expect(model.model, 'publishers/acme/models/gemini-tuned_1.0');
+        await model.generateContent(<Content>[Content.text('hi')]);
+        await model.generateContentStream(<Content>[
+          Content.text('hi'),
+        ]).toList();
+        await model.countTokens(<Content>[Content.text('hi')]);
+        expect(rig.requests.map((http.Request r) => r.url.path), <String>[
+          '$base/publishers/acme/models/gemini-tuned_1.0:generateContent',
+          '$base/publishers/acme/models/gemini-tuned_1.0:streamGenerateContent',
+          '$base/publishers/acme/models/gemini-tuned_1.0:countTokens',
+        ]);
+      },
+    );
+
+    test('Agent Platform: endpoints/<e> goes after the location', () async {
+      final _Rig rig = _Rig(agentPlatform: true, location: 'us-central1');
+      addTearDown(rig.close);
+      final GenerativeModel model = rig.ai.generativeModel(
+        model: 'endpoints/1234567890',
+      );
+      expect(model.model, 'endpoints/1234567890');
+      await model.generateContent(<Content>[Content.text('hi')]);
+      expect(
+        rig.requests.single.url.path,
+        '$base/endpoints/1234567890:generateContent',
+      );
+    });
+
+    test(
+      'Agent Platform: publishers/google/models/<m> gives the plain URL',
+      () async {
+        final _Rig rig = _Rig(agentPlatform: true, location: 'us-central1');
+        addTearDown(rig.close);
+        await rig.ai
+            .generativeModel(model: 'publishers/google/models/gemini-x')
+            .generateContent(<Content>[Content.text('hi')]);
+        expect(
+          rig.requests.single.url.path,
+          '$base/publishers/google/models/gemini-x:generateContent',
+        );
+      },
+    );
+
+    // Each of these would reach another project, location or resource if passed through, or
+    // change the task.
+    final List<String> traversal = <String>[
+      'projects/other/locations/us-central1/publishers/google/models/x',
+      'locations/us-east1/publishers/google/models/x',
+      'publishers/google/models/x/extra',
+      'publishers/google/models',
+      'publishers/google/x',
+      'publishers//models/x',
+      'publishers/../models/x',
+      'publishers/./models/x',
+      'publishers/google/models/..',
+      'publishers/google/models/.x',
+      'publishers/google/models/x:countTokens',
+      'publishers/google/models/x?alt=sse',
+      'publishers/google/models/x#y',
+      'publishers/google/models/x%2F..',
+      'publishers/go ogle/models/x',
+      'publishers/${'a' * 129}/models/x',
+      'endpoints/',
+      'endpoints/1/2',
+      'endpoints/..',
+      'endpoints/1:predict',
+      'endpoints/1/../../../other',
+      'tunedModels/x',
+      'models/publishers/google/models/x',
+      '/publishers/google/models/x',
+      'publishers/google/models/x/',
+      'Publishers/google/models/x',
+      'ENDPOINTS/1',
+    ];
+    for (final String name in traversal) {
+      test(
+        'Agent Platform: ${_describe(name)} is refused before any request',
+        () {
+          final _Rig rig = _Rig(agentPlatform: true);
+          addTearDown(rig.close);
+          expect(() => rig.ai.generativeModel(model: name), _refusesModel);
+          expect(rig.requests, isEmpty);
+        },
+      );
+    }
+
+    test('Developer API: the error names the Agent Platform forms', () {
+      final _Rig rig = _Rig();
+      addTearDown(rig.close);
+      expect(
+        () => rig.ai.generativeModel(model: 'publishers/google/models/x'),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => e.message,
+            'message',
+            contains('Agent Platform only'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('model name prefix warning', () {
+    List<(AILogLevel, String)> logFor(
+      String name, {
+      bool agentPlatform = false,
+    }) {
+      final List<(AILogLevel, String)> lines = <(AILogLevel, String)>[];
+      final _Rig rig = _Rig(
+        agentPlatform: agentPlatform,
+        logger: (AILogLevel level, String message) =>
+            lines.add((level, message)),
+      );
+      addTearDown(rig.close);
+      rig.ai.generativeModel(model: name);
+      return lines;
+    }
+
+    for (final String name in <String>[
+      'gemini-2.5-flash',
+      'models/gemini-2.5-flash',
+      'gemma-3-27b-it',
+    ]) {
+      test('no warning for "$name"', () {
+        expect(logFor(name), isEmpty);
+      });
+    }
+
+    test('a warning for a name outside gemini- and gemma-', () {
+      expect(logFor('imagen-4'), <(AILogLevel, String)>[
+        (
+          AILogLevel.warning,
+          'Unsupported Gemini model "imagen-4"; see '
+              'https://firebase.google.com/docs/ai-logic/models for a list of '
+              'supported Gemini model names.',
+        ),
+      ]);
+    });
+
+    test('the prefix is case-sensitive, as on Android and iOS', () {
+      expect(logFor('Gemini-2.5-flash'), hasLength(1));
+    });
+
+    test('a publishers form is judged by its model id', () {
+      expect(
+        logFor('publishers/acme/models/gemini-tuned', agentPlatform: true),
+        isEmpty,
+      );
+      expect(
+        logFor('publishers/acme/models/custom', agentPlatform: true),
+        hasLength(1),
+      );
+    });
+
+    test('an endpoints form gives no warning', () {
+      expect(logFor('endpoints/123', agentPlatform: true), isEmpty);
+    });
+
+    test('a refused name gives no warning', () {
+      final List<(AILogLevel, String)> lines = <(AILogLevel, String)>[];
+      final _Rig rig = _Rig(
+        logger: (AILogLevel level, String message) =>
+            lines.add((level, message)),
+      );
+      addTearDown(rig.close);
+      expect(() => rig.ai.generativeModel(model: 'a/b'), _refusesModel);
+      expect(lines, isEmpty);
+    });
+
+    test('the warning never holds the API key, app id or project id', () {
+      final List<(AILogLevel, String)> lines = logFor('custom-model');
+      expect(lines, hasLength(1));
+      final String message = lines.single.$2;
+      expect(message, isNot(contains('test-api-key-marker')));
+      expect(message, isNot(contains('1:123:web:abc')));
+      expect(message, isNot(contains('demo-test')));
+    });
+
+    test('a logger that throws does not fail generativeModel', () {
+      final _Rig rig = _Rig(
+        logger: (AILogLevel level, String message) =>
+            throw StateError('broken'),
+      );
+      addTearDown(rig.close);
+      expect(rig.ai.generativeModel(model: 'custom').model, 'custom');
     });
   });
 }
