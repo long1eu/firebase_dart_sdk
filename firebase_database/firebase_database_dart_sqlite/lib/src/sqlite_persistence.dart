@@ -31,6 +31,10 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 /// run with [cacheServerData] true stored stay in the file. [clearSqlitePersistence] deletes them,
 /// with the rest of the file.
 ///
+/// The `FirebaseDatabase` owns the store this opens: it opens it when it starts and closes it
+/// with `FirebaseDatabase.close`, which releases the file. Close the database before
+/// [clearSqlitePersistence] and before deleting the directory.
+///
 /// An [ArgumentError] when [directory] is empty. Without a usable SQLite library (none could be
 /// loaded, or one older than 3.24.0) the store keeps its data in memory only and logs one warning;
 /// `FirebaseDatabase.persistenceEnabled` reads false once the store is open. Delete a cache with
@@ -75,17 +79,20 @@ Future<void> clearSqlitePersistence(
   try {
     normalised = persistenceDatabaseUrl(databaseUrl);
   } on FormatException catch (e) {
-    throw ArgumentError(e.message, 'databaseUrl');
+    throw ArgumentError.value(
+      databaseUrl,
+      'databaseUrl',
+      'is not a database URL that names an offline cache: ${e.message}',
+    );
   }
   return SqlitePersistence(
     directory,
   ).clear(PersistenceKey(appName: appName, databaseUrl: normalised));
 }
 
-/// The engine over an opened [connection]: a [SqliteStorageEngine]
-/// (lib/src/sqlite_storage_engine.dart and the row files next to it). Not exported. Warnings
-/// about stored data go to [logger].
-PersistenceStorageEngine engineOverConnection(
+// The engine over an opened [connection]: a [SqliteStorageEngine]. Warnings about stored data go
+// to [logger].
+PersistenceStorageEngine _engineOverConnection(
   SqliteConnection connection, {
   required DatabaseLogger logger,
 }) {
@@ -126,10 +133,30 @@ final class SqlitePersistence {
   /// SQLite files in [directory]; see [sqlitePersistence].
   SqlitePersistence(
     this.directory, {
-    @visibleForTesting SqliteStoreOptions? options,
+    @Deprecated('Use SqlitePersistence.test')
+    @visibleForTesting
+    SqliteStoreOptions? options,
   }) : _options = options ?? SqliteStoreOptions() {
     if (directory.isEmpty) {
-      throw ArgumentError.value(directory, 'directory', 'must not be empty');
+      throw ArgumentError.value(
+        directory,
+        'directory',
+        'must not be empty; pass a directory of the app, for example the '
+            'application support directory',
+      );
+    }
+  }
+
+  /// SQLite files in [directory] with the clock, delay and file hooks of [options]; for tests.
+  @visibleForTesting
+  SqlitePersistence.test(this.directory, {required SqliteStoreOptions options})
+    : _options = options {
+    if (directory.isEmpty) {
+      throw ArgumentError.value(
+        directory,
+        'directory',
+        'must not be empty; pass a directory of the app',
+      );
     }
   }
 
@@ -169,7 +196,7 @@ final class SqlitePersistence {
     final String fileName = SqliteFiles.fileName(key.appName, key.databaseUrl);
     final String path = SqliteFiles.join(directory, fileName);
     if (_openPaths.contains(path)) {
-      return engineOverConnection(
+      return _engineOverConnection(
         SqliteConnection.memoryOnly(
           reason:
               'Realtime Database offline cache $fileName: another instance of this database is '
@@ -194,7 +221,7 @@ final class SqlitePersistence {
     if (!connection.isDurable) {
       _openPaths.remove(path);
     }
-    return engineOverConnection(connection, logger: options.log);
+    return _engineOverConnection(connection, logger: options.log);
   }
 
   /// Deletes the store files of [key]: the database file, its side files and its `.bad-` copies.

@@ -24,7 +24,7 @@ void main() {
 
   setUp(() {
     fixture = StoreFixture();
-    persistence = SqlitePersistence(
+    persistence = SqlitePersistence.test(
       fixture.directory,
       options: fixture.options(),
     );
@@ -77,7 +77,7 @@ void main() {
     await failedClear(path);
 
     // A new object, as every call of clearSqlitePersistence makes.
-    await SqlitePersistence(
+    await SqlitePersistence.test(
       fixture.directory,
       options: fixture.options(),
     ).clear(key);
@@ -92,7 +92,7 @@ void main() {
       final String path = persistence.pathOf(key);
       await failedClear(path);
 
-      final PersistenceStorageEngine engine = await SqlitePersistence(
+      final PersistenceStorageEngine engine = await SqlitePersistence.test(
         fixture.directory,
         options: fixture.options(),
       ).open(key);

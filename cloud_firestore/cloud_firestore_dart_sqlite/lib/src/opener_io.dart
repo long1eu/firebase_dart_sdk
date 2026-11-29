@@ -13,7 +13,12 @@ OpenDatabase platformSqliteOpener({
   required bool acceptIndexedDbWriteLoss,
 }) {
   if (directory == null) {
-    throw ArgumentError.notNull('directory');
+    throw ArgumentError.value(
+      directory,
+      'directory',
+      'is required on the Dart VM and Flutter: pass a directory of the app, '
+          'for example the application support directory',
+    );
   }
   return nativeSqliteOpener(directory, pageCacheMb: pageCacheMb);
 }

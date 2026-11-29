@@ -41,7 +41,7 @@ void main() {
       app,
       server,
       persistence: databasePersistence(
-        opener: SqlitePersistence(
+        opener: SqlitePersistence.test(
           fixture.directory,
           options: fixture.options(),
         ).open,

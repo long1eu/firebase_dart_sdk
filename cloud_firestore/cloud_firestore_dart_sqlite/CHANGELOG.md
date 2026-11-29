@@ -1,3 +1,11 @@
+## Unreleased
+
+- `defaultStoragePrefix`, `defaultOpfsWorker` and `defaultSqlite3Wasm` name the defaults of `sqliteOpener`.
+- `SqliteWebSetupException.toString` names the problem and the cause; `SqliteOpfsException.toString` shows the result
+  code.
+- `sqliteOpener()` on the Dart VM without a `directory` throws an `ArgumentError` that says what to pass.
+- Docs: who owns the opened database and the order of terminate and clear.
+
 ## 0.1.3
 
 - The constraint on `cloud_firestore_dart` is `>=0.2.0 <0.4.0` instead of `^0.2.0`, so that the package can be used with

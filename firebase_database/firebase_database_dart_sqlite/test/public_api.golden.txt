@@ -6,6 +6,7 @@ class SqlitePersistence
   clear(PersistenceKey key): Future<void>
   final directory: String
   new SqlitePersistence(String directory, {SqliteStoreOptions options})
+  new SqlitePersistence.test(String directory, {SqliteStoreOptions options})
   open(PersistenceKey key, {(.DatabaseLogLevel, dart.core.String) -> void logger}): Future<PersistenceStorageEngine>
   pathOf(PersistenceKey key): String
 clearSqlitePersistence(String directory, {String appName, Uri databaseUrl}): Future<void>
