@@ -41,38 +41,31 @@ const Duration defaultLaunchGrace = Duration(seconds: 15);
 /// account that relays connections (`ssh -D`, a debugging proxy, a port forward of an editor)
 /// makes a connection of another account read as the person's. Whoever fetched the launch
 /// address through such a relay before a browser that was still starting then has no answer
-/// taken until the browser's own fetch has had this long to come and end the run. 2 seconds
-/// covers the measured starts ([defaultLaunchGrace]: 0.4 to 2.1 seconds) and costs nothing a
-/// person notices: a provider's page is seldom completed sooner. It narrows that race; it does
-/// not close it, and the relay belongs to the same account, which this package does not protect
-/// against.
-const Duration defaultLaunchHold = Duration(seconds: 2);
+/// taken until the browser's own fetch has had this long to come and end the run. 3 seconds is
+/// above the slowest measured start ([defaultLaunchGrace]: 0.4 to 2.1 seconds, the 2.1 a cold
+/// start of Firefox) and costs nothing a person notices: a provider's page is seldom completed
+/// sooner. It narrows that race; it does not close it (a browser can start slower than that),
+/// and the relay belongs to the same account, which this package does not protect against.
+const Duration defaultLaunchHold = Duration(seconds: 3);
 
 /// Runs [flow] on a new loopback server: [presenter] shows the launch address, and the server is
 /// closed when this returns or throws, whatever the reason. See [SecureFlow.run].
 ///
 /// The [LoopbackSettings] of the zone can replace what tells which account a connection belongs
 /// to ([systemPeerOwner]) and how long an answer is held ([defaultLaunchHold], and
-/// [defaultLaunchGrace] when nothing can tell), for tests. With [requireAccountCheck] the run
-/// starts only where a connection of this program itself is recognised as its own; otherwise it
-/// throws a [SecureFlowRefused] with [SecureFlowRefused.accountCheckUnavailable] before the
-/// server is bound.
+/// [defaultLaunchGrace] when nothing can tell), for tests. In a zone that requires the check of
+/// the account ([requiringAccountCheck]) a connection whose account cannot be told ends the run;
+/// [SecureFlow.run] has called [ensureAccountCheck] before.
 Future<T> runOnLoopback<T>(
   SecureFlow<T> flow,
   LoopbackPresenter presenter, {
   required Duration timeout,
   Duration? reportedTimeout,
   Future<void>? cancel,
-  bool requireAccountCheck = false,
 }) async {
   final LoopbackSettings settings = LoopbackSettings.current;
   final PeerOwnerLookup peerOwner = settings.peerOwner ?? systemPeerOwner;
-  if (requireAccountCheck && !await _recognisesOwn(peerOwner)) {
-    throw const SecureFlowRefused(
-      peerCheckUnavailableMessage,
-      accountCheckUnavailable: true,
-    );
-  }
+  final bool requireAccountCheck = accountCheckRequired;
   final LoopbackServer server = await LoopbackServer.bind(
     port: flow.port,
     alsoIPv6: flow.host == SecureFlowHost.localhost,
@@ -94,10 +87,7 @@ Future<T> runOnLoopback<T>(
       launchPath: launchPath,
       peerOwner: peerOwner,
       launchGrace: settings.launchGrace ?? defaultLaunchGrace,
-      launchHold:
-          settings.launchHold ??
-          LoopbackSettings.launchHoldOfTests ??
-          defaultLaunchHold,
+      launchHold: settings.launchHold ?? defaultLaunchHold,
       requireAccountCheck: requireAccountCheck,
     );
     server.listen(round.handle);
@@ -110,6 +100,22 @@ Future<T> runOnLoopback<T>(
     );
   } finally {
     await server.close();
+  }
+}
+
+/// Throws the [SecureFlowRefused] with [SecureFlowRefused.accountCheckUnavailable] unless the
+/// lookup in force (the one of the [LoopbackSettings] of the zone, else [systemPeerOwner])
+/// recognises a connection of this program itself as its own. [SecureFlow.run] calls it for a
+/// run that requires the check of the account, before it prepares the flow, binds the server or
+/// shows anything.
+Future<void> ensureAccountCheck() async {
+  final PeerOwnerLookup peerOwner =
+      LoopbackSettings.current.peerOwner ?? systemPeerOwner;
+  if (!await _recognisesOwn(peerOwner)) {
+    throw const SecureFlowRefused(
+      peerCheckUnavailableMessage,
+      accountCheckUnavailable: true,
+    );
   }
 }
 
@@ -168,7 +174,7 @@ Future<bool> _recognisesOwn(PeerOwnerLookup peerOwner) async {
 ///   fetch, which ends the run.
 /// * When the system cannot tell ([PeerOwner.unknown]), the answer is held until `launchGrace`
 ///   has passed instead. What is left is a browser that needs longer than that to make its
-///   request. A run that requires the check (`requireAccountCheck`) ends instead of holding.
+///   request. A run that requires the check ([requiringAccountCheck]) ends instead of holding.
 ///
 /// The timeout and the cancel end the run whenever they come before its outcome is decided, also
 /// while an answer is being parsed (the work of `map`): the browser that sent that answer gets the

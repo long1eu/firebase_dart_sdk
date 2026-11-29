@@ -14,8 +14,10 @@ import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/discovery.dart'
     show freshnessLifetime, isFresh, parseHttpDate;
 import 'package:secure_flow/src/discovery_http_io.dart' show defaultHttpGet;
-import 'package:test/test.dart';
+import 'package:secure_flow/src/loopback_settings.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'browser.dart';
 
 final Uri _issuer = Uri.parse('https://accounts.example.com');
@@ -103,8 +105,6 @@ TypeMatcher<OidcDiscoveryException> _failure(
 );
 
 void main() {
-  answersAtOnce();
-
   late _FakeHttp http;
   late _Clock clock;
   late MemoryOidcConfigurationCache cache;
@@ -1034,6 +1034,53 @@ void main() {
           redirect.configuration!.tokenEndpoint,
           Uri.parse('https://oauth2.example.com/token'),
         );
+      },
+    );
+
+    test(
+      'a run that requires the check of the account and is refused fetches no document',
+      () async {
+        http.answer(200, json: _document());
+        final List<Uri> shown = <Uri>[];
+        Future<OAuthResult> run(PeerOwner owner) =>
+            LoopbackSettings(
+              peerOwner: (String peer, int peerPort, int localPort) async =>
+                  owner,
+            ).run(
+              () => flow().runWithAccountCheck(
+                presenter: CallbackPresenter((Uri url) async {
+                  url = await launch(url);
+                  shown.add(url);
+                  await send(
+                    'GET',
+                    Uri.parse(url.queryParameters['redirect_uri']!).replace(
+                      path: '/',
+                      queryParameters: <String, String>{
+                        'code': 'the-code',
+                        'state': url.queryParameters['state']!,
+                      },
+                    ),
+                  );
+                }),
+                timeout: const Duration(seconds: 10),
+              ),
+            );
+        await expectLater(
+          run(PeerOwner.unknown),
+          throwsA(
+            isA<SecureFlowRefused>().having(
+              (SecureFlowRefused e) => e.accountCheckUnavailable,
+              'accountCheckUnavailable',
+              isTrue,
+            ),
+          ),
+        );
+        expect(http.requests, isEmpty);
+        expect(shown, isEmpty);
+        // Where the check works, the same run fetches the document and goes on.
+        expect(await run(PeerOwner.own), isA<OAuthRedirect>());
+        expect(http.requests, hasLength(1));
+        expect(shown, hasLength(1));
       },
     );
 

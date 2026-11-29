@@ -418,15 +418,15 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
 
 - It binds 127.0.0.1, plus ::1 on the same port for `localhost` flows (so that no other process can
   answer on ::1 in its place), and no other interface. No other process can bind the same address and port while
-  it listens. On Linux and macOS a second bind of a listening address fails. On Windows a listener that does not
-  ask for exclusive use can lose its port to a second process that sets `SO_REUSEADDR`; Dart sets
-  `SO_EXCLUSIVEADDRUSE` on every listening socket (`ServerSocket::CreateBindListen` in `runtime/bin/socket_win.cc`
-  of the Dart SDK, read in the source). The test for it (`holds its port alone` in `test/launch_test.dart`,
-  Windows only) starts a second process, PowerShell, that tries to bind the server's port with `SO_REUSEADDR` set
-  and exclusive use off, and expects a refusal, next to two controls of its own (a shared port it can take, an
-  exclusive one it cannot). It runs in the `secure-flow-windows` CI job only; it was written on macOS and has not
-  run on a developer's Windows machine, so read the claim as "set by the SDK, and checked by that job when it is
-  green".
+  it listens. On Linux and macOS a second bind of a listening address fails. Windows refuses an `SO_REUSEADDR`
+  bind over another listener: the test (`holds its port alone` in `test/launch_test.dart`, Windows only) checks
+  that the server's port cannot be taken by a second process. It starts PowerShell, which tries to bind the
+  server's port with `SO_REUSEADDR` set and exclusive use off, and expects a refusal, next to three controls of
+  its own: a port whose holder shares it (taken), one whose holder set no option (refused) and one whose holder
+  asked for exclusive use (refused). On the CI runner the listener with no option is refused too, so the test
+  does not show which socket option keeps the port, and so not that Dart sets `SO_EXCLUSIVEADDRUSE` (the Dart
+  SDK's `runtime/bin/socket_win.cc` does, read in the source); it shows that the port cannot be taken over. It
+  runs in the `secure-flow-windows` CI job only and has not run on a developer's Windows machine.
 - The presenter is not shown the URL of the flow. It is shown a **launch address**,
   `http://<host>:<port>/<22 random characters>` (128 bits), and the first GET of it is answered with a redirect to
   the URL of the flow. So the state, the PKCE challenge and the nonce never appear in the arguments of the opener or
@@ -437,10 +437,10 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
 - A request to any other path (not the launch address, not the flow's path) gets a 404 and changes nothing, before
   and after the launch: a web page open in any browser of the machine can send requests to a port it guesses, and
   must not be able to end a sign-in that way. Only someone who has the launch address can end the run.
-- An answer is never taken sooner than **2 seconds** after the launch address was fetched (15 seconds where the
+- An answer is never taken sooner than **3 seconds** after the launch address was fetched (15 seconds where the
   account of a connection cannot be told, see the table below). If someone else fetched the address first, the
   person's browser makes the second fetch within that time, and the run ends before the first one's answer is
-  read. The cost: a flow that completes in under 2 seconds (a provider that redirects straight back) waits out the
+  read. The cost: a flow that completes in under 3 seconds (a provider that redirects straight back) waits out the
   rest.
 - A connection that does not come from `127.0.0.1`, `::1` or `::ffff:127.0.0.1` exactly is refused and ends the
   run, on every system and before any lookup: a client of the same machine can connect to 127.0.0.1 from another
@@ -491,24 +491,32 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
   | Anything else (Fuchsia, a system this package does not know), and Linux or macOS when the lookup fails | Any connection from a loopback address, but the answer is **held**, unparsed, until 15 seconds have passed since the launch address was fetched, and a second fetch of it ends the run. | A window: another account wins only if it fetches the launch address first **and** the person's browser does not fetch it within those 15 seconds (it is then the second fetch: the run ends, and the page says the address was opened again). A cold browser start was measured at 0.4 to 2.1 seconds. The cost: an answer that comes sooner than 15 seconds after the launch waits out the rest. |
 
   In the last row, a flow that would give another account lasting access should not run at all. Say so with
-  `run(requireAccountCheck: true)`: the run then throws a `SecureFlowRefused` whose `accountCheckUnavailable` is
-  true before the server is bound and before anything is shown, and a connection whose account cannot be told
-  during the run ends it instead of being held. `linkWithOAuthLoopback` and `linkWithApple` of
-  `firebase_auth_providers_dart` always set it; `authorizeWithOAuthLoopback` and `authorizeWithApple` take the
-  same parameter, for a link you compose yourself with `linkWithCredential`. The default is false, and a sign-in
-  goes on, so show the person which account they signed in to. A Linux app in a snap or a flatpak was not
+  `flow.runWithAccountCheck(...)` in place of `flow.run(...)` (an extension, `SecureFlowAccountCheck`, with the
+  parameters of `run`): the run then throws a `SecureFlowRefused` whose `accountCheckUnavailable` is true before
+  the flow is prepared (no discovery document is fetched), before the server is bound and before anything is
+  shown, and a connection whose account cannot be told during the run ends it instead of being held.
+  `linkWithOAuthLoopback` and `linkWithApple` of `firebase_auth_providers_dart` always use it;
+  `authorizeWithOAuthLoopback` and `authorizeWithApple` take `requireAccountCheck: true` for it, for a link you
+  compose yourself with `linkWithCredential`. A plain `run` does not require the check, and a sign-in goes on,
+  so show the person which account they signed in to. A Linux app in a snap or a flatpak was not
   measured: where its `/proc/net/tcp` does not show the server's own socket, it is in the last row too.
 
   **In every row: a forwarder of the person's own account.** The check sees who made the connection to the
   loopback server, not who is behind it. A program of the person's account that relays connections (`ssh -D` or
   `ssh -L`, a debugging proxy, a container's port forward) makes a connection of anyone who can reach it read as
   the person's own; it is "another program of the same account" from the bullet above. What is left against it is
-  the launch address being used once and the 2 seconds: a foreign fetch through the forwarder is followed by the
+  the launch address being used once and the 3 seconds: a foreign fetch through the forwarder is followed by the
   person's own fetch, which ends the run, unless the person's browser never gets to fetch the address at all.
 
+  **A forwarder that runs as root** reads as the app's own in the same way, on Linux and macOS: a VPN or a
+  container runtime that does its networking in a root process (userspace networking), a system-wide proxy.
+  Whoever can reach such a forwarder, another account or another machine included, then counts as root, and what
+  is left is again the launch address being used once and the 3 seconds.
+
   **WSL2.** With a browser on the Windows side, the connection reaches the Linux loopback server through WSL's
-  localhost relay, which runs as root inside the distribution. That is why a connection of user id 0 is accepted
-  on Linux; before, such a sign-in was refused as another account's. Not measured on a WSL2 machine. With
+  localhost relay, which runs as root inside the distribution: one such root forwarder. That is why a connection
+  of user id 0 is accepted on Linux; before, such a sign-in was refused as another account's. **Not measured on
+  a WSL2 machine**: that the relay's connection reads as user id 0 is taken from how WSL2 is built, not seen. With
   `networkingMode=mirrored` or a relay that connects from another address than 127.0.0.1 or ::1, the connection is
   refused; use a `ConsolePresenter` and a browser inside the distribution, or forward the port.
 

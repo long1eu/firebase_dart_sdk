@@ -11,8 +11,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:secure_flow/secure_flow.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'browser.dart';
 
 /// The state format of the relay (README, "Sign in with Apple through a relay").
@@ -115,8 +116,6 @@ Future<Object> _errorOf(Future<Object?> future) => future.then<Object>(
 AppleWebFlow _flow() => AppleWebFlow(relay: relay, hashedNonce: hashedNonce);
 
 void main() {
-  answersAtOnce();
-
   group('the state the relay reads', () {
     test(
       'every state matches the relay grammar, over many flows and ports',

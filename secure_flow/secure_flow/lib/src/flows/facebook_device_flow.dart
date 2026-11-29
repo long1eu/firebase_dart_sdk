@@ -347,21 +347,17 @@ final class FacebookDeviceFlow extends SecureFlow<FacebookDeviceToken> {
   /// Only this flow's own [run] has that default: a mapped flow (`flow.map(...).run()`) is a
   /// plain [SecureFlow], and without a timeout it waits [SecureFlow.defaultTimeout] (five
   /// minutes), less than the code's lifetime. Pass a timeout to it.
-  ///
-  /// [requireAccountCheck] changes nothing here: this flow has no loopback server.
   @override
   Future<FacebookDeviceToken> run({
     SecurePresenter? presenter,
     SecureEnvironment? environment,
     Duration? timeout,
     Future<void>? cancel,
-    bool requireAccountCheck = false,
   }) => super.run(
     presenter: presenter,
     environment: environment,
     timeout: timeout ?? facebookDeviceDefaultTimeout,
     cancel: cancel,
-    requireAccountCheck: requireAccountCheck,
   );
 
   /// Polls until Facebook answers for good; without the signal of [run] it polls until the code

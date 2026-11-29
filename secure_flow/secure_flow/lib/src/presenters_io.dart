@@ -51,7 +51,7 @@ Future<void> openInSystemBrowser(Uri url) => openWithBrowserCommand(
 /// request ([SecureFlow.run] describes the launch). On Linux and macOS the launch address and the
 /// answer are taken only from a connection of this program's own account (or of root), so
 /// another account that reads the launch address can end the run but not answer it. An answer
-/// waits until 2 seconds have passed since the launch address was fetched, and 15 seconds where
+/// waits until 3 seconds have passed since the launch address was fetched, and 15 seconds where
 /// the system cannot tell the account, for a second request to the launch address, which ends
 /// the run.
 ///

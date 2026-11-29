@@ -13,8 +13,9 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:secure_flow/src/loopback_settings.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'harness.dart';
 import 'launch.dart';
 
@@ -105,7 +106,6 @@ const SecureEnvironment _desktop = SecureEnvironment(
 );
 
 void main() {
-  answersAtOnce();
   group('without a relay', () {
     test(
       'canSignInWithApple is false on a desktop with a browser and a terminal',

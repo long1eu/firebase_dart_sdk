@@ -71,7 +71,7 @@ import 'oauth_loopback.dart';
 /// process's arguments. On Linux (with a readable `/proc/net`) and macOS (with `/usr/sbin/lsof`)
 /// the server accepts connections of this program's own user id (or of root) only, and one of
 /// another account, or from an address that is not 127.0.0.1 or ::1, ends the flow. An answer is
-/// taken no sooner than 2 seconds after the launch address was fetched. Windows relies on per-user process protection; an administrator can see
+/// taken no sooner than 3 seconds after the launch address was fetched. Windows relies on per-user process protection; an administrator can see
 /// everything. Android and iOS have no check: the browser is opened through the system and apps
 /// are sandboxed from each other. Anywhere else, or when that lookup fails, the answer is held until 15 seconds after
 /// the launch and a second fetch of the launch address ends the flow. A flow that is ended this way
@@ -79,7 +79,7 @@ import 'oauth_loopback.dart';
 /// account is not kept out; see "What it does not protect against" in the `secure_flow` README.
 ///
 ///
-/// [requireAccountCheck] is that of `SecureFlow.run`: with it the flow runs on the loopback
+/// With [requireAccountCheck] (`SecureFlowAccountCheck.runWithAccountCheck` of `secure_flow`) the flow runs on the loopback
 /// server only where the system tells which account of the computer a connection belongs to, and
 /// throws `operation-not-supported-in-this-environment` before anything is shown where it cannot
 /// (the `cause` is the `SecureFlowRefused`, whose `accountCheckUnavailable` is true). Pass true

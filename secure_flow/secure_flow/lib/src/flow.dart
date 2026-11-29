@@ -8,6 +8,7 @@ import 'package:secure_flow/src/environment.dart';
 import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/loopback_runner_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/loopback_server.dart';
+import 'package:secure_flow/src/loopback_settings.dart';
 import 'package:secure_flow/src/origins.dart';
 import 'package:secure_flow/src/presenter.dart';
 
@@ -254,21 +255,12 @@ abstract class SecureFlow<T> {
   /// is not a GET, or a request from a connection of another account of the machine (on Linux and
   /// macOS, where the system tells; everywhere, one that does not come from 127.0.0.1 or ::1). No
   /// answer is accepted after that; run the flow again. A request to a path that is not part of
-  /// the flow gets a 404 and changes nothing. An answer is never taken sooner than 2 seconds
+  /// the flow gets a 404 and changes nothing. An answer is never taken sooner than 3 seconds
   /// after the launch address was fetched, so that a second fetch of it can still end the run;
   /// where the system cannot tell the account of a connection, the wait is 15 seconds.
   ///
-  /// With [requireAccountCheck], a run on the loopback server takes part only where the system
-  /// tells which account a connection belongs to. Where it cannot (the 15 second case above),
-  /// the run throws a [SecureFlowRefused] with [SecureFlowRefused.accountCheckUnavailable] before
-  /// the server is bound and before anything is shown, and a connection whose account cannot be
-  /// told during the run ends it instead of being held. Set it when the result changes an
-  /// account for good and without a sign the person would notice: linking a provider to the
-  /// signed-in user, for example. A sign-in that another account completes signs the app in to
-  /// that account's identity, which the person sees; a link it completes adds its identity to
-  /// the person's account. It changes nothing for a presenter that completes the flow itself
-  /// ([presentDirectly]: a provider app, a terminal prompt, a device code), which has no
-  /// loopback server.
+  /// A run whose result changes an account for good (a link) can require the check of the
+  /// account: see [SecureFlowAccountCheck.runWithAccountCheck].
   ///
   /// The timeout and [cancel] bound the whole run, with every presenter, the work of [parse] and
   /// [map] included (an OAuth code exchange): when either comes while an answer is being parsed,
@@ -282,7 +274,6 @@ abstract class SecureFlow<T> {
     SecureEnvironment? environment,
     Duration? timeout,
     Future<void>? cancel,
-    bool requireAccountCheck = false,
   }) async {
     timeout ??= defaultTimeout;
     final SecurePresenter chosen = presenter == null
@@ -307,6 +298,14 @@ abstract class SecureFlow<T> {
       );
     }
     final Stopwatch clock = Stopwatch()..start();
+    if (accountCheckRequired) {
+      // Before prepare(): a run that is refused fetches nothing (no discovery document).
+      await withDeadline(
+        ensureAccountCheck(),
+        timeout: timeout,
+        cancel: cancel,
+      );
+    }
     final Completer<void> stop = Completer<void>();
     final SecureFlow<T> prepared;
     try {
@@ -328,7 +327,6 @@ abstract class SecureFlow<T> {
       timeout: remaining,
       reportedTimeout: timeout,
       cancel: cancel,
-      requireAccountCheck: requireAccountCheck,
     );
   }
 
@@ -422,6 +420,42 @@ abstract class SecureFlow<T> {
   /// and the cancel of [run]: when either ends the run first, its result is dropped.
   SecureFlow<R> map<R>(FutureOr<R> Function(T value) convert) =>
       _MappedFlow<T, R>(this, convert);
+}
+
+/// [SecureFlow.run] for a result that changes an account for good.
+extension SecureFlowAccountCheck<T> on SecureFlow<T> {
+  /// [SecureFlow.run], which takes part on the loopback server only where the system tells which
+  /// account a connection belongs to.
+  ///
+  /// Where it cannot (the 15 second case of [SecureFlow.run]), the run throws a
+  /// [SecureFlowRefused] with [SecureFlowRefused.accountCheckUnavailable] before the flow is
+  /// prepared (no discovery document is fetched), before the server is bound and before anything
+  /// is shown, and a connection whose account cannot be told during the run ends it instead of
+  /// being held. Use it when the result changes an account for good and without a sign the
+  /// person would notice: linking a provider to the signed-in user, for example. A sign-in that
+  /// another account completes signs the app in to that account's identity, which the person
+  /// sees; a link it completes adds its identity to the person's account.
+  ///
+  /// It changes nothing for a presenter that completes the flow itself
+  /// ([SecureFlow.presentDirectly]: a provider app, a terminal prompt, a device code, so every
+  /// `FacebookDeviceFlow`), which has no loopback server.
+  ///
+  /// The requirement holds for every run that starts inside this one (a flow that a `map` or a
+  /// presenter of yours runs), and for a flow whose `run` is overridden as long as it ends in
+  /// [SecureFlow.run]; the parameters are those of [SecureFlow.run].
+  Future<T> runWithAccountCheck({
+    SecurePresenter? presenter,
+    SecureEnvironment? environment,
+    Duration? timeout,
+    Future<void>? cancel,
+  }) => requiringAccountCheck(
+    () => run(
+      presenter: presenter,
+      environment: environment,
+      timeout: timeout,
+      cancel: cancel,
+    ),
+  );
 }
 
 final class _MappedFlow<T, R> extends SecureFlow<R> {

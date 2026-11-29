@@ -12,8 +12,9 @@ import 'dart:io';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_auth_providers_dart/src/app_verification.dart'
     show appVerificationFields;
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'launch.dart';
 
 const String _siteKey = '6LcTestSiteKey-for_the_loopback_page_0001';
@@ -89,7 +90,6 @@ TypeMatcher<FirebaseAuthException> _authError(String code) =>
     );
 
 void main() {
-  answersAtOnce();
   test(
     'the page renders the project key in the request language; its token is the proof',
     () async {

@@ -5,10 +5,13 @@ import 'dart:io';
 
 import 'package:secure_flow/src/loopback_settings.dart';
 
-/// Makes the loopback server of every run of this test file take an answer at once: without it
-/// each run waits until 2 seconds have passed since the launch address was fetched. A test of
-/// that wait sets its own time with a [LoopbackSettings].
-void answersAtOnce() => LoopbackSettings.launchHoldOfTests = Duration.zero;
+/// Runs [body] so that the loopback server of every run that starts inside it takes an answer at
+/// once: without it each run waits until 3 seconds have passed since the launch address was
+/// fetched. The setting is in the zone of [body] only; `at_once.dart` has a `test` that does
+/// this for every test of a file. A test of that wait sets its own time with a
+/// [LoopbackSettings].
+R answeringAtOnce<R>(R Function() body) =>
+    const LoopbackSettings(launchHold: Duration.zero).run(body);
 
 /// Fetches the launch address [shown] once and returns the URL of the flow it redirects to.
 Future<Uri> followLaunch(Uri shown) async {

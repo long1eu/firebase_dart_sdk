@@ -13,16 +13,16 @@
   (a macOS app with the App Sandbox), they throw `operation-not-supported-in-this-environment` before the browser opens: sign in with the
   provider first, then link from a session where the check works. Sign-in and reauthentication still run there; the
   answer is held until 15 seconds after the launch. `linkWithApple` with the native sheet is not affected.
-- `authorizeWithOAuthLoopback` and `authorizeWithApple` take `requireAccountCheck` (default false), the parameter
-  of `SecureFlow.run` in `secure_flow` 0.4.1. Pass true when you link the result yourself with
+- `authorizeWithOAuthLoopback` and `authorizeWithApple` take `requireAccountCheck` (default false): with true the
+  flow runs with `runWithAccountCheck` of `secure_flow` 0.4.1. Pass true when you link the result yourself with
   `linkWithCredential`: the flow is then refused like `linkWithOAuthLoopback` where the connection cannot be
   checked. The two link methods set it through this public parameter; the package no longer imports a private
   library of `secure_flow` for it. The refusal's `cause` is the `SecureFlowRefused` (`accountCheckUnavailable`).
 - A browser flow that something else took part in (a second fetch of the launch address, a request from another
   account or from an address that is not 127.0.0.1 or ::1) ends with `argument-error`, whose `cause` is the
   `SecureFlowRefused`. A request to another path of the loopback server gets a 404 and the flow goes on, as before.
-- A browser flow takes the answer no sooner than 2 seconds after the launch address was fetched, so a sign-in that
-  the provider completes at once returns up to 2 seconds later.
+- A browser flow takes the answer no sooner than 3 seconds after the launch address was fetched, so a sign-in that
+  the provider completes at once returns up to 3 seconds later.
 - `authorizeWithOAuthLoopback`: the message of the `invalid-credential` for an `exchangeCode` that throws names the
   type of the error only (its text can hold a URL or an answer of your server); the error itself is the `cause`.
 - Docs: `AppleSignInResult.idToken` says what was checked on each path. Through the relay: the issuer, the audience,

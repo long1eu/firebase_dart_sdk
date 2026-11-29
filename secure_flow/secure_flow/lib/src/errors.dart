@@ -59,7 +59,7 @@ final class SecureFlowRefused extends SecureFlowException {
     this.accountCheckUnavailable = false,
   });
 
-  /// True when the run was started with `requireAccountCheck` (`SecureFlow.run`) on a system
+  /// True when the run was started with `SecureFlowAccountCheck.runWithAccountCheck` on a system
   /// that cannot tell which account a connection to the loopback server belongs to. The run
   /// ended before anything was shown, and it ends the same way every time on this system:
   /// running it again does not help. False for every other refusal.

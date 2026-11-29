@@ -15,8 +15,9 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_auth_providers_dart/src/phone_auth.dart'
     show redactPhoneSecrets;
 import 'package:http/http.dart' as http;
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'fakes.dart';
 import 'harness.dart';
 import 'launch.dart';
@@ -123,7 +124,6 @@ Future<FirebaseAuthException> authError(Future<Object?> operation) async {
 }
 
 void main() {
-  answersAtOnce();
   late PhoneBackend server;
   late FakeBackend backend;
   late FirebaseUserAuth auth;

@@ -15,8 +15,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:secure_flow/src/loopback_settings.dart';
 import 'package:secure_flow/src/peer_owner.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'harness.dart';
 import 'launch.dart';
 
@@ -175,7 +176,6 @@ Future<bool> _listenerAnswers(Uri redirectUri) async {
 }
 
 void main() {
-  answersAtOnce();
   late FakeIdentityProvider idp;
   late FollowingPresenter presenter;
   late http.Client client;

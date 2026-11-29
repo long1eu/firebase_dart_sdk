@@ -25,7 +25,7 @@ typedef PeerOwnerLookup =
     Future<PeerOwner> Function(String peer, int peerPort, int localPort);
 
 /// The message of the `SecureFlowRefused` a run ends with, before anything is shown, when it
-/// requires the check of the account (`SecureFlow.run` with `requireAccountCheck`) and the system
+/// requires the check of the account (`SecureFlowAccountCheck.runWithAccountCheck`) and the system
 /// cannot make it. That error has `SecureFlowRefused.accountCheckUnavailable` set.
 const String peerCheckUnavailableMessage =
     'This system cannot tell which account a connection to the loopback server belongs to, '
@@ -76,8 +76,27 @@ List<int>? _addressBytes(String text) {
   }
 }
 
-/// Settings of the runs on the loopback server that start inside [run]. They travel in the zone,
-/// so that no public API carries them: the tests replace the lookup and the times.
+final Object _accountCheckKey = Object();
+
+/// Whether the runs that start in the current zone require the check of the account
+/// ([requiringAccountCheck]).
+bool get accountCheckRequired => Zone.current[_accountCheckKey] == true;
+
+/// Runs [body] so that every run of a flow that starts inside it requires the check of the
+/// account (`SecureFlowAccountCheck.runWithAccountCheck`). Nothing turns the requirement off
+/// again inside [body]: no [LoopbackSettings] and no nested call.
+R requiringAccountCheck<R>(R Function() body) =>
+    runZoned(body, zoneValues: <Object, Object>{_accountCheckKey: true});
+
+/// For tests only, and internal to this package (it is not exported, and this package has no
+/// dependency, so it cannot carry the `@internal` and `@visibleForTesting` of `package:meta`):
+/// settings of the runs on the loopback server that start inside [run].
+///
+/// They travel in the zone and in nothing else: there is no static or global state, so a run
+/// that starts outside [run] has the lookup of the system and the default times, whatever a test
+/// (or any other code) set elsewhere. They cannot relax a run that requires the check of the
+/// account ([requiringAccountCheck]): such a run goes on only when the lookup in force answers
+/// [PeerOwner.own], replaced or not.
 final class LoopbackSettings {
   /// Settings; what is left out keeps the value of the settings around it.
   const LoopbackSettings({this.peerOwner, this.launchGrace, this.launchHold});
@@ -87,11 +106,6 @@ final class LoopbackSettings {
       Zone.current[_zoneKey] as LoopbackSettings? ?? const LoopbackSettings();
 
   static final Object _zoneKey = Object();
-
-  /// For the tests of a whole file, which answer at once and would wait out the hold in every
-  /// run: replaces the default of [launchHold] where no settings of a zone give one. Never set
-  /// in an app.
-  static Duration? launchHoldOfTests;
 
   /// Tells which account a connection belongs to; null for the lookup of the system.
   final PeerOwnerLookup? peerOwner;

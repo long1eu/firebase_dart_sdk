@@ -8,10 +8,13 @@ import 'dart:io';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/loopback_settings.dart';
 
-/// The simulated browser answers at once, where a person needs seconds: without this, every run
-/// of a test file would hold its answer for the two seconds after the launch
-/// (`defaultLaunchHold`). `launch_test.dart` tests the hold itself. Call it first in `main`.
-void answersAtOnce() => LoopbackSettings.launchHoldOfTests = Duration.zero;
+/// Runs [body] so that the loopback server of every run that starts inside it takes an answer at
+/// once. The simulated browser answers at once, where a person needs seconds: without this,
+/// every run would hold its answer for the three seconds after the launch (`defaultLaunchHold`).
+/// The setting is in the zone of [body] only. `at_once.dart` has a `test` that does this for
+/// every test of a file; `launch_test.dart` tests the hold itself.
+R answeringAtOnce<R>(R Function() body) =>
+    const LoopbackSettings(launchHold: Duration.zero).run(body);
 
 /// What the simulated browser got back.
 class Answer {

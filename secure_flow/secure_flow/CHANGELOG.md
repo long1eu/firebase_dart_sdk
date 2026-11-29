@@ -12,16 +12,17 @@
   before: a web page in any browser of the machine must not be able to end a sign-in by requesting a port it
   guesses. **What changes for callers:** a presenter that reads the URL it is shown (its query, its host) now sees
   the launch address; open it as it is.
-- **An answer is taken no sooner than 2 seconds after the launch address was fetched**, on every system. If someone
+- **An answer is taken no sooner than 3 seconds after the launch address was fetched**, on every system. If someone
   else fetched the address first (through a program of the person's own account that relays connections, which the
   check of the account cannot see through), the person's browser makes the second fetch within that time and the
   run ends before the first one's answer is read. A flow that completes faster waits out the rest, so a result can
-  arrive up to 2 seconds later than before.
+  arrive up to 3 seconds later than before.
 - **Security: on Linux and macOS the loopback server accepts connections of its own account only.** For the fetch of
   the launch address, the flow's page and the answer, it looks up the owner of the client's end of the connection:
   `/proc/net/tcp` and `/proc/net/tcp6` on Linux, `/usr/sbin/lsof` on macOS, compared with the effective user id
   (`/proc/self/status` on Linux, `/usr/bin/id -u` on macOS). A connection of user id 0 (root) counts as the app's
-  own: root can read the app anyway, and WSL2 relays a Windows browser's connection through a root process. A
+  own: root can read the app anyway, and WSL2 relays a Windows browser's connection through a root process (so
+  does any other forwarder that runs as root, a VPN with userspace networking for example; see the README). A
   connection of another account (or one the system does not list for this account, or the overflow id 65534, or on
   Linux a row of a socket that no process holds) is refused and ends the run with a `SecureFlowRefused`. On every
   system, a connection that does not come from 127.0.0.1, ::1 or ::ffff:127.0.0.1 exactly is refused and ends the
@@ -32,12 +33,13 @@
   `/proc/net`, `lsof` cannot run, as in a macOS app with the App Sandbox), the answer is held, unparsed, until 15 seconds have passed since the launch
   address was fetched; a second fetch of it ends the run. So on those systems a result can arrive up to 15 seconds
   later than before. The README has the table of what each system guarantees.
-- `SecureFlow.run` (and `FacebookDeviceFlow.run`) take `requireAccountCheck` (default false). With true, a run on
-  the loopback server throws a `SecureFlowRefused` before the server is bound and before anything is shown where
-  the system cannot tell the account of a connection (the 15 second case), and a connection it cannot check during
-  the run ends it. `SecureFlowRefused.accountCheckUnavailable` (new, false otherwise) is true for that refusal.
-  Set it for a flow whose result changes an account for good, such as a link. Not breaking for callers; a class
-  of your own that overrides `run` adds the parameter.
+- New: `flow.runWithAccountCheck(...)`, an extension (`SecureFlowAccountCheck`) with the parameters of `run`. A
+  run on the loopback server then throws a `SecureFlowRefused` before the flow is prepared (no discovery request),
+  before the server is bound and before anything is shown where the system cannot tell the account of a
+  connection (the 15 second case), and a connection it cannot check during the run ends it.
+  `SecureFlowRefused.accountCheckUnavailable` (new, false otherwise) is true for that refusal. Use it for a flow
+  whose result changes an account for good, such as a link. `SecureFlow.run` and `FacebookDeviceFlow.run` keep
+  their 0.4.0 signatures, so a class of your own that implements or overrides `run` compiles as before.
 - The page of a flow is built only after the state of the request was checked, so a GET of a pageless flow's path
   without the state now gets the 400 `state` refusal instead of a 404. The session path is compared in constant
   time.

@@ -33,22 +33,26 @@ final class Harness {
     'secure_flow_kit_test_',
   );
 
+  /// The loopback servers of the run take an answer at once, not 3 seconds after the launch:
+  /// the setting is in the zone of this run only.
   Future<List<CheckResult>> run({
     Set<String>? only,
     Future<void>? cancel,
     Duration flowTimeout = const Duration(seconds: 20),
-  }) => runKit(
-    KitConfig.fromEnvironment(environment),
-    only: only,
-    client: services.client,
-    discoveryGet: discovery.get,
-    oauthPresenter: browser.presenter,
-    recaptchaPresenter: recaptcha,
-    facebookPost: graph.post,
-    flowTimeout: flowTimeout,
-    temporaryRoot: root,
-    cancel: cancel,
-    out: lines.add,
+  }) => const LoopbackSettings(launchHold: Duration.zero).run(
+    () => runKit(
+      KitConfig.fromEnvironment(environment),
+      only: only,
+      client: services.client,
+      discoveryGet: discovery.get,
+      oauthPresenter: browser.presenter,
+      recaptchaPresenter: recaptcha,
+      facebookPost: graph.post,
+      flowTimeout: flowTimeout,
+      temporaryRoot: root,
+      cancel: cancel,
+      out: lines.add,
+    ),
   );
 
   String get output => lines.join('\n');
@@ -64,8 +68,6 @@ Map<String, Outcome> outcomes(List<CheckResult> results) => <String, Outcome>{
 };
 
 void main() {
-  // The loopback server takes an answer at once, not 2 seconds after the launch.
-  LoopbackSettings.launchHoldOfTests = Duration.zero;
   late Harness harness;
   Harness? created;
 
@@ -789,16 +791,20 @@ void main() {
 Future<void> _runKitAgainstFakes(String root) async {
   final FakeBrowser browser = FakeBrowser();
   final FakeServices services = FakeServices(browser);
-  final List<CheckResult> results = await runKit(
-    KitConfig.fromEnvironment(fullEnvironment()),
-    client: services.client,
-    discoveryGet: FakeDiscovery().get,
-    oauthPresenter: browser.presenter,
-    recaptchaPresenter: FakeRecaptcha(),
-    facebookPost: FakeGraph().post,
-    temporaryRoot: Directory(root),
-    out: (String _) {},
-  );
+  // As in Harness.run: the fake browser answers at once, and the test bounds the whole run.
+  final List<CheckResult> results =
+      await const LoopbackSettings(launchHold: Duration.zero).run(
+        () => runKit(
+          KitConfig.fromEnvironment(fullEnvironment()),
+          client: services.client,
+          discoveryGet: FakeDiscovery().get,
+          oauthPresenter: browser.presenter,
+          recaptchaPresenter: FakeRecaptcha(),
+          facebookPost: FakeGraph().post,
+          temporaryRoot: Directory(root),
+          out: (String _) {},
+        ),
+      );
   if (results.any((CheckResult r) => r.outcome != Outcome.pass)) {
     throw StateError('a check did not pass: $results');
   }

@@ -10,8 +10,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:secure_flow/secure_flow.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'browser.dart';
 
 const String _siteKey = '6LcTestSiteKey-for_the_loopback_page_0001';
@@ -115,8 +116,6 @@ final class _NumberFlow extends SecureFlow<int> {
 }
 
 void main() {
-  answersAtOnce();
-
   group('OAuthFlow on the server', () {
     test(
       'the redirect with the state is the result; the server is closed after',

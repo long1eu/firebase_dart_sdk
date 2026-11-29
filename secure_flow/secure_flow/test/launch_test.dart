@@ -72,15 +72,14 @@ Future<T> _run<T>(
       peerOwner: peerOwner,
       launchGrace: launchGrace,
       launchHold: launchHold,
-    ).run(
-      () => flow.run(
-        presenter: CallbackPresenter((Uri shown) {
-          browsing = browser(shown);
-        }),
-        timeout: timeout,
-        requireAccountCheck: requirePeerCheck,
-      ),
-    );
+    ).run(() {
+      final CallbackPresenter presenter = CallbackPresenter((Uri shown) {
+        browsing = browser(shown);
+      });
+      return requirePeerCheck
+          ? flow.runWithAccountCheck(presenter: presenter, timeout: timeout)
+          : flow.run(presenter: presenter, timeout: timeout);
+    });
   } finally {
     await browsing;
   }
@@ -638,8 +637,8 @@ void main() {
   });
 
   group('the hold after the launch', () {
-    test('is 2 seconds, and 15 where the account cannot be told', () {
-      expect(defaultLaunchHold, const Duration(seconds: 2));
+    test('is 3 seconds, and 15 where the account cannot be told', () {
+      expect(defaultLaunchHold, const Duration(seconds: 3));
       expect(defaultLaunchGrace, const Duration(seconds: 15));
     });
 
@@ -922,6 +921,143 @@ void main() {
       },
     );
 
+    test('no settings of a test relax a run that requires the check: only a lookup that '
+        'answers own lets it run', () async {
+      // The times at zero, and settings set again inside the run that requires the check.
+      for (final Future<OAuthRedirect> Function() run
+          in <Future<OAuthRedirect> Function()>[
+            () =>
+                const LoopbackSettings(
+                  launchGrace: Duration.zero,
+                  launchHold: Duration.zero,
+                ).run(
+                  () => LoopbackSettings(peerOwner: _unknown).run(
+                    () => _oauth().runWithAccountCheck(
+                      presenter: CallbackPresenter(
+                        (Uri url) => fail('shown $url'),
+                      ),
+                      timeout: const Duration(seconds: 10),
+                    ),
+                  ),
+                ),
+            () => _RunsInside(
+              // What a flow, a presenter or a map does inside the run cannot undo it either.
+              () =>
+                  LoopbackSettings(
+                    peerOwner: _unknown,
+                    launchGrace: Duration.zero,
+                    launchHold: Duration.zero,
+                  ).run(
+                    () => _oauth().run(
+                      presenter: CallbackPresenter(
+                        (Uri url) => fail('shown $url'),
+                      ),
+                      timeout: const Duration(seconds: 10),
+                    ),
+                  ),
+            ).runWithAccountCheck(),
+          ]) {
+        expect(
+          await _errorOf(run()),
+          isA<SecureFlowRefused>().having(
+            (SecureFlowRefused e) => e.accountCheckUnavailable,
+            'accountCheckUnavailable',
+            isTrue,
+          ),
+        );
+      }
+      // The same settings with a lookup that answers own: the run goes on.
+      final OAuthRedirect redirect = await _run(
+        _oauth(),
+        (Uri url) async {
+          await send('GET', _redirect(await launch(url)));
+        },
+        peerOwner: _own,
+        launchGrace: Duration.zero,
+        requirePeerCheck: true,
+      );
+      expect(redirect.parameters['code'], 'c');
+    });
+
+    test(
+      'a run outside the settings of a test is not changed by them, during or after',
+      () async {
+        // A run with the hold at zero and a lookup of its own goes on meanwhile.
+        final Completer<void> release = Completer<void>();
+        final Future<OAuthRedirect> inside = _run(_oauth(), (Uri url) async {
+          final Uri authorize = await launch(url);
+          await release.future;
+          await send('GET', _redirect(authorize));
+        }, peerOwner: _own);
+        // Outside: the lookup of the system, and the default hold. The answer is not taken
+        // within the first second, as it is at once under the settings.
+        final List<PeerOwner> asked = <PeerOwner>[];
+        Future<void> outside() async {
+          expect(LoopbackSettings.current.launchHold, isNull);
+          expect(LoopbackSettings.current.peerOwner, isNull);
+          expect(LoopbackSettings.current.launchGrace, isNull);
+          final Stopwatch sinceLaunch = Stopwatch();
+          final int before = _parsed;
+          int parsedMidway = -1;
+          Future<void>? browsing;
+          await _oauth().run(
+            presenter: CallbackPresenter((Uri url) {
+              browsing = () async {
+                final Uri authorize = await launch(url);
+                sinceLaunch.start();
+                final Future<Answer> answer = send('GET', _redirect(authorize));
+                await Future<void>.delayed(const Duration(seconds: 1));
+                parsedMidway = _parsed;
+                expect((await answer).status, 200);
+              }();
+            }),
+            timeout: const Duration(seconds: 30),
+          );
+          await browsing;
+          expect(parsedMidway, before, reason: 'taken before the hold passed');
+          expect(
+            sinceLaunch.elapsed,
+            greaterThanOrEqualTo(
+              defaultLaunchHold - const Duration(milliseconds: 200),
+            ),
+          );
+        }
+
+        await outside();
+        release.complete();
+        await inside;
+        // And after settings were used: nothing of them is left.
+        await LoopbackSettings(
+          peerOwner: (String a, int b, int c) async {
+            asked.add(PeerOwner.own);
+            return PeerOwner.own;
+          },
+          launchHold: Duration.zero,
+        ).run(() async {});
+        await outside();
+        expect(asked, isEmpty);
+      },
+      // The real lookup of the system and twice the default hold.
+      testOn: 'linux || mac-os',
+      timeout: const Timeout(Duration(seconds: 60)),
+    );
+
+    test(
+      'a class with the run of 0.4.0 still compiles, and the check reaches its run',
+      () async {
+        bool required = false;
+        final _RunsInside<int> flow = _RunsInside<int>(() async {
+          required = accountCheckRequired;
+          return 1;
+        });
+        await flow.run();
+        expect(required, isFalse);
+        await flow.runWithAccountCheck();
+        expect(required, isTrue);
+        expect(accountCheckRequired, isFalse);
+      },
+    );
+
     test('a run that requires the check runs where the check works', () async {
       final OAuthRedirect redirect = await _run(
         _oauth(),
@@ -973,7 +1109,7 @@ void main() {
                 authorizationUrl: (String redirectUri) =>
                     Uri.https('idp.example', '/authorize'),
                 state: _state,
-              ).run(presenter: app, requireAccountCheck: true),
+              ).runWithAccountCheck(presenter: app),
             );
         expect(result, isA<OAuthTokens>());
         expect(app.requests, 1);
@@ -1547,6 +1683,9 @@ void main() {
         };
         // The probe is able to take a port: one whose holder shares it.
         expect(outcome['control-shared'], 'bound');
+        // It is refused one whose holder set no option at all: so a refusal of the server's
+        // port below shows that the port cannot be taken over, not which option Dart set.
+        expect(outcome['control-default'], startsWith('refused:'));
         // And it is refused one whose holder asked for exclusive use.
         expect(outcome['control-exclusive'], startsWith('refused:'));
         // The server's port is refused in the same way.
@@ -1754,6 +1893,25 @@ void main() {
   });
 }
 
+/// A flow of an app written against 0.4.0: it implements [SecureFlow] and its `run` has the
+/// parameters of 0.4.0, no more. [body] is what its run does.
+final class _RunsInside<T> implements SecureFlow<T> {
+  _RunsInside(this.body);
+
+  final Future<T> Function() body;
+
+  @override
+  Future<T> run({
+    SecurePresenter? presenter,
+    SecureEnvironment? environment,
+    Duration? timeout,
+    Future<void>? cancel,
+  }) => body();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 final class _App implements ProviderAppPresenter {
   int requests = 0;
 
@@ -1777,8 +1935,9 @@ final class _App implements ProviderAppPresenter {
 ///
 /// * `control-shared`: a listener of its own that set `SO_REUSEADDR`. Must be `bound`, or the
 ///   probe proves nothing.
-/// * `control-default`: a listener of its own with neither option. For information: Windows
-///   lets the same account take such a port.
+/// * `control-default`: a listener of its own with neither option. Refused on the CI runner
+///   (Windows refuses an `SO_REUSEADDR` bind over another listener), and expected to be: it
+///   records that the refusal of the target does not depend on exclusive use.
 /// * `control-exclusive`: a listener of its own with exclusive use. Must be refused.
 /// * `target-ipv4` (and `target-ipv6`): the port of the loopback server, [port].
 String _reuseBindScript(int port, bool ipv6) =>

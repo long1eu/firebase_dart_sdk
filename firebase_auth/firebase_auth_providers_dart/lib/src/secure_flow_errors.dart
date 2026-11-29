@@ -6,8 +6,8 @@ import 'auth_exception.dart';
 
 /// Runs [flow] with [presenter] (or the best presenter of [environment] when null, see
 /// [SecureFlow.run]) and turns the errors of `secure_flow` into a [FirebaseAuthException]
-/// ([secureFlowErrorsToAuth] with [timeoutMessage]). [requireAccountCheck] is that of
-/// [SecureFlow.run]: a link passes true.
+/// ([secureFlowErrorsToAuth] with [timeoutMessage]). With [requireAccountCheck] it is run with
+/// [SecureFlowAccountCheck.runWithAccountCheck]: a link passes true.
 Future<T> runSecureFlow<T>(
   SecureFlow<T> flow, {
   required SecurePresenter? presenter,
@@ -17,13 +17,19 @@ Future<T> runSecureFlow<T>(
   Future<void>? cancel,
   bool requireAccountCheck = false,
 }) => secureFlowErrorsToAuth(
-  () => flow.run(
-    presenter: presenter,
-    environment: environment,
-    timeout: timeout,
-    cancel: cancel,
-    requireAccountCheck: requireAccountCheck,
-  ),
+  () => requireAccountCheck
+      ? flow.runWithAccountCheck(
+          presenter: presenter,
+          environment: environment,
+          timeout: timeout,
+          cancel: cancel,
+        )
+      : flow.run(
+          presenter: presenter,
+          environment: environment,
+          timeout: timeout,
+          cancel: cancel,
+        ),
   timeoutMessage: timeoutMessage,
 );
 

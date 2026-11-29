@@ -9,15 +9,14 @@ import 'dart:io';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/browser_command.dart';
 import 'package:secure_flow/src/browser_open_io.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'browser.dart';
 
 const String _siteKey = '6LcTestSiteKey-for_the_loopback_page_0001';
 
 void main() {
-  answersAtOnce();
-
   group('ConsolePresenter', () {
     test('writes only the URL, one line, to its sink', () async {
       final StringBuffer sink = StringBuffer();

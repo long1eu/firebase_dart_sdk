@@ -11,9 +11,10 @@ import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show FileAuthStorage, InMemoryAuthStorage;
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide test;
 import 'package:http/http.dart' as http;
 
+import 'at_once.dart';
 import '../../firebase_auth_providers_dart/test/launch.dart';
 import '../../firebase_auth_providers_dart/test/phone_platform.dart';
 import 'fake_backend.dart';
@@ -40,7 +41,6 @@ Matcher _configError(String text) => throwsA(
 );
 
 void main() {
-  answersAtOnce();
   group('configuration', _configurationTests);
   group('output', _outputTests);
   group('cleanup ledger', _ledgerTests);

@@ -120,7 +120,7 @@ final class AppleSignInResult {
 /// flow refuses [presenter], or a scope that Apple does not know), and
 /// `operation-not-supported-in-this-environment` as above.
 ///
-/// [requireAccountCheck] is that of `SecureFlow.run`: with it the relay path runs on the loopback
+/// With [requireAccountCheck] (`SecureFlowAccountCheck.runWithAccountCheck` of `secure_flow`) the relay path runs on the loopback
 /// server only where the system tells which account of the computer a connection belongs to, and
 /// throws `operation-not-supported-in-this-environment` before anything is shown where it cannot
 /// (the `cause` is the `SecureFlowRefused`, whose `accountCheckUnavailable` is true). Pass true

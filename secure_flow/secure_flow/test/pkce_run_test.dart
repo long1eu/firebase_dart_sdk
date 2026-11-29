@@ -8,8 +8,9 @@ library;
 import 'dart:async';
 
 import 'package:secure_flow/secure_flow.dart';
-import 'package:test/test.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'browser.dart';
 
 /// A provider app that answers with a redirect (as an app returning a code would), even with a
@@ -41,8 +42,6 @@ OAuthFlow _flow() => OAuthFlow.authorization(
 );
 
 void main() {
-  answersAtOnce();
-
   test(
     'a console run sends the challenge, never prints the verifier, and returns the verifier',
     () async {

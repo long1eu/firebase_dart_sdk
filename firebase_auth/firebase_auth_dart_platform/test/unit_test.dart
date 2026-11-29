@@ -40,7 +40,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
     show FirebasePlatform, FirebaseAppPlatform, MethodChannelFirebase;
 import 'package:flutter/foundation.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide test;
 import 'package:http/http.dart' as http;
 import 'package:secure_flow/secure_flow.dart'
     show
@@ -52,6 +52,7 @@ import 'package:secure_flow/secure_flow.dart'
         RecaptchaTheme,
         SecurePresenterKind;
 
+import 'at_once.dart';
 import '../../firebase_auth_providers_dart/test/launch.dart';
 import '../../firebase_auth_providers_dart/test/phone_platform.dart';
 import '../../firebase_auth_providers_dart/test/totp_platform.dart';
@@ -181,7 +182,6 @@ Matcher throwsAuthCode(String code) => throwsA(
 );
 
 void main() {
-  answersAtOnce();
   setUpAll(() {
     // Pretend to be on Linux, where registerWith also installs the Dart core.
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
