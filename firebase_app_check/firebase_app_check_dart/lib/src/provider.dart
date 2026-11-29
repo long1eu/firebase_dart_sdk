@@ -13,8 +13,9 @@ final RegExp _uuid4Pattern = RegExp(
 /// [CustomAppCheckProvider].
 ///
 /// It is sealed: it cannot be extended or implemented outside this package, and a `switch` over it
-/// is exhaustive. More providers may be added in a later release, which then makes such a
-/// `switch` fail to compile until it handles them.
+/// is exhaustive.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 sealed class AppCheckProvider {
   const AppCheckProvider();
 }
@@ -35,13 +36,18 @@ final class DebugAppCheckProvider extends AppCheckProvider {
 
   /// A provider whose debug token is the value of the environment variable [name].
   ///
+  /// It reads the process environment (`Platform.environment`) when it is called, at run time. It
+  /// does not read a compile-time `-D` or `--dart-define` value, unlike `String.fromEnvironment`;
+  /// to use one of those, pass it to the [DebugAppCheckProvider.new] constructor.
+  ///
   /// A debug token is a secret: set the variable outside the program and keep it out of source
   /// control and logs.
   ///
   /// Throws a [FormatException] that names the variable, and never its value, when the variable
-  /// is unset, empty or not a version 4 UUID. Throws an [UnsupportedError] on the web, which has
-  /// no process environment.
-  factory DebugAppCheckProvider.fromEnvironment({
+  /// is unset, empty or not a version 4 UUID. On the web, which has no process environment, it
+  /// reads nothing and throws an [UnsupportedError] that says to pass the debug token to the
+  /// constructor instead.
+  factory DebugAppCheckProvider.fromProcessEnvironment({
     String name = 'FIREBASE_APPCHECK_DEBUG_TOKEN',
   }) => debugProviderFromMap(processEnvironment(), name);
 
@@ -146,7 +152,7 @@ AppCheckTokenCallback customCallbackOf(CustomAppCheckProvider provider) =>
     provider._getToken;
 
 /// The debug provider for the variable [name] of [environment]; see
-/// [DebugAppCheckProvider.fromEnvironment].
+/// [DebugAppCheckProvider.fromProcessEnvironment].
 @internal
 DebugAppCheckProvider debugProviderFromMap(
   Map<String, String> environment,

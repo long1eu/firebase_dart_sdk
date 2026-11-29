@@ -77,7 +77,7 @@ Future<void> main() async {
   );
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    provider: DebugAppCheckProvider.fromEnvironment(),
+    provider: DebugAppCheckProvider.fromProcessEnvironment(),
     logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
   );
   final AppCheckToken token = await appCheck.getToken();
@@ -99,8 +99,8 @@ tokens). Whoever holds it gets App Check tokens for that app until you delete it
   FlutterFire's native providers on mobile.
 - `DebugAppCheckProvider(debugToken: …)` takes it from the constructor; nothing else is read. There is no global switch,
   no page variable and the Firebase CLI's configuration file is not read.
-- On the VM, `DebugAppCheckProvider.fromEnvironment()` reads the variable `FIREBASE_APPCHECK_DEBUG_TOKEN` (or the
-  one named by its `name` argument). When it is unset, empty or not a version 4 UUID it throws a `FormatException`
+- On the VM, `DebugAppCheckProvider.fromProcessEnvironment()` reads the variable `FIREBASE_APPCHECK_DEBUG_TOKEN` (or the
+  one named by its `name` argument) from the process environment when it is called, not a `-D`/`--dart-define` value. When it is unset, empty or not a version 4 UUID it throws a `FormatException`
   that names the variable, never its value. On the web, which has no environment, it throws an `UnsupportedError`.
 - `DebugAppCheckProvider.generateDebugToken()` returns a new random UUID for you to register. The package never logs
   or stores it, and nothing prints it for you.

@@ -22,7 +22,7 @@ Future<void> main(List<String> arguments) async {
     app,
     // Throws a FormatException that names the variable, never its value, when it
     // is unset or not a version 4 UUID.
-    provider: DebugAppCheckProvider.fromEnvironment(),
+    provider: DebugAppCheckProvider.fromProcessEnvironment(),
     logger: exampleLogger,
     autoRefresh: false,
   );

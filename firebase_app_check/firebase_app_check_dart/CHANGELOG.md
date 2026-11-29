@@ -4,7 +4,7 @@
 - Added `FirebaseAppCheck.test` for the clock, elapsed, random and server origin hooks.
 - `AppCheckToken` has `==` and `hashCode`, and `expireTime` is always in UTC.
 - `errorCode` is a new member of `FirebaseAppCheckException`; a class that implements it must add it.
-- Added `FirebaseAppCheck.isClosed`, `AppCheckTokenRequest`, `AppCheckTokenCallback` and `DebugAppCheckProvider.fromEnvironment`.
+- Added `FirebaseAppCheck.isClosed`, `AppCheckTokenRequest`, `AppCheckTokenCallback` and `DebugAppCheckProvider.fromProcessEnvironment`.
 
 ### Breaking (unreleased API)
 
@@ -16,19 +16,20 @@ None of these was ever published to pub.dev, so there is no deprecation path.
 - `CustomAppCheckProvider`'s callback takes one `AppCheckTokenRequest` instead of the named arguments `limitedUse` and
   `forceRefresh`. Migration: `getToken: (request) async { ... request.limitedUse ... request.forceRefresh ... }`. The
   constructor is now `const`.
-- `AppCheckProvider` is `sealed` (it was `abstract final`), so a `switch` over it is exhaustive. A provider added in
-  a later release makes such a `switch` fail to compile until it handles the new one.
+- `AppCheckProvider` is `sealed` (it was `abstract final`), so a `switch` over it is exhaustive. Adding a subtype is
+  a breaking change and ships only in a major release.
 - `isTokenAutoRefreshEnabled` and `setTokenAutoRefreshEnabled(bool)` are replaced by the property `autoRefresh`
   (getter and setter). Migration: `appCheck.autoRefresh = false`. The FlutterFire names belong to a FlutterFire shim.
-- A missing or empty `apiKey` or `projectId` with a `DebugAppCheckProvider` is an `ArgumentError` when
+- A missing or empty `apiKey`, `projectId` or `appId` with a `DebugAppCheckProvider` is an `ArgumentError` when
   `FirebaseAppCheck` is constructed (it was a `StateError` at the first token request). Migration: catch it at startup,
   or fix the app's options.
 - A call to `getToken`, `getLimitedUseToken` or the `autoRefresh` setter after `close()` throws a `StateError` (it was
   a `FirebaseAppCheckException` with code `app-check-closed`, and the setter did nothing). Migration: test
   `isClosed` first. A call that is waiting when `close()` runs still gets `app-check-closed`.
 - `package:firebase_app_check_dart/io.dart` and `debugProviderFromEnvironment` are removed in favour of
-  `DebugAppCheckProvider.fromEnvironment({name})`, which is in the main library. It throws a `FormatException` (it was
-  a `StateError`) when the variable is unset, empty or not a version 4 UUID, and an `UnsupportedError` on the web.
+  `DebugAppCheckProvider.fromProcessEnvironment({name})`, which is in the main library. It reads the process
+  environment at run time, not a `-D`/`--dart-define` value. It throws a `FormatException` (it was a `StateError`)
+  when the variable is unset, empty or not a version 4 UUID, and an `UnsupportedError` on the web.
   Migration: drop the `io.dart` import and catch `FormatException`.
 - `AppCheckSeam` stays internal to the package: it is not exported and is marked `@internal`.
 

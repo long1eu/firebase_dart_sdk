@@ -4,7 +4,8 @@
 /// Create one [FirebaseAppCheck] per app, before the Firebase services of that app, with a
 /// [DebugAppCheckProvider] or a [CustomAppCheckProvider]. The services then send its token with
 /// their requests. To keep the token across restarts pass a [KeyValueStore]; on the VM,
-/// [DebugAppCheckProvider.fromEnvironment] reads the debug token from the environment.
+/// [DebugAppCheckProvider.fromProcessEnvironment] reads the debug token from the process
+/// environment at run time.
 library;
 
 import 'package:firebase_app_check_dart/src/firebase_app_check.dart';

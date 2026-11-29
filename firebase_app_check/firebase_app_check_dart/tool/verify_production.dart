@@ -241,7 +241,7 @@ _Kit? _configure(ArgResults flags) {
 /// The provider for the debug token of the environment, or null when the variable is unset, empty or not a UUID.
 DebugAppCheckProvider? _providerFromEnvironment() {
   try {
-    return DebugAppCheckProvider.fromEnvironment();
+    return DebugAppCheckProvider.fromProcessEnvironment();
   } on FormatException {
     return null;
   }

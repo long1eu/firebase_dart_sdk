@@ -83,7 +83,7 @@ true` for the same app throws a `StateError` while the first is open.
    debug token.
 
 3. Give it to the program through the environment, not through source code or a command line (other
-   users can see command lines in the process list). On the VM, `DebugAppCheckProvider.fromEnvironment()`
+   users can see command lines in the process list). On the VM, `DebugAppCheckProvider.fromProcessEnvironment()`
    reads the variable `FIREBASE_APPCHECK_DEBUG_TOKEN`:
 
    ```dart
@@ -91,14 +91,14 @@ true` for the same app throws a `StateError` while the first is open.
 
    final FirebaseAppCheck appCheck = FirebaseAppCheck(
      app,
-     provider: DebugAppCheckProvider.fromEnvironment(),
+     provider: DebugAppCheckProvider.fromProcessEnvironment(),
      logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
    );
    final AppCheckToken token = await appCheck.getToken();
    print('token of ${token.token.length} characters, expires ${token.expireTime}');
    ```
 
-   `fromEnvironment` throws a `FormatException` that names the variable, never its value, when it is
+   `fromProcessEnvironment` throws a `FormatException` that names the variable, never its value, when it is
    unset, empty or not a version 4 UUID. A web app has no environment (it throws an
    `UnsupportedError`): pass the token to the constructor, and remember that a token compiled in with `--dart-define` is in the JavaScript
    file, so such a build must never be deployed.

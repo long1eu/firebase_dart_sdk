@@ -1,7 +1,9 @@
-// App Check specification v3, 5.2: DebugAppCheckProvider.fromEnvironment names the variable and never
-// its value.
+// App Check specification v3, 5.2: DebugAppCheckProvider.fromProcessEnvironment names the
+// variable and never its value.
 @TestOn('vm')
 library;
+
+import 'dart:io';
 
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
 import 'package:firebase_app_check_dart/src/provider.dart'
@@ -27,9 +29,9 @@ Matcher _formatError(String message, {String? notContaining}) =>
         );
 
 void main() {
-  test('fromEnvironment reads the process environment', () {
+  test('fromProcessEnvironment reads the process environment', () {
     expect(
-      () => DebugAppCheckProvider.fromEnvironment(
+      () => DebugAppCheckProvider.fromProcessEnvironment(
         name: 'FIREBASE_APPCHECK_TEST_VARIABLE_THAT_IS_NOT_SET',
       ),
       throwsA(
@@ -42,6 +44,25 @@ void main() {
       ),
     );
   });
+
+  test(
+    'fromProcessEnvironment reads FIREBASE_APPCHECK_DEBUG_TOKEN by default',
+    () {
+      expect(
+        DebugAppCheckProvider.fromProcessEnvironment,
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException e) => e.message,
+            'message',
+            contains('FIREBASE_APPCHECK_DEBUG_TOKEN '),
+          ),
+        ),
+      );
+    },
+    skip: Platform.environment.containsKey('FIREBASE_APPCHECK_DEBUG_TOKEN')
+        ? 'FIREBASE_APPCHECK_DEBUG_TOKEN is set here'
+        : false,
+  );
 
   test('unset → FormatException naming the variable', () {
     expect(

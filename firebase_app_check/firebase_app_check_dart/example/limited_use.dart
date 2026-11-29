@@ -18,7 +18,7 @@ Future<void> main(List<String> arguments) async {
   final FirebaseApp app = exampleApp(parser, parser.parse(arguments));
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    provider: DebugAppCheckProvider.fromEnvironment(),
+    provider: DebugAppCheckProvider.fromProcessEnvironment(),
     logger: exampleLogger,
     autoRefresh: false,
   );

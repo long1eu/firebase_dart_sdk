@@ -28,7 +28,7 @@ Future<void> appCheckReadmeLine66() async {
     );
     final FirebaseAppCheck appCheck = FirebaseAppCheck(
       app,
-      provider: DebugAppCheckProvider.fromEnvironment(),
+      provider: DebugAppCheckProvider.fromProcessEnvironment(),
       logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
     );
     final AppCheckToken token = await appCheck.getToken();
@@ -85,7 +85,7 @@ Future<void> appCheckGuideLine73() async {
 Future<void> appCheckGuideLine89() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
-    provider: DebugAppCheckProvider.fromEnvironment(),
+    provider: DebugAppCheckProvider.fromProcessEnvironment(),
     logger: (AppCheckLogLevel level, String message) => print('[${level.name}] $message'),
   );
   final AppCheckToken token = await appCheck.getToken();
