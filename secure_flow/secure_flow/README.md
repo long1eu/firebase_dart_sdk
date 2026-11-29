@@ -70,10 +70,11 @@ final OAuthResult result = await OAuthFlow.authorization(
   state: state,
   rawNonce: rawNonce,
   hashedNonce: hashedNonce,
+  pkce: true,
 ).run(environment: environment);
 switch (result) {
-  case OAuthRedirect(:final Map<String, String> parameters):
-    // Exchange parameters['code'] with your PKCE verifier.
+  case OAuthRedirect(:final Map<String, String> parameters, :final String? codeVerifier):
+    // Exchange parameters['code'], sending codeVerifier as code_verifier.
     break;
   case OAuthTokens(:final String? idToken):
     // The SDK's tokens: no exchange.
@@ -81,12 +82,54 @@ switch (result) {
 }
 ```
 
-`OAuthFlow` only carries the request out and the result back: PKCE, the code exchange, the nonce
-check and the state value are the caller's; the flow checks the state and passes the scopes and both
-nonces to a provider app. Its redirect URI is `http://127.0.0.1:<port>` for the path `/` (no
+`OAuthFlow` carries the request out and the result back. The code exchange, the nonce check and the
+state value are the caller's; the flow checks the state and passes the scopes and both nonces to a
+provider app. PKCE is built in: see [PKCE](#pkce). Its redirect URI is `http://127.0.0.1:<port>` for the path `/` (no
 trailing `/`, the form GitHub OAuth Apps with the callback `http://127.0.0.1` and Google Desktop
 clients accept). `flow.map(...)` runs work such as the code exchange while the browser waits, so
 that the page it gets says whether the sign-in worked.
+
+### PKCE
+
+With `pkce: true`, `OAuthFlow.authorization` and `OAuthFlow.discovery` add PKCE (RFC 7636) with the
+`S256` method to every run:
+
+- The flow makes a verifier of 32 bytes from a cryptographically secure source (base64url without
+  padding, 43 characters) and adds `code_challenge` and `code_challenge_method=S256` to the URL your
+  `authorizationUrl` builds. Don't set those two yourself; the run fails with an `ArgumentError`
+  before anything is shown if you do.
+- The verifier comes back on `OAuthRedirect.codeVerifier`, for your code exchange
+  (`code_verifier`). It never goes into the URL, a page, an error or `toString`; a
+  `ConsolePresenter` prints only the challenge.
+- With `OAuthFlow.discovery`, a document whose `code_challenge_methods_supported` lacks `S256` fails
+  the run (`OidcDiscoveryException`, reason `document`) before the browser opens. A document without
+  the field is accepted, because many providers leave it out.
+- A provider app (`ProviderAppPresenter`) runs its own protocol and never sees the challenge, so its
+  `OAuthRedirect` has no verifier (`codeVerifier` is null).
+- The code exchange stays yours: providers differ in it, and some want a client secret as well.
+
+`pkce` is off by default. An app that builds its own request can use `Pkce.generate()` (a verifier
+and its challenge) or `Pkce.challengeOf(verifier)`.
+
+```dart
+final OAuthResult result = await OAuthFlow.authorization(
+  providerId: 'oidc.example',
+  authorizationUrl: (String redirectUri) => authorizationEndpoint.replace(
+    queryParameters: <String, String>{
+      'client_id': clientId,
+      'redirect_uri': redirectUri,
+      'response_type': 'code',
+      'scope': 'openid email',
+      'state': state,
+    },
+  ),
+  state: state,
+  pkce: true,
+).run();
+final OAuthRedirect redirect = result as OAuthRedirect;
+// POST the token endpoint: grant_type=authorization_code, code=redirect.parameters['code'],
+// redirect_uri=redirect.redirectUri, code_verifier=redirect.codeVerifier.
+```
 
 ### OpenID Connect discovery
 
@@ -109,11 +152,10 @@ final OAuthFlow flow = OAuthFlow.discovery(
           'response_type': 'code',
           'scope': 'openid email',
           'state': state,
-          'code_challenge': codeChallenge,
-          'code_challenge_method': 'S256',
         },
       ),
   state: state,
+  pkce: true,
 );
 final String idToken = await flow.map((OAuthResult result) async {
   final OAuthRedirect redirect = result as OAuthRedirect;
@@ -393,6 +435,11 @@ leaked token works there: check nonces everywhere.
   challenge, and send it with the state: the app then signs in to their account. PKCE keeps a code
   of the user's useless to them, because the verifier is never printed. Where stderr is recorded,
   pass `ConsolePresenter(sink:)` a sink that is not, or use another presenter.
+- **What PKCE does not cover.** `pkce: true` binds the code to this run's verifier, so a code that
+  someone else intercepts is useless to them. It does not stop someone who has the state from
+  sending a code for an account of their own (the first point above), and it does nothing for a
+  provider app's result or for a URL you build without `pkce: true`. The code exchange, and keeping
+  `OAuthRedirect.codeVerifier` out of your own logs, are yours.
 - **A remote browser.** The answer must reach this machine's loopback interface. Over SSH, forward
   the port while the flow waits (`ssh -L <port>:127.0.0.1:<port> <host>`, or `localhost` for a
   reCAPTCHA flow); without that, the run ends with a `SecureFlowTimeout` whose message says so.

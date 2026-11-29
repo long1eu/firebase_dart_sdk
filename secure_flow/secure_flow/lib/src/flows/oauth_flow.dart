@@ -3,6 +3,7 @@ library;
 
 import 'package:secure_flow/src/discovery.dart';
 import 'package:secure_flow/src/flow.dart';
+import 'package:secure_flow/src/pkce.dart';
 import 'package:secure_flow/src/presenter.dart';
 import 'package:secure_flow/src/secrets.dart';
 
@@ -37,9 +38,15 @@ typedef DiscoveryAuthorizationUrlBuilder =
 ///   path: `http://127.0.0.1:<port>`, the form Google's Desktop clients and GitHub OAuth Apps
 ///   (callback `http://127.0.0.1`) accept.
 ///
-/// The flow only carries the request out and the result back. PKCE, the code exchange, the check
-/// of the nonce in the ID token, and the meaning of `code` and `error` belong to the caller; the
-/// caller makes the [state] and the nonces too. The flow checks the state (constant time, one
+/// With `pkce: true` the flow makes a [Pkce] pair for the run (RFC 7636, `S256`): it adds
+/// `code_challenge` and `code_challenge_method` to the authorization URL the caller builds and
+/// returns the secret verifier on [OAuthRedirect.codeVerifier], for the code exchange. The verifier
+/// never goes into a URL, a page, an error or [toString]. A provider app runs its own protocol and
+/// never sees the challenge, so its [OAuthRedirect] has no verifier.
+///
+/// Otherwise the flow only carries the request out and the result back. The code exchange, the
+/// check of the nonce in the ID token, and the meaning of `code` and `error` belong to the caller;
+/// the caller makes the [state] and the nonces too. The flow checks the state (constant time, one
 /// answer) and hands the nonces to a provider app. Use [map] to run the code exchange while the
 /// browser waits, so that its page says whether the sign-in worked.
 final class OAuthFlow extends SecureFlow<OAuthResult> {
@@ -50,7 +57,9 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   /// on [redirectPath] (it starts with `/`) of a server on [port] (0: any free port). [scopes],
   /// [rawNonce] and [hashedNonce] go to a provider app (an SDK binds its ID token to the nonce).
   /// [donePage] is what the browser gets once the result is taken (and once [map] finished, if
-  /// used).
+  /// used). With [pkce] the flow adds a PKCE challenge to the URL (see [OAuthFlow]);
+  /// [authorizationUrl] must then not set `code_challenge` or `code_challenge_method` itself, or
+  /// the run fails with an [ArgumentError] before anything is shown.
   OAuthFlow.authorization({
     required this.providerId,
     required AuthorizationUrlBuilder authorizationUrl,
@@ -61,11 +70,13 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
     this.redirectPath = '/',
     int port = 0,
     SecurePage? donePage,
+    bool pkce = false,
   }) : issuer = null,
        configuration = null,
        _authorizationUrl = authorizationUrl,
        _discoveryUrl = null,
        _discovery = null,
+       _pkce = pkce ? Pkce.generate() : null,
        _state = state,
        _port = port,
        _donePage = donePage {
@@ -86,6 +97,9 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   /// [issuer] must be an `https` URL without user info, query or fragment; otherwise an
   /// [ArgumentError] is thrown. The document must name exactly [issuer] and have `https`
   /// endpoints; otherwise [run] throws an [OidcDiscoveryException] (see [OidcDiscovery.fetch]).
+  /// With [pkce], a document whose `code_challenge_methods_supported` lacks `S256` fails the same
+  /// way (reason [OidcDiscoveryFailureReason.document]) before anything is shown; a document
+  /// without the field is accepted, as many providers leave it out.
   /// The other arguments are those of [OAuthFlow.authorization].
   OAuthFlow.discovery({
     required this.providerId,
@@ -99,10 +113,12 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
     this.redirectPath = '/',
     int port = 0,
     SecurePage? donePage,
+    bool pkce = false,
   }) : configuration = null,
        _authorizationUrl = null,
        _discoveryUrl = authorizationUrl,
        _discovery = discovery ?? OidcDiscovery.standard,
+       _pkce = pkce ? Pkce.generate() : null,
        _state = state,
        _port = port,
        _donePage = donePage {
@@ -121,6 +137,7 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
       _authorizationUrl = null,
       _discoveryUrl = flow._discoveryUrl,
       _discovery = null,
+      _pkce = flow._pkce,
       _state = flow._state,
       _port = flow._port,
       _donePage = flow._donePage;
@@ -169,6 +186,7 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   final AuthorizationUrlBuilder? _authorizationUrl;
   final DiscoveryAuthorizationUrlBuilder? _discoveryUrl;
   final OidcDiscovery? _discovery;
+  final Pkce? _pkce;
   final String _state;
   final int _port;
   final SecurePage? _donePage;
@@ -183,10 +201,29 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
     if (discovery == null) {
       return this;
     }
-    return OAuthFlow._discovered(
-      this,
-      await discovery.fetch(issuer!, cancel: cancel),
+    final OidcConfiguration fetched = await discovery.fetch(
+      issuer!,
+      cancel: cancel,
     );
+    if (_pkce != null) {
+      _checkS256(fetched);
+    }
+    return OAuthFlow._discovered(this, fetched);
+  }
+
+  static void _checkS256(OidcConfiguration configuration) {
+    final Object? methods =
+        configuration.json['code_challenge_methods_supported'];
+    if (methods == null) {
+      return;
+    }
+    if (methods is! List<Object?> || !methods.contains(Pkce.method)) {
+      throw OidcDiscoveryException(
+        OidcDiscoveryFailureReason.document,
+        'The issuer ${configuration.issuer} does not list S256 in '
+        'code_challenge_methods_supported, so it cannot be used with pkce: true.',
+      );
+    }
   }
 
   @override
@@ -273,7 +310,7 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
   Uri start(SecureFlowSession session) {
     final AuthorizationUrlBuilder? build = _authorizationUrl;
     if (build != null) {
-      return build(session.address);
+      return _withChallenge(build(session.address));
     }
     final OidcConfiguration? discovered = configuration;
     if (discovered == null) {
@@ -281,7 +318,30 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
         'The discovery document of this flow was not fetched: run the flow.',
       );
     }
-    return _discoveryUrl!(discovered, session.address);
+    return _withChallenge(_discoveryUrl!(discovered, session.address));
+  }
+
+  Uri _withChallenge(Uri url) {
+    final Pkce? pkce = _pkce;
+    if (pkce == null) {
+      return url;
+    }
+    final Map<String, List<String>> query = url.queryParametersAll;
+    if (query.containsKey('code_challenge') ||
+        query.containsKey('code_challenge_method')) {
+      throw ArgumentError(
+        'With pkce: true the flow adds code_challenge and code_challenge_method; the '
+            'authorization URL must not set them.',
+        'authorizationUrl',
+      );
+    }
+    return url.replace(
+      queryParameters: <String, Object>{
+        ...query,
+        'code_challenge': pkce.challenge,
+        'code_challenge_method': Pkce.method,
+      },
+    );
   }
 
   @override
@@ -292,6 +352,7 @@ final class OAuthFlow extends SecureFlow<OAuthResult> {
     parameters: parameters,
     redirectUri: session.address,
     configuration: configuration,
+    codeVerifier: _pkce?.verifier,
   );
 
   @override
@@ -341,6 +402,7 @@ final class OAuthRedirect extends OAuthResult {
     required this.parameters,
     required this.redirectUri,
     this.configuration,
+    this.codeVerifier,
   });
 
   /// The query parameters of the redirect, without `state`: `code`, or `error` and
@@ -354,10 +416,16 @@ final class OAuthRedirect extends OAuthResult {
   /// where the code is exchanged); null for an [OAuthFlow.authorization] and for a provider app.
   final OidcConfiguration? configuration;
 
-  /// Leaves out the values (the code is a secret).
+  /// The PKCE `code_verifier` for the code exchange of a flow run with `pkce: true`; null without
+  /// PKCE and for a provider app's redirect (the app never saw the challenge). A secret: send it
+  /// only to the token endpoint.
+  final String? codeVerifier;
+
+  /// Leaves out the values (the code and the verifier are secrets).
   @override
   String toString() =>
-      'OAuthRedirect(redirectUri: $redirectUri, parameters: ${parameters.keys.toList()})';
+      'OAuthRedirect(redirectUri: $redirectUri, parameters: ${parameters.keys.toList()}, '
+      'pkce: ${codeVerifier != null})';
 }
 
 /// The provider's tokens, from its app or SDK: an ID token (for Facebook Limited Login a JWT bound
