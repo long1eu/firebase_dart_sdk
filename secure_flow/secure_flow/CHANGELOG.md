@@ -1,3 +1,9 @@
+## Unreleased
+
+- Docs: the public doc comments no longer carry RFC and OpenID section numbers; the streams that callers pass in
+  (`ConsolePresenter.input`, the `body` of `OidcHttpResponse` and `DeviceHttpResponse`) say they are listened to once
+  and do not replay. Doc-only references use `@docImport` instead of imports.
+
 ## 0.4.0
 
 Not published yet.

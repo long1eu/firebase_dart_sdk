@@ -32,25 +32,21 @@
 /// [UnsupportedError] everywhere else. [OidcDiscovery] needs an `httpGet` on the web, and
 /// [FileOidcConfigurationCache] throws an [UnsupportedError] there; so does [FacebookDeviceFlow]
 /// without a `post`.
+///
+/// @docImport 'package:secure_flow/src/device_code.dart';
+/// @docImport 'package:secure_flow/src/discovery.dart';
+/// @docImport 'package:secure_flow/src/environment.dart';
+/// @docImport 'package:secure_flow/src/file_cache_io.dart';
+/// @docImport 'package:secure_flow/src/flow.dart';
+/// @docImport 'package:secure_flow/src/flows/apple_web_flow.dart';
+/// @docImport 'package:secure_flow/src/flows/code_entry_flow.dart';
+/// @docImport 'package:secure_flow/src/flows/facebook_device_flow.dart';
+/// @docImport 'package:secure_flow/src/flows/oauth_flow.dart';
+/// @docImport 'package:secure_flow/src/flows/recaptcha_flow.dart';
+/// @docImport 'package:secure_flow/src/in_page_presenter_web.dart';
+/// @docImport 'package:secure_flow/src/presenter.dart';
+/// @docImport 'package:secure_flow/src/presenters_io.dart';
 library;
-
-import 'package:secure_flow/src/device_code.dart';
-import 'package:secure_flow/src/discovery.dart';
-import 'package:secure_flow/src/environment.dart';
-import 'package:secure_flow/src/file_cache_stub.dart'
-    if (dart.library.io) 'package:secure_flow/src/file_cache_io.dart';
-import 'package:secure_flow/src/flow.dart';
-import 'package:secure_flow/src/flows/apple_web_flow.dart';
-import 'package:secure_flow/src/flows/code_entry_flow.dart';
-import 'package:secure_flow/src/flows/facebook_device_flow.dart';
-import 'package:secure_flow/src/flows/oauth_flow.dart';
-import 'package:secure_flow/src/flows/recaptcha_flow.dart';
-import 'package:secure_flow/src/in_page_presenter_stub.dart'
-    if (dart.library.io) 'package:secure_flow/src/in_page_presenter_stub.dart'
-    if (dart.library.js_interop) 'package:secure_flow/src/in_page_presenter_web.dart';
-import 'package:secure_flow/src/presenter.dart';
-import 'package:secure_flow/src/presenters_stub.dart'
-    if (dart.library.io) 'package:secure_flow/src/presenters_io.dart';
 
 export 'package:secure_flow/src/device_code.dart';
 export 'package:secure_flow/src/discovery.dart'

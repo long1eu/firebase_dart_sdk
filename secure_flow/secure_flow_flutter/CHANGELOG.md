@@ -1,3 +1,9 @@
+## Unreleased
+
+- `AppleSignInDetails` and `AppleFullName` have `==` and `hashCode` (their `toString` still leaves out every
+  personal field).
+- Doc-only references use `@docImport` instead of imports.
+
 ## 0.1.0-dev.1
 
 - First version, not published: `AppleSignInPresenter`, a `ProviderAppPresenter` of `secure_flow` (kind

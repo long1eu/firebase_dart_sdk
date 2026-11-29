@@ -63,7 +63,7 @@ ErrorReporter _reporter(
   ErrorReportingStore? store,
   List<String>? logs,
   void Function(String)? onDiagnostic,
-}) => ErrorReporter(
+}) => ErrorReporter.test(
   app ?? newApp(),
   service: 's',
   transport:
@@ -416,7 +416,7 @@ void main() {
                   as String;
           return http.Response('', message.contains('poison') ? 500 : 200);
         });
-        final ErrorReporter reporter = ErrorReporter(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 's',
           transport: ErrorReportingTransport.direct(apiKey: 'k'),
@@ -449,7 +449,7 @@ void main() {
             headers: <String, String>{'retry-after': '60'},
           );
         });
-        final ErrorReporter reporter = ErrorReporter(
+        final ErrorReporter reporter = ErrorReporter.test(
           newApp(),
           service: 's',
           transport: ErrorReportingTransport.direct(apiKey: 'k'),

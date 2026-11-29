@@ -60,6 +60,31 @@ final class ErrorReportingState {
     ],
   };
 
+  @override
+  bool operator ==(Object other) =>
+      other is ErrorReportingState &&
+      other.user == user &&
+      other.collectionEnabled == collectionEnabled &&
+      other.queue.length == queue.length &&
+      _sameEvents(other.queue, queue);
+
+  @override
+  int get hashCode =>
+      Object.hash(user, collectionEnabled, Object.hashAll(queue));
+
+  @override
+  String toString() =>
+      'ErrorReportingState(collectionEnabled: $collectionEnabled, ${queue.length} queued)';
+
+  static bool _sameEvents(List<ErrorEvent> a, List<ErrorEvent> b) {
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static ErrorEvent? _decode(Object? item) {
     if (item is! Map<String, Object?>) {
       return null;

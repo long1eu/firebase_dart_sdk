@@ -121,6 +121,10 @@ final class HttpRequestContext {
     responseStatusCode,
     remoteIp,
   );
+
+  @override
+  String toString() =>
+      'HttpRequestContext(${method ?? '-'} ${url ?? '-'}, status: ${responseStatusCode ?? '-'})';
 }
 
 /// An error, formatted and ready to be queued and sent.

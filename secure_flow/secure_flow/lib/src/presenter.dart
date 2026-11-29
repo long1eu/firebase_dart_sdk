@@ -16,7 +16,8 @@ enum SecurePresenterKind {
   /// A browser tab inside the app that the app cannot read (SFSafariViewController, Custom Tabs).
   inAppBrowser,
 
-  /// A web view the app controls and can read. Never used for OAuth (RFC 8252, section 8.12).
+  /// A web view the app controls and can read. Never used for OAuth: the app could read the credentials.
+  // RFC 8252, section 8.12.
   embeddedWebView,
 
   /// A terminal: a URL printed on it, or a line typed into it.

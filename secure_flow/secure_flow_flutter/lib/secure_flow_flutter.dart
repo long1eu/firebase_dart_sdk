@@ -7,10 +7,10 @@
 /// Every presenter fails the same way: a cancel by the person is a `SecureFlowCancelled`, a
 /// presenter that cannot run here is a `SecureFlowRefused`, and anything else is a
 /// [ProviderAppSignInException]. None of their messages holds a token or a nonce.
+///
+/// @docImport 'src/apple_sign_in_presenter.dart';
+/// @docImport 'src/provider_app_exception.dart';
 library;
-
-import 'src/apple_sign_in_presenter.dart';
-import 'src/provider_app_exception.dart';
 
 export 'src/apple_sign_in_presenter.dart'
     show AppleFullName, AppleSignInDetails, AppleSignInPresenter;

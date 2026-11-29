@@ -62,7 +62,7 @@ sealed class ErrorReportingTransport {
   }
 
   /// Sends [body] once. Never throws. [proceed] is asked right before the request goes out (after the tokens
-  /// were fetched); when it answers false nothing is sent and the result is [Cancelled].
+  /// were fetched); when it answers false nothing is sent and the result is `Cancelled`.
   @internal
   Future<SendResult> send(
     http.Client client,

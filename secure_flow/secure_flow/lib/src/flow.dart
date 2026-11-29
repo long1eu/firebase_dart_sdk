@@ -1,9 +1,11 @@
+/// @docImport 'package:secure_flow/src/flows/oauth_flow.dart';
+library;
+
 import 'dart:async';
 
 import 'package:secure_flow/src/deadline.dart';
 import 'package:secure_flow/src/environment.dart';
 import 'package:secure_flow/src/errors.dart';
-import 'package:secure_flow/src/flows/oauth_flow.dart';
 import 'package:secure_flow/src/loopback_runner_stub.dart'
     if (dart.library.io) 'package:secure_flow/src/loopback_server.dart';
 import 'package:secure_flow/src/origins.dart';

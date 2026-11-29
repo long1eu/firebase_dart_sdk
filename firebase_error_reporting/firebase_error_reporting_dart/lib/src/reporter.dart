@@ -54,21 +54,102 @@ class ErrorReporter {
   /// * [beforeSend] sees each event after it is formatted, to scrub or drop it. An exception it throws drops
   ///   the event.
   /// * [maxQueueLength] caps the queue; the oldest events go first.
-  /// * [clock], [random] and [httpClient] are for tests. A client passed here is not closed by [close].
+  /// * [httpClient], [clock] and [random] are test seams. They still work here but are deprecated: use
+  ///   [ErrorReporter.test].
   ErrorReporter(
+    FirebaseApp app, {
+    required String service,
+    String? version,
+    required ErrorReportingTransport transport,
+    ErrorReportingStore? store,
+    MessageFormat messageFormat = MessageFormat.v8,
+    Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
+    bool collectionEnabledByDefault = true,
+    BeforeSend? beforeSend,
+    int maxQueueLength = 100,
+    int maxEventsPerMinute = 30,
+    int maxSimilarEventsPerMinute = 5,
+    Duration sendDelay = const Duration(seconds: 2),
+    @Deprecated('Use ErrorReporter.test') http.Client? httpClient,
+    @Deprecated('Use ErrorReporter.test') DateTime Function()? clock,
+    @Deprecated('Use ErrorReporter.test') math.Random? random,
+    void Function(String message)? onDiagnostic,
+  }) : this._(
+         app,
+         service: service,
+         version: version,
+         transport: transport,
+         store: store,
+         messageFormat: messageFormat,
+         libraryFramePrefixes: libraryFramePrefixes,
+         collectionEnabledByDefault: collectionEnabledByDefault,
+         beforeSend: beforeSend,
+         maxQueueLength: maxQueueLength,
+         maxEventsPerMinute: maxEventsPerMinute,
+         maxSimilarEventsPerMinute: maxSimilarEventsPerMinute,
+         sendDelay: sendDelay,
+         httpClient: httpClient,
+         clock: clock,
+         random: random,
+         onDiagnostic: onDiagnostic,
+       );
+
+  /// Creates a reporter with the seams tests need: [httpClient] (not closed by [close]), [clock] for the
+  /// time of events, rate limits and backoff, and [random] for the backoff jitter. The other parameters are
+  /// those of [ErrorReporter.new].
+  @visibleForTesting
+  ErrorReporter.test(
+    FirebaseApp app, {
+    required String service,
+    String? version,
+    required ErrorReportingTransport transport,
+    ErrorReportingStore? store,
+    MessageFormat messageFormat = MessageFormat.v8,
+    Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
+    bool collectionEnabledByDefault = true,
+    BeforeSend? beforeSend,
+    int maxQueueLength = 100,
+    int maxEventsPerMinute = 30,
+    int maxSimilarEventsPerMinute = 5,
+    Duration sendDelay = const Duration(seconds: 2),
+    http.Client? httpClient,
+    DateTime Function()? clock,
+    math.Random? random,
+    void Function(String message)? onDiagnostic,
+  }) : this._(
+         app,
+         service: service,
+         version: version,
+         transport: transport,
+         store: store,
+         messageFormat: messageFormat,
+         libraryFramePrefixes: libraryFramePrefixes,
+         collectionEnabledByDefault: collectionEnabledByDefault,
+         beforeSend: beforeSend,
+         maxQueueLength: maxQueueLength,
+         maxEventsPerMinute: maxEventsPerMinute,
+         maxSimilarEventsPerMinute: maxSimilarEventsPerMinute,
+         sendDelay: sendDelay,
+         httpClient: httpClient,
+         clock: clock,
+         random: random,
+         onDiagnostic: onDiagnostic,
+       );
+
+  ErrorReporter._(
     this.app, {
     required this.service,
     this.version,
     required this.transport,
     ErrorReportingStore? store,
-    this.messageFormat = MessageFormat.v8,
-    Set<String> libraryFramePrefixes = defaultLibraryFramePrefixes,
-    bool collectionEnabledByDefault = true,
+    required this.messageFormat,
+    required Set<String> libraryFramePrefixes,
+    required bool collectionEnabledByDefault,
     BeforeSend? beforeSend,
-    this.maxQueueLength = 100,
-    this.maxEventsPerMinute = 30,
-    this.maxSimilarEventsPerMinute = 5,
-    this.sendDelay = const Duration(seconds: 2),
+    required this.maxQueueLength,
+    required this.maxEventsPerMinute,
+    required this.maxSimilarEventsPerMinute,
+    required this.sendDelay,
     http.Client? httpClient,
     DateTime Function()? clock,
     math.Random? random,
