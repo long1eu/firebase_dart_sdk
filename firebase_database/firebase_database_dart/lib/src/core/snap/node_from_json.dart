@@ -73,84 +73,124 @@ Node _nodeFromJson(
     return LeafNode(data!, _priorityNode(priorityValue, keys));
   }
 
-  final Map<String, ChildKey> keyTable = keys ?? <String, ChildKey>{};
-  final List<NamedNode> children = <NamedNode>[];
-  List<NamedNode>? hidden;
-  bool childrenHavePriority = false;
-  void addChild(String key, Object? childData) {
-    // Ignore metadata nodes.
-    if (key.startsWith('.')) {
-      return;
-    }
-    final Node childNode = _nodeFromJson(
-      childData,
-      null,
-      keyTable,
-      keepHidden: keepHidden,
-    );
-    if (!childNode.isEmpty) {
-      childrenHavePriority =
-          childrenHavePriority || !childNode.priority.isEmpty;
-      children.add(NamedNode(keyTable[key] ??= ChildKey(key), childNode));
-    } else if (childNode is ChildrenNode && childNode.holdsHiddenState) {
-      (hidden ??= <NamedNode>[]).add(
-        NamedNode(keyTable[key] ??= ChildKey(key), childNode),
-      );
-    }
-  }
-
+  final _ChildrenBuilder builder = _ChildrenBuilder(
+    keys ?? <String, ChildKey>{},
+    data is List ? data.length : (data as Map<Object?, Object?>).length,
+    keepHidden: keepHidden,
+  );
   if (data is List) {
     for (int i = 0; i < data.length; i++) {
-      addChild('$i', data[i]);
+      builder.add('$i', data[i]);
     }
   } else {
     for (final MapEntry<Object?, Object?> entry
         in (data as Map<Object?, Object?>).entries) {
-      addChild('${entry.key}', entry.value);
+      builder.add('${entry.key}', entry.value);
     }
   }
+  return builder.build(priorityValue);
+}
 
-  final SortedMap<ChildKey, Node>? hiddenSet = hidden == null
-      ? null
-      : _childSet(hidden!);
-  if (children.isEmpty) {
-    if (keepHidden && (priorityValue != null || hiddenSet != null)) {
-      return ChildrenNode.withHidden(
-        _childSet(children),
-        _priorityNode(priorityValue, keyTable),
-        IndexMap.defaultMap,
-        hiddenSet,
+/// The children of one object or list, gathered in arrival order.
+///
+/// The server sends children in key order, so the keys are checked as they arrive: when they
+/// are already strictly ascending the child set is built from them as they are, without a sort
+/// and without a [NamedNode] per child. Otherwise they are sorted.
+final class _ChildrenBuilder {
+  _ChildrenBuilder(this._table, int capacity, {required this.keepHidden})
+    : _keys = List<ChildKey>.filled(capacity, ChildKey.min),
+      _nodes = List<Node>.filled(capacity, ChildrenNode.empty);
+
+  /// One [ChildKey] per name for the whole call (see [nodeFromJson]).
+  final Map<String, ChildKey> _table;
+  final bool keepHidden;
+  final List<ChildKey> _keys;
+  final List<Node> _nodes;
+  int _count = 0;
+  bool _ascending = true;
+  bool _hasPriority = false;
+  List<NamedNode>? _hidden;
+
+  void add(String name, Object? childData) {
+    // Ignore metadata nodes.
+    if (name.startsWith('.')) {
+      return;
+    }
+    final Node node = _nodeFromJson(
+      childData,
+      null,
+      _table,
+      keepHidden: keepHidden,
+    );
+    if (!node.isEmpty) {
+      final ChildKey key = _table[name] ??= ChildKey(name);
+      if (_ascending && _count > 0 && _keys[_count - 1].compareTo(key) >= 0) {
+        _ascending = false;
+      }
+      _hasPriority = _hasPriority || !node.priority.isEmpty;
+      _keys[_count] = key;
+      _nodes[_count] = node;
+      _count++;
+    } else if (node is ChildrenNode && node.holdsHiddenState) {
+      (_hidden ??= <NamedNode>[]).add(
+        NamedNode(_table[name] ??= ChildKey(name), node),
       );
     }
-    return ChildrenNode.empty;
   }
 
-  final SortedMap<ChildKey, Node> childSet = _childSet(children);
-  final Node priorityNode = _priorityNode(priorityValue, keyTable);
-  if (childrenHavePriority) {
-    final SortedMap<NamedNode, Node> sortedChildSet =
-        buildChildSet<NamedNode, Node>(
-          children,
-          priorityIndex.comparator,
-          keyOf: (NamedNode n) => n,
-          valueOf: (NamedNode n) => n.node,
+  Node build(Object? priorityValue) {
+    final List<NamedNode>? hidden = _hidden;
+    final SortedMap<ChildKey, Node>? hiddenSet = hidden == null
+        ? null
+        : _childSet(hidden);
+    if (_count == 0) {
+      if (keepHidden && (priorityValue != null || hiddenSet != null)) {
+        return ChildrenNode.withHidden(
+          SortedMap<ChildKey, Node>(nameComparator),
+          _priorityNode(priorityValue, _table),
+          IndexMap.defaultMap,
+          hiddenSet,
         );
+      }
+      return ChildrenNode.empty;
+    }
+
+    final SortedMap<ChildKey, Node> childSet = _ascending
+        ? SortedMap<ChildKey, Node>.fromSortedLists(
+            _exact(_keys),
+            _exact(_nodes),
+            nameComparator,
+          )
+        : _childSet(_namedNodes());
+    final Node priorityNode = _priorityNode(priorityValue, _table);
     return ChildrenNode.withHidden(
       childSet,
       priorityNode,
-      IndexMap(
-        <String, SortedMap<NamedNode, Node>?>{'.priority': sortedChildSet},
-        const <String, Index>{'.priority': priorityIndex},
-      ),
+      _hasPriority ? _priorityIndexMap() : IndexMap.defaultMap,
       hiddenSet,
     );
   }
-  return ChildrenNode.withHidden(
-    childSet,
-    priorityNode,
-    IndexMap.defaultMap,
-    hiddenSet,
+
+  IndexMap _priorityIndexMap() => IndexMap(
+    <String, SortedMap<NamedNode, Node>?>{
+      '.priority': buildChildSet<NamedNode, Node>(
+        _namedNodes(),
+        priorityIndex.comparator,
+        keyOf: (NamedNode n) => n,
+        valueOf: (NamedNode n) => n.node,
+      ),
+    },
+    const <String, Index>{'.priority': priorityIndex},
   );
+
+  List<NamedNode> _namedNodes() => <NamedNode>[
+    for (int i = 0; i < _count; i++) NamedNode(_keys[i], _nodes[i]),
+  ];
+
+  /// The first [_count] items of [list] (the list itself when it is full).
+  List<T> _exact<T>(List<T> list) => _count == list.length
+      ? list
+      : List<T>.generate(_count, (int i) => list[i], growable: false);
 }
 
 SortedMap<ChildKey, Node> _childSet(List<NamedNode> children) =>
