@@ -77,17 +77,38 @@ class FirestoreClient implements RemoteStoreCallback {
     this.supportsFieldIndexes,
   );
 
+  /// Tag for the log messages of this class.
   static const String logTag = 'FirestoreClient';
 
+  /// The backend and cache this client is configured for.
   final DatabaseInfo databaseInfo;
+
+  /// Source of the current user and of auth tokens; changes of user are
+  /// observed through [onCredentialChangeSubscription].
   final CredentialsProvider credentialsProvider;
+
+  /// Source of App Check tokens, or null when App Check is not in use.
   final FirebaseAppCheckTokenProvider? appCheckProvider;
 
+  /// The subscription to user changes of [credentialsProvider]. Cancelled on
+  /// shutdown.
   late StreamSubscription<User> onCredentialChangeSubscription;
+
+  /// The cache the stores read and write. Assigned during initialisation and
+  /// closed on shutdown.
   late Persistence persistence;
+
+  /// The local view of documents and mutations, on top of [persistence].
   late LocalStore localStore;
+
+  /// The connection to the backend (watch and write streams).
   late RemoteStore remoteStore;
+
+  /// Coordinates [localStore], [remoteStore] and the views of the listened
+  /// queries.
   late SyncEngine syncEngine;
+
+  /// Fans the results of [syncEngine] out to the listeners of each query.
   late EventManager eventManager;
   bool _isShutdown = false;
 
@@ -475,6 +496,9 @@ class FirestoreClient implements RemoteStoreCallback {
     );
   }
 
+  /// Stops using the network: listeners keep getting cached data and writes
+  /// queue locally until [enableNetwork] is called. The setting is also stored
+  /// in the persistence.
   Future<void> disableNetwork() async {
     _verifyNotShutdown();
     return _enqueue<void>(() async {
@@ -483,6 +507,8 @@ class FirestoreClient implements RemoteStoreCallback {
     });
   }
 
+  /// Resumes using the network after [disableNetwork]; queued writes are sent
+  /// and listeners resync. The setting is also stored in the persistence.
   Future<void> enableNetwork() async {
     _verifyNotShutdown();
     return _enqueue<void>(() async {
@@ -590,6 +616,9 @@ class FirestoreClient implements RemoteStoreCallback {
     return _enqueue<bool>(() => eventManager.removeQueryListener(listener));
   }
 
+  /// Reads [docKey] from the local cache only. Returns null when the cache
+  /// knows that the document does not exist, and throws an `unavailable` error
+  /// when the document is not cached at all.
   Future<Document?> getDocumentFromLocalCache(DocumentKey docKey) async {
     _verifyNotShutdown();
 
@@ -630,6 +659,8 @@ class FirestoreClient implements RemoteStoreCallback {
     );
   }
 
+  /// Runs [query] against the local cache only and returns the result as a
+  /// snapshot that is marked as from cache.
   Future<ViewSnapshot> getDocumentsFromLocalCache(Query query) async {
     _verifyNotShutdown();
 

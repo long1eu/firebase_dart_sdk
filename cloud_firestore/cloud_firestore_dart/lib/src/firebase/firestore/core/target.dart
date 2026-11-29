@@ -34,6 +34,8 @@ import 'package:collection/collection.dart';
 /// using this constructor, because Query provides an implicit `orderBy`
 /// property.
 class Target {
+  /// Creates a target; prefer `Query.toTarget`, which adds the implicit
+  /// orderings.
   Target(
     this.path, {
     this.collectionGroup,
@@ -44,6 +46,7 @@ class Target {
     this.endAt,
   });
 
+  /// The limit value of a target without a limit.
   static const int noLimit = -1;
 
   /// The base path of the query.
@@ -58,6 +61,7 @@ class Target {
   /// The full list of orderings (including the implicit key ordering).
   final List<OrderBy> orderBy;
 
+  /// The maximum number of results, or [noLimit].
   final int limit;
 
   /// An optional bound to start the query at.
@@ -74,6 +78,7 @@ class Target {
       collectionGroup == null &&
       filters.isEmpty;
 
+  /// Whether the target has a limit, see [getLimit].
   bool get hasLimit => limit != noLimit;
 
   /// The maximum number of results to return. If there is no limit on the

@@ -6,6 +6,10 @@ part of 'filter.dart';
 
 /// Represents a filter to be applied to query.
 class FieldFilter extends Filter {
+  /// Creates the filter subclass that fits [path] and [operator]: key filters
+  /// for the document key, the array and `in` filters for their operators, and
+  /// a plain comparison otherwise. Asserts that [value] has the type the
+  /// combination needs.
   factory FieldFilter(
     FieldPath path,
     FilterOperator operator,
@@ -65,8 +69,14 @@ class FieldFilter extends Filter {
   /// called from `Filter.create`.
   const FieldFilter._(this.field, this.operator, this.value) : super._();
 
+  /// The comparison this filter applies.
   final FilterOperator operator;
+
+  /// The value the field is compared to; an array for the `in` family of
+  /// operators.
   final FieldValue value;
+
+  /// The field the filter reads from a document.
   final FieldPath field;
 
   @override
@@ -133,6 +143,7 @@ class FieldFilter extends Filter {
     }
   }
 
+  /// Whether [operator] is one of [FilterOperator.inequalityOperators].
   bool get isInequality =>
       FilterOperator.inequalityOperators.contains(operator);
 

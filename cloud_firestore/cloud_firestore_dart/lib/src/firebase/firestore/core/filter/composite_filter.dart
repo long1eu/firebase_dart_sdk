@@ -16,7 +16,10 @@ part of 'filter.dart';
 
 /// The logical operation of a [CompositeFilter].
 enum CompositeFilterOperator {
+  /// Every sub-filter must match.
   and('and'),
+
+  /// At least one sub-filter must match.
   or('or');
 
   const CompositeFilterOperator(this._text);
@@ -33,6 +36,8 @@ enum CompositeFilterOperator {
 /// Represents a filter that is the conjunction or disjunction of other
 /// filters.
 class CompositeFilter extends Filter {
+  /// Creates a filter that combines [filters] with [operator]. The list is
+  /// copied and cannot be modified afterwards.
   CompositeFilter(List<Filter> filters, this.operator)
     : filters = List<Filter>.unmodifiable(filters),
       super._();
@@ -48,6 +53,7 @@ class CompositeFilter extends Filter {
   @override
   final List<Filter> filters;
 
+  /// How the results of the sub-filters are combined.
   final CompositeFilterOperator operator;
 
   // Memoized list of all field filters that can be found by traversing the
@@ -63,8 +69,10 @@ class CompositeFilter extends Filter {
     );
   }
 
+  /// Whether [operator] is AND.
   bool get isConjunction => operator == CompositeFilterOperator.and;
 
+  /// Whether [operator] is OR.
   bool get isDisjunction => operator == CompositeFilterOperator.or;
 
   /// Returns true if this filter is a conjunction of field filters only.

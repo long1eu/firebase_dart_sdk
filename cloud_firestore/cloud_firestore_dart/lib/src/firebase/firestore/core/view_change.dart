@@ -8,9 +8,13 @@ import 'package:firebase_app_dart/internal.dart';
 
 /// A set of changes to a view
 class ViewChange {
+  /// Creates a change.
   const ViewChange(this.snapshot, this.limboChanges);
 
+  /// The new snapshot, or null when the view's results did not change.
   final ViewSnapshot? snapshot;
+
+  /// The documents that entered or left limbo with this change.
   final List<LimboDocumentChange> limboChanges;
 
   @override

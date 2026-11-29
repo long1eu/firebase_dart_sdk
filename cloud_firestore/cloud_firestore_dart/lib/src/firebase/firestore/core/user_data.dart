@@ -38,8 +38,10 @@ class UserDataSource {
   /// or `whereNotIn` query).
   static const UserDataSource arrayArgument = UserDataSource._(4);
 
+  /// The name of the source, for messages.
   String get name => _stringValues[_value];
 
+  /// All the sources, in declaration order.
   static const List<UserDataSource> values = <UserDataSource>[
     set,
     mergeSet,
@@ -114,6 +116,8 @@ class UserDataParseContext {
     }
   }
 
+  /// Returns the context of the child field [fieldName] of this location.
+  /// Validates the segment.
   UserDataParseContext childContextForSegment(String fieldName) {
     final FieldPath? path = this.path;
     final FieldPath? childPath = path?.appendSegment(fieldName);
@@ -125,6 +129,8 @@ class UserDataParseContext {
     return context.._validatePathSegment(fieldName);
   }
 
+  /// Returns the context of the child at [fieldPath] below this location.
+  /// Validates the path.
   UserDataParseContext childContextForField(FieldPath fieldPath) {
     final FieldPath? path = this.path;
     final FieldPath? childPath = path?.appendField(fieldPath);
@@ -136,6 +142,8 @@ class UserDataParseContext {
     return context.._validatePath();
   }
 
+  /// Returns the context of an element of an array at this location. The path
+  /// is lost (null) because array paths are not supported.
   UserDataParseContext childContextForArrayIndex(int arrayIndex) {
     // TODO(long1eu): We don't support array paths right now; so make path null.
     return UserDataParseContext._(
@@ -196,12 +204,16 @@ class UserDataParseContext {
 
 /// The result of parsing document data (e.g. for a setData call).
 class UserDataParsedSetData {
+  /// Holds the data, the optional field mask (non-null for a merge) and the
+  /// transforms of a set.
   UserDataParsedSetData(this._data, this._fieldMask, this._fieldTransforms);
 
   final ObjectValue _data;
   final FieldMask? _fieldMask;
   final List<FieldTransform> _fieldTransforms;
 
+  /// Builds the mutation for [key]: a patch when a field mask is set (merge), a
+  /// set otherwise.
   Mutation toMutation(DocumentKey key, Precondition precondition) {
     final FieldMask? fieldMask = _fieldMask;
     if (fieldMask != null) {
@@ -220,14 +232,17 @@ class UserDataParsedSetData {
 
 /// The result of parsing 'update' data (i.e. for an updateData call).
 class UserDataParsedUpdateData {
+  /// Holds the data, the field mask and the transforms of an update.
   UserDataParsedUpdateData(this._data, this._fieldMask, this.fieldTransforms);
 
   final ObjectValue _data;
 
   final FieldMask _fieldMask;
 
+  /// The transforms to apply with the update, such as server timestamps.
   final List<FieldTransform> fieldTransforms;
 
+  /// Builds the patch mutation that applies the update to [key].
   Mutation toMutation(DocumentKey key, Precondition precondition) {
     return PatchMutation(key, _data, _fieldMask, precondition, fieldTransforms);
   }

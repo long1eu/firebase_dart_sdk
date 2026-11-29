@@ -46,7 +46,12 @@ class Transaction {
 
   /// Whether this transaction can only read.
   final bool readOnly;
+
+  /// The version each document read in the transaction had, to verify that it
+  /// is unchanged at commit.
   final Map<DocumentKey, SnapshotVersion> readVersions;
+
+  /// The writes accumulated so far, sent at commit.
   final List<Mutation> mutations;
 
   /// A deferred usage error that occurred previously in this transaction that will cause the
@@ -58,6 +63,9 @@ class Transaction {
   /// When there's more than one write to the same key in a transaction, any
   /// writes after the first are handled differently.
   final Set<DocumentKey> writtenDocs = <DocumentKey>{};
+
+  /// Whether [commit] was called; a committed transaction rejects further
+  /// operations.
   bool committed;
 
   /// The time whose state a [readOnly] transaction reads, or null for the time it starts.
@@ -188,12 +196,17 @@ class Transaction {
     writtenDocs.add(key);
   }
 
+  /// Records the deletion of [key]. Throws when the transaction is read-only or
+  /// already committed.
   void delete(DocumentKey key) {
     _ensureWritable();
     _write(<DeleteMutation>[DeleteMutation(key, _precondition(key))]);
     writtenDocs.add(key);
   }
 
+  /// Commits the writes together with a check of the version of every document
+  /// that was read but not written. Fails with the first usage error recorded
+  /// earlier. A read-only transaction only releases its backend transaction.
   Future<void> commit() {
     _ensureCommitNotCalled();
     final FirestoreException? lastWriteError = _lastWriteError;

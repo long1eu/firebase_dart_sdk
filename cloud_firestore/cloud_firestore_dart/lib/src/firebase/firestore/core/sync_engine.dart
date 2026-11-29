@@ -72,6 +72,11 @@ import 'package:meta/meta.dart';
 /// learn about the results through the [SharedClientState] (the [SharedClientStateSyncer] methods). A client that does
 /// not share its persistence is primary, with a [MemorySharedClientState].
 class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
+  /// Creates the engine over [_localStore] and [_remoteStore] for
+  /// [_currentUser]. [maxConcurrentLimboResolutions] caps the limbo listens
+  /// that run at once; [sharedClientState] is null for a client whose
+  /// persistence is not shared. [startAsPrimary] false leaves the primary role
+  /// undecided until the engine is told.
   SyncEngine(
     this._localStore,
     this._remoteStore,
@@ -1689,13 +1694,19 @@ abstract class SyncEngineCallback {
 /// QueryView contains all of the info that SyncEngine needs to track for a particular query and
 /// view.
 class QueryView {
+  /// Creates the record of a listened query.
   const QueryView(this.query, this.targetId, this.view, this.queryData);
 
+  /// The query that was listened to.
   final Query query;
 
   /// The target data of the query, used to listen to the backend after the query
   /// has been listened to locally only.
   final QueryData queryData;
+
+  /// The id of the backend target the query listens to.
   final int targetId;
+
+  /// The view that computes the results of the query.
   final View view;
 }

@@ -19,6 +19,9 @@ typedef OnCancelListener = Future<void> Function(QueryStream listener);
 /// [QueryStream] takes a series of internal view snapshots and determines
 /// when to raise events.
 class QueryStream extends Stream<ViewSnapshot> {
+  /// Creates a stream of the snapshots of [query], raised according to
+  /// [options]. [onCancel] runs when the subscriber cancels, so that the
+  /// listener can be unregistered.
   factory QueryStream(
     Query query, [
     ListenOptions options = const ListenOptions(),
@@ -46,8 +49,10 @@ class QueryStream extends Stream<ViewSnapshot> {
   OnlineState _onlineState = OnlineState.unknown;
   ViewSnapshot? _snapshot;
 
+  /// The query this stream listens to.
   Query get query => _query;
 
+  /// The options that decide which snapshots are raised.
   ListenOptions get options => _options;
 
   /// Whether this listener needs the backend (false for cache only listeners).
@@ -93,6 +98,7 @@ class QueryStream extends Stream<ViewSnapshot> {
     return raisedEvent;
   }
 
+  /// Fails the stream with [error] and closes it; an error ends the listener.
   void onError(FirestoreException error) {
     _sink.addError(error);
     // An error is terminal: the event manager already dropped this listener, so close the stream instead of leaving

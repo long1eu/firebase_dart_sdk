@@ -12,6 +12,9 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/util/exponential_bac
 /// Runs a transaction and retries it, with an exponential backoff between the attempts, as long as it fails with an
 /// error that a new attempt can fix and there are attempts left.
 class TransactionRunner<TResult> {
+  /// Creates a runner; [createTransaction] is called for every attempt,
+  /// [maxAttempts] bounds the attempts, [updateFunction] is the user's
+  /// function, and [isTerminated] says when to stop retrying.
   TransactionRunner({
     required Transaction Function() createTransaction,
     required int maxAttempts,

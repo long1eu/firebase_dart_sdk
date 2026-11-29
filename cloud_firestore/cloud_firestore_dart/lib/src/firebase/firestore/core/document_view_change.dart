@@ -11,14 +11,24 @@ class DocumentViewChangeType implements Comparable<DocumentViewChangeType> {
 
   final int _i;
 
+  /// The document left the view, because it was deleted or no longer matches
+  /// the query.
   static const DocumentViewChangeType removed = DocumentViewChangeType._(0);
+
+  /// The document entered the view.
   static const DocumentViewChangeType added = DocumentViewChangeType._(1);
+
+  /// The document is in the view and its data changed.
   static const DocumentViewChangeType modified = DocumentViewChangeType._(2);
+
+  /// The document is in the view and only its metadata (such as pending writes)
+  /// changed.
   static const DocumentViewChangeType metadata = DocumentViewChangeType._(3);
 
   @override
   int compareTo(DocumentViewChangeType other) => _i.compareTo(other._i);
 
+  /// All the change types, in declaration order (the order [compareTo] uses).
   static const List<DocumentViewChangeType> values = <DocumentViewChangeType>[
     removed,
     added,
@@ -47,10 +57,17 @@ class DocumentViewChangeType implements Comparable<DocumentViewChangeType> {
   int get hashCode => _i.hashCode;
 }
 
+/// One change to one document of a view: what happened ([type]) and the
+/// document as it is after the change ([document]).
 class DocumentViewChange {
+  /// Creates a change of [type] for [document].
   const DocumentViewChange(this.type, this.document);
 
+  /// What happened to [document].
   final DocumentViewChangeType type;
+
+  /// The document the change is about. For a removal this is the version that
+  /// was in the view before.
   final Document document;
 
   @override

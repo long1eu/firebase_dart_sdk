@@ -60,6 +60,9 @@ class TargetIdGenerator {
     }
   }
 
+  /// The next id of the sequence; each read advances it. The low bit is the id
+  /// of the generator, so the ids of the local store and the sync engine never
+  /// collide.
   int get nextId {
     final int nextId = _nextId;
     _nextId += 1 << _reservedBits;

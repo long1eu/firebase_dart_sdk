@@ -13,9 +13,22 @@ import 'package:collection/collection.dart';
 import 'package:firebase_app_dart/internal.dart';
 
 /// The possibly states a document can be in w.r.t syncing from local storage to the backend.
-enum ViewSnapshotSyncState { none, local, synced }
+enum ViewSnapshotSyncState {
+  /// The view has not computed a result yet.
+  none,
 
+  /// The result is not confirmed by the backend (from the cache, or waiting on limbo documents).
+  local,
+
+  /// The view is current with the backend and has no unresolved limbo documents.
+  synced,
+}
+
+/// The results of a query at one moment, with what changed since the previous
+/// snapshot and whether they are from the cache or have pending writes.
 class ViewSnapshot {
+  /// Creates a snapshot; see [ViewSnapshot.fromInitialDocuments] for the
+  /// snapshot of a first result.
   const ViewSnapshot(
     this.query,
     this.documents,
@@ -57,13 +70,29 @@ class ViewSnapshot {
     );
   }
 
+  /// The query the documents are the result of.
   final Query query;
+
+  /// The documents of the result, sorted by [query].
   final DocumentSet documents;
+
+  /// The documents of the previous snapshot.
   final DocumentSet oldDocuments;
+
+  /// What changed from [oldDocuments] to [documents].
   final List<DocumentViewChange> changes;
+
+  /// The keys of the documents that have local mutations not yet acknowledged.
   final ImmutableSortedSet<DocumentKey> mutatedKeys;
+
+  /// Whether the result may be stale because it is not confirmed by the
+  /// backend.
   final bool isFromCache;
+
+  /// Whether [isFromCache] changed since the previous snapshot.
   final bool didSyncStateChange;
+
+  /// Whether the metadata-only changes were removed from [changes].
   final bool excludesMetadataChanges;
 
   /// Whether the snapshot was computed from a target that has been synced with the backend before (it has a resume
@@ -78,8 +107,11 @@ class ViewSnapshot {
   /// [operator ==] or [hashCode].
   final SnapshotVersion readTime;
 
+  /// Whether any document of the snapshot has local mutations not yet
+  /// acknowledged.
   bool get hasPendingWrites => mutatedKeys.isNotEmpty;
 
+  /// Returns a copy of this snapshot with the given values replaced.
   ViewSnapshot copyWith({
     Query? query,
     DocumentSet? documents,

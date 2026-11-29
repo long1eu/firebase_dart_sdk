@@ -6,6 +6,8 @@ part of 'filter.dart';
 
 /// A Filter that implements the array-contains-any operator.
 class KeyFieldInFilter extends FieldFilter {
+  /// `in` on the document key: matches documents whose key is one of the
+  /// references in the array [value]. Every element must be a reference.
   KeyFieldInFilter(FieldPath field, FieldValue value)
     : super._(field, FilterOperator.IN, value) {
     final ArrayValue arrayValue = value as ArrayValue;
