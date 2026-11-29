@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Security: the sign-in no longer prints the token endpoint's response (access and refresh tokens) to the console.
+
 * Moved into the [firebase_dart_sdk](https://github.com/long1eu/firebase_dart_sdk) monorepo, under
   `google_sign_in/google_sign_in_dartio`. No change to the API or the behaviour.
 

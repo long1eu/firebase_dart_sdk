@@ -297,7 +297,6 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       },
     );
 
-    print('result: ${jsonEncode(result)}');
     _storage.saveResult(result);
     _initFromStore();
     await _fetchUserProfile();
