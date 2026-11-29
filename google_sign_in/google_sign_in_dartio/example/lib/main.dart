@@ -44,6 +44,8 @@ Future<void> main() async {
 }
 
 class SignInDemo extends StatefulWidget {
+  const SignInDemo({Key? key}) : super(key: key);
+
   @override
   State createState() => SignInDemoState();
 }
@@ -64,7 +66,7 @@ class SignInDemoState extends State<SignInDemo> {
 
   Future<void> _test() async {
     final GoogleSignInAccount? result = await _googleSignIn.signInSilently();
-    print('result: $result');
+    debugPrint('result: $result');
   }
 
   Future<void> _onUserChanged(GoogleSignInAccount? account) async {
@@ -156,7 +158,7 @@ class SignInDemoState extends State<SignInDemo> {
     try {
       await _googleSignIn.signIn();
     } catch (error) {
-      print(error);
+      debugPrint('$error');
     }
   }
 
@@ -233,7 +235,8 @@ class SignInDemoState extends State<SignInDemo> {
                   ),
                   subtitle: const Text('Gmail Api'),
                 ),
-              ButtonBar(
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
                 children: <Widget>[
                   TextButton(
                     onPressed: _handleSignOut,
