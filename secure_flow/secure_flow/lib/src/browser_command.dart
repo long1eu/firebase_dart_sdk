@@ -8,10 +8,12 @@
 ///   and `C:\Windows` otherwise. (Started by its bare name, Windows would look for `rundll32.exe`
 ///   in the folder of the program and in the current folder first.)
 /// * Linux: `xdg-open` from the first of `/usr/bin`, `/bin`, `/usr/local/bin` and then the absolute
-///   folders of the `PATH` variable of [environment] in which [exists] finds it; the bare name
-///   `xdg-open` when none has it (the system then searches `PATH`).
+///   folders of the `PATH` variable of [environment] in which [exists] finds it. When none has
+///   it, a [StateError] is thrown: the bare name is never started, as the system would then
+///   search `PATH` with its relative folders and the current one.
 ///
-/// The URL is one argument, for a process started without a shell. Null on other systems.
+/// The URL is one argument, for a process started without a shell. Null on other systems. No
+/// message contains the URL.
 ({String executable, List<String> arguments})? browserCommand(
   String operatingSystem,
   Uri url, {
@@ -67,5 +69,9 @@ String _xdgOpen(
       return path;
     }
   }
-  return 'xdg-open';
+  throw StateError(
+    'Could not open the browser: there is no xdg-open in /usr/bin, /bin, /usr/local/bin or an '
+    'absolute folder of PATH. Install xdg-utils, or pass a presenter that shows the URL another '
+    'way (a ConsolePresenter prints it).',
+  );
 }

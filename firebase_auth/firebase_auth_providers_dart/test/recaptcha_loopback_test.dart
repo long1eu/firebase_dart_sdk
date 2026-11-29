@@ -89,6 +89,7 @@ TypeMatcher<FirebaseAuthException> _authError(String code) =>
     );
 
 void main() {
+  answersAtOnce();
   test(
     'the page renders the project key in the request language; its token is the proof',
     () async {

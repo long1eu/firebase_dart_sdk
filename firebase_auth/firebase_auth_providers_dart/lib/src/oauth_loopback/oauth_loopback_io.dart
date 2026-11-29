@@ -69,13 +69,22 @@ import 'oauth_loopback.dart';
 /// On a machine shared with other accounts (sign-in, link and reauthentication alike): the browser
 /// is opened with the launch address, so the state, the PKCE challenge and the nonce are in no
 /// process's arguments. On Linux (with a readable `/proc/net`) and macOS (with `/usr/sbin/lsof`)
-/// the server accepts connections of this program's own user id only, and one of another account
-/// ends the flow. Windows relies on per-user process protection; an administrator can see
+/// the server accepts connections of this program's own user id (or of root) only, and one of
+/// another account, or from an address that is not 127.0.0.1 or ::1, ends the flow. An answer is
+/// taken no sooner than 2 seconds after the launch address was fetched. Windows relies on per-user process protection; an administrator can see
 /// everything. Android and iOS have no check: the browser is opened through the system and apps
 /// are sandboxed from each other. Anywhere else, or when that lookup fails, the answer is held until 15 seconds after
 /// the launch and a second fetch of the launch address ends the flow. A flow that is ended this way
 /// throws `argument-error` (the `cause` is the `SecureFlowRefused`). A program that runs as the same
 /// account is not kept out; see "What it does not protect against" in the `secure_flow` README.
+///
+///
+/// [requireAccountCheck] is that of `SecureFlow.run`: with it the flow runs on the loopback
+/// server only where the system tells which account of the computer a connection belongs to, and
+/// throws `operation-not-supported-in-this-environment` before anything is shown where it cannot
+/// (the `cause` is the `SecureFlowRefused`, whose `accountCheckUnavailable` is true). Pass true
+/// when you link the result to the signed-in user yourself (`linkWithCredential`); the `link...`
+/// methods of `FirebaseUserAuth` always do. It changes nothing for a provider app.
 ///
 /// ```dart
 /// final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
@@ -89,6 +98,7 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
   SecureEnvironment? environment,
   Duration timeout = const Duration(minutes: 5),
   http.Client? httpClient,
+  bool requireAccountCheck = false,
 }) async {
   if (isProviderAppOnly(provider)) {
     presenter = _providerApp(provider, presenter, environment);
@@ -159,6 +169,7 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
     presenter: presenter,
     environment: environment,
     timeout: timeout,
+    requireAccountCheck: requireAccountCheck,
     timeoutMessage:
         'The sign-in did not complete within ${timeout.inSeconds} seconds: no sign-in '
         'redirect came back, or the code exchange did not finish in time.',

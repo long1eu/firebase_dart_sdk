@@ -147,8 +147,9 @@ final FirebaseAppCheck appCheck = FirebaseAppCheck(
 - The callback gets an `AppCheckTokenRequest` for every exchange. `request.limitedUse` is true for
   `getLimitedUseToken()`: mint a token for one use. `request.forceRefresh` is true when a service says the backend
   refused the previous token: return a different one. A callback that returns the token it was asked to replace gets a
-  `provider-error`, and so does one that answers a limited-use request with the session token. New request fields can
-  be added later without breaking a callback.
+  `provider-error`, and so does one that answers a limited-use request with the session token, or a session request
+  with a limited-use token it gave before (one of the last 16 that have not expired). New request fields can be
+  added later without breaking a callback.
 - It is not called while a gate window is open (after a failure, calls fail with `throttled` until the window ends).
 - It has 7 seconds. After that the call fails with `provider-timeout`, but a **late answer to a session request is
   kept**: a valid token becomes the session token and is announced. A late answer to a limited-use request is dropped.

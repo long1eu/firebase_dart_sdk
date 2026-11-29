@@ -103,6 +103,8 @@ TypeMatcher<OidcDiscoveryException> _failure(
 );
 
 void main() {
+  answersAtOnce();
+
   late _FakeHttp http;
   late _Clock clock;
   late MemoryOidcConfigurationCache cache;

@@ -8,6 +8,7 @@ import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/src/loopback_settings.dart';
 import 'package:test/test.dart';
 import 'package:verify_production_secure_flow/verify_production_secure_flow.dart';
 
@@ -63,6 +64,8 @@ Map<String, Outcome> outcomes(List<CheckResult> results) => <String, Outcome>{
 };
 
 void main() {
+  // The loopback server takes an answer at once, not 2 seconds after the launch.
+  LoopbackSettings.launchHoldOfTests = Duration.zero;
   late Harness harness;
   Harness? created;
 
@@ -561,7 +564,8 @@ void main() {
           harness.output,
           contains(
             'facebook-device: Open https://www.facebook.com/device on any device and enter the '
-            'code $facebookUserCode. It expires in 420 seconds.',
+            'code $facebookUserCode. Enter a code only if you asked for it yourself, just now. '
+            'It expires in 420 seconds.',
           ),
         );
         for (final String secret in secrets) {

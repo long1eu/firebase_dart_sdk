@@ -115,6 +115,8 @@ Future<Object> _errorOf(Future<Object?> future) => future.then<Object>(
 AppleWebFlow _flow() => AppleWebFlow(relay: relay, hashedNonce: hashedNonce);
 
 void main() {
+  answersAtOnce();
+
   group('the state the relay reads', () {
     test(
       'every state matches the relay grammar, over many flows and ports',
@@ -491,7 +493,7 @@ void main() {
           400,
           400,
           400,
-          404,
+          400,
           400,
         ]);
         // Which check refused each: never a value of the request or of the run.
@@ -504,7 +506,8 @@ void main() {
           'origin',
           'state',
           'host',
-          null,
+          // A GET without the state: refused before the flow is asked for a page.
+          'state',
           'content-type',
         ]);
         expect(result.idToken, isNotEmpty);

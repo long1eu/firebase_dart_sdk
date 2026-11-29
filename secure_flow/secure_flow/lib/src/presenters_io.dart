@@ -13,9 +13,9 @@ import 'package:secure_flow/src/presenter.dart';
 /// Opens [url] in the default browser of the desktop: `/usr/bin/open` on macOS, `xdg-open` on
 /// Linux, `rundll32.exe url.dll,FileProtocolHandler` of the Windows system folder on Windows. The
 /// opener is started by its absolute path (on Linux where `xdg-open` is found in `/usr/bin`,
-/// `/bin`, `/usr/local/bin` or an absolute folder of `PATH`), never from the current folder. The
-/// URL is passed as one argument, without a shell. It only opens the URL;
-/// `SystemBrowserPresenter` runs a whole flow.
+/// `/bin`, `/usr/local/bin` or an absolute folder of `PATH`), never by its bare name and never
+/// from the current folder. The URL is passed as one argument, without a shell. It only opens
+/// the URL; `SystemBrowserPresenter` runs a whole flow.
 ///
 /// [url] must be an `http` or `https` URL with a host; anything else (`file:`, an app's scheme)
 /// throws an [ArgumentError], as the opener would hand it to whatever program is registered for it.
@@ -26,7 +26,8 @@ import 'package:secure_flow/src/presenter.dart';
 /// ([SecureFlow.run]); do not pass a URL that holds a secret yourself.
 ///
 /// Throws an [UnsupportedError] on other systems (Android, iOS, Fuchsia) and on the web, and a
-/// [StateError] when the command fails. No message contains the URL.
+/// [StateError] when the command fails or, on Linux, when no `xdg-open` is found in those
+/// folders. No message contains the URL.
 Future<void> openInSystemBrowser(Uri url) => openWithBrowserCommand(
   url,
   operatingSystem: Platform.operatingSystem,
@@ -48,10 +49,11 @@ Future<void> openInSystemBrowser(Uri url) => openWithBrowserCommand(
 /// launch address of the run, which is good for one request; the URL of the flow (its state, and
 /// the PKCE challenge and nonce of an OAuth request) goes to the browser in the answer to that
 /// request ([SecureFlow.run] describes the launch). On Linux and macOS the launch address and the
-/// answer are taken only from a connection of this program's own account, so another account
-/// that reads the launch address can end the run but not answer it. Where the system cannot tell
-/// the account, an answer waits 15 seconds for a second request to the launch address, which
-/// ends the run.
+/// answer are taken only from a connection of this program's own account (or of root), so
+/// another account that reads the launch address can end the run but not answer it. An answer
+/// waits until 2 seconds have passed since the launch address was fetched, and 15 seconds where
+/// the system cannot tell the account, for a second request to the launch address, which ends
+/// the run.
 ///
 /// What it does not protect against: programs of the same account, which can read the browser's
 /// memory, drive the browser, or read this program's; an administrator; and a browser that is

@@ -105,6 +105,7 @@ const SecureEnvironment _desktop = SecureEnvironment(
 );
 
 void main() {
+  answersAtOnce();
   group('without a relay', () {
     test(
       'canSignInWithApple is false on a desktop with a browser and a terminal',
@@ -233,6 +234,33 @@ void main() {
             (FirebaseAuthException e) => e.message,
             'message',
             contains('Linking through the browser is refused'),
+          ),
+        );
+        expect(
+          (error as FirebaseAuthException).cause,
+          isA<SecureFlowRefused>().having(
+            (SecureFlowRefused e) => e.accountCheckUnavailable,
+            'accountCheckUnavailable',
+            isTrue,
+          ),
+        );
+        expect(opened, isEmpty);
+
+        // The same for a link in two steps, when it asks for the check.
+        await expectLater(
+          LoopbackSettings(peerOwner: unknown).run(
+            () => authorizeWithApple(
+              relay: _relay,
+              presenter: _browser(opened: opened),
+              requireAccountCheck: true,
+            ),
+          ),
+          throwsA(
+            _authError('operation-not-supported-in-this-environment').having(
+              (FirebaseAuthException e) => e.message,
+              'message',
+              contains('Linking through the browser is refused'),
+            ),
           ),
         );
         expect(opened, isEmpty);

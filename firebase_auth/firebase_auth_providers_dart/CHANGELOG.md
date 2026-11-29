@@ -13,9 +13,16 @@
   (a macOS app with the App Sandbox), they throw `operation-not-supported-in-this-environment` before the browser opens: sign in with the
   provider first, then link from a session where the check works. Sign-in and reauthentication still run there; the
   answer is held until 15 seconds after the launch. `linkWithApple` with the native sheet is not affected.
+- `authorizeWithOAuthLoopback` and `authorizeWithApple` take `requireAccountCheck` (default false), the parameter
+  of `SecureFlow.run` in `secure_flow` 0.4.1. Pass true when you link the result yourself with
+  `linkWithCredential`: the flow is then refused like `linkWithOAuthLoopback` where the connection cannot be
+  checked. The two link methods set it through this public parameter; the package no longer imports a private
+  library of `secure_flow` for it. The refusal's `cause` is the `SecureFlowRefused` (`accountCheckUnavailable`).
 - A browser flow that something else took part in (a second fetch of the launch address, a request from another
-  account, a request to another path of the loopback server) ends with `argument-error`, whose `cause` is the
-  `SecureFlowRefused`. A request to another path used to get a 404 while the flow went on.
+  account or from an address that is not 127.0.0.1 or ::1) ends with `argument-error`, whose `cause` is the
+  `SecureFlowRefused`. A request to another path of the loopback server gets a 404 and the flow goes on, as before.
+- A browser flow takes the answer no sooner than 2 seconds after the launch address was fetched, so a sign-in that
+  the provider completes at once returns up to 2 seconds later.
 - `authorizeWithOAuthLoopback`: the message of the `invalid-credential` for an `exchangeCode` that throws names the
   type of the error only (its text can hold a URL or an answer of your server); the error itself is the `cause`.
 - Docs: `AppleSignInResult.idToken` says what was checked on each path. Through the relay: the issuer, the audience,
@@ -27,7 +34,8 @@
 - Security, docs: `signInWithFacebookDevice` and the README document device-code phishing (RFC 8628, section 5.4):
   the client token is public, so anyone can start a device sign-in for the Meta app and send its code to a user with
   Facebook's real page. Turn on "Login from Devices" only for a Meta app that needs it, show the app's name and a
-  caution next to the code (`FacebookDeviceFlow(appName:)` of `secure_flow` 0.4.1), and show which account signed in.
+  caution next to the code (`FacebookDeviceFlow(appName:)` of `secure_flow` 0.4.1; the caution is in the text of
+  every `DeviceCode`, with or without a name), and show which account signed in.
 - `OAuthLoopbackProvider` refuses a `facebook.com` provider without `exchangeCode` whatever the case of the provider
   id (`Facebook.com` passed before).
 - Docs: `OAuthLoopbackProvider` is not to be extended or implemented. It is not `final` yet because it was published

@@ -63,8 +63,8 @@ Future<void> appCheckReadmeLine125() async {
   );
 }
 
-// README.md:164
-Future<void> appCheckReadmeLine164() async {
+// README.md:165
+Future<void> appCheckReadmeLine165() async {
   final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 }
 
@@ -117,21 +117,21 @@ Future<void> appCheckGuideLine123() async {
   );
 }
 
-// ../../docs/guides/app_check.md:190
-Future<void> appCheckGuideLine190() async {
+// ../../docs/guides/app_check.md:194
+Future<void> appCheckGuideLine194() async {
   final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
 }
 
-// ../../docs/guides/app_check.md:214
-Future<void> appCheckGuideLine214() async {
+// ../../docs/guides/app_check.md:218
+Future<void> appCheckGuideLine218() async {
   final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChanged.listen(
     (AppCheckToken token) => print('new token, expires ${token.expireTime}'),
   );
   await subscription.cancel();
 }
 
-// ../../docs/guides/app_check.md:229
-Future<void> appCheckGuideLine229() async {
+// ../../docs/guides/app_check.md:233
+Future<void> appCheckGuideLine233() async {
   final FirebaseAppCheck appCheck = FirebaseAppCheck(
     app,
     provider: CustomAppCheckProvider(
@@ -152,8 +152,8 @@ Future<void> appCheckGuideLine229() async {
   }
 }
 
-// ../../docs/guides/app_check.md:266
-Future<void> appCheckGuideLine266() async {
+// ../../docs/guides/app_check.md:270
+Future<void> appCheckGuideLine270() async {
   // On the VM, a FileKeyValueStore of firebase_installations_dart; in a browser, an IndexedDbKeyValueStore.
   final KeyValueStore store = MemoryKeyValueStore();
   final FirebaseAppCheck appCheck = FirebaseAppCheck(

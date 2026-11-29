@@ -160,7 +160,9 @@ The rules of the callback:
   the app's provider keeps using the cached token as long as it is usable.
 - A callback that answers a limited-use request with the session token (it ignored
   `request.limitedUse`) gets a `provider-error` too: a backend that consumes the token would
-  otherwise use up the one every later request sends.
+  otherwise use up the one every later request sends. The same holds the other way round: a session
+  request answered with a limited-use token this instance handed out (one of the last 16 that have
+  not expired) is a `provider-error`, and that token is not cached.
 - It has **7 seconds** to answer. A callback that does not answer in time causes a
   `provider-timeout`. Its late answer to a session request is not wasted: when it is a valid token
   it becomes the session token and is announced. A late answer to a limited-use request is dropped,
@@ -177,7 +179,9 @@ For tests, and for apps that talk only to the emulators, a callback that returns
 enough. It answers a forced refresh with the same token, which is a `provider-error` by the rule
 above: a direct forced `getToken` throws it, and a service that reads the token through the app's
 provider keeps using the cached token as long as it is usable. For the same reason
-`getLimitedUseToken()` is a `provider-error` once that string is the session token.
+`getLimitedUseToken()` is a `provider-error` once that string is the session token, and
+`getToken()` is one when `getLimitedUseToken()` got the string first. A callback that serves both
+kinds returns a different string for `request.limitedUse`.
 
 ## Limited-use tokens
 

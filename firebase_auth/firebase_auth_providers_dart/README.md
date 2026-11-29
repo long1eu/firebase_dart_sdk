@@ -395,22 +395,22 @@ print(result.user?.email);
 
   | System | What the loopback server accepts | Sign-in | `linkWithOAuthLoopback`, `linkWithApple` with a relay |
   | --- | --- | --- | --- |
-  | Linux (readable `/proc/net`) | connections of the app's own user id only | runs | runs |
-  | macOS (`/usr/sbin/lsof` works) | connections of the app's own user id only | runs | runs |
+  | Linux (readable `/proc/net`) | connections of the app's own user id, or of root, only | runs | runs |
+  | macOS (`/usr/sbin/lsof` works) | connections of the app's own user id, or of root, only | runs | runs |
   | Windows | any; other accounts cannot read the launch address. Windows relies on per-user process protection; an administrator can see everything. | runs | runs |
   | Android, iOS | any, nothing held. The browser is opened through the system, not by a process with the address in its arguments, and apps are sandboxed from each other: there is no process list to read the launch address from. | runs | runs |
   | anything else (Fuchsia, an unknown system), or the lookup fails (a macOS app with the App Sandbox, where `lsof` is not permitted) | any; the answer is held until 15 seconds after the launch, and a second fetch of the launch address ends the sign-in | runs, held | refused before the browser opens: `operation-not-supported-in-this-environment` |
 
-  A link is refused in the last row because another account that wins the 15 seconds would add its identity to the
-  signed-in user for good; a sign-in it wins signs the app in to *its* account, which the person can see. There, sign
-  in with the provider instead, or link from a session where the check works. A reauthentication is not refused
-  there: it cannot hand the account to someone else, because a credential of another user ends in `user-mismatch`
-  ("Thrown if the credential given does not correspond to the user",
-  [Firebase reference](https://firebase.google.com/docs/reference/js/v8/firebase.User#reauthenticatewithcredential)), as in the Firebase SDKs. A program that runs as the same
-  account is not kept out by any of this. See "What it does not protect against" in the
-  [`secure_flow` README](../../secure_flow/secure_flow/README.md#what-it-does-not-protect-against).
-- A stopped flow (a second fetch of the launch address, a request from another account, a request to another path)
-  is an `argument-error` whose `cause` is the `SecureFlowRefused`; run it again.
+  On every system a connection that does not come from 127.0.0.1 or ::1 ends the flow, and an answer is taken no sooner than 2 seconds after the launch address was fetched (a second
+  fetch within that time ends the flow). A link is refused in the last row because another account that wins the 15 seconds would add its identity to the signed-in user for good; a
+  sign-in it wins signs the app in to *its* account, which the person can see. There, sign in with the provider instead, or link from a session where the check works. **If you link
+  in two steps yourself** (`authorizeWithOAuthLoopback` or `authorizeWithApple`, then `linkWithCredential`), pass `requireAccountCheck: true` to the first step: it is refused in the
+  same way, with `operation-not-supported-in-this-environment` before the browser opens. The default is false, which is right for a sign-in. A reauthentication is not refused there:
+  it cannot hand the account to someone else, because a credential of another user ends in `user-mismatch` ("Thrown if the credential given does not correspond to the user",
+  [Firebase reference](https://firebase.google.com/docs/reference/js/v8/firebase.User#reauthenticatewithcredential)), as in the Firebase SDKs. A program that runs as the same account
+  is not kept out by any of this. See "What it does not protect against" in the [`secure_flow` README](../../secure_flow/secure_flow/README.md#what-it-does-not-protect-against).
+- A stopped flow (a second fetch of the launch address, a request from another account) is an `argument-error` whose `cause` is
+  the `SecureFlowRefused`; run it again. A request to another path of the loopback server gets a 404 and does not stop the flow.
 
 An `exchangeCode` that posts the four values to a server of yours:
 
@@ -492,14 +492,14 @@ print(result.user?.uid);
   (Authentication, Sign-in method, Facebook) and never in an app. Pass the client token, never the app secret: both
   have the shape `<app id>|<value>`, so this API cannot tell them apart. A secret in an app binary is exposed to anyone
   with the binary.
-- **Device-code phishing.** Because the client token is public, anyone can start a device sign-in for your Meta app
-  and send its code to one of your users with Facebook's real device page; a user who approves it there signs the
-  sender in to this Firebase project as themselves (RFC 8628, section 5.4). No client can prevent that. Set **Login
-  from Devices** to Yes only for a Meta app that needs it (the setting exposes every Facebook user of that Meta app
-  and Firebase project); show your app's name next to the code and tell the person to enter only a code they asked
-  for themselves (`FacebookDeviceFlow(appName:)` of `secure_flow` 0.4.1 puts both in the `DeviceCode` and its text);
-  and after the sign-in show which account signed in (`result.user?.displayName`, `result.user?.email`). See
-  [secure_flow, "What it does not protect against"](../../secure_flow/secure_flow/README.md#what-it-does-not-protect-against).
+- **Device-code phishing.** Because the client token is public, anyone can start a device sign-in for your Meta app and send
+  its code to one of your users with Facebook's real device page; a user who approves it there signs the sender in to this
+  Firebase project as themselves (RFC 8628, section 5.4). No client can prevent that. Set **Login from Devices** to Yes only
+  for a Meta app that needs it (the setting exposes every Facebook user of that Meta app and Firebase project); show your
+  app's name next to the code and tell the person to enter only a code they asked for themselves (the text of a `DeviceCode`
+  of `secure_flow` 0.4.1 always ends with that caution, and `FacebookDeviceFlow(appName:)` puts the name in it); and after
+  the sign-in show which account signed in (`result.user?.displayName`, `result.user?.email`). See [secure_flow, "What it
+  does not protect against"](../../secure_flow/secure_flow/README.md#what-it-does-not-protect-against).
 - **Meta app settings.** Facebook Login, Settings: **Login from Devices** set to **Yes**. Without it Facebook answers
   "Invalid API method" (error 3), which fails with `invalid-oauth-response` whose `cause` has the reason
   `deviceLoginDisabled` and a message naming the setting. In live mode, permissions

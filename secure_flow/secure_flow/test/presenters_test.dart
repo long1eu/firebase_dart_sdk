@@ -16,6 +16,8 @@ import 'browser.dart';
 const String _siteKey = '6LcTestSiteKey-for_the_loopback_page_0001';
 
 void main() {
+  answersAtOnce();
+
   group('ConsolePresenter', () {
     test('writes only the URL, one line, to its sink', () async {
       final StringBuffer sink = StringBuffer();
@@ -232,9 +234,46 @@ void main() {
         }, path: '.::bin:/run/current-system/sw/bin'),
         '/run/current-system/sw/bin/xdg-open',
       );
-      // Found nowhere: the bare name, which the system looks up in PATH.
-      expect(found(<String>{}, path: '/opt/bin'), 'xdg-open');
-      expect(browserCommand('linux', url)!.arguments, <String>['$url']);
+      expect(
+        browserCommand(
+          'linux',
+          url,
+          exists: (String path) => path == '/usr/bin/xdg-open',
+        )!.arguments,
+        <String>['$url'],
+      );
+    });
+
+    test('Linux: xdg-open found nowhere is an error, never the bare name', () {
+      for (final String? path in <String?>[
+        null,
+        '/opt/bin',
+        // Relative folders of PATH and the current folder, where one exists.
+        '.::bin',
+      ]) {
+        expect(
+          () => browserCommand(
+            'linux',
+            url,
+            environment: <String, String>{'PATH': ?path},
+            exists: (String candidate) => !candidate.startsWith('/'),
+          ),
+          throwsA(
+            isStateError
+                .having(
+                  (StateError e) => e.message,
+                  'message',
+                  contains('xdg-open'),
+                )
+                .having(
+                  (StateError e) => e.message,
+                  'message',
+                  isNot(contains(url.host)),
+                ),
+          ),
+          reason: '$path',
+        );
+      }
     });
 
     test('none on systems without a desktop browser command', () {
@@ -253,11 +292,12 @@ void main() {
       Uri url, {
       String operatingSystem = 'linux',
       Future<ProcessResult> Function(String, List<String>)? run,
+      bool Function(String path)? exists,
     }) => openWithBrowserCommand(
       url,
       operatingSystem: operatingSystem,
       environment: const <String, String>{},
-      exists: (String _) => false,
+      exists: exists ?? (String path) => path == '/usr/bin/xdg-open',
       run: run ?? (String _, List<String> _) => fail('nothing should run'),
     ).then<Object>((_) => fail('no error'), onError: (Object e) => e);
 
@@ -282,6 +322,16 @@ void main() {
       expect('$error', contains('No such file'));
       expectNoUrl(error);
     });
+
+    test(
+      'Linux without xdg-open: a StateError without the URL, and nothing is started',
+      () async {
+        final Object error = await errorOf(secret, exists: (String _) => false);
+        expect(error, isStateError);
+        expect('$error', contains('no xdg-open'));
+        expectNoUrl(error);
+      },
+    );
 
     test('a command that fails: a StateError without the URL', () async {
       final Object error = await errorOf(

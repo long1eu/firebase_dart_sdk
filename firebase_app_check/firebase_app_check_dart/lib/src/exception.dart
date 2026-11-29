@@ -160,6 +160,12 @@ enum ProviderProblem {
   /// Asked for a limited-use token, it returned the session token.
   sessionTokenForLimitedUse(
     'returned the session token for a limited-use request',
+  ),
+
+  /// Asked for a session token, it returned a token it had given for a limited-use request.
+  limitedUseTokenForSession(
+    'returned, for a session request, a token it had given for a '
+    'limited-use request',
   );
 
   const ProviderProblem(this.text);

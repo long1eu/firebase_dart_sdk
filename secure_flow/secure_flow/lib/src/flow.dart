@@ -250,11 +250,25 @@ abstract class SecureFlow<T> {
   /// presenter, is rethrown as it is.
   ///
   /// On the loopback server, a [SecureFlowRefused] also ends a run that something else took part
-  /// in: a second request to the launch address ([LoopbackPresenter.show]), a request to a path
-  /// that is not part of the flow, or, on Linux and macOS, a request from a connection of another
-  /// account of the machine. No answer is accepted after that; run the flow again. Where the
-  /// system cannot tell the account of a connection, an answer is held until 15 seconds have
-  /// passed since the launch address was fetched, so that a second fetch can still end the run.
+  /// in: a second request to the launch address ([LoopbackPresenter.show]), a request to it that
+  /// is not a GET, or a request from a connection of another account of the machine (on Linux and
+  /// macOS, where the system tells; everywhere, one that does not come from 127.0.0.1 or ::1). No
+  /// answer is accepted after that; run the flow again. A request to a path that is not part of
+  /// the flow gets a 404 and changes nothing. An answer is never taken sooner than 2 seconds
+  /// after the launch address was fetched, so that a second fetch of it can still end the run;
+  /// where the system cannot tell the account of a connection, the wait is 15 seconds.
+  ///
+  /// With [requireAccountCheck], a run on the loopback server takes part only where the system
+  /// tells which account a connection belongs to. Where it cannot (the 15 second case above),
+  /// the run throws a [SecureFlowRefused] with [SecureFlowRefused.accountCheckUnavailable] before
+  /// the server is bound and before anything is shown, and a connection whose account cannot be
+  /// told during the run ends it instead of being held. Set it when the result changes an
+  /// account for good and without a sign the person would notice: linking a provider to the
+  /// signed-in user, for example. A sign-in that another account completes signs the app in to
+  /// that account's identity, which the person sees; a link it completes adds its identity to
+  /// the person's account. It changes nothing for a presenter that completes the flow itself
+  /// ([presentDirectly]: a provider app, a terminal prompt, a device code), which has no
+  /// loopback server.
   ///
   /// The timeout and [cancel] bound the whole run, with every presenter, the work of [parse] and
   /// [map] included (an OAuth code exchange): when either comes while an answer is being parsed,
@@ -268,6 +282,7 @@ abstract class SecureFlow<T> {
     SecureEnvironment? environment,
     Duration? timeout,
     Future<void>? cancel,
+    bool requireAccountCheck = false,
   }) async {
     timeout ??= defaultTimeout;
     final SecurePresenter chosen = presenter == null
@@ -313,6 +328,7 @@ abstract class SecureFlow<T> {
       timeout: remaining,
       reportedTimeout: timeout,
       cancel: cancel,
+      requireAccountCheck: requireAccountCheck,
     );
   }
 

@@ -41,6 +41,8 @@ OAuthFlow _flow() => OAuthFlow.authorization(
 );
 
 void main() {
+  answersAtOnce();
+
   test(
     'a console run sends the challenge, never prints the verifier, and returns the verifier',
     () async {

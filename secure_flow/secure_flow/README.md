@@ -294,7 +294,7 @@ kit's `facebook-device` check, and note it in the CHANGELOG; it moves only with 
 (`DeviceCode.appName`) and in its text, with `DeviceCode.caution`: `ConsolePresenter` then writes "Open
 https://www.facebook.com/device on any device and enter the code A1NWZ9 to sign in to Example Notes. Enter a code
 only if you asked for it yourself, just now." A presenter of your own shows both next to the code. Without `appName`
-the text is as before. The flow does not ask Facebook for the app's name or for the account that signed in (each
+the text has no "to sign in to ..." but still ends with the caution: it is printed always. The flow does not ask Facebook for the app's name or for the account that signed in (each
 would be one more request, the second with the user's token): the name is yours to give, and the account is yours
 to show after the sign-in (`signInWithFacebookDevice` of `firebase_auth_providers_dart` returns the user).
 
@@ -418,19 +418,38 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
 
 - It binds 127.0.0.1, plus ::1 on the same port for `localhost` flows (so that no other process can
   answer on ::1 in its place), and no other interface. No other process can bind the same address and port while
-  it listens: on Windows Dart sets `SO_EXCLUSIVEADDRUSE` on every listening socket
-  (`ServerSocket::CreateBindListen` in `runtime/bin/socket_win.cc` of the Dart SDK), and on Linux and macOS a second
-  bind of a listening address fails (a test binds the port a second time).
+  it listens. On Linux and macOS a second bind of a listening address fails. On Windows a listener that does not
+  ask for exclusive use can lose its port to a second process that sets `SO_REUSEADDR`; Dart sets
+  `SO_EXCLUSIVEADDRUSE` on every listening socket (`ServerSocket::CreateBindListen` in `runtime/bin/socket_win.cc`
+  of the Dart SDK, read in the source). The test for it (`holds its port alone` in `test/launch_test.dart`,
+  Windows only) starts a second process, PowerShell, that tries to bind the server's port with `SO_REUSEADDR` set
+  and exclusive use off, and expects a refusal, next to two controls of its own (a shared port it can take, an
+  exclusive one it cannot). It runs in the `secure-flow-windows` CI job only; it was written on macOS and has not
+  run on a developer's Windows machine, so read the claim as "set by the SDK, and checked by that job when it is
+  green".
 - The presenter is not shown the URL of the flow. It is shown a **launch address**,
   `http://<host>:<port>/<22 random characters>` (128 bits), and the first GET of it is answered with a redirect to
   the URL of the flow. So the state, the PKCE challenge and the nonce never appear in the arguments of the opener or
-  of the browser, nor in a terminal. The launch address is good once. A second request to it ends the run with a
-  `SecureFlowRefused`, and so does a request to any path that is not part of the flow (a browser's own requests for
-  `/favicon.ico`, its touch icons and `/.well-known/` get a 404 instead). After that no answer is accepted. An answer
-  that comes before the launch address was fetched is refused (`launch`).
-- On Linux and macOS it takes part only in connections of its own account: for the fetch of the launch address, the
-  page and the answer it looks up who owns the other end of the connection (see the table below). A connection of
-  another account is refused and ends the run.
+  of the browser, nor in a terminal. The launch address is good once. A second GET of it ends the run with a
+  `SecureFlowRefused`, and so does a request to it that is not a GET or names another `Host`. After that no answer
+  is accepted. A `HEAD` of it gets a 405 and does not use it up (a link preview or a scanner must not spend it). An
+  answer that comes before the launch address was fetched is refused (`launch`).
+- A request to any other path (not the launch address, not the flow's path) gets a 404 and changes nothing, before
+  and after the launch: a web page open in any browser of the machine can send requests to a port it guesses, and
+  must not be able to end a sign-in that way. Only someone who has the launch address can end the run.
+- An answer is never taken sooner than **2 seconds** after the launch address was fetched (15 seconds where the
+  account of a connection cannot be told, see the table below). If someone else fetched the address first, the
+  person's browser makes the second fetch within that time, and the run ends before the first one's answer is
+  read. The cost: a flow that completes in under 2 seconds (a provider that redirects straight back) waits out the
+  rest.
+- A connection that does not come from `127.0.0.1`, `::1` or `::ffff:127.0.0.1` exactly is refused and ends the
+  run, on every system and before any lookup: a client of the same machine can connect to 127.0.0.1 from another
+  local address (a LAN address, or any of 127.0.0.0/8 on Linux), and the lookup of the owner would not find it.
+- On Linux and macOS it takes part only in connections of its own account or of root: for the fetch of the launch
+  address, the page and the answer it looks up who owns the other end of the connection (see the table below). A
+  connection of another account is refused and ends the run.
+- The session path is compared in constant time, and the page of a flow is built only for a request that carries
+  the state.
 - The page is served only to a GET of the flow's path that carries the state of this run.
 - The answer must come to the flow's path (random unless the flow fixes it), with the flow's method
   and encoding, with `Host: <host>:<port>` exactly (a page of another site whose name resolves to
@@ -465,16 +484,33 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
 
   | System | Who may fetch the launch address and answer | What is left |
   | --- | --- | --- |
-  | Linux | Connections of the app's own user id only. The owner is read from `/proc/net/tcp` and `/proc/net/tcp6` (the row of the client's end; a missing row, another id or the overflow id 65534 is refused and ends the run). | Closed. Where `/proc/net` cannot be read: the last row. An app that runs as root with a browser of another account refuses its own browser. |
-  | macOS | Connections of the app's own user id only. `/usr/sbin/lsof`, which lists only the caller's own sockets, must list the client's end (a socket it does not list is refused and ends the run). | Closed. In an app with the App Sandbox (measured with a sandboxed build: `lsof` exits with "can't get PID byte count: Operation not permitted"), and wherever else `lsof` cannot run: the last row. |
+  | Linux | Connections of the app's own effective user id (read from `/proc/self/status`) or of user id 0 (root) only. The owner is read from `/proc/net/tcp` and `/proc/net/tcp6` (the row of the client's end; a missing row, another id or the overflow id 65534 is refused and ends the run; a row of a socket that no process holds, in time-wait or without an inode, prints user id 0 whoever owned it and is not counted). | Closed for direct connections of accounts other than root. Root is accepted because it can read the app's memory anyway, and because some systems relay loopback connections through a root process (WSL2, below). Where `/proc/net` cannot be read: the last row. An app that runs as root with a browser of another account refuses its own browser. |
+  | macOS | Connections of the app's own user id (`/usr/bin/id -u`) or of root only. `/usr/sbin/lsof`, which lists only the caller's own sockets, must list the client's end (a socket it does not list is refused and ends the run). `lsof` has 5 seconds (measured: 0.08 seconds); when it takes longer or fails, the last row. | Closed for direct connections. In an app with the App Sandbox (measured with a sandboxed build: `lsof` exits with "can't get PID byte count: Operation not permitted"), and wherever else `lsof` cannot run: the last row. |
   | Windows | Any connection (no check). | Windows relies on per-user process protection; an administrator can see everything. An account without administrator rights cannot read the arguments of another account's processes, so it does not learn the launch address. A check of the connection's owner (`GetExtendedTcpTable`) is a possible follow-up. |
   | Android and iOS | Any connection (no check, nothing held). | The browser or the custom tab is opened through the system (an intent, `UIApplication`, an authentication session), not by a process with the address in its arguments, and each app runs in a sandbox of its own: there is no list of processes from which another app or another person of the device could read the launch address. |
-  | Anything else (Fuchsia, a system this package does not know), and Linux or macOS when the lookup fails | Any connection, but the answer is **held**, unparsed, until 15 seconds have passed since the launch address was fetched, and a second fetch of it ends the run. | A window: another account wins only if it fetches the launch address first **and** the person's browser does not fetch it within those 15 seconds (it is then the second fetch: the run ends, and the page says the address was opened again). A cold browser start was measured at 0.4 to 2.1 seconds. The cost: an answer that comes sooner than 15 seconds after the launch waits out the rest. |
+  | Anything else (Fuchsia, a system this package does not know), and Linux or macOS when the lookup fails | Any connection from a loopback address, but the answer is **held**, unparsed, until 15 seconds have passed since the launch address was fetched, and a second fetch of it ends the run. | A window: another account wins only if it fetches the launch address first **and** the person's browser does not fetch it within those 15 seconds (it is then the second fetch: the run ends, and the page says the address was opened again). A cold browser start was measured at 0.4 to 2.1 seconds. The cost: an answer that comes sooner than 15 seconds after the launch waits out the rest. |
 
-  In the last row, flows that would give another account lasting access do not run at all:
-  `linkWithOAuthLoopback` and `linkWithApple` of `firebase_auth_providers_dart` refuse before the browser opens.
-  A sign-in goes on, so show the person which account they signed in to. A Linux app in a snap or a flatpak was
-  not measured: where its `/proc/net/tcp` does not show the server's own socket, it is in the last row too.
+  In the last row, a flow that would give another account lasting access should not run at all. Say so with
+  `run(requireAccountCheck: true)`: the run then throws a `SecureFlowRefused` whose `accountCheckUnavailable` is
+  true before the server is bound and before anything is shown, and a connection whose account cannot be told
+  during the run ends it instead of being held. `linkWithOAuthLoopback` and `linkWithApple` of
+  `firebase_auth_providers_dart` always set it; `authorizeWithOAuthLoopback` and `authorizeWithApple` take the
+  same parameter, for a link you compose yourself with `linkWithCredential`. The default is false, and a sign-in
+  goes on, so show the person which account they signed in to. A Linux app in a snap or a flatpak was not
+  measured: where its `/proc/net/tcp` does not show the server's own socket, it is in the last row too.
+
+  **In every row: a forwarder of the person's own account.** The check sees who made the connection to the
+  loopback server, not who is behind it. A program of the person's account that relays connections (`ssh -D` or
+  `ssh -L`, a debugging proxy, a container's port forward) makes a connection of anyone who can reach it read as
+  the person's own; it is "another program of the same account" from the bullet above. What is left against it is
+  the launch address being used once and the 2 seconds: a foreign fetch through the forwarder is followed by the
+  person's own fetch, which ends the run, unless the person's browser never gets to fetch the address at all.
+
+  **WSL2.** With a browser on the Windows side, the connection reaches the Linux loopback server through WSL's
+  localhost relay, which runs as root inside the distribution. That is why a connection of user id 0 is accepted
+  on Linux; before, such a sign-in was refused as another account's. Not measured on a WSL2 machine. With
+  `networkingMode=mirrored` or a relay that connects from another address than 127.0.0.1 or ::1, the connection is
+  refused; use a `ConsolePresenter` and a browser inside the distribution, or forward the port.
 
   Not chosen: writing the URL to a file readable by the person only (mode 0600) and opening the file. A browser
   installed as a snap or a flatpak cannot read such a file, and the file would outlive a crash.
@@ -494,7 +530,7 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
     that Meta app (and of the Firebase project behind it), not only the people who use the device sign-in. A Meta
     app of its own for the desktop or command line client keeps the others out of reach;
   - show the app's name next to the code, and tell the person to enter only a code they asked for themselves, just
-    now (`appName:` and `DeviceCode.caution`). Facebook's page names the app as well; people who have seen your
+    now (`appName:`; the text of a `DeviceCode` always ends with `DeviceCode.caution`). Facebook's page names the app as well; people who have seen your
     wording know that a code arriving by message is not yours;
   - after the sign-in, show which account signed in.
 - **Whoever sees the terminal or its logs** of a `ConsolePresenter`, before the person opens the address. It
@@ -516,7 +552,8 @@ functions. Use the `run.app` host, or a Hosting site or domain that serves only 
   is made by the SSH server under the account of the session, so the loopback server sees its own account, whoever
   connected to the forwarded port (measured on Linux: a client of another user through `ssh -L` reads as own). The
   forward listens on the machine with the browser; when that machine is shared, its other accounts can reach it.
-  What still holds there is the one-time launch address, which is not in any process's arguments.
+  What still holds there is the one-time launch address, which is not in any process's arguments, and the 2
+  seconds in which a second fetch of it ends the run.
 - **A presenter that lies about its kind.** A web view registered as a system browser would be used
   for OAuth; kinds are declarations, not checks. A web view the app controls can read and change
   the page.

@@ -1,15 +1,13 @@
 // How the errors of secure_flow become the errors of this package. Not exported.
 
 import 'package:secure_flow/secure_flow.dart';
-// The settings of the loopback server are not part of the public API of secure_flow.
-// ignore: implementation_imports
-import 'package:secure_flow/src/loopback_settings.dart';
 
 import 'auth_exception.dart';
 
 /// Runs [flow] with [presenter] (or the best presenter of [environment] when null, see
 /// [SecureFlow.run]) and turns the errors of `secure_flow` into a [FirebaseAuthException]
-/// ([secureFlowErrorsToAuth] with [timeoutMessage]).
+/// ([secureFlowErrorsToAuth] with [timeoutMessage]). [requireAccountCheck] is that of
+/// [SecureFlow.run]: a link passes true.
 Future<T> runSecureFlow<T>(
   SecureFlow<T> flow, {
   required SecurePresenter? presenter,
@@ -17,12 +15,14 @@ Future<T> runSecureFlow<T>(
   required Duration timeout,
   required String timeoutMessage,
   Future<void>? cancel,
+  bool requireAccountCheck = false,
 }) => secureFlowErrorsToAuth(
   () => flow.run(
     presenter: presenter,
     environment: environment,
     timeout: timeout,
     cancel: cancel,
+    requireAccountCheck: requireAccountCheck,
   ),
   timeoutMessage: timeoutMessage,
 );
@@ -34,7 +34,10 @@ Future<T> runSecureFlow<T>(
 /// * a [SecureFlowNoPresenter] (no presenter of the environment fits the flow) into
 ///   `operation-not-supported-in-this-environment`, the code of the JS SDK for an operation the
 ///   environment cannot run;
-/// * a [SecureFlowRefused] (the flow does not accept the presenter it was given) into
+/// * a [SecureFlowRefused] with [SecureFlowRefused.accountCheckUnavailable] (a run that requires
+///   the check of the account, on a system that cannot make it; nothing was shown) into
+///   `operation-not-supported-in-this-environment` with [linkNeedsConnectionCheckMessage];
+/// * any other [SecureFlowRefused] (the flow does not accept the presenter it was given) into
 ///   `argument-error`, the code of the JS SDK for an argument of the wrong kind (a provider that
 ///   is not an OAuth provider passed to `signInWithPopup`): the presenter is an argument of the
 ///   caller;
@@ -80,6 +83,14 @@ Future<T> secureFlowErrorsToAuth<T>(
       stackTrace,
     );
   } on SecureFlowRefused catch (e, stackTrace) {
+    if (e.accountCheckUnavailable) {
+      _rethrowAs(
+        'operation-not-supported-in-this-environment',
+        linkNeedsConnectionCheckMessage,
+        e,
+        stackTrace,
+      );
+    }
     _rethrowAs('argument-error', e.message, e, stackTrace);
   } on ProviderAppException catch (e, stackTrace) {
     final String code = switch (e.kind) {
@@ -126,41 +137,18 @@ Never _rethrowAs(
   stackTrace,
 );
 
-/// The message of the `operation-not-supported-in-this-environment` a link through the loopback
-/// server ends with where the account of a connection cannot be checked.
+/// The message of the `operation-not-supported-in-this-environment` that a flow on the loopback
+/// server which requires the check of the account (`requireAccountCheck`: every link of this
+/// package) ends with where the account of a connection cannot be checked. Nothing was shown.
+///
+/// A sign-in that another account of the computer completes signs the app in to that account's
+/// identity, which the person sees. A link it completes adds its identity to the person's
+/// account, for good and without a sign. So where the check cannot be made (the loopback server
+/// would only hold the answer for a time), such a flow does not start. A flow that does not use
+/// the loopback server (a provider app) is not affected.
 const String linkNeedsConnectionCheckMessage =
     'Linking through the browser is refused on this system: it cannot be verified that the '
     'connection to the local sign-in server comes from your own account, so another account of '
     'this computer could link its identity to yours. Sign in with the provider first, then link '
     'from a session where the check works (macOS with /usr/sbin/lsof, Linux with a readable '
     '/proc/net) or is not needed (Windows, Android, iOS).';
-
-/// Runs [body], a link of a provider to the signed-in user, so that a flow on the loopback
-/// server inside it starts only where the system tells which account a connection belongs to,
-/// and accepts connections of this program's own account only.
-///
-/// A sign-in that another account of the computer completes signs the app in to that account's
-/// identity, which the person sees. A link it completes adds its identity to the person's
-/// account, for good and without a sign. So where the check cannot be made (the loopback server
-/// would only hold the answer for a time), the link throws
-/// `operation-not-supported-in-this-environment` with [linkNeedsConnectionCheckMessage] before
-/// anything is shown. A flow that does not use the loopback server (a provider app) is not
-/// affected.
-Future<T> withCheckedLoopbackConnections<T>(Future<T> Function() body) async {
-  try {
-    return await const LoopbackSettings(requirePeerCheck: true).run(body);
-  } on FirebaseAuthException catch (e, stackTrace) {
-    final Object? cause = e.cause;
-    if (cause is SecureFlowRefused &&
-        cause.message == peerCheckUnavailableMessage) {
-      Error.throwWithStackTrace(
-        const FirebaseAuthException(
-          code: 'operation-not-supported-in-this-environment',
-          message: linkNeedsConnectionCheckMessage,
-        ),
-        stackTrace,
-      );
-    }
-    rethrow;
-  }
-}

@@ -33,24 +33,45 @@ const int maxFormBytes = 64 * 1024;
 /// provider's page in less, and an answer that does come sooner only waits out the rest.
 const Duration defaultLaunchGrace = Duration(seconds: 15);
 
+/// How long an answer is held after the launch address was fetched in every run, also when every
+/// connection reads as this program's own account: a second fetch of the launch address within
+/// that time ends the run.
+///
+/// The check of the account tells accounts apart, not programs. A program of the person's own
+/// account that relays connections (`ssh -D`, a debugging proxy, a port forward of an editor)
+/// makes a connection of another account read as the person's. Whoever fetched the launch
+/// address through such a relay before a browser that was still starting then has no answer
+/// taken until the browser's own fetch has had this long to come and end the run. 2 seconds
+/// covers the measured starts ([defaultLaunchGrace]: 0.4 to 2.1 seconds) and costs nothing a
+/// person notices: a provider's page is seldom completed sooner. It narrows that race; it does
+/// not close it, and the relay belongs to the same account, which this package does not protect
+/// against.
+const Duration defaultLaunchHold = Duration(seconds: 2);
+
 /// Runs [flow] on a new loopback server: [presenter] shows the launch address, and the server is
 /// closed when this returns or throws, whatever the reason. See [SecureFlow.run].
 ///
 /// The [LoopbackSettings] of the zone can replace what tells which account a connection belongs
-/// to ([systemPeerOwner]) and how long an answer is held when nothing can ([defaultLaunchGrace]),
-/// for tests, and can require the check ([LoopbackSettings.requirePeerCheck]).
+/// to ([systemPeerOwner]) and how long an answer is held ([defaultLaunchHold], and
+/// [defaultLaunchGrace] when nothing can tell), for tests. With [requireAccountCheck] the run
+/// starts only where a connection of this program itself is recognised as its own; otherwise it
+/// throws a [SecureFlowRefused] with [SecureFlowRefused.accountCheckUnavailable] before the
+/// server is bound.
 Future<T> runOnLoopback<T>(
   SecureFlow<T> flow,
   LoopbackPresenter presenter, {
   required Duration timeout,
   Duration? reportedTimeout,
   Future<void>? cancel,
+  bool requireAccountCheck = false,
 }) async {
   final LoopbackSettings settings = LoopbackSettings.current;
   final PeerOwnerLookup peerOwner = settings.peerOwner ?? systemPeerOwner;
-  final bool requirePeerCheck = settings.requirePeerCheck ?? false;
-  if (requirePeerCheck && !await _recognisesOwn(peerOwner)) {
-    throw const SecureFlowRefused(peerCheckUnavailableMessage);
+  if (requireAccountCheck && !await _recognisesOwn(peerOwner)) {
+    throw const SecureFlowRefused(
+      peerCheckUnavailableMessage,
+      accountCheckUnavailable: true,
+    );
   }
   final LoopbackServer server = await LoopbackServer.bind(
     port: flow.port,
@@ -73,7 +94,11 @@ Future<T> runOnLoopback<T>(
       launchPath: launchPath,
       peerOwner: peerOwner,
       launchGrace: settings.launchGrace ?? defaultLaunchGrace,
-      requirePeerCheck: requirePeerCheck,
+      launchHold:
+          settings.launchHold ??
+          LoopbackSettings.launchHoldOfTests ??
+          defaultLaunchHold,
+      requireAccountCheck: requireAccountCheck,
     );
     server.listen(round.handle);
     return await round.run(
@@ -125,19 +150,25 @@ Future<bool> _recognisesOwn(PeerOwnerLookup peerOwner) async {
 /// which then exists only inside the person's browser.
 ///
 /// * The launch address is good once. A second request to it, at any time before the answer is
-///   taken, ends the run with a [SecureFlowRefused], and so does a request to an address that is
-///   neither the launch address nor the flow's (the few a browser asks for by itself aside,
-///   [_askedUnprompted]). Nothing is taken afterwards.
+///   taken, ends the run with a [SecureFlowRefused], and so does a request to it that is not a
+///   GET or does not carry the server's `Host`. Nothing is taken afterwards. A HEAD is the
+///   exception: it gets a 405, does not use the address up and ends nothing (a program that
+///   looks at a link before the person opens it sends one).
+/// * A request to a path that is neither the launch address nor the flow's gets the not-found
+///   page, before and after the launch, and ends nothing: a web page open in a browser of the
+///   machine can make such a request to a port it guesses (an image, a fetch without CORS), and
+///   must not be able to end a sign-in with it.
 /// * Nothing of the flow's path is answered before the launch address was fetched.
 /// * The launch address, the page of the flow and its answer are taken only from a connection of
 ///   this program's own account ([PeerOwner.own]). One of another account ([PeerOwner.foreign])
-///   is refused and ends the run.
-/// * When the system cannot tell ([PeerOwner.unknown]), an answer is held until `launchGrace` has
-///   passed since the launch address was fetched. Whoever reads the launch address from the
-///   arguments and fetches it first makes the person's browser the second fetch, which ends the
-///   run; fetching it second ends the run too. What is left is a browser that needs longer than
-///   `launchGrace` to make its request. A run that requires the check
-///   ([LoopbackSettings.requirePeerCheck]) ends instead of holding.
+///   is refused and ends the run; so is one that does not come from a loopback address
+///   ([isLoopbackPeer]), without a lookup.
+/// * An answer is held until `launchHold` has passed since the launch address was fetched, in
+///   every run: whoever fetches the launch address first makes the person's browser the second
+///   fetch, which ends the run.
+/// * When the system cannot tell ([PeerOwner.unknown]), the answer is held until `launchGrace`
+///   has passed instead. What is left is a browser that needs longer than that to make its
+///   request. A run that requires the check (`requireAccountCheck`) ends instead of holding.
 ///
 /// The timeout and the cancel end the run whenever they come before its outcome is decided, also
 /// while an answer is being parsed (the work of `map`): the browser that sent that answer gets the
@@ -150,7 +181,8 @@ final class _Round<T> {
     required this.launchPath,
     required this.peerOwner,
     required this.launchGrace,
-    required this.requirePeerCheck,
+    required this.launchHold,
+    required this.requireAccountCheck,
   });
 
   final SecureFlow<T> flow;
@@ -160,22 +192,24 @@ final class _Round<T> {
   final String launchPath;
   final PeerOwnerLookup peerOwner;
   final Duration launchGrace;
+  final Duration launchHold;
 
   /// A connection whose account is unknown ends the run instead of being held.
-  final bool requirePeerCheck;
+  final bool requireAccountCheck;
   final Completer<T> _result = Completer<T>();
 
   /// Where the launch address redirects to: [SecureFlow.start] of this run.
   late final Uri _target;
 
-  /// The launch address was requested (once: a second request ends the run).
+  /// The launch address was requested (once: a second request ends the run; a HEAD does not
+  /// count).
   bool _launched = false;
 
   /// Runs from the moment the launch address was answered with the redirect.
   final Stopwatch _sinceLaunch = Stopwatch();
 
   /// The owner of a connection that was let in could not be told: the answer waits for
-  /// [launchGrace].
+  /// [launchGrace] instead of [launchHold].
   bool _holdAnswer = false;
 
   /// Completes when the answer that is being held may go on (see [_release]).
@@ -275,15 +309,14 @@ final class _Round<T> {
     if (_decided) {
       return _respond(request, HttpStatus.notFound, flow.notFoundPage);
     }
-    if (path.length == launchPath.length &&
-        constantTimeEquals(path, launchPath)) {
+    // Neither comparison tells, by the time it takes, how much of a path was right.
+    if (constantTimeEquals(path, launchPath)) {
       return _launch(request);
     }
-    if (path != session.path) {
-      if (_askedUnprompted(path)) {
-        return _respond(request, HttpStatus.notFound, flow.notFoundPage);
-      }
-      return _abort(request, _Abort.address);
+    if (!constantTimeEquals(path, session.path)) {
+      // Not an address of the flow: a browser's own requests (its icons), or a web page that
+      // guesses the port. Nothing of the run changes.
+      return _respond(request, HttpStatus.notFound, flow.notFoundPage);
     }
     if (_busy) {
       return _respond(request, HttpStatus.notFound, flow.notFoundPage);
@@ -301,12 +334,13 @@ final class _Round<T> {
       if (answer.encoding == SecureAnswerEncoding.query) {
         return _take(request, query);
       }
+      if (!_carriesState(query)) {
+        return _reject(request, _Refusal.state);
+      }
+      // Built only for a request that carries the state.
       final SecurePage? page = flow.page(session);
       if (page == null) {
         return _respond(request, HttpStatus.notFound, flow.notFoundPage);
-      }
-      if (!_carriesState(query)) {
-        return _reject(request, _Refusal.state);
       }
       if (!await _admit(request)) {
         return;
@@ -321,8 +355,11 @@ final class _Round<T> {
   }
 
   /// The first request to the launch address gets the redirect to the URL of the flow; any other
-  /// one ends the run.
+  /// one ends the run, a HEAD aside (405, and the address stays good).
   Future<void> _launch(HttpRequest request) async {
+    if (request.method == 'HEAD') {
+      return _methodNotAllowed(request);
+    }
     if (_launched) {
       return _abort(request, _Abort.launchedTwice);
     }
@@ -332,7 +369,7 @@ final class _Round<T> {
     if (request.method != 'GET' ||
         _single(request, HttpHeaders.hostHeader)?.toLowerCase() !=
             session.hostHeader) {
-      return _abort(request, _Abort.launchedTwice);
+      return _abort(request, _Abort.launchRequest);
     }
     if (!await _admit(request)) {
       return;
@@ -352,21 +389,45 @@ final class _Round<T> {
     }
   }
 
+  /// The answer to a HEAD of the launch address: 405 without a body.
+  Future<void> _methodNotAllowed(HttpRequest request) async {
+    try {
+      request.response
+        ..statusCode = HttpStatus.methodNotAllowed
+        ..headers.set(HttpHeaders.allowHeader, 'GET')
+        ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
+        ..headers.set('x-content-type-options', 'nosniff')
+        ..headers.contentLength = 0;
+      await request.response.close();
+    } on Object {
+      // The client went away, or the server was closed; nothing to tell it.
+    }
+  }
+
   /// Whether [request] comes from a connection that may take part in the run: one of this
-  /// program's own account, or one whose owner the system cannot tell (the answer is then held,
-  /// [_holdAnswer]). A connection of another account ends the run and gets false, as does a
-  /// request whose run ended while its owner was looked up (it gets the not-found page).
+  /// program's own account, or one whose owner the system cannot tell (the answer is then held
+  /// for longer, [_holdAnswer]). A connection of another account ends the run and gets false, as
+  /// does a request whose run ended while its owner was looked up (it gets the not-found page).
+  ///
+  /// A connection that does not come from a loopback address is another account's without a
+  /// lookup, on every system: the lookups find a connection only by the address both of its ends
+  /// share, and a client that picks another source address must not turn "another account" into
+  /// "cannot tell".
   Future<bool> _admit(HttpRequest request) async {
     final HttpConnectionInfo? info = request.connectionInfo;
     PeerOwner owner;
     try {
-      owner = info == null
-          ? PeerOwner.unknown
-          : await peerOwner(
-              info.remoteAddress.address,
-              info.remotePort,
-              info.localPort,
-            );
+      if (info == null) {
+        owner = PeerOwner.unknown;
+      } else if (!isLoopbackPeer(info.remoteAddress.address)) {
+        owner = PeerOwner.foreign;
+      } else {
+        owner = await peerOwner(
+          info.remoteAddress.address,
+          info.remotePort,
+          info.localPort,
+        );
+      }
     } on Object {
       owner = PeerOwner.unknown;
     }
@@ -378,7 +439,7 @@ final class _Round<T> {
       case PeerOwner.own:
         return true;
       case PeerOwner.unknown:
-        if (requirePeerCheck) {
+        if (requireAccountCheck) {
           await _abort(request, _Abort.unverified);
           return false;
         }
@@ -470,20 +531,21 @@ final class _Round<T> {
       return;
     }
     _parsing = request;
-    if (_holdAnswer) {
-      // Held, not parsed: nothing is done with an answer (no code is exchanged) while a second
-      // fetch of the launch address can still end the run.
-      final Duration left = launchGrace - _sinceLaunch.elapsed;
-      if (left > Duration.zero) {
-        final Completer<void> held = _held = Completer<void>();
-        final Timer timer = Timer(left, _release);
-        await held.future;
-        timer.cancel();
-      }
-      if (_decided) {
-        // The run ended while the answer was held; the browser has its page.
-        return;
-      }
+    // Held, not parsed: nothing is done with an answer (no code is exchanged) while a second
+    // fetch of the launch address can still end the run.
+    final Duration hold = _holdAnswer && launchGrace > launchHold
+        ? launchGrace
+        : launchHold;
+    final Duration left = hold - _sinceLaunch.elapsed;
+    if (left > Duration.zero) {
+      final Completer<void> held = _held = Completer<void>();
+      final Timer timer = Timer(left, _release);
+      await held.future;
+      timer.cancel();
+    }
+    if (_decided) {
+      // The run ended while the answer was held; the browser has its page.
+      return;
     }
     final Map<String, String> answer = Map<String, String>.of(parameters!)
       ..remove('state');
@@ -747,13 +809,14 @@ enum _Abort {
         'came. Another program or account of this machine may have opened it, or the browser '
         'asked for it twice. Nothing was taken; run the flow again.',
   ),
-  address(
-    HttpStatus.notFound,
-    'address',
-    '(Stopped: this is not an address of the flow.)',
-    'The flow was stopped: a request came to an address of the loopback server that is not '
-        'part of the flow, so something other than the browser the app opened is talking to it. '
-        'Nothing was taken; run the flow again.',
+  launchRequest(
+    HttpStatus.badRequest,
+    'launch-request',
+    '(Stopped: the address the app opened takes one GET, with the address of this server.)',
+    'The flow was stopped: the address the app opened got a request that a browser opening it '
+        'does not send (not a GET, or for another host), so something other than the browser '
+        'the app opened is talking to the loopback server. Nothing was taken; run the flow '
+        'again.',
   ),
   account(
     HttpStatus.badRequest,
@@ -786,12 +849,3 @@ enum _Abort {
   /// The message of the [SecureFlowRefused] the run ends with.
   final String error;
 }
-
-/// Whether a browser asks for [path] by itself, next to the page it shows: its icons, and the
-/// files under `/.well-known/` (Chrome's developer tools look for one on a loopback origin). Such a
-/// request gets the not-found page and does not end the run.
-bool _askedUnprompted(String path) =>
-    path == '/favicon.ico' ||
-    path == '/apple-touch-icon.png' ||
-    path == '/apple-touch-icon-precomposed.png' ||
-    path.startsWith('/.well-known/');
