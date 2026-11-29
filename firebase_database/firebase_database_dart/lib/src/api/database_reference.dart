@@ -1,5 +1,5 @@
-/// A location in the database, to read and write. JS: `api/Reference_impl.ts` (`ReferenceImpl`, `set`,
-/// `update`, `push`, `runTransaction`); Android: `DatabaseReference.java`.
+// A location in the database, to read and write. JS: `api/Reference_impl.ts` (`ReferenceImpl`, `set`,
+// `update`, `push`, `runTransaction`); Android: `DatabaseReference.java`.
 library;
 
 import 'package:firebase_database_dart/src/api/data_snapshot.dart';
@@ -38,7 +38,7 @@ import 'package:meta/meta.dart';
 /// Values. A value is null, a `bool`, a `num`, a `String`, a `List` or a `Map` with `String` keys, at any
 /// depth, or a `ServerValue`. A map may also hold `.priority`, and `.value` when it has no other child: a
 /// value with its priority. A `.priority` key wins over a `priority` argument. The client checks the value
-/// at the call, with the JS SDK's rules, and throws an [ArgumentError] for any other key with forbidden
+/// at the call and throws an [ArgumentError] for any other key with forbidden
 /// characters (`.`, `#`, `$`, `[`, `]`, `/` or control characters), a path deeper than 32 segments or
 /// longer than 768 bytes (this location's path and the keys inside the value, in UTF-8, with one byte for
 /// each `/`), NaN or Infinity, a `priority` argument that is not null, a `num`, a `String` or a
@@ -191,8 +191,7 @@ final class DatabaseReference extends Query {
 
   /// Atomically changes the data at this location with [handler].
   ///
-  /// The handler's first run happens inside this call, on the value the client holds, as in the JS and
-  /// Android SDKs, so a [set] made right after this call comes after the transaction. Events and the Future
+  /// The handler's first run happens inside this call, on the value the client holds, so a [set] made right after this call comes after the transaction. Events and the Future
   /// still wait for a later microtask. While the database is still opening its persistence, the first run
   /// happens once it has opened. The handler returns a [Transaction], never a `Future`: it cannot wait. It
   /// may run again when the server's value differs (see [TransactionHandler]). With [applyLocally] each

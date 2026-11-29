@@ -3,7 +3,7 @@ import 'package:meta/meta.dart';
 /// How long an operation keeps retrying after network errors and retryable responses (HTTP 5xx, 408 and 429).
 ///
 /// Each request is retried with exponential backoff (2, 4, 8, ... up to 64 seconds between attempts, plus up to a
-/// second of jitter, like the JS SDK) until it succeeds, fails with an error that is not retryable, or runs out
+/// second of jitter) until it succeeds, fails with an error that is not retryable, or runs out
 /// of its time. When the time is up while waiting between attempts, one last attempt is made right away; when it
 /// fails too, the operation throws `retry-limit-exceeded`. An attempt in flight is never cut short by this time
 /// (see the `requestTimeout` of `FirebaseStorage` for that).
@@ -16,7 +16,7 @@ import 'package:meta/meta.dart';
 /// ```
 @immutable
 class StorageRetryPolicy {
-  /// Creates a policy; the defaults are those of the JS SDK and FlutterFire.
+  /// Creates a policy; the defaults are 2 minutes for operations and 10 minutes for uploads and downloads.
   ///
   /// A zero (or negative) duration means a single attempt.
   const StorageRetryPolicy({
@@ -31,8 +31,7 @@ class StorageRetryPolicy {
   /// The retry time of each request of an upload.
   final Duration upload;
 
-  /// The retry time of a download (`getBytes`). The JS SDK uses the operation time here; FlutterFire has a
-  /// separate download time.
+  /// The retry time of a download (`getBytes`). It is separate from [operation].
   final Duration download;
 
   @override

@@ -1,5 +1,5 @@
-/// Writes the server applies when the client disconnects. JS: `api/OnDisconnect.ts`; Android:
-/// `OnDisconnect.java`.
+// Writes the server applies when the client disconnects. JS: `api/OnDisconnect.ts`; Android:
+// `OnDisconnect.java`.
 library;
 
 import 'package:firebase_database_dart/src/api/database_reference.dart';

@@ -1,5 +1,5 @@
-/// One event of a query stream. JS: `api/Reference_impl.ts` (callbacks with `(snapshot, previousChildName)`);
-/// Android: `ChildEventListener.java`, `ValueEventListener.java`.
+// One event of a query stream. JS: `api/Reference_impl.ts` (callbacks with `(snapshot, previousChildName)`);
+// Android: `ChildEventListener.java`, `ValueEventListener.java`.
 library;
 
 import 'package:firebase_database_dart/src/api/data_snapshot.dart';

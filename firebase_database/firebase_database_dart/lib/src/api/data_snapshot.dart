@@ -1,5 +1,5 @@
-/// An immutable copy of the data at a location. JS: `api/Reference_impl.ts` (`DataSnapshot`); Android:
-/// `DataSnapshot.java`.
+// An immutable copy of the data at a location. JS: `api/Reference_impl.ts` (`DataSnapshot`); Android:
+// `DataSnapshot.java`.
 library;
 
 import 'package:firebase_database_dart/src/api/database_reference.dart';
@@ -33,7 +33,7 @@ import 'package:meta/meta.dart';
 /// stored by another client reads as the double `-0.0`.
 ///
 /// Lists: a node whose keys are all integer-like, with largest key below twice the number of keys, reads as a
-/// `List` with `null` in the holes, as in the JS SDK. The same location can therefore read as a `Map` after
+/// `List` with `null` in the holes. The same location can therefore read as a `Map` after
 /// one change and a `List` after another; iterate [children] when the shape can vary.
 @immutable
 final class DataSnapshot {
@@ -131,7 +131,7 @@ final class DataSnapshot {
         );
   }
 
-  /// The data in export form, as the JS SDK's `exportVal()`: a node with a priority becomes a map with
+  /// The data in export form: a node with a priority becomes a map with
   /// `.value` (for a leaf) or its children plus `.priority`. So `jsonEncode(snapshot)` works. Numbers,
   /// priorities included, follow the rule of [value]: the server's `1.0` exports as the `int` 1.
   Object? toJson() => _readForm(_node.toJson(exportFormat: true));

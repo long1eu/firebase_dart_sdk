@@ -22,7 +22,7 @@ enum StringFormat {
 
   const StringFormat(this._jsName);
 
-  /// The name of the format in the messages of the JS SDK.
+  // The name of the format in the error messages.
   final String _jsName;
 }
 
@@ -39,7 +39,7 @@ final class StringData {
   final String? contentType;
 }
 
-/// Decodes [value] in [format], like `dataFromString` of the JS SDK (`implementation/string.ts`).
+/// Decodes [value] in [format].
 ///
 /// Throws a `FirebaseStorageException` (`invalid-format`) when [value] does not match [format].
 @internal

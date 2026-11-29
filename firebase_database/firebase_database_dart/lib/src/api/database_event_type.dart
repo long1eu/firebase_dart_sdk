@@ -1,5 +1,5 @@
-/// The kinds of events a query raises. JS: `api/Reference_impl.ts` (`EventType`); Android:
-/// `core/view/Event.java` (`EventType`).
+// The kinds of events a query raises. JS: `api/Reference_impl.ts` (`EventType`); Android:
+// `core/view/Event.java` (`EventType`).
 library;
 
 /// The kind of a `DatabaseEvent`.

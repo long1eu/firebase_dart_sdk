@@ -1,8 +1,8 @@
 /// An unofficial, pure-Dart client of the Firebase Realtime Database.
 ///
-/// Create a [FirebaseDatabase] for a `FirebaseApp`, get a [DatabaseReference] with [FirebaseDatabase.ref],
+/// Create a `FirebaseDatabase` for a `FirebaseApp`, get a `DatabaseReference` with `FirebaseDatabase.ref`,
 /// listen with its `on<Thing>` streams and write with `set`, `update` and transactions. Errors from the
-/// server are [FirebaseDatabaseException]s. This library imports no `dart:io` and no native code.
+/// server are `FirebaseDatabaseException`s. This library imports no `dart:io` and no native code.
 ///
 /// Tested against the Database emulator, and against a production database by a verification kit (41 checks,
 /// 2026-11-27).
@@ -28,12 +28,7 @@
 ///   await db.close();
 /// }
 /// ```
-library firebase_database_dart;
-
-// Imported for the references in the documentation above.
-import 'src/api/database_reference.dart';
-import 'src/api/firebase_database.dart';
-import 'src/api/firebase_database_exception.dart';
+library;
 
 export 'src/api/data_snapshot.dart' show DataSnapshot;
 export 'src/api/database_event.dart' show DatabaseEvent;
@@ -45,6 +40,7 @@ export 'src/api/database_reference.dart' show DatabaseReference;
 export 'src/api/firebase_database.dart' show FirebaseDatabase;
 export 'src/api/firebase_database_exception.dart'
     show FirebaseDatabaseException;
+export 'src/core/database_error.dart' show DatabaseErrorCode;
 export 'src/api/mock_user_token.dart' show mockUserTokenFor;
 export 'src/api/on_disconnect.dart' show OnDisconnect;
 export 'src/api/query.dart' show Query;

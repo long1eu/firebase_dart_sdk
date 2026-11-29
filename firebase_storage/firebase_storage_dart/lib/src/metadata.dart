@@ -28,9 +28,9 @@ enum MetadataField {
 ///
 /// A field left null is not sent: an upload uses the default of the backend (for [contentType],
 /// `application/octet-stream`), and `updateMetadata` leaves the field of the object as it is. To remove a field
-/// with `updateMetadata`, name it in [delete]; the JS SDK does the same with a field set to `null`, which a Dart
-/// constructor cannot tell apart from a field that is not given. [customMetadata] sets the custom keys it
-/// names, removes those whose value is null (like a `null` value in the JS SDK), and keeps the others.
+/// with `updateMetadata`, name it in [delete], because a Dart constructor cannot tell a field set to `null` from a field that is not
+/// given. [customMetadata] sets the custom keys it names, removes those whose value is null, and keeps the
+/// others.
 ///
 /// ```dart
 /// await ref.updateMetadata(
@@ -74,7 +74,7 @@ final class SettableMetadata {
   /// named stay; an upload leaves the keys with a null value out.
   final Map<String, String?>? customMetadata;
 
-  /// The MD5 hash of the content in base64, sent with an upload (like `UploadMetadata.md5Hash` of the JS SDK).
+  /// The MD5 hash of the content in base64, sent with an upload.
   /// `updateMetadata` ignores it.
   ///
   /// The backend does not verify it: in production the object is stored with the real hash of the data, whatever
@@ -134,9 +134,8 @@ final class SettableMetadata {
     return json;
   }
 
-  /// The metadata part of an upload of [path] (multipart, or the start of a resumable upload), like
-  /// `metadataForUpload_` of the JS SDK: the object name, the content type ([contentType], else
-  /// `application/octet-stream`) and the other fields with a value.
+  /// The metadata part of an upload of [path] (multipart, or the start of a resumable upload): the object
+  /// name, the content type ([contentType], else `application/octet-stream`) and the other fields with a value.
   ///
   /// Throws `invalid-argument` for a content type with a control character (CR, LF, ...): it is written into a
   /// header of the request.
@@ -230,8 +229,8 @@ final class FullMetadata {
     this.downloadTokens = const <String>[],
   });
 
-  /// Reads a metadata resource of the REST API, like `fromResource` of the JS SDK (with types: [size] is an
-  /// integer, the dates are [DateTime]s). [fallbackBucket] is used when the resource has no `bucket`.
+  /// Reads a metadata resource of the REST API, with types: [size] is an integer and the dates are
+  /// [DateTime]s. [fallbackBucket] is used when the resource has no `bucket`.
   @internal
   factory FullMetadata.fromResource(
     Map<String, Object?> resource, {

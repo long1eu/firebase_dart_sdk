@@ -24,7 +24,7 @@ void main() {
     Duration requestTimeout = const Duration(minutes: 1),
     StorageRetryPolicy retry = const StorageRetryPolicy(),
   }) {
-    return FirebaseStorage(
+    return FirebaseStorage.test(
       app,
       httpClient: client,
       requestTimeout: requestTimeout,

@@ -1,5 +1,5 @@
-/// The function a transaction runs. JS: `api/Reference_impl.ts` (`transactionUpdate`); Android:
-/// `Transaction.Handler.doTransaction`.
+// The function a transaction runs. JS: `api/Reference_impl.ts` (`transactionUpdate`); Android:
+// `Transaction.Handler.doTransaction`.
 library;
 
 // Imported for the references in the documentation below.

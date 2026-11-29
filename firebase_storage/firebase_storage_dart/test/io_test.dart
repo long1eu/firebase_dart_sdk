@@ -29,7 +29,7 @@ void main() {
 
   Reference refOn(StreamingClient client) {
     final FakeTime time = FakeTime();
-    return FirebaseStorage(
+    return FirebaseStorage.test(
       app,
       httpClient: client,
       clock: time.clock,
