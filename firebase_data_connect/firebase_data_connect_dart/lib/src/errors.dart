@@ -9,8 +9,8 @@ import 'package:meta/meta.dart';
 /// to), with the same names as in the other Firebase clients. [partialError], [invalidResponse],
 /// [codecFailed] and [clientClosed] come from this client.
 ///
-/// New values may be added in any minor release, so a `switch` needs a default or wildcard
-/// branch.
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum DataConnectExceptionCode {
   /// The call was cancelled.
   cancelled('cancelled'),
@@ -188,7 +188,8 @@ final class GraphqlError {
 
 /// One step of the path of a [GraphqlError]: a field name or a list index.
 ///
-/// Switch over it exhaustively:
+/// Switch over it exhaustively. Adding a subtype is a breaking change and ships only in a major
+/// release.
 ///
 /// ```dart
 /// switch (segment) {

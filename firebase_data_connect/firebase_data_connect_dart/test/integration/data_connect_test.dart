@@ -13,6 +13,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show environmentVariable;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
 import 'package:test/test.dart';
@@ -73,14 +75,17 @@ final class _FixedAuth extends AuthTokenProvider {
 }
 
 Future<void> main() async {
-  DataConnectEmulator? emulator = DataConnectEmulator.fromEnvironment();
+  // On the web, the emulator as `http://host:port` from the test page; the VM reads the
+  // environment through `DataConnect.emulatorFromEnvironment`.
+  Uri? webEmulator;
   String? skip;
   if (_isWeb) {
     await loadEmulatorHost();
     final String? address = emulatorHost;
-    emulator = address == null ? null : DataConnectEmulator.parse(address);
+    webEmulator = address == null ? null : Uri.parse('http://$address');
     skip = emulatorSkipReason;
-  } else if (emulator == null) {
+  } else if (environmentVariable('FIREBASE_DATA_CONNECT_EMULATOR_HOST') ==
+      null) {
     skip =
         'FIREBASE_DATA_CONNECT_EMULATOR_HOST is not set: start the emulator with '
         'tool/start_data_connect_emulator.sh and export the variable it prints.';
@@ -103,11 +108,15 @@ Future<void> main() async {
     } else if (token != null) {
       app.authProvider = _FixedAuth(token, uid);
     }
-    final DataConnect dataConnect = DataConnect(
-      app,
-      connector: _connector,
-      emulator: emulator,
-    );
+    final Uri? onWeb = webEmulator;
+    final DataConnect dataConnect = onWeb == null
+        ? DataConnect.emulatorFromEnvironment(app, connector: _connector)!
+        : DataConnect.emulator(
+            app,
+            connector: _connector,
+            host: onWeb.host,
+            port: onWeb.port,
+          );
     addTearDown(() async {
       await dataConnect.close();
       await app.delete();

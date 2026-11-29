@@ -84,15 +84,15 @@ Future<void> dataConnectReadmeLine112() async {
 
 // README.md:144
 Future<void> dataConnectReadmeLine144() async {
-  DataConnect emulatorClient(FirebaseApp app) => DataConnect(
-    app,
-    connector: const ConnectorConfig(
-      location: 'us-central1',
-      serviceId: 'test-service',
-      connector: 'test-connector',
-    ),
-    emulator: DataConnectEmulator.fromEnvironment() ?? DataConnectEmulator.local(9399),
+  const ConnectorConfig connector = ConnectorConfig(
+    location: 'us-central1',
+    serviceId: 'test-service',
+    connector: 'test-connector',
   );
+
+  DataConnect emulatorClient(FirebaseApp app) =>
+      DataConnect.emulatorFromEnvironment(app, connector: connector) ??
+      DataConnect.emulator(app, connector: connector, port: 9399);
 }
 
 // README.md:204
@@ -202,15 +202,15 @@ Future<void> dataConnectGuideLine263() async {
 
 // ../../docs/guides/data_connect.md:312
 Future<void> dataConnectGuideLine312() async {
-  DataConnect testClient(FirebaseApp app) => DataConnect(
-    app,
-    connector: const ConnectorConfig(
-      location: 'us-central1',
-      serviceId: 'test-service',
-      connector: 'test-connector',
-    ),
-    emulator: DataConnectEmulator.fromEnvironment() ?? DataConnectEmulator.local(9499),
+  const ConnectorConfig connector = ConnectorConfig(
+    location: 'us-central1',
+    serviceId: 'test-service',
+    connector: 'test-connector',
   );
+
+  DataConnect testClient(FirebaseApp app) =>
+      DataConnect.emulatorFromEnvironment(app, connector: connector) ??
+      DataConnect.emulator(app, connector: connector, port: 9499);
 }
 
 // ../../docs/guides/data_connect.md:367

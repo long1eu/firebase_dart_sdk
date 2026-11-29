@@ -301,27 +301,27 @@ a token provider.
 
 ## The emulator and tests
 
-`firebase emulators:start --only dataconnect` (port 9399 by default) serves REST and gRPC on one port. Pass an
-`emulator` to the constructor: `DataConnectEmulator.parse('host:port')` (or `[ipv6]:port`), `DataConnectEmulator(host,
-port)` or `DataConnectEmulator.local(port)`. The value checks its address when it is made: no scheme and no Google
-production host, otherwise `ArgumentError`. The plain transport is used unless the value was made with `secure:
-true`; a non-loopback host without TLS makes the client log one warning that tokens go to it in clear text.
-`DataConnectEmulator.fromEnvironment()` reads `FIREBASE_DATA_CONNECT_EMULATOR_HOST` (null on the web, and when the
-variable is unset); the constructor never reads it by itself.
+`firebase emulators:start --only dataconnect` (port 9399 by default) serves REST and gRPC on one port. Make the
+instance with `DataConnect.emulator(app, connector: ..., host: ..., port: ...)`; `host` is `localhost` by default
+and may be a name or an IP address (an IPv6 address with or without brackets). The address is checked when the
+instance is made: no scheme and no Google production host, otherwise `ArgumentError`. The plain transport is used
+unless you pass `secure: true`; a non-loopback host without TLS makes the client log one warning that tokens go to
+it in clear text. `DataConnect.emulatorFromEnvironment` reads `FIREBASE_DATA_CONNECT_EMULATOR_HOST` (`host:port`)
+and gives null on the web and when the variable is unset; no constructor reads it by itself.
 
 ```dart
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
 
-DataConnect testClient(FirebaseApp app) => DataConnect(
-  app,
-  connector: const ConnectorConfig(
-    location: 'us-central1',
-    serviceId: 'test-service',
-    connector: 'test-connector',
-  ),
-  emulator: DataConnectEmulator.fromEnvironment() ?? DataConnectEmulator.local(9499),
+const ConnectorConfig connector = ConnectorConfig(
+  location: 'us-central1',
+  serviceId: 'test-service',
+  connector: 'test-connector',
 );
+
+DataConnect testClient(FirebaseApp app) =>
+    DataConnect.emulatorFromEnvironment(app, connector: connector) ??
+    DataConnect.emulator(app, connector: connector, port: 9499);
 ```
 
 The emulator checks no signature: an ID token whose payload has `sub` or `user_id` is accepted, a token without
@@ -420,9 +420,9 @@ verification kit measures. An `httpClient` can be passed for tests.
 
 | Symptom | Likely cause |
 |---|---|
-| `ArgumentError` with the message `emulator host: expected host:port` (or one that names the port or a production host) | a scheme (`http://`), no port, or a Google production host; pass `host:port` |
+| `ArgumentError` with the message `emulator host: expected host:port` (or one that names the port or a production host) | a scheme (`http://`) in `host`, a port out of range, or a Google production host; pass the bare host to `DataConnect.emulator`, and `host:port` in the variable |
 | `StateError` naming the app id or the API key | the `FirebaseOptions` lack it; the web needs the key, every platform needs the app id |
 | `unauthenticated` against the emulator | the ID token has no `sub` or `user_id`; or an `@auth(level: USER)` operation was called with no token |
 | `not-found` on every call | wrong `location`, `serviceId` or connector name, or the operation is not in the deployed connector |
-| `unavailable` on the VM against the emulator | the emulator speaks plaintext only: do not make the `DataConnectEmulator` with `secure: true` |
+| `unavailable` on the VM against the emulator | the emulator speaks plaintext only: do not pass `secure: true` to `DataConnect.emulator` |
 | generated code does not compile after generate | run `rewrite_generated` again on the directory |

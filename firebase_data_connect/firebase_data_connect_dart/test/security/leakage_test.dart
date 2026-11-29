@@ -181,7 +181,7 @@ void main() {
       final DataConnect dc = DataConnect.test(
         _app(),
         connector: _connector,
-        emulator: DataConnectEmulator.parse('127.0.0.1:1'),
+        emulatorHost: '127.0.0.1:1',
         logger: logs.add,
         transportFactory: RestTransport.new,
       );
@@ -196,10 +196,11 @@ void main() {
   test('gRPC: a real refused connection', () async {
     final List<String> logs = <String>[];
     // The default transport of the VM: gRPC, plaintext to the loopback emulator.
-    final DataConnect dc = DataConnect(
+    final DataConnect dc = DataConnect.emulator(
       _app(),
       connector: _connector,
-      emulator: DataConnectEmulator.parse('127.0.0.1:1'),
+      host: '127.0.0.1',
+      port: 1,
       logger: logs.add,
     );
     addTearDown(dc.close);

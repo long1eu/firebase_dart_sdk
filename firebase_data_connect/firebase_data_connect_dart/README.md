@@ -137,29 +137,29 @@ them as untrusted and do not log them blindly.
 ## The emulator
 
 `firebase emulators:start --only dataconnect` serves REST and gRPC (plaintext) on one port, 9399 by default.
-Pass a `DataConnectEmulator` to the constructor, for example `DataConnectEmulator.parse('127.0.0.1:9399')`; the
-address is checked when the value is made, and the constructor never reads the environment by itself, so a program
-that wants the usual variable says so:
+Make the instance with `DataConnect.emulator(app, connector: ..., port: 9399)` (`host` is `localhost` unless you
+pass one); the address is checked when the instance is made. No constructor reads the environment by itself, so a
+program that wants the usual variable says so:
 
 ```dart
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
 
-DataConnect emulatorClient(FirebaseApp app) => DataConnect(
-  app,
-  connector: const ConnectorConfig(
-    location: 'us-central1',
-    serviceId: 'test-service',
-    connector: 'test-connector',
-  ),
-  emulator: DataConnectEmulator.fromEnvironment() ?? DataConnectEmulator.local(9399),
+const ConnectorConfig connector = ConnectorConfig(
+  location: 'us-central1',
+  serviceId: 'test-service',
+  connector: 'test-connector',
 );
+
+DataConnect emulatorClient(FirebaseApp app) =>
+    DataConnect.emulatorFromEnvironment(app, connector: connector) ??
+    DataConnect.emulator(app, connector: connector, port: 9399);
 ```
 
-`DataConnectEmulator.fromEnvironment()` reads `FIREBASE_DATA_CONNECT_EMULATOR_HOST` (null on the web). The
+`DataConnect.emulatorFromEnvironment` reads `FIREBASE_DATA_CONNECT_EMULATOR_HOST` (null on the web). The
 emulator does not check token signatures: an ID token whose payload has `sub` or `user_id` is accepted, a token
 without it is `unauthenticated`, and an operation with `@auth(level: PUBLIC)` is accepted with no token at all. A test can
-therefore use an app with a test token provider. `DataConnectEmulator(host, port, secure: true)` uses TLS; a non-loopback host without it
+therefore use an app with a test token provider. `DataConnect.emulator(..., secure: true)` uses TLS; a non-loopback host without it
 sends tokens in clear text and the client logs one warning.
 
 This repository ships a ready service for tests: `tool/start_data_connect_emulator.sh [port]` (default 9499) starts

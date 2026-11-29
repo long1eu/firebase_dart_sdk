@@ -321,10 +321,8 @@ void main() {
     final DataConnect instance = DataConnect.test(
       _newApp(),
       connector: connector,
-      emulator: DataConnectEmulator.parse(
-        '127.0.0.1:${port ?? server.port}',
-        secure: emulatorSecure,
-      ),
+      emulatorHost: '127.0.0.1:${port ?? server.port}',
+      emulatorSecure: emulatorSecure,
       requestTimeout: requestTimeout,
       transportFactory: transportFactory,
     );

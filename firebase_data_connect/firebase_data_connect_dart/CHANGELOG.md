@@ -29,11 +29,13 @@ what to write instead.
   mirrors FlutterFire.
 - The `cache-miss` error code is gone with them (the compat `execute(fetchPolicy: cacheOnly)` still throws
   `DataConnectError` of kind `cacheMiss`).
-- `DataConnectEmulator` replaces the `emulatorHost` and `emulatorSecure` parameters of `DataConnect(...)`, so a TLS
-  flag without an address cannot be written. Write `emulator: DataConnectEmulator.parse('127.0.0.1:9399')`,
-  `DataConnectEmulator('127.0.0.1', 9399, secure: true)` or `DataConnectEmulator.local(9399)`.
-- `DataConnect.emulatorHostFromEnvironment` is `DataConnectEmulator.fromEnvironment()`, which returns the value (or
-  null) instead of the text.
+- `DataConnect.emulator(app, connector: ..., host: 'localhost', port: ..., secure: false)` replaces the `emulatorHost`
+  and `emulatorSecure` parameters of `DataConnect(...)`, so a TLS flag without an address cannot be written, and the
+  main constructor is production only. For `emulatorHost: '127.0.0.1:9399'` write
+  `DataConnect.emulator(app, connector: c, host: '127.0.0.1', port: 9399)`; the host defaults to `localhost`.
+- `DataConnect.emulatorHostFromEnvironment` is `DataConnect.emulatorFromEnvironment(app, connector: ...)`, which
+  returns the instance for the variable's `host:port`, or null. Write
+  `DataConnect.emulatorFromEnvironment(app, connector: c) ?? DataConnect(app, connector: c)`.
 - `QueryRef.internal` and `MutationRef.internal` are gone: references have no public constructor. Make them with
   `DataConnect.query` and `DataConnect.mutation`, as before. `QueryRef.fetchForSubscription` and
   `QueryRef.resultOf` left the public class.
@@ -49,8 +51,8 @@ what to write instead.
 - `DataConnect.isClosed` is public and has no side effect: it is true after `close()` and once the app is deleted.
   The instance still closes itself when the app is deleted, and a call made between the deletion and its event
   still fails with `client-closed`.
-- `DataConnect.close()` now waits for the subscription streams and the app-deletion listener to end, not only for
-  the transport.
+- `DataConnect.close()` now waits for the subscription streams to end, not only for the transport. It does not
+  wait for its listeners on the app's streams (`onTokenChanged`, the deletion event) to be cancelled.
 - `QueryRef.subscribe()` documents its stream (broadcast, first listener fetches, late listeners get the last
   data, errors and `close()`); behaviour is unchanged.
 - `flutterfire.dart` and `firebase_data_connect_dart.dart` now share five names (`ConnectorConfig`, `OperationRef`,

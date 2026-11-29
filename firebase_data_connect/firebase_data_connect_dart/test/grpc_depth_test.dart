@@ -146,10 +146,11 @@ void main() {
   });
 
   DataConnect connect(int port) {
-    final DataConnect instance = DataConnect(
+    final DataConnect instance = DataConnect.emulator(
       _newApp(),
       connector: connector,
-      emulator: DataConnectEmulator.parse('127.0.0.1:$port'),
+      host: '127.0.0.1',
+      port: port,
       requestTimeout: const Duration(seconds: 30),
     );
     instances.add(instance);
@@ -282,10 +283,11 @@ void main() {
           ..sendHeaders()
           ..sendData(grpcPrefix(maxResponseBytes));
       });
-      final DataConnect instance = DataConnect(
+      final DataConnect instance = DataConnect.emulator(
         _newApp(),
         connector: connector,
-        emulator: DataConnectEmulator.parse('127.0.0.1:${server.port}'),
+        host: '127.0.0.1',
+        port: server.port,
         requestTimeout: const Duration(seconds: 1),
       );
       instances.add(instance);

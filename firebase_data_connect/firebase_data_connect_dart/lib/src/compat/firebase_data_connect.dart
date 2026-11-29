@@ -6,7 +6,6 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/src/api/connector_config.dart'
     as core;
 import 'package:firebase_data_connect_dart/src/api/data_connect.dart' as core;
-import 'package:firebase_data_connect_dart/src/api/emulator.dart' as core;
 import 'package:firebase_data_connect_dart/src/compat/cache_types.dart';
 import 'package:firebase_data_connect_dart/src/compat/connector_config.dart';
 import 'package:firebase_data_connect_dart/src/compat/errors.dart';
@@ -137,7 +136,8 @@ class FirebaseDataConnect {
   late final LogOnce _logOnce;
   late final StreamSubscription<String> _deletion;
   final Map<String, _TrackedQuery> _trackedQueries = <String, _TrackedQuery>{};
-  core.DataConnectEmulator? _emulator;
+  EmulatorHost? _emulator;
+  bool _emulatorSecure = false;
   bool _appDeleted = false;
   core.DataConnect? _core;
 
@@ -147,20 +147,31 @@ class FirebaseDataConnect {
     }
     final TransportFactory? transportFactory = _transportFactory;
     if (transportFactory == null) {
-      return _core ??= core.DataConnect(
-        app,
-        connector: _connector,
-        emulator: _emulator,
-        callerSdkType: _callerSdkType,
-        logger: _logger,
-      );
+      final EmulatorHost? emulator = _emulator;
+      return _core ??= emulator == null
+          ? core.DataConnect(
+              app,
+              connector: _connector,
+              callerSdkType: _callerSdkType,
+              logger: _logger,
+            )
+          : core.DataConnect.emulator(
+              app,
+              connector: _connector,
+              host: emulator.host,
+              port: emulator.port,
+              secure: _emulatorSecure,
+              callerSdkType: _callerSdkType,
+              logger: _logger,
+            );
     }
     // Forwards this class's own test seam to the core client's.
     // ignore: invalid_use_of_visible_for_testing_member
     return _core ??= core.DataConnect.test(
       app,
       connector: _connector,
-      emulator: _emulator,
+      emulatorHost: _emulator?.authority,
+      emulatorSecure: _emulatorSecure,
       callerSdkType: _callerSdkType,
       logger: _logger,
       transportFactory: transportFactory,
@@ -234,11 +245,14 @@ class FirebaseDataConnect {
         automaticHostMapping &&
         _isAndroid &&
         (host == 'localhost' || host == '127.0.0.1');
-    _emulator = core.DataConnectEmulator(
-      mapped ? '10.0.2.2' : host,
+    final String target = mapped ? '10.0.2.2' : host;
+    _emulator = EmulatorHost(
+      target.startsWith('[') && target.endsWith(']')
+          ? target.substring(1, target.length - 1)
+          : target,
       port,
-      secure: isSecure,
     );
+    _emulatorSecure = isSecure;
     _closeClient();
   }
 

@@ -7,6 +7,9 @@ import 'package:firebase_data_connect_dart/src/errors.dart' as core;
 import 'package:meta/meta.dart';
 
 /// The kinds of Data Connect errors.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum DataConnectErrorCode {
   /// The service could not be reached, or did not answer in time.
   unavailable,
@@ -87,6 +90,8 @@ class DataConnectOperationFailureResponseErrorInfo {
 }
 
 /// A segment of the path of a GraphQL error.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 @immutable
 sealed class DataConnectPathSegment {}
 

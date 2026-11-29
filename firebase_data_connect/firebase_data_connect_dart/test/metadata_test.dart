@@ -162,11 +162,12 @@ void main() {
       test('exact headers, in order, for a ${caller.name} caller', () async {
         final _GrpcServer server = await _GrpcServer.start();
         addTearDown(server.stop);
-        final DataConnect dc = DataConnect(
+        final DataConnect dc = DataConnect.emulator(
           _signedInApp(),
           connector: _connector,
           callerSdkType: caller,
-          emulator: DataConnectEmulator.parse('127.0.0.1:${server.port}'),
+          host: '127.0.0.1',
+          port: server.port,
         );
         addTearDown(dc.close);
 
@@ -202,10 +203,11 @@ void main() {
     test('no API key on gRPC', () async {
       final _GrpcServer server = await _GrpcServer.start();
       addTearDown(server.stop);
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.emulator(
         _signedInApp(),
         connector: _connector,
-        emulator: DataConnectEmulator.parse('127.0.0.1:${server.port}'),
+        host: '127.0.0.1',
+        port: server.port,
       );
       addTearDown(dc.close);
 
@@ -221,10 +223,11 @@ void main() {
     test('a gRPC call without an API key is sent', () async {
       final _GrpcServer server = await _GrpcServer.start();
       addTearDown(server.stop);
-      final DataConnect dc = DataConnect(
+      final DataConnect dc = DataConnect.emulator(
         _signedInApp(apiKey: null),
         connector: _connector,
-        emulator: DataConnectEmulator.parse('127.0.0.1:${server.port}'),
+        host: '127.0.0.1',
+        port: server.port,
       );
       addTearDown(dc.close);
 

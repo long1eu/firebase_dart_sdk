@@ -7,7 +7,8 @@ import 'package:meta/meta.dart';
 
 /// A query or mutation of a connector, with its variables and the function that reads its data.
 ///
-/// Created by `DataConnect.query` and `DataConnect.mutation`.
+/// Created by `DataConnect.query` and `DataConnect.mutation`. It is a [QueryRef] or a
+/// [MutationRef]. Adding a subtype is a breaking change and ships only in a major release.
 sealed class OperationRef<Data, Variables> {
   OperationRef._(
     this.dataConnect,
@@ -199,6 +200,7 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
 /// A reference to the query [operationName] on [dataConnect]; the code behind `DataConnect.query`.
 ///
 /// The references have no public constructor: this function is not exported.
+@internal
 QueryRef<Data, Variables> newQueryRef<Data, Variables>(
   DataConnect dataConnect,
   String operationName, {
@@ -215,6 +217,7 @@ QueryRef<Data, Variables> newQueryRef<Data, Variables>(
 
 /// A reference to the mutation [operationName] on [dataConnect]; the code behind
 /// `DataConnect.mutation`.
+@internal
 MutationRef<Data, Variables> newMutationRef<Data, Variables>(
   DataConnect dataConnect,
   String operationName, {
@@ -231,11 +234,13 @@ MutationRef<Data, Variables> newMutationRef<Data, Variables>(
 
 /// The data of the query [ref], fetched or joined, undecoded, for the subscription hub. See
 /// `QueryRef.subscribe`.
+@internal
 Future<FetchedData> fetchQueryData(QueryRef<Object?, Object?> ref) =>
     ref._fetch();
 
 /// The result of [data] of the query [ref], fetched at [fetchTime], read by `decode`; throws
 /// `codec-failed` when it throws.
+@internal
 QueryResult<Data, Variables> queryResultOf<Data, Variables>(
   QueryRef<Data, Variables> ref,
   Map<String, Object?> data,

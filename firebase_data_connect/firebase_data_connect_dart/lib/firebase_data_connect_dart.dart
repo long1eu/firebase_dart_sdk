@@ -14,8 +14,6 @@ export 'package:firebase_data_connect_dart/src/api/connector_config.dart'
     show CallerSdkType, ConnectorConfig;
 export 'package:firebase_data_connect_dart/src/api/data_connect.dart'
     show DataConnect;
-export 'package:firebase_data_connect_dart/src/api/emulator.dart'
-    show DataConnectEmulator;
 export 'package:firebase_data_connect_dart/src/api/refs.dart'
     show MutationRef, MutationResult, OperationRef, QueryRef, QueryResult;
 export 'package:firebase_data_connect_dart/src/errors.dart'

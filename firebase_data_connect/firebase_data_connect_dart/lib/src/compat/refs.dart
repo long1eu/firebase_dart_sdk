@@ -13,6 +13,9 @@ import 'package:firebase_data_connect_dart/src/value/canonical_json.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 
 /// Where a result came from.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum DataSource {
   /// The cache (never in 0.1.0).
   cache,

@@ -221,6 +221,26 @@ void main() {
     );
   });
 
+  group("the caller's own streams", () {
+    test(
+      'close() completes when the cancel of onTokenChanged never does',
+      () async {
+        final FirebaseApp app = newTestApp();
+        final _NeverCancelledAuth auth = _NeverCancelledAuth();
+        app.authProvider = auth;
+        final FakeTransport transport = FakeTransport();
+        final DataConnect dc = _dataConnect(app, transport);
+        // A query listens to onTokenChanged.
+        await dc.executeQuery('ListItems');
+        final int cancelsBefore = auth.cancels;
+
+        await dc.close().timeout(const Duration(seconds: 5));
+        expect(auth.cancels, greaterThan(cancelsBefore));
+        expect(transport.closeCount, 1);
+      },
+    );
+  });
+
   group('idempotent', () {
     test('a second close returns the same future and closes once', () async {
       final FakeTransport transport = FakeTransport();
@@ -290,4 +310,27 @@ void main() {
       expect(transport.calls, isEmpty);
     });
   });
+}
+
+/// An Auth provider whose `onTokenChanged` subscriptions never finish cancelling.
+final class _NeverCancelledAuth extends AuthTokenProvider {
+  /// How many subscriptions were cancelled (their cancel futures never complete).
+  int cancels = 0;
+
+  @override
+  String? get uid => null;
+
+  @override
+  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      GetTokenResult(fakeAuthToken);
+
+  @override
+  Stream<AuthTokenChange> get onTokenChanged {
+    return StreamController<AuthTokenChange>(
+      onCancel: () {
+        cancels += 1;
+        return Completer<void>().future;
+      },
+    ).stream;
+  }
 }

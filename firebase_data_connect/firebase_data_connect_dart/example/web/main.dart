@@ -24,14 +24,17 @@ Future<void> main() async {
       projectId: 'demo-test',
     ),
   );
-  final DataConnect dataConnect = DataConnect(
+  // `host:port`, or `[ipv6]:port`.
+  final Uri emulator = Uri.parse('http://$emulatorHost');
+  final DataConnect dataConnect = DataConnect.emulator(
     app,
     connector: const ConnectorConfig(
       location: 'us-central1',
       serviceId: 'test-service',
       connector: 'test-connector',
     ),
-    emulator: DataConnectEmulator.parse(emulatorHost),
+    host: emulator.host,
+    port: emulator.port,
   );
   try {
     final Map<String, Object?> data = await dataConnect.executeQuery(
