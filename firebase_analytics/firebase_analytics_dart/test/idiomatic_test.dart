@@ -1,4 +1,6 @@
 import 'package:firebase_analytics_dart/firebase_analytics_dart.dart';
+import 'package:firebase_analytics_dart/src/exception.dart'
+    show analyticsException;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -20,10 +22,7 @@ void main() {
     test('maps every code and the exception exposes it', () {
       for (final AnalyticsErrorCode value in AnalyticsErrorCode.values) {
         expect(AnalyticsErrorCode.fromCode(value.code), value);
-        final FirebaseAnalyticsException e = FirebaseAnalyticsException(
-          kind: value,
-          message: 'm',
-        );
+        final FirebaseAnalyticsException e = analyticsException(value, 'm');
         expect(e.kind, value);
         expect(e.errorCode, value);
         expect(e.code, value.code);

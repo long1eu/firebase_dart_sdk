@@ -9,7 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
 
-/// The largest body the client sends, in bytes (`AnalyticsLimits.maxBodyBytes`: "less than 130kB").
+/// The largest body the client sends, in bytes: the Measurement Protocol limit ("less than 130kB"), which the
+/// client keeps internally.
 const int clientMaxBodyBytes = 130000;
 
 /// The `maxBodyBytes` to give `relayGuard`: room for the largest body the client sends.

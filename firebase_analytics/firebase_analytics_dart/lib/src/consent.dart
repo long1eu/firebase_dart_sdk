@@ -1,6 +1,8 @@
 import 'package:meta/meta.dart';
 
 /// Whether the user gave one consent.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 enum ConsentStatus {
   /// The user agreed.
   granted,

@@ -5,6 +5,8 @@ import 'device_stub.dart'
     if (dart.library.js_interop) 'device_web.dart';
 
 /// The kind of device, as Google Analytics reports it.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 enum DeviceCategory {
   /// A desktop or laptop computer.
   desktop('desktop'),
@@ -15,8 +17,8 @@ enum DeviceCategory {
   /// A phone.
   mobile('mobile'),
 
-  /// A television.
-  smartTv('smart tv');
+  /// A television. Sent as `smart TV`, the spelling of the Measurement Protocol reference.
+  smartTv('smart TV');
 
   const DeviceCategory(this.wire);
 

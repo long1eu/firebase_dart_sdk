@@ -13,8 +13,9 @@ import 'package:meta/meta.dart';
 /// };
 /// ```
 ///
-/// New types may be added in any minor release: a `switch` over them needs a wildcard branch. No message or
-/// field carries the API secret, a token or an event's content.
+/// No message or field carries the API secret, a token or an event's content.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 sealed class AnalyticsWarning {
   const AnalyticsWarning();
 
@@ -26,6 +27,8 @@ sealed class AnalyticsWarning {
 }
 
 /// The part of the stored data an [AnalyticsWarning] is about.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 enum StoredItem {
   /// The client id, the user, consent, the collection switch and the session.
   state,

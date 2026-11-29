@@ -16,7 +16,7 @@ const int _maxSafeInteger = 9007199254740991;
 int measuredLength(String value) => Uri.encodeComponent(value).length;
 
 FirebaseAnalyticsException _error(AnalyticsErrorCode kind, String message) =>
-    FirebaseAnalyticsException(kind: kind, message: message);
+    analyticsException(kind, message);
 
 /// Checks an event name: its characters, its length, and the reserved names and prefixes.
 void checkEventName(String name) {

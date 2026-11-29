@@ -13,7 +13,6 @@ import 'device.dart';
 import 'exception.dart';
 import 'limits.dart';
 import 'options.dart';
-import 'sender.dart';
 import 'state.dart';
 import 'store.dart';
 import 'transport.dart';
@@ -287,10 +286,9 @@ class FirebaseAnalytics {
       final String clientId = await _clientId();
       if (encodedSize(_requestBody(clientId, <QueuedEvent>[event])) >=
           ProtocolLimits.maxBodyBytes) {
-        throw FirebaseAnalyticsException(
-          kind: AnalyticsErrorCode.eventTooLarge,
-          message:
-              'Event "$name" alone is larger than one request may be (${ProtocolLimits.maxBodyBytes} bytes).',
+        throw analyticsException(
+          AnalyticsErrorCode.eventTooLarge,
+          'Event "$name" alone is larger than one request may be (${ProtocolLimits.maxBodyBytes} bytes).',
         );
       }
       _engagementMs(now, peek: false);
@@ -313,11 +311,10 @@ class FirebaseAnalytics {
   }) async {
     if (screenName.isEmpty ||
         measuredLength(screenName) > AnalyticsLimits.maxParameterValueLength) {
-      throw FirebaseAnalyticsException(
-        kind: AnalyticsErrorCode.invalidParameter,
-        message:
-            'The screen name must be 1 to ${AnalyticsLimits.maxParameterValueLength} characters, counted in its '
-            'percent-encoded form.',
+      throw analyticsException(
+        AnalyticsErrorCode.invalidParameter,
+        'The screen name must be 1 to ${AnalyticsLimits.maxParameterValueLength} characters, counted in its '
+        'percent-encoded form.',
       );
     }
     return logEvent(
@@ -389,11 +386,10 @@ class FirebaseAnalytics {
       } else {
         if (!_state.userProperties.containsKey(name) &&
             _state.userProperties.length >= AnalyticsLimits.maxUserProperties) {
-          throw FirebaseAnalyticsException(
-            kind: AnalyticsErrorCode.tooManyUserProperties,
-            message:
-                'A user has at most ${AnalyticsLimits.maxUserProperties} properties; remove one before adding '
-                '"$name".',
+          throw analyticsException(
+            AnalyticsErrorCode.tooManyUserProperties,
+            'A user has at most ${AnalyticsLimits.maxUserProperties} properties; remove one before adding '
+            '"$name".',
           );
         }
         _state.userProperties[name] = value;
@@ -431,11 +427,10 @@ class FirebaseAnalytics {
       });
       if (next.length > AnalyticsLimits.maxUserProperties &&
           next.length > _state.userProperties.length) {
-        throw FirebaseAnalyticsException(
-          kind: AnalyticsErrorCode.tooManyUserProperties,
-          message:
-              'A user has at most ${AnalyticsLimits.maxUserProperties} properties; these experiment properties '
-              'would make ${next.length}.',
+        throw analyticsException(
+          AnalyticsErrorCode.tooManyUserProperties,
+          'A user has at most ${AnalyticsLimits.maxUserProperties} properties; these experiment properties '
+          'would make ${next.length}.',
         );
       }
       _state.userProperties

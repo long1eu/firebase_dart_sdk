@@ -1,4 +1,5 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:meta/meta.dart';
 
 /// The codes of [FirebaseAnalyticsException], as a typed value.
 ///
@@ -72,9 +73,8 @@ enum AnalyticsErrorCode {
 ///
 /// Delivery problems (no network, an answer of 5xx) are not thrown: events stay queued and are sent later.
 class FirebaseAnalyticsException extends FirebaseException {
-  /// Creates an exception of [kind] with a [message]. The package creates them; you need this only in tests.
-  /// The string [code] is [kind]'s.
-  FirebaseAnalyticsException({
+  /// Only the package creates them, with [analyticsException]. The string [code] is [kind]'s.
+  FirebaseAnalyticsException._({
     required this.kind,
     required String message,
     super.stackTrace,
@@ -90,3 +90,15 @@ class FirebaseAnalyticsException extends FirebaseException {
   @override
   String toString() => '[$plugin/$code] $message';
 }
+
+/// Creates a [FirebaseAnalyticsException] of [kind] with a [message]. Not exported.
+@internal
+FirebaseAnalyticsException analyticsException(
+  AnalyticsErrorCode kind,
+  String message, {
+  StackTrace? stackTrace,
+}) => FirebaseAnalyticsException._(
+  kind: kind,
+  message: message,
+  stackTrace: stackTrace,
+);

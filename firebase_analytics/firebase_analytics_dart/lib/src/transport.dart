@@ -1,8 +1,19 @@
+import 'dart:async';
+
+import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
+
+import 'client_identity.dart';
+import 'warning.dart';
+
+part 'sender.dart';
 
 /// Where the Measurement Protocol is collected: Google's global endpoint, or the one that collects in the EU
 /// (`region1.google-analytics.com`). It is a setting of [AnalyticsTransport.direct]; a relay chooses for
 /// itself.
+///
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or wildcard) branch.
 enum AnalyticsRegion {
   /// `www.google-analytics.com`.
   global('www.google-analytics.com'),
@@ -26,6 +37,8 @@ enum AnalyticsRegion {
 ///   request, adds the secret and forwards the body to Google.
 /// - [AnalyticsTransport.direct]: events go to Google with the secret. Use it only where the secret stays
 ///   private: a server, or an internal tool whose users you trust.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
 sealed class AnalyticsTransport {
   const AnalyticsTransport._();
 
@@ -86,7 +99,8 @@ final class RelayTransport extends AnalyticsTransport {
       'AnalyticsTransport.relay(${endpoint.scheme}://${endpoint.authority}${endpoint.path})';
 }
 
-/// The transport of [AnalyticsTransport.direct]. Its secret is not readable from outside the package.
+/// The transport of [AnalyticsTransport.direct]. Its secret is private to the library that sends the requests,
+/// so it is not readable from outside it, let alone from outside the package.
 final class DirectTransport extends AnalyticsTransport {
   DirectTransport._({required String apiSecret, required this.region})
     : _apiSecret = apiSecret,
@@ -117,10 +131,4 @@ bool isLoopbackHost(String host) {
       lower == '::1' ||
       lower == '[::1]' ||
       RegExp(r'^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$').hasMatch(lower);
-}
-
-/// The API secret of a direct transport, for the request URL only. Not exported; never log or show it.
-extension DirectTransportSecret on DirectTransport {
-  /// The secret.
-  String get apiSecret => _apiSecret;
 }

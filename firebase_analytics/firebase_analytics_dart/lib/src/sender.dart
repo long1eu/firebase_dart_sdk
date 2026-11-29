@@ -1,12 +1,4 @@
-import 'dart:async';
-
-import 'package:firebase_app_dart/firebase_app_dart.dart';
-import 'package:http/http.dart' as http;
-import 'package:meta/meta.dart';
-
-import 'client_identity.dart';
-import 'transport.dart';
-import 'warning.dart';
+part of 'transport.dart';
 
 /// The result of one attempt to send one request.
 @internal
@@ -109,7 +101,7 @@ class AnalyticsSender {
       case final DirectTransport direct:
         url = Uri.https(direct.region.host, '/mp/collect', <String, String>{
           ...ClientIdentity.streamQuery(measurementId),
-          'api_secret': direct.apiSecret,
+          'api_secret': direct._apiSecret,
         });
     }
     if (!await stillWanted()) {

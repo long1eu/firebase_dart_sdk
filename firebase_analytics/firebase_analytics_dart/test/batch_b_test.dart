@@ -375,7 +375,7 @@ void main() {
   group('DeviceCategory', () {
     test('is sent as the protocol spells it', () async {
       final _Rig rig = _Rig();
-      expect(DeviceCategory.smartTv.wire, 'smart tv');
+      expect(DeviceCategory.smartTv.wire, 'smart TV');
       expect(
         const AnalyticsDevice(
           category: DeviceCategory.tablet,
