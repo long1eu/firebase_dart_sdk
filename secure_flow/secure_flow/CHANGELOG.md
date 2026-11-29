@@ -1,5 +1,6 @@
 ## 0.4.1 (unreleased)
 
+- The package description is shorter (180 characters at most), as pub.dev scores it.
 - `OAuthTokens` is a `base class` instead of a `final class`, so that a presenter can return a subclass with the
   provider's extra data (`AppleOAuthTokens` of `secure_flow_flutter`). Not breaking: it only opens the class, and
   nothing changes for code that uses it.
