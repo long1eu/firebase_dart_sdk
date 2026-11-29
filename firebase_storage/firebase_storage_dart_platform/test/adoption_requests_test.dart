@@ -1,0 +1,257 @@
+// The requests of a FirebaseStorage instance that is used while the delete of
+// its app runs, and again by the apps created after it under the name: each
+// app's requests carry the token of the provider made for that app (design
+// note "wrong user after a delete-window use", 2026-11-29). "n#k" is the k-th
+// FlutterFire app of the name. The core is one that knows nothing of
+// firebase_app_dart, with a delete that takes its time.
+
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:firebase_storage_dart_platform/firebase_storage_dart_platform.dart';
+import 'package:firebase_storage_dart_platform/src/app.dart' show dartOptionsOf;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+
+// The copy of dartAppFor of another platform package of this repository.
+// ignore: avoid_relative_lib_imports
+import '../../../cloud_firestore/cloud_firestore_dart_platform/lib/src/app.dart'
+    as other;
+
+import 'fake_backend.dart';
+import 'harness.dart' show FixedToken, bucket, options;
+import 'window_core.dart';
+
+void main() {
+  final WindowCore core = WindowCore();
+  final FakeBackend backend = FakeBackend();
+
+  // Which app of the name lives: the factory gives each its own token.
+  int incarnation = 0;
+  // The incarnation of each call of the token factory.
+  final List<int> factoryAskedIn = <int>[];
+
+  setUpAll(() {
+    FirebaseStorageDart.use(
+      httpClient: backend.client,
+      maxUploadChunkSize: 256 * 1024,
+      useDartCore: false,
+      tokenProviderFor: (FirebaseApp app) {
+        factoryAskedIn.add(incarnation);
+        return FixedToken('token-n$incarnation');
+      },
+    );
+    FirebasePlatform.instance = core;
+  });
+
+  setUp(() {
+    backend.reset();
+    backend.put(bucket, 'a.txt', <int>[1, 2, 3]);
+    incarnation = 0;
+    factoryAskedIn.clear();
+    core
+      ..holdDelete = null
+      ..failNextDelete = false;
+  });
+
+  tearDown(() async {
+    for (final FirebaseApp app in Firebase.apps.toList()) {
+      await app.delete();
+    }
+    for (final dart_app.FirebaseApp app in dart_app.Firebase.apps.toList()) {
+      await app.delete();
+    }
+  });
+
+  Future<FirebaseApp> create(String name, {FirebaseOptions? other}) {
+    incarnation++;
+    return Firebase.initializeApp(name: name, options: other ?? options);
+  }
+
+  /// The `Authorization` header of the request that reading the metadata of
+  /// `a.txt` through [storage] sends, or what the call throws.
+  Future<String> tokenSentBy(FirebaseStorage storage) async {
+    final int before = backend.requests.length;
+    try {
+      await storage.ref('a.txt').getMetadata();
+    } on Object catch (e) {
+      return 'threw ${e.runtimeType}';
+    }
+    final List<http.Request> sent = backend.requests.sublist(before);
+    return sent.map((http.Request r) => '${r.headers['authorization']}').join();
+  }
+
+  test('one instance, first used while the delete of n#1 runs, then by n#2 '
+      'and n#3: each request carries the token made for its app', () async {
+    final FirebaseApp first = await create('three');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final String inWindow = await tokenSentBy(storage);
+    window.release();
+    await window.deleting;
+
+    final FirebaseApp second = await create('three');
+    final String inSecond = await tokenSentBy(storage);
+    await second.delete();
+
+    await create('three');
+    final String inThird = await tokenSentBy(storage);
+
+    expect(inWindow, 'Firebase token-n1');
+    expect(
+      <String>[inSecond, inThird],
+      <String>['Firebase token-n2', 'Firebase token-n3'],
+      reason: 'the client made in the window of n#1 is still used',
+    );
+    expect(factoryAskedIn, <int>[1, 2, 3]);
+  });
+
+  test('not used by n#2 (whose user the provider of n#1 may have seen): the '
+      'request of n#3 carries the token made for n#3', () async {
+    final FirebaseApp first = await create('skipped');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    await tokenSentBy(storage);
+    window.release();
+    await window.deleting;
+    final FirebaseApp second = await create('skipped');
+    await second.delete();
+
+    await create('skipped');
+    expect(await tokenSentBy(storage), 'Firebase token-n3');
+    expect(factoryAskedIn, <int>[1, 3]);
+  });
+
+  test('a firebase_app_dart app set up from outside, found in the window of '
+      'n#1: the request of n#3 carries the token made for n#3', () async {
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'finder',
+    );
+    final FirebaseApp first = await create('finder');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    expect(await tokenSentBy(storage), 'Firebase token-n1');
+    window.release();
+    await window.deleting;
+    final FirebaseApp second = await create('finder');
+    await second.delete();
+
+    await create('finder');
+    expect(await tokenSentBy(storage), 'Firebase token-n3');
+    expect(dart_app.Firebase.apps, contains(same(outside)), reason: 'kept');
+  });
+
+  test('another package made the firebase_app_dart app in the window of '
+      'n#1, this package finds it in n#3: the request carries the token made '
+      'for n#3, not the one of the other package\'s provider', () async {
+    final FirebaseApp first = await create('other-made');
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final dart_app.FirebaseApp orphan = other.dartAppFor(
+      first,
+      tokenProviderFor: (FirebaseApp app) => FixedToken('token-of-other-n1'),
+    );
+    window.release();
+    await window.deleting;
+    final FirebaseApp second = await create('other-made');
+    await second.delete();
+
+    final FirebaseApp third = await create('other-made');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: third,
+      bucket: bucket,
+    );
+    expect(await tokenSentBy(storage), 'Firebase token-n3');
+    expect(dart_app.Firebase.apps, isNot(contains(same(orphan))));
+  });
+
+  test('an upload started in the window of n#1 and still running when n#2 '
+      'uses the instance: that use ends it with an error, and no later '
+      'request carries the token of n#1', () async {
+    final FirebaseApp first = await create('upload');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final Completer<void> gate = backend.chunkGate = Completer<void>();
+    final UploadTask task = storage
+        .ref('big.bin')
+        .putData(Uint8List(600 * 1024));
+    final Future<String> outcome = task.then<String>(
+      (TaskSnapshot snapshot) => 'completed',
+      onError: (Object e) => 'failed',
+    );
+    // The first chunk is on its way, held by the backend.
+    while (!backend.requests.any(
+      (http.Request r) => r.url.queryParameters.containsKey('upload_id'),
+    )) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    window.release();
+    await window.deleting;
+
+    await create('upload');
+    // The call that closes the client of n#1: the first use by n#2.
+    await tokenSentBy(storage);
+    final int sentBefore = backend.requests.length;
+    backend.chunkGate = null;
+    gate.complete();
+
+    expect(
+      await outcome.timeout(const Duration(seconds: 10)),
+      'failed',
+      reason: 'the upload of n#1 went on after n#2 used the instance',
+    );
+    expect(
+      backend.requests
+          .sublist(sentBefore)
+          .map((http.Request r) => r.headers['authorization']),
+      isNot(contains('Firebase token-n1')),
+    );
+  });
+
+  test('n#2 with other options is refused, also for an instance n#1 used '
+      '(passes on main: it pins the refusal that passing the current app to '
+      'dartAppFor would remove)', () async {
+    final FirebaseApp first = await create('other-options');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    expect(await tokenSentBy(storage), 'Firebase token-n1');
+    await first.delete();
+
+    await create(
+      'other-options',
+      other: FirebaseOptions(
+        apiKey: options.apiKey,
+        appId: '1:1:web:2',
+        messagingSenderId: options.messagingSenderId,
+        projectId: options.projectId,
+        storageBucket: bucket,
+      ),
+    );
+    final int before = backend.requests.length;
+    expect(await tokenSentBy(storage), startsWith('threw '));
+    expect(backend.requests, hasLength(before), reason: 'nothing is sent');
+  });
+}

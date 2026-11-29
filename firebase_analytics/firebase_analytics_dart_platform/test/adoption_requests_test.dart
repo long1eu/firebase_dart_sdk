@@ -1,0 +1,212 @@
+// The requests of FirebaseAnalytics for an app that is used while its delete
+// runs, and for the apps created after it under the name: each app's events
+// carry the ID token of the provider made for that app (design note "wrong
+// user after a delete-window use", 2026-11-29). "n#k" is the k-th FlutterFire
+// app of the name. The core is one that knows nothing of firebase_app_dart,
+// with a delete that takes its time.
+
+import 'dart:async';
+
+import 'package:firebase_analytics_dart_platform/firebase_analytics_dart_platform.dart';
+import 'package:firebase_analytics_dart_platform/src/app.dart'
+    show dartOptionsOf;
+import 'package:firebase_analytics_dart_platform/src/firebase_analytics_platform.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+
+// The copy of dartAppFor of another platform package of this repository.
+// ignore: avoid_relative_lib_imports
+import '../../../firebase_storage/firebase_storage_dart_platform/lib/src/app.dart'
+    as other;
+
+import 'harness.dart' show FakeRelay, options, relayUri;
+import 'window_core.dart';
+
+class _Token extends dart_app.AuthTokenProvider {
+  _Token(this.token);
+
+  final String token;
+
+  @override
+  Future<dart_app.GetTokenResult> getAccessToken({
+    required bool forceRefresh,
+  }) async => dart_app.GetTokenResult(token);
+
+  @override
+  String? get uid => token;
+
+  @override
+  Stream<dart_app.AuthTokenChange> get onTokenChanged =>
+      const Stream<dart_app.AuthTokenChange>.empty();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final WindowCore core = WindowCore();
+  final FakeRelay relay = FakeRelay();
+
+  // Which app of the name lives: the factory gives each its own token.
+  int incarnation = 0;
+  // The incarnation of each call of the token factory.
+  final List<int> factoryAskedIn = <int>[];
+
+  setUp(() async {
+    await DartFirebaseAnalytics.debugReset();
+    relay.reset();
+    incarnation = 0;
+    factoryAskedIn.clear();
+    FirebaseAnalyticsDart.configure(
+      transport: AnalyticsTransport.relay(relayUri),
+      store: AnalyticsStore.memory(),
+      httpClient: relay.client,
+      useDartCore: false,
+      tokenProviderFor: (FirebaseApp app) {
+        factoryAskedIn.add(incarnation);
+        return _Token('token-n$incarnation');
+      },
+    );
+    FirebasePlatform.instance = core;
+    core
+      ..holdDelete = null
+      ..failNextDelete = false;
+  });
+
+  tearDown(() async {
+    for (final FirebaseApp app in Firebase.apps.toList()) {
+      await app.delete();
+    }
+    for (final dart_app.FirebaseApp app in dart_app.Firebase.apps.toList()) {
+      await app.delete();
+    }
+  });
+
+  Future<FirebaseApp> create(String name) {
+    incarnation++;
+    return Firebase.initializeApp(name: name, options: options);
+  }
+
+  /// The `Authorization` headers of the requests that logging an event for
+  /// [app] and flushing sends, or what the calls throw.
+  Future<String> tokenSentFor(FirebaseApp app) async {
+    final int before = relay.requests.length;
+    try {
+      // FlutterFire's FirebaseAnalytics takes a named app on the web only;
+      // the platform instance is what it calls there.
+      await DartFirebaseAnalytics.forApp(app).logEvent(name: 'probe');
+      await (await FirebaseAnalyticsDart.clientFor(app)).flush();
+    } on Object catch (e) {
+      return 'threw ${e.runtimeType}';
+    }
+    return relay.requests
+        .sublist(before)
+        .map((http.Request r) => '${r.headers['authorization']}')
+        .toSet()
+        .join(',');
+  }
+
+  test('first used while the delete of n#1 runs, then by n#2 and n#3: each '
+      'event carries the token made for its app', () async {
+    final FirebaseApp first = await create('three');
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final String inWindow = await tokenSentFor(first);
+    window.release();
+    await window.deleting;
+
+    final FirebaseApp second = await create('three');
+    final String inSecond = await tokenSentFor(second);
+    await second.delete();
+
+    final FirebaseApp third = await create('three');
+    final String inThird = await tokenSentFor(third);
+
+    expect(inWindow, 'Bearer token-n1');
+    expect(
+      <String>[inSecond, inThird],
+      <String>['Bearer token-n2', 'Bearer token-n3'],
+      reason: 'the client made in the window of n#1 is still used',
+    );
+    expect(factoryAskedIn, <int>[1, 2, 3]);
+  });
+
+  test('not used by n#2 (whose user the provider of n#1 may have seen): the '
+      'event of n#3 carries the token made for n#3', () async {
+    final FirebaseApp first = await create('skipped');
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    await tokenSentFor(first);
+    window.release();
+    await window.deleting;
+    final FirebaseApp second = await create('skipped');
+    await second.delete();
+
+    final FirebaseApp third = await create('skipped');
+    expect(await tokenSentFor(third), 'Bearer token-n3');
+    expect(factoryAskedIn, <int>[1, 3]);
+  });
+
+  test('a firebase_app_dart app set up from outside, found in the window of '
+      'n#1: the event of n#3 carries the token made for n#3', () async {
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'finder',
+    );
+    final FirebaseApp first = await create('finder');
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    expect(await tokenSentFor(first), 'Bearer token-n1');
+    window.release();
+    await window.deleting;
+    final FirebaseApp second = await create('finder');
+    await second.delete();
+
+    final FirebaseApp third = await create('finder');
+    expect(await tokenSentFor(third), 'Bearer token-n3');
+    expect(dart_app.Firebase.apps, contains(same(outside)), reason: 'kept');
+  });
+
+  test('another package made the firebase_app_dart app in the window of '
+      'n#1, this package finds it in n#3: the event carries the token made '
+      'for n#3, not the one of the other package\'s provider', () async {
+    final FirebaseApp first = await create('other-made');
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final dart_app.FirebaseApp orphan = other.dartAppFor(
+      first,
+      tokenProviderFor: (FirebaseApp app) => _Token('token-of-other-n1'),
+    );
+    window.release();
+    await window.deleting;
+    final FirebaseApp second = await create('other-made');
+    await second.delete();
+
+    final FirebaseApp third = await create('other-made');
+    expect(await tokenSentFor(third), 'Bearer token-n3');
+    expect(dart_app.Firebase.apps, isNot(contains(same(orphan))));
+  });
+
+  test('n#2 with other options is refused, also after n#1 was used (passes '
+      'on main: it pins the refusal)', () async {
+    final FirebaseApp first = await create('other-options');
+    expect(await tokenSentFor(first), 'Bearer token-n1');
+    await first.delete();
+
+    incarnation++;
+    final FirebaseApp second = await Firebase.initializeApp(
+      name: 'other-options',
+      options: FirebaseOptions(
+        apiKey: options.apiKey,
+        appId: '1:1:web:2',
+        messagingSenderId: options.messagingSenderId,
+        projectId: options.projectId,
+        measurementId: options.measurementId,
+      ),
+    );
+    final int before = relay.requests.length;
+    expect(await tokenSentFor(second), startsWith('threw '));
+    expect(relay.requests, hasLength(before), reason: 'nothing is sent');
+  });
+}
