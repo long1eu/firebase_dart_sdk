@@ -141,8 +141,8 @@ throw `internal` (an instance first created during the delete closes the clients
 the delete, the calls throw `firebase_core`'s `no-app`, as `Firebase.app` does, and nothing is created. If an app of
 the same name is created again with the same options, the next use creates new clients. With other options, the next use closes the old clients and creates new ones only when no
 `firebase_app_dart` app of that name with the old options is left: the Linux core deletes it with the FlutterFire app,
-and so does this package when it created that app, but an app that another platform package of this repository
-created first (Realtime Database) stays on the native and web cores. There an app re-created under the same name
+and so does the platform package of this repository that created that app, but an app that something else set up
+(`cloud_firestore_dart_flutterfire`, your own code) stays on the native and web cores. There an app re-created under the same name
 with other options is a restriction: it is not supported until the app restarts: the reads answer from the defaults, and the other calls
 throw `internal` with a message that says so. Use another app name for the new options.
 

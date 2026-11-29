@@ -67,8 +67,12 @@ class DartFirebaseAppPlatform extends FirebaseAppPlatform {
   bool get isAutomaticDataCollectionEnabled => _dataCollectionEnabled;
 
   /// Removes the app, and deletes the `firebase_app_dart` app of the same name,
-  /// which shuts down its `cloud_firestore_dart` instances. The default app
-  /// cannot be deleted, as with the official implementation.
+  /// which shuts down its `cloud_firestore_dart` instances. That is any app
+  /// of that name, with its providers: also one that the application or
+  /// another package set up, which the other cores leave alone (there only
+  /// the app that `dartAppFor` of a platform package of this repository
+  /// created is deleted with the FlutterFire app). The default app cannot be
+  /// deleted, as with the official implementation.
   @override
   Future<void> delete() async {
     if (name == defaultFirebaseAppName) {
