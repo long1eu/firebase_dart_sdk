@@ -602,7 +602,8 @@ void main() {
   test('a body that breaks off is a 400, and nothing is thrown', () async {
     final StreamController<List<int>> body = StreamController<List<int>>();
     body
-      ..add(<int>[1])
+      // A whole form, which must not be taken for one.
+      ..add(utf8.encode('state=$state&error=e'))
       ..addError(const HttpException('connection closed'));
     final Response response = await relay()(
       Request(
