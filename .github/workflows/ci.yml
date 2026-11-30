@@ -1841,7 +1841,7 @@ jobs:
   # The step also reads those lines from the log, so a run that skipped the test or whose probe
   # proved nothing fails. Same setup as secure-storage-windows.
   secure-flow-windows:
-    name: secure_flow loopback bind (Windows)
+    name: secure_flow on Windows (loopback bind, cache)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
     runs-on: windows-2025
@@ -1873,6 +1873,19 @@ jobs:
               exit 1
             fi
           done
+      # The cache write on Windows: a rename over a file another handle holds open is tried again for
+      # a bounded time, and a reader never sees part of a file. The Windows-only tests are testOn:
+      # 'windows', so a summary with no skip marker means they ran.
+      - name: Run the cache tests
+        working-directory: secure_flow/secure_flow
+        run: |
+          set -o pipefail
+          dart test --reporter expanded --no-color test/replace_file_test.dart test/discovery_test.dart 2>&1 \
+            | tee "$RUNNER_TEMP/secure_flow_cache.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_flow_cache.log"; then
+            echo "::error::The cache tests of secure_flow did not run, skipped a test, or did not pass."
+            exit 1
+          fi
 
   # macOS: the login keychain of the runner's user, through Security.framework. The README asks for a
   # desktop session because the keychain is locked over SSH and macOS cannot prompt; a hosted runner
