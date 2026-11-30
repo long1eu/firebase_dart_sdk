@@ -26,7 +26,7 @@ yet released. Test depth is stated per row because it differs: a "fake" suite ru
 | Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) 0.2.1 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) 0.2.1 | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
 | Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0 | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.0 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.0 | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
 | Analytics | `firebase_analytics_dart_platform` 0.1.0-dev.1, unreleased | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) 0.1.0-dev.1, unreleased | events over the GA4 Measurement Protocol, through a relay you run ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
-| Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) 0.1.0-dev.2, unreleased | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
+| Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) 0.1.0 | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
 | A/B Testing | none | through Remote Config (below) | experiments handed to the analytics client on activate | unit |
 
 **Error reporting is not Crashlytics.** Crashlytics has no Linux or Windows support, and this repository does not
@@ -181,7 +181,7 @@ Versions below 1.0 follow semver as pub applies it; breaking changes are listed 
   run in a Linux desktop build.
 - **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
   Chrome only.
-- **Unreleased:** Analytics with its adapter, Error Reporting,
+- **Unreleased:** Analytics with its adapter,
   App Check, Functions, AI Logic and Data Connect. The fixes marked "on main" wait for the next release round.
 - **Next**, from the open work: the Analytics reports check (24 to 48 hours), the first Windows and macOS runs of the Remote Config adapter, running each Linux adapter in a desktop build, and the
   Realtime Database large-snapshot benchmark report. Gaps are listed per product in the parity documents and in
