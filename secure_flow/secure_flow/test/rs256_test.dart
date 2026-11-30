@@ -314,6 +314,14 @@ void main() {
         () => verifyRs256Jwt(_valid, keyWith(<String, Object?>{'e': 'AQAD'})),
         _fails(Rs256JwtFailure.key),
       );
+      // 0x020001 and 0x010101 differ from 65537 in one byte each.
+      for (final String e in <String>['AgAB', 'AQEB']) {
+        expect(
+          () => verifyRs256Jwt(_valid, keyWith(<String, Object?>{'e': e})),
+          _fails(Rs256JwtFailure.key),
+          reason: e,
+        );
+      }
       expect(
         verifyRs256Jwt(_valid, keyWith(<String, Object?>{'e': 'AQAB'})),
         _claims,
