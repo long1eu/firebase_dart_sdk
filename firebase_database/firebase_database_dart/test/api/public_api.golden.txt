@@ -81,14 +81,13 @@ class FirebaseDatabase
   get serverTimeOffset: Duration
   goOffline(): void
   goOnline(): void
-  new FirebaseDatabase(FirebaseApp app, {String databaseUrl, String emulatorHost, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger, () -> dart.core.DateTime clock, () -> dart.core.double random})
+  new FirebaseDatabase(FirebaseApp app, {String databaseUrl, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger})
   new FirebaseDatabase.emulator(FirebaseApp app, {String host, int port, String databaseUrl, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger})
   new FirebaseDatabase.test(FirebaseApp app, {String databaseUrl, String emulatorHost, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger, () -> dart.core.DateTime clock, () -> dart.core.double random})
   purgeOutstandingWrites(): Future<void>
   ref([String path]): DatabaseReference
   refFromUrl(String url): DatabaseReference
   static emulatorFromEnvironment(FirebaseApp app, {String databaseUrl, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger}): FirebaseDatabase
-  static get emulatorHostFromEnvironment: String @deprecated
 class FirebaseDatabaseException extends FirebaseException
   final cause: Object
   final serverStatus: String
@@ -120,7 +119,6 @@ class Query
   get ref: DatabaseReference
   get url: Uri
   get(): Future<DataSnapshot>
-  keepSynced(bool value): Future<void> @deprecated
   limitToFirst(int limit): Query
   limitToLast(int limit): Query
   new Query.internal(FirebaseDatabase database, QuerySpec spec) @internal

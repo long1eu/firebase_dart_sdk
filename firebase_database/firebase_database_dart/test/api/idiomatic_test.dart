@@ -68,20 +68,5 @@ void main() {
       expect(firstKey(), hasLength(20));
       expect(firstKey(), firstKey());
     });
-
-    test('the main constructor still takes the deprecated seams', () {
-      String firstKey() => fakeTime((FakeTime time) {
-        final FirebaseDatabase db = FirebaseDatabase(
-          newTestApp(),
-          databaseUrl: 'https://demo-default-rtdb.firebaseio.com',
-          // ignore: deprecated_member_use_from_same_package
-          clock: () => DateTime.utc(2026),
-          // ignore: deprecated_member_use_from_same_package
-          random: () => 0.5,
-        );
-        return db.ref('a').push().key!;
-      });
-      expect(firstKey(), firstKey());
-    });
   });
 }

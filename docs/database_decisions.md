@@ -34,8 +34,9 @@ Path shorthand for upstream code, read at these commits on 2026-11-22:
 ## 1. An idiomatic Dart client first
 
 **Decision.** The client is a Dart library, not a port of any one SDK's API. Configuration is immutable and goes to the
-constructor: `FirebaseDatabase(app, databaseUrl:, emulatorHost:, mockUserToken:, persistence:, logger:)`, plus a clock
-and a random source that are for tests only (`@visibleForTesting`); there is no `delay` parameter. There are no setters
+constructor: `FirebaseDatabase(app, databaseUrl:, persistence:, logger:)`, or `FirebaseDatabase.emulator(app, host:,
+port:, databaseUrl:, mockUserToken:, persistence:, logger:)`; `FirebaseDatabase.test` also takes a clock and a random
+source, for tests only (`@visibleForTesting`); there is no `delay` parameter. There are no setters
 and no instance cache: two instances on one URL are two connections. `close()` is idempotent; afterwards anything
 asynchronous fails with the code `database-closed`, and `ref()` still works because it does no I/O. Construction opens
 no socket (section 14); persistence, when given, opens at construction. FlutterFire's shape
@@ -141,10 +142,10 @@ on production only the compound hash, by raw frames.
 
 **Decision.** The ID token comes from `app.authProvider` and the App Check token from `app.appCheckProvider`;
 the package does not depend on the Auth package. Tokens are sent only over TLS, to the exact `host:port` given
-as `emulatorHost`. A `databaseUrl` must be `https://` (or `wss://`); plain text is refused outside the emulator, and
-the message says to use an https URL or the `emulatorHost` argument.
+to `FirebaseDatabase.emulator`. A `databaseUrl` must be `https://` (or `wss://`); plain text is refused outside the
+emulator, and the message says to use an https URL or `FirebaseDatabase.emulator`.
 The environment variable `FIREBASE_DATABASE_EMULATOR_HOST` is
-read only by the explicit helper `FirebaseDatabase.emulatorHostFromEnvironment`, never by default.
+read only by the explicit constructor `FirebaseDatabase.emulatorFromEnvironment`, never by default.
 `mockUserToken` without an emulator is refused. A plain-text target that is not the emulator is refused too:
 `RealtimeTarget` throws `ArgumentError` for it (`lib/src/realtime/realtime_target.dart`), and the connection
 checks `mayReceiveTokens` again before it hands over a token, so a token never goes over plain text. A token
@@ -613,11 +614,11 @@ registered is not undone, and neither is a transaction the server has already ac
 the server's value. After the connection is healthy, a link with no inbound frame for 30 s gets the protocol ping, and
 15 s more without a frame closes the connection and reconnects. The client resets the delay and reconnects at once on a
 network change, a hint from the app's network source (`app.onNetworkConnected`); a wake from sleep gives no hint of its
-own, and the dead-link probe finds a link that died in it. `keepSynced(true)` keeps a server listen open for a query so
+own, and the dead-link probe finds a link that died in it. `startKeepingSynced()` keeps a server listen open for a query so
 its cache stays current.
 
 **Lazy start.** A new `FirebaseDatabase` opens no connection. The first operation that needs the server starts it: a
-read, a listener (`.info/connected` included), a write, a transaction, an `onDisconnect` call, `keepSynced(true)`, or
+read, a listener (`.info/connected` included), a write, a transaction, an `onDisconnect` call, `startKeepingSynced()`, or
 `goOnline()`. A database created and closed without use opens no socket. Persistence, when given, still opens at
 construction. A `goOffline()` before the first operation keeps that operation offline (`lib/src/core/repo.dart`,
 `_start`); JS starts its repository on first use in the same way.
@@ -794,7 +795,7 @@ Status: built.
 error as `cause`, and `serverStatus`, the raw status and reason from the server. Codes: `permission-denied`,
 `disconnected`, `max-retries`, `overridden-by-set`, `unavailable`, `network-error`, `write-canceled`,
 `index-not-defined`, `operation-failed`, `too-big`, `database-closed`, `data-stale`, `unknown`
-(`firebaseDatabaseExceptionCodes`). A rejected or expired token is not a code of its own: the server answers
+(`FirebaseDatabaseException.errorCode` gives them as a `DatabaseErrorCode`). A rejected or expired token is not a code of its own: the server answers
 `permission-denied` to an operation, and the connection retries the token itself. The server's `datastale` to a
 transaction's put reruns the transaction; `data-stale` reaches a caller only for another request answered
 `datastale` (the testing library's `FakeDatabaseServer.failLastWrite('datastale')` does it). The code
@@ -851,9 +852,10 @@ Status: built.
 ## 19. The emulator, and what it cannot show
 
 **Decision.** The client works against the Database emulator, and the tests treat it as a separate
-implementation. The default database of a project is `<projectId>-default-rtdb`; with an `emulatorHost`, when neither
+implementation. The default database of a project is `<projectId>-default-rtdb`; on the emulator
+(`FirebaseDatabase.emulator`), when neither
 the `databaseUrl` argument nor the app's `databaseURL` is set, the namespace is that name. A `databaseUrl` given with
-an `emulatorHost` only names the namespace (`?ns=`, else by the host rule of its doc comment); its host and port are
+the emulator only names the namespace (`?ns=`, else by the host rule of its doc comment); its host and port are
 not used to connect. The emulator's differences from what the JS code expects of
 production are written as tests, so an emulator upgrade that changes one fails there first. The scripts
 `tool/start_database_emulator.sh` and `tool/stop_database_emulator.sh` start and stop a private emulator on a

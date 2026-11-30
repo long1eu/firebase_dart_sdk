@@ -471,13 +471,6 @@ base class Query {
   Future<void> stopKeepingSynced() =>
       _keepSynced('stopKeepingSynced', keep: false);
 
-  /// [startKeepingSynced] when [value] is true, [stopKeepingSynced] when it is false.
-  @Deprecated(
-    'Use startKeepingSynced or stopKeepingSynced; removed in the next breaking release.',
-  )
-  // ignore: avoid_positional_boolean_parameters
-  Future<void> keepSynced(bool value) => _keepSynced('keepSynced', keep: value);
-
   /// [method] names the public member in the `.info` error.
   Future<void> _keepSynced(String method, {required bool keep}) {
     if (spec.path.front == ChildKey.info) {

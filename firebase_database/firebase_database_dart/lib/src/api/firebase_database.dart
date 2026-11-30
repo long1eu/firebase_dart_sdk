@@ -92,10 +92,6 @@ final class FirebaseDatabase {
   /// 1 to 63 letters, digits or `-`, in any position: `?ns=-x-` is accepted as the namespace `-x-`.
   /// The client does not check that the server has it.
   ///
-  /// [emulatorHost] (`'host:port'` or `'[ipv6]:port'`) and [mockUserToken] are deprecated: they
-  /// behave as the `host`, `port` and `mockUserToken` of [FirebaseDatabase.emulator]. Passing
-  /// [mockUserToken] without [emulatorHost], or empty, throws an [ArgumentError].
-  ///
   /// [persistence] turns on disk persistence (memory only when null). If the store cannot be
   /// opened (its opener throws), nothing is thrown: the instance runs memory only, the client logs
   /// one warning, and [persistenceEnabled] turns false, so writes made then are not kept for a
@@ -112,32 +108,18 @@ final class FirebaseDatabase {
   /// do. A loopback host is kept as written (lowercased), so `localhost`, `127.0.0.1` and
   /// `[::1]` give three caches for one server, production or emulator.
   ///
-  /// [clock] and [random] replace the wall clock and the random source (push ids, backoff), for tests; use
-  /// [FirebaseDatabase.test] for them.
+  /// [FirebaseDatabase.emulator] connects to the emulator; [FirebaseDatabase.test] replaces the
+  /// clock and the random source.
   FirebaseDatabase(
     FirebaseApp app, {
     String? databaseUrl,
-    @Deprecated(
-      'Use FirebaseDatabase.emulator; removed in the next breaking release.',
-    )
-    String? emulatorHost,
-    @Deprecated(
-      'Use FirebaseDatabase.emulator; removed in the next breaking release.',
-    )
-    String? mockUserToken,
     DatabasePersistence? persistence,
     DatabaseLogger? logger,
-    @Deprecated('Use FirebaseDatabase.test') DateTime Function()? clock,
-    @Deprecated('Use FirebaseDatabase.test') double Function()? random,
   }) : this.test(
          app,
          databaseUrl: databaseUrl,
-         emulatorHost: emulatorHost,
-         mockUserToken: mockUserToken,
          persistence: persistence,
          logger: logger,
-         clock: clock,
-         random: random,
        );
 
   /// Creates the database of [app] on the Database emulator at [host] and [port].
@@ -313,13 +295,6 @@ final class FirebaseDatabase {
       logger: logger,
     );
   }
-
-  /// The `FIREBASE_DATABASE_EMULATOR_HOST` environment variable, or null when it is not set or on the web.
-  @Deprecated(
-    'Use FirebaseDatabase.emulatorFromEnvironment; removed in the next breaking release.',
-  )
-  static String? get emulatorHostFromEnvironment =>
-      environmentVariable(_emulatorHostVariable);
 
   /// The app whose options, Auth and App Check this database uses. When the app is deleted, the database
   /// closes itself.

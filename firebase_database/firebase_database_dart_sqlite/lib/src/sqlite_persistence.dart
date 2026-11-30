@@ -131,12 +131,8 @@ PersistenceStorageEngine _engineOverConnection(
 /// warning without data to the client's logger.
 final class SqlitePersistence {
   /// SQLite files in [directory]; see [sqlitePersistence].
-  SqlitePersistence(
-    String directory, {
-    @Deprecated('Use SqlitePersistence.test')
-    @visibleForTesting
-    SqliteStoreOptions? options,
-  }) : this.test(directory, options: options ?? SqliteStoreOptions());
+  SqlitePersistence(String directory)
+    : this.test(directory, options: SqliteStoreOptions());
 
   /// SQLite files in [directory] with the clock, delay and file hooks of [options]; for tests.
   @visibleForTesting

@@ -20,7 +20,7 @@ dependencies:
   # dartPluginClass. firebase_core stays native.
   firebase_database_dart_platform: ^0.1.0
   # The SQLite cache of the optional disk cache (--dart-define=DISK_CACHE=true).
-  firebase_database_dart_sqlite: ^0.1.1
+  firebase_database_dart_sqlite: ^0.2.0
   flutter:
     sdk: flutter
   path_provider: ^2.1.6

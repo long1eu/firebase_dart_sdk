@@ -79,24 +79,6 @@ void main() {
       });
     });
 
-    test('the same target as the deprecated emulatorHost', () {
-      fakeTime((FakeTime time) {
-        expect(
-          _url(
-            // ignore: deprecated_member_use_from_same_package
-            FirebaseDatabase(newTestApp(), emulatorHost: '127.0.0.1:9100'),
-          ),
-          _url(
-            FirebaseDatabase.emulator(
-              newTestApp(),
-              host: '127.0.0.1',
-              port: 9100,
-            ),
-          ),
-        );
-      });
-    });
-
     test('a port out of range or a bad host throws an ArgumentError', () {
       fakeTime((FakeTime time) {
         Matcher refused(String name) =>
@@ -217,17 +199,6 @@ void main() {
       h.settle();
       expect(h.server.requests.where((String r) => r == 'q /a'), hasLength(1));
       h.ref('a').stopKeepingSynced();
-      h.settle();
-      expect(h.server.requests.last, 'n /a');
-    });
-
-    scenario('the deprecated keepSynced delegates to them', (Harness h) {
-      // ignore: deprecated_member_use_from_same_package
-      h.ref('a').keepSynced(true);
-      h.settle();
-      expect(h.server.requests.last, 'q /a');
-      // ignore: deprecated_member_use_from_same_package
-      h.ref('a').keepSynced(false);
       h.settle();
       expect(h.server.requests.last, 'n /a');
     });

@@ -452,7 +452,7 @@ void main() {
   group('emu.cloudWorkstation', () {
     test('an emulator on *.cloudworkstations.dev is reached over TLS', () {
       fakeTime((FakeTime time) {
-        final FirebaseDatabase db = FirebaseDatabase(
+        final FirebaseDatabase db = FirebaseDatabase.test(
           newTestApp(),
           emulatorHost: '9000-x.cloudworkstations.dev:443',
         );
@@ -565,7 +565,7 @@ void main() {
 
     test('an emulator URL is plain http with the namespace in ns', () {
       fakeTime((FakeTime time) {
-        final FirebaseDatabase db = FirebaseDatabase(
+        final FirebaseDatabase db = FirebaseDatabase.test(
           newTestApp(),
           emulatorHost: '127.0.0.1:9000',
         );

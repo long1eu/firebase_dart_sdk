@@ -344,6 +344,69 @@ void main() {
       },
     );
 
+    test('each call makes its own raw nonce', () async {
+      final Set<String> nonces = <String>{};
+      for (int i = 0; i < 3; i++) {
+        final AppleSignInResult result = await authorizeWithApple(
+          relay: _relay,
+          presenter: _browser(),
+        );
+        nonces.add(result.rawNonce);
+      }
+      expect(nonces, hasLength(3));
+    });
+
+    test('linkWithApple sends the ID token of the signed-in user', () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      final AuthUser user = (await auth.signInAnonymously()).user!;
+      Map<String, Object?>? sent;
+      backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
+        sent = body;
+        return jsonResponse(<String, Object?>{
+          'providerId': 'apple.com',
+          ...backend.tokensFor(user.uid, provider: 'apple.com'),
+        });
+      });
+      await auth.linkWithApple(
+        presenter: _FakeSheet(
+          (OAuthAppRequest r) => _appleToken(nonce: r.hashedNonce),
+        ),
+      );
+      expect(sent!['idToken'], isNotNull);
+    });
+
+    test('reauthenticateWithApple refuses another account', () async {
+      for (final bool same in <bool>[true, false]) {
+        final FakeBackend backend = FakeBackend();
+        final FirebaseUserAuth auth = backend.create();
+        addTearDown(auth.dispose);
+        final AuthUser user = (await auth.signInAnonymously()).user!;
+        backend.on(
+          'accounts:signInWithIdp',
+          (Map<String, Object?> _) => jsonResponse(<String, Object?>{
+            'providerId': 'apple.com',
+            ...backend.tokensFor(
+              same ? user.uid : 'someone-else',
+              provider: 'apple.com',
+            ),
+          }),
+        );
+        final Future<UserCredential> result = auth.reauthenticateWithApple(
+          presenter: _FakeSheet(
+            (OAuthAppRequest r) => _appleToken(nonce: r.hashedNonce),
+          ),
+        );
+        if (same) {
+          expect((await result).user!.uid, user.uid);
+        } else {
+          await expectLater(result, throwsA(_authError('user-mismatch')));
+        }
+        expect(auth.currentUser!.uid, user.uid);
+      }
+    });
+
     test(
       'the ID token and the raw nonce go to signInWithIdp; the token holds its hash',
       () async {
@@ -397,6 +460,7 @@ void main() {
         expect(result.credential.providerId, 'apple.com');
         expect(result.providerAppTokens, isNull);
         expect(result.toString(), isNot(contains('apple-code')));
+        expect(result.toString(), isNot(contains(result.idToken)));
         expect(result.toString(), isNot(contains(result.rawNonce)));
       },
     );
