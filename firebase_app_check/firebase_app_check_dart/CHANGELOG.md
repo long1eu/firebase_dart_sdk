@@ -1,5 +1,7 @@
 ## Unreleased
 
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
 - Added `AppCheckErrorCode` and `FirebaseAppCheckException.errorCode`, the typed form of `code`.
 - Added `FirebaseAppCheck.test` for the clock, elapsed, random and server origin hooks.
 - `AppCheckToken` has `==` and `hashCode`, and `expireTime` is always in UTC.

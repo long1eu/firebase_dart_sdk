@@ -26,7 +26,7 @@ environment:
 dependencies:
   # Local development resolves this from ../../firebase_core/firebase_app_dart
   # through pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart: ^0.2.4
   # 1.5.0 added AbortableRequest, which pauses and cancels uploads.
   http: ^1.5.0
   meta: ^1.11.0

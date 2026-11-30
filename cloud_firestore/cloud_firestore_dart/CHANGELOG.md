@@ -9,7 +9,7 @@
   the VM and the web alike (it was `1.0` on the VM), and `1.5` throws an `ArgumentError` instead of giving
   `exp: 3601.5`. A claim JSON cannot encode throws an `ArgumentError` that does not quote it, instead of a
   `JsonUnsupportedObjectError`.
-- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.0`, the version this package is developed and
   tested with.
 
 ## 0.3.3

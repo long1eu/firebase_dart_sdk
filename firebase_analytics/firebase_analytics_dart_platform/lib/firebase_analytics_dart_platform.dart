@@ -52,6 +52,7 @@ export 'package:firebase_analytics_dart/firebase_analytics_dart.dart'
         EndpointUnavailable,
         EventNotEncoded,
         EventsExpired,
+        EventsHeldForUser,
         IdTokenUnavailable,
         QueueOverflow,
         RequestFailed,
@@ -64,7 +65,8 @@ export 'package:firebase_analytics_dart/firebase_analytics_dart.dart'
         StoredEventsDropped,
         StoredItem,
         StoredStateField,
-        StoredStateRepaired;
+        StoredStateRepaired,
+        UserUnreadable;
 export 'src/app.dart' show AppCheckProviderFactory, TokenProviderFactory;
 
 /// Selects `firebase_analytics_dart` as the implementation of the official

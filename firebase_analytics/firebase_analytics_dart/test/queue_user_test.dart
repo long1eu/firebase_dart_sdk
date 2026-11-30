@@ -93,6 +93,29 @@ class _AppCheck extends AppCheckTokenProvider {
   Stream<AppCheckTokenResult> get onTokenChanged => const Stream.empty();
 }
 
+class _Host implements FirebaseAppHost {
+  @override
+  bool isCurrent = true;
+}
+
+/// A memory store whose reads of the key that ends with [failRead] fail.
+class _Store implements AnalyticsStore {
+  final AnalyticsStore _inner = AnalyticsStore.memory();
+  String? failRead;
+
+  @override
+  Future<String?> read(String key) async {
+    final String? failing = failRead;
+    if (failing != null && key.endsWith(failing)) {
+      throw StateError('busy');
+    }
+    return _inner.read(key);
+  }
+
+  @override
+  Future<void> write(String key, String? value) => _inner.write(key, value);
+}
+
 /// One run of the program: an app named [name] with the given auth provider, over [store].
 class _Run {
   _Run(
@@ -101,10 +124,13 @@ class _Run {
     _Auth? auth, {
     this.status = 204,
     AnalyticsTransport? transport,
+    FirebaseAppHost? host,
+    DateTime Function()? clock,
   }) {
     app = FirebaseApp.withOptions(
       const FirebaseOptions(apiKey: 'k', appId: '1:1:web:a', projectId: 'p'),
       name: name,
+      host: host,
     );
     if (auth != null) {
       app.authProvider = auth;
@@ -115,10 +141,11 @@ class _Run {
       measurementId: _measurementId,
       transport: transport ?? AnalyticsTransport.relay(_relay),
       store: store,
+      clock: clock,
       onWarning: warnings.add,
       httpClient: MockClient((http.Request r) async {
         requests.add(r);
-        return http.Response('', status);
+        return http.Response('', answer?.call(r) ?? status);
       }),
     );
   }
@@ -126,6 +153,7 @@ class _Run {
   final String name;
   final AnalyticsStore store;
   int status;
+  int Function(http.Request)? answer;
   late final FirebaseApp app;
   late final FirebaseAnalytics analytics;
   final List<http.Request> requests = <http.Request>[];
@@ -209,7 +237,10 @@ void main() {
       final _Run second = _Run(name, store, _Auth('bob'));
       await second.analytics.flush();
       expect(second.sent, <String>['no token: level_up']);
-      expect(second.requests.single.headers['X-Firebase-AppCheck'], 'app-check');
+      expect(
+        second.requests.single.headers['X-Firebase-AppCheck'],
+        'app-check',
+      );
       await second.end();
     });
 
@@ -373,36 +404,227 @@ void main() {
     });
   });
 
+  test('a sign-out while the token is read holds the event', () async {
+    final _Auth auth = _Auth('alice')..gate = Completer<void>();
+    final _Run run = _Run('q-${_n++}', AnalyticsStore.memory(), auth);
+    await run.analytics.logEvent(name: 'a');
+    auth.asked = Completer<void>();
+    final Future<void> flushed = run.analytics.flush();
+    await auth.asked.future;
+    auth.uid = null;
+    auth.gate!.complete();
+    await flushed;
+    expect(run.sent, isEmpty);
+    expect(await run.analytics.queuedEventCount, 1);
+    await run.end();
+  });
+
+  test('nobody, then a user while the request is made, then nobody: no '
+      'token', () async {
+    final _Auth auth = _Auth(null);
+    final _Run run = _Run('q-${_n++}', AnalyticsStore.memory(), auth);
+    await run.analytics.logEvent(name: 'a');
+    auth
+      ..uid = 'alice'
+      ..asked = Completer<void>();
+    await run.analytics.flush();
+    auth.uid = null;
+    expect(auth.asked.isCompleted, isFalse, reason: 'no token is read');
+    expect(run.sent, <String>['no token: a']);
+    await run.end();
+  });
+
+  test('the events of nobody that a relay refuses do not hold back those of '
+      'the user, and are retried later', () async {
+    final _Auth auth = _Auth(null);
+    final _Run run = _Run('q-${_n++}', AnalyticsStore.memory(), auth);
+    run.answer = (http.Request r) =>
+        r.headers.containsKey('Authorization') ? 204 : 401;
+    await run.analytics.logEvent(name: 'of_nobody');
+    auth.uid = 'alice';
+    await run.analytics.logEvent(name: 'of_alice');
+    await run.analytics.flush();
+    expect(run.sent, <String>[
+      'no token: of_nobody',
+      'Bearer token-of-alice: of_alice',
+    ]);
+    expect(await run.analytics.queuedEventCount, 1);
+    await run.end();
+  });
+
+  test('held events do not count towards a full batch', () async {
+    final _Auth auth = _Auth('alice');
+    final _Run run = _Run('q-${_n++}', AnalyticsStore.memory(), auth);
+    for (int i = 0; i < 24; i++) {
+      await run.analytics.logEvent(name: 'a');
+    }
+    auth.uid = 'bob';
+    await run.analytics.logEvent(name: 'b');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(run.sent, isEmpty, reason: 'b waits for the batch delay');
+    await run.end();
+  });
+
+  test('a held event expires after 72 hours, with the warning', () async {
+    final (AnalyticsStore store, String name) = await _leaveQueued('alice');
+    final _Run later = _Run(
+      name,
+      store,
+      _Auth('bob'),
+      clock: () => DateTime.now().add(const Duration(hours: 73)),
+    );
+    await later.analytics.flush();
+    expect(later.warnings.whereType<EventsExpired>(), hasLength(1));
+    expect(await later.analytics.queuedEventCount, 0);
+    await later.end();
+  });
+
+  group('held events and the closes that drop', () {
+    /// A run of Bob that read a held event of Alice and one of the earlier format from [store].
+    Future<_Run> holding({
+      _Store? store,
+      FirebaseAppHost? host,
+      String? uid = 'bob',
+    }) async {
+      final _Store s = store ?? _Store();
+      final (_, String name) = await _leaveQueued('alice', store: s);
+      final String queue = (await s.read('$name/$_measurementId/queue2'))!;
+      await s.write('$name/$_measurementId/queue', queue);
+      return _Run(name, s, _Auth(uid), status: 503, host: host);
+    }
+
+    Future<void> expectDropped(_Run run) async {
+      expect(await run.store.read(run.queueKey), isNull);
+      expect(await run.store.read(run.legacyQueueKey), isNull);
+    }
+
+    test('close(flush: false), nothing read before', () async {
+      final _Run run = await holding();
+      await run.analytics.close(flush: false);
+      expect(run.sent, isEmpty);
+      await expectDropped(run);
+    });
+
+    test('close(keepUnsent: false)', () async {
+      final _Run run = await holding();
+      await run.analytics.close(keepUnsent: false);
+      await expectDropped(run);
+    });
+
+    test('close(keepUnsent: false) while the app is deleted', () async {
+      final _Run run = await holding();
+      await run.analytics.queuedEventCount;
+      final Future<void> closing = run.analytics.close(keepUnsent: false);
+      await run.app.delete();
+      await closing;
+      await expectDropped(run);
+    });
+
+    test('close() keeps them', () async {
+      final _Run run = await holding();
+      await run.analytics.close();
+      expect(await run.store.read(run.queueKey), contains('"au":"alice"'));
+    });
+
+    test('an app deleted with no host keeps them, and keeps what was not '
+        'saved yet', () async {
+      final _Run run = await holding();
+      await run.analytics.logEvent(name: 'unsaved');
+      await run.app.delete();
+      await run.analytics.close();
+      expect(await run.store.read(run.queueKey), contains('"au":"alice"'));
+      expect(await run.store.read(run.queueKey), contains('unsaved'));
+    });
+
+    test(
+      'an app that outlived its host drops them when it is deleted',
+      () async {
+        final _Host host = _Host();
+        final _Run run = await holding(host: host);
+        await run.analytics.queuedEventCount;
+        host.isCurrent = false;
+        await run.app.delete();
+        await run.analytics.close();
+        await expectDropped(run);
+      },
+    );
+
+    for (final bool done in <bool>[false, true]) {
+      test('a client that closed by itself, then close(flush: false) '
+          '(${done ? 'after' : 'during'} the first close)', () async {
+        final _Run run = await holding();
+        await run.app.delete();
+        // The event of onDeleteApp.
+        await Future<void>.delayed(Duration.zero);
+        expect(run.analytics.isClosed, isTrue);
+        if (done) {
+          await run.analytics.close();
+          expect(await run.store.read(run.queueKey), isNotNull);
+        }
+        await run.analytics.close(flush: false);
+        await expectDropped(run);
+      });
+    }
+
+    for (final String key in <String>['state', 'queue', 'queue2']) {
+      test('close(flush: false) when "$key" could not be read', () async {
+        final _Store store = _Store();
+        final _Run run = await holding(store: store);
+        store.failRead = '/$key';
+        await run.analytics.close(flush: false);
+        store.failRead = null;
+        await expectDropped(run);
+      });
+    }
+
+    test('resetAnalyticsData', () async {
+      final _Run run = await holding();
+      await run.analytics.resetAnalyticsData();
+      await expectDropped(run);
+      await run.end();
+    });
+  });
+
   group('a transport that carries no ID token has no rules per user', () {
-    for (final (String label, AnalyticsTransport transport) in <(
-      String,
-      AnalyticsTransport,
-    )>[
-      ('direct', AnalyticsTransport.direct(apiSecret: 's')),
-      ('relay over http', AnalyticsTransport.relay(Uri.parse('http://r.example/c'))),
-    ]) {
+    for (final (String label, AnalyticsTransport transport)
+        in <(String, AnalyticsTransport)>[
+          ('direct', AnalyticsTransport.direct(apiSecret: 's')),
+          ('gtag', AnalyticsTransport.gtag(measurementId: _measurementId)),
+        ]) {
       test(label, () async {
-        final AnalyticsStore store = AnalyticsStore.memory();
-        final String name = 'q-${_n++}';
-        final _Run first = _Run(
-          name,
-          store,
+        final _Auth auth = _Auth('alice');
+        final _Run run = _Run(
+          'q-${_n++}',
+          AnalyticsStore.memory(),
+          auth,
+          transport: transport,
+        );
+        await run.analytics.logEvent(name: 'of_alice');
+        auth.uid = 'bob';
+        await run.analytics.logEvent(name: 'of_bob');
+        await run.analytics.flush();
+        expect(await run.analytics.queuedEventCount, 0);
+        expect(run.requests, hasLength(1));
+        expect(
+          run.requests.single.headers.containsKey('Authorization'),
+          isFalse,
+        );
+        expect(run.warnings, isEmpty);
+        await run.end();
+      });
+
+      test('$label: a refusal ends the pass', () async {
+        final _Run run = _Run(
+          'q-${_n++}',
+          AnalyticsStore.memory(),
           _Auth('alice'),
-          status: 503,
           transport: transport,
+          status: 403,
         );
-        await first.analytics.logEvent(name: 'level_up');
-        await first.end();
-        final _Run second = _Run(
-          name,
-          store,
-          _Auth('bob'),
-          transport: transport,
-        );
-        await second.analytics.logEvent(name: 'next');
-        await second.analytics.flush();
-        expect(second.sent, <String>['no token: level_up, next']);
-        await second.end();
+        await run.analytics.logEvent(name: 'a');
+        await run.analytics.flush();
+        expect(run.requests, hasLength(1));
+        await run.end();
       });
     }
   });

@@ -88,8 +88,7 @@
   repository root, `dart tool/release_plan/bin/release_plan.dart [--ref <ref>] [--json]` (no `pub get`: it uses
   `dart:io` and `dart:convert` only; default ref `HEAD`, `--ref origin/main` after a `git fetch --tags`) reads every
   `<folder>/<package>/pubspec.yaml` at the ref that has a version and no `publish_to: none` (not `examples/`, `dev/`,
-  `tool/`, nor `firebase_auth_dart`, `firebase_core_dart` and `firebase_auth_vm`, whose names on pub.dev are not
-  released from here) and prints one row per package: the latest version on pub.dev
+  `tool/`, nor the names listed in `notReleasedFromHere`, which belong to another publisher on pub.dev) and prints one row per package: the latest version on pub.dev
   (`https://pub.dev/api/packages/<name>`, a 404 is "not on pub.dev"), the pubspec version, the published files changed
   since that release (with how many are under `lib/`), the suggested next version and the base commit. The base is the
   `<package>-v<version>` tag of the pub.dev version, else the commit that last set `version: <that>` in the pubspec.
@@ -111,8 +110,8 @@
   (`cd tool/release_plan && dart pub get && dart test`) use fakes for git and pub.dev; the CI job `release-plan` runs
   them.
 - `release_plan/bin/release_round.dart`: a release round with one confirmation. From the repository root,
-  `dart tool/release_plan/bin/release_round.dart [--dry-run] [--yes] [--from <package>] [--ref <ref>]` (no `pub get`;
-  it needs `git` and an authenticated `gh`, and reads no secret). It fetches the tags, then:
+  `dart tool/release_plan/bin/release_round.dart [--dry-run] [--yes] [--from <package>] [--skip <package>]...
+  [--ref <ref>]` (no `pub get`; it needs `git` and an authenticated `gh`, and reads no secret). It fetches the tags, then:
   - **What is released.** Every package of release_plan's list whose pubspec version at the target commit is not on
     pub.dev (`https://pub.dev/api/packages/<name>`, all versions). A package already on pub.dev at that version is
     left out, which is what makes a stopped round resumable. A package not on pub.dev at all is left out with a note
@@ -149,6 +148,11 @@
     its run); when the fix needs a commit, an admin deletes the tag, the fix is merged, CI passes on main, and the same
     command runs on the new main. Packages already on pub.dev are skipped either way. `--from` refuses to leave out a
     package that a later one needs and that is not on pub.dev yet.
+  - **Skipping a package.** `--skip <package>` (repeatable) leaves that package out of the round, wherever it is in the
+    order; the plan lists the skipped packages under "Skipped (--skip)", and the resume command of a stopped round
+    keeps the `--skip` options. Like `--from`, it is refused when a package left in the round needs the skipped one and
+    its pubspec version is not on pub.dev yet, and when the name is not a package of the repository or not in this
+    round.
   - Exit codes: 0 done (or a dry run that passed, or nothing to release), 1 a check, the confirmation or a publish
     failed, 2 an error (git, gh, pub.dev). The tests (`test/release_round_test.dart`, with the release_plan tests) use
     fakes for git, gh, pub.dev and the clock: no network, no tags.

@@ -154,7 +154,7 @@ class FirebaseAnalytics {
     _activeSince = _clock();
     _resumedAt = _activeSince!;
     // A deleted app's name throws, so a deleted app is refused here: its onDeleteApp would never fire.
-    final String _ = app.name;
+    _appName = app.name;
     _appDeleted = app.onDeleteApp.listen((String _) => _closeQuietly());
   }
 
@@ -241,6 +241,13 @@ class FirebaseAnalytics {
   /// Set when the queue was read from [_legacyQueueKey]: the next save removes that key.
   bool _legacyQueueRead = false;
 
+  /// Set when the queue was dropped, until the store has no event from before: the save then removes both
+  /// keys, also what could not be read from them.
+  bool _dropStored = false;
+
+  /// Whether [close] was asked to drop the queue.
+  bool _closeDrops = false;
+
   /// The number of held events last reported with [EventsHeldForUser]; 0 when none wait.
   int _heldReported = 0;
 
@@ -265,14 +272,18 @@ class FirebaseAnalytics {
   /// While the app is inactive, how long it was active from [_resumedAt] until it went inactive.
   int _lastStretchMicros = 0;
 
-  String get _stateKey => '${app.name}/$measurementId/state';
+  /// The app's name, read once: reading it throws once the app was deleted, when the close that follows
+  /// still has to write to the store, or to drop what is there.
+  late final String _appName;
+
+  String get _stateKey => '$_appName/$measurementId/state';
 
   /// The queue, each event with the user it belongs to (`au`). Not the key of earlier versions, which do
   /// not know `au`: after a downgrade they would send the events of one user with another user's token.
-  String get _queueKey => '${app.name}/$measurementId/queue2';
+  String get _queueKey => '$_appName/$measurementId/queue2';
 
   /// The queue as earlier versions stored it: read once, its events of a user not known, then removed.
-  String get _legacyQueueKey => '${app.name}/$measurementId/queue';
+  String get _legacyQueueKey => '$_appName/$measurementId/queue';
 
   static void _defaultWarning(AnalyticsWarning warning) => developer.log(
     warning.toString(),
@@ -646,8 +657,8 @@ class FirebaseAnalytics {
     _active = active;
   }
 
-  /// Sends every queued event now, without waiting for the batch delay or a retry. Completes when the queue
-  /// is empty or a request failed in a way worth retrying; the events of that request stay queued and are
+  /// Sends every queued event now, without waiting for the batch delay or a retry, except those of another
+  /// user than the one signed in (see the class). Completes when nothing is left to send or a request failed in a way worth retrying; the events of that request stay queued and are
   /// retried later with backoff. Never throws; does nothing once [close] was called, also while it is still
   /// sending, or once the app was deleted.
   Future<void> flush() async {
@@ -671,16 +682,56 @@ class FirebaseAnalytics {
 
   /// Sends what is queued, as [flush] does, saves the state and releases the HTTP client. Calls made before
   /// it complete. Calls made once it is called, also while it is still sending, throw a [StateError]; [flush]
-  /// and [setAppActive] do nothing then. Idempotent: calling it again returns the same future. It runs by
-  /// itself when the app is deleted.
-  Future<void> close() => _closing ??= _close();
+  /// and [setAppActive] do nothing then. Calling it again only
+  /// waits for the first call, except that a call with [flush] or [keepUnsent] false drops the queue, from
+  /// the store too, when the calls before kept it. It runs by itself when the app is deleted: with [flush]
+  /// and [keepUnsent], but with [flush] false when the app outlived its host (`FirebaseApp.outlivedHost`), as
+  /// the next app of the name may have another user.
+  ///
+  /// The events of another user than the one signed in are not sent; they are kept or dropped with the rest.
+  ///
+  /// With [flush] false nothing more is sent: the queued events are dropped, from the store too (kept there,
+  /// the next instance on the store would send them), and a request whose tokens are being read does not
+  /// leave. A request already on its way is not called back. The rest of the state is saved. For a caller
+  /// that knows the events no longer belong to the user the app's providers now answer for.
+  ///
+  /// With [keepUnsent] false the queue is sent as with [flush], and what the sending did not deliver (a
+  /// request that failed) is dropped the same way instead of being kept for the next instance on the store.
+  /// For a caller whose next instance may serve another user.
+  Future<void> close({bool flush = true, bool keepUnsent = true}) {
+    final bool drops = !flush || !keepUnsent;
+    final Future<void>? running = _closing;
+    if (running == null) {
+      _closeDrops = drops;
+      return _closing = _close(flush: flush, keepUnsent: keepUnsent);
+    }
+    if (!drops || _closeDrops) {
+      return running;
+    }
+    // The client closed by itself before (its app was deleted), and kept the queue.
+    _closeDrops = true;
+    return _closing = Future.wait(<Future<void>>[
+      _locked(() async {
+        _dropQueue();
+        await _saveQueueNow();
+        _queueSaveTimer?.cancel();
+      }, allowClosed: true),
+      running,
+    ]).then((_) {});
+  }
 
-  Future<void> _close() async {
+  Future<void> _close({required bool flush, required bool keepUnsent}) async {
     // Not awaited: cancelling a broadcast subscription takes effect at once.
     unawaited(_appDeleted.cancel());
-    await _flush();
+    if (flush) {
+      await _flush();
+    }
     await _locked(() async {
       _closed = true;
+      if (!flush || !keepUnsent) {
+        // A request between its tokens and the wire asks stillWanted, which sees the new generation.
+        _dropQueue();
+      }
       _batchTimer?.cancel();
       _retryTimer?.cancel();
       _queueSaveTimer?.cancel();
@@ -720,7 +771,7 @@ class FirebaseAnalytics {
   }
 
   void _closeQuietly() {
-    close().catchError((Object error) {
+    close(flush: !app.outlivedHost).catchError((Object error) {
       _warn(SendingStopped(error.runtimeType));
     });
   }
@@ -883,6 +934,20 @@ class FirebaseAnalytics {
   /// of nobody, or of a user not known).
   static String _tokenUserOf(QueuedEvent event) => event.user ?? '';
 
+  /// Which queued events can be sent now. Over a transport that carries ID tokens, those of nobody (or of a
+  /// user not known), without a token, and those of the user signed in; those of another user wait until
+  /// that user signs in again or they expire. Over another transport, all.
+  bool Function(QueuedEvent) _sendableNow() {
+    if (!_sender.carriesIdToken) {
+      return (QueuedEvent _) => true;
+    }
+    final String? signedIn = _currentUser();
+    return (QueuedEvent event) {
+      final String user = _tokenUserOf(event);
+      return user.isEmpty || user == signedIn;
+    };
+  }
+
   EventContext _context() => EventContext(
     userId: _state.userId,
     userProperties: Map<String, String>.unmodifiable(_state.userProperties),
@@ -940,6 +1005,7 @@ class FirebaseAnalytics {
     _retryTimer?.cancel();
     _retryTimer = null;
     _failures = 0;
+    _dropStored = true;
     _markQueueDirty();
   }
 
@@ -955,29 +1021,40 @@ class FirebaseAnalytics {
     if (!_queueDirty) {
       return;
     }
-    if (_stateUnreadable) {
+    // An unreadable state is left as it is, and so is the queue, unless it was dropped.
+    if (_stateUnreadable && !_dropStored) {
       return;
     }
     _queueDirty = false;
-    try {
-      await store.write(
-        _queueKey,
-        _queue.isEmpty
-            ? null
-            : jsonEncode(<Object>[
-                for (final QueuedEvent e in _queue) e.toJson(),
-              ]),
-      );
-      if (_legacyQueueRead) {
-        // After the new key: a crash in between leaves both, and the next run reads both.
-        await store.write(_legacyQueueKey, null);
-        _legacyQueueRead = false;
-      }
-    } on Object catch (error) {
+    bool saved = await _writeQueue(
+      _queueKey,
+      _queue.isEmpty
+          ? null
+          : jsonEncode(<Object>[
+              for (final QueuedEvent e in _queue) e.toJson(),
+            ]),
+    );
+    if (_dropStored || (saved && _legacyQueueRead)) {
+      // After the new key: a crash in between leaves both, and the next run reads both.
+      saved = await _writeQueue(_legacyQueueKey, null) && saved;
+    }
+    if (saved) {
+      _legacyQueueRead = false;
+      _dropStored = false;
+    } else {
       _queueDirty = true;
+    }
+  }
+
+  Future<bool> _writeQueue(String key, String? text) async {
+    try {
+      await store.write(key, text);
+      return true;
+    } on Object catch (error) {
       _warn(
         StoreWriteFailed(item: StoredItem.queue, errorType: error.runtimeType),
       );
+      return false;
     }
   }
 
@@ -998,7 +1075,8 @@ class FirebaseAnalytics {
     if (_closed || _retryTimer != null) {
       return;
     }
-    if (_queue.length >= ProtocolLimits.maxEventsPerRequest) {
+    if (_queue.where(_sendableNow()).length >=
+        ProtocolLimits.maxEventsPerRequest) {
       _batchTimer?.cancel();
       _batchTimer = null;
       unawaited(_send());
@@ -1031,9 +1109,17 @@ class FirebaseAnalytics {
   Future<void> _sendLoop() async {
     do {
       _sendAgain = false;
+      // A relay that wants a user refuses the events of nobody; those of the user signed in still go.
+      final Set<String> refused = <String>{};
       while (true) {
-        final _Batch? batch = await _locked(_nextBatch, allowClosed: true);
+        final _Batch? batch = await _locked(
+          () => _nextBatch(refused),
+          allowClosed: true,
+        );
         if (batch == null) {
+          if (refused.isNotEmpty && !_closed) {
+            _scheduleRetry();
+          }
           break;
         }
         // The transport may need more than one request for a batch; each request's events leave the queue
@@ -1068,7 +1154,7 @@ class FirebaseAnalytics {
                 return false;
               }
               if (batch.outgoing.withIdToken &&
-                  !_isBatchUser(batch.user, tokenUser)) {
+                  !_mayCarry(batch.user, tokenUser)) {
                 otherUser = true;
                 return false;
               }
@@ -1079,7 +1165,14 @@ class FirebaseAnalytics {
             if (outcome == SendOutcome.skipped && !otherUser) {
               return false;
             }
-            if (outcome == SendOutcome.retry || otherUser) {
+            if (outcome == SendOutcome.refused && _sender.carriesIdToken) {
+              _failures++;
+              refused.add(batch.user);
+              return true;
+            }
+            if (outcome == SendOutcome.retry ||
+                outcome == SendOutcome.refused ||
+                otherUser) {
               // The user changed while the token was read: the next attempt takes the events of the user
               // signed in then.
               _failures++;
@@ -1105,13 +1198,12 @@ class FirebaseAnalytics {
     } while (_sendAgain);
   }
 
-  /// Whether a request of the events of [user] may leave with the ID token of [tokenUser]: when it carries
-  /// one, the uid read at once after the token is [user], and so is the uid read now (A, then B, then A
-  /// again does not send A's events with B's token). A request without a token (none could be read) goes,
-  /// as it always did.
-  bool _isBatchUser(String user, String? tokenUser) =>
-      tokenUser == TokenUser.none ||
-      (user.isNotEmpty && tokenUser == user && _currentUser() == user);
+  /// Whether a request of the events of [user] may leave now, with the ID token of [tokenUser]: [user] is
+  /// still signed in, and the token, when one could be read, was [user]'s at once after it was read (A, then
+  /// B, then A again does not send A's events with B's token).
+  bool _mayCarry(String user, String? tokenUser) =>
+      _currentUser() == user &&
+      (tokenUser == TokenUser.none || tokenUser == user);
 
   void _scheduleRetry() {
     _retryTimer?.cancel();
@@ -1130,7 +1222,9 @@ class FirebaseAnalytics {
 
   /// The next request: the oldest events that share a user context, up to the event and size limits. Events
   /// too old to be dated correctly are dropped first.
-  Future<_Batch?> _nextBatch() async {
+  ///
+  /// The events of the users in [refused] are left out: the endpoint refused a request of theirs in this pass.
+  Future<_Batch?> _nextBatch(Set<String> refused) async {
     if (_closed || !_collecting) {
       return null;
     }
@@ -1146,36 +1240,32 @@ class FirebaseAnalytics {
       return null;
     }
     final String clientId = await _clientId();
-    // An event read from the store was never size-checked; one that cannot fit a request alone is dropped.
-    while (_queue.isNotEmpty &&
-        encodedSize(_requestBody(clientId, <QueuedEvent>[_queue.first])) >=
-            ProtocolLimits.maxBodyBytes) {
-      _queue.removeAt(0);
-      _markQueueDirty();
-      _warn(const StoredEventTooLarge());
-    }
-    if (_queue.isEmpty) {
-      return null;
-    }
-    // Over a transport that carries ID tokens, a request holds the events of one user: those of nobody (or
-    // of a user not known) go without a token, those of the user signed in with that user's token, and those
-    // of another user wait until that user signs in again or they expire.
+    // Over a transport that carries ID tokens, a request holds the events of one user.
     final bool perUser = _sender.carriesIdToken;
-    final String? signedIn = perUser ? _currentUser() : null;
-    bool sendable(QueuedEvent e) {
-      final String user = _tokenUserOf(e);
-      return !perUser || user.isEmpty || user == signedIn;
-    }
-
-    final int held = perUser ? _queue.where((e) => !sendable(e)).length : 0;
+    final bool Function(QueuedEvent) isSendable = _sendableNow();
+    final List<QueuedEvent> sendable = _queue.where(isSendable).toList();
+    final int held = _queue.length - sendable.length;
     if (held > _heldReported) {
       _warn(EventsHeldForUser(held));
     }
     _heldReported = held;
-    final QueuedEvent? first = _queue.where(sendable).firstOrNull;
-    if (first == null) {
+    if (perUser) {
+      sendable.removeWhere(
+        (QueuedEvent e) => refused.contains(_tokenUserOf(e)),
+      );
+    }
+    // An event read from the store was never size-checked; one that cannot fit a request alone is dropped.
+    while (sendable.isNotEmpty &&
+        encodedSize(_requestBody(clientId, <QueuedEvent>[sendable.first])) >=
+            ProtocolLimits.maxBodyBytes) {
+      _queue.remove(sendable.removeAt(0));
+      _markQueueDirty();
+      _warn(const StoredEventTooLarge());
+    }
+    if (sendable.isEmpty) {
       return null;
     }
+    final QueuedEvent first = sendable.first;
     final EventContext context = first.context;
     final String user = perUser ? _tokenUserOf(first) : '';
     final List<QueuedEvent> events = <QueuedEvent>[];
@@ -1183,10 +1273,7 @@ class FirebaseAnalytics {
       _requestBody(clientId, const <QueuedEvent>[], context),
     );
     int size = baseSize;
-    for (final QueuedEvent event in _queue) {
-      if (!sendable(event)) {
-        continue;
-      }
+    for (final QueuedEvent event in sendable) {
       if (events.length == ProtocolLimits.maxEventsPerRequest ||
           event.context != context ||
           (perUser && _tokenUserOf(event) != user)) {

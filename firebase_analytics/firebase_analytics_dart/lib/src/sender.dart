@@ -10,11 +10,13 @@ enum SendOutcome {
   /// redirect); the documentation says not to retry it.
   rejected,
 
-  /// A network error, a timeout, 401, 403, 408, 429 or 5xx: worth trying again later.
-  ///
-  /// 401 and 403 come from a relay that refused the caller, for example an expired App Check or ID token;
-  /// the events wait until a later attempt carries a valid one.
+  /// A network error, a timeout, 408, 429 or 5xx: worth trying again later.
   retry,
+
+  /// 401 or 403, from a relay that refused the caller, for example an expired App Check or ID token, or none:
+  /// worth trying again later, when an attempt carries a valid one. Says nothing about a request that goes
+  /// with another token.
+  refused,
 
   /// Not sent: the batch was no longer wanted when the request was about to leave.
   skipped,
@@ -77,7 +79,7 @@ class OutgoingRequest {
 }
 
 /// What [AnalyticsSender.send] tells `stillWanted` about the ID token of the request: [none] when the
-/// request carries none; otherwise the uid of `app.authProvider` read at once after the token, or [untrusted]
+/// request carries none; otherwise the uid of the provider read at once after the token, or [untrusted]
 /// when it could not be read, is empty, or is not the `sub` of a Firebase ID token.
 @internal
 abstract final class TokenUser {
@@ -289,7 +291,7 @@ class AnalyticsSender {
     }
     if (status == 401 || status == 403) {
       warn(EndpointRefused(status));
-      return SendOutcome.retry;
+      return SendOutcome.refused;
     }
     if (status == 408 || status == 429 || status >= 500) {
       warn(EndpointUnavailable(status));
@@ -327,12 +329,12 @@ class AnalyticsSender {
     return (headers, TokenUser.none);
   }
 
-  /// The uid of `app.authProvider` for [token], read now: [TokenUser.untrusted] when it cannot be read or
+  /// The uid of [provider], which gave [token], read now: [TokenUser.untrusted] when it cannot be read or
   /// is empty, or when [token] is a Firebase ID token of another user (its `sub` claim).
-  String? _tokenUser(GetTokenResult token) {
+  static String? _tokenUser(AuthTokenProvider provider, GetTokenResult token) {
     final String? uid;
     try {
-      uid = app.authProvider.uid;
+      uid = provider.uid;
     } on Object {
       return TokenUser.untrusted;
     }
@@ -366,8 +368,11 @@ class AnalyticsSender {
       final GetTokenResult result = await provider
           .getAccessToken(forceRefresh: false)
           .timeout(tokenTimeout);
-      // At once after the token, with no await in between: the user it was read for.
-      return result.token.isEmpty ? null : (result.token, _tokenUser(result));
+      // At once after the token, with no await of this client in between: the user it was read for. A user
+      // who comes and goes inside getAccessToken shows only in the token, hence its `sub`.
+      return result.token.isEmpty
+          ? null
+          : (result.token, _tokenUser(provider, result));
     } on FirebaseNoSignedInUserException {
       return null;
     } on FirebaseApiNotAvailableException {

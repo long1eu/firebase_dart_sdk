@@ -1,12 +1,31 @@
 ## Unreleased
 
-- The queue of unsent events belongs to the Firebase user signed in (`app.authProvider.uid`, or nobody) when
-  they were logged, so a relay request never carries them with another user's ID token (#349). Each stored
-  event records that user; a stored event of another user, or of nobody while a user is signed in, is
-  dropped when the queue is read. Within a run, a change of user drops the queued events, as
-  `resetAnalyticsData` does: they cannot be sent first, since the token of their user is gone. A queue
-  stored by an earlier version does not say for whom: it is kept only while nobody is signed in (its
-  requests then carry no token) and dropped otherwise. An earlier version reads the new queue as before.
+- **Security: the events of one user never go with another user's ID token (#349).** Each queued event records the
+  Firebase user signed in when it was logged (`app.authProvider.uid`, or nobody), in the store too. Over a relay
+  that carries ID tokens, a request holds the events of one user. Those of nobody go without an `Authorization`
+  header, also while a user is signed in (App Check still goes); those of another user than the one signed in wait,
+  across restarts, until that user signs in again or they are 72 hours old. A request whose token turns out to be
+  another user's is not sent. Other transports carry no ID token and send everything as before. A provider must
+  answer `uid` for the user whose token it gives: with a null `uid` (`OAuthTokenProvider`) events are nobody's and
+  no longer carry its token.
+- The queue is stored under `queue2` instead of `queue`, so that an earlier version does not send these events with
+  whichever user is signed in. A queue of an earlier version, which does not say for whom, is read once, sent
+  without an ID token, and removed.
+- Added the warnings `EventsHeldForUser` and `UserUnreadable` (the provider's `uid` throws: events go without an ID
+  token). A `switch` over the sealed `AnalyticsWarning` needs a case for each.
+- A relay's 401 or 403 no longer holds back the events of the other users (nobody among them) in the same pass.
+- When the app is deleted, the client's last save reaches the store; before, it failed, and a drop left the stored
+  events there. The client of an app that outlived its host (`FirebaseApp.outlivedHost`) drops its queue then.
+  `close(flush: false)` and `close(keepUnsent: false)` drop the stored queue also when the client already closed by
+  itself, and when the stored state or queue could not be read.
+- Added `close(flush: false)`: closes without sending. The queued events are dropped, from the store too, so that
+  the next instance on that store does not send them, and a request whose tokens are being read does not leave; the
+  rest of the state is saved. For a caller that knows the events no longer belong to the user the app's providers
+  now answer for. `close()` still sends the queue first.
+- Added `close(keepUnsent: false)`: sends the queue as `close()` does, then drops what a failed request did not
+  deliver, from the store too, instead of keeping it for the next instance on that store.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
 - The loopback rule of a relay over http and of the tokens is the transport's: `127.x.y.z` with each part at most
   255 and without a leading zero, `localhost`, and `::1` in any spelling. `127.999.1.1` is no longer loopback.
 - Added `AnalyticsErrorCode` and `FirebaseAnalyticsException.errorCode`, the typed form of `code`.

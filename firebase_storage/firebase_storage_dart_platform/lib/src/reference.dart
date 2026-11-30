@@ -32,51 +32,74 @@ class DartReference extends ReferencePlatform {
   fs.Reference get clientRef =>
       _storage.client.ref(fullPath == '/' ? '' : fullPath);
 
-  @override
-  Future<void> delete() => guard(() => clientRef.delete());
+  /// Starts [operation] on [clientRef], counted as running on its client
+  /// until [until] of what it returns completes (`DartFirebaseStorage.track`).
+  R startOn<R>(
+    R Function(fs.Reference ref) operation,
+    Future<Object?> Function(R started) until,
+  ) {
+    final fs.Reference ref = clientRef;
+    final R started = operation(ref);
+    _storage.track(ref.storage, until(started));
+    return started;
+  }
+
+  /// Runs [operation] on [clientRef], counted until it completes.
+  Future<T> _run<T>(Future<T> Function(fs.Reference ref) operation) =>
+      startOn(operation, (Future<T> started) => started);
 
   @override
-  Future<String> getDownloadURL() => guard(() => clientRef.downloadUrl());
+  Future<void> delete() => guard(() => _run((fs.Reference r) => r.delete()));
 
   @override
-  Future<FullMetadata> getMetadata() =>
-      guard(() async => fullMetadataOf(await clientRef.metadata()));
+  Future<String> getDownloadURL() =>
+      guard(() => _run((fs.Reference r) => r.downloadUrl()));
+
+  @override
+  Future<FullMetadata> getMetadata() => guard(
+    () async => fullMetadataOf(await _run((fs.Reference r) => r.metadata())),
+  );
 
   @override
   Future<FullMetadata> updateMetadata(SettableMetadata metadata) =>
       guard(() async {
-        final fs.FullMetadata updated = await clientRef.updateMetadata(
-          settableMetadataOf(metadata)!,
+        final fs.FullMetadata updated = await _run(
+          (fs.Reference r) => r.updateMetadata(settableMetadataOf(metadata)!),
         );
         return fullMetadataOf(updated);
       });
 
   @override
   Future<ListResultPlatform> list([ListOptions? options]) => guard(() async {
-    final fs.ListResult result = await clientRef.list(
-      maxResults: options?.maxResults,
-      pageToken: options?.pageToken,
+    final fs.ListResult result = await _run(
+      (fs.Reference r) => r.list(
+        maxResults: options?.maxResults,
+        pageToken: options?.pageToken,
+      ),
     );
     return DartListResult.of(_storage, result);
   });
 
   @override
   Future<ListResultPlatform> listAll() => guard(() async {
-    return DartListResult.of(_storage, await clientRef.listAll());
+    return DartListResult.of(
+      _storage,
+      await _run((fs.Reference r) => r.listAll()),
+    );
   });
 
   /// The bytes of the object, or an error with the code
   /// `download-size-exceeded` when it is larger than [maxSize].
   @override
   Future<Uint8List?> getData(int maxSize) =>
-      guard(() => clientRef.getBytes(maxSize: maxSize));
+      guard(() => _run((fs.Reference r) => r.getBytes(maxSize: maxSize)));
 
   @override
   TaskPlatform putData(Uint8List data, [SettableMetadata? metadata]) =>
       DartUploadTask.start(
         this,
-        () =>
-            clientRef.startUpload(data, metadata: settableMetadataOf(metadata)),
+        (fs.Reference r) =>
+            r.startUpload(data, metadata: settableMetadataOf(metadata)),
       );
 
   /// Not supported: a `Blob` exists only on the web, where the official
@@ -99,8 +122,8 @@ class DartReference extends ReferencePlatform {
     );
     return DartUploadTask.start(
       this,
-      () => fs_io.ReferenceIo(
-        clientRef,
+      (fs.Reference r) => fs_io.ReferenceIo(
+        r,
       ).putFile(file, metadata: settableMetadataOf(withType)),
     );
   }
@@ -115,12 +138,12 @@ class DartReference extends ReferencePlatform {
     PutStringFormat format, [
     SettableMetadata? metadata,
   ]) {
-    return DartUploadTask.start(this, () {
+    return DartUploadTask.start(this, (fs.Reference r) {
       final ({Uint8List bytes, String? contentType}) decoded = decodeString(
         data,
         format,
       );
-      return clientRef.startUpload(
+      return r.startUpload(
         decoded.bytes,
         metadata: settableMetadataOf(
           withContentType(metadata, decoded.contentType),

@@ -1,5 +1,49 @@
 ## 0.1.4 (unreleased)
 
+- **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted
+  before it.** A `firebase_app_dart` app, its token and App Check providers and the clients on it now serve only the
+  FlutterFire app they were made for. Before, a first use of Firestore while `FirebaseApp.delete()` of its app ran (or a
+  use by another platform package of this repository in that time) left a `firebase_app_dart` app, or a provider on an
+  app set up from outside, that the next app of the name went on using: its requests could carry the ID token of the
+  earlier app's user. Now the app this package creates carries the FlutterFire app as its `host`, and so does a provider
+  it installs on an app it finds (`firebase_app_dart` 0.2.4). The first call for an app created again deletes an app
+  that outlived its host, which closes the clients on it, and creates a new one; it removes a provider that outlived its
+  host; and it asks `tokenProviderFor` and `appCheckProviderFor` for the new app. When a factory throws, the app created
+  for that call is deleted and the next call asks the factories again.
+- A `FirebaseFirestore` instance uses its `cloud_firestore_dart` instance only for the FlutterFire app it was started
+  for. When that app was deleted, also when the instance was first used while the delete ran, the next use terminates it
+  and starts a new one for the app that holds the name now; an app created again with other options is refused with a
+  `StateError` in that case too (before, an instance first used while the delete ran served it). Deleting the
+  FlutterFire app terminates the instance also when its `firebase_app_dart` app was set up from outside and is kept. The
+  snapshot listeners of an instance terminated this way end with a `cancelled` error; before, they stayed open without
+  events.
+- Deleting a `firebase_app_dart` app that outlived its FlutterFire app closes, once, the clients that other packages
+  still have on it; the platform packages of this repository create new ones at their next use. `cloud_firestore_dart`
+  has one instance per app and database, so terminating it ends the listeners of everybody who holds that instance.
+- Limits of the above. Code that reads the `firebase_app_dart` app directly (not through a platform package of this
+  repository), between the end of a delete and the first call of any of these packages for the app created again, still
+  gets the earlier app, or the provider installed while the delete ran: nothing runs at the end of a delete for a
+  service that `firebase_core` has forgotten. And the `firebase_app_dart` app of the default FlutterFire app outside the
+  web has no host, and the providers installed for it have none: `delete()` of that app always fails, so its app is
+  never replaced and nothing is taken back from it. It keeps its providers after such a delete; one that the delete
+  disposed (that of `firebase_auth`) gives no token from then on, so its requests fail closed instead of going as
+  another user. A `firebase_app_dart` app set up from outside (without a host) is not deleted either: the first call
+  for the app created again removes the provider installed while the delete ran and installs one made for the new app,
+  which a client of the earlier app still held on that app may read. `FirebaseApp.delete()` awaits the closing of the
+  clients made for the app, so a terminate that hangs delays it. `tokenProviderFor` must return a live provider made
+  for the app it is given, not one kept from an earlier app of the name.
+- Limit: a `cloud_firestore_dart` instance takes its token provider when it starts. One started while the delete of
+  its FlutterFire app ran, on a `firebase_app_dart` app set up from outside, keeps the provider of that time, and so do
+  its `WriteBatch` and `Transaction` objects, until the next use of this package for the app created again terminates
+  it (or that app is deleted).
+- Ending an instance of an earlier FlutterFire app terminates its `cloud_firestore_dart` instance, which is shared by
+  everyone who uses that `firebase_app_dart` app and database: the listeners that `cloud_firestore_dart_flutterfire`
+  or another package opened on it end with `cancelled` too, and their writes not yet sent from a memory cache are
+  lost. This package cannot tell those users from a provider that is gone, so it terminates.
+- Not to be released before `firebase_database_dart_platform` has the same `dartAppFor` block (with the hosts, and
+  `firebase_app_dart` ^0.2.4): until then a `firebase_app_dart` app that the Realtime Database adapter creates while a
+  delete runs has no host, so this package keeps its provider for the app created again, and the Database adapter does
+  not delete an app that outlived its host.
 - A `firebase_app_dart` app that another package set up without a token provider gets the one of `tokenProviderFor`,
   as with the Storage, Realtime Database, Remote Config and Analytics adapters. Before, Firestore requests on that app
   went without a user. The Storage, Realtime Database, Remote Config and Analytics adapters now also delete the app
@@ -14,12 +58,12 @@
   in between. Before, a call made then created a new `firebase_app_dart` app that nothing deleted: a FlutterFire app
   created again with the same options used it with the token provider of the deleted app, and with other options every
   adapter threw a `StateError` until the restart. Two limits: a package's first call for the app that comes while the
-  delete runs still creates one when there is none of the name, which the FlutterFire app created again takes over: that
-  package's next call for the name uses it and deletes it with that app, and it keeps its first providers; and after a
-  delete of another app than the default one failed, the calls throw `no-app` until a delete succeeds.
+  delete runs still creates one when there is none of the name (the first call for a FlutterFire app created again under
+  the name deletes it, see above); and after a delete of another app than the default one failed, the calls throw
+  `no-app` until a delete succeeds.
 - `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
   which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
-- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.0`, the version this package is developed and
   tested with.
 
 ## 0.1.3
