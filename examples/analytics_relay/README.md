@@ -96,6 +96,8 @@ An outline for Cloud Run; nothing in this repository creates the service, the se
    bound (the rate limits are per instance).
 4. Turn on App Check enforcement for your apps, and point the client at `https://<service URL>/collect`.
 
+As an experimental Firebase Function in Dart: [`analytics_relay_firebase`](../analytics_relay_firebase/).
+
 ```
 dart test        # MockClient; no emulator, no request to Google
 ```

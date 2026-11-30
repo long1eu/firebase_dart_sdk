@@ -38,6 +38,9 @@ account with the role Error Reporting Writer (`roles/errorreporting.writer`) and
 Reporting API in the project, set `--timeout=30`, and choose `--concurrency` and `--max-instances`. Nothing in
 this repository creates the service account or grants the role.
 
+As an experimental Firebase Function in Dart:
+[`error_reporting_relay_firebase`](../error_reporting_relay_firebase/).
+
 | Variable | Meaning |
 | --- | --- |
 | `PROJECT_ID` | the project |

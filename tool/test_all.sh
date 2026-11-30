@@ -36,7 +36,7 @@
 # The example programs in examples/ are analyzed only (their tests need an emulator), except those with a
 # .test_without_emulator file, whose tests run too; select
 # them alone with the name "examples", or one with "examples/<name>". An example whose `sdk:` floor is
-# above the running SDK is skipped (on Dart 3.8.0, apple_relay_firebase and the three relay examples,
+# above the running SDK is skipped (on Dart 3.8.0, the three *_relay_firebase and the three relay examples,
 # which need 3.9 for firebase_admin_sdk). The web builds of the
 # gallery and their smoke test are not run here: tool/build_gallery.sh, tool/check_gallery.sh and
 # tool/smoke_gallery.mjs (the CI job "gallery").

@@ -1,0 +1,11 @@
+{
+  "functions": [
+    {
+      "source": ".",
+      "codebase": "analytics-relay",
+      "runtime": "dart3",
+      "disallowLegacyRuntimeConfig": true,
+      "ignore": [".dart_tool", "build", "test", ".env", ".env.*", "*.local", "*.log", ".git"]
+    }
+  ]
+}
