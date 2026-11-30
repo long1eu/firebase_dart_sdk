@@ -197,9 +197,11 @@ final String idToken = await flow.map((OAuthResult result) async {
 - Whoever can write the cache chooses the endpoints, within those checks (an `https` URL of any
   host). Keep the file in a directory only this user can write. On Linux and macOS
   `FileOidcConfigurationCache` writes the file owner-only (`0600`) whatever the umask, and does not
-  use a file, or a directory, that the group or other users can write; on Windows the file inherits
-  the ACL of its folder (use one in the user's profile).
-- A missing cache directory is created by the first write, `0700` whatever the umask. An app
+  use a file that the group or other users can open in any way (any bit of `0077`), nor a directory
+  that they can write; on Windows the file inherits the ACL of its folder (use one in the user's
+  profile).
+- A missing cache directory is created by the first write, `0700` whatever the umask; a new
+  directory that another user wrote into before its `chmod 700` is refused (the write throws). An app
   whose umask is `002` (user-private groups, the default of several Linux distributions) makes
   `0775` directories, which the cache does not use (writes throw "chmod 700 it"): let the cache
   create its directory, or `chmod 700` it. Only the mode of the directory is checked, not its

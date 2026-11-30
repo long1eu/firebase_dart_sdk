@@ -3,8 +3,9 @@
 # cloud_firestore_dart runs only test/unit (integration needs a live backend). firebase_storage_dart
 # runs all of test/: its emulator and production-kit tests skip themselves without
 # FIREBASE_STORAGE_EMULATOR_HOST (the CI job "storage" sets it) and test/browser runs only in a browser.
-# firebase_auth_secure_storage_dart runs all of test/: its integration tests against the real secret
-# store skip themselves without FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1.
+# secure_flow_store and firebase_auth_secure_storage_dart run all of test/: their integration tests against the
+# real secret store skip themselves without SECURE_FLOW_STORE_INTEGRATION=1 and
+# FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1.
 # firebase_database_dart runs all of test/: its emulator tests skip themselves without
 # FIREBASE_DATABASE_EMULATOR_HOST (the CI job "database" sets it) and its browser tests run only in
 # a browser. firebase_database_dart_sqlite runs all of test/ (VM only, real SQLite files), with
@@ -64,6 +65,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # unit-legs and unit-stable-legs): a package added here goes into their `others` leg too.
 PACKAGES=(
   "secure_flow|secure_flow/secure_flow|"
+  "secure_flow_store|secure_flow/secure_flow_store|"
   "firebase_app_dart|firebase_core/firebase_app_dart|"
   "_firebase_transport_dart|firebase_core/_firebase_transport_dart|"
   "_firebase_transport_grpc_dart|firebase_core/_firebase_transport_grpc_dart|"

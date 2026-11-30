@@ -1,26 +1,4 @@
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
-
-/// `errSecNotAvailable`: no keychain is available.
-const int _errSecNotAvailable = -25291;
-
-/// `errSecNoDefaultKeychain`: the user has no default keychain.
-const int _errSecNoDefaultKeychain = -25307;
-
-/// `errSecInteractionNotAllowed`: the keychain is locked and macOS may not
-/// ask the user to unlock it (no window server: SSH, a daemon).
-const int _errSecInteractionNotAllowed = -25308;
-
-/// `errSecAuthFailed`: the user denied access, or entered a wrong password.
-const int _errSecAuthFailed = -25293;
-
-/// `errSecUserCanceled`: the user cancelled the prompt.
-const int _errSecUserCanceled = -128;
-
-/// `ERROR_ACCESS_DENIED`, which DPAPI sets without an interactive logon.
-const int _errorAccessDenied = 5;
-
-/// `SECRET_ERROR_IS_LOCKED` of libsecret.
-const int _secretErrorIsLocked = 2;
+import 'package:secure_flow_store/secure_flow_store.dart';
 
 /// The secure store of the system failed: it is missing, locked or refused
 /// the operation.
@@ -168,32 +146,17 @@ class SecureAuthStorageMigrationException implements Exception {
   }
 }
 
-bool _isUnavailable(String platform, Exception cause) {
-  if (cause is! SecretStoreError) {
-    return false;
-  }
-  if (cause.function == 'dlopen' || cause.function == 'SecretStore.platform') {
-    return true;
-  }
-  return switch (platform) {
-    'macOS' =>
-      cause.status == _errSecNotAvailable ||
-          cause.status == _errSecNoDefaultKeychain,
-    'linux' =>
-      cause.domain == 'g-dbus-error-quark' ||
-          cause.domain == 'g-io-error-quark' ||
-          (cause.domain == 'secret-error' &&
-              cause.status == _secretErrorIsLocked),
-    'windows' =>
-      cause.function == 'LOCALAPPDATA' || _isDpapiAccessDenied(cause),
-    _ => false,
-  };
-}
-
-bool _isDpapiAccessDenied(SecretStoreError cause) =>
-    (cause.function == 'CryptProtectData' ||
-        cause.function == 'CryptUnprotectData') &&
-    cause.status == _errorAccessDenied;
+/// The split of `secure_flow_store`, folded into one answer with the results
+/// this package always gave: a locked Linux collection, any other failure to
+/// reach the Secret Service, and a file that DPAPI refuses to decrypt count
+/// as unavailable here. A locked macOS keychain that cannot prompt does not.
+bool _isUnavailable(String platform, Exception cause) =>
+    switch (classifySecretStoreFailure(cause, platform: platform)) {
+      SecretStoreFailure.unavailable => true,
+      SecretStoreFailure.locked => platform == 'linux' || platform == 'windows',
+      SecretStoreFailure.unreachable => platform == 'linux',
+      SecretStoreFailure.other => false,
+    };
 
 String _remedyFor(String platform, Exception cause) {
   if (cause is SecretStoreError && cause.function == 'SecretStore.platform') {
@@ -211,17 +174,18 @@ String _remedyFor(String platform, Exception cause) {
 String _macRemedy(Exception cause) {
   final int? status = cause is SecretStoreError ? cause.status : null;
   return switch (status) {
-    _errSecInteractionNotAllowed =>
+    SecretStoreCodes.errSecInteractionNotAllowed =>
       'errSecInteractionNotAllowed: the login keychain is locked and macOS '
           'cannot ask to unlock it (an SSH session or a daemon has no window '
           'server). Unlock it first (security unlock-keychain), or run the '
           'program in the user\'s desktop session.',
-    _errSecAuthFailed || _errSecUserCanceled =>
+    SecretStoreCodes.errSecAuthFailed || SecretStoreCodes.errSecUserCanceled =>
       'The user denied this program access to the keychain item. The item '
           'trusts the program that created it; a rebuilt or moved program is '
           'another one to macOS. Allow it when asked ("Always Allow"), or '
           'delete the item in Keychain Access.',
-    _errSecNotAvailable || _errSecNoDefaultKeychain =>
+    SecretStoreCodes.errSecNotAvailable ||
+    SecretStoreCodes.errSecNoDefaultKeychain =>
       'The user has no usable login keychain (a daemon or a user without a '
           'login session). Run the program as a logged-in user, or pass a '
           'FileAuthStorage of firebase_auth_providers_dart.',
@@ -234,7 +198,7 @@ String _macRemedy(Exception cause) {
 String _linuxRemedy(Exception cause) {
   if (cause is SecretStoreError &&
       cause.domain == 'secret-error' &&
-      cause.status == _secretErrorIsLocked) {
+      cause.status == SecretStoreCodes.secretErrorIsLocked) {
     return 'The keyring is locked: unlock the login keyring (GNOME Keyring, '
         'KDE Wallet) and try again.';
   }
@@ -247,7 +211,7 @@ String _linuxRemedy(Exception cause) {
 }
 
 String _windowsRemedy(Exception cause) {
-  if (cause is SecretStoreError && _isDpapiAccessDenied(cause)) {
+  if (cause is SecretStoreError && isDpapiAccessDenied(cause)) {
     return 'DPAPI refused access (ERROR_ACCESS_DENIED): it needs an '
         'interactive logon of the user, and an SSH session or a Windows '
         'service has none. This is not a permission problem of a directory. '

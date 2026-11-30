@@ -110,7 +110,8 @@ production.
 - The client sends no `validation_behavior` in production. The kit sends `ENFORCE_RECOMMENDATIONS` to the
   validation server.
 - A batch is cut at 25 events or at 130,000 bytes of UTF-8 JSON, whichever comes first. 130,000 is the
-  smaller reading of "130kB".
+  smaller reading of "130kB". Strict validation refused bodies of exactly 130,000 and 133,120 bytes
+  (2026-11-29, run 6txypr; section 10, question 5); whether it accepts 129,999 is the next run's question.
 - `user_data`, `ip_override` and `non_personalized_ads` are not sent.
 
 ## 4. Names and limits
@@ -142,13 +143,15 @@ that "must start with an alphabetic character" [ANDROID].
    enforces 10, the Measurement Protocol's own figure.
 2. **Long page parameters:** [LIMITS] allows `page_title` 300, `page_referrer` 420 and `page_location` 1,000
    characters, for tag and SDK collection. [SEND] gives 100 for every parameter value and does not list
-   exceptions. The client enforces 100 everywhere. The kit checks whether the validation server, in strict
-   mode, accepts a longer `page_location`; if it does, the exception goes in.
+   exceptions. The client enforces 100 everywhere. Strict validation accepted a `page_location` of 101
+   characters and refused one of 1,000 (2026-11-29, run 6txypr; section 10, question 3). The exception goes
+   in once the next run has located the maximum.
 3. **How characters are counted:** [LIMITS] says "the encoded URL character length is used when counting
    character limits", and the limits are the same for single-width and double-width scripts. Whether that
    applies to the JSON body of the Measurement Protocol is not said. The client counts the length of
    `Uri.encodeComponent(value)`, the stricter reading: an ASCII name counts the same either way, and a
-   non-ASCII value is never sent longer than either reading allows.
+   non-ASCII value is never sent longer than either reading allows. Strict validation refused 100 × `ă`
+   (2026-11-29, run 6txypr; section 10, question 4), so the server does not count code points either.
 
 **Items per event.** No page gives a maximum number of `items`. The body limit bounds it.
 
@@ -219,7 +222,8 @@ filters not checked):
   `probe_report` and two `select_content` events are one from each arm, generated and control.
 
 So events from a `client_id` that gtag.js never used are processed in DebugView and Realtime, despite the
-sentence in [VERIFY]. Whether they reach the standard reports after 24 to 48 hours is not checked yet.
+sentence in [VERIFY]. Whether they reach the standard reports after 24 to 48 hours is not checked yet. Run
+6txypr of 2026-11-29 showed the same in DebugView and Realtime without a control (section 10, question 1).
 
 ## 6. Sessions, engagement and consent
 
@@ -245,9 +249,9 @@ string. Both variants document it.
 stream).** The validation server in strict mode (`ENFORCE_RECOMMENDATIONS`) refused a `device` block with
 `category`, `operating_system` and `language` only: `VALUE_REQUIRED at device.model`; with `model` added,
 `VALUE_REQUIRED at device.browser`. So strict mode treats fields the reference calls optional as required, and
-a partial `device` fails it. Whether every field is required is not known yet; step 1b of the probe checks a
-block with all nine. What the production endpoint (`RELAXED`) does with a partial block, drop the field,
-drop the request or keep it, is not documented and not measured. Without `device`, the same run validated
+a partial `device` fails it. A block with all nine fields validated cleanly (2026-11-29, run 6txypr; step
+1b). Whether every field is required is not known. What the production endpoint (`RELAXED`) does with a
+partial block, drop the field, drop the request or keep it, is not documented and not measured. Without `device`, the same run validated
 cleanly.
 
 `user_location` [REF]: `city`, `region_id` (ISO 3166-2, `US-CA`), `country_id` (ISO 3166-1 alpha-2),
@@ -260,11 +264,13 @@ location and device settings apply in every case.
 
 **Decision.** The client sends **no `device` block by default**: a block built from what the platform tells a
 Dart program lacks `model` and `browser`, which strict validation requires, and nothing documents that the
-production endpoint keeps a partial block. A developer who can fill it may pass one, at their own risk until
-the probe's step 1b answers. The client sends no `user_agent` and no `ip_override`. It sends `user_location` only if the developer
-supplies it: guessing a country from the locale would report the wrong country for travellers and
-expatriates. Without it, geography is reported from the IP address of the request if the protocol does
-that at all, which the documentation does not say; the kit records what appears.
+production endpoint keeps a partial block. A developer who can fill it may pass one. Strict validation
+accepts a full block (2026-11-29, step 1b); whether the reports use it is not measured. The client sends no
+`user_agent` and no `ip_override`. It sends `user_location` only if the developer supplies it: guessing a
+country from the locale would report the wrong country for travellers and expatriates. Without it,
+geography is reported from the IP address of the request if the protocol does that at all, which the
+documentation does not say; the kit records what appears. Run 6txypr of 2026-11-29 showed no country in
+Realtime (section 10, question 2).
 
 ## 8. Screen views
 
@@ -287,23 +293,72 @@ document lists the difference.
 
 The documentation leaves these open. The kit (spec section 10, step 6) records each answer with the date and
 the property's settings. The kit is `tool/analytics_probe.dart`: questions 3 to 7 are its validation-only
-steps 1b to 1j ([tool/analytics_probe.md](../tool/analytics_probe.md)), and questions 1 and 2 are read in
-DebugView, Realtime and the reports after its run:
+steps 1b to 1r ([tool/analytics_probe.md](../tool/analytics_probe.md)), and questions 1 and 2 are read in
+DebugView, Realtime and the reports after its run.
+
+The runs so far, both by the maintainer on the test web stream:
+
+- **22tjj8**, 2026-11-28 at 00:52 UTC: steps 1 to 4, with a gtag.js `client_id` as the control (section 5).
+  Steps 1b to 1j did not exist yet.
+- **6txypr**, sent 2026-11-29 at 19:31:47 UTC: steps 1 to 3 and 1b to 1j. No control `client_id`, no data
+  filter noted. As always, steps 2 and 3 sent no `device` block, no `user_location` and no `ip_override`.
+  Step 1 got HTTP 200 with no validation messages.
+
+Steps 1k to 1r were added after run 6txypr, for what it left open. They have not run yet.
 
 1. Do events with a `client_id` that gtag.js never used appear in Realtime and DebugView? (Section 5. This
    decides whether the package works at all.) **Yes for DebugView and Realtime** (2026-11-28, run 22tjj8;
-   section 5). The standard reports are still to be checked. `tool/analytics_probe.dart` asks it, with a `client_id` from
-   gtag.js as a control: without the control, a negative answer could also mean a wrong secret or stream,
-   which neither endpoint reports.
-2. Is geography reported for such a client without `user_location`? (Section 7.)
+   section 5). `tool/analytics_probe.dart` asks it, with a `client_id` from gtag.js as a control: without the
+   control, a negative answer could also mean a wrong secret or stream, which neither endpoint reports.
+
+   Run 6txypr (2026-11-29) shows the same without a control. DebugView, checked at about 19:33 UTC, showed one
+   debug device with `probe_start`, `page_view` and `level_up`, and the user properties `probe_kind` and
+   `non_personalized_ads` (the probe does not send the second). Realtime showed 1 active user, the events
+   `page_view` 2, `level_up` 1, `probe_report` 1, `probe_start` 1 and `select_content` 1, and the page title
+   "Probe home" with 2 views. No `first_visit` and no `session_start` appeared. Run 22tjj8 had one
+   `session_start` in Realtime; it also had the control `client_id` from gtag.js, which may be where that came
+   from (not checked). So a client that only uses the Measurement Protocol should not expect either event.
+
+   Still open: the standard reports, 24 to 48 hours after each run.
+2. Is geography reported for such a client without `user_location`? (Section 7.) **Not in Realtime**
+   (2026-11-29, run 6txypr): the Realtime map showed no country for the user, and "Active users by User
+   property" showed no data. The reports are pending: Reports > User > Demographics, a country or "(not set)".
 3. Does the validation server, in strict mode, accept a `page_location` longer than 100 characters?
-   (Section 4.)
-4. Does it count a non-ASCII value by code points or by its percent-encoded length? (Section 4.)
-5. Is a body of 130,000 bytes accepted, and one of 133,120? (Section 3.)
+   (Section 4.) **Yes, up to some maximum below 1,000** (2026-11-29, run 6txypr): 100 characters accepted,
+   101 accepted, 1,000 refused with `VALUE_TOO_LONG`. The probe cut the message to 300 characters, so the
+   maximum it stated was lost. The client still enforces 100, which is stricter and safe.
+
+   Follow-up: steps 1k, 1l and 1m send 300, 420 and 999 characters, and the probe now keeps the end of a long
+   message, where the maximum is stated. The summary prints the largest length accepted, the smallest refused
+   and the stated maximum.
+4. Does it count a non-ASCII value by code points or by its percent-encoded length? (Section 4.) **Not by
+   code points** (2026-11-29, run 6txypr). The control, 101 ASCII characters, was refused: "longer than max
+   characters [100]". 100 × `ă` (100 code points, 200 UTF-8 bytes, 600 characters percent-encoded) was
+   refused with the same message. So the server counts UTF-8 bytes or the encoded form. The client counts
+   the length of `Uri.encodeComponent(value)`, which is at least as strict as either, so it stays.
+
+   Still open: bytes or the encoded form. Steps 1n, 1o and 1p send 50, 34 and 33 × `ă` (100, 68 and 66
+   bytes; 300, 204 and 198 percent-encoded). If 50 are accepted, the server counts bytes. If all three are
+   refused, it fits the encoded form. If 33 are accepted and 34 refused, it counts about three units a
+   character, which is neither. The summary prints the reading that fits.
+5. Is a body of 130,000 bytes accepted, and one of 133,120? (Section 3.) **Neither** (2026-11-29, run
+   6txypr): both were refused with `VALUE_OUT_OF_BOUNDS`, "The request size is larger than the maximum size
+   supported by Google Analytics." The client cuts a batch strictly below 130,000 bytes (its checks are
+   `>=`), so the refusal at 130,000 fits it. But a 129,999-byte batch was not tried, and the real limit may
+   be lower.
+
+   Follow-up: step 1q sends 129,999 bytes. If that is refused, step 1r bisects between 60,000 and 129,999
+   bytes against the validation server, to within 512 bytes and in at most 10 requests, and prints the
+   bracket: the largest size accepted and the smallest refused.
 6. Which `device` fields does strict mode require, and does it accept a block with all nine? (Section 7;
-   step 1b of the probe.)
+   step 1b of the probe.) **All nine are accepted** (2026-11-29, run 6txypr): no validation messages. With
+   run 22tjj8, strict mode requires at least `model` and `browser`. Whether it requires the others is not
+   known; no step asks it.
 7. Does a web stream keep the A/B testing user properties `firebase_exp_<id>` that Remote Config's hand-off
    sets through `setExperimentProperties`? Their names use the reserved `firebase_` prefix and can pass 24
-   characters (section 4), so the stream may drop them without saying so. Step 1c of the probe asks the
-   validation server; whether they reach the reports is a separate check. Until it is answered, the
-   hand-off is best effort.
+   characters (section 4), so the stream may drop them without saying so. **No, not over the Measurement
+   Protocol** (2026-11-29, run 6txypr): step 1c was refused with `NAME_RESERVED`, "User property has name
+   [firebase_exp_1] which starts with reserved prefix [firebase_]". The probe did not send it to
+   `/mp/collect`, which answers 2xx either way, so the drop there is inferred, not seen; it is very likely.
+   The `setExperimentProperties` hand-off therefore does not reach a web stream over the Measurement
+   Protocol. Whether the gtag transport (`/g/collect`) carries them is still open.

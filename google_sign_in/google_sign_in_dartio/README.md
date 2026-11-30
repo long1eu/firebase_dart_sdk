@@ -83,6 +83,15 @@ the form fields Google's token endpoint expects, so pointing `exchangeEndpoint` 
 token URL fails with `invalid_grant`. The [example endpoint](https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dartio/example/gcp)
 documents both requests and has a Cloud Function you can deploy.
 
+When Google refuses a request, the endpoint answers with a 400, a 401 or a 403 and Google's
+error JSON as it is (`{"error": "invalid_grant", ...}`). The package reads only the `error`
+code of such an answer; an error in any other form (plain text, another status) is a failure
+without a code.
+
+The package trusts the TLS connection to your endpoint and to Google. Do not install a global
+`HttpOverrides` that accepts any certificate (a `badCertificateCallback` that returns `true`),
+not even for another host: it removes that check for the sign-in as well.
+
 Without an `exchangeEndpoint` the package gets the tokens straight from the browser, and the
 user signs in again when the access token expires.
 
