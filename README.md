@@ -111,6 +111,7 @@ has the details.
 |---|---|---|---|
 | [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.3 | every platform | `FirebaseApp` and the token-provider seam; unit, Chrome |
 | [`secure_flow`](secure_flow/secure_flow/) | 0.4.1 (main: 0.4.2) | VM, Chrome | OAuth, reCAPTCHA, typed-code flows through a loopback server; unit, Chrome |
+| [`secure_flow_store`](secure_flow/secure_flow_store/) | unreleased | VM (macOS, Linux, Windows) | the system's secret store (Keychain, libsecret, DPAPI) through `dart:ffi`, with an availability probe; unit, real stores in CI |
 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.3 | every platform | [parity](docs/parity.md); unit, emulator (gRPC and web transports), Enterprise emulator, Chrome |
 | [`cloud_firestore_dart_flutterfire`](cloud_firestore/cloud_firestore_dart_flutterfire/) | 0.1.3 (main: 0.1.4) | Flutter, shares FlutterFire's `FirebaseAuth` user | for apps where `cloud_firestore` has a native plugin; unit |
 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) | 0.2.1 | every platform | [parity](docs/storage_parity.md); unit, Storage emulator |

@@ -4,9 +4,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_text.dart';
-import 'package:firebase_auth_secure_storage_dart/src/windows/dpapi_bindings.dart';
+import 'package:secure_flow_store/src/secret_store.dart';
+import 'package:secure_flow_store/src/secret_text.dart';
+import 'package:secure_flow_store/src/windows/dpapi_bindings.dart';
 
 /// Encrypts and decrypts for one user: DPAPI on Windows ([Crypt32Cipher]), a
 /// fake in tests.

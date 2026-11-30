@@ -354,38 +354,44 @@ void main() {
     expect(dartAppNamed('padded'), isNull);
   });
 
-  test('a delete() of the default app, which fails, keeps its '
-      'firebase_app_dart app', () async {
-    final FirebaseApp app = await Firebase.initializeApp(options: _options);
-    final dart_app.FirebaseApp first = appFor(app);
+  // Registered only where they apply, so neither counts as skipped: the CI gate wants every
+  // test of this package run.
+  if (!kIsWeb) {
+    test('a delete() of the default app, which fails, keeps its '
+        'firebase_app_dart app', () async {
+      final FirebaseApp app = await Firebase.initializeApp(options: _options);
+      final dart_app.FirebaseApp first = appFor(app);
 
-    await expectLater(app.delete(), throwsA(isA<FirebaseException>()));
-    expect(appFor(app), same(first));
-    expect(made, hasLength(1));
-    await first.delete();
-  }, skip: kIsWeb ? 'the default app is deleted on the web' : null);
+      await expectLater(app.delete(), throwsA(isA<FirebaseException>()));
+      expect(appFor(app), same(first));
+      expect(made, hasLength(1));
+      await first.delete();
+    });
+  }
 
-  test('on the web the default app is deleted, and its firebase_app_dart app '
-      'with it', () async {
-    final FirebaseApp app = await Firebase.initializeApp(options: _options);
-    final dart_app.FirebaseApp first = appFor(app);
+  if (kIsWeb) {
+    test('on the web the default app is deleted, and its firebase_app_dart app '
+        'with it', () async {
+      final FirebaseApp app = await Firebase.initializeApp(options: _options);
+      final dart_app.FirebaseApp first = appFor(app);
 
-    final ({Future<void> deleting, void Function() release}) window =
-        await startDelete(app);
-    expect(dartAppNamed(app.name), isNull);
-    expect(() => appFor(app), _throwsNoAppFor(defaultFirebaseAppName));
-    expect(dartAppNamed(app.name), isNull);
-    window.release();
-    await window.deleting;
+      final ({Future<void> deleting, void Function() release}) window =
+          await startDelete(app);
+      expect(dartAppNamed(app.name), isNull);
+      expect(() => appFor(app), _throwsNoAppFor(defaultFirebaseAppName));
+      expect(dartAppNamed(app.name), isNull);
+      window.release();
+      await window.deleting;
 
-    final FirebaseApp again = await Firebase.initializeApp(options: _options);
-    final dart_app.FirebaseApp second = appFor(again);
-    expect(second, isNot(same(first)));
-    expect(second.authProvider, same(made.last));
-    expect(made, hasLength(2));
-    await again.delete();
-    expect(dartAppNamed(app.name), isNull);
-  }, skip: kIsWeb ? null : 'outside the web the default app is not deleted');
+      final FirebaseApp again = await Firebase.initializeApp(options: _options);
+      final dart_app.FirebaseApp second = appFor(again);
+      expect(second, isNot(same(first)));
+      expect(second.authProvider, same(made.last));
+      expect(made, hasLength(2));
+      await again.delete();
+      expect(dartAppNamed(app.name), isNull);
+    });
+  }
 
   group('while FirebaseApp.delete runs', () {
     test('a call is refused with no-app and creates nothing; the app created '

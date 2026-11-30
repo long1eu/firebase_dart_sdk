@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
+import 'package:secure_flow_store/src/secret_store.dart';
 
 /// [bytes] read from a secret store as UTF-8 text.
 ///

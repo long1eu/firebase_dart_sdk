@@ -958,11 +958,9 @@ void main() {
         expect(await hasIPv6(), isFalse);
         return;
       }
-      final ServerSocket other = await ServerSocket.bind(
-        InternetAddress.loopbackIPv6,
-        0,
-        v6Only: true,
-      );
+      // A port free on 127.0.0.1 too: the test files run at once in isolates of one process, and
+      // a port that the system gives for ::1 alone may be bound on 127.0.0.1 by another of them.
+      final ServerSocket other = await _ipv6OnlyOfFreePort();
       addTearDown(other.close);
       final Object error = await _errorOf(
         const SystemBrowserPresenter(
@@ -981,6 +979,30 @@ void main() {
 }
 
 Future<void> _never(Uri url) => fail('nothing should be shown');
+
+/// A socket on ::1 of a port that was free on 127.0.0.1 as well when it was bound: 127.0.0.1 is
+/// held while ::1 is bound, then released.
+Future<ServerSocket> _ipv6OnlyOfFreePort() async {
+  for (int attempt = 1; ; attempt++) {
+    final ServerSocket ipv4 = await ServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    try {
+      return await ServerSocket.bind(
+        InternetAddress.loopbackIPv6,
+        ipv4.port,
+        v6Only: true,
+      );
+    } on SocketException {
+      if (attempt == 10) {
+        rethrow;
+      }
+    } finally {
+      await ipv4.close();
+    }
+  }
+}
 
 /// A localhost flow on a fixed port.
 final class _FixedPortFlow extends SecureFlow<String> {

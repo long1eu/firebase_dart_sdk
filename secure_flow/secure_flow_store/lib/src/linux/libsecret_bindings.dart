@@ -1,8 +1,8 @@
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_text.dart';
+import 'package:secure_flow_store/src/secret_store.dart';
+import 'package:secure_flow_store/src/secret_text.dart';
 
 /// The soname of libsecret (package `libsecret-1-0` on Debian and Ubuntu).
 const String libsecretName = 'libsecret-1.so.0';
@@ -12,6 +12,13 @@ const int _attributeString = 0;
 
 /// `SECRET_SCHEMA_NONE`: the `xdg:schema` attribute is matched too.
 const int _schemaNone = 0;
+
+/// `SECRET_SERVICE_NONE` and `SECRET_COLLECTION_NONE`: open without loading
+/// collections or items, and without asking to unlock anything.
+const int _flagsNone = 0;
+
+/// `SECRET_ERROR_IS_LOCKED`.
+const int _secretErrorIsLocked = 2;
 
 /// `SecretSchemaAttribute`.
 final class SecretSchemaAttribute extends Struct {
@@ -140,6 +147,16 @@ typedef _ClearDart =
       _Str,
       Pointer<Void>,
     );
+typedef _ServiceGetC = Pointer<Void> Function(Int32, Pointer<Void>, _Err);
+typedef _ServiceGetDart = Pointer<Void> Function(int, Pointer<Void>, _Err);
+typedef _ForAliasC =
+    Pointer<Void> Function(Pointer<Void>, _Str, Int32, Pointer<Void>, _Err);
+typedef _ForAliasDart =
+    Pointer<Void> Function(Pointer<Void>, _Str, int, Pointer<Void>, _Err);
+typedef _GetLockedC = Int32 Function(Pointer<Void>);
+typedef _GetLockedDart = int Function(Pointer<Void>);
+typedef _UnrefC = Void Function(Pointer<Void>);
+typedef _UnrefDart = void Function(Pointer<Void>);
 typedef _FreeStringC = Void Function(_Str);
 typedef _FreeStringDart = void Function(_Str);
 typedef _ErrorFreeC = Void Function(Pointer<GError>);
@@ -174,6 +191,18 @@ class LibsecretBindings {
           .lookupFunction<_QuarkToStringC, _QuarkToStringDart>(
             'g_quark_to_string',
           ),
+      _serviceGet = library.lookupFunction<_ServiceGetC, _ServiceGetDart>(
+        'secret_service_get_sync',
+      ),
+      _forAlias = library.lookupFunction<_ForAliasC, _ForAliasDart>(
+        'secret_collection_for_alias_sync',
+      ),
+      _getLocked = library.lookupFunction<_GetLockedC, _GetLockedDart>(
+        'secret_collection_get_locked',
+      ),
+      _objectUnref = library.lookupFunction<_UnrefC, _UnrefDart>(
+        'g_object_unref',
+      ),
       schema = _newSchema(schemaName);
 
   /// Loads libsecret ([libsecretName]) and looks up every symbol.
@@ -203,6 +232,10 @@ class LibsecretBindings {
   final _StoreDart _store;
   final _LookupDart _lookup;
   final _ClearDart _clear;
+  final _ServiceGetDart _serviceGet;
+  final _ForAliasDart _forAlias;
+  final _GetLockedDart _getLocked;
+  final _UnrefDart _objectUnref;
   final _FreeStringDart _passwordFree;
   final _ErrorFreeDart _errorFree;
   final _QuarkToStringDart _quarkToString;
@@ -251,6 +284,20 @@ class LibsecretBindings {
       );
       _check(error, 'secret_password_lookup_sync');
       if (password == nullptr) {
+        if (_defaultCollectionLocked(arena)) {
+          // libsecret returns no secret and no error when the collection
+          // stays locked (no prompter, a dismissed prompt), and a locked
+          // collection loaded from disk shows none of its items: that is
+          // not "no secret".
+          throw const SecretStoreError(
+            function: 'secret_password_lookup_sync',
+            domain: 'secret-error',
+            status: _secretErrorIsLocked,
+            message:
+                'no secret was found and the default collection is locked: '
+                'it may hold one',
+          );
+        }
         return null;
       }
       try {
@@ -264,6 +311,48 @@ class LibsecretBindings {
         _passwordFree(password);
       }
     });
+  }
+
+  /// Whether the default collection of the Secret Service exists and is
+  /// locked, asked without loading items or prompting. False when there is
+  /// no default collection, or when the question itself fails: the lookup
+  /// before it found no secret without an error, and stays the answer then.
+  bool _defaultCollectionLocked(Arena arena) {
+    final _Err error = _newError(arena);
+    final Pointer<Void> service = _serviceGet(_flagsNone, nullptr, error);
+    if (_discard(error) || service == nullptr) {
+      return false;
+    }
+    try {
+      final Pointer<Void> collection = _forAlias(
+        service,
+        'default'.toNativeUtf8(allocator: arena),
+        _flagsNone,
+        nullptr,
+        error,
+      );
+      if (_discard(error) || collection == nullptr) {
+        return false;
+      }
+      try {
+        return _getLocked(collection) != 0;
+      } finally {
+        _objectUnref(collection);
+      }
+    } finally {
+      _objectUnref(service);
+    }
+  }
+
+  /// Frees the `GError` in [error], if any; whether there was one.
+  bool _discard(_Err error) {
+    final Pointer<GError> value = error.value;
+    if (value == nullptr) {
+      return false;
+    }
+    _errorFree(value);
+    error.value = nullptr;
+    return true;
   }
 
   /// Deletes the secret of [service] and [account], if any.

@@ -132,6 +132,63 @@ void main() {
       expect(e.function, isNull);
       expect(e.status, isNull);
     });
+
+    test('the same answer as 0.1.1 for every code', () {
+      final List<String> functions = <String>[
+        'dlopen',
+        'SecretStore.platform',
+        'SecItemAdd',
+        'secret_password_lookup_sync',
+        'CryptProtectData',
+        'CryptUnprotectData',
+        'LOCALAPPDATA',
+        'File.read',
+      ];
+      final List<String?> domains = <String?>[
+        null,
+        'g-dbus-error-quark',
+        'g-io-error-quark',
+        'secret-error',
+      ];
+      final List<int?> statuses = <int?>[
+        null, 0, 1, 2, 4, 5, 9, 12, 13, 18, 19, 24, 36, 39, //
+        -128, -25291, -25293, -25300, -25307, -25308, -34018,
+      ];
+      final List<String> messages = <String>[
+        'system message',
+        r'Cannot autolaunch D-Bus without X11 $DISPLAY',
+      ];
+      for (final String platform in <String>[
+        'macOS',
+        'linux',
+        'windows',
+        'fuchsia',
+      ]) {
+        for (final String function in functions) {
+          for (final String? domain in domains) {
+            for (final int? status in statuses) {
+              for (final String message in messages) {
+                final SecretStoreError cause = SecretStoreError(
+                  function: function,
+                  status: status,
+                  domain: domain,
+                  message: message,
+                );
+                expect(
+                  SecureAuthStorageException(
+                    platform: platform,
+                    operation: 'read',
+                    cause: cause,
+                  ).isUnavailable,
+                  _isUnavailable011(platform, cause),
+                  reason: '$platform $cause',
+                );
+              }
+            }
+          }
+        }
+      }
+    });
   });
 
   group('remedy and message', () {
@@ -214,4 +271,24 @@ void main() {
       );
     });
   });
+}
+
+/// `isUnavailable` of 0.1.1, before the split moved to secure_flow_store.
+bool _isUnavailable011(String platform, SecretStoreError cause) {
+  if (cause.function == 'dlopen' || cause.function == 'SecretStore.platform') {
+    return true;
+  }
+  return switch (platform) {
+    'macOS' => cause.status == -25291 || cause.status == -25307,
+    'linux' =>
+      cause.domain == 'g-dbus-error-quark' ||
+          cause.domain == 'g-io-error-quark' ||
+          (cause.domain == 'secret-error' && cause.status == 2),
+    'windows' =>
+      cause.function == 'LOCALAPPDATA' ||
+          ((cause.function == 'CryptProtectData' ||
+                  cause.function == 'CryptUnprotectData') &&
+              cause.status == 5),
+    _ => false,
+  };
 }

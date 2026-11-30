@@ -52,7 +52,8 @@ jobs:
       browser: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.browser == 'true' }}
       # Whether the change touches the IndexedDB cache engine or its check against the JS SDK.
       indexeddb: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.indexeddb == 'true' }}
-      # Whether the change touches firebase_auth_secure_storage_dart or what runs its tests on the real stores.
+      # Whether the change touches secure_flow_store, firebase_auth_secure_storage_dart or what runs their tests on the
+      # real stores.
       securestorage: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.securestorage == 'true' }}
       # Whether the change touches the Realtime Database packages or their scripts.
       database: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.database == 'true' }}
@@ -140,6 +141,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             securestorage:
+              - 'secure_flow/secure_flow_store/**'
               - 'firebase_auth/firebase_auth_secure_storage_dart/**'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
@@ -248,7 +250,10 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             secureflow:
-              - 'secure_flow/**'
+              # The packages of secure_flow/ but secure_flow_store, whose tests are the `securestorage` jobs.
+              - 'secure_flow/secure_flow/**'
+              - 'secure_flow/secure_flow_flutter/**'
+              - 'secure_flow/secure_flow_flutter_facebook/**'
               - 'tool/check_xctest_log.sh'
               - 'tool/check_facebook_manifest.sh'
               - '.github/workflows/ci.yml'
@@ -304,7 +309,7 @@ jobs:
             packages: cloud_firestore_dart
           - leg: others
             packages: >-
-              secure_flow firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
+              secure_flow secure_flow_store firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
               cloud_firestore_dart_sqlite
               firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
@@ -386,6 +391,10 @@ jobs:
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_storage/firebase_storage_dart
         run: dart format --output=none --set-exit-if-changed lib test
+      - name: Check formatting (secure_flow_store)
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: secure_flow/secure_flow_store
+        run: dart format --output=none --set-exit-if-changed lib test example
       - name: Check formatting (firebase_auth_secure_storage_dart)
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_auth/firebase_auth_secure_storage_dart
@@ -481,7 +490,7 @@ jobs:
             packages: cloud_firestore_dart
           - leg: others
             packages: >-
-              secure_flow firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
+              secure_flow secure_flow_store firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
               cloud_firestore_dart_sqlite
               firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
@@ -1776,20 +1785,23 @@ jobs:
           name: gallery-log
           path: ${{ runner.temp }}/emulator/*.log
 
-  # firebase_auth_secure_storage_dart against the real secret store of each system
-  # (test/integration, skipped without FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1; the unit legs run
-  # the rest of its tests). Only when a change touches the package, ci.yml or .github/actions/. Each
-  # job runs the command of the package README ("Integration tests") and fails when no test passed
-  # or one was skipped: a test that skips has not touched the store. The expanded reporter ends with
-  # "+<passed>: All tests passed!" only when nothing was skipped ("+<passed> ~<skipped>: ..."
-  # otherwise).
+  # secure_flow_store and firebase_auth_secure_storage_dart against the real secret store of each
+  # system (test/integration, skipped without SECURE_FLOW_STORE_INTEGRATION=1 and
+  # FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1; the unit legs run the rest of their tests). Only when
+  # a change touches either package, ci.yml or .github/actions/. Each job runs the commands of the
+  # package READMEs ("Integration tests"): the store's test of the system, then SecureAuthStorage on
+  # it. It fails when no test passed or one was skipped in either: a test that skips has not touched
+  # the store. The expanded reporter ends with "+<passed>: All tests passed!" only when nothing was
+  # skipped ("+<passed> ~<skipped>: ..." otherwise).
   #
   # Linux: libsecret over the Secret Service of gnome-keyring, in a session bus of its own
   # (dbus-run-session) with the login keyring created and unlocked with a throwaway password (with an empty one
   # gnome-keyring-daemon creates no login keyring, and every write then needs a prompt).
   # secret-tool (libsecret-tools) lets the test check the attributes of the stored item. The test
-  # also runs test/integration/linux_no_bus.dart in a child process with a bus that does not exist,
-  # so that program needs no step of its own. Required.
+  # of secure_flow_store also runs test/integration/linux_no_bus.dart in child processes with a bus
+  # that does not exist and with no bus address, and linux_locked_test.dart starts session buses and
+  # gnome-keyrings of its own (a temporary HOME) to lock a collection with gdbus (libglib2.0-bin).
+  # The test of firebase_auth_secure_storage_dart runs its own no-bus case too. Required.
   secure-storage-linux:
     name: Secure storage on the Secret Service (Linux, libsecret)
     needs: changes
@@ -1806,9 +1818,24 @@ jobs:
       - name: Install libsecret, gnome-keyring and D-Bus
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libsecret-1-0 libsecret-tools gnome-keyring dbus
-          command -v dbus-run-session gnome-keyring-daemon secret-tool
-      - name: Run the integration tests
+          sudo apt-get install -y --no-install-recommends libsecret-1-0 libsecret-tools gnome-keyring dbus libglib2.0-bin
+          command -v dbus-run-session gnome-keyring-daemon secret-tool gdbus
+      - name: Run the integration tests (secure_flow_store)
+        working-directory: secure_flow/secure_flow_store
+        env:
+          SECURE_FLOW_STORE_INTEGRATION: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
+            dart test --reporter expanded --no-color test/integration/linux_libsecret_test.dart test/integration/linux_locked_test.dart' 2>&1 \
+            | tee "$RUNNER_TEMP/secure_storage_linux.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_linux.log"; then
+            echo "::error::No integration test of the Secret Service passed, or one was skipped."
+            exit 1
+          fi
+      - name: Run the integration tests (firebase_auth_secure_storage_dart)
+        if: ${{ !cancelled() }}
         working-directory: firebase_auth/firebase_auth_secure_storage_dart
         env:
           FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
@@ -1816,10 +1843,10 @@ jobs:
           set -o pipefail
           dart pub get
           dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
-            dart test --reporter expanded --no-color test/integration/linux_libsecret_test.dart' 2>&1 \
-            | tee "$RUNNER_TEMP/secure_storage_linux.log"
-          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_linux.log"; then
-            echo "::error::No integration test of the Secret Service passed, or one was skipped."
+            dart test --reporter expanded --no-color test/integration' 2>&1 \
+            | tee "$RUNNER_TEMP/secure_auth_storage_linux.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_auth_storage_linux.log"; then
+            echo "::error::The integration test of SecureAuthStorage on the Secret Service did not pass, or was skipped."
             exit 1
           fi
 
@@ -1844,10 +1871,10 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: stable
-      - name: Run the integration tests
-        working-directory: firebase_auth/firebase_auth_secure_storage_dart
+      - name: Run the integration tests (secure_flow_store)
+        working-directory: secure_flow/secure_flow_store
         env:
-          FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
+          SECURE_FLOW_STORE_INTEGRATION: '1'
         run: |
           set -o pipefail
           echo "LOCALAPPDATA=$LOCALAPPDATA"
@@ -1856,6 +1883,20 @@ jobs:
             | tee "$RUNNER_TEMP/secure_storage_windows.log"
           if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_storage_windows.log"; then
             echo "::error::No integration test of DPAPI passed, or one was skipped."
+            exit 1
+          fi
+      - name: Run the integration tests (firebase_auth_secure_storage_dart)
+        if: ${{ !cancelled() }}
+        working-directory: firebase_auth/firebase_auth_secure_storage_dart
+        env:
+          FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/integration 2>&1 \
+            | tee "$RUNNER_TEMP/secure_auth_storage_windows.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_auth_storage_windows.log"; then
+            echo "::error::The integration test of SecureAuthStorage on DPAPI did not pass, or was skipped."
             exit 1
           fi
 
@@ -1938,10 +1979,10 @@ jobs:
         run: |
           security default-keychain
           security list-keychains
-      - name: Run the integration tests
-        working-directory: firebase_auth/firebase_auth_secure_storage_dart
+      - name: Run the integration tests (secure_flow_store)
+        working-directory: secure_flow/secure_flow_store
         env:
-          FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
+          SECURE_FLOW_STORE_INTEGRATION: '1'
         run: |
           set -o pipefail
           dart pub get
@@ -1949,6 +1990,37 @@ jobs:
             | tee "$RUNNER_TEMP/secure_storage_macos.log"
           if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_macos.log"; then
             echo "::error::No integration test of the login keychain passed, or one was skipped."
+            exit 1
+          fi
+      # A throwaway keychain, made the default and only keychain of the runner's user for the test and
+      # locked, read by a process without user interaction: errSecInteractionNotAllowed must come back
+      # as locked, not as no secret.
+      - name: Run the locked keychain test (secure_flow_store)
+        if: ${{ !cancelled() }}
+        working-directory: secure_flow/secure_flow_store
+        env:
+          SECURE_FLOW_STORE_LOCKED_KEYCHAIN: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/integration/macos_locked_keychain_test.dart 2>&1 \
+            | tee "$RUNNER_TEMP/secure_storage_macos_locked.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_macos_locked.log"; then
+            echo "::error::The locked keychain test did not pass, or was skipped."
+            exit 1
+          fi
+      - name: Run the integration tests (firebase_auth_secure_storage_dart)
+        if: ${{ !cancelled() }}
+        working-directory: firebase_auth/firebase_auth_secure_storage_dart
+        env:
+          FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/integration 2>&1 \
+            | tee "$RUNNER_TEMP/secure_auth_storage_macos.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_auth_storage_macos.log"; then
+            echo "::error::The integration test of SecureAuthStorage on the login keychain did not pass, or was skipped."
             exit 1
           fi
 
@@ -2058,8 +2130,12 @@ jobs:
             echo "::error::Tests of google_sign_in_dartio were skipped."
             exit 1
           fi
-          if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
-            "$RUNNER_TEMP/flutter_summary.txt"; then
+          # Its web-only app test is a skip on the VM, so "0 skipped" cannot hold here: the gate
+          # looks for the skip reason of the emulator tests in the test log instead.
+          if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([1-9][0-9]* passed' \
+            "$RUNNER_TEMP/flutter_summary.txt" \
+            || grep -q 'Skip: Set FIREBASE_DATABASE_EMULATOR_HOST' \
+              "$TEST_LOG_DIR/firebase_database_dart_platform.test"; then
             echo "::error::Tests of firebase_database_dart_platform were skipped: FIREBASE_DATABASE_EMULATOR_HOST did not reach them."
             exit 1
           fi

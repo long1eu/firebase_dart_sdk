@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show AuthStorage;
 import 'package:firebase_auth_secure_storage_dart/src/exceptions.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
+import 'package:secure_flow_store/secure_flow_store.dart';
 
 /// Receives the failed migration steps that did not fail the operation.
 typedef MigrationIssueHandler =
@@ -140,8 +139,6 @@ class SecureAuthStorage implements AuthStorage {
 
   Future<void> _last = Future<void>.value();
 
-  static final Random _random = Random.secure();
-
   /// The key under which the session of [key] is kept in the store.
   String storageKeyFor(String key) => '$namespace/$key';
 
@@ -165,56 +162,38 @@ class SecureAuthStorage implements AuthStorage {
   /// reads back different (a [SecureAuthStorageException] for `read`): the
   /// store is there but misbehaves, and a fallback would hide that.
   Future<bool> isAvailable() => _serial(() async {
+    final SecretStoreProbe probe;
     try {
-      await _probe();
-    } on SecureAuthStorageException catch (e) {
-      if (e.isUnavailable) {
-        return false;
-      }
-      rethrow;
-    }
-    return true;
-  });
-
-  Future<void> _probe() async {
-    final String unique = _random
-        .nextInt(1 << 32)
-        .toRadixString(16)
-        .padLeft(8, '0');
-    final String account = storageKeyFor('$probeKey-$pid-$unique');
-    final String value =
-        'probe ${DateTime.now().microsecondsSinceEpoch} $unique';
-    // A failed write stores nothing: there is nothing to delete then.
-    await _secure('write', () => store.write(account, value));
-    final String? back;
-    try {
-      back = await _secure('read', () => store.read(account));
-    } on SecureAuthStorageException {
-      await _deleteProbeAfterFailure(account);
-      rethrow;
-    }
-    await _secure('delete', () => store.delete(account));
-    if (back != value) {
+      probe = await probeSecretStore(
+        store,
+        accountPrefix: storageKeyFor(probeKey),
+      );
+    } on SecretStoreProbeException catch (e) {
       throw SecureAuthStorageException(
         platform: _platformName(),
-        operation: 'read',
-        cause: const SecretStoreError(
-          function: 'SecureAuthStorage.isAvailable',
-          message: 'the probe value read back differs from the one written',
-        ),
+        operation: e.operation,
+        cause: e.readBackDiffers
+            ? const SecretStoreError(
+                function: 'SecureAuthStorage.isAvailable',
+                message:
+                    'the probe value read back differs from the one written',
+              )
+            : e.cause,
       );
     }
-  }
-
-  /// Deletes the probe entry after its read failed. That failure is what the
-  /// probe reports, so a failure here is not thrown over it.
-  Future<void> _deleteProbeAfterFailure(String account) async {
-    try {
-      await store.delete(account);
-    } on Exception {
-      return;
+    if (probe.isAvailable) {
+      return true;
     }
-  }
+    final SecureAuthStorageException failure = SecureAuthStorageException(
+      platform: _platformName(),
+      operation: probe.operation!,
+      cause: probe.error!,
+    );
+    if (failure.isUnavailable) {
+      return false;
+    }
+    throw failure;
+  });
 
   Future<T> _serial<T>(Future<T> Function() operation) {
     final Future<T> next = _last.then((_) => operation());

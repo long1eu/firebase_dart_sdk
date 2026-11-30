@@ -3,7 +3,7 @@ library;
 
 import 'dart:io';
 
-import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
+import 'package:secure_flow_store/secure_flow_store.dart';
 import 'package:test/test.dart';
 
 import 'store_contract.dart';

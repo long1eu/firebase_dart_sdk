@@ -16,12 +16,15 @@
 /// ```
 library;
 
+// The store lives in secure_flow_store since 0.1.2 (the same types as before).
+export 'package:secure_flow_store/secure_flow_store.dart'
+    show SecretStore, SecretStoreError;
+
 export 'src/exceptions.dart'
     show
         MigrationStep,
         SecureAuthStorageException,
         SecureAuthStorageMigrationException,
         SecureAuthStorageMigrationIssue;
-export 'src/secret_store.dart' show SecretStore, SecretStoreError;
 export 'src/secure_auth_storage.dart'
     show MigrationIssueHandler, SecureAuthStorage;
