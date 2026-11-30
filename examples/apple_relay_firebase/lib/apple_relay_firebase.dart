@@ -5,6 +5,8 @@ library;
 import 'package:apple_relay/apple_relay.dart';
 import 'package:shelf/shelf.dart';
 
+import 'build_id.dart';
+
 /// The relay's settings for [servicesId] (the deploy parameter `APPLE_SERVICES_ID`): the path is
 /// `APPLE_RELAY_PATH` of [environment] (a plain variable), `/apple` without it. The token check is
 /// always on: `APPLE_RELAY_VERIFY_TOKENS` is not read here, so a deployed function never forwards
@@ -33,10 +35,14 @@ Handler firebaseRelay({
       servicesId.trim().isEmpty) {
     return (Request request) {
       request.read().listen((_) {}, onError: (_) {});
-      return Response(503);
+      return Response(503, headers: _build);
     };
   }
-  return relayHandler(
+  final Handler relay = relayHandler(
     firebaseRelayConfig(servicesId: servicesId, environment: environment),
   );
+  return (Request request) async =>
+      (await relay(request)).change(headers: _build);
 }
+
+const Map<String, String> _build = <String, String>{'x-build': buildId};

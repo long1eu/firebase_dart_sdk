@@ -35,9 +35,9 @@ Uint8List bodyOf(Request request) => request.context[_bodyKey]! as Uint8List;
 /// | 503 | the verifier could not check a token (the keys could not be fetched; with `Retry-After: 30`) |
 ///
 /// A refusal does not wait for a body it does not need longer than [refusalGrace], so it reaches a client that
-/// withholds its body. The connection then stays until that body ends, for as long as an accepted one may take
-/// ([bodyTimeout], counted from the request; at least [refusalGrace] more): a client still sending when its
-/// connection is closed can lose the answer. Serve it with a deadline above both and the token checks.
+/// withholds its body. The connection then stays for at most [refusalGrace] more, until that body ends, and only for
+/// [maxLingering] refusals at a time in the process; beyond them it is closed at once. The price: a client that is
+/// still sending then (after 2 + 2 seconds by default, or at once in a flood) may see a reset instead of its answer.
 ///
 /// Rate limits, each a window of one minute, all of which must have room:
 ///
@@ -77,12 +77,9 @@ Middleware relayGuard({
   );
 
   return (Handler inner) => (Request request) async {
-    final Stopwatch sinceHead = Stopwatch()..start();
-    // [refusal] now, and the connection open until the body ended.
-    Response linger(Response refusal, Future<void> ended) {
-      final Duration left = bodyTimeout - sinceHead.elapsed;
-      return _linger(refusal, ended, left > refusalGrace ? left : refusalGrace);
-    }
+    // [refusal] now, and the connection open for a moment until the body ended.
+    Response linger(Response refusal, Future<void> ended) =>
+        _linger(refusal, ended, refusalGrace);
 
     // A refusal before the body was read: the rest of the body is dropped for a moment first.
     Future<Response> refuseEarly(
@@ -200,6 +197,11 @@ Future<void> _drop(Request request) {
   return ended.future;
 }
 
+/// How many refused connections may stay after their answer at a time, in the whole process.
+const int maxLingering = 20;
+
+int _lingering = 0;
+
 /// [refusal], written at once, with the connection open for up to [limit] after it until [ended]: to close a socket
 /// with unread bytes resets it, and the reset can overtake the answer.
 Response _linger(Response refusal, Future<void> ended, Duration limit) {
@@ -207,7 +209,15 @@ Response _linger(Response refusal, Future<void> ended, Duration limit) {
   Stream<List<int>> body() async* {
     // Something, because dart:io writes no head for an empty piece.
     yield text;
-    await ended.timeout(limit, onTimeout: () {});
+    if (_lingering >= maxLingering) {
+      return;
+    }
+    _lingering++;
+    try {
+      await ended.timeout(limit, onTimeout: () {});
+    } finally {
+      _lingering--;
+    }
   }
 
   return refusal.change(

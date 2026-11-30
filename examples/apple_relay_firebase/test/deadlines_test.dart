@@ -7,6 +7,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:apple_relay_firebase/apple_relay_firebase.dart';
 import 'package:test/test.dart';
 
 const String fixture = r'''
@@ -256,6 +257,26 @@ void main() {
       });
     }
 
+    test('FUNCTIONS_CONTROL_API with a Services ID changes nothing, and only '
+        'the value true is the discovery', () async {
+      final (Process process, int port) = await start(
+        'bin/server.dart',
+        environment: <String, String>{'FUNCTIONS_CONTROL_API': 'true'},
+      );
+      addTearDown(process.kill);
+      expect(
+        await send(port, head('POST /apple', type: 'image/png')),
+        startsWith('HTTP/1.1 400 '),
+      );
+      expect(
+        () => firebaseRelay(
+          servicesId: '',
+          environment: const <String, String>{'FUNCTIONS_CONTROL_API': 'false'},
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('the discovery of functions still starts it, and it answers a '
         'withheld body', () async {
       final (Process process, int port) = await start(
@@ -296,6 +317,13 @@ void main() {
           expect(answer, isNotNull, reason: 'the connection is held');
           expect(answer, startsWith('HTTP/1.1 ${e.key} '));
           expect(answer, endsWith('</html>'));
+          expect(answer, contains('\r\nx-build: dev\r\n'));
+          expect(
+            answer,
+            contains(
+              'content-length: ${answer!.split('\r\n\r\n').last.length}',
+            ),
+          );
         });
       }
     }

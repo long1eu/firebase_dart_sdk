@@ -21,6 +21,8 @@ limits the builder to `bin/` and `lib/`, so that a declaration in a test cannot 
 - The account `apple-relay@<project>.iam.gserviceaccount.com`, which must exist and needs **no role**: the relay calls
   no Google API. (`{{ params.PROJECT_ID }}` in the source is filled in by the CLI. The short form `apple-relay@` is
   not: CLI 15.37.0 sends it as it is to Cloud Run.)
+- Every answer of the relay carries `x-build`, the value of [`lib/build_id.dart`](lib/build_id.dart), which a deploy
+  script can write anew to tell builds apart.
 - `Invoker.private()`: nobody without a role can call it. Opening it is
   [a step of its own](../apple_relay/README.md#3a-firebase-hosting-and-a-dart-function-experimental), and so is
   closing it before an update.

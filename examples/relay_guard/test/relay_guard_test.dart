@@ -572,12 +572,13 @@ void main() {
     Future<(HttpServer, RawSocket)> connect(
       String head, {
       Duration bodyTimeout = const Duration(seconds: 3),
+      Duration refusalGrace = const Duration(milliseconds: 100),
     }) async {
       final HttpServer server = await serveGuarded(
         handler(
           path: 'errors',
           bodyTimeout: bodyTimeout,
-          refusalGrace: const Duration(milliseconds: 100),
+          refusalGrace: refusalGrace,
         ),
         InternetAddress.loopbackIPv4,
         0,
@@ -619,7 +620,13 @@ void main() {
         // Answered, and then a byte: one that reaches a closed socket is answered with a reset, which discards
         // what the client has not read yet.
         await Future<void>.delayed(
-          Duration(milliseconds: e.key == 408 ? 250 : 170),
+          Duration(
+            milliseconds: switch (e.key) {
+              408 => 250,
+              413 => 50,
+              _ => 150,
+            },
+          ),
         );
         socket.write(<int>[97]);
         await Future<void>.delayed(const Duration(milliseconds: 30));
@@ -631,37 +638,104 @@ void main() {
       });
     }
 
-    for (final int status in <int>[404, 401, 503]) {
-      test('and finishes late gets its $status, and is let go at once', () async {
+    for (final int status in <int>[404, 401, 503, 413]) {
+      test('and then finishes is let go at once with its $status', () async {
         final (HttpServer server, RawSocket socket) = await connect(
           refused[status]!,
+          refusalGrace: const Duration(seconds: 1),
         );
-        // Long after the grace, and within the time an accepted body has: a client that reads its answer only
-        // once it has sent everything.
-        for (int i = 0; i < 25; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-          socket.write(<int>[97, 97]);
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        // After its answer (a 413 comes at once), and well within the time it stays.
+        await Future<void>.delayed(
+          Duration(milliseconds: status == 413 ? 300 : 1300),
+        );
+        expect(server.connectionsInfo().total, 1);
+        socket.write(latin1.encode(status == 413 ? '0\r\n\r\n' : 'a' * 50));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
         expect(
           latin1.decode(socket.read() ?? <int>[]),
           startsWith('HTTP/1.1 $status '),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 100));
         expect(server.connectionsInfo().total, 0);
       });
     }
 
-    test('and withholds its body holds no connection longer than an '
-        'accepted one', () async {
-      final (HttpServer server, RawSocket _) = await connect(
-        refused[404]!,
-        bodyTimeout: const Duration(milliseconds: 600),
+    for (final int status in <int>[404, 413, 408]) {
+      test('and withholds its body holds no connection longer than the grace '
+          'again, whatever the body may take: $status', () async {
+        final (HttpServer server, RawSocket _) = await connect(
+          refused[status]!,
+          bodyTimeout: status == 408
+              ? const Duration(milliseconds: 300)
+              : const Duration(seconds: 10),
+          refusalGrace: const Duration(milliseconds: 300),
+        );
+        await Future<void>.delayed(
+          Duration(milliseconds: status == 413 ? 100 : 450),
+        );
+        expect(server.connectionsInfo().total, 1);
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        expect(server.connectionsInfo().total, 0);
+      });
+    }
+
+    // A slot that was not given back would be missing in the second and third round.
+    test('is one of 20 at a time that stay after their answer', () async {
+      final List<HttpServer> servers = <HttpServer>[
+        for (int i = 0; i < 2; i++)
+          await serveGuarded(
+            handler(
+              path: 'errors',
+              refusalGrace: const Duration(milliseconds: 700),
+            ),
+            InternetAddress.loopbackIPv4,
+            0,
+          ),
+      ];
+      for (final HttpServer server in servers) {
+        addTearDown(() => server.close(force: true));
+      }
+      int held() => servers.fold(
+        0,
+        (int n, HttpServer s) => n + s.connectionsInfo().total,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      expect(server.connectionsInfo().total, 1);
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      expect(server.connectionsInfo().total, 0);
+      for (int round = 0; round < 3; round++) {
+        final List<Socket> sockets = <Socket>[];
+        int answered = 0;
+        for (int i = 0; i < 400; i++) {
+          // The limit is of the process, not of one middleware.
+          final Socket socket = await Socket.connect(
+            InternetAddress.loopbackIPv4,
+            servers[i % 2].port,
+          );
+          socket.done.ignore();
+          bool first = true;
+          socket.listen((_) {
+            if (first) {
+              answered++;
+            }
+            first = false;
+          }, onError: (_) {});
+          socket.write(i % 4 < 2 ? refused[404]! : refused[401]!);
+          sockets.add(socket);
+        }
+        final Stopwatch watch = Stopwatch()..start();
+        while (answered < 400 && watch.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(answered, 400);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(held(), inInclusiveRange(1, 20));
+        if (round == 0) {
+          // They go away while they are waited for.
+          for (final Socket socket in sockets) {
+            socket.destroy();
+          }
+        }
+        await Future<void>.delayed(
+          Duration(milliseconds: round == 0 ? 200 : 900),
+        );
+        expect(held(), 0);
+      }
     });
   });
 

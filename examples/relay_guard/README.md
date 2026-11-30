@@ -23,8 +23,9 @@ checks anyone could use it to write into your project.
 It answers 404, 405, 415, 413, 408, 400, 401, 429 (`Retry-After: 60`) or 503 (`Retry-After: 30`, when the keys
 that check the tokens could not be fetched), with `Connection: close` and without saying why: the reason goes to
 `log`. A refusal waits at most `refusalGrace` (2 s) for a body it does not need, so it reaches a client that withholds
-its body; the connection then stays until that body ends, for as long as an accepted body may take (`bodyTimeout`,
-10 s), so that a client still sending does not lose the answer. The handler behind it reads `callerOf(request)` (the verified app id and uid) and `bodyOf(request)`.
+its body; the connection then stays until that body ends, for 2 s at most and for at most 20 refusals at a time in the
+process. The price: a client that is still sending after its 2 s + 2 s (or at once, beyond the 20) may see a reset
+instead of its answer. The handler behind it reads `callerOf(request)` (the verified app id and uid) and `bodyOf(request)`.
 
 Serve it with `serveGuarded(handler, address, port)` instead of `shelf_io.serve`: it destroys every connection
 20 seconds after it was accepted, because a client that sends the headers and never the body would otherwise
