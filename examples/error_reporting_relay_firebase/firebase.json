@@ -4,8 +4,9 @@
       "source": ".",
       "codebase": "error-reporting-relay",
       "runtime": "dart3",
+      "predeploy": ["dart tool/predeploy.dart"],
       "disallowLegacyRuntimeConfig": true,
-      "ignore": [".dart_tool", "build", "test", ".env", ".env.*", "*.local", "*.log", ".git"]
+      "ignore": [".dart_tool", "build", "test", "tool", ".deploy_nonce", ".env", ".env.*", "*.local", "*.log", ".git"]
     }
   ]
 }

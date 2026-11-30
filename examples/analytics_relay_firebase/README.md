@@ -35,7 +35,8 @@ In `.env` in this directory (ignored by git and not uploaded):
 | `REQUIRE_USER` | `false` also lets requests without a user through. Default `true` |
 
 The account needs no project role. It needs one binding, on the one secret: `roles/secretmanager.secretAccessor`
-(Secret Manager Secret Accessor) on `GA_API_SECRET`. The CLI adds that binding itself when it is missing. Use an account of its own, never the default compute account.
+(Secret Manager Secret Accessor) on `GA_API_SECRET`. The CLI adds that binding itself when it is missing. The
+secret must exist before the deploy; do not let the CLI create one. Use an account of its own, never the default compute account.
 
 ## Deploy
 
@@ -44,18 +45,23 @@ Replace `my-project` in `bin/server.dart` (and in the golden manifest), then:
 ```
 gcloud services enable run.googleapis.com secretmanager.googleapis.com firebaseappcheck.googleapis.com
 gcloud iam service-accounts create analytics-relay
-read -rs S; printf '%s' "$S" | gcloud secrets create GA_API_SECRET --replication-policy automatic --data-file=-; unset S
 gcloud secrets add-iam-policy-binding GA_API_SECRET \
   --member serviceAccount:analytics-relay@my-project.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor
 dart test
-FIREBASE_CLI_EXPERIMENTS=dartfunctions firebase deploy --only functions:analytics-relay
+N=$(openssl rand -hex 32); echo "$N" > .deploy_nonce
+RELAY_DEPLOY_NONCE=$N FIREBASE_CLI_EXPERIMENTS=dartfunctions firebase deploy --non-interactive --only functions:analytics-relay
 ```
+
+A bare `firebase deploy` is refused: the predeploy hook ([`tool/predeploy.dart`](tool/predeploy.dart)) wants that nonce,
+once and within five minutes. Accept no error of the CLI: "successfully deployed but could not set up cleanup policy" is
+printed before the errors of the deploy itself. Afterwards check the **serving** revision, not the template: one, at
+100 %, without tags.
 
 The app posts to `https://<service URL>/collect`. While the function is private, a caller with the Cloud Run Invoker role
 sends its identity token in `X-Serverless-Authorization`, so that `Authorization` stays free for the Firebase ID token.
 
 **An update of an open function is public before it is checked**: the CLI puts the new revision in service first and
-applies `private` afterwards, and not at all if it fails in between. Close it first, see the anonymous 403, then deploy.
+applies `private` afterwards, and not at all if it fails in between. Close it first and wait until it is closed (below).
 
 ## Open and close
 
@@ -67,7 +73,9 @@ gcloud run services add-iam-policy-binding analyticsrelay --region europe-west1 
 gcloud run services remove-iam-policy-binding analyticsrelay --region europe-west1 --member allUsers --role roles/run.invoker
 ```
 
-The second line closes it. Removing a binding takes a while to reach the front end: an anonymous request must get 403.
+The second line closes it, but not at once: a removed binding can take 7 minutes or longer to reach every front end. It
+is closed after an unbroken run of at least 10 minutes of anonymous 403; until then it is closing. One 403 proves
+nothing. Deleting the service is the fast stop.
 
 ## What stops a stranger from spending the quota of Google Analytics
 

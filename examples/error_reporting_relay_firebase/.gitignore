@@ -3,3 +3,4 @@
 bin/server
 functions.yaml
 build/
+.deploy_nonce

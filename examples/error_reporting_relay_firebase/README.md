@@ -46,14 +46,20 @@ gcloud iam service-accounts create error-reporting-relay
 gcloud projects add-iam-policy-binding my-project --condition None \
   --member serviceAccount:error-reporting-relay@my-project.iam.gserviceaccount.com --role roles/errorreporting.writer
 dart test
-FIREBASE_CLI_EXPERIMENTS=dartfunctions firebase deploy --only functions:error-reporting-relay
+N=$(openssl rand -hex 32); echo "$N" > .deploy_nonce
+RELAY_DEPLOY_NONCE=$N FIREBASE_CLI_EXPERIMENTS=dartfunctions firebase deploy --non-interactive --only functions:error-reporting-relay
 ```
+
+A bare `firebase deploy` is refused: the predeploy hook ([`tool/predeploy.dart`](tool/predeploy.dart)) wants that nonce,
+once and within five minutes. Accept no error of the CLI: "successfully deployed but could not set up cleanup policy" is
+printed before the errors of the deploy itself. Afterwards check the **serving** revision, not the template: one, at
+100 %, without tags.
 
 The app posts to `https://<service URL>/errors`. While the function is private, a caller with the Cloud Run Invoker role
 sends its identity token in `X-Serverless-Authorization`, so that `Authorization` stays free for the Firebase ID token.
 
 **An update of an open function is public before it is checked**: the CLI puts the new revision in service first and
-applies `private` afterwards, and not at all if it fails in between. Close it first, see the anonymous 403, then deploy.
+applies `private` afterwards, and not at all if it fails in between. Close it first and wait until it is closed (below).
 
 ## Open and close
 
@@ -65,7 +71,9 @@ gcloud run services add-iam-policy-binding errorreportingrelay --region europe-w
 gcloud run services remove-iam-policy-binding errorreportingrelay --region europe-west1 --member allUsers --role roles/run.invoker
 ```
 
-The second line closes it. Removing a binding takes a while to reach the front end: an anonymous request must get 403.
+The second line closes it, but not at once: a removed binding can take 7 minutes or longer to reach every front end. It
+is closed after an unbroken run of at least 10 minutes of anonymous 403; until then it is closing. One 403 proves
+nothing. Deleting the service is the fast stop.
 
 ## What stops a stranger from spending the quota of Error Reporting
 
