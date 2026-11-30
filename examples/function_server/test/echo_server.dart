@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:function_server/function_server.dart';
 
 int waiting = 0;
+int bodies = 0;
+final List<(int, Timer)> timers = <(int, Timer)>[];
 bool end = false;
 Future<void>? shared;
 late Future<void> Function() failing;
@@ -30,6 +32,11 @@ Future<Answer> handle(Exchange x) async {
     case '/stats':
       return Answer.json(200, <String, Object>{
         'waiting': waiting,
+        'bodies': bodies,
+        'timers': <int>[
+          for (final (int ms, Timer t) in timers)
+            if (t.isActive) ms,
+        ],
         'rss': ProcessInfo.currentRss >> 20,
       });
     case '/slow':
@@ -59,6 +66,25 @@ Future<Answer> handle(Exchange x) async {
     case '/over2':
       x.whenBodyOver(() {});
       x.whenBodyOver(() {});
+    case '/note': // what it was given, also when nobody hears the answer
+      final Body b = await x.read();
+      await log('note', <String, Object>{
+        'refusal': b.refusal ?? 0,
+        'n': b.refusal == null ? b.bytes.length : 0,
+      });
+      return Answer(200);
+    case '/bodies': // counts the body when it is over, and stays
+      x.whenBodyOver(() => bodies++);
+      await Future<void>.delayed(ms * 3000);
+      return Answer(200);
+    case '/refusebody':
+      x.whenBodyOver(() => bodies++);
+      return Answer(403);
+    case '/lateBodies': // asks when it has its answer and nothing reads the body any more
+      unawaited(
+        Future<void>.delayed(ms * 1300, () => x.whenBodyOver(() => bodies++)),
+      );
+      return Answer(403);
     case '/shared':
       await (shared ??= Future<void>.delayed(ms * 300, mark));
     case '/sharedboot':
@@ -106,7 +132,24 @@ Future<Answer> handle(Exchange x) async {
   });
 }
 
-void main() => guardProcess(
+/// With TIMERS set, every timer of 100 ms or more is told when it is made, and kept.
+void main() => Platform.environment['TIMERS'] == null
+    ? serve()
+    : runZoned(
+        serve,
+        zoneSpecification: ZoneSpecification(
+          createTimer: (Zone self, ZoneDelegate parent, Zone zone, d, f) {
+            final Timer t = parent.createTimer(zone, d, f);
+            if (d.inMilliseconds >= 100) {
+              timers.add((d.inMilliseconds, t));
+              stderr.writeln('timer ${d.inMilliseconds}');
+            }
+            return t;
+          },
+        ),
+      );
+
+void serve() => guardProcess(
   () => neverReturn(() async {
     final Completer<void> here = Completer<void>();
     failing = () {

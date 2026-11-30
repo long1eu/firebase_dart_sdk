@@ -527,6 +527,155 @@ void main() {
     );
   });
 
+  Future<Map<String, Object?>> stats() async =>
+      jsonDecode(tail(await ask(head('/stats', length: 0))))
+          as Map<String, Object?>;
+  // Another binary, or another environment, in the place of the one that setUp started.
+  Future<void> restart({
+    String? binary,
+    Map<String, String> env = const <String, String>{},
+  }) async {
+    process.kill(ProcessSignal.sigkill);
+    await process.exitCode;
+    output.clear();
+    process = await Process.start(
+      binary ?? '${dir.path}/server',
+      <String>[],
+      environment: <String, String>{'PORT': '$port', ...env},
+    );
+    process.stdout.transform(utf8.decoder).listen(output.write);
+    process.stderr.transform(utf8.decoder).listen(output.write);
+    for (int i = 0; i < 100 && !'$output'.contains('listening'); i++) {
+      await wait(20);
+    }
+  }
+
+  // Whatever the status: what the handler was given.
+  final Map<String, (String, String)> broken = <String, (String, String)>{
+    'a length, half closed': ('${head('/note')}aa', 'shutdown'),
+    'a length, left': ('${head('/note')}aa', 'close'),
+    'a length, reset': ('${head('/note')}aa', 'rst'),
+    'a chunk, half closed': (
+      '${head('/note', length: null)}2\r\naa\r\n',
+      'shutdown',
+    ),
+    'a chunk, left': ('${head('/note', length: null)}2\r\naa\r\n', 'close'),
+    'a chunk, reset': ('${head('/note', length: null)}2\r\naa\r\n', 'rst'),
+    'a part of a chunk, half closed': (
+      '${head('/note', length: null)}5\r\naa',
+      'shutdown',
+    ),
+    'a chunk that is none': (
+      '${head('/note', length: null)}2\r\naa\r\nZZ\r\n',
+      '',
+    ),
+  };
+  broken.forEach((String name, (String, String) how) {
+    test('a body that broke off is never whole: $name', () async {
+      await ask(how.$1, leave: how.$2.isEmpty ? null : how.$2, after: 100);
+      await wait(1000);
+      expect('$output', contains('"event":"note","refusal":4'));
+      expect('$output', isNot(contains('"event":"note","refusal":0')));
+    });
+  });
+  test('control: a whole one is noted as whole', () async {
+    await ask(head('/note'), then: bytes(50));
+    await wait(100);
+    expect('$output', contains('"event":"note","refusal":0,"n":50'));
+  });
+  test('whenBodyOver: at the end of the body, not of the request', () async {
+    final Future<Seen> open = ask(head('/bodies'), then: bytes(50), after: 300);
+    await wait(200);
+    expect((await stats())['bodies'], 0);
+    await wait(500);
+    expect((await stats())['bodies'], 1, reason: 'and the handler works on');
+    expect((await open).status, 200);
+    expect((await stats())['bodies'], 1, reason: 'once');
+  });
+  test('whenBodyOver: when a body that does not end is given up', () async {
+    await ask(head('/refusebody'));
+    expect((await stats())['bodies'], 1);
+  });
+  test('whenBodyOver: at once, when the body is read no more', () async {
+    await ask(head('/lateBodies'));
+    await wait(700);
+    expect((await stats())['bodies'], 1);
+  });
+  test('the timers of a request: these, and none after its answer', () async {
+    await restart(env: <String, String>{'TIMERS': '1'});
+    const int dog = 4000, deadline = 7000, answer = 3000, linger = 1000;
+    Future<List<Object?>> active() async {
+      // Its own three are those of /stats.
+      final List<Object?> all = (await stats())['timers']! as List<Object?>;
+      all
+        ..remove(dog)
+        ..remove(deadline);
+      return all.where((Object? t) => t != 10000).toList()..sort();
+    }
+
+    expect(await active(), isEmpty);
+    final Future<Seen> hang = ask(head('/hang', length: 0));
+    await wait(200);
+    expect(await active(), <int>[dog, deadline]);
+    final Future<Seen> refused = ask(head('/refuse'));
+    await wait(200);
+    expect(await active(), <int>[
+      linger,
+      answer,
+      dog,
+      deadline,
+    ], reason: 'answered: its watchdog is gone, and its deadline a new one');
+    await refused;
+    expect(await active(), <int>[dog, deadline]);
+    expect((await hang).ms, inInclusiveRange(3800, 4600));
+    await wait(100);
+    expect(await active(), isEmpty);
+  });
+  test('the timers of the end: whatever hangs, it ends', () async {
+    await restart(env: <String, String>{'TIMERS': '1'});
+    process.kill();
+    expect(await process.exitCode.timeout(const Duration(seconds: 2)), 0);
+    await wait(50);
+    expect(
+      '$output'.split('\n'),
+      containsAll(<String>['timer 9500', 'timer 200']),
+    );
+  });
+  test('the server closes by itself: 70', () async {
+    final Directory copy = Directory('${dir.path}/closes/lib/src')
+      ..createSync(recursive: true);
+    for (final File f in Directory('lib/src').listSync().whereType<File>()) {
+      f.copySync('${copy.path}/${f.uri.pathSegments.last}');
+    }
+    final File server = File('${copy.path}/server.dart');
+    const String at = '  serverStarted();\n';
+    final String source = server.readAsStringSync();
+    expect(at.allMatches(source), hasLength(1));
+    server.writeAsStringSync(
+      source.replaceFirst(
+        at,
+        '$at  Timer(const Duration(seconds: 1), server.close);\n',
+      ),
+    );
+    File(
+      'lib/function_server.dart',
+    ).copySync('${copy.parent.path}/function_server.dart');
+    final File echo = File('${copy.parent.path}/echo.dart');
+    echo.writeAsStringSync(
+      File(
+        'test/echo_server.dart',
+      ).readAsStringSync().replaceFirst('package:function_server/', ''),
+    );
+    final ProcessResult r = await Process.run(
+      Platform.resolvedExecutable,
+      <String>['compile', 'exe', echo.path, '-o', '${dir.path}/closes/server'],
+    );
+    expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+    await restart(binary: '${dir.path}/closes/server');
+    expect((await ask(head('/', length: 2), then: bytes(2))).status, 200);
+    expect(await process.exitCode.timeout(const Duration(seconds: 3)), 70);
+  });
+
   test('SIGTERM after aborts: nothing is held, 0 at once', () async {
     for (final String how in <String>['close', 'rst', 'shutdown']) {
       unawaited(ask('${head('/')}aa', leave: how, after: 50).then((_) {}));
