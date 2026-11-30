@@ -14,7 +14,7 @@ One maintainer; most of the recent code was written with Claude Code and reviewe
 
 ## Firebase on Linux desktop (Flutter)
 
-What runs on Linux today. "Released" means on pub.dev (checked 2026-11-29); "main" means on this branch and not
+What runs on Linux today. "Released" means on pub.dev (checked 2026-11-30); "main" means on this branch and not
 yet released. Test depth is stated per row because it differs: a "fake" suite runs against a stand-in server, an
 "emulator" suite against Google's Firebase emulator, "production" means a real project.
 
@@ -24,7 +24,7 @@ yet released. Test depth is stated per row because it differs: a "fake" suite ru
 | Cloud Firestore | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) 0.1.3 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) 0.3.3, [`_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) 0.1.3 | listeners, queries, transactions, offline cache on disk ([parity](docs/parity.md)) | unit, emulator over three transports, a 15-check production kit run once (13 passed, 2 skipped), example app built and run on Debian 13 |
 | Realtime Database | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) 0.1.0 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) 0.1.1, [`_sqlite`](firebase_database/firebase_database_dart_sqlite/) 0.1.1 | first release ([parity](docs/database_parity.md)) | unit, emulator, FlutterFire's own `firebase_database` suite through the adapter, a 42-check production kit run once |
 | Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) 0.2.1 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) 0.2.1 | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
-| Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0, unreleased | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.0 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.0, unreleased | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
+| Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0 | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.0 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.0 | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
 | Analytics | `firebase_analytics_dart_platform` 0.1.0-dev.1, unreleased | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) 0.1.0-dev.1, unreleased | events over the GA4 Measurement Protocol, through a relay you run ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
 | Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) 0.1.0-dev.2, unreleased | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
 | A/B Testing | none | through Remote Config (below) | experiments handed to the analytics client on activate | unit |
@@ -63,7 +63,8 @@ dependencies:
 Complete apps, each written only against the official API (a few lines of `pubspec.yaml` are the only sign of this
 SDK): [`flutterfire_on_linux`](examples/flutterfire_on_linux/) (Firestore, with an offline switch and a disk cache),
 [`flutterfire_database_on_linux`](examples/flutterfire_database_on_linux/),
-[`flutterfire_storage_on_linux`](examples/flutterfire_storage_on_linux/) and
+[`flutterfire_storage_on_linux`](examples/flutterfire_storage_on_linux/),
+[`flutterfire_remote_config_on_linux`](examples/flutterfire_remote_config_on_linux/) (Remote Config, run against a real project) and
 [`error_reporting_on_linux`](examples/error_reporting_on_linux/) (also builds on Windows). The [guide](docs/guides/flutterfire_platform.md)
 has the details.
 
@@ -122,8 +123,8 @@ has the details.
 | [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | unreleased 0.1.0 | VM, Chrome | Gemini through Firebase AI Logic ([parity](docs/ai_logic_parity.md)); unit, Chrome |
 | [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | unreleased 0.1.0 | VM (gRPC), Chrome (REST) | queries and mutations ([parity](docs/data_connect_parity.md)); Data Connect emulator, not run against production |
 
-pub.dev scores (checked 2026-11-29): 160 of 160 for every package on pub.dev except `cloud_firestore_dart` (140) and
-`google_sign_in_dartio` (150). The Linux rows above list the other published packages.
+pub.dev scores (checked 2026-11-30): 160 of 160 for every package on pub.dev except `cloud_firestore_dart` (140),
+`google_sign_in_dartio` (150) and the internal `_firebase_transport_dart` (150). The Linux rows above list the other published packages.
 
 ## How it is built and verified
 
@@ -132,13 +133,13 @@ pub.dev scores (checked 2026-11-29): 160 of 160 for every package on pub.dev exc
   with a parity document that compares method by method ([index](docs/guides/features.md)). Deliberate deviations are
   written down with the test that pins each ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the
   `docs/<product>_decisions.md` files).
-- **CI** ([`ci.yml`](.github/workflows/ci.yml): 38 jobs, plus [`nightly.yml`](.github/workflows/nightly.yml)): unit
+- **CI** ([`ci.yml`](.github/workflows/ci.yml): about 40 jobs, plus [`nightly.yml`](.github/workflows/nightly.yml)): unit
   suites on Dart 3.8.0 (the lowest supported SDK) and on stable; the Firestore emulator suites over gRPC, WebChannel
   and WebChannel with long polling, and the Enterprise emulator; the Storage, Database, Functions and Data Connect
   emulators; Chrome jobs for dart2js and dart2wasm; a public-API scan of every package; real-store jobs for the
   secret stores (libsecret on Linux, DPAPI on Windows, the Keychain on macOS, which is allowed to fail); Flutter
   builds. Nightly adds scale soaks and long property-test runs. The job table is in [`tool/README.md`](tool/README.md).
-- **Tests.** 1250 `*_test.dart` files across the packages. Test counts per suite, with the date they were taken, are
+- **Tests.** Over 1200 `*_test.dart` files across the packages. Test counts per suite, with the date they were taken, are
   in [docs/how_we_test.md](docs/how_we_test.md). Against production only the verification kits ran, once each
   (Firestore, Realtime Database), against one database and one test project.
 - **Review.** A change to network, storage, concurrency or security code is reviewed by a reviewer who did not write
@@ -152,7 +153,7 @@ pub.dev scores (checked 2026-11-29): 160 of 160 for every package on pub.dev exc
   - token providers that fail closed once their app is deleted: no token, and no write of the session afterwards
     (`firebase_auth_providers_dart` 0.4.3, on main, unreleased);
   - transports that cap response size, refuse redirects and require deadlines (`_firebase_transport_dart`, internal,
-    on main, unreleased; used by Remote Config and Installations);
+    used by Remote Config and Installations);
   - constant-time comparison of state and nonce, stricter ID-token reading, and owner-only cache files on Linux and
     macOS (`secure_flow` 0.4.2, on main, unreleased);
   - an RS256 signer with blinding and a fault check for service-account keys, and a relay example whose token
@@ -176,14 +177,13 @@ Versions below 1.0 follow semver as pub applies it; breaking changes are listed 
   ([support policy](docs/support_policy.md)).
 - **Mostly emulators.** Against production, only the Firestore and Realtime Database kits ran, once each, and the
   Remote Config example app (Remote Config has no emulator). The Linux runs on record were in Debian 13 and Linux
-  arm64 containers under a virtual display, none on a physical desktop; the Auth and Storage adapters have not yet
+  arm64 containers and on an x86_64 Ubuntu runner, under a virtual display, none on a physical desktop; the Auth and Storage adapters have not yet
   run in a Linux desktop build.
 - **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
   Chrome only.
-- **Unreleased:** Remote Config and Installations with their adapter, Analytics with its adapter, Error Reporting,
+- **Unreleased:** Analytics with its adapter, Error Reporting,
   App Check, Functions, AI Logic and Data Connect. The fixes marked "on main" wait for the next release round.
-- **Next**, from the open work: the Analytics reports check (24 to 48 hours), a first release of the Remote Config
-  and Installations clients after a check against production, running each Linux adapter in a desktop build, and the
+- **Next**, from the open work: the Analytics reports check (24 to 48 hours), the first Windows and macOS runs of the Remote Config adapter, running each Linux adapter in a desktop build, and the
   Realtime Database large-snapshot benchmark report. Gaps are listed per product in the parity documents and in
   [docs/guides/features.md](docs/guides/features.md).
 
