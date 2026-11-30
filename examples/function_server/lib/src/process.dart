@@ -9,8 +9,9 @@ bool _started = false;
 /// only) from now on, and ends the process before.
 void serverStarted() => _started = true;
 
-/// The zone value that says that a zone is inside [guardProcess].
-final Object guarded = Object();
+/// The error zone of [guardProcess].
+Zone? get guardedZone => _guarded;
+Zone? _guarded;
 
 /// Runs [boot], around everything else in `main`, which must be this one expression: what was made before
 /// is outside. If it ever ends, the process ends with 70.
@@ -18,6 +19,7 @@ void guardProcess(Future<void> Function() boot) {
   // One error zone for the whole process.
   runZonedGuarded(
     () async {
+      _guarded = Zone.current.errorZone;
       try {
         await boot();
       } finally {
@@ -25,12 +27,11 @@ void guardProcess(Future<void> Function() boot) {
       }
     },
     (Object e, _) {
-      log(const Word('uncaught'), <String, Object>{'type': e.runtimeType});
+      logError('uncaught', e);
       if (!_started) {
         exit(70);
       }
     },
-    zoneValues: <Object?, Object?>{guarded: true},
   );
 }
 

@@ -4,7 +4,7 @@ library;
 
 import 'package:function_server/function_server.dart';
 import 'package:function_server/src/log.dart'
-    show LogLimit, lineCap, lineOf, maxLines;
+    show LineLimit, countedLines, functionLines, lifeLines, lineCap, lineOf;
 import 'package:test/test.dart';
 
 const Duration s = Duration(seconds: 1);
@@ -212,12 +212,35 @@ void main() {
       );
     });
   }
-  test('log does not fit where a text is expected', () {
-    expect(log, isNot(isA<void Function(String)>()));
-    expect(log, isNot(isA<void Function(String, Map<String, Object>)>()));
+  test('log: no text but its words', () {
+    const Set<String> words = <String>{'a', 'k'};
+    expect(
+      lineOf('a', <String, Object>{'k': 'a'}, words),
+      '{"event":"a","k":"a"}\n',
+    );
+    expect(
+      lineOf('secret', <String, Object>{'secret': 'secret'}, words),
+      '{"event":"other","other":"String"}\n',
+    );
+    final List<void Function(String)> sinks = <void Function(String)>[
+      Log(words).count,
+    ];
+    expect(sinks, hasLength(1));
   });
-  test('log: 60 lines a minute, 400 in all', () {
-    final LogLimit limit = LogLimit();
+  for (final Set<String> bad in <Set<String>>[
+    <String>{''},
+    <String>{'a b'},
+    <String>{'a\n'},
+    <String>{'"'},
+    <String>{'a' * 61},
+    <String>{for (int i = 0; i < 101; i++) 'w$i'},
+  ]) {
+    test('no words of a log: ${bad.first.length} ${bad.length}', () {
+      expect(() => Log(bad), throwsArgumentError);
+    });
+  }
+  test('log: lines a minute, lines in all', () {
+    final LineLimit limit = LineLimit(60, 400);
     int admitted(int minute) => <int>[
       for (int i = 0; i < 100; i++)
         if (limit.admit(minute)) i,
@@ -226,24 +249,60 @@ void main() {
       <int>[for (int m = 0; m < 9; m++) admitted(m)],
       <int>[60, 60, 60, 60, 60, 60, 40, 0, 0],
     );
-    final LogLimit other = LogLimit();
-    for (int i = 0; i < 100; i++) {
-      other.admit(5);
-    }
-    expect(other.admit(6), isTrue);
   });
-  test('log: every line fits', () {
-    for (final int n in <int>[0, 1, 3, 10, 1000]) {
-      for (final String key in <String>['k', 'k' * 500, 'é\n']) {
-        final String line = lineOf(Word(key), <String, Object>{
-          for (int i = 0; i < n; i++) '$i$key': Word(key),
-        });
-        expect(line.length, lessThanOrEqualTo(lineCap));
-        expect(line, matches(RegExp(r'^[\x20-\x7e]+\n$')));
-      }
+  test('log: all that can be written fits a pipe', () {
+    final int lines =
+        functionLines.inAll + countedLines.inAll + lifeLines.inAll;
+    expect(lines * lineCap, lessThanOrEqualTo(64 * 1024));
+    for (final int n in <int>[0, 1, 3, 10, 100]) {
+      final Set<String> words = <String>{
+        for (int i = 0; i < n; i++) 'w$i' * 10,
+      };
+      final String line = lineOf('e', <String, Object>{
+        for (final String w in words) w: w,
+      }, words);
+      expect(line.length, lessThanOrEqualTo(lineCap));
     }
-    expect(lineCap * maxLines, lessThanOrEqualTo(64 * 1024));
   });
+  for (final String blank in <String>[' ', '  ', ' a', 'a ']) {
+    test('no policy: "$blank"', () {
+      expect(
+        () => Answer.page(200, 'a', contentSecurityPolicy: blank),
+        throwsArgumentError,
+      );
+    });
+  }
+  test('the answers after an effect are checked at the start', () {
+    ServerOptions make(Answer a) => ServerOptions(
+      buildId: 'b1',
+      serviceTimeout: s * 20,
+      answerCap: 100,
+      answers: <Answer>[a],
+    );
+    expect(make(Answer(204)), isNotNull);
+    expect(() => make(Answer.json(200, 'a' * 99)), throwsArgumentError);
+  });
+  test('an effect ends before the process and before the watchdog', () {
+    ServerOptions make(Duration effect, Duration watchdog) => ServerOptions(
+      buildId: 'b1',
+      serviceTimeout: s * 60,
+      watchdog: watchdog,
+      effectTime: effect,
+    );
+    expect(make(s * 6, s * 12), isNotNull);
+    expect(() => make(s * 7, s * 50), throwsArgumentError);
+    expect(
+      () => make(s * 6 + const Duration(milliseconds: 1), s * 50),
+      throwsArgumentError,
+    );
+    expect(() => make(s * 6, s * 8), throwsArgumentError);
+    expect(make(s * 6, s * 9), isNotNull);
+  });
+  test('a body of an answer can be read', () {
+    expect(Answer.json(200, <int>[1]).body, '[1]');
+    expect(Answer(204).body, '');
+  });
+
   test('the server runs only inside guardProcess', () async {
     await expectLater(
       serveForEver((_) async => Answer(200), options()),

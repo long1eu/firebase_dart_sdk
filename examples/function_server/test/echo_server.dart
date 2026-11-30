@@ -5,10 +5,15 @@ import 'dart:io';
 import 'package:function_server/function_server.dart';
 import 'package:function_server/src/server.dart' show active;
 
+final Log log = Log(const <String>{
+  'afterwards', 'refusal', 'over', 'note', 'half', 'freed', 'bad', 'a', 'b', //
+  'c', 'd', 'one', 'two', 'long', 'key',
+});
 int waiting = 0;
 int bodies = 0;
 final List<(int, Timer)> timers = <(int, Timer)>[];
 bool end = false;
+final bool pages = Platform.environment['FAILED'] == 'page';
 bool endThrows = false;
 Future<void>? shared;
 final Redirects redirects = Redirects(
@@ -51,7 +56,7 @@ Future<Answer> handle(Exchange x) async {
     case '/afterwards': // a handler that goes on after its 504
       await Future<void>.delayed(ms * 4500);
       final Body b = await x.read();
-      await log(const Word('afterwards'), <String, Object>{
+      await log.line('afterwards', <String, Object>{
         'refusal': b.refusal ?? 0,
         'over': x.over,
       });
@@ -59,24 +64,19 @@ Future<Answer> handle(Exchange x) async {
       try {
         final Body b = await x.read();
         await Future<void>.delayed(ms * 20); // the line of the error first
-        await log(const Word('half'), <String, Object>{
-          'refusal': b.refusal ?? 0,
-        });
+        await log.line('half', <String, Object>{'refusal': b.refusal ?? 0});
         return Answer(200);
       } finally {
-        await log(const Word('freed'));
+        await log.line('freed');
       }
     case '/twice':
       await x.read();
       await x.read();
     case '/bytes': // a refusal that nobody looked at
       return Answer.json(200, (await x.read()).bytes.length);
-    case '/over2':
-      x.whenBodyOver(() {});
-      x.whenBodyOver(() {});
     case '/note': // what it was given, also when nobody hears the answer
       final Body b = await x.read();
-      await log(const Word('note'), <String, Object>{
+      await log.line('note', <String, Object>{
         'refusal': b.refusal ?? 0,
         'n': b.refusal == null ? b.bytes.length : 0,
       });
@@ -93,14 +93,49 @@ Future<Answer> handle(Exchange x) async {
         Future<void>.delayed(ms * 1300, () => x.whenBodyOver(() => bodies++)),
       );
       return Answer(403);
-    case '/stop2':
-      x.whenOver(() {});
-      x.whenOver(() {});
-    case '/stopback': // taken back, one may register again
-      x.whenOver(() => waiting -= 100);
-      x.whenOver(null);
+    case '/layers': // two layers: each takes back its own only, and one that throws stops none
+      final void Function() first = x.whenOver(() => waiting -= 100);
+      x.whenOver(mark);
       x.whenOver(() => waiting += 7);
+      first();
       await Completer<void>().future;
+    case '/bodylayers':
+      final void Function() first = x.whenBodyOver(() => bodies += 100);
+      x.whenBodyOver(mark);
+      x.whenBodyOver(() => bodies++);
+      first();
+      await x.read();
+      return Answer(200);
+    case '/forked': // an error zone of its own
+      final Completer<Answer> c = Completer<Answer>();
+      unawaited(
+        runZonedGuarded(() async {
+          await Future<void>.delayed(ms * 50, mark);
+          c.complete(Answer(200));
+        }, (_, _) {}),
+      );
+      return c.future;
+    case '/zoned': // a zone, no error zone
+      return runZoned(
+        () async => Answer.json(200, Zone.current[#a]),
+        zoneValues: <Object?, Object?>{#a: 'b'},
+      );
+    case '/count': // what a caller causes
+      log.count(x.rawQuery);
+      return Answer(403);
+    case '/tearoff':
+      <void Function(String)>[log.count].first('the text of a request');
+      return Answer(200);
+    case '/leftover':
+      await Future<void>.delayed(ms * 4300);
+      waiting = x.left.inMilliseconds + 1000;
+    case '/late2':
+      await Future<void>.delayed(ms * 1500);
+    case '/long':
+      await Future<void>.delayed(ms * 7100);
+      return Answer(200);
+    case '/noread': // whatever is declared, nobody reads it
+      return Answer.json((await x.read()).refusal ?? 200, 'read');
     case '/endthrow':
       end = true;
       mark();
@@ -184,7 +219,7 @@ Future<Answer> handle(Exchange x) async {
     case '/address':
       return Answer.json(200, x.remoteAddress);
     case '/badlog':
-      await log(const Word('bad'), <String, Object>{
+      await log.line('bad', <String, Object>{
         'a': Duration.zero,
         'b': double.nan,
         'c': Uri(),
@@ -192,12 +227,23 @@ Future<Answer> handle(Exchange x) async {
       });
       return Answer(200);
     case '/twolog':
-      unawaited(log(const Word('one')));
-      unawaited(log(const Word('two'), <String, Object>{'n': 2}));
+      unawaited(log.line('one'));
+      unawaited(log.line('two', <String, Object>{'n': 2}));
       return Answer(200);
     case '/longlog':
-      await log(const Word('long\u2028'), <String, Object>{
-        for (int i = 0; i < 50; i++) 'key$i': i,
+      await log.line('long', <String, Object>{
+        'a': 1e300,
+        'b': 1e300,
+        'c': 1e300,
+        'd': 'a',
+        'one': 1e300,
+        'two': 1e300,
+        'refusal': 1e300,
+        'over': 1e300,
+        'note': 1e300,
+        'half': 1e300,
+        'freed': 1e300,
+        'bad': 1e300,
       });
       return Answer(200);
     case '/204':
@@ -247,6 +293,27 @@ void main() async {
       guardProcess(() async {});
     case 'boot throws':
       guardProcess(() async => mark());
+    case 'options':
+      guardProcess(
+        () => neverReturn(
+          () => serveForEver(
+            handle,
+            ServerOptions(buildId: 'b1', serviceTimeout: ms * 14000),
+          ),
+        ),
+      );
+    case 'zone':
+      guardProcess(
+        () => neverReturn(
+          () => runZonedGuarded(
+            () => serveForEver(
+              handle,
+              ServerOptions(buildId: 'b1', serviceTimeout: ms * 20000),
+            ),
+            (_, _) {},
+          )!,
+        ),
+      );
     case 'early':
       guardProcess(() {
         Timer.run(mark);
@@ -294,6 +361,14 @@ void serve() => guardProcess(
         watchdog: ms * int.parse(Platform.environment['WATCHDOG'] ?? '4000'),
         answerTime: ms * 3000,
         answerCap: maxCap,
+        timedOut: pages
+            ? Answer.page(504, '<p>late', contentSecurityPolicy: 'x')
+            : null,
+        failed: switch (Platform.environment['FAILED']) {
+          'page' => Answer.page(500, '<p>bad', contentSecurityPolicy: 'x'),
+          'empty' => Answer(500),
+          _ => null,
+        },
         mustEnd: () => endThrows ? throw StateError('MARK') : end,
       ),
     );

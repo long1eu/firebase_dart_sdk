@@ -14,13 +14,14 @@ void main() {
   for (final String guard in <String>[
     'shared: false',
     '_body.pause();',
-    '_pause(); final bool closed = await inTime(response.close());',
+    'final bool closed = sentWhole && await inTime(response.close());',
     '!_failed && !_upgrades && (declared < 0 || _bytes.length == declared)',
     'if (!_paused && !_ended) { _paused = true; _body.pause(); }',
     'Timer( drainTime + drainRest + const Duration(milliseconds: 500), () => exit(code), );',
     '}).timeout(const Duration(milliseconds: 200));',
     '..deadline = _options.answerTime ..statusCode',
     'response.deadline = closed ? null : Duration.zero;',
+    '_pause(); response.deadline = Duration.zero;',
   ]) {
     test('there: $guard', () => expect(guard.allMatches(source), hasLength(1)));
   }

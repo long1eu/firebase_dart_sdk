@@ -111,7 +111,9 @@ final class Answer {
   }
 
   // One line of printable ASCII. Everything else could end the header, or the server.
-  static final RegExp _value = RegExp(r'^[\x20-\x7e]{1,8192}$');
+  static final RegExp _value = RegExp(
+    r'^[\x21-\x7e](?:[\x20-\x7e]{0,8190}[\x21-\x7e])?$',
+  );
 
   static int? _seconds(Duration? d) =>
       d == null ? null : (d.inMilliseconds / 1000).ceil();
@@ -143,6 +145,10 @@ final class Answer {
   Uri? get location => _location;
 
   final Uri? _location;
+
+  /// The whole body.
+  String get body => _body;
+
   final String _body;
   late final bool _page;
 }

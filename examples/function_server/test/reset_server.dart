@@ -31,7 +31,7 @@ Future<Answer> handle(Exchange x) async {
     case '/two':
       working += 2;
       x.whenOver(() => working--);
-      x.whenOver(() => working--); // throws
+      x.whenOver(() => working--);
       await Completer<void>().future;
     case '/stray':
       unawaited(Future<void>.delayed(ms * 50, mark));

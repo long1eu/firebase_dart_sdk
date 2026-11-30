@@ -12,6 +12,20 @@ import 'package:test/test.dart';
 
 typedef Seen = ({int? status, String text, String end, int ms, int? first});
 
+/// The next close of [s] resets the connection.
+void reset(RawSocket s) {
+  final Uint8List linger = Uint8List(8)..[0] = 1;
+  try {
+    s.setRawOption(
+      Platform.isMacOS
+          ? RawSocketOption(0xffff, 0x80, linger)
+          : RawSocketOption(1, 13, linger),
+    );
+  } on SocketException {
+    // The server was faster.
+  }
+}
+
 void main() {
   late Directory dir;
   late Process process;
@@ -52,6 +66,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
   });
+  setUp(() => expect('$output', contains('listening')));
   tearDown(() async {
     process.kill(ProcessSignal.sigkill);
     await process.exitCode;
@@ -112,25 +127,7 @@ void main() {
       s.shutdown(SocketDirection.send);
     } else if (leave != null && leave != 'half') {
       if (leave == 'rst') {
-        final Uint8List linger = Uint8List.fromList(<int>[
-          1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-        ]);
-        try {
-          s.setRawOption(
-            Platform.isMacOS
-                ? RawSocketOption(0xffff, 0x80, linger)
-                : RawSocketOption(1, 13, linger),
-          );
-        } on SocketException {
-          // The server was faster.
-        }
+        reset(s);
       }
       await s.close();
       return (status: null, text: '', end: 'left', ms: 0, first: null);
@@ -224,7 +221,7 @@ void main() {
           leave: 'shutdown',
           after: 50,
         )).status,
-        isNot(200),
+        anyOf(isNull, 400),
       );
       expect(
         (await ask(
@@ -232,7 +229,7 @@ void main() {
           leave: 'shutdown',
           after: 50,
         )).status,
-        isNot(200),
+        anyOf(isNull, 400),
       );
       expect(
         (await ask('${head(path, length: null)}2\r\naa\r\nZZ\r\n')).status,
@@ -429,7 +426,7 @@ void main() {
       },
     );
   }
-  for (final String path in <String>['/twice', '/bytes', '/over2', '/stop2']) {
+  for (final String path in <String>['/twice', '/bytes', '/forked']) {
     test('$path: misuse is a 500', () async {
       final Seen s = await ask('${head(path)}aa', wait: 5000);
       expect((s.status, '$output'.contains('StateError')), (500, true));
@@ -641,12 +638,14 @@ void main() {
     expect(
       '$output',
       contains(
-        RegExp('"event":"bad","a":"Duration","b":"double","c":"_\\w+","d":"'),
+        RegExp(
+          '"event":"bad","a":"Duration","b":"double","c":"_\\w+","d":"String"',
+        ),
       ),
     );
     expect('$output', isNot(contains('a text')));
     expect('$output', contains('{"event":"one"}\n{"event":"two","n":2}\n'));
-    expect('$output', contains('{"event":"long?","cut":true}\n'));
+    expect('$output', contains('{"event":"long","cut":true}\n'));
     expect('$output', contains('"event":"request","type":"StateError"'));
   });
   test('a body has its time from the head, not from read()', () async {
@@ -680,7 +679,8 @@ void main() {
   test('a client that half-closes and reads on', () async {
     Future<Seen> half(String h) => ask(h, leave: 'half', after: 50);
     expect((await half('${head('/')}${'a' * 50}')).status, 200);
-    expect((await half('${head('/')}aa')).status, anyOf(isNull, 400));
+    expect((await half('${head('/note')}aa')).status, anyOf(isNull, 200));
+    expect('$output', contains('"event":"note","refusal":400'));
     expect(
       (await half('${head('/', length: null)}2\r\naa\r\n')).status,
       anyOf(isNull, 400),
@@ -710,9 +710,12 @@ void main() {
   };
   broken.forEach((String name, (String, String) how) {
     test('a body that broke off is never whole: $name', () async {
+      await restart(
+        env: <String, String>{'WATCHDOG': '25000', 'BODYTIME': '20000'},
+      );
       await ask(how.$1, leave: how.$2.isEmpty ? null : how.$2, after: 100);
       await wait(1000);
-      expect('$output', contains('"event":"note","refusal":4'));
+      expect('$output', contains('"event":"note","refusal":400'));
       expect('$output', isNot(contains('"event":"note","refusal":0')));
     });
   });
@@ -720,6 +723,152 @@ void main() {
     await ask(head('/note'), then: bytes(50));
     await wait(100);
     expect('$output', contains('"event":"note","refusal":0,"n":50'));
+  });
+  test(
+    'the callbacks of layers: each taken back by itself, none stops another',
+    () async {
+      expect((await ask(head('/layers', length: 0))).status, 504);
+      expect((await ask(head('/bodylayers'), then: bytes(50))).status, 200);
+      final Map<String, Object?> s = await stats();
+      expect((s['waiting'], s['bodies']), (7, 1));
+      expect(
+        '$output',
+        contains('"event":"callback","type":"StateError","n":1'),
+      );
+    },
+  );
+  test('a zone that is no error zone may be made', () async {
+    expect(tail(await ask(head('/zoned', length: 0))), '"b"');
+  });
+  test(
+    'log: what a caller causes is one line and a number, and starves nothing',
+    () async {
+      for (int i = 0; i < 150; i++) {
+        await ask(head('/count?note', length: 0));
+        await ask(head('/count?text-of-the-caller$i', length: 0));
+      }
+      await ask(head('/tearoff', length: 0));
+      for (int i = 0; i < 20; i++) {
+        await ask(head('/throw', length: 0));
+      }
+      await wait(100);
+      final List<String> lines = '$output'.trim().split('\n').skip(1).toList();
+      expect(lines.toSet(), <String>{
+        '{"event":"note","n":1}',
+        '{"event":"other","n":1}',
+        '{"event":"request","type":"StateError","n":1}',
+      });
+      expect(lines, hasLength(3));
+      process.kill();
+      await process.exitCode;
+      await wait(50);
+      expect('$output', contains('{"event":"note","n":149}'));
+      expect('$output', contains('{"event":"other","n":150}'));
+      expect(
+        '$output',
+        contains('{"event":"request","type":"StateError","n":19}'),
+      );
+      expect('$output', contains('"event":"exit","active":0'));
+      expect('$output', isNot(contains('text')));
+    },
+  );
+  test('a body declared over the cap: 413 at once, whoever reads it', () async {
+    final Seen s = await ask(head('/noread', length: 1000000000));
+    expect((s.status, s.first! < 300), (413, true));
+  });
+  test(
+    'bytes after the body time are refused, also when the handler waits first',
+    () async {
+      final Seen s = await ask(
+        '${head('/late2')}aa',
+        then: bytes(48),
+        after: 1200,
+      );
+      expect(s.status, 408);
+    },
+  );
+  for (final String h in <String>[
+    'POST http:/refuse HTTP/1.1',
+    'POST foo:/refuse HTTP/1.1',
+    'POST http://x/refuse HTTP/1.1',
+    'POST //x/refuse HTTP/1.1',
+  ]) {
+    test('a whole address is no path: $h', () async {
+      final Seen s = await ask('$h\r\nHost: x\r\nContent-Length: 2\r\n\r\naa');
+      expect(s.status, 200, reason: 'the handler saw no /refuse');
+    });
+  }
+  test('no time is left once there is an answer', () async {
+    await ask(head('/leftover', length: 0));
+    await wait(700);
+    expect((await stats())['waiting'], 1000);
+  });
+  test('a second SIGTERM does not move the end', () async {
+    await restart(env: <String, String>{'WATCHDOG': '25000'});
+    final Future<Seen> open = ask(head('/hang', length: 0), wait: 14000);
+    await wait(200);
+    process.kill();
+    await wait(4000);
+    process.kill();
+    final Seen s = await open;
+    expect((s.status, s.ms < 8000), (504, true));
+  });
+  test('a closed stdout: it serves, and ends', () async {
+    process.kill(ProcessSignal.sigkill);
+    await process.exitCode;
+    process = await Process.start(
+      'sh',
+      <String>['-c', 'exec "\$0" >&-', '${dir.path}/server'],
+      environment: <String, String>{'PORT': '$port'},
+    );
+    process.stdout.drain<void>().ignore();
+    process.stderr.drain<void>().ignore();
+    await wait(500);
+    for (int i = 0; i < 5; i++) {
+      expect((await ask(head('/throw', length: 0))).status, 500);
+    }
+    process.kill();
+    expect(await process.exitCode.timeout(const Duration(seconds: 3)), 0);
+  });
+  test(
+    'the pages of a function: its 504, its 500, and one for an answer over the cap',
+    () async {
+      await restart(env: <String, String>{'FAILED': 'page'});
+      for (final (String path, int status, String body)
+          in <(String, int, String)>[
+            ('/hang', 504, '<p>late'),
+            ('/throw', 500, '<p>bad'),
+            ('/large', 500, '<p>bad'),
+          ]) {
+        for (final int length in <int>[0, 50]) {
+          final Seen s = await ask(head(path, length: length));
+          expect((s.status, tail(s)), (status, body));
+          expect(headersOf(s)['content-type'], 'text/html; charset=utf-8');
+          expect(headersOf(s)['content-security-policy'], 'x');
+        }
+      }
+    },
+  );
+  test('an empty 500 of a function is not late either', () async {
+    await restart(env: <String, String>{'FAILED': 'empty'});
+    for (final String path in <String>['/throw', '/large']) {
+      final Seen s = await ask(head(path));
+      expect((s.status, tail(s), s.first! < 300), (500, '{}', true));
+    }
+  });
+  test('wrong options say why, then 70; another error zone too', () async {
+    for (final (String ends, String why) in <(String, String)>[
+      ('options', 'watchdog + answerTime + 1 s must fit in serviceTimeout'),
+      ('zone', 'another error zone'),
+    ]) {
+      final ProcessResult r = await Process.run(
+        '${dir.path}/server',
+        <String>[],
+        environment: <String, String>{'PORT': '0', 'ENDS': ends},
+      );
+      expect((r.exitCode, '${r.stderr}'.contains(why)), (70, true));
+      expect('${r.stdout}', isEmpty);
+    }
   });
   test('whenBodyOver: at the end of the body, not of the request', () async {
     final Future<Seen> open = ask(head('/bodies'), then: bytes(50), after: 300);
@@ -979,7 +1128,10 @@ void main() {
     () async {
       final Seen s = await ask(head('/stray', length: 0));
       expect((s.status, tail(s)), (200, '"worked"'));
-      expect('$output', contains('"event":"uncaught","type":"StateError"'));
+      expect(
+        '$output',
+        contains('"event":"uncaught","type":"StateError","n":1'),
+      );
     },
   );
   test('the port is taken: 70', () async {
