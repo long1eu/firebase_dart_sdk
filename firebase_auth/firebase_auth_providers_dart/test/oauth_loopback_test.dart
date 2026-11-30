@@ -224,6 +224,9 @@ void main() {
   OAuthLoopbackProvider oidc({
     OAuthCodeExchange? exchangeCode,
     String redirectPath = '/',
+    Map<String, String> customParameters = const <String, String>{
+      'prompt': 'consent',
+    },
   }) => OAuthLoopbackProvider.oidc(
     providerId: 'oidc.fake',
     authorizationEndpoint: idp.base.resolve('/authorize'),
@@ -231,7 +234,7 @@ void main() {
     clientId: 'client-1',
     clientSecret: exchangeCode != null ? null : 'not-so-secret',
     exchangeCode: exchangeCode,
-    customParameters: <String, String>{'prompt': 'consent'},
+    customParameters: customParameters,
     redirectPath: redirectPath,
   );
 
@@ -272,6 +275,33 @@ void main() {
       );
     },
   );
+
+  test('customParameters cannot replace the parameters of the flow', () async {
+    const List<String> fixed = <String>[
+      'client_id',
+      'redirect_uri',
+      'response_type',
+      'scope',
+      'state',
+      'code_challenge',
+      'code_challenge_method',
+      'nonce',
+    ];
+    await run(
+      oidc(
+        customParameters: <String, String>{
+          for (final String name in fixed) name: 'http://127.0.0.1:1/custom',
+        },
+      ),
+    );
+    for (final String name in fixed) {
+      expect(
+        idp.authorization[name],
+        isNot('http://127.0.0.1:1/custom'),
+        reason: name,
+      );
+    }
+  });
 
   test(
     'direct exchange at the token endpoint returns the tokens and a credential',
