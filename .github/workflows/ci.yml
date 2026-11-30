@@ -2144,8 +2144,12 @@ jobs:
             echo "::error::Tests of google_sign_in_dartio were skipped."
             exit 1
           fi
-          if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
-            "$RUNNER_TEMP/flutter_summary.txt"; then
+          # Its web-only app test is a skip on the VM, so "0 skipped" cannot hold here: the gate
+          # looks for the skip reason of the emulator tests in the test log instead.
+          if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([1-9][0-9]* passed' \
+            "$RUNNER_TEMP/flutter_summary.txt" \
+            || grep -q 'Skip: Set FIREBASE_DATABASE_EMULATOR_HOST' \
+              "$TEST_LOG_DIR/firebase_database_dart_platform.test"; then
             echo "::error::Tests of firebase_database_dart_platform were skipped: FIREBASE_DATABASE_EMULATOR_HOST did not reach them."
             exit 1
           fi
