@@ -625,7 +625,8 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 30));
         expect(
           latin1.decode(socket.read() ?? <int>[]),
-          startsWith('HTTP/1.1 ${e.key} '),
+          // Whole: a client that has only the head waits for the rest.
+          allOf(startsWith('HTTP/1.1 ${e.key} '), endsWith('Refused.\n')),
         );
       });
     }
