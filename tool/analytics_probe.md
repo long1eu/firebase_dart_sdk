@@ -115,10 +115,12 @@ Options:
 
 - `--control-client-id=ID` sends the reporting events under a client id from gtag.js too (see The control).
 - `--region=eu` sends to `region1.google-analytics.com`.
+- `--validate-only` (with `--yes`) stops before `/mp/collect`: only the validation server is asked, and nothing is
+  recorded.
 - `--print` prints the three request bodies and exits. It needs no secret.
 - `--help` prints the usage.
 
-Exit codes: 0 when all three requests were accepted, 2 when it sent nothing for lack of `--yes`, 64 for a bad
+Exit codes: 0 when all three requests were accepted (or, with `--validate-only`, when step 1 was), 2 when it sent nothing for lack of `--yes`, 64 for a bad
 argument or a missing variable, and 1 when a request failed or was refused.
 
 ## Recording the result
