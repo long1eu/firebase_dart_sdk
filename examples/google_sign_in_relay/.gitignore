@@ -1,0 +1,5 @@
+.env
+.env.*
+bin/server
+functions.yaml
+.deploy_nonce

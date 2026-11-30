@@ -1,0 +1,14 @@
+name: function_server
+description: >-
+  The only server of a Cloud Functions for Firebase function in Dart
+  (experimental), started inside the registration callback, with a limit on
+  everything that a client can hold open.
+publish_to: none
+
+environment:
+  # No SDK after 3.13.7: it depends on how that dart:io drains and closes (README.md).
+  sdk: '>=3.9.0 <3.13.8'
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

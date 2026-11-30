@@ -287,6 +287,33 @@ jobs:
               - 'tool/analytics_probe_test/**'
               - '.github/workflows/ci.yml'
 
+  # examples/google_sign_in_relay holds a client secret and depends on how one dart:io drains and
+  # closes: its tests run the compiled function (Linux x64, as deployed) on exactly that SDK, which
+  # tool/test_all.sh skips on any other.
+  google-sign-in-relay:
+    name: google_sign_in_relay (compiled, Dart 3.13.7)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: 3.13.7
+      - working-directory: examples/function_server
+        run: |
+          dart pub get --enforce-lockfile
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test -j 1 -r expanded
+      - working-directory: examples/google_sign_in_relay
+        run: |
+          dart pub get --enforce-lockfile
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test -j 1 -r expanded
+
   # The unit suite (tool/test_all.sh) runs in two parallel legs per SDK: cloud_firestore_dart
   # alone (its tests take about 9 of the 11 minutes) and every other package with the examples.
   # A package added to PACKAGES in tool/test_all.sh must be added to the `others` leg of both

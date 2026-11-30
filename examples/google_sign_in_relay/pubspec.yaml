@@ -1,0 +1,23 @@
+name: google_sign_in_relay
+description: >-
+  The token relay of google_sign_in for desktop apps, as an experimental Cloud
+  Functions for Firebase function in Dart: it adds the client secret that
+  Google's token endpoint asks for.
+publish_to: none
+
+environment:
+  # Language version 3.12 (from 3.13 on the builder writes another command), and no SDK after
+  # 3.13.7: the server depends on how that dart:io drains and closes (README.md).
+  sdk: '>=3.12.0 <3.13.8'
+
+dependencies:
+  # Exactly this version: the function leans on runFunctions awaiting its callback (README.md).
+  firebase_functions: 0.8.0
+  # The only server of the process.
+  function_server:
+    path: ../function_server
+
+dev_dependencies:
+  build_runner: ^2.10.5
+  lints: ^6.0.0
+  test: ^1.25.0
