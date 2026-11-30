@@ -26,7 +26,13 @@ It takes Apple's `form_post` (which `AppleWebFlow` always asks for) on one path,
 
 - Takes only `POST`; any other method (a `GET` too) gets a 405, another path a 404, with the same headers and a page
   that does not echo the request.
-- Takes only `application/x-www-form-urlencoded`, at most 64 KiB.
+- Takes only `application/x-www-form-urlencoded`, at most 64 KiB, that arrives within 30 seconds (408): Apple's form
+  is a few KiB, so a phone at 140 bytes a second still makes it.
+- Ends every connection, so that a client that stalls cannot hold one ([`lib/serve.dart`](lib/serve.dart)): 10
+  seconds (up to 20) for the header, 60 for the request, and then 60 for the client to take the answer, which nothing
+  else cuts once it was started. A refusal waits for the body it does not want for 2 seconds at most, and stays
+  2 more after it while the client still sends. Every answer closes its connection. That is `bin/server.dart`; on the functions runtime (below) only the limits of the body and
+  of a refusal hold, for the requests that reach the relay.
 - `state` must match `^([0-9]{4,5})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$`, the port from 1024 to 65535. The
   target is always `http://127.0.0.1:<port>/<path>`: nothing else of the request chooses it, so it is no open
   redirect.

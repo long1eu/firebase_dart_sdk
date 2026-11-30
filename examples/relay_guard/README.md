@@ -22,12 +22,13 @@ checks anyone could use it to write into your project.
 
 It answers 404, 405, 415, 413, 408, 400, 401, 429 (`Retry-After: 60`) or 503 (`Retry-After: 30`, when the keys
 that check the tokens could not be fetched), with `Connection: close` and without saying why: the reason goes to
-`log`. The handler behind it reads `callerOf(request)` (the verified app id and uid) and `bodyOf(request)`.
+`log`. A refusal waits at most `refusalGrace` (2 s) for a body it does not need, so it reaches a client that withholds
+its body. The handler behind it reads `callerOf(request)` (the verified app id and uid) and `bodyOf(request)`.
 
 Serve it with `serveGuarded(handler, address, port)` instead of `shelf_io.serve`: it destroys every connection
 20 seconds after it was accepted, because a client that sends the headers and never the body would otherwise
-hold the connection forever (`dart:io` reads the body before it writes any answer). On Cloud Run also set
-`--timeout=30` and choose `--concurrency` and `--max-instances`.
+hold the connection forever where a handler answers without reading it (`dart:io` then reads the body first). On
+Cloud Run also set `--timeout=30` and choose `--concurrency` and `--max-instances`.
 
 Tokens are checked by a `CallerVerifier`. `AdminCallerVerifier(FirebaseApp app)` uses Google's
 [`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk): `app.appCheck().verifyToken` and

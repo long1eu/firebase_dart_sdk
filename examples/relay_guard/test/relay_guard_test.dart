@@ -45,6 +45,7 @@ void main() {
     int trustedProxyHops = 0,
     String? path,
     Duration bodyTimeout = const Duration(seconds: 10),
+    Duration refusalGrace = const Duration(seconds: 2),
   }) => const Pipeline()
       .addMiddleware(
         relayGuard(
@@ -58,6 +59,7 @@ void main() {
           trustedProxyHops: trustedProxyHops,
           path: path,
           bodyTimeout: bodyTimeout,
+          refusalGrace: refusalGrace,
           clock: () => now,
           log: logs.add,
         ),
@@ -383,6 +385,141 @@ void main() {
     expect(watch.elapsed, lessThan(const Duration(seconds: 4)));
     socket.destroy();
   });
+
+  group(
+    'a refusal reaches a client that withholds its body, and frees the connection:',
+    () {
+      const String chunked = 'Transfer-Encoding: chunked\r\n\r\n';
+      for (final ({
+            String name,
+            int status,
+            String line,
+            String type,
+            String token,
+            String rest,
+          })
+          c
+          in <
+            ({
+              String name,
+              int status,
+              String line,
+              String type,
+              String token,
+              String rest,
+            })
+          >[
+            (
+              name: '404',
+              status: 404,
+              line: 'POST /other',
+              type: 'application/json',
+              token: 'app-ok',
+              rest: 'Content-Length: 50\r\n\r\n',
+            ),
+            (
+              name: '405',
+              status: 405,
+              line: 'PUT /errors',
+              type: 'application/json',
+              token: 'app-ok',
+              rest: 'Content-Length: 50\r\n\r\n',
+            ),
+            (
+              name: '415',
+              status: 415,
+              line: 'POST /errors',
+              type: 'image/png',
+              token: 'app-ok',
+              rest: 'Content-Length: 50\r\n\r\n',
+            ),
+            (
+              name: '415, a type that does not parse',
+              status: 415,
+              line: 'POST /errors',
+              type: ';;;',
+              token: 'app-ok',
+              rest: 'Content-Length: 50\r\n\r\n',
+            ),
+            (
+              name: '413, declared',
+              status: 413,
+              line: 'POST /errors',
+              type: 'application/json',
+              token: 'app-ok',
+              rest: 'Content-Length: 5000\r\n\r\n',
+            ),
+            (
+              name: '413, streamed',
+              status: 413,
+              line: 'POST /errors',
+              type: 'application/json',
+              token: 'app-ok',
+              rest: '${chunked}800\r\n${'a' * 2048}\r\n',
+            ),
+            (
+              name: '401',
+              status: 401,
+              line: 'POST /errors',
+              type: 'application/json',
+              token: 'forged',
+              rest: 'Content-Length: 50\r\n\r\n',
+            ),
+            (
+              name: '503',
+              status: 503,
+              line: 'POST /errors',
+              type: 'application/json',
+              token: 'broken',
+              rest: 'Content-Length: 50\r\n\r\n',
+            ),
+            (
+              name: '429',
+              status: 429,
+              line: 'POST /errors',
+              type: 'application/json',
+              token: 'app-ok',
+              rest: '${chunked}5\r\nabc',
+            ),
+            (
+              name: '408',
+              status: 408,
+              line: 'POST /errors',
+              type: 'application/json',
+              token: 'app-ok',
+              rest: 'Content-Length: 50\r\n\r\n',
+            ),
+          ]) {
+        test(c.name, () async {
+          final HttpServer server = await serveGuarded(
+            handler(
+              path: 'errors',
+              bodyTimeout: const Duration(milliseconds: 300),
+              refusalGrace: const Duration(milliseconds: 150),
+              maxPerCaller: c.status == 429 ? 0 : 60,
+            ),
+            InternetAddress.loopbackIPv4,
+            0,
+            connectionDeadline: const Duration(seconds: 2),
+          );
+          addTearDown(() => server.close(force: true));
+          final Socket socket = await Socket.connect(
+            InternetAddress.loopbackIPv4,
+            server.port,
+          );
+          final Stopwatch watch = Stopwatch()..start();
+          final Future<String> answer = latin1.decodeStream(socket);
+          socket.write(
+            '${c.line} HTTP/1.1\r\nHost: x\r\nX-Firebase-AppCheck: ${c.token}\r\n'
+            'Content-Type: ${c.type}\r\n${c.rest}',
+          );
+          expect(await answer, startsWith('HTTP/1.1 ${c.status} '));
+          expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+          socket.destroy();
+        });
+      }
+    },
+  );
 
   test('closing a serveGuarded server frees its port', () async {
     final HttpServer server = await serveGuarded(

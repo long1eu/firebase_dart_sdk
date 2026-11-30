@@ -81,6 +81,25 @@ void main() {
       expect(await send('GET', '/apple?id_token=$marker'), 405);
       expect(await send('POST', '/other?code=$marker', body: fields), 404);
       client.close(force: true);
+
+      // A client that goes away in the middle of its body, and one that withholds it.
+      final String head =
+          'POST /apple?code=$marker HTTP/1.1\r\nHost: x\r\n'
+          'Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 800\r\n\r\n';
+      final Socket gone = await Socket.connect('127.0.0.1', p);
+      gone.write('${head}code=$marker');
+      await gone.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      gone.destroy();
+      final Socket stalled = await Socket.connect('127.0.0.1', p);
+      stalled.write(head.replaceFirst('/apple', '/other'));
+      final String refusal = await latin1
+          .decodeStream(stalled)
+          .timeout(const Duration(seconds: 10));
+      expect(refusal, startsWith('HTTP/1.1 404 '));
+      // Only serveRelay sets it: the handler alone has no limits for the connection.
+      expect(refusal, contains('connection: close'));
+      stalled.destroy();
     } finally {
       server.kill();
       await server.exitCode;

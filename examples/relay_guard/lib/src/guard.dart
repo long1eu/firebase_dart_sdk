@@ -34,6 +34,9 @@ Uint8List bodyOf(Request request) => request.context[_bodyKey]! as Uint8List;
 /// | 429 | a rate limit was reached (with `Retry-After: 60`) |
 /// | 503 | the verifier could not check a token (the keys could not be fetched; with `Retry-After: 30`) |
 ///
+/// A refusal does not wait for a body it does not need longer than [refusalGrace], so it reaches a client that
+/// withholds its body and then frees the connection.
+///
 /// Rate limits, each a window of one minute, all of which must have room:
 ///
 /// * [maxPerCallerPerMinute] per App Check token and per user (both apply when both are present), so a caller
@@ -53,6 +56,7 @@ Middleware relayGuard({
   bool requireUser = false,
   int maxBodyBytes = 64 * 1024,
   Duration bodyTimeout = const Duration(seconds: 10),
+  Duration refusalGrace = const Duration(seconds: 2),
   int maxPerCallerPerMinute = 60,
   int maxPerAppPerMinute = 3000,
   int maxPerMinute = 10000,
@@ -71,18 +75,27 @@ Middleware relayGuard({
   );
 
   return (Handler inner) => (Request request) async {
+    // A refusal before the body was read: the rest of the body is dropped for a moment first.
+    Future<Response> refuseEarly(
+      int status, [
+      Map<String, String> headers = const <String, String>{},
+    ]) async {
+      await _drop(request, refusalGrace);
+      return refuse(status, headers);
+    }
+
     if (path != null && request.url.path != path) {
-      return refuse(404);
+      return refuseEarly(404);
     }
     if (request.method != 'POST') {
-      return refuse(405, <String, String>{'allow': 'POST'});
+      return refuseEarly(405, <String, String>{'allow': 'POST'});
     }
-    if (request.mimeType != 'application/json') {
-      return refuse(415);
+    if (_mimeType(request) != 'application/json') {
+      return refuseEarly(415);
     }
     final int? declared = request.contentLength;
     if (declared != null && declared > maxBodyBytes) {
-      return refuse(413);
+      return refuseEarly(413);
     }
 
     final String? appCheck = request.headers['x-firebase-appcheck'];
@@ -107,10 +120,10 @@ Middleware relayGuard({
       }
     } on CallerRejected catch (e) {
       note('refused: ${e.reason}');
-      return refuse(401);
+      return refuseEarly(401);
     } on Object catch (e) {
       note('could not check the tokens (${e.runtimeType})');
-      return refuse(503, <String, String>{'retry-after': '30'});
+      return refuseEarly(503, <String, String>{'retry-after': '30'});
     }
 
     final List<(String, int)> buckets = <(String, int)>[
@@ -125,7 +138,7 @@ Middleware relayGuard({
     final String? full = limit.admit(buckets);
     if (full != null) {
       note('rate limited: $full');
-      return refuse(429, <String, String>{'retry-after': '60'});
+      return refuseEarly(429, <String, String>{'retry-after': '60'});
     }
 
     final Uint8List? body;
@@ -152,16 +165,50 @@ Middleware relayGuard({
   };
 }
 
-/// The body, or null when it passes [max] bytes.
-Future<Uint8List?> _read(Request request, int max) async {
-  final BytesBuilder builder = BytesBuilder(copy: false);
-  await for (final List<int> chunk in request.read()) {
-    builder.add(chunk);
-    if (builder.length > max) {
-      return null;
-    }
+/// The media type, or null when there is none or it does not parse.
+String? _mimeType(Request request) {
+  try {
+    return request.mimeType;
+  } on FormatException {
+    return null;
   }
-  return builder.takeBytes();
+}
+
+// The body of a request is listened to and never cancelled: `dart:io` drains a body nobody listens to, with no time
+// limit, before it writes an answer, and destroys the connection, unanswered, of one whose subscription is
+// cancelled. Having answered, it closes a connection whose body did not end.
+
+/// Drops the body, until it ends or [grace] has passed.
+Future<void> _drop(Request request, Duration grace) {
+  final Completer<void> ended = Completer<void>();
+  request.read().listen(
+    (_) {},
+    onError: (_) => ended.isCompleted ? null : ended.complete(),
+    onDone: () => ended.isCompleted ? null : ended.complete(),
+  );
+  return ended.future.timeout(grace, onTimeout: () {});
+}
+
+/// The body, or null when it passes [max] bytes.
+Future<Uint8List?> _read(Request request, int max) {
+  final BytesBuilder builder = BytesBuilder(copy: false);
+  final Completer<Uint8List?> body = Completer<Uint8List?>();
+  request.read().listen(
+    (List<int> chunk) {
+      if (body.isCompleted) {
+        return;
+      }
+      builder.add(chunk);
+      if (builder.length > max) {
+        builder.clear();
+        body.complete();
+      }
+    },
+    onError: (Object error, StackTrace stackTrace) =>
+        body.isCompleted ? null : body.completeError(error, stackTrace),
+    onDone: () => body.isCompleted ? null : body.complete(builder.takeBytes()),
+  );
+  return body.future;
 }
 
 /// A short, stable name for a token in a rate-limit key and in the log, without the token itself.

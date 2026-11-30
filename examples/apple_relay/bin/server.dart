@@ -9,12 +9,12 @@
 import 'dart:io';
 
 import 'package:apple_relay/apple_relay.dart';
-import 'package:shelf/shelf_io.dart' as shelf_io;
+import 'package:apple_relay/serve.dart';
 
 Future<void> main() async {
   final RelayConfig config = RelayConfig.fromEnvironment(Platform.environment);
   final int port = int.tryParse(Platform.environment['PORT'] ?? '') ?? 8080;
-  final HttpServer server = await shelf_io.serve(
+  final HttpServer server = await serveRelay(
     relayHandler(config),
     InternetAddress.anyIPv4,
     port,

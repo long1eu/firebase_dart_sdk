@@ -7,8 +7,9 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 /// Serves [handler] on [address]:[port] like `shelf_io.serve`, with two protections a relay needs:
 ///
 /// * every connection is destroyed [connectionDeadline] after it was accepted. A client that sends the headers
-///   and never the body would otherwise hold the connection forever: `dart:io` reads the whole body before it
-///   writes any answer, even a refusal, and a handler cannot close the connection;
+///   and never the body would otherwise hold the connection forever when the handler answers without reading it:
+///   `dart:io` then reads the whole body before it writes the answer. (`relayGuard` listens to every body it is
+///   given, so its refusals do not wait for it; the deadline is for everything else.)
 /// * idle keep-alive connections close after [idleTimeout].
 ///
 /// A relay's requests are short, so the deadline only ends connections that stall. On Cloud Run also set the

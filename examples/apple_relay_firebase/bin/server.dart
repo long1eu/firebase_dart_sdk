@@ -29,7 +29,15 @@ Future<void> main() async {
     firebase.https.onRequest(
       name: 'applerelay',
       // Apple and the person's browser call it without credentials.
-      options: const HttpsOptions(invoker: Invoker.public()),
+      // The builder reads these numbers from the source: write them as literals, or they are left out of the
+      // manifest without a word. 60 seconds is more than the relay takes: 30 for the body, 10 for Apple's keys,
+      // 2 for a client still sending when it is refused.
+      options: const HttpsOptions(
+        invoker: Invoker.public(),
+        timeoutSeconds: TimeoutSeconds(60),
+        concurrency: Concurrency(80),
+        maxInstances: Instances(2),
+      ),
       (Request request) async => (relay ??= relayHandler(
         firebaseRelayConfig(
           servicesId: servicesId.value(),

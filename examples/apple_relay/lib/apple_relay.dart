@@ -10,7 +10,8 @@
 ///
 /// 1. Only `POST <path>` (`response_mode=form_post`, which `AppleWebFlow` always asks for) with
 ///    `application/x-www-form-urlencoded` and at most 64 KiB of body. Any other method gets a 405,
-///    another path a 404, with the same headers and no echo of the request.
+///    another path a 404, with the same headers and no echo of the request. The body has 30 seconds
+///    to arrive (408), and a refusal does not wait for it longer than 2.
 /// 2. `state` must match `^(\d{4,5})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$`, the port from
 ///    1024 to 65535.
 /// 3. The target is always `http://127.0.0.1:<port>/<path>`: nothing of the request but the checked
@@ -46,6 +47,14 @@ const String appleIssuer = 'https://appleid.apple.com';
 
 /// The largest body the relay reads: 64 KiB.
 const int maxBodyBytes = 64 * 1024;
+
+/// How long the body may take to arrive, however steadily it does: 30 seconds, as the app's listener gives it. A
+/// form of 4 KiB (Apple's is smaller) then needs 140 bytes a second.
+const Duration defaultBodyTimeout = Duration(seconds: 30);
+
+/// How long the body of a request that is refused anyway is still read (and dropped) before the refusal: 2
+/// seconds. A client that sends all of it in that time always gets the refusal.
+const Duration defaultRefusalGrace = Duration(seconds: 2);
 
 /// The largest answer of Apple's keys endpoint that is read: 64 KiB.
 const int maxKeysBytes = 64 * 1024;
@@ -229,28 +238,40 @@ final class AppleKeys {
 }
 
 /// The handler of the relay. [keys] are Apple's keys (made with [client], or a new
-/// `http.Client`, when null); [now] is the clock of the `exp` check.
+/// `http.Client`, when null); [now] is the clock of the `exp` check. [bodyTimeout] and [refusalGrace]
+/// bound how long a body is waited for, accepted or refused.
 Handler relayHandler(
   RelayConfig config, {
   AppleKeys? keys,
   http.Client? client,
   DateTime Function()? now,
+  Duration bodyTimeout = defaultBodyTimeout,
+  Duration refusalGrace = defaultRefusalGrace,
 }) {
   final AppleKeys appleKeys = keys ?? AppleKeys(client ?? http.Client());
   final DateTime Function() clock = now ?? DateTime.now;
   return (Request request) async {
-    if (request.url.path != config.path.substring(1)) {
-      return _problem(404, 'Not found.');
+    final Response? refusal = _refusal(request, config);
+    final Completer<void> ended = Completer<void>();
+    final Uint8List body;
+    try {
+      body = await _receive(
+        request,
+        refusal == null ? bodyTimeout : refusalGrace,
+        ended,
+      );
+    } on _BodyFailure catch (failure) {
+      final Response answer =
+          refusal ??
+          switch (failure) {
+            _BodyFailure.tooLarge => _problem(413, 'Too large.'),
+            _BodyFailure.late => _problem(408, 'Too slow.'),
+            _BodyFailure.broken => _problem(400, 'Not a form.'),
+          };
+      return _linger(answer, ended.future, refusalGrace);
     }
-    if (request.method != 'POST') {
-      return _problem(405, 'Only Apple\'s answer is received here.');
-    }
-    if (request.mimeType != 'application/x-www-form-urlencoded') {
-      return _problem(400, 'Not a form.');
-    }
-    final Uint8List? body = await _readBody(request);
-    if (body == null) {
-      return _problem(413, 'Too large.');
+    if (refusal != null) {
+      return refusal;
     }
     final Map<String, String> form;
     try {
@@ -427,18 +448,111 @@ String escapeAttribute(String value) => value
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
-/// The body of [request], or null when it is larger than [maxBodyBytes].
-Future<Uint8List?> _readBody(Request request) async {
+/// The refusal of [request] by its head, or null.
+Response? _refusal(Request request, RelayConfig config) {
+  if (request.url.path != config.path.substring(1)) {
+    return _problem(404, 'Not found.');
+  }
+  if (request.method != 'POST') {
+    return _problem(405, 'Only Apple\'s answer is received here.');
+  }
+  String? mimeType;
+  try {
+    mimeType = request.mimeType;
+  } on FormatException {
+    // A Content-Type that does not parse.
+  }
+  if (mimeType != 'application/x-www-form-urlencoded') {
+    return _problem(400, 'Not a form.');
+  }
   final int? length = request.contentLength;
   if (length != null && length > maxBodyBytes) {
-    return null;
+    return _problem(413, 'Too large.');
   }
+  return null;
+}
+
+/// Why a body was not received.
+enum _BodyFailure implements Exception { tooLarge, late, broken }
+
+/// The body of [request], or a [_BodyFailure] when it does not end within [limit], breaks off, or passes
+/// [maxBodyBytes].
+///
+/// The body is listened to and never cancelled, whatever becomes of the request, and that is what lets an answer
+/// reach a client that withholds it: `dart:io` first drains a body nobody listens to, with no time limit, and
+/// destroys the connection, unanswered, of one whose subscription is cancelled. Having answered, it closes a
+/// connection whose body did not end.
+/// [ended] completes when the body ended or broke off, however late.
+Future<Uint8List> _receive(
+  Request request,
+  Duration limit,
+  Completer<void> ended,
+) {
+  final Completer<Uint8List> result = Completer<Uint8List>();
   final BytesBuilder bytes = BytesBuilder(copy: false);
-  await for (final List<int> chunk in request.read()) {
-    bytes.add(chunk);
-    if (bytes.length > maxBodyBytes) {
-      return null;
+  _BodyFailure? failure;
+  late final Timer timer;
+  void fail(_BodyFailure reason) {
+    timer.cancel();
+    if (!result.isCompleted) {
+      failure = reason;
+      bytes.clear();
+      result.completeError(reason);
     }
   }
-  return bytes.takeBytes();
+
+  void end() {
+    if (!ended.isCompleted) {
+      ended.complete();
+    }
+  }
+
+  timer = Timer(limit, () => fail(_BodyFailure.late));
+  request.read().listen(
+    (List<int> chunk) {
+      if (failure != null) {
+        return;
+      }
+      bytes.add(chunk);
+      if (bytes.length > maxBodyBytes) {
+        fail(_BodyFailure.tooLarge);
+      }
+    },
+    onError: (_) {
+      end();
+      fail(failure ?? _BodyFailure.broken);
+    },
+    onDone: () {
+      end();
+      final _BodyFailure? reason = failure;
+      if (reason != null) {
+        fail(reason);
+      } else {
+        timer.cancel();
+        result.complete(bytes.takeBytes());
+      }
+    },
+  );
+  return result.future;
+}
+
+/// [answer], written at once and whole, with the connection open for up to [grace] after it while the client still
+/// sends: to close a socket with unread bytes resets it, and the reset can overtake the answer.
+Future<Response> _linger(
+  Response answer,
+  Future<void> ended,
+  Duration grace,
+) async {
+  final Uint8List page = utf8.encode(await answer.readAsString());
+  Stream<List<int>> body() async* {
+    yield page;
+    await ended.timeout(grace, onTimeout: () {});
+  }
+
+  return answer.change(
+    body: body(),
+    headers: <String, String>{'content-length': '${page.length}'},
+    // Written when it is yielded, not when the stream ends.
+    context: const <String, Object>{'shelf.io.buffer_output': false},
+  );
 }
