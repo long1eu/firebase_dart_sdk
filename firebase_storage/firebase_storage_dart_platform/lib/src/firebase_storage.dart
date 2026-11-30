@@ -90,14 +90,17 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
 
   fs.FirebaseStorage? _client;
 
+  /// The FlutterFire app, as it was then, that [_client] was made for.
+  AppService? _service;
+
   /// The client of this instance's app and bucket with the current settings,
   /// created on first use.
   ///
-  /// When the client's `firebase_app_dart` app was deleted (by another
-  /// package that shares it), a new client is created on a new
-  /// `firebase_app_dart` app while the FlutterFire app exists; when the
-  /// FlutterFire app was deleted too, this throws `firebase_core`'s `no-app`
-  /// exception and creates nothing.
+  /// A client serves only the FlutterFire app it was made for. When that app
+  /// was deleted and created again, or the client's `firebase_app_dart` app was
+  /// deleted (by another package that shares it), a new client is created. When
+  /// the FlutterFire app no longer exists, or its delete has started, this
+  /// throws `firebase_core`'s `no-app` exception and creates nothing.
   fs.FirebaseStorage get client {
     if (appInstance == null) {
       throw StateError(
@@ -107,18 +110,22 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
     }
     final fs.FirebaseStorage? existing = _client;
     if (existing != null &&
+        _service!.isCurrent &&
         dart_app.Firebase.apps.any(
           (dart_app.FirebaseApp candidate) =>
               identical(candidate, existing.app),
         )) {
       return existing;
     }
+    final dart_app.FirebaseApp dartApp = dartAppFor(
+      app,
+      tokenProviderFor: config.tokenProviderFor,
+      appCheckProviderFor: config.appCheckProviderFor,
+    );
+    final AppService service = app.getService<AppService>()!;
+    _service = service;
     return _client = fs.FirebaseStorage(
-      dartAppFor(
-        app,
-        tokenProviderFor: config.tokenProviderFor,
-        appCheckProviderFor: config.appCheckProviderFor,
-      ),
+      dartApp,
       bucket: bucket,
       emulatorHost: _emulator,
       retry: fs.StorageRetryPolicy(
@@ -126,7 +133,10 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
         upload: _uploadRetry,
         download: _downloadRetry,
       ),
-      httpClient: config.httpClient ?? (_sharedHttpClient ??= http.Client()),
+      httpClient: AppHttpClient(
+        config.httpClient ?? (_sharedHttpClient ??= http.Client()),
+        service,
+      ),
       maxConcurrentUploads: config.maxConcurrentUploads,
       maxUploadChunkSize: config.maxUploadChunkSize,
     );

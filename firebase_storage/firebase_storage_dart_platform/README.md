@@ -60,7 +60,7 @@ FirebaseStorageDart.use(
 
 Without it, requests carry no user, which is enough for the emulator and for open rules. When the Firestore platform
 package already set up the app (it keeps a `firebase_app_dart` app per FlutterFire app), Storage uses that app and its
-token provider, and `tokenProviderFor` is not called.
+token provider; `tokenProviderFor` is called only when that app has none.
 
 ### App Check
 
@@ -92,8 +92,8 @@ provider when it has none.
 
 | Argument | Default | What it does |
 | --- | --- | --- |
-| `tokenProviderFor` | none: no user | Returns the token provider of a FlutterFire app; called once per app. |
-| `appCheckProviderFor` | none: no App Check header | Returns the App Check token provider of a FlutterFire app (above); called once per app. |
+| `tokenProviderFor` | none: no user | Returns the token provider of a FlutterFire app; called again for an app deleted and created again. |
+| `appCheckProviderFor` | none: no App Check header | Returns the App Check token provider of a FlutterFire app (above); called again for an app deleted and created again. |
 | `httpClient` | one for all instances | The `http.Client` of the requests (tests, proxies). |
 | `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs a small pure-Dart `firebase_core`. Pass `true` to force it (tests), `false` to never do it. |
 

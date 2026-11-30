@@ -70,11 +70,13 @@ abstract final class FirebaseStorageDart {
   ///   FlutterFire app: `FirebaseAuthDart.userAuthFor(app)` of
   ///   `firebase_auth_dart_platform`, or a `FlutterFireAuthTokenProvider` of
   ///   `cloud_firestore_dart_flutterfire` (the user of the official
-  ///   `firebase_auth`). It is called once per app. Without it, or when it
-  ///   returns null, requests carry no user (enough for the emulator and for
-  ///   open rules). A `firebase_app_dart` app that already exists with the
-  ///   name of the FlutterFire app (the Firestore platform package creates
-  ///   one) is used as it is, with its own providers.
+  ///   `firebase_auth`). It is called once per app, and again for an app
+  ///   deleted and created again: return a provider made for the app it is
+  ///   given, not one kept from an earlier app of the name. Without it, or
+  ///   when it returns null, requests carry no user (enough for the emulator
+  ///   and for open rules). A `firebase_app_dart` app that already exists with
+  ///   the name of the FlutterFire app (the Firestore platform package creates
+  ///   one) keeps its token provider, and gets this one when it has none.
   /// * [appCheckProviderFor] returns the App Check token provider for the
   ///   requests of a FlutterFire app, sent in the `X-Firebase-AppCheck`
   ///   header. For the official `firebase_app_check`, use the
@@ -93,8 +95,8 @@ abstract final class FirebaseStorageDart {
   ///   );
   ///   ```
   ///
-  ///   It is called once per app. Without it, or when it returns null,
-  ///   requests carry no App Check token. A token that cannot be had fails
+  ///   It is called as [tokenProviderFor] is. Without it, or when it returns
+  ///   null, requests carry no App Check token. A token that cannot be had fails
   ///   nothing, and the backend decides: a provider that reports the failure
   ///   (as `FlutterFireAppCheckProvider` does from 0.1.3) has its placeholder
   ///   token sent in the header; when the provider throws or gives an empty
