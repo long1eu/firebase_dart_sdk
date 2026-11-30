@@ -9,7 +9,7 @@ environment:
 
 dependencies:
   firebase_ai_dart: ^0.1.0
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart: ^0.2.4
   web: ^1.1.0
 
 dev_dependencies:

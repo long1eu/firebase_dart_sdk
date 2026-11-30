@@ -118,6 +118,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       final fa.FirebaseAnalytics? client = instance._client;
       instance
         .._client = null
+        .._incarnation = null
         .._started = false
         .._eventLogged = false
         .._sessionTimeout = null
@@ -129,6 +130,10 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   }
 
   fa.FirebaseAnalytics? _client;
+
+  /// What [incarnationOf] answered for the FlutterFire app when [_client] was
+  /// created: the client serves that app only; see [client].
+  Object? _incarnation;
 
   /// Whether this instance created a client.
   bool _started = false;
@@ -152,20 +157,69 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   bool _listening = false;
 
   /// The client of this instance's app, created on first use.
+  ///
+  /// A client serves the FlutterFire app it was created for and no other: one
+  /// that was created for an app deleted since (also when it was created
+  /// while that delete ran), or whose `firebase_app_dart` app is gone, is
+  /// closed, and a new one is created for the app that holds the name now,
+  /// with a provider made for it. Calls that arrive meanwhile wait for the
+  /// close, so one client is created.
   Future<fa.FirebaseAnalytics> client() async {
     AppActivity.instance.attach();
-    while (_closing != null) {
-      await _closing;
+    while (true) {
+      while (_closing != null) {
+        await _closing;
+      }
+      final fa.FirebaseAnalytics? existing = _client;
+      final FirebaseApp? app = appInstance;
+      if (existing == null ||
+          app == null ||
+          servesStill(app, _incarnation, existing.app)) {
+        break;
+      }
+      unawaited(_closeClient());
     }
     return _client ?? _createClient();
   }
 
+  /// Closes the client and forgets it; no client is created until the close
+  /// is over. Also called when the delete of the FlutterFire app starts.
+  Future<void> _closeClient() async {
+    final fa.FirebaseAnalytics? old = _client;
+    if (old == null) {
+      return _closing;
+    }
+    _client = null;
+    _incarnation = null;
+    final Future<void> closing = old.close().catchError((Object _) {});
+    _closing = closing;
+    try {
+      await closing;
+    } finally {
+      if (identical(_closing, closing)) {
+        _closing = null;
+      }
+    }
+  }
+
   fa.FirebaseAnalytics _createClient() {
-    final FirebaseApp? app = appInstance;
-    if (app == null) {
+    final FirebaseApp? stored = appInstance;
+    if (stored == null) {
       throw StateError(
         'This is the registered instance of firebase_analytics_dart_platform, '
         'which has no app: use FirebaseAnalytics.instanceFor(app: ...).',
+      );
+    }
+    // FlutterFire's Firebase.app throws no-app when the app was deleted.
+    final FirebaseApp app = Firebase.app(stored.name);
+    if (app != stored) {
+      // Before anything is made for it: the token factory is not asked for
+      // an app this instance was not made for.
+      throw StateError(
+        'The Firebase app "${stored.name}" was deleted and created again '
+        'with other options. The instances of the earlier app are not '
+        'replaced: use another app name for the new options, or restart the '
+        'app.',
       );
     }
     final DartAnalyticsConfig settings = config;
@@ -195,6 +249,8 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       httpClient: settings.httpClient,
     );
     _client = created;
+    _incarnation = incarnationOf(app);
+    closeWithApp(app, this, _closeClient);
     _started = true;
     debugOnClientCreated?.call(created);
     if (!_listening) {
@@ -381,20 +437,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       throw ArgumentError.value(timeout, 'timeout', 'Must be positive');
     }
     _sessionTimeout = timeout;
-    final fa.FirebaseAnalytics? old = _client;
-    if (old == null) {
-      return;
-    }
-    _client = null;
-    final Future<void> closing = old.close().catchError((Object _) {});
-    _closing = closing;
-    try {
-      await closing;
-    } finally {
-      if (identical(_closing, closing)) {
-        _closing = null;
-      }
-    }
+    await _closeClient();
   }
 
   /// Maps the four consent types the client knows:

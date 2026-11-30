@@ -90,14 +90,30 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
 
   fs.FirebaseStorage? _client;
 
-  /// The client of this instance's app and bucket with the current settings,
-  /// created on first use.
+  /// Every client made for the FlutterFire app that [_incarnation] stands
+  /// for: [_client] and those that a setter replaced, which tasks may still
+  /// use.
+  final Set<fs.FirebaseStorage> _clients = <fs.FirebaseStorage>{};
+
+  /// The `firebase_app_dart` app of [_clients].
+  dart_app.FirebaseApp? _dartApp;
+
+  /// What `incarnationOf` answered for the FlutterFire app that [_clients]
+  /// were made for.
+  Object? _incarnation;
+
+  /// The client of this instance's bucket with the current settings, created
+  /// on first use, for the FlutterFire app that has the name of [app] now.
   ///
-  /// When the client's `firebase_app_dart` app was deleted (by another
-  /// package that shares it), a new client is created on a new
-  /// `firebase_app_dart` app while the FlutterFire app exists; when the
-  /// FlutterFire app was deleted too, this throws `firebase_core`'s `no-app`
-  /// exception and creates nothing.
+  /// A client serves only the FlutterFire app it was made for. When that app
+  /// was deleted and created again under the name with the same options
+  /// (also when the client was made while the delete ran), or the
+  /// `firebase_app_dart` app of the client was deleted, every client made for
+  /// the earlier app is closed, which ends its uploads and downloads at their
+  /// next request, and a new one is created for the app as it is now, with
+  /// the token providers made for it. Throws `firebase_core`'s `no-app`
+  /// exception when the FlutterFire app no longer exists, and a [StateError]
+  /// when it was created again with other options; nothing is created then.
   fs.FirebaseStorage get client {
     if (appInstance == null) {
       throw StateError(
@@ -105,20 +121,32 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
         'which has no app: use FirebaseStorage.instanceFor(app: ...).',
       );
     }
+    final dart_app.FirebaseApp? earlier = _dartApp;
+    if (earlier != null && !servesStill(app, _incarnation, earlier)) {
+      _closeClients();
+    }
     final fs.FirebaseStorage? existing = _client;
-    if (existing != null &&
-        dart_app.Firebase.apps.any(
-          (dart_app.FirebaseApp candidate) =>
-              identical(candidate, existing.app),
-        )) {
+    if (existing != null) {
       return existing;
     }
-    return _client = fs.FirebaseStorage(
-      dartAppFor(
-        app,
-        tokenProviderFor: config.tokenProviderFor,
-        appCheckProviderFor: config.appCheckProviderFor,
-      ),
+    // FlutterFire's Firebase.app throws no-app when the app was deleted.
+    final FirebaseApp current = Firebase.app(app.name);
+    if (current != app) {
+      // Before anything is made for it: its tokens must not go to the
+      // emulator host set for the earlier app.
+      throw StateError(
+        'The Firebase app "${app.name}" was deleted and created again with '
+        'other options. The instances of the earlier app are not replaced: '
+        'use another app name for the new options, or restart the app.',
+      );
+    }
+    final dart_app.FirebaseApp dartApp = dartAppFor(
+      current,
+      tokenProviderFor: config.tokenProviderFor,
+      appCheckProviderFor: config.appCheckProviderFor,
+    );
+    final fs.FirebaseStorage created = fs.FirebaseStorage(
+      dartApp,
       bucket: bucket,
       emulatorHost: _emulator,
       retry: fs.StorageRetryPolicy(
@@ -130,13 +158,33 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
       maxConcurrentUploads: config.maxConcurrentUploads,
       maxUploadChunkSize: config.maxUploadChunkSize,
     );
+    _dartApp = dartApp;
+    _incarnation = incarnationOf(current);
+    _clients.add(created);
+    closeWithApp(current, this, _closeClients);
+    return _client = created;
+  }
+
+  /// Closes every client made so far, also those that a setter replaced, and
+  /// forgets them. A client does not own the HTTP client, which stays open.
+  /// Also called when the delete of the FlutterFire app starts.
+  void _closeClients() {
+    final List<fs.FirebaseStorage> clients = _clients.toList();
+    _clients.clear();
+    _client = null;
+    _dartApp = null;
+    _incarnation = null;
+    for (final fs.FirebaseStorage client in clients) {
+      client.close();
+    }
   }
 
   /// The `firebase_app_dart` app behind the client, for its token providers.
   dart_app.FirebaseApp get dartApp => client.app;
 
-  /// Makes the next operation create a new client. The old one is not closed:
-  /// it does not own the HTTP client, and tasks may still be using it.
+  /// Makes the next operation create a new client. The old one is not closed
+  /// here: it does not own the HTTP client, and tasks may still be using it.
+  /// It is closed with the FlutterFire app it was made for; see [client].
   void _reconfigure() => _client = null;
 
   @override
