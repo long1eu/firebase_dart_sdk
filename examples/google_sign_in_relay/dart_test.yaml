@@ -1,0 +1,2 @@
+# Each test file compiles and runs the function; some cases watch a connection for 20 seconds.
+timeout: 180s

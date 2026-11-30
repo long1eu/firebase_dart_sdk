@@ -189,6 +189,14 @@ for pubspec in "$ROOT"/examples/*/pubspec.yaml; do
       continue
     fi
   fi
+  # An example whose server depends on one dart:io names that SDK (google_sign_in_relay; its CI job has it).
+  if [ -f "$dir/.dart_version" ]; then
+    current="$(dart --version 2>&1 | sed -nE 's/.*Dart SDK version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')"
+    if [ "$current" != "$(cat "$dir/.dart_version")" ]; then
+      summary+=("$name: skipped (needs Dart $(cat "$dir/.dart_version") exactly, this is $current)")
+      continue
+    fi
+  fi
   pub=PASS analyze=PASS
   (cd "$dir" && $tool pub get >"$log.pub" 2>&1) || {
     pub=FAIL

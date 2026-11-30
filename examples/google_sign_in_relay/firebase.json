@@ -1,0 +1,12 @@
+{
+  "functions": [
+    {
+      "source": ".",
+      "codebase": "google-sign-in-relay",
+      "runtime": "dart3",
+      "disallowLegacyRuntimeConfig": true,
+      "predeploy": ["sh tool/predeploy.sh"],
+      "ignore": [".dart_tool", "test", "tool", ".env", ".env.*", ".deploy_nonce", "*.local", ".git"]
+    }
+  ]
+}
