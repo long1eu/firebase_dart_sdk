@@ -267,12 +267,12 @@ class GoogleTokenClient {
     required Duration timeout,
     required int maxResponseBytes,
     required http.Client Function()? httpClientFactory,
-  })  : _clientId = clientId,
-        _clientSecret = clientSecret,
-        _exchangeEndpoint = exchangeEndpoint,
-        _timeout = timeout,
-        _maxResponseBytes = maxResponseBytes,
-        _httpClientFactory = httpClientFactory ?? _ioClient {
+  }) : _clientId = clientId,
+       _clientSecret = clientSecret,
+       _exchangeEndpoint = exchangeEndpoint,
+       _timeout = timeout,
+       _maxResponseBytes = maxResponseBytes,
+       _httpClientFactory = httpClientFactory ?? _ioClient {
     if (clientId.isEmpty) {
       throw ArgumentError.value('', 'clientId', 'must not be empty');
     }
@@ -320,16 +320,19 @@ class GoogleTokenClient {
   static final RegExp _token = RegExp(r'^[\x21-\x7E]+$');
 
   /// A JWT in compact form: three base64url segments.
-  static final RegExp _jwt =
-      RegExp(r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$');
+  static final RegExp _jwt = RegExp(
+    r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$',
+  );
 
   /// A scope: the NQCHAR of RFC 6749 (visible ASCII without `"` and `\`).
   static final RegExp _scope = RegExp(r'^[\x21\x23-\x5B\x5D-\x7E]+$');
 
-  static final Uri _tokenEndpoint =
-      Uri.parse('https://oauth2.googleapis.com/token');
-  static final Uri _revokeEndpoint =
-      Uri.parse('https://oauth2.googleapis.com/revoke');
+  static final Uri _tokenEndpoint = Uri.parse(
+    'https://oauth2.googleapis.com/token',
+  );
+  static final Uri _revokeEndpoint = Uri.parse(
+    'https://oauth2.googleapis.com/revoke',
+  );
 
   final String _clientId;
   final String? _clientSecret;
@@ -383,7 +386,7 @@ class GoogleTokenClient {
             'code': code,
             'code_verifier': codeVerifier,
             'client_id': _clientId,
-            if (_clientSecret != null) 'client_secret': _clientSecret!,
+            'client_secret': ?_clientSecret,
             'redirect_uri': redirectUri,
           });
     return _tokens(answer, requestedAt);
@@ -416,7 +419,7 @@ class GoogleTokenClient {
             'grant_type': 'refresh_token',
             'refresh_token': refreshToken,
             'client_id': _clientId,
-            if (_clientSecret != null) 'client_secret': _clientSecret!,
+            'client_secret': ?_clientSecret,
           });
     return _tokens(answer, requestedAt);
   }
@@ -558,25 +561,21 @@ class GoogleTokenClient {
           }
         },
         onError: (Object _) => finish(failure: TokenClientFailure.network),
-        onDone: () => finish(
-          answer: _Answer(response.statusCode, body.takeBytes()),
-        ),
+        onDone: () =>
+            finish(answer: _Answer(response.statusCode, body.takeBytes())),
         cancelOnError: true,
       );
     }
 
     try {
       client = _httpClientFactory();
-      client.send(request).then(
-        (http.StreamedResponse response) {
-          try {
-            onResponse(response);
-          } catch (_) {
-            finish(failure: TokenClientFailure.network);
-          }
-        },
-        onError: (Object _) => finish(failure: TokenClientFailure.network),
-      );
+      client.send(request).then((http.StreamedResponse response) {
+        try {
+          onResponse(response);
+        } catch (_) {
+          finish(failure: TokenClientFailure.network);
+        }
+      }, onError: (Object _) => finish(failure: TokenClientFailure.network));
     } catch (_) {
       // The factory or `send` threw before giving a future.
       finish(failure: TokenClientFailure.network);
