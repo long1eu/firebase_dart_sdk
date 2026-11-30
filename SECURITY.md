@@ -24,13 +24,18 @@ The project has one maintainer.
 
 ## Which versions get fixes
 
-The latest release of each package on pub.dev. Older versions are not patched; the fix is in the next release.
+The latest release of each package on pub.dev, and `main`. Older versions are not patched; the fix is in the next release.
 
 ## What is in scope
 
-The packages published from this repository: `cloud_firestore_dart`, `cloud_firestore_dart_sqlite`,
-`cloud_firestore_dart_platform`, `cloud_firestore_dart_flutterfire`, `firebase_auth_dart_platform`,
-`firebase_app_dart` and `firebase_auth_providers_dart`.
+The packages published from this repository (the list with their versions is in the [README](README.md)):
+`cloud_firestore_dart`, `cloud_firestore_dart_sqlite`, `cloud_firestore_dart_platform`,
+`cloud_firestore_dart_flutterfire`, `firebase_app_dart`, `firebase_auth_providers_dart`,
+`firebase_auth_dart_platform`, `firebase_auth_secure_storage_dart`, `firebase_auth_secure_storage_flutter`,
+`secure_flow`, `google_sign_in_dartio`, `firebase_storage_dart`, `firebase_storage_dart_platform`,
+`firebase_database_dart`, `firebase_database_dart_sqlite` and `firebase_database_dart_platform`, and the packages
+that are on `main` and not yet published (Remote Config, Installations, Analytics, Error Reporting, App Check,
+Functions, AI Logic, Data Connect). The example relays in `examples/` are in scope as reference code.
 
 Problems in the Firebase backend, in the official Firebase SDKs or in the Firestore emulator belong to Google:
 <https://www.google.com/about/appsecurity/>.
