@@ -118,6 +118,9 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
   /// deletes.
   dart_app.FirebaseApp? _ownApp;
 
+  /// The wait of [_restored] for [_client].
+  Future<void>? _restoring;
+
   /// The options of the FlutterFire app [_client] was created for.
   FirebaseOptions? _clientOptions;
 
@@ -249,10 +252,32 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
     _clientOptions = null;
     final dart_app.FirebaseApp? ownApp = _ownApp;
     _ownApp = null;
+    _restoring = null;
     final Future<void>? closing = client?.close();
     unawaited(ownApp?.delete());
     await closing;
     await installations?.close();
+  }
+
+  /// How long [setDefaults] and [setConfigSettings] wait in all, for one
+  /// client, for the stored state.
+  static const Duration _restoreLimit = Duration(seconds: 2);
+
+  /// Completes when the client has loaded what an earlier run stored, so that
+  /// the reads answer from it, as the native plugins do from
+  /// `Firebase.initializeApp` on. Never fails: without a client, when the load
+  /// fails or after [_restoreLimit] it just completes; `ensureInitialized`
+  /// reports the failure.
+  Future<void> _restored() async {
+    try {
+      final rc.FirebaseRemoteConfig remoteConfig = client;
+      await (_restoring ??= remoteConfig.ensureInitialized().timeout(
+        _restoreLimit,
+        onTimeout: () {},
+      ));
+    } on Object {
+      // The reads answer from the defaults.
+    }
   }
 
   /// The client, or null when it cannot be created: the cause is logged
@@ -392,6 +417,10 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
   ///
   /// A fetch timeout of zero is kept, as the client accepts it.
   ///
+  /// Then waits for the stored state to load, at most two seconds (a wait
+  /// shared with [setDefaults]); a store that fails or hangs does not make it
+  /// fail.
+  ///
   /// Throws a [FirebaseException] with the code `invalid-argument`, and keeps
   /// the settings it had, when the fetch timeout or the minimum fetch
   /// interval is negative.
@@ -413,6 +442,7 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
       fetchTimeout: timeout,
       minimumFetchInterval: interval,
     );
+    await _restored();
   }
 
   static FirebaseException _invalidSetting(String message) => FirebaseException(
@@ -425,12 +455,17 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
   /// kept as the text of its bytes decoded as UTF-8 (malformed bytes become
   /// U+FFFD), as Android decodes a byte array; any other value as its
   /// `toString()`, as Android does.
+  ///
+  /// Then waits for the stored state to load, at most two seconds (a wait
+  /// shared with [setConfigSettings]); a store that fails or hangs does not
+  /// make it fail. An activated value wins over a default.
   @override
   Future<void> setDefaults(Map<String, dynamic> defaultParameters) async {
     _defaults = Map<String, String>.unmodifiable(<String, String>{
       for (final MapEntry<String, dynamic> entry in defaultParameters.entries)
         if (entry.value != null) entry.key: _defaultText(entry.value as Object),
     });
+    await _restored();
   }
 
   static String _defaultText(Object value) => value is List<int>
