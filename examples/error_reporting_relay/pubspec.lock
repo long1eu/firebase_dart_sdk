@@ -159,14 +159,14 @@ packages:
       path: "../../firebase_core/firebase_app_dart"
       relative: true
     source: path
-    version: "0.2.3"
+    version: "0.2.4"
   firebase_auth_providers_dart:
     dependency: "direct main"
     description:
       path: "../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.4.1"
+    version: "0.4.3"
   firebase_error_reporting_dart:
     dependency: "direct main"
     description:
@@ -459,7 +459,7 @@ packages:
       path: "../../secure_flow/secure_flow"
       relative: true
     source: path
-    version: "0.4.1"
+    version: "0.4.2"
   shelf:
     dependency: "direct main"
     description:
