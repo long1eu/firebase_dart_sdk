@@ -4,7 +4,8 @@
       "source": ".",
       "codebase": "apple-relay",
       "runtime": "dart3",
-      "ignore": [".dart_tool", "build", "test", "Dockerfile", ".dockerignore", ".gcloudignore", "*.local"]
+      "predeploy": ["dart tool/predeploy.dart"],
+      "ignore": [".dart_tool", "build", "test", "tool", "Dockerfile", ".dockerignore", ".gcloudignore", "*.local"]
     }
   ]
 }

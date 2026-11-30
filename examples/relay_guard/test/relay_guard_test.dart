@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
@@ -521,6 +523,147 @@ void main() {
     },
   );
 
+  test(
+    'a body is copied: a chunk does not keep the buffer it was read into',
+    () async {
+      // dart:io emits a body in views of whole socket reads, which can be nearly all chunk extensions.
+      final Uint8List read = utf8.encode('{}${'x' * 60000}');
+      final StreamController<List<int>> body = StreamController<List<int>>(
+        sync: true,
+      );
+      final Future<Response> answer = Future<Response>.value(
+        handler()(streamed(body.stream)),
+      );
+      while (!body.hasListener) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      body.add(Uint8List.sublistView(read, 0, 2));
+      read.fillRange(0, read.length, 0x21);
+      unawaited(body.close());
+      expect(await (await answer).readAsString(), '{}');
+    },
+  );
+
+  for (final String failure in <String>['too large', 'late']) {
+    test('what arrives after a body was $failure is not even read', () async {
+      final StreamController<List<int>> body = StreamController<List<int>>();
+      final Future<Response> answer = Future<Response>.value(
+        handler(bodyTimeout: const Duration(milliseconds: 100))(
+          streamed(body.stream),
+        ),
+      );
+      body.add(Uint8List(failure == 'late' ? 10 : 1025));
+      expect((await answer).statusCode, failure == 'late' ? 408 : 413);
+      final _UnreadChunk chunk = _UnreadChunk();
+      body.add(chunk);
+      await body.close();
+      expect(chunk.reads, 0);
+    });
+  }
+
+  test('a body of exactly the largest size is accepted', () async {
+    final Response response = await handler()(
+      streamed(Stream<List<int>>.value(Uint8List(1024))),
+    );
+    expect(response.statusCode, 200);
+  });
+
+  group('a refused client that is still sending', () {
+    Future<(HttpServer, RawSocket)> connect(
+      String head, {
+      Duration bodyTimeout = const Duration(seconds: 3),
+    }) async {
+      final HttpServer server = await serveGuarded(
+        handler(
+          path: 'errors',
+          bodyTimeout: bodyTimeout,
+          refusalGrace: const Duration(milliseconds: 100),
+        ),
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      addTearDown(() => server.close(force: true));
+      // Raw, so that a failed write does not hide what can be read.
+      final RawSocket socket = await RawSocket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      addTearDown(socket.close);
+      socket.readEventsEnabled = false;
+      socket.write(latin1.encode(head));
+      return (server, socket);
+    }
+
+    String post(String path, String token, {int length = 50}) =>
+        'POST /$path HTTP/1.1\r\nHost: x\r\nX-Firebase-AppCheck: $token\r\n'
+        'Content-Type: application/json\r\nContent-Length: $length\r\n\r\n';
+
+    final Map<int, String> refused = <int, String>{
+      404: post('other', 'app-ok'),
+      401: post('errors', 'forged'),
+      503: post('errors', 'broken'),
+      408: post('errors', 'app-ok'),
+      413:
+          'POST /errors HTTP/1.1\r\nHost: x\r\nX-Firebase-AppCheck: app-ok\r\n'
+          'Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n'
+          '800\r\n${'a' * 2048}\r\n',
+    };
+    for (final MapEntry<int, String> e in refused.entries) {
+      test('gets its ${e.key}', () async {
+        final (HttpServer _, RawSocket socket) = await connect(
+          e.value,
+          bodyTimeout: e.key == 408
+              ? const Duration(milliseconds: 200)
+              : const Duration(seconds: 3),
+        );
+        // Answered, and then a byte: one that reaches a closed socket is answered with a reset, which discards
+        // what the client has not read yet.
+        await Future<void>.delayed(
+          Duration(milliseconds: e.key == 408 ? 250 : 170),
+        );
+        socket.write(<int>[97]);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(
+          latin1.decode(socket.read() ?? <int>[]),
+          startsWith('HTTP/1.1 ${e.key} '),
+        );
+      });
+    }
+
+    for (final int status in <int>[404, 401, 503]) {
+      test('and finishes late gets its $status, and is let go at once', () async {
+        final (HttpServer server, RawSocket socket) = await connect(
+          refused[status]!,
+        );
+        // Long after the grace, and within the time an accepted body has: a client that reads its answer only
+        // once it has sent everything.
+        for (int i = 0; i < 25; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          socket.write(<int>[97, 97]);
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(
+          latin1.decode(socket.read() ?? <int>[]),
+          startsWith('HTTP/1.1 $status '),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(server.connectionsInfo().total, 0);
+      });
+    }
+
+    test('and withholds its body holds no connection longer than an '
+        'accepted one', () async {
+      final (HttpServer server, RawSocket _) = await connect(
+        refused[404]!,
+        bodyTimeout: const Duration(milliseconds: 600),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(server.connectionsInfo().total, 1);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(server.connectionsInfo().total, 0);
+    });
+  });
+
   test('closing a serveGuarded server frees its port', () async {
     final HttpServer server = await serveGuarded(
       handler(),
@@ -603,4 +746,38 @@ Future<void> _serveAndClose(bool request) async {
     client.close();
   }
   await server.close(force: true);
+}
+
+/// A post of the JSON [body] with a valid token.
+Request streamed(Stream<List<int>> body) => Request(
+  'POST',
+  Uri.parse('https://relay.test/errors'),
+  headers: <String, String>{
+    'content-type': 'application/json',
+    'x-firebase-appcheck': 'app-ok',
+  },
+  body: body,
+);
+
+/// Counts every look at what it holds.
+class _UnreadChunk extends ListBase<int> {
+  int reads = 0;
+
+  @override
+  int get length {
+    reads++;
+    return 10;
+  }
+
+  @override
+  set length(int value) => throw UnsupportedError('length');
+
+  @override
+  int operator [](int index) {
+    reads++;
+    return 0;
+  }
+
+  @override
+  void operator []=(int index, int value) => throw UnsupportedError('[]=');
 }

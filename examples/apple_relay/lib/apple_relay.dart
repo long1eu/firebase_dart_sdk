@@ -489,14 +489,14 @@ Future<Uint8List> _receive(
   Completer<void> ended,
 ) {
   final Completer<Uint8List> result = Completer<Uint8List>();
-  final BytesBuilder bytes = BytesBuilder(copy: false);
-  _BodyFailure? failure;
+  // Copied: dart:io emits a body in views that keep the whole socket read alive, and a read can be nearly all chunk
+  // extensions, which no limit counts. Null once the body failed: nothing more of it is read or kept.
+  BytesBuilder? bytes = BytesBuilder();
   late final Timer timer;
   void fail(_BodyFailure reason) {
     timer.cancel();
+    bytes = null;
     if (!result.isCompleted) {
-      failure = reason;
-      bytes.clear();
       result.completeError(reason);
     }
   }
@@ -510,26 +510,25 @@ Future<Uint8List> _receive(
   timer = Timer(limit, () => fail(_BodyFailure.late));
   request.read().listen(
     (List<int> chunk) {
-      if (failure != null) {
+      final BytesBuilder? kept = bytes;
+      if (kept == null) {
         return;
       }
-      bytes.add(chunk);
-      if (bytes.length > maxBodyBytes) {
+      kept.add(chunk);
+      if (kept.length > maxBodyBytes) {
         fail(_BodyFailure.tooLarge);
       }
     },
     onError: (_) {
       end();
-      fail(failure ?? _BodyFailure.broken);
+      fail(_BodyFailure.broken);
     },
     onDone: () {
       end();
-      final _BodyFailure? reason = failure;
-      if (reason != null) {
-        fail(reason);
-      } else {
-        timer.cancel();
-        result.complete(bytes.takeBytes());
+      final BytesBuilder? kept = bytes;
+      timer.cancel();
+      if (kept != null) {
+        result.complete(kept.takeBytes());
       }
     },
   );
@@ -549,9 +548,9 @@ Future<Response> _linger(
     await ended.timeout(grace, onTimeout: () {});
   }
 
+  // It keeps the content-length of the answer.
   return answer.change(
     body: body(),
-    headers: <String, String>{'content-length': '${page.length}'},
     // Written when it is yielded, not when the stream ends.
     context: const <String, Object>{'shelf.io.buffer_output': false},
   );

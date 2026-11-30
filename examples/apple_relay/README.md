@@ -31,8 +31,9 @@ It takes Apple's `form_post` (which `AppleWebFlow` always asks for) on one path,
 - Ends every connection, so that a client that stalls cannot hold one ([`lib/serve.dart`](lib/serve.dart)): 10
   seconds (up to 20) for the header, 60 for the request, and then 60 for the client to take the answer, which nothing
   else cuts once it was started. A refusal waits for the body it does not want for 2 seconds at most, and stays
-  2 more after it while the client still sends. Every answer closes its connection. That is `bin/server.dart`; on the functions runtime (below) only the limits of the body and
-  of a refusal hold, for the requests that reach the relay.
+  2 more after it unless the client finished its body. Every answer closes its connection. That is
+  `bin/server.dart`; on the functions runtime (below) only the limits of the body and of a refusal hold, for the
+  requests that reach the relay.
 - `state` must match `^([0-9]{4,5})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$`, the port from 1024 to 65535. The
   target is always `http://127.0.0.1:<port>/<path>`: nothing else of the request chooses it, so it is no open
   redirect.
@@ -153,9 +154,11 @@ does), and the feature may change without notice. See
 ```sh
 firebase --version                       # 15.15.0 or later
 firebase experiments:enable dartfunctions
+gcloud iam service-accounts create apple-relay --project my-project   # the relay's own account; give it no role
 cd examples/apple_relay_firebase
 echo 'APPLE_SERVICES_ID=com.example.app.web' > .env
-firebase deploy --only functions --project my-project
+date > .deploy_nonce                     # a bare deploy is refused: for an update, close the function first (below)
+RELAY_DEPLOY_NONCE="$(cat .deploy_nonce)" firebase deploy --only functions --project my-project
 ```
 
 `APPLE_SERVICES_ID` is a deploy parameter: without it in `.env` the CLI asks for it, and `firebase deploy
@@ -163,8 +166,23 @@ firebase deploy --only functions --project my-project
 variable). The package has `build_runner` as a dev dependency because the CLI runs it to build the function.
 
 Its `firebase.json` names that directory as the source (`"runtime": "dart3"`). The CLI compiles `bin/server.dart` on
-your machine and deploys it as the Cloud Run function `applerelay`, which anyone may call (`Invoker.public()`).
+your machine and deploys it as the Cloud Run function `applerelay` in `europe-west1`, under the account
+`apple-relay@my-project.iam.gserviceaccount.com`. It ends at start when `APPLE_SERVICES_ID` is missing.
 `firebase emulators:start --only functions` runs it locally.
+
+**A deploy never opens it** (`Invoker.private()`): it answers 403 to everyone without a role until you open it, once
+you have checked what was deployed. Apple and the person's browser call it without credentials, so it has to be open
+to work:
+
+```sh
+gcloud run services add-iam-policy-binding applerelay --project my-project --region europe-west1 \
+  --member allUsers --role roles/run.invoker
+```
+
+`remove-iam-policy-binding` with the same arguments closes it. Close it **before** you deploy an update, and open it
+again after its check: the CLI replaces the code first and closes the function only after that. An IAM change can
+take ten minutes or more to reach every front end, so one 403 does not prove it closed. To stop it at once, delete
+the service.
 
 Give it its own origin with a Hosting site that serves nothing else (not the site of your web app): create the site
 (`firebase hosting:sites:create my-project-apple`), connect `apple-relay.example.com` to it in the console (or use
@@ -177,7 +195,7 @@ function's Cloud Run service, the form the Dart SDK's own Hosting example uses:
     "site": "my-project-apple",
     "public": "public",
     "rewrites": [
-      {"source": "/apple", "run": {"serviceId": "applerelay", "region": "us-central1"}}
+      {"source": "/apple", "run": {"serviceId": "applerelay", "region": "europe-west1"}}
     ]
   }
 }

@@ -6,8 +6,11 @@
 library;
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:apple_relay/apple_relay.dart';
 import 'package:apple_relay/serve.dart';
@@ -505,6 +508,97 @@ void main() {
     },
   );
 
+  test(
+    'a body is copied: a chunk does not keep the buffer it was read into',
+    () async {
+      final String body = 'state=$state&code=c.1&error=e';
+      // dart:io emits a body in views of whole socket reads, which can be nearly all chunk extensions.
+      final Uint8List read = utf8.encode('$body${'x' * 60000}');
+      final StreamController<List<int>> stream = StreamController<List<int>>(
+        sync: true,
+      );
+      final Future<Response> answer = Future<Response>.value(
+        relay()(posted(stream.stream)),
+      );
+      stream.add(Uint8List.sublistView(read, 0, body.length));
+      read.fillRange(0, read.length, 0x21);
+      unawaited(stream.close());
+      expect((await answer).statusCode, 200);
+    },
+  );
+
+  test('a form of exactly the largest size is forwarded', () async {
+    final String form = 'state=$state&code=c.1&error=';
+    for (final (int size, int status) in <(int, int)>[
+      (maxBodyBytes, 200),
+      (maxBodyBytes + 1, 413),
+    ]) {
+      final Response response = await relay()(
+        posted(Stream<List<int>>.value(utf8.encode(form.padRight(size, 'e')))),
+      );
+      expect(response.statusCode, status);
+    }
+  });
+
+  for (final String failure in <String>['too large', 'late']) {
+    test('what arrives after a body was $failure is not even read', () async {
+      final StreamController<List<int>> body = StreamController<List<int>>();
+      final Future<Response> answer = Future<Response>.value(
+        relay()(posted(body.stream)),
+      );
+      body.add(Uint8List(failure == 'late' ? 10 : maxBodyBytes + 1));
+      expect((await answer).statusCode, failure == 'late' ? 408 : 413);
+      final UnreadChunk chunk = UnreadChunk();
+      body.add(chunk);
+      await body.close();
+      expect(chunk.reads, 0);
+    });
+  }
+
+  test('a refusal that stays open has its length', () async {
+    final HttpServer server = await start();
+    final Seen seen = await watch(server.port, head('POST /nope'));
+    final List<String> parts = seen.text.split('\r\n\r\n');
+    expect(parts.first, contains('content-length: ${parts.last.length}'));
+    expect(parts.first, isNot(contains('transfer-encoding')));
+  });
+
+  test('an error outside a request is logged by its type only', () async {
+    final List<String> log = <String>[];
+    await IOOverrides.runZoned(() async {
+      final HttpServer server = await start(
+        handler: (_) {
+          Timer.run(() => throw StateError('MARKER'));
+          return Response.ok('');
+        },
+      );
+      await watch(server.port, 'GET /apple HTTP/1.1\r\nHost: x\r\n\r\n');
+    }, stderr: () => FakeStderr(log));
+    expect(log, <String>['apple_relay: StateError']);
+  });
+
+  for (final String phase in <String>['body', 'linger', 'answer', 'handler']) {
+    test('no timer outlives a client that goes away in its $phase', () async {
+      final ReceivePort exit = ReceivePort();
+      final ReceivePort errors = ReceivePort();
+      final List<Object?> failures = <Object?>[];
+      errors.listen(failures.add);
+      addTearDown(() {
+        exit.close();
+        errors.close();
+      });
+      await Isolate.spawn(
+        abortAndClose,
+        phase,
+        onExit: exit.sendPort,
+        onError: errors.sendPort,
+      );
+      // The default deadlines are 60 s: one left behind would hold the isolate that long.
+      await exit.first.timeout(const Duration(seconds: 15));
+      expect(failures, isEmpty);
+    });
+  }
+
   test('a body that breaks off is a 400, and nothing is thrown', () async {
     final StreamController<List<int>> body = StreamController<List<int>>();
     body
@@ -533,4 +627,99 @@ void main() {
       greaterThan(defaultBodyTimeout + const Duration(seconds: 20)),
     );
   });
+}
+
+/// A post of the form [body] on the relay's path.
+Request posted(Stream<List<int>> body) => Request(
+  'POST',
+  Uri.parse('https://relay.test/apple'),
+  headers: <String, String>{
+    'content-type': 'application/x-www-form-urlencoded',
+  },
+  body: body,
+);
+
+/// Counts every look at what it holds.
+class UnreadChunk extends ListBase<int> {
+  int reads = 0;
+
+  @override
+  int get length {
+    reads++;
+    return 10;
+  }
+
+  @override
+  set length(int value) => throw UnsupportedError('length');
+
+  @override
+  int operator [](int index) {
+    reads++;
+    return 0;
+  }
+
+  @override
+  void operator []=(int index, int value) => throw UnsupportedError('[]=');
+}
+
+class FakeStderr implements Stdout {
+  FakeStderr(this.lines);
+
+  final List<String> lines;
+
+  @override
+  void writeln([Object? object = '']) => lines.add('$object');
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Runs in its own isolate: 20 clients go away in [phase] of their request, then the server is closed by force.
+Future<void> abortAndClose(String phase) async {
+  final Completer<void> release = Completer<void>();
+  final HttpServer server = await serveRelay(
+    switch (phase) {
+      'answer' => (Request _) => Response.ok('p' * (8 * 1024 * 1024)),
+      'handler' => (Request _) async {
+        await release.future;
+        return Response.ok('late');
+      },
+      _ => relayHandler(
+        RelayConfig(servicesId: 'com.example.web'),
+        refusalGrace: const Duration(milliseconds: 200),
+      ),
+    },
+    InternetAddress.loopbackIPv4,
+    0,
+  );
+  final List<Socket> clients = <Socket>[];
+  for (int i = 0; i < 20; i++) {
+    final Socket socket = await Socket.connect(
+      InternetAddress.loopbackIPv4,
+      server.port,
+    );
+    socket.done.ignore();
+    final StreamSubscription<List<int>> reading = socket.listen(
+      (_) {},
+      onError: (_) {},
+    );
+    if (phase == 'answer') {
+      reading.pause();
+    }
+    socket.write(switch (phase) {
+      'answer' || 'handler' => 'GET /apple HTTP/1.1\r\nHost: x\r\n\r\n',
+      'linger' => head('POST /nope'),
+      _ => '${head('POST /apple')}abc',
+    });
+    await socket.flush();
+    clients.add(socket);
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  for (final Socket client in clients) {
+    client.destroy();
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 300));
+  release.complete();
+  await Future<void>.delayed(const Duration(milliseconds: 100));
+  await server.close(force: true);
 }

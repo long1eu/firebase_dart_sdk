@@ -7,7 +7,6 @@
 
 import 'dart:io';
 
-import 'package:apple_relay/apple_relay.dart';
 import 'package:apple_relay_firebase/apple_relay_firebase.dart';
 import 'package:firebase_functions/firebase_functions.dart';
 import 'package:shelf/shelf.dart' show Handler;
@@ -23,27 +22,38 @@ final StringParam servicesId = defineString(
 );
 
 Future<void> main() async {
-  // Made on the first request: parameter values exist at run time only.
-  Handler? relay;
+  // Before anything listens: the runtime would turn a bad configuration into a 500 for each request, and dart:io
+  // would first wait for the body of each, with no time limit.
+  final Handler relay;
+  try {
+    relay = firebaseRelay(
+      servicesId: servicesId.value(),
+      environment: Platform.environment,
+    );
+  } on ArgumentError catch (e) {
+    stderr.writeln('applerelay: ${e.name}: ${e.message}');
+    exit(1);
+  }
   await runFunctions((Firebase firebase) {
     firebase.https.onRequest(
       name: 'applerelay',
-      // Apple and the person's browser call it without credentials.
-      // The builder reads these numbers from the source: write them as literals, or they are left out of the
-      // manifest without a word. 60 seconds is more than the relay takes: 30 for the body, 10 for Apple's keys,
-      // 2 for a client still sending when it is refused.
+      // The builder reads these from the source: write them as literals, or they are left out of the manifest
+      // without a word (test/functions.golden.yaml is the whole of it).
       options: const HttpsOptions(
-        invoker: Invoker.public(),
+        // A deploy never opens it: README.md has the step that does.
+        invoker: Invoker.private(),
+        region: Region(SupportedRegion.europeWest1),
+        // Its own account, which needs no role, and not the project's default one. The CLI fills in the project.
+        serviceAccount: ServiceAccount(
+          'apple-relay@{{ params.PROJECT_ID }}.iam.gserviceaccount.com',
+        ),
+        // More than the relay takes: 30 seconds for the body, 10 for Apple's keys, 2 for a client still sending
+        // when it is refused.
         timeoutSeconds: TimeoutSeconds(60),
         concurrency: Concurrency(80),
         maxInstances: Instances(2),
       ),
-      (Request request) async => (relay ??= relayHandler(
-        firebaseRelayConfig(
-          servicesId: servicesId.value(),
-          environment: Platform.environment,
-        ),
-      ))(request),
+      (Request request) async => relay(request),
     );
   });
 }

@@ -52,12 +52,17 @@ Future<HttpServer> serveRelay(
         ..persistentConnection = false
         ..deadline = parseDeadline;
       unawaited(
-        shelf_io.handleRequest(request, (Request r) async {
-          out.deadline = requestDeadline;
-          final Response response = await handler(r);
-          out.deadline = answerDeadline;
-          return response;
-        }),
+        shelf_io
+            .handleRequest(request, (Request r) async {
+              out.deadline = requestDeadline;
+              final Response response = await handler(r);
+              out.deadline = answerDeadline;
+              return response;
+            })
+            .whenComplete(
+              // dart:io keeps the timer of a connection that went away, and with it the request, until it fires.
+              () => out.deadline = null,
+            ),
       );
     });
   }, (Object error, _) => stderr.writeln('apple_relay: ${error.runtimeType}'));

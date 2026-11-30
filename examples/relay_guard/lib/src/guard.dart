@@ -35,7 +35,9 @@ Uint8List bodyOf(Request request) => request.context[_bodyKey]! as Uint8List;
 /// | 503 | the verifier could not check a token (the keys could not be fetched; with `Retry-After: 30`) |
 ///
 /// A refusal does not wait for a body it does not need longer than [refusalGrace], so it reaches a client that
-/// withholds its body and then frees the connection.
+/// withholds its body. The connection then stays until that body ends, for as long as an accepted one may take
+/// ([bodyTimeout], counted from the request; at least [refusalGrace] more): a client still sending when its
+/// connection is closed can lose the answer. Serve it with a deadline above both and the token checks.
 ///
 /// Rate limits, each a window of one minute, all of which must have room:
 ///
@@ -75,13 +77,24 @@ Middleware relayGuard({
   );
 
   return (Handler inner) => (Request request) async {
+    final Stopwatch sinceHead = Stopwatch()..start();
+    // [refusal] now, and the connection open until the body ended.
+    Response linger(Response refusal, Future<void> ended) {
+      final Duration left = bodyTimeout - sinceHead.elapsed;
+      return _linger(refusal, ended, left > refusalGrace ? left : refusalGrace);
+    }
+
     // A refusal before the body was read: the rest of the body is dropped for a moment first.
     Future<Response> refuseEarly(
       int status, [
       Map<String, String> headers = const <String, String>{},
     ]) async {
-      await _drop(request, refusalGrace);
-      return refuse(status, headers);
+      final Future<void> ended = _drop(request);
+      final bool whole = await ended
+          .then((_) => true)
+          .timeout(refusalGrace, onTimeout: () => false);
+      final Response refusal = refuse(status, headers);
+      return whole ? refusal : linger(refusal, ended);
     }
 
     if (path != null && request.url.path != path) {
@@ -141,18 +154,19 @@ Middleware relayGuard({
       return refuseEarly(429, <String, String>{'retry-after': '60'});
     }
 
+    final Completer<void> ended = Completer<void>();
     final Uint8List? body;
     try {
-      body = await _read(request, maxBodyBytes).timeout(bodyTimeout);
+      body = await _read(request, maxBodyBytes, bodyTimeout, ended);
     } on TimeoutException {
       note('the body did not arrive in time');
-      return refuse(408);
+      return linger(refuse(408), ended.future);
     } on Object catch (e) {
       note('the body broke off (${e.runtimeType})');
       return refuse(400);
     }
     if (body == null) {
-      return refuse(413);
+      return linger(refuse(413), ended.future);
     }
     return inner(
       request.change(
@@ -178,37 +192,81 @@ String? _mimeType(Request request) {
 // limit, before it writes an answer, and destroys the connection, unanswered, of one whose subscription is
 // cancelled. Having answered, it closes a connection whose body did not end.
 
-/// Drops the body, until it ends or [grace] has passed.
-Future<void> _drop(Request request, Duration grace) {
+/// Drops the body, and completes when it ended or broke off.
+Future<void> _drop(Request request) {
   final Completer<void> ended = Completer<void>();
-  request.read().listen(
-    (_) {},
-    onError: (_) => ended.isCompleted ? null : ended.complete(),
-    onDone: () => ended.isCompleted ? null : ended.complete(),
-  );
-  return ended.future.timeout(grace, onTimeout: () {});
+  void end() => ended.isCompleted ? null : ended.complete();
+  request.read().listen((_) {}, onError: (_) => end(), onDone: end);
+  return ended.future;
 }
 
-/// The body, or null when it passes [max] bytes.
-Future<Uint8List?> _read(Request request, int max) {
-  final BytesBuilder builder = BytesBuilder(copy: false);
-  final Completer<Uint8List?> body = Completer<Uint8List?>();
+/// [refusal], written at once, with the connection open for up to [limit] after it until [ended]: to close a socket
+/// with unread bytes resets it, and the reset can overtake the answer.
+Response _linger(Response refusal, Future<void> ended, Duration limit) {
+  final Uint8List text = ascii.encode('Refused.\n');
+  Stream<List<int>> body() async* {
+    // Something, because dart:io writes no head for an empty piece.
+    yield text;
+    await ended.timeout(limit, onTimeout: () {});
+  }
+
+  return refusal.change(
+    body: body(),
+    headers: <String, String>{'content-length': '${text.length}'},
+    // Written when it is yielded, not when the stream ends.
+    context: const <String, Object>{'shelf.io.buffer_output': false},
+  );
+}
+
+/// The body, or null when it passes [max] bytes; a [TimeoutException] when it does not end within [limit]. [ended]
+/// completes when it ended or broke off, however late.
+Future<Uint8List?> _read(
+  Request request,
+  int max,
+  Duration limit,
+  Completer<void> ended,
+) {
+  final Completer<Uint8List?> result = Completer<Uint8List?>();
+  // Copied: dart:io emits a body in views that keep the whole socket read alive, and a read can be nearly all chunk
+  // extensions, which no limit counts. Null once the body failed: nothing more of it is read or kept.
+  BytesBuilder? bytes = BytesBuilder();
+  late final Timer timer;
+  void fail([Object? error, StackTrace? stackTrace]) {
+    timer.cancel();
+    bytes = null;
+    if (!result.isCompleted) {
+      error == null
+          ? result.complete()
+          : result.completeError(error, stackTrace);
+    }
+  }
+
+  timer = Timer(limit, () => fail(TimeoutException('the body', limit)));
   request.read().listen(
     (List<int> chunk) {
-      if (body.isCompleted) {
+      final BytesBuilder? kept = bytes;
+      if (kept == null) {
         return;
       }
-      builder.add(chunk);
-      if (builder.length > max) {
-        builder.clear();
-        body.complete();
+      kept.add(chunk);
+      if (kept.length > max) {
+        fail();
       }
     },
-    onError: (Object error, StackTrace stackTrace) =>
-        body.isCompleted ? null : body.completeError(error, stackTrace),
-    onDone: () => body.isCompleted ? null : body.complete(builder.takeBytes()),
+    onError: (Object error, StackTrace stackTrace) {
+      ended.isCompleted ? null : ended.complete();
+      fail(error, stackTrace);
+    },
+    onDone: () {
+      ended.isCompleted ? null : ended.complete();
+      timer.cancel();
+      final BytesBuilder? kept = bytes;
+      if (kept != null) {
+        result.complete(kept.takeBytes());
+      }
+    },
   );
-  return body.future;
+  return result.future;
 }
 
 /// A short, stable name for a token in a rate-limit key and in the log, without the token itself.

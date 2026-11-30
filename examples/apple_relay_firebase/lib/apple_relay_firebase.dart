@@ -3,6 +3,7 @@
 library;
 
 import 'package:apple_relay/apple_relay.dart';
+import 'package:shelf/shelf.dart';
 
 /// The relay's settings for [servicesId] (the deploy parameter `APPLE_SERVICES_ID`): the path is
 /// `APPLE_RELAY_PATH` of [environment] (a plain variable), `/apple` without it. The token check is
@@ -14,8 +15,28 @@ RelayConfig firebaseRelayConfig({
 }) {
   final String path = environment['APPLE_RELAY_PATH']?.trim() ?? '';
   return RelayConfig(
-    servicesId: servicesId,
+    servicesId: servicesId.trim(),
     path: path.isEmpty ? '/apple' : path,
     verifyTokens: true,
+  );
+}
+
+/// The handler of the function, or an [ArgumentError] when its configuration is not usable.
+///
+/// Only the discovery of functions (`FUNCTIONS_CONTROL_API`), where parameters have no value yet, gets a handler
+/// without one: it answers 503, and listens to the body so that the answer does not wait for it.
+Handler firebaseRelay({
+  required String servicesId,
+  required Map<String, String> environment,
+}) {
+  if (environment['FUNCTIONS_CONTROL_API'] == 'true' &&
+      servicesId.trim().isEmpty) {
+    return (Request request) {
+      request.read().listen((_) {}, onError: (_) {});
+      return Response(503);
+    };
+  }
+  return relayHandler(
+    firebaseRelayConfig(servicesId: servicesId, environment: environment),
   );
 }
