@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Docs: the offline cache is keyed by app name and database URL, not by user, so pending writes of a user who signed out are sent with the next user's token; the official Android and iOS SDKs do the same (Android `AndroidPlatform.createPersistenceManager` cache id = database id + app name, `Repo.restoreWrites`; iOS `FLevelDBStorageEngine` directory `firebase/<host>_<namespace>`). Ways out: a directory per uid, or `clearSqlitePersistence`. Also: the worst-case wait of `openedAfter` is 5 s + 7.5 s.
 - New: `DatabasePersistence.openedAfter(previous, {timeout})` returns the persistence with its store opened only after
   `previous` completes (at most `timeout`, 5 s, later; an error of `previous` is ignored). Pass the `close()` of a
   client that the new one replaces on the same app name and database URL: the new client then opens the store after
