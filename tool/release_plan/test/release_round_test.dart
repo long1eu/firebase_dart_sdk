@@ -107,7 +107,20 @@ class FakeGitHub implements GitHub {
     conclusion: 'success',
     url: 'https://ci/1',
     headSha: 'c1',
+    headBranch: 'main',
+    event: 'workflow_dispatch',
   );
+
+  /// The jobs of [ci]: all passed unless a test says otherwise.
+  List<RunJob> ciJobs = const <RunJob>[
+    RunJob(name: 'Changed paths', status: 'completed', conclusion: 'success'),
+    RunJob(name: 'Browser', status: 'completed', conclusion: 'success'),
+    RunJob(
+      name: 'Web size check (allowed to fail)',
+      status: 'completed',
+      conclusion: 'success',
+    ),
+  ];
   final Map<String, List<WorkflowRun>> runs = <String, List<WorkflowRun>>{};
   final Map<int, List<WorkflowRun>> _script = <int, List<WorkflowRun>>{};
   final Map<String, String> conclusions = <String, String>{};
@@ -134,8 +147,10 @@ class FakeGitHub implements GitHub {
   }
 
   @override
-  Future<WorkflowRun?> ciRun(String commit) async =>
-      ci?.headSha == commit ? ci : null;
+  Future<WorkflowRun?> ciRun(String commit) async => ci;
+
+  @override
+  Future<List<RunJob>> jobs(int id) async => ciJobs;
 
   @override
   Future<List<WorkflowRun>> publishRuns(String tag) async =>
@@ -319,6 +334,9 @@ class _PublishingGitHub implements GitHub {
   Future<WorkflowRun?> ciRun(String commit) => inner.ciRun(commit);
 
   @override
+  Future<List<RunJob>> jobs(int id) => inner.jobs(id);
+
+  @override
   Future<List<WorkflowRun>> publishRuns(String tag) => inner.publishRuns(tag);
 
   @override
@@ -482,6 +500,139 @@ void main() {
       ]);
     });
 
+    group('the CI run', () {
+      WorkflowRun run({
+        String event = 'workflow_dispatch',
+        String sha = 'c1',
+        String status = 'completed',
+        String conclusion = 'success',
+        String branch = 'main',
+      }) => WorkflowRun(
+        id: 1,
+        status: status,
+        conclusion: conclusion,
+        url: 'https://ci/1',
+        headSha: sha,
+        headBranch: branch,
+        event: event,
+      );
+
+      Future<String> problems(Repo repo) async =>
+          (await repo.round().prepare()).problems.join('\n');
+
+      test('no run: the command that starts one is printed', () async {
+        final Repo repo = Repo()..gitHub.ci = null;
+        expect(
+          await problems(repo),
+          contains('gh workflow run ci.yml --ref main'),
+        );
+      });
+
+      test('a push run is refused, even a green one', () async {
+        final Repo repo = Repo()..gitHub.ci = run(event: 'push');
+        final String all = await problems(repo);
+        expect(all, contains('no ci.yml run started by workflow_dispatch'));
+        expect(all, contains('gh workflow run ci.yml --ref main'));
+      });
+
+      test('a dispatch run on another commit is refused', () async {
+        final Repo repo = Repo()..gitHub.ci = run(sha: 'c0');
+        expect(
+          await problems(repo),
+          contains('no ci.yml run started by workflow_dispatch'),
+        );
+      });
+
+      test('a dispatch run on another branch is refused', () async {
+        final Repo repo = Repo()..gitHub.ci = run(branch: 'topic');
+        expect(
+          await problems(repo),
+          contains('no ci.yml run started by workflow_dispatch'),
+        );
+      });
+
+      test('a run in progress is refused', () async {
+        final Repo repo = Repo()
+          ..gitHub.ci = run(status: 'in_progress', conclusion: '');
+        expect(
+          await problems(repo),
+          contains('has not completed (in_progress)'),
+        );
+      });
+
+      test('a failed run is refused', () async {
+        final Repo repo = Repo()..gitHub.ci = run(conclusion: 'failure');
+        expect(await problems(repo), contains('has not succeeded (failure)'));
+      });
+
+      test('a skipped job is refused and named', () async {
+        final Repo repo = Repo()
+          ..gitHub.ciJobs = const <RunJob>[
+            RunJob(name: 'Unit', status: 'completed', conclusion: 'success'),
+            RunJob(
+              name: 'Secure storage (Windows)',
+              status: 'completed',
+              conclusion: 'skipped',
+            ),
+          ];
+        expect(
+          await problems(repo),
+          contains('Secure storage (Windows) (skipped)'),
+        );
+      });
+
+      test('a cancelled job is refused and named', () async {
+        final Repo repo = Repo()
+          ..gitHub.ciJobs = const <RunJob>[
+            RunJob(
+              name: 'Browser',
+              status: 'completed',
+              conclusion: 'cancelled',
+            ),
+          ];
+        expect(await problems(repo), contains('Browser (cancelled)'));
+      });
+
+      test('a failed job that is not allowed to fail is refused', () async {
+        final Repo repo = Repo()
+          ..gitHub.ciJobs = const <RunJob>[
+            RunJob(name: 'Browser', status: 'completed', conclusion: 'failure'),
+          ];
+        expect(await problems(repo), contains('Browser (failure)'));
+      });
+
+      test('a job that ci.yml allows to fail may fail, with a note', () async {
+        final Repo repo = Repo()
+          ..gitHub.ciJobs = const <RunJob>[
+            RunJob(name: 'Unit', status: 'completed', conclusion: 'success'),
+            RunJob(
+              name: 'Web size check (allowed to fail)',
+              status: 'completed',
+              conclusion: 'failure',
+            ),
+          ];
+        final RoundPlan plan = await repo.round().prepare();
+        expect(plan.problems, isEmpty);
+        expect(plan.notes.join('\n'), contains('Web size check'));
+      });
+
+      test('a job that is allowed to fail may not be skipped', () async {
+        final Repo repo = Repo()
+          ..gitHub.ciJobs = const <RunJob>[
+            RunJob(
+              name: 'Web size check (allowed to fail)',
+              status: 'completed',
+              conclusion: 'skipped',
+            ),
+          ];
+        expect(await problems(repo), contains('(skipped)'));
+      });
+
+      test('a green dispatch run with every job passed is accepted', () async {
+        expect(await problems(Repo()), isEmpty);
+      });
+    });
+
     test('every problem is listed', () async {
       final Repo repo = Repo();
       repo.gitHub.ci = WorkflowRun(
@@ -490,6 +641,8 @@ void main() {
         conclusion: 'failure',
         url: 'https://ci/1',
         headSha: 'c1',
+        headBranch: 'main',
+        event: 'workflow_dispatch',
       );
       // a: the version constant left at the old version.
       repo.set('f/a/lib/src/version.dart', "const packageVersion = '0.1.0';\n");

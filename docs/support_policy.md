@@ -86,7 +86,7 @@ Behaviour is ported in Dart, not copied. Where the port deliberately differs fro
   origin/main` (after `git fetch --tags`) lists, for every published package, the published files changed since its
   version on pub.dev and the next version its CHANGELOG suggests by the rules below. Per package with changes: set the
   version in `pubspec.yaml` and in its version constants in `lib/`, turn the unreleased CHANGELOG heading into
-  `## <version>`, and merge. Once CI has passed on main, `dart tool/release_plan/bin/release_round.dart` (`--dry-run`
+  `## <version>`, and merge. Once a CI run started by hand (`gh workflow run ci.yml --ref main`, which runs every job) has passed on that exact commit of main, `dart tool/release_plan/bin/release_round.dart` (`--dry-run`
   first) checks every prepared package, shows the order computed from the pubspecs (dev dependencies included), asks
   once, and pushes the tags `<package>-v<version>` one at a time at that one commit, each after the one before it is on
   pub.dev. It stops at the first failure and says how to resume (tool/README.md). `publish.yml` runs release_plan's

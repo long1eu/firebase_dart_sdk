@@ -48,6 +48,7 @@ class WorkflowRun {
     required this.headSha,
     this.headBranch = '',
     this.createdAt = '',
+    this.event = '',
   });
 
   factory WorkflowRun.fromJson(Map<String, Object?> json) => WorkflowRun(
@@ -58,6 +59,7 @@ class WorkflowRun {
     headSha: (json['headSha'] as String?) ?? '',
     headBranch: (json['headBranch'] as String?) ?? '',
     createdAt: (json['createdAt'] as String?) ?? '',
+    event: (json['event'] as String?) ?? '',
   );
 
   final int id;
@@ -74,14 +76,52 @@ class WorkflowRun {
   final String headBranch;
   final String createdAt;
 
+  /// What started the run: `push`, `workflow_dispatch`, ...
+  final String event;
+
   bool get completed => status == 'completed';
   bool get succeeded => completed && conclusion == 'success';
 }
 
+/// One job of a run, as `gh run view --json jobs` gives it.
+class RunJob {
+  const RunJob({
+    required this.name,
+    required this.status,
+    required this.conclusion,
+  });
+
+  final String name;
+  final String status;
+
+  /// `success`, `failure`, `cancelled`, `skipped`, ... once the job completed, else empty.
+  final String conclusion;
+}
+
+/// The jobs of `ci.yml` that its own file allows to fail (`continue-on-error: true`, and "allowed
+/// to fail" in the job name). A run whose other jobs passed is still a pass when one of these
+/// failed; they must still have run, so a skipped or cancelled one is refused like any other.
+bool ciJobMayFail(String name) => name.contains('allowed to fail');
+
+/// The jobs of [jobs] that stop a release: every one that did not conclude `success`, except
+/// that a job that [ciJobMayFail] may conclude `failure`. A job still running counts too.
+List<RunJob> ciBlockingJobs(Iterable<RunJob> jobs) => <RunJob>[
+  for (final RunJob j in jobs)
+    if (!(j.status == 'completed' &&
+        (j.conclusion == 'success' ||
+            (j.conclusion == 'failure' && ciJobMayFail(j.name)))))
+      j,
+];
+
 /// The GitHub queries of a round.
 abstract interface class GitHub {
-  /// The latest run of `ci.yml` for a push to main on [commit], or null when there is none.
+  /// The latest run of `ci.yml` started by `workflow_dispatch` on main at [commit], or null when
+  /// there is none. A run started by a push is not one: its path filters skip jobs, while a run
+  /// started by hand selects every job.
   Future<WorkflowRun?> ciRun(String commit);
+
+  /// The jobs of the run [id].
+  Future<List<RunJob>> jobs(int id);
 
   /// The runs of `publish.yml` for the tag [tag], newest first.
   Future<List<WorkflowRun>> publishRuns(String tag);
@@ -404,14 +444,46 @@ class ReleaseRound {
     if (!await git.isAncestor(commit, mainRef)) {
       problems.add('$ref ($commit) is not on $mainRef');
     }
-    final WorkflowRun? ci = await gitHub.ciRun(commit);
+    // A push run is no proof: its path filters skip the jobs a change does not touch (macOS,
+    // Windows, browsers), so only a run started by hand, which selects every job, counts.
+    WorkflowRun? ci = await gitHub.ciRun(commit);
+    if (ci != null &&
+        (ci.event != 'workflow_dispatch' ||
+            ci.headBranch != 'main' ||
+            ci.headSha != commit)) {
+      ci = null;
+    }
     if (ci == null) {
-      problems.add('no ci.yml run for a push to main on $commit');
+      problems.add(
+        'no ci.yml run started by workflow_dispatch on main at $commit; '
+        'start one with `gh workflow run ci.yml --ref main` and run again when it is done '
+        '(a push run is not enough: its path filters skip jobs)',
+      );
+    } else if (!ci.completed) {
+      problems.add(
+        'the ci.yml run on $commit has not completed (${ci.status}): ${ci.url}',
+      );
     } else if (!ci.succeeded) {
       problems.add(
-        'the ci.yml run on $commit has not succeeded '
-        '(${ci.completed ? ci.conclusion : ci.status}): ${ci.url}',
+        'the ci.yml run on $commit has not succeeded (${ci.conclusion}): ${ci.url}',
       );
+    } else {
+      final List<RunJob> jobs = await gitHub.jobs(ci.id);
+      final List<RunJob> blocking = ciBlockingJobs(jobs);
+      if (jobs.isEmpty) {
+        problems.add('the ci.yml run on $commit lists no jobs: ${ci.url}');
+      } else if (blocking.isNotEmpty) {
+        problems.add(
+          'the ci.yml run on $commit did not run or pass every job: '
+          '${blocking.map((RunJob j) => '${j.name} (${j.status == 'completed' ? j.conclusion : j.status})').join(', ')}: '
+          '${ci.url}',
+        );
+      }
+      for (final RunJob j in jobs) {
+        if (j.conclusion == 'failure' && ciJobMayFail(j.name)) {
+          notes.add('CI: ${j.name} failed, which ci.yml allows');
+        }
+      }
     }
 
     // The packages whose pubspec version is not on pub.dev.
@@ -626,7 +698,7 @@ class ReleaseRound {
       ..writeln('Release round at ${plan.ref} = ${plan.commit}')
       ..writeln(
         plan.ciRun == null
-            ? 'CI: no ci.yml push run on this commit'
+            ? 'CI: no ci.yml workflow_dispatch run on this commit'
             : 'CI: ${plan.ciRun!.completed ? plan.ciRun!.conclusion : plan.ciRun!.status} '
                   '${plan.ciRun!.url}',
       )
@@ -928,7 +1000,7 @@ class ProcessGitHub implements GitHub {
   final String root;
 
   static const String _fields =
-      'databaseId,status,conclusion,url,headSha,headBranch,createdAt';
+      'databaseId,status,conclusion,url,headSha,headBranch,createdAt,event';
 
   List<WorkflowRun> _runs(String json) => <WorkflowRun>[
     for (final Object? r in jsonDecode(json) as List<Object?>)
@@ -945,7 +1017,7 @@ class ProcessGitHub implements GitHub {
       '--workflow',
       'ci.yml',
       '--event',
-      'push',
+      'workflow_dispatch',
       '--branch',
       'main',
       '--commit',
@@ -956,6 +1028,31 @@ class ProcessGitHub implements GitHub {
       _fields,
     ], root),
   ).firstOrNull;
+
+  @override
+  Future<List<RunJob>> jobs(int id) async {
+    final Map<Object?, Object?> view =
+        jsonDecode(
+              await _ok('gh', <String>[
+                'run',
+                'view',
+                '$id',
+                '--json',
+                'jobs',
+              ], root),
+            )
+            as Map<Object?, Object?>;
+    return <RunJob>[
+      for (final Object? j in (view['jobs'] as List<Object?>?) ?? <Object?>[])
+        _job((j! as Map<Object?, Object?>).cast<String, Object?>()),
+    ];
+  }
+
+  static RunJob _job(Map<String, Object?> j) => RunJob(
+    name: (j['name'] as String?) ?? '',
+    status: (j['status'] as String?) ?? '',
+    conclusion: (j['conclusion'] as String?) ?? '',
+  );
 
   @override
   Future<List<WorkflowRun>> publishRuns(String tag) async => _runs(

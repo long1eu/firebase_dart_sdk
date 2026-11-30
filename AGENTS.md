@@ -99,7 +99,9 @@ In `cloud_firestore/cloud_firestore_dart`:
   `dart tool/release_plan/bin/release_plan.dart --ref origin/main`; `publish.yml` refuses a tag
   whose package has none (`--check-tag`). The maintainer publishes a round with
   `dart tool/release_plan/bin/release_round.dart`. An agent may run it with `--dry-run` only: never
-  without it, never with `--yes`, and never push a `*-v*` or `v*` tag itself.
+  without it, never with `--yes`, and never push a `*-v*` or `v*` tag itself. The round wants a green
+  `ci.yml` run started by `workflow_dispatch` on the commit (`gh workflow run ci.yml --ref main`): a push run skips
+  jobs by path filter and does not count.
 - Do not weaken or remove assertions to make a test pass; report flaky tests instead.
 - Where the port deliberately differs from upstream, `docs/ARCHITECTURE.md` (Firestore) or the
   product's decisions document (`docs/<product>_decisions.md`) lists the deviation and the test

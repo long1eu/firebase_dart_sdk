@@ -118,8 +118,14 @@
     (its first version goes out by `publish_first_version.sh`), and a package with changes but an unchanged pubspec
     version is named in a note.
   - **One commit.** Every tag of the round points at the same commit, `origin/main` unless `--ref` says otherwise. The
-    round refuses a commit that is not on `origin/main`, or whose latest `ci.yml` run for a push to main has not
-    succeeded.
+    round refuses a commit that is not on `origin/main`, or without a completed, successful `ci.yml` run started by
+    `workflow_dispatch` on main at exactly that commit. A push run does not count: its path filters skip the jobs a
+    change does not touch (macOS, Windows, the browser jobs), while a run started by hand selects every job. Every job
+    of that run must have concluded `success`; one that was skipped, cancelled, still running or failed is refused and
+    named. The one exception is the jobs `ci.yml` itself allows to fail (`continue-on-error: true`, "allowed to fail"
+    in the name: the Enterprise standard suite, the FlutterFire database gate, secure storage on macOS, the size
+    check): they must have run, and a failure is listed as a note. With no such run the round prints
+    `gh workflow run ci.yml --ref main`; run it, wait for it and run the round again.
   - **Order.** From the pubspecs at that commit: a package comes after every package of the round in its
     `dependencies` and `dev_dependencies` (pub resolves dev dependencies when it publishes, so a dev dependency on an
     unpublished version blocks too, as `firebase_storage_dart_platform` needing `cloud_firestore_dart_flutterfire`
