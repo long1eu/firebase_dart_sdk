@@ -52,8 +52,12 @@ final class Rs256JwtException implements Exception {
 const int _minModulusBits = 2048;
 const int _maxModulusBits = 8192;
 
-/// The only public exponent accepted.
+/// The only public exponent accepted: the bytes 01 00 01.
 final BigInt _exponent = BigInt.from(65537);
+
+/// The longest token and the longest header segment read, in characters.
+const int _maxTokenLength = 32 * 1024;
+const int _maxHeaderLength = 4 * 1024;
 
 /// The ASN.1 DigestInfo of a SHA-256 hash, up to the hash itself (RFC 8017, section 9.2, note 1).
 const List<int> _sha256DigestInfo = <int>[
@@ -89,7 +93,9 @@ const List<int> _sha256DigestInfo = <int>[
 ///
 /// * **The token**: exactly three segments separated by `.`, each base64url **without padding**
 ///   and not empty (`=`, `+`, `/`, percent escapes and whitespace are refused). The header and the
-///   payload decode to UTF-8 JSON objects.
+///   payload decode to UTF-8 JSON objects, without a byte order mark. At most 32 KiB of text, of
+///   which at most 4 KiB for the header segment: the header is the only JSON parsed before the
+///   signature holds, and the payload is parsed only after.
 /// * **The header**: `alg` is exactly `RS256` (`none`, `HS256`, `RS512`, `PS256` and any other
 ///   value are refused, whatever the key says); `kid` is a string that is not empty; there is no
 ///   `crit` member (no extension is understood). Other members (`typ`, `x5t`, `jku`, `jwk` ...) are
@@ -97,7 +103,9 @@ const List<int> _sha256DigestInfo = <int>[
 /// * **The key**: the one entry of [jwks] whose `kid` equals the header's. None is
 ///   [Rs256JwtFailure.unknownKey]; two are refused. Its `kty` is `RSA`; `use`, when present, is
 ///   `sig`; `alg`, when present, is `RS256`; `key_ops`, when present, has `verify`. Its `n` and `e`
-///   are base64url without padding. The modulus has 2048 to 8192 bits and is odd. **The exponent is
+///   are base64url without padding, in their shortest form or with one zero byte in front (some
+///   issuers leave it in); more zero bytes are refused. The modulus has 2048 to 8192 bits and is
+///   odd. **The exponent is
 ///   65537**: 1 makes any signature pass, 3 and other small values are the ones that lenient
 ///   verifiers were broken with, and Google and Apple publish no other value. Other
 ///   members of the entry are ignored.
@@ -118,7 +126,20 @@ Map<String, Object?> verifyRs256Jwt(
   String jwt,
   Iterable<Map<String, Object?>> jwks,
 ) {
+  if (jwt.length > _maxTokenLength) {
+    throw const Rs256JwtException(
+      Rs256JwtFailure.malformed,
+      'The token is longer than 32 KiB.',
+    );
+  }
   final List<String> segments = jwt.split('.');
+  if (segments.length == 3 && segments[0].length > _maxHeaderLength) {
+    // Before anything of it is parsed: the header is read while nothing is verified yet.
+    throw const Rs256JwtException(
+      Rs256JwtFailure.malformed,
+      'The header of the token is longer than 4 KiB.',
+    );
+  }
   if (segments.length != 3) {
     throw const Rs256JwtException(
       Rs256JwtFailure.malformed,
@@ -230,26 +251,36 @@ BigInt? _modulusOf(Map<String, Object?> jwk) {
   if (n is! String || e is! String) {
     return null;
   }
-  final Uint8List? nBytes = base64UrlBytes(n);
-  final Uint8List? eBytes = base64UrlBytes(e);
-  // The lengths first: a number is not built from more bytes than a key has. One more than the
-  // largest modulus, for the zero byte that some issuers put in front.
+  final List<int>? nBytes = _minimal(n);
+  final List<int>? eBytes = _minimal(e);
+  // The length first: a number is not built from more bytes than the largest key has.
   if (nBytes == null ||
       eBytes == null ||
-      nBytes.length > _maxModulusBits ~/ 8 + 1 ||
-      eBytes.length > 8) {
-    return null;
-  }
-  if (_unsigned(eBytes) != _exponent) {
+      nBytes.length > _maxModulusBits ~/ 8 ||
+      eBytes.length != 3 ||
+      eBytes[0] != 0x01 ||
+      eBytes[1] != 0x00 ||
+      eBytes[2] != 0x01) {
     return null;
   }
   final BigInt modulus = _unsigned(nBytes);
-  if (modulus.bitLength < _minModulusBits ||
-      modulus.bitLength > _maxModulusBits ||
-      modulus.isEven) {
+  if (modulus.bitLength < _minModulusBits || modulus.isEven) {
     return null;
   }
   return modulus;
+}
+
+/// The bytes of the number that [value] encodes (base64url without padding, big-endian), without
+/// the one zero byte that some issuers put in front of it, or null. RFC 7518, section 6.3.1 asks
+/// for the shortest form; a single zero byte in front (the sign byte of a DER integer, left in) is
+/// taken, more than one is refused.
+List<int>? _minimal(String value) {
+  final Uint8List? bytes = base64UrlBytes(value);
+  if (bytes == null) {
+    return null;
+  }
+  final List<int> number = bytes[0] == 0 ? bytes.sublist(1) : bytes;
+  return number.isEmpty || number[0] == 0 ? null : number;
 }
 
 /// Whether [signature] is the RSASSA-PKCS1-v1_5 signature with SHA-256 of [data] by the key
@@ -257,8 +288,10 @@ BigInt? _modulusOf(Map<String, Object?> jwk) {
 /// `signature ^ exponent mod modulus`, written with that many bytes, equals
 /// [rs256EncodedMessage] byte for byte.
 ///
-/// The key is not judged here: [verifyRs256Jwt] refuses a small modulus and any exponent but
-/// 65537 before it calls this.
+/// **Internal**, public only for the tests of this package: no library of the package exports it,
+/// and it may change in any release. The key is not judged here: [verifyRs256Jwt] refuses a small
+/// modulus and any exponent but 65537 before it calls this. Never call it with a key that was not
+/// checked that way.
 bool rs256SignatureMatches({
   required BigInt modulus,
   required BigInt exponent,
@@ -295,6 +328,9 @@ bool rs256SignatureMatches({
 /// EMSA-PKCS1-v1_5 (RFC 8017, section 9.2) of the SHA-256 hash [digest] in [length] bytes:
 /// `00 01 FF ... FF 00 || DigestInfo || digest`, or null when [digest] is not 32 bytes or [length]
 /// leaves no room for the 8 `FF` bytes the standard requires (fewer than 62 bytes).
+///
+/// **Internal**, public only for the tests of this package: no library of the package exports it,
+/// and it may change in any release.
 Uint8List? rs256EncodedMessage(List<int> digest, int length) {
   final int padding = length - 3 - _sha256DigestInfo.length - digest.length;
   if (digest.length != 32 || padding < 8) {

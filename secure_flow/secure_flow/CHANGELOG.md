@@ -12,8 +12,12 @@
   `RS256` and the key is chosen by `kid`; the key must be an RSA signature key of 2048 to 8192 bits with the exponent
   65537 (any other exponent is refused); the signature must have the length of the modulus, be smaller than it, and
   give, byte for byte, the one PKCS#1 v1.5 block of the token's SHA-256 hash (the block is built and compared, never
-  parsed). Segments are base64url without padding. No new dependency: `BigInt` and the SHA-256 the package already
-  has for PKCE.
+  parsed). Segments are base64url without padding. A token is read up to 32 KiB, its header segment up to 4 KiB (the
+  header is the only JSON parsed before the signature holds). `n` and `e` of the key are taken in their shortest form
+  or with one zero byte in front, not with more. No new dependency: `BigInt` and the SHA-256 the package already has
+  for PKCE.
+- `unverifiedJwtClaims` (and so `AppleWebFlow`) returns null for a token whose header or payload begins with a byte
+  order mark, which `utf8.decode` dropped silently before.
 - `constantTimeEquals` (the state, the path and the nonce checks of the flows) no longer returns early when the
   lengths differ: it reads every code unit of the received value whatever the secret's length is, so the time taken
   does not tell the length of the secret. Results are unchanged.

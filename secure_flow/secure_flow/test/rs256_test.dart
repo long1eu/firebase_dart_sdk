@@ -892,6 +892,311 @@ void main() {
     });
   });
 
+  group('keys of other sizes', () {
+    test('a 4096-bit key', () {
+      expect(testKey4096.n.bitLength, 4096);
+      final String token = _signed(_header, _claims, key: testKey4096);
+      expect(token.split('.')[2], hasLength(683));
+      expect(
+        verifyRs256Jwt(token, <Map<String, Object?>>[_jwk(testKey4096, _kidA)]),
+        _claims,
+      );
+    });
+
+    test('an 8192-bit key, the largest, with and without a zero byte in '
+        'front of n', () {
+      expect(testKey8192.n.bitLength, 8192);
+      final String token = _signed(_header, _claims, key: testKey8192);
+      final List<int> n = _unsignedBytes(testKey8192.n);
+      for (final List<int> bytes in <List<int>>[
+        n,
+        <int>[0, ...n],
+      ]) {
+        expect(
+          verifyRs256Jwt(token, <Map<String, Object?>>[
+            _jwk(testKey8192, _kidA)..['n'] = _b64(bytes),
+          ]),
+          _claims,
+        );
+      }
+    });
+
+    test('a 2050-bit key: the signature has 257 bytes, the bits rounded up', () {
+      expect(testKey2050.n.bitLength, 2050);
+      expect(testKey2050.length, 257);
+      final String input = '${_part(_header)}.${_part(_claims)}';
+      final Uint8List signature = _sign(testKey2050, input);
+      expect(signature, hasLength(257));
+      final List<Map<String, Object?>> keys = <Map<String, Object?>>[
+        _jwk(testKey2050, _kidA),
+      ];
+      expect(verifyRs256Jwt('$input.${_b64(signature)}', keys), _claims);
+      // 256 bytes, as rounding down would ask for: a signature that begins with a zero byte, with
+      // that byte cut off.
+      String? cut;
+      for (int i = 0; i < 4000 && cut == null; i++) {
+        final String other =
+            '${_part(_header)}.${_part(<String, Object?>{..._claims, 'i': i})}';
+        final Uint8List s = _sign(testKey2050, other);
+        if (s[0] == 0) {
+          cut = '$other.${_b64(s.sublist(1))}';
+        }
+      }
+      expect(cut, isNotNull);
+      expect(
+        () => verifyRs256Jwt(cut!, keys),
+        _fails(Rs256JwtFailure.signature),
+      );
+    });
+
+    test('n with one zero byte in front is the same key', () {
+      final List<int> n = _unsignedBytes(testKeyA.n);
+      expect(n, hasLength(256));
+      expect(
+        verifyRs256Jwt(_valid, <Map<String, Object?>>[
+          _jwk(testKeyA, _kidA)..['n'] = _b64(<int>[0, ...n]),
+        ]),
+        _claims,
+      );
+    });
+
+    test('n or e with more zero bytes in front is refused', () {
+      final List<int> n = _unsignedBytes(testKeyA.n);
+      for (final Map<String, Object?> more in <Map<String, Object?>>[
+        <String, Object?>{
+          'n': _b64(<int>[0, 0, ...n]),
+        },
+        <String, Object?>{
+          'n': _b64(<int>[...List<int>.filled(64, 0), ...n]),
+        },
+        // 00 00 01 00 01
+        <String, Object?>{'e': 'AAABAAE'},
+        <String, Object?>{
+          'e': _b64(<int>[0, 0, 0, 0, 0, 1, 0, 1]),
+        },
+      ]) {
+        expect(
+          () => verifyRs256Jwt(_valid, <Map<String, Object?>>[
+            _jwk(testKeyA, _kidA, more: more),
+          ]),
+          _fails(Rs256JwtFailure.key),
+          reason: '$more',
+        );
+      }
+    });
+
+    test('e with one zero byte in front is 65537', () {
+      // 00 01 00 01
+      expect(
+        verifyRs256Jwt(_valid, <Map<String, Object?>>[
+          _jwk(testKeyA, _kidA)..['e'] = 'AAEAAQ',
+        ]),
+        _claims,
+      );
+    });
+
+    test('an e that only ends in 01 00 01 is refused', () {
+      for (final List<int> e in <List<int>>[
+        <int>[0x01, 0x01, 0x00, 0x01],
+        <int>[0x01, 0x00, 0x01, 0x00, 0x01],
+        <int>[0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01],
+      ]) {
+        expect(
+          () => verifyRs256Jwt(_valid, <Map<String, Object?>>[
+            _jwk(testKeyA, _kidA)..['e'] = _b64(e),
+          ]),
+          _fails(Rs256JwtFailure.key),
+          reason: '$e',
+        );
+      }
+    });
+  });
+
+  group('what the first review found untested', () {
+    test('byte 0 of the block must be 00', () {
+      // 01 01 FF .. is still below the modulus, so that only the comparison can refuse it.
+      final Uint8List block = _block(
+        testKeyA.length,
+        _sha256Prefix,
+        _sha256(_input),
+      )..[0] = 0x01;
+      expect(_int(block) < testKeyA.n, isTrue);
+      expect(
+        () => verifyRs256Jwt(_forged(block), _googleKeys),
+        _fails(Rs256JwtFailure.signature),
+      );
+    });
+
+    test('a payload that is not JSON, with a wrong signature, fails for its '
+        'signature: nothing of it is parsed first', () {
+      for (final List<int> payload in <List<int>>[
+        utf8.encode('not json'),
+        utf8.encode('[1]'),
+        <int>[0xff, 0xfe],
+      ]) {
+        final String input = '${_part(_header)}.${_b64(payload)}';
+        final Uint8List signature = _sign(testKeyA, input)..[17] ^= 0x04;
+        expect(
+          () => verifyRs256Jwt('$input.${_b64(signature)}', _googleKeys),
+          _fails(Rs256JwtFailure.signature),
+        );
+        // Correctly signed, it is the payload that is refused.
+        expect(
+          () => verifyRs256Jwt(
+            '$input.${_b64(_sign(testKeyA, input))}',
+            _googleKeys,
+          ),
+          _fails(Rs256JwtFailure.malformed),
+        );
+      }
+    });
+
+    test('crit is refused whatever its value', () {
+      for (final Object? crit in <Object?>[null, <String>[], false, '']) {
+        expect(
+          () => verifyRs256Jwt(
+            _signed(<String, Object?>{
+              'alg': 'RS256',
+              'kid': _kidA,
+              'crit': crit,
+            }, _claims),
+            _googleKeys,
+          ),
+          _fails(Rs256JwtFailure.header),
+          reason: '$crit',
+        );
+      }
+    });
+
+    test('the kid is matched exactly: another case is another key', () {
+      final List<Map<String, Object?>> keys = <Map<String, Object?>>[
+        _jwk(testKeyA, 'Key-A'),
+      ];
+      expect(
+        verifyRs256Jwt(
+          _signed(<String, Object?>{'alg': 'RS256', 'kid': 'Key-A'}, _claims),
+          keys,
+        ),
+        _claims,
+      );
+      for (final String kid in <String>['key-a', 'KEY-A', 'Key-A ', 'Key-a']) {
+        expect(
+          () => verifyRs256Jwt(
+            _signed(<String, Object?>{'alg': 'RS256', 'kid': kid}, _claims),
+            keys,
+          ),
+          _fails(Rs256JwtFailure.unknownKey),
+          reason: kid,
+        );
+      }
+      // Both spellings in the set are two keys, not a duplicate.
+      expect(
+        verifyRs256Jwt(
+          _signed(<String, Object?>{'alg': 'RS256', 'kid': 'Key-A'}, _claims),
+          <Map<String, Object?>>[_jwk(testKeyB, 'key-a'), ...keys],
+        ),
+        _claims,
+      );
+    });
+  });
+
+  group('sizes and the byte order mark', () {
+    String headerOf(int characters) {
+      // 3 bytes are 4 characters: a header of exactly [characters] characters.
+      const String start = '{"alg":"RS256","kid":"$_kidA","x":"';
+      final String text =
+          '$start${'x' * (characters ~/ 4 * 3 - start.length - 2)}"}';
+      final String part = _b64(utf8.encode(text));
+      expect(part, hasLength(characters));
+      return part;
+    }
+
+    String signedParts(String header, String payload) =>
+        '$header.$payload.${_b64(_sign(testKeyA, '$header.$payload'))}';
+
+    test('a header of 4096 characters is read, one of 4100 is not', () {
+      expect(
+        verifyRs256Jwt(
+          signedParts(headerOf(4096), _part(_claims)),
+          _googleKeys,
+        ),
+        _claims,
+      );
+      expect(
+        () => verifyRs256Jwt(
+          signedParts(headerOf(4100), _part(_claims)),
+          _googleKeys,
+        ),
+        _fails(Rs256JwtFailure.malformed),
+      );
+    });
+
+    test('a deeply nested header is refused before it is parsed', () {
+      final String header = _b64(
+        utf8.encode(
+          '{"alg":"RS256","kid":"$_kidA","x":${'[' * 20000}${']' * 20000}}',
+        ),
+      );
+      expect(
+        () => verifyRs256Jwt(signedParts(header, _part(_claims)), _googleKeys),
+        _fails(Rs256JwtFailure.malformed),
+      );
+    });
+
+    test('a token of 32 KiB is read, a longer one is not', () {
+      String tokenOf(int length) {
+        final String header = _part(_header);
+        // The signature has 342 characters.
+        final int payload = length - header.length - 2 - 342;
+        const String start = '{"sub":"';
+        final List<int> bytes = utf8.encode(
+          '$start${'x' * (payload ~/ 4 * 3 - start.length - 2)}"}',
+        );
+        final String token = signedParts(header, _b64(bytes));
+        expect(token.length, inInclusiveRange(length - 3, length));
+        return token;
+      }
+
+      expect(
+        verifyRs256Jwt(tokenOf(32 * 1024), _googleKeys)['sub'],
+        hasLength(greaterThan(20000)),
+      );
+      final String long = tokenOf(32 * 1024 + 8);
+      expect(long.length, greaterThan(32 * 1024));
+      expect(
+        () => verifyRs256Jwt(long, _googleKeys),
+        _fails(Rs256JwtFailure.malformed),
+      );
+    });
+
+    test('a byte order mark in front of the header or of the payload', () {
+      const List<int> bom = <int>[0xef, 0xbb, 0xbf];
+      final String header = _b64(<int>[
+        ...bom,
+        ...utf8.encode(jsonEncode(_header)),
+      ]);
+      final String payload = _b64(<int>[
+        ...bom,
+        ...utf8.encode(jsonEncode(_claims)),
+      ]);
+      // utf8.decode drops the mark: without the check both would be read.
+      expect(
+        jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(header)))),
+        _header,
+      );
+      expect(
+        () => verifyRs256Jwt(signedParts(header, _part(_claims)), _googleKeys),
+        _fails(Rs256JwtFailure.malformed),
+      );
+      expect(
+        () => verifyRs256Jwt(signedParts(_part(_header), payload), _googleKeys),
+        _fails(Rs256JwtFailure.malformed),
+      );
+      expect(unverifiedJwtClaims(signedParts(header, _part(_claims))), isNull);
+      expect(unverifiedJwtClaims(signedParts(_part(_header), payload)), isNull);
+    });
+  });
+
   group('the failure', () {
     test('says nothing of the token or of the keys', () {
       for (final String token in <String>[

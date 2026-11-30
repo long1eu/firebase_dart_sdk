@@ -595,6 +595,43 @@ void main() {
       expect(apple.fetches, 2);
     });
 
+    test('max-age=0 keeps the keys for 5 minutes all the same', () async {
+      apple.cacheControl = 'max-age=0';
+      Future<int> signIn() async => (await call(
+        post(<String, String>{'state': state, 'id_token': token()}),
+      )).statusCode;
+      expect(<int>[await signIn(), await signIn()], <int>[200, 200]);
+      expect(apple.fetches, 1);
+      keysClock = keysClock.add(const Duration(minutes: 4, seconds: 59));
+      expect(await signIn(), 200);
+      expect(apple.fetches, 1);
+      keysClock = keysClock.add(const Duration(seconds: 2));
+      expect(await signIn(), 200);
+      expect(apple.fetches, 2);
+    });
+
+    test('a key set larger than 64 KiB: 502, nothing forwarded', () async {
+      final Handler flooded = relayHandler(
+        RelayConfig(servicesId: servicesId),
+        keys: AppleKeys(
+          MockClient(
+            (_) async => http.Response(
+              jsonEncode(<String, Object?>{
+                'keys': <Object?>[appleKey.jwk],
+                'filler': 'x' * maxKeysBytes,
+              }),
+              200,
+            ),
+          ),
+        ),
+      );
+      final Response response = await flooded(
+        post(<String, String>{'state': state, 'id_token': token()}),
+      );
+      expect(response.statusCode, 502);
+      expect(await response.readAsString(), isNot(contains('127.0.0.1')));
+    });
+
     test('Apple\'s keys unreachable: 502, nothing forwarded', () async {
       final Handler failing = relayHandler(
         RelayConfig(servicesId: servicesId),

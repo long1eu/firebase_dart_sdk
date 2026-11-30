@@ -34,7 +34,8 @@ final RegExp _signatureSegment = RegExp(r'^[A-Za-z0-9_-]*$');
 ///
 /// Returns null unless [jwt] is a JWS in compact form whose claims are a JSON object: exactly
 /// three segments separated by `.`; a header and a payload that are base64url **without padding**
-/// (`=`, `+`, `/`, percent escapes and whitespace are refused) and decode to UTF-8 JSON objects; a
+/// (`=`, `+`, `/`, percent escapes and whitespace are refused) and decode to UTF-8 JSON objects
+/// (without a byte order mark); a
 /// signature segment of base64url characters (it may be empty, and its bytes are not looked at).
 /// An encrypted token (a JWE, five segments) is not read. When a claim's name is repeated in the
 /// JSON, the last one is returned; a verifier may read the first, one more reason not to trust
@@ -82,8 +83,15 @@ Uint8List? base64UrlBytes(String segment) {
   }
 }
 
-/// The JSON object that [bytes] are the UTF-8 text of, or null.
+/// The JSON object that [bytes] are the UTF-8 text of, or null. A byte order mark in front is
+/// refused: `utf8.decode` would drop it, and a verifier that keeps it reads another text.
 Map<String, Object?>? jsonObjectOfBytes(List<int> bytes) {
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xef &&
+      bytes[1] == 0xbb &&
+      bytes[2] == 0xbf) {
+    return null;
+  }
   try {
     final Object? json = jsonDecode(utf8.decode(bytes));
     return json is Map<String, Object?> ? json : null;

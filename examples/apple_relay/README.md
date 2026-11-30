@@ -31,7 +31,8 @@ It takes Apple's `form_post` (which `AppleWebFlow` always asks for) on one path,
   target is always `http://127.0.0.1:<port>/<path>`: nothing else of the request chooses it, so it is no open
   redirect.
 - Checks the ID token before it forwards anything (on by default): its RS256 signature against Apple's keys
-  (`https://appleid.apple.com/auth/keys`, cached as their `Cache-Control` says; an unknown `kid` fetches them again,
+  (`https://appleid.apple.com/auth/keys`, cached as their `Cache-Control` says, for 5 minutes at least and a day at
+  most; an unknown `kid` fetches them again,
   at most once a minute; a key under 2048 bits or with another exponent than 65537 is refused), `iss` is
   `https://appleid.apple.com`, `aud` is your Services ID, `exp` is in the future
   (60 seconds of skew). An answer with only `error` (the person cancelled) is forwarded without a token. The app
@@ -125,7 +126,9 @@ docker run -p 8080:8080 -e APPLE_SERVICES_ID=com.example.app.web apple-relay
 ```
 
 The [`Dockerfile`](Dockerfile) compiles [`bin/server.dart`](bin/server.dart) to a native binary on an empty image;
-[`Dockerfile.dockerignore`](Dockerfile.dockerignore) limits the build context to the two packages. It
+[`Dockerfile.dockerignore`](Dockerfile.dockerignore) limits the build context to the two packages. Only BuildKit
+(the default builder since Docker 23) reads that file: another builder, `gcloud builds submit` among them, sends the
+whole repository as the context; the image is the same, the upload is larger. It
 listens on `$PORT` (8080 by default). Put it behind your host's TLS at `https://apple-relay.example.com`, on a host
 name of its own, and allow requests without credentials (Apple and the person's browser come without any).
 

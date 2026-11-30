@@ -47,6 +47,13 @@ const String appleIssuer = 'https://appleid.apple.com';
 /// The largest body the relay reads: 64 KiB.
 const int maxBodyBytes = 64 * 1024;
 
+/// The largest answer of Apple's keys endpoint that is read: 64 KiB.
+const int maxKeysBytes = 64 * 1024;
+
+/// The shortest time Apple's keys are kept, whatever `Cache-Control` says (`max-age=0`): the keys
+/// are never fetched for every request.
+const Duration minKeysAge = Duration(minutes: 5);
+
 /// The format of the `state` that `AppleWebFlow` makes.
 final RegExp stateFormat = RegExp(
   r'^([0-9]{4,5})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$',
@@ -112,7 +119,8 @@ final class RelayConfig {
 }
 
 /// Apple's keys, fetched with `client` and kept as long as their `Cache-Control` says (one hour
-/// without one, at most a day). An unknown `kid` fetches them again, at most once a minute. After a
+/// without one, at least [minKeysAge], at most a day; an answer over [maxKeysBytes] is a failed
+/// fetch). An unknown `kid` fetches them again, at most once a minute. After a
 /// failed fetch, requests fail at once (502) for [retryAfterFailure] instead of fetching again.
 final class AppleKeys {
   /// Keys fetched from [url] with `client`.
@@ -176,13 +184,24 @@ final class AppleKeys {
 
   Future<void> _fetch() async {
     _fetched = _now();
-    final http.Response response = await _client
-        .get(_url)
-        .timeout(const Duration(seconds: 10));
+    final (http.StreamedResponse response, Uint8List bytes) = await () async {
+      final http.StreamedResponse response = await _client.send(
+        http.Request('GET', _url),
+      );
+      // Apple's set is a few KiB: an answer larger than maxKeysBytes is not read to its end.
+      final BytesBuilder bytes = BytesBuilder(copy: false);
+      await for (final List<int> chunk in response.stream) {
+        bytes.add(chunk);
+        if (bytes.length > maxKeysBytes) {
+          throw StateError('Apple\'s keys: more than $maxKeysBytes bytes');
+        }
+      }
+      return (response, bytes.takeBytes());
+    }().timeout(const Duration(seconds: 10));
     if (response.statusCode != 200) {
       throw StateError('Apple\'s keys: HTTP ${response.statusCode}');
     }
-    final Object? body = jsonDecode(response.body);
+    final Object? body = jsonDecode(utf8.decode(bytes));
     final Object? list = body is Map<String, Object?> ? body['keys'] : null;
     if (list is! List<Object?>) {
       throw const FormatException('Apple\'s keys: no "keys" list');
@@ -201,7 +220,10 @@ final class AppleKeys {
       return const Duration(hours: 1);
     }
     return Duration(
-      seconds: seconds.clamp(0, const Duration(days: 1).inSeconds),
+      seconds: seconds.clamp(
+        minKeysAge.inSeconds,
+        const Duration(days: 1).inSeconds,
+      ),
     );
   }
 }
@@ -281,8 +303,8 @@ Future<bool> _verify(
   AppleKeys keys,
   DateTime now,
 ) async {
-  // Only to refuse early: a token that does not even claim to be Apple's for this app costs no
-  // fetch of the keys. Nothing is believed before the signature holds.
+  // Only to refuse early, before the keys are looked at (and, when they are too old, fetched).
+  // Nothing is believed before the signature holds: the claims are checked again below.
   final Map<String, Object?>? claimed = unverifiedJwtClaims(jwt);
   if (claimed == null || !_claimsFit(claimed, config, now)) {
     return false;
