@@ -88,8 +88,7 @@
   repository root, `dart tool/release_plan/bin/release_plan.dart [--ref <ref>] [--json]` (no `pub get`: it uses
   `dart:io` and `dart:convert` only; default ref `HEAD`, `--ref origin/main` after a `git fetch --tags`) reads every
   `<folder>/<package>/pubspec.yaml` at the ref that has a version and no `publish_to: none` (not `examples/`, `dev/`,
-  `tool/`, nor `firebase_auth_dart`, `firebase_core_dart` and `firebase_auth_vm`, whose names on pub.dev are not
-  released from here) and prints one row per package: the latest version on pub.dev
+  `tool/`, nor the names listed in `notReleasedFromHere`, which belong to another publisher on pub.dev) and prints one row per package: the latest version on pub.dev
   (`https://pub.dev/api/packages/<name>`, a 404 is "not on pub.dev"), the pubspec version, the published files changed
   since that release (with how many are under `lib/`), the suggested next version and the base commit. The base is the
   `<package>-v<version>` tag of the pub.dev version, else the commit that last set `version: <that>` in the pubspec.

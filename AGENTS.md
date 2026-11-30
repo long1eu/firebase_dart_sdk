@@ -42,10 +42,9 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.2, Dart `^3.8.0`):
   The SVG figures in `docs/images/` follow the palette and light/dark rules of
   `docs/images/README.md`; check them with `dart tool/check_figures.dart`.
 - `tool/`: test, emulator and size scripts; `tool/README.md` describes each one.
-- Legacy code from the original project, not maintained and not part of the tested set:
-  `firebase_auth/firebase_auth_dart`, `firebase_auth/firebase_auth_vm`,
-  `firebase_core/firebase_core_dart`, and `dev/`
-  (unchanged since 2021). Leave them alone unless the task names them.
+- Legacy code from the original project, not maintained and not part of the tested set: `dev/`
+  (unchanged since 2021). Leave it alone unless the task names it. The old `firebase_auth_dart`,
+  `firebase_auth_vm` and `firebase_core_dart` packages were removed on 2026-11-30.
 - Inside the repository, `pubspec_overrides.yaml` makes the packages resolve each other from
   their sibling directories.
 
