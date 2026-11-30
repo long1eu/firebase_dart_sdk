@@ -1,0 +1,48 @@
+name: flutterfire_remote_config_on_linux
+description: >-
+  A Flutter Linux desktop app written against the official FlutterFire API
+  (firebase_core, firebase_remote_config), running on
+  firebase_remote_config_dart through firebase_remote_config_dart_platform.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  # The official FlutterFire packages: the app code imports only these two.
+  firebase_core: ^5.1.0
+  firebase_remote_config: ^7.1.0
+  # Implements firebase_remote_config (and firebase_core) on Linux. Flutter
+  # registers it before main() through its dartPluginClass; the app does not
+  # import it.
+  firebase_remote_config_dart_platform: ^0.1.0
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+# firebase_remote_config_dart_platform and the two clients under it are not on
+# pub.dev yet; the overrides take them, and the packages they share, from this
+# repository. Outside the repository, use the git entries of the adapter's
+# README instead.
+dependency_overrides:
+  _firebase_transport_dart:
+    path: ../../firebase_core/_firebase_transport_dart
+  firebase_app_dart:
+    path: ../../firebase_core/firebase_app_dart
+  firebase_installations_dart:
+    path: ../../firebase_installations/firebase_installations_dart
+  firebase_remote_config_dart:
+    path: ../../firebase_remote_config/firebase_remote_config_dart
+  firebase_remote_config_dart_platform:
+    path: ../../firebase_remote_config/firebase_remote_config_dart_platform
+
+flutter:
+  uses-material-design: true
