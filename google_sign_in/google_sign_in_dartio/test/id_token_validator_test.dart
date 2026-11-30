@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in_dartio/src/id_token_validator.dart';
 import 'package:secure_flow/crypto.dart';
 
+import 'support/test_keys.dart';
+
 const String clientId = '1234-abc.apps.googleusercontent.com';
 const String nonce = 'kN3q~raw.nonce_of-this-sign-in-0123456789abc';
 const String subject = '110169484474386276334';
@@ -45,19 +47,21 @@ Map<String, Object?> claimsWith(Map<String, Object?> changes) {
 String segment(String json) =>
     base64Url.encode(utf8.encode(json)).replaceAll('=', '');
 
-/// A JWT whose payload is [payloadJson], with a signature nobody looks at.
-String jwtOfJson(String payloadJson) =>
-    '${segment(jsonEncode(<String, Object?>{'alg': 'RS256', 'kid': 'k1'}))}.'
-    '${segment(payloadJson)}.c2lnbmF0dXJl';
+/// A JWT whose payload is [payloadJson], signed with the test key A as `k1`.
+String jwtOfJson(String payloadJson) => signedJwtOfJson(
+  <String, Object?>{'alg': 'RS256', 'kid': 'k1'},
+  payloadJson,
+  key: testKeyA,
+);
 
 String jwt(Map<String, Object?> claims) => jwtOfJson(jsonEncode(claims));
 
 /// The source of direct mode.
 const IdTokenClaimsSource direct = DirectIdTokenClaims();
 
-/// A source of endpoint mode whose verifier accepts every JWT.
-final IdTokenClaimsSource verified = VerifiedIdTokenClaims(
-  (String idToken) async => unverifiedJwtClaims(idToken),
+/// A source of endpoint mode with the key that signs every [jwt]: it accepts them all.
+final IdTokenClaimsSource verified = VerifiedIdTokenClaims.google(
+  ({required bool refetch}) async => <Map<String, Object?>>[testKeyA.jwk('k1')],
 );
 
 Future<Checked<ValidatedIdToken>> signInToken(
@@ -677,14 +681,15 @@ void main() {
       expectAccepted(await signIn(goodClaims(), source: verified));
     });
 
-    test('a token the verifier refuses is unreadable; the verifier is asked '
-        'for this token', () async {
-      final List<String> asked = <String>[];
-      final IdTokenClaimsSource refusing = VerifiedIdTokenClaims((
-        String idToken,
-      ) async {
-        asked.add(idToken);
-        return null;
+    test('a token whose signature does not verify is unreadable; the keys are '
+        'fetched once', () async {
+      final List<bool> asked = <bool>[];
+      // Another key under the same kid: the signature does not match.
+      final IdTokenClaimsSource refusing = VerifiedIdTokenClaims.google(({
+        required bool refetch,
+      }) async {
+        asked.add(refetch);
+        return <Map<String, Object?>>[testKeyB.jwk('k1')];
       });
       final String idToken = jwt(goodClaims());
 
@@ -696,12 +701,78 @@ void main() {
         ),
         IdTokenFailureReason.unreadable,
       );
-      expect(asked, <String>[idToken]);
+      expect(asked, <bool>[false]);
+    });
+
+    test('an unknown kid refetches the keys once, and the fresh set can '
+        'accept it', () async {
+      final List<bool> asked = <bool>[];
+      final IdTokenClaimsSource rotating = VerifiedIdTokenClaims.google(({
+        required bool refetch,
+      }) async {
+        asked.add(refetch);
+        return refetch
+            ? <Map<String, Object?>>[testKeyB.jwk('k0'), testKeyA.jwk('k1')]
+            : <Map<String, Object?>>[testKeyB.jwk('k0')];
+      });
+
+      expectAccepted(
+        await signInToken(
+          jwt(goodClaims()),
+          source: rotating,
+          mode: IdTokenExchangeMode.endpoint,
+        ),
+      );
+      expect(asked, <bool>[false, true]);
+    });
+
+    test('an unknown kid in the fresh set too is unreadable, after one '
+        'refetch only', () async {
+      final List<bool> asked = <bool>[];
+      final IdTokenClaimsSource stale = VerifiedIdTokenClaims.google(({
+        required bool refetch,
+      }) async {
+        asked.add(refetch);
+        return <Map<String, Object?>>[testKeyA.jwk('other')];
+      });
+
+      expectRefused(
+        await signInToken(
+          jwt(goodClaims()),
+          source: stale,
+          mode: IdTokenExchangeMode.endpoint,
+        ),
+        IdTokenFailureReason.unreadable,
+      );
+      expect(asked, <bool>[false, true]);
+    });
+
+    test('alg none and an unsigned token are unreadable', () async {
+      final IdTokenClaimsSource keys = verified;
+      final String none = signedJwt(<String, Object?>{
+        'alg': 'none',
+        'kid': 'k1',
+      }, goodClaims());
+      final String unsigned = signedJwt(<String, Object?>{
+        'alg': 'RS256',
+        'kid': 'k1',
+      }, goodClaims());
+
+      for (final String token in <String>[none, unsigned]) {
+        expectRefused(
+          await signInToken(
+            token,
+            source: keys,
+            mode: IdTokenExchangeMode.endpoint,
+          ),
+          IdTokenFailureReason.unreadable,
+        );
+      }
     });
 
     test('a verifier that cannot decide throws through', () async {
-      final IdTokenClaimsSource offline = VerifiedIdTokenClaims(
-        (String idToken) async => throw StateError('no keys'),
+      final IdTokenClaimsSource offline = VerifiedIdTokenClaims.google(
+        ({required bool refetch}) async => throw StateError('no keys'),
       );
 
       await expectLater(offline.claimsOf(jwt(goodClaims())), throwsStateError);
@@ -896,6 +967,22 @@ void main() {
       expect(identity.hostedDomain, 'example.com');
       expect(identity.idTokenExpiry, token.expiry);
       expect(identity.signatureVerified, isFalse);
+      // No email_verified in the answer.
+      expect(identity.emailVerified, isFalse);
+    });
+
+    test('emailVerified is true only for the JSON boolean true', () {
+      bool verified(Object? value) => bindUserinfo(token, <String, Object?>{
+        'sub': subject,
+        'email': 'userinfo@example.com',
+        'email_verified': value,
+      }).value!.emailVerified;
+
+      expect(verified(true), isTrue);
+      expect(verified(false), isFalse);
+      expect(verified('true'), isFalse);
+      expect(verified(1), isFalse);
+      expect(verified(null), isFalse);
     });
 
     test('the hosted domain is the token\'s, never userinfo\'s', () async {

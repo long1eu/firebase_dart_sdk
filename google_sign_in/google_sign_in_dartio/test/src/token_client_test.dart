@@ -359,6 +359,10 @@ void main() {
         'unauthorized_client',
         'access_denied',
         'invalid_token',
+        'redirect_uri_mismatch',
+        'unsupported_grant_type',
+        'deleted_client',
+        'disabled_client',
       ]) {
         final _FakeClient fake = _FakeClient(
           (_) => _Answer(
@@ -952,6 +956,113 @@ void main() {
         expect('$e', isNot(contains('REFRESH-0')));
         expect('$e', isNot(contains('revoked')));
       }
+    });
+  });
+
+  group('userinfo', () {
+    test('a GET to Google with the token in the header only, in both '
+        'modes', () async {
+      for (final GoogleTokenClient client in <GoogleTokenClient>[
+        direct(clientSecret: 'SECRET-1'),
+        relay(),
+      ]) {
+        final _FakeClient fake = _FakeClient(
+          (_) => _Answer(200, '{"sub": "s1", "email_verified": true}'),
+        );
+
+        final Map<String, Object?> info = await _with(
+          fake,
+          () => client.userinfo('ACCESS-1'),
+        );
+
+        expect(info, <String, Object?>{'sub': 's1', 'email_verified': true});
+        final _Seen seen = fake.seen.single;
+        expect(seen.request.method, 'GET');
+        expect(
+          seen.request.url,
+          Uri.parse('https://openidconnect.googleapis.com/v1/userinfo'),
+        );
+        expect(seen.request.headers['authorization'], 'Bearer ACCESS-1');
+        expect(seen.request.followRedirects, isFalse);
+        expect(seen.body, isEmpty);
+        expect(fake.closed, isTrue);
+      }
+    });
+
+    test('a 401 is a rejection; a body that is not an object is '
+        'malformed', () async {
+      final TokenClientException rejected = await _failure(
+        _with(
+          _FakeClient((_) => _Answer(401, '{"error": "invalid_token"}')),
+          () => direct().userinfo('ACCESS-1'),
+        ),
+      );
+      expect(rejected.failure, TokenClientFailure.rejected);
+      expect(rejected.error, 'invalid_token');
+
+      final TokenClientException malformed = await _failure(
+        _with(
+          _FakeClient((_) => _Answer(200, '[1]')),
+          () => direct().userinfo('ACCESS-1'),
+        ),
+      );
+      expect(malformed.failure, TokenClientFailure.malformed);
+    });
+
+    test('a token with a space or a CR/LF is refused before sending', () {
+      for (final String token in <String>['', 'a b', 'a\r\nX: y']) {
+        expect(() => direct().userinfo(token), throwsArgumentError);
+      }
+    });
+  });
+
+  group('signing keys', () {
+    test('a GET to Google; the keys and the max-age are read', () async {
+      final _FakeClient fake = _FakeClient(
+        (_) => _Answer(
+          200,
+          '{"keys": [{"kid": "a"}, 7, {"kid": "b"}]}',
+          headers: <String, String>{
+            'cache-control': 'public, max-age=21600, must-revalidate',
+          },
+        ),
+      );
+
+      final SigningKeySet set = await _with(fake, () => relay().signingKeys());
+
+      expect(set.keys, <Map<String, Object?>>[
+        <String, Object?>{'kid': 'a'},
+        <String, Object?>{'kid': 'b'},
+      ]);
+      expect(set.maxAge, const Duration(hours: 6));
+      final _Seen seen = fake.seen.single;
+      expect(seen.request.method, 'GET');
+      expect(
+        seen.request.url,
+        Uri.parse('https://www.googleapis.com/oauth2/v3/certs'),
+      );
+      expect(seen.request.followRedirects, isFalse);
+    });
+
+    test('no max-age, and a body without keys', () async {
+      final SigningKeySet set = await _with(
+        _FakeClient((_) => _Answer(200, '{"keys": []}')),
+        () => relay().signingKeys(),
+      );
+      expect(set.maxAge, isNull);
+
+      final TokenClientException e = await _failure(
+        _with(
+          _FakeClient((_) => _Answer(200, '{"nokeys": []}')),
+          () => relay().signingKeys(),
+        ),
+      );
+      expect(e.failure, TokenClientFailure.malformed);
+    });
+
+    test('viaEndpoint tells the modes apart', () {
+      expect(direct().viaEndpoint, isFalse);
+      expect(relay().viaEndpoint, isTrue);
     });
   });
 

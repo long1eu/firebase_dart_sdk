@@ -162,7 +162,7 @@ final class IdTokenClaims {
 /// `kid`) and returns its claims, or null when the token is not a JWT or does not verify.
 ///
 /// It throws when the keys cannot be fetched: that is an error of the run, not a verdict on the
-/// token. A function that returns claims without verifying must never be passed as one.
+/// token. Private use only: [VerifiedIdTokenClaims.google] binds it to `verifyRs256Jwt`.
 typedef IdTokenSignatureVerifier =
     Future<Map<String, Object?>?> Function(String idToken);
 
@@ -195,24 +195,55 @@ final class DirectIdTokenClaims implements IdTokenClaimsSource {
   }
 }
 
-/// The claims source of [IdTokenExchangeMode.endpoint]: the claims of a token whose signature
-/// [verify] accepted. This is where the RS256 check against Google's keys plugs in; this library
-/// has none of its own.
-final class VerifiedIdTokenClaims implements IdTokenClaimsSource {
-  /// A source whose claims are backed by [verify].
-  const VerifiedIdTokenClaims(this.verify);
+/// Google's signing keys (the `keys` of its JWK Set), for [VerifiedIdTokenClaims.google].
+///
+/// With [refetch] false the source may answer from its cache; with [refetch] true it must fetch
+/// the keys again (the token names a key the cached set lacks). It throws when the keys cannot be
+/// fetched: that is an error of the run, not a verdict on the token.
+typedef GoogleSigningKeysSource =
+    Future<Iterable<Map<String, Object?>>> Function({required bool refetch});
 
-  /// The signature check. See [IdTokenSignatureVerifier].
-  final IdTokenSignatureVerifier verify;
+/// The claims source of [IdTokenExchangeMode.endpoint]: the claims of a token whose RS256
+/// signature `verifyRs256Jwt` accepted against Google's keys.
+///
+/// The verification is bound here, in this library: [VerifiedIdTokenClaims.google] is the only
+/// public way to make one, so no other function can label claims as verified.
+final class VerifiedIdTokenClaims implements IdTokenClaimsSource {
+  /// A source that verifies each token with `verifyRs256Jwt` against [keys].
+  ///
+  /// A token that names a key the set lacks ([Rs256JwtFailure.unknownKey]) is verified once more
+  /// against keys fetched again (`refetch: true`), never more than once. Any other refusal, and a
+  /// refusal of the second try, is null: [IdTokenFailureReason.unreadable]. An error of [keys]
+  /// (the keys cannot be fetched) is thrown through.
+  VerifiedIdTokenClaims.google(GoogleSigningKeysSource keys)
+    : _verify = _googleVerifier(keys);
+
+  final IdTokenSignatureVerifier _verify;
 
   @override
   Future<IdTokenClaims?> claimsOf(String idToken) async {
-    final Map<String, Object?>? claims = await verify(idToken);
+    final Map<String, Object?>? claims = await _verify(idToken);
     return claims == null
         ? null
         : IdTokenClaims._(idToken, claims, signatureVerified: true);
   }
 }
+
+IdTokenSignatureVerifier _googleVerifier(GoogleSigningKeysSource keys) =>
+    (String idToken) async {
+      try {
+        return verifyRs256Jwt(idToken, await keys(refetch: false));
+      } on Rs256JwtException catch (e) {
+        if (e.failure != Rs256JwtFailure.unknownKey) {
+          return null;
+        }
+      }
+      try {
+        return verifyRs256Jwt(idToken, await keys(refetch: true));
+      } on Rs256JwtException {
+        return null;
+      }
+    };
 
 /// An ID token whose claims passed [validateSignInIdToken] or [validateRefreshedIdToken]. Only
 /// those two create one, so holding it means the checks ran.
@@ -251,6 +282,7 @@ final class AcceptedIdentity {
     required this.idToken,
     required this.subject,
     required this.email,
+    required this.emailVerified,
     required this.displayName,
     required this.photoUrl,
     required this.hostedDomain,
@@ -266,6 +298,10 @@ final class AcceptedIdentity {
 
   /// `email` of the userinfo answer, or null when it has none or an empty one.
   final String? email;
+
+  /// Whether `email_verified` of the userinfo answer is exactly `true` (the JSON boolean). The
+  /// flow refuses a sign-in without it: apps use the email as an identity.
+  final bool emailVerified;
 
   /// `name` of the userinfo answer, or null when it has none.
   final String? displayName;
@@ -400,6 +436,7 @@ Checked<AcceptedIdentity> bindUserinfo(
       idToken: token.idToken,
       subject: subject,
       email: email == null || email.isEmpty ? null : email,
+      emailVerified: userinfo['email_verified'] == true,
       displayName: _stringOrNull(userinfo['name']),
       photoUrl: _stringOrNull(userinfo['picture']),
       hostedDomain: token.hostedDomain,

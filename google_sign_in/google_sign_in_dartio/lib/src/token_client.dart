@@ -1,6 +1,7 @@
 // The HTTP client of the OAuth calls of the sign-in: the code exchange, the
-// refresh and the revoke. Not exported: an implementation detail of the
-// package.
+// refresh, the revoke, and the two direct calls to Google that check what an
+// exchange returned (userinfo, and Google's signing keys). Not exported: an
+// implementation detail of the package.
 
 import 'dart:async';
 import 'dart:convert';
@@ -305,6 +306,10 @@ class GoogleTokenClient {
     'unauthorized_client',
     'access_denied',
     'invalid_token',
+    'redirect_uri_mismatch',
+    'unsupported_grant_type',
+    'deleted_client',
+    'disabled_client',
   };
 
   /// The statuses whose `error` code is believed. A 5xx that says
@@ -333,6 +338,18 @@ class GoogleTokenClient {
   static final Uri _revokeEndpoint = Uri.parse(
     'https://oauth2.googleapis.com/revoke',
   );
+  static final Uri _userinfoEndpoint = Uri.parse(
+    'https://openidconnect.googleapis.com/v1/userinfo',
+  );
+  static final Uri _signingKeysEndpoint = Uri.parse(
+    'https://www.googleapis.com/oauth2/v3/certs',
+  );
+
+  /// `max-age` of a `Cache-Control` header.
+  static final RegExp _maxAge = RegExp(
+    r'(?:^|,)\s*max-age\s*=\s*(\d{1,9})\s*(?:,|$)',
+    caseSensitive: false,
+  );
 
   final String _clientId;
   final String? _clientSecret;
@@ -340,6 +357,12 @@ class GoogleTokenClient {
   final Duration _timeout;
   final int _maxResponseBytes;
   final http.Client Function() _httpClientFactory;
+
+  /// Whether the code exchange and the refresh go to the app's exchange
+  /// endpoint ([GoogleTokenClient.endpoint]) rather than to Google directly.
+  /// The ID token of such an answer came through a relay, so its signature
+  /// must be verified.
+  bool get viaEndpoint => _exchangeEndpoint != null;
 
   /// A `dart:io` client of this class's own, whatever `http.Client()` gives
   /// in this zone.
@@ -456,6 +479,80 @@ class GoogleTokenClient {
     throw error;
   }
 
+  /// Google's userinfo answer for [accessToken]: a GET to Google's OpenID
+  /// Connect userinfo endpoint, always direct (never through the exchange
+  /// endpoint), with the token in the `Authorization` header.
+  ///
+  /// [timeout] replaces the timeout of the constructor for this call, as in
+  /// [exchangeCode]. A 200 whose body is not a JSON object fails with
+  /// [TokenClientFailure.malformed].
+  ///
+  /// Throws a [TokenClientException], or an [ArgumentError] (with the name
+  /// only) for an [accessToken] that is empty or has characters a token
+  /// response could not have given.
+  Future<Map<String, Object?>> userinfo(
+    String accessToken, {
+    Duration? timeout,
+  }) async {
+    if (!_token.hasMatch(accessToken)) {
+      throw ArgumentError.value('', 'accessToken', 'is not an access token');
+    }
+    final _Answer answer = await _send(
+      http.Request('GET', _userinfoEndpoint)
+        ..headers['authorization'] = 'Bearer $accessToken',
+      timeout,
+    );
+    if (answer.statusCode != 200) {
+      throw _rejection(answer);
+    }
+    final Map<String, dynamic>? json = answer.json;
+    if (json == null) {
+      throw TokenClientException(
+        TokenClientFailure.malformed,
+        statusCode: answer.statusCode,
+      );
+    }
+    return Map<String, Object?>.unmodifiable(json);
+  }
+
+  /// Google's signing keys (the JWK Set of `jwks_uri` in Google's discovery
+  /// document), for the check of an ID token that came through the exchange
+  /// endpoint. A GET to Google, always direct.
+  ///
+  /// [timeout] replaces the timeout of the constructor for this call. A 200
+  /// whose body is not a JSON object with a `keys` array fails with
+  /// [TokenClientFailure.malformed]; entries of the array that are not
+  /// objects are left out (the verifier judges the rest).
+  ///
+  /// Throws a [TokenClientException].
+  Future<SigningKeySet> signingKeys({Duration? timeout}) async {
+    final _Answer answer = await _send(
+      http.Request('GET', _signingKeysEndpoint),
+      timeout,
+    );
+    if (answer.statusCode != 200) {
+      throw _rejection(answer);
+    }
+    final dynamic keys = answer.json?['keys'];
+    if (keys is! List<dynamic>) {
+      throw TokenClientException(
+        TokenClientFailure.malformed,
+        statusCode: answer.statusCode,
+      );
+    }
+    final RegExpMatch? maxAge = answer.cacheControl == null
+        ? null
+        : _maxAge.firstMatch(answer.cacheControl!);
+    return SigningKeySet._(
+      List<Map<String, Object?>>.unmodifiable(
+        keys.whereType<Map<String, dynamic>>().map(
+          Map<String, Object?>.unmodifiable,
+        ),
+      ),
+      maxAge == null ? null : Duration(seconds: int.parse(maxAge.group(1)!)),
+    );
+  }
+
   /// The name only: the value may be a secret.
   static void _notEmpty(String value, String name) {
     if (value.isEmpty) {
@@ -561,8 +658,13 @@ class GoogleTokenClient {
           }
         },
         onError: (Object _) => finish(failure: TokenClientFailure.network),
-        onDone: () =>
-            finish(answer: _Answer(response.statusCode, body.takeBytes())),
+        onDone: () => finish(
+          answer: _Answer(
+            response.statusCode,
+            body.takeBytes(),
+            response.headers['cache-control'],
+          ),
+        ),
         cancelOnError: true,
       );
     }
@@ -682,12 +784,30 @@ class GoogleTokenClient {
   }
 }
 
+/// Google's signing keys, as [GoogleTokenClient.signingKeys] read them.
+final class SigningKeySet {
+  const SigningKeySet._(this.keys, this.maxAge);
+
+  /// The objects of the `keys` array, for `verifyRs256Jwt`.
+  final List<Map<String, Object?>> keys;
+
+  /// The `max-age` of the answer's `Cache-Control`, or null without one.
+  final Duration? maxAge;
+
+  @override
+  String toString() =>
+      'SigningKeySet(${keys.length} keys, maxAge: ${maxAge?.inSeconds})';
+}
+
 /// The status and the body of an answer, at most the size cap long.
 class _Answer {
-  _Answer(this.statusCode, this._body);
+  _Answer(this.statusCode, this._body, this.cacheControl);
 
   final int statusCode;
   final Uint8List _body;
+
+  /// The `Cache-Control` header, for the signing keys.
+  final String? cacheControl;
 
   /// The body as a JSON object, or null when it is not one.
   Map<String, dynamic>? get json {

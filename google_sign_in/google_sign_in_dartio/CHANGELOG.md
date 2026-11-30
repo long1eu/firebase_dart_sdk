@@ -1,3 +1,55 @@
+## 0.4.0 (unreleased)
+
+A rewrite of the sign-in on `secure_flow`. **Breaking**; read the whole entry.
+
+* **Authorization code with PKCE only.** The implicit flow (`response_type=code token id_token`,
+  tokens in a loopback URL) is gone. The sign-in runs on `secure_flow`'s `OAuthFlow`: a loopback
+  server on `127.0.0.1` that answers only its own redirect (exact `Host`, the state compared in
+  constant time, one answer, a 404 for anything else), never takes an answer after a timeout, and
+  shows the browser a launch address instead of Google's URL.
+* **The ID token is checked** on every exchange and refresh: `iss`, `aud` (a string, the client
+  id), `azp`, `exp`, the nonce of the sign-in, `sub`, and `hd` when `init(hostedDomain:)` asks for
+  one. The profile comes from Google's userinfo answer, whose `sub` must match, and the account must
+  have an email with `email_verified: true`; otherwise `sign_in_failed`. An exchange without an ID
+  token is refused. Nothing is stored or changed in memory before every check passed.
+* **`register` breaks**: it now needs exactly one of
+  * `clientSecret:` (new), the secret of your **Desktop app** OAuth client: the exchange and the
+    refresh go straight to Google. Google does not treat a Desktop client's secret as
+    confidential. Never pass the secret of a Web application client.
+  * `exchangeEndpoint:`, your server that holds the secret (the JSON contract of 0.3). It must be
+    `https`. The ID token comes through your server, so its RS256 signature is verified against
+    Google's keys.
+
+  `register(clientId: ...)` alone throws an `ArgumentError`, and so do both together.
+* **Android and iOS are no longer supported**: `register` throws an `UnsupportedError` there, and
+  the package no longer lists them as plugin platforms. Use `google_sign_in` on mobile.
+* **Refresh tokens are kept in memory only** in this version. They are never written to
+  shared_preferences or to a custom `Store`, so a session outlives the app only as long as its
+  access token (about an hour); after that `signInSilently` gives `sign_in_required`. A secure
+  store (the OS keychain, libsecret or DPAPI) will keep them in a later release.
+* The session is one value per client id (`DataStorage___<clientId>__session`). Sessions of 0.3
+  (the per-field keys) are not read: their ID tokens were never checked. Sign in once.
+* Refresh: one at a time, with a 60 s margin on the access token; an ID token is handed out only
+  while it has more than 60 s left. `invalid_grant` ends the session (`sign_in_required`). A
+  network error is `network_error` and never opens the browser.
+* `signOut` removes this client's session only (0.3.2 removed every client's) and revokes nothing.
+  `disconnect` clears the session and the user id first, then revokes the refresh token (or a
+  still valid access token) with a POST; when only an access token was left and Google does not
+  confirm, it throws `revoke_unconfirmed` (`revokeUnconfirmedError`). `clearAuthCache` drops the
+  access token only and no longer revokes.
+* `requestScopes` runs a full sign-in for the granted and the new scopes with `prompt=consent`
+  (Google has no incremental authorization for installed apps) and refuses another account.
+  `canAccessScopes` is implemented. `openid email profile` are always requested.
+* Errors carry only fixed text, the HTTP status and an allow-listed OAuth error code, never a
+  token or the server's `error_description`. The redirect's `access_denied` is
+  `sign_in_canceled`.
+* `UrlPresenter` is `FutureOr<void> Function(Uri)` and is awaited. A custom presenter receives the
+  launch address on `127.0.0.1` and must open it unchanged. Each sign-in waits at least 3 s after
+  the browser opened the page (15 s where the system cannot tell which account a connection
+  belongs to, such as a sandboxed macOS app).
+* `init` throws an `ArgumentError` for another client id, a scope with a space or a malformed
+  `hostedDomain` (it used `assert`).
+
 ## 0.3.2 (unreleased)
 
 * Fix: `signOut` removed every value of the app's shared preferences. It now removes only the

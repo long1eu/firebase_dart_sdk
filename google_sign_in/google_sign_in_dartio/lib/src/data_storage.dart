@@ -4,12 +4,23 @@
 
 part of '../google_sign_in_dartio.dart';
 
-/// Helper class for persisting tokens between sessions
-class DataStorage {
-  /// Create an instance that will persist the values using [store].
-  const DataStorage._({required Store store, required String clientId})
-      : _store = store,
-        _clientId = clientId;
+/// The session of one client id in a [Store]: the [SessionStore] of this
+/// version, for the default shared_preferences store and for a custom one.
+///
+/// It keeps the whole session as one JSON value under
+/// `DataStorage___<clientId>__session`, the key prefix of every release.
+/// **Refresh tokens are never written** (memory only, design M-7): this store
+/// is plaintext. The secure store (the OS secret store, with the sign-out
+/// marker and the migration of 0.3 sessions) replaces it for the default
+/// store in a later change; a custom [Store] keeps this one.
+///
+/// The per-field keys of 0.3 (`DataStorage___<clientId>__idToken`, ...) are
+/// neither read nor written: a session of 0.3 came from the implicit flow and
+/// its ID token was never checked. Their migration belongs to the secure store.
+class DataStorage implements SessionStore {
+  DataStorage._({required Store store, required String clientId})
+    : _store = store,
+      _clientId = clientId;
 
   final Store _store;
   final String _clientId;
@@ -18,150 +29,50 @@ class DataStorage {
   /// `DataStorage___<clientId>__<field>`.
   static const String _kKeyPrefix = 'DataStorage___';
 
-  static const String _kIdTokenKey = 'idToken';
-  static const String _kAccessTokenKey = 'accessToken';
-  static const String _kRefreshTokenKey = 'refreshToken';
-  static const String _kScopeKey = 'scope';
-  static const String _kExpirationAtKey = 'expiresAt';
-  static const String _kIdKey = 'id';
-  static const String _kNameKey = 'name';
-  static const String _kEmailKey = 'email';
-  static const String _kPictureKey = 'picture';
+  static const String _kSessionKey = 'session';
 
-  /// The is of the user
-  ///
-  /// In case there is no user logged in this value is the id of the last user
-  /// that was logged in. This id can be used as a hint when the user tries to
-  /// login again.
-  String? get id => _store.get(_getKey(_kIdKey));
+  String get _key => '$_kKeyPrefix${_clientId}__$_kSessionKey';
 
-  /// Saves the JSON Web Token (JWT) that contains digitally signed identity
-  /// information about the user.
-  String? get idToken => _store.get(_getKey(_kIdTokenKey));
+  /// A [Store] is always usable.
+  @override
+  Future<SessionStoreAvailability> availability() async =>
+      SessionStoreAvailability.available;
 
-  set idToken(String? value) => _setValue(_kIdTokenKey, value);
-
-  /// Saves the token that your application sends to authorize a Google API
-  /// request.
-  String? get accessToken => _store.get(_getKey(_kAccessTokenKey));
-
-  set accessToken(String? value) => _setValue(_kAccessTokenKey, value);
-
-  /// Saves the remaining lifetime of the access token.
-  DateTime? get expiresAt {
-    final String? date = _store.get(_getKey(_kExpirationAtKey));
-    return date != null ? DateTime.parse(date) : null;
-  }
-
-  set expiresAt(DateTime? value) {
-    _setValue(_kExpirationAtKey, value?.toIso8601String());
-  }
-
-  /// Saves the token that you can use to obtain a new access token.
-  ///
-  /// Refresh tokens are present if you provided a
-  /// [GoogleSignInDart._exchangeEndpoint] value and are valid until the
-  /// user revokes access.
-  String? get refreshToken => _store.get(_getKey(_kRefreshTokenKey));
-
-  set refreshToken(String? value) => _setValue(_kRefreshTokenKey, value);
-
-  /// Retrieve the authentication data after sign in.
-  platform.GoogleSignInTokenData? get tokenData {
-    if (idToken != null || accessToken != null) {
-      return platform.GoogleSignInTokenData(
-          idToken: idToken, accessToken: accessToken);
-    }
-
-    return null;
-  }
-
-  set tokenData(platform.GoogleSignInTokenData? data) {
-    idToken = data?.idToken;
-    accessToken = data?.accessToken;
-  }
-
-  /// Save the scopes that we were granted access to in the last authorization.
-  ///
-  /// Returns an empty list if no authorization has take place yet.
-  List<String> get scopes {
-    final String? value = _store.get(_getKey(_kScopeKey));
-    if (value == null || value.isEmpty) {
-      return <String>[];
-    }
-
-    return value.split(' ');
-  }
-
-  set scopes(List<String> value) {
-    _setValue(_kScopeKey, value.join(' '));
-  }
-
-  /// Convenience method to update all fields persisted by this object
-  void saveResult(Map<String, dynamic> result) {
-    refreshToken = result['refresh_token'] ?? refreshToken;
-    idToken = result['id_token'] ?? idToken;
-    accessToken = result['access_token'] ?? accessToken;
-    scopes = <String>{...scopes, ...result['scope'].split(' ')}.toList();
-    expiresAt = DateTime.now()
-        .add(Duration(seconds: int.parse('${result['expires_in']}')));
-  }
-
-  /// Saves the fields of the userinfo endpoint's [result].
-  void saveUserProfile(Map<String, dynamic> result) {
-    _setValue(_kIdKey, result['sub']);
-    _setValue(_kNameKey, result['name']);
-    _setValue(_kEmailKey, result['email']);
-    _setValue(_kPictureKey, result['picture']);
-  }
-
-  /// Convenience method to clear all entries of this [_clientId].
-  ///
-  /// This can be used to sign out only a specific user
-  void clear() {
-    // We don't want to clear the id of the user, in case he tries to login
-    // again we can use the id to set it as a hint for the Google Auth Server
-    // _setValue(_kIdKey, null);
-
-    _setValue(_kIdTokenKey, null);
-    _setValue(_kAccessTokenKey, null);
-    _setValue(_kRefreshTokenKey, null);
-    _setValue(_kScopeKey, null);
-    _setValue(_kExpirationAtKey, null);
-    _setValue(_kNameKey, null);
-    _setValue(_kEmailKey, null);
-    _setValue(_kPictureKey, null);
-  }
-
-  /// Removes every value this package persisted, for all client ids.
-  void clearAll() {
-    _store.clearAll();
-  }
-
-  /// Retrieve information about this signed in user based on the id_token.
-  platform.GoogleSignInUserData? get userData {
-    if (idToken != null) {
-      return platform.GoogleSignInUserData(
-        id: _store.get(_getKey(_kIdKey))!,
-        displayName: _store.get(_getKey(_kNameKey)),
-        email: _store.get(_getKey(_kEmailKey))!,
-        photoUrl: _store.get(_getKey(_kPictureKey)),
-        idToken: idToken,
-      );
-    }
-
-    return null;
-  }
-
-  void _setValue(String key, String? value) {
+  /// Throws a [FormatException] for a value that is not a session this
+  /// version wrote, so that it is never read as "no session".
+  @override
+  Future<StoredSession?> read() async {
+    final String? value = _store.get(_key);
     if (value == null) {
-      _store.remove(_getKey(key));
+      return null;
+    }
+    final StoredSession? session = StoredSession.fromJson(jsonDecode(value));
+    if (session == null) {
+      throw const FormatException('The stored session cannot be read.');
+    }
+    return session;
+  }
+
+  @override
+  Future<void> write(StoredSession session) async {
+    final String value = jsonEncode(session.toJson(includeRefreshToken: false));
+    final Store store = _store;
+    if (store is _SharedPreferencesStore) {
+      await store.setAwaited(_key, value);
     } else {
-      _store.set(_getKey(key), value);
+      store.set(_key, value);
     }
   }
 
-  String _getKey(String field) => '$_kKeyPrefix${_clientId}__$field';
+  @override
+  Future<void> delete() async {
+    final Store store = _store;
+    if (store is _SharedPreferencesStore) {
+      await store.removeAwaited(_key);
+    } else {
+      store.remove(_key);
+    }
+  }
 }
 
 /// Interface for persisting key/value pairs
@@ -177,8 +88,8 @@ abstract class Store {
 
   /// Remove all the values this package stored.
   ///
-  /// Called by `signOut`. A store shared with other data must remove only the
-  /// package's own keys; they all start with `DataStorage___`.
+  /// No longer called by the package: since 0.4.0 `signOut` removes the
+  /// session of its own client id only. Kept so that existing stores compile.
   void clearAll();
 }
 
@@ -200,6 +111,20 @@ class _SharedPreferencesStore extends Store {
   @override
   void set(String key, String value) {
     _preferences.setString(key, value);
+  }
+
+  /// [set], complete when the value is on disk.
+  Future<void> setAwaited(String key, String value) async {
+    if (!await _preferences.setString(key, value)) {
+      throw StateError('The session could not be saved.');
+    }
+  }
+
+  /// [remove], complete when the value is gone from disk.
+  Future<void> removeAwaited(String key) async {
+    if (!await _preferences.remove(key)) {
+      throw StateError('The session could not be removed.');
+    }
   }
 
   /// Removes only the package's keys: the preferences also hold the app's own

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -25,35 +26,125 @@ void main() {
   const String clientId = 'client.apps.googleusercontent.com';
 
   test('register makes GoogleSignInDart the platform implementation', () async {
-    await GoogleSignInDart.register(clientId: clientId, store: _MapStore());
+    await GoogleSignInDart.register(
+      clientId: clientId,
+      clientSecret: 'secret',
+      store: _MapStore(),
+    );
 
     expect(GoogleSignInPlatform.instance, isA<GoogleSignInDart>());
   });
 
-  test('register without an exchange endpoint drops a stored refresh token',
-      () async {
-    // The key layout of the stored values: DataStorage___<clientId>__<field>.
-    final _MapStore store = _MapStore()
-      ..set('DataStorage___${clientId}__refreshToken', 'refresh');
+  test('register with an https exchange endpoint', () async {
+    await GoogleSignInDart.register(
+      clientId: clientId,
+      exchangeEndpoint: 'https://example.com/exchange',
+      store: _MapStore(),
+    );
 
-    await GoogleSignInDart.register(clientId: clientId, store: store);
-
-    expect(store.values, isEmpty);
+    expect(GoogleSignInPlatform.instance, isA<GoogleSignInDart>());
   });
 
-  test('signInSilently without a token asks for a sign-in', () async {
-    await GoogleSignInDart.register(clientId: clientId, store: _MapStore());
+  group('4: register refuses', () {
+    test('neither a client secret nor an exchange endpoint', () {
+      expect(
+        GoogleSignInDart.register(clientId: clientId, store: _MapStore()),
+        throwsArgumentError,
+      );
+    });
+
+    test('both', () {
+      expect(
+        GoogleSignInDart.register(
+          clientId: clientId,
+          clientSecret: 'secret',
+          exchangeEndpoint: 'https://example.com/exchange',
+          store: _MapStore(),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('an http:// exchange endpoint', () {
+      expect(
+        GoogleSignInDart.register(
+          clientId: clientId,
+          exchangeEndpoint: 'http://example.com/exchange',
+          store: _MapStore(),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('an empty client id', () {
+      expect(
+        GoogleSignInDart.register(clientId: '', clientSecret: 'secret'),
+        throwsArgumentError,
+      );
+    });
+
+    for (final TargetPlatform platform in <TargetPlatform>[
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    ]) {
+      test('Android and iOS: ${platform.name}', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        try {
+          await expectLater(
+            GoogleSignInDart.register(
+              clientId: clientId,
+              clientSecret: 'secret',
+              store: _MapStore(),
+            ),
+            throwsUnsupportedError,
+          );
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
+  });
+
+  test('init refuses another client id, a scope with a space and a bad '
+      'hosted domain', () async {
+    await GoogleSignInDart.register(
+      clientId: clientId,
+      clientSecret: 'secret',
+      store: _MapStore(),
+    );
+    final GoogleSignInPlatform plugin = GoogleSignInPlatform.instance;
+
+    expect(plugin.init(clientId: 'other'), throwsArgumentError);
+    expect(plugin.init(scopes: <String>['a b']), throwsArgumentError);
+    expect(plugin.init(hostedDomain: 'not a domain'), throwsArgumentError);
+  });
+
+  test('signInSilently without a session asks for a sign-in', () async {
+    await GoogleSignInDart.register(
+      clientId: clientId,
+      clientSecret: 'secret',
+      store: _MapStore(),
+    );
     await GoogleSignInPlatform.instance.init();
 
     expect(
       GoogleSignInPlatform.instance.signInSilently(),
-      throwsA(isA<PlatformException>().having((PlatformException e) => e.code,
-          'code', GoogleSignIn.kSignInRequiredError)),
+      throwsA(
+        isA<PlatformException>().having(
+          (PlatformException e) => e.code,
+          'code',
+          GoogleSignIn.kSignInRequiredError,
+        ),
+      ),
     );
   });
 
   test('registerWith leaves the platform instance alone', () async {
-    await GoogleSignInDart.register(clientId: clientId, store: _MapStore());
+    await GoogleSignInDart.register(
+      clientId: clientId,
+      clientSecret: 'secret',
+      store: _MapStore(),
+    );
     final GoogleSignInPlatform registered = GoogleSignInPlatform.instance;
 
     GoogleSignInDart.registerWith();
@@ -62,69 +153,43 @@ void main() {
   });
 
   group('default shared preferences store', () {
-    // Every field DataStorage writes. The key layout,
-    // DataStorage___<clientId>__<field>, is the same in every release.
-    const List<String> fields = <String>[
-      'idToken',
-      'accessToken',
-      'refreshToken',
-      'scope',
-      'expiresAt',
-      'id',
-      'name',
-      'email',
-      'picture',
-    ];
     const String otherClientId = 'other.apps.googleusercontent.com';
-
-    Map<String, Object> packageValues(String clientId) => <String, Object>{
-          for (final String field in fields)
-            // An expired token, so that disconnect makes no revoke request.
-            'DataStorage___${clientId}__$field':
-                field == 'expiresAt' ? '2020-01-01T00:00:00.000' : field,
-        };
 
     setUp(() {
       TestWidgetsFlutterBinding.ensureInitialized();
       SharedPreferences.setMockInitialValues(<String, Object>{
-        ...packageValues(clientId),
-        ...packageValues(otherClientId),
+        // A 0.3 refresh token, left for the migration of the store PR.
+        'DataStorage___${clientId}__refreshToken': 'old-refresh',
+        'DataStorage___${otherClientId}__session': 'other',
         'app_setting': 'kept',
         'app_counter': 3,
       });
     });
 
-    test('signOut removes every key of the package and keeps the app data',
-        () async {
-      await GoogleSignInDart.register(clientId: clientId);
+    test('signOut, and disconnect without a session, touch only this '
+        'client\'s session and keep the app data', () async {
+      await GoogleSignInDart.register(clientId: clientId, clientSecret: 's');
       await GoogleSignInPlatform.instance.init();
 
       await GoogleSignInPlatform.instance.signOut();
-
-      final SharedPreferences preferences =
-          await SharedPreferences.getInstance();
-      expect(preferences.getKeys(), <String>{'app_setting', 'app_counter'});
-      expect(preferences.getString('app_setting'), 'kept');
-      expect(preferences.getInt('app_counter'), 3);
-    });
-
-    test('disconnect removes the user of this client and keeps the app data',
-        () async {
-      await GoogleSignInDart.register(clientId: clientId);
-      await GoogleSignInPlatform.instance.init();
-
       await GoogleSignInPlatform.instance.disconnect();
 
       final SharedPreferences preferences =
           await SharedPreferences.getInstance();
-      // The user id stays as a login hint for the next sign-in.
       expect(preferences.getKeys(), <String>{
-        'DataStorage___${clientId}__id',
-        ...packageValues(otherClientId).keys,
+        'DataStorage___${clientId}__refreshToken',
+        'DataStorage___${otherClientId}__session',
         'app_setting',
         'app_counter',
       });
-      expect(preferences.getString('app_setting'), 'kept');
+      expect(preferences.getInt('app_counter'), 3);
+    });
+
+    test('a refresh token of 0.3 is not used', () async {
+      await GoogleSignInDart.register(clientId: clientId, clientSecret: 's');
+      await GoogleSignInPlatform.instance.init();
+
+      expect(await GoogleSignInPlatform.instance.isSignedIn(), isFalse);
     });
   });
 }
