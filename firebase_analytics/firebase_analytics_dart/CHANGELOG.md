@@ -1,5 +1,12 @@
 ## Unreleased
 
+- The queue of unsent events belongs to the Firebase user signed in (`app.authProvider.uid`, or nobody) when
+  they were logged, so a relay request never carries them with another user's ID token (#349). Each stored
+  event records that user; a stored event of another user, or of nobody while a user is signed in, is
+  dropped when the queue is read. Within a run, a change of user drops the queued events, as
+  `resetAnalyticsData` does: they cannot be sent first, since the token of their user is gone. A queue
+  stored by an earlier version does not say for whom: it is kept only while nobody is signed in (its
+  requests then carry no token) and dropped otherwise. An earlier version reads the new queue as before.
 - The loopback rule of a relay over http and of the tokens is the transport's: `127.x.y.z` with each part at most
   255 and without a leading zero, `localhost`, and `::1` in any spelling. `127.999.1.1` is no longer loopback.
 - Added `AnalyticsErrorCode` and `FirebaseAnalyticsException.errorCode`, the typed form of `code`.

@@ -43,6 +43,10 @@ import 'warning.dart';
 /// Invalid events throw a [FirebaseAnalyticsException] instead of being dropped; delivery problems never
 /// throw, and the events stay queued.
 ///
+/// The queued events belong to the Firebase user of `app.authProvider` signed in when they were logged, or
+/// to nobody: once another user, or nobody, is signed in, they are dropped rather than sent with that
+/// user's token, also when the queue is read back after a restart.
+///
 /// The configuration, an [AnalyticsOptions] among it, is fixed at construction. The collection switch, consent, the user id, user properties
 /// and default parameters are state, kept in the store across runs.
 class FirebaseAnalytics {
@@ -231,6 +235,19 @@ class FirebaseAnalytics {
 
   /// Bumped whenever the queue is emptied by the user, so a batch in flight does not remove other events.
   int _queueGeneration = 0;
+
+  /// The Firebase user the queued events belong to: the uid of `app.authProvider` when they were queued,
+  /// null when nobody was signed in, or [_unknownUser]. A relay request carries the ID token of the user
+  /// signed in when it leaves, so the queue goes out only while that is still this user, and is dropped
+  /// once another one (or nobody) is signed in.
+  Object? _queueUser;
+
+  /// A user that matches nobody, itself included: a uid that could not be read.
+  static const Object _unknownUser = Object();
+
+  /// The key of a stored event that holds [_queueUser]: the uid, or an empty string for nobody. An event
+  /// stored by an earlier version has none.
+  static const String _userKey = 'au';
   bool _queueDirty = false;
   bool _warnedQueueFull = false;
   Timer? _queueSaveTimer;
@@ -345,6 +362,7 @@ class FirebaseAnalytics {
         ..lastEventMicros = nowMicros
         ..sessionCount = sessionCount
         ..engagement = engagement;
+      _claimQueue();
       _enqueue(event);
       await _saveState();
       _scheduleSend();
@@ -747,8 +765,11 @@ class FirebaseAnalytics {
         StoreReadFailed(item: StoredItem.queue, errorType: error.runtimeType),
       );
     }
+    final Object? user = _currentUser();
+    _queueUser = user;
     if (queueText != null) {
       int dropped = 0;
+      bool otherUser = false;
       try {
         final Object? json = jsonDecode(queueText);
         if (json is List) {
@@ -756,6 +777,9 @@ class FirebaseAnalytics {
             final QueuedEvent? event = QueuedEvent.fromJson(item, now);
             if (event == null) {
               dropped++;
+            } else if (!_storedFor(item! as Map<Object?, Object?>, user)) {
+              // Queued while another user, or nobody, was signed in: not sent with this user's token.
+              otherUser = true;
             } else {
               _queue.add(event);
             }
@@ -768,6 +792,9 @@ class FirebaseAnalytics {
       }
       if (dropped > 0) {
         _warn(StoredEventsDropped(dropped));
+      }
+      if (otherUser) {
+        _markQueueDirty();
       }
       while (_queue.length > options.maxQueuedEvents) {
         _queue.removeAt(0);
@@ -791,6 +818,59 @@ class FirebaseAnalytics {
     _state.clientId = created;
     await _saveState();
     return created;
+  }
+
+  /// The user signed in now: the uid of `app.authProvider`, null when nobody is signed in or the app has no
+  /// provider, [_unknownUser] when the provider throws.
+  Object? _currentUser() {
+    final AuthTokenProvider provider = app.authProvider;
+    if (identical(provider, app)) {
+      return null;
+    }
+    try {
+      final String? uid = provider.uid;
+      return uid == null || uid.isEmpty ? null : uid;
+    } on Object {
+      return _unknownUser;
+    }
+  }
+
+  static bool _sameUser(Object? a, Object? b) =>
+      !identical(a, _unknownUser) && !identical(b, _unknownUser) && a == b;
+
+  /// Whether the stored event [json] was queued for [user].
+  ///
+  /// An event stored by an earlier version does not say for whom: it could be anybody's, so it is kept only
+  /// while nobody is signed in, when its request carries no ID token. A value that is not a string matches
+  /// nobody.
+  static bool _storedFor(Map<Object?, Object?> json, Object? user) {
+    if (!json.containsKey(_userKey)) {
+      return user == null;
+    }
+    final Object? stored = json[_userKey];
+    if (stored is! String) {
+      return false;
+    }
+    return _sameUser(stored.isEmpty ? null : stored, user);
+  }
+
+  /// Before an event joins the queue: when the queue holds events of another user, or of nobody, they are
+  /// dropped, as at [resetAnalyticsData]. They cannot be sent first: the token of their user is gone.
+  void _claimQueue() {
+    final Object? user = _currentUser();
+    if (_queue.isNotEmpty && !_sameUser(_queueUser, user)) {
+      _dropQueue();
+    }
+    _queueUser = user;
+  }
+
+  /// Drops the queue when the user signed in is not the one it belongs to; returns whether it was kept.
+  bool _queueUserSignedIn() {
+    if (_queue.isEmpty || _sameUser(_queueUser, _currentUser())) {
+      return true;
+    }
+    _dropQueue();
+    return false;
   }
 
   EventContext _context() => EventContext(
@@ -875,7 +955,12 @@ class FirebaseAnalytics {
         _queue.isEmpty
             ? null
             : jsonEncode(<Object>[
-                for (final QueuedEvent e in _queue) e.toJson(),
+                for (final QueuedEvent e in _queue)
+                  <String, Object>{
+                    ...e.toJson(),
+                    if (!identical(_queueUser, _unknownUser))
+                      _userKey: (_queueUser as String?) ?? '',
+                  },
               ]),
       );
     } on Object catch (error) {
@@ -968,7 +1053,9 @@ class FirebaseAnalytics {
               () async =>
                   !_closed &&
                   _collecting &&
-                  batch.generation == _queueGeneration,
+                  batch.generation == _queueGeneration &&
+                  // The token was read for the user signed in now; another user drops the queue.
+                  _queueUserSignedIn(),
               allowClosed: true,
             ),
           );
@@ -1018,7 +1105,7 @@ class FirebaseAnalytics {
   /// The next request: the oldest events that share a user context, up to the event and size limits. Events
   /// too old to be dated correctly are dropped first.
   Future<_Batch?> _nextBatch() async {
-    if (_closed || !_collecting) {
+    if (_closed || !_collecting || !_queueUserSignedIn()) {
       return null;
     }
     final int oldest =
