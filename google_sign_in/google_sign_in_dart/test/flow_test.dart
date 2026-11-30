@@ -12,9 +12,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_sign_in_dartio/google_sign_in_dartio.dart';
-import 'package:google_sign_in_dartio/src/session_store.dart';
-import 'package:google_sign_in_dartio/src/token_client.dart';
+import 'package:google_sign_in_dart/google_sign_in_dart.dart';
+import 'package:google_sign_in_dart/src/session_store.dart';
+import 'package:google_sign_in_dart/src/token_client.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 // The test hook that skips the 3 s hold of an answer and the peer lookup.
 // ignore: implementation_imports

@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:google_sign_in_dartio/src/session_store.dart';
+import 'package:google_sign_in_dart/src/session_store.dart';
 import 'package:http/http.dart' as http;
 
 import 'test_keys.dart';

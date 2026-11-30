@@ -116,14 +116,14 @@ has the details.
 | [`cloud_firestore_dart_flutterfire`](cloud_firestore/cloud_firestore_dart_flutterfire/) | 0.1.3 (main: 0.1.4) | Flutter, shares FlutterFire's `FirebaseAuth` user | for apps where `cloud_firestore` has a native plugin; unit |
 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) | 0.2.1 | every platform | [parity](docs/storage_parity.md); unit, Storage emulator |
 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) | 0.1.1 | VM, Chrome | [parity](docs/database_parity.md); unit, emulator, Chrome |
-| [`google_sign_in_dartio`](google_sign_in/google_sign_in_dartio/) | 0.3.1 (main: 0.3.2) | Flutter desktop | the `google_sign_in` API through the browser and a loopback redirect |
+| [`google_sign_in_dart`](google_sign_in/google_sign_in_dart/) | unreleased 0.4.0 (replaces `google_sign_in_dartio` 0.3.1) | Flutter desktop | the `google_sign_in` API: authorization code with PKCE on `secure_flow`'s loopback, checked ID tokens; unit and loopback tests |
 | [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/) | unreleased 0.1.0 | VM, Chrome | callable functions, streaming included ([parity](docs/functions_parity.md)); unit, Functions emulator, Chrome |
 | [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | unreleased 0.1.0 | VM, Chrome | debug and custom providers ([parity](docs/app_check_parity.md)); unit, Chrome |
 | [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | unreleased 0.1.0 | VM, Chrome | Gemini through Firebase AI Logic ([parity](docs/ai_logic_parity.md)); unit, Chrome |
 | [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | unreleased 0.1.0 | VM (gRPC), Chrome (REST) | queries and mutations ([parity](docs/data_connect_parity.md)); Data Connect emulator, not run against production |
 
 pub.dev scores (checked 2026-11-29): 160 of 160 for every package on pub.dev except `cloud_firestore_dart` (140) and
-`google_sign_in_dartio` (150). The Linux rows above list the other published packages.
+`google_sign_in_dartio` (150, the name before `google_sign_in_dart`). The Linux rows above list the other published packages.
 
 ## How it is built and verified
 

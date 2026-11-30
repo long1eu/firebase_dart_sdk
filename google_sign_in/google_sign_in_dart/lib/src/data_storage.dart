@@ -2,7 +2,7 @@
 // Lung Razvan <long1eu>
 // on 24/11/2019
 
-part of '../google_sign_in_dartio.dart';
+part of '../google_sign_in_dart.dart';
 
 /// The session of one client id in a [Store]: the [SessionStore] of this
 /// version, for the default shared_preferences store and for a custom one.

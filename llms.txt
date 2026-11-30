@@ -60,7 +60,7 @@ public API of the main library is the golden listing linked below.
 - [firebase_app_check_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_app_check/firebase_app_check_dart/README.md): App Check client with debug and custom providers (0.1.0, unreleased)
 - [firebase_ai_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_ai/firebase_ai_dart/README.md): Firebase AI Logic client (0.1.0, not released)
 - [firebase_data_connect_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_data_connect/firebase_data_connect_dart/README.md): Data Connect client: gRPC on the VM, REST on the web, compat library for generated code (0.1.0, unreleased)
-- [google_sign_in_dartio README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/google_sign_in/google_sign_in_dartio/README.md): the `google_sign_in` API implemented in Dart, for Flutter desktop apps (0.3.0)
+- [google_sign_in_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/google_sign_in/google_sign_in_dart/README.md): the `google_sign_in` API implemented in Dart, for Flutter desktop apps (0.4.0, unreleased; it replaces google_sign_in_dartio)
 - [cloud_firestore_dart_flutterfire README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/cloud_firestore/cloud_firestore_dart_flutterfire/README.md): the FlutterFire app options and `firebase_auth` user for `cloud_firestore_dart`
 
 ## Examples

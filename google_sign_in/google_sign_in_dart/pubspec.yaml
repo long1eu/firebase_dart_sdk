@@ -1,8 +1,8 @@
-name: google_sign_in_dartio
+name: google_sign_in_dart
 description: Google Sign-In for Flutter desktop apps (macOS, Windows, Linux) in pure Dart, with an authorization code flow, PKCE and checked ID tokens.
 version: 0.4.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
-repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dartio
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
 
 environment:

@@ -2091,7 +2091,7 @@ jobs:
             firebase_auth_dart_platform firebase_storage_dart_platform \
             firebase_database_dart_platform firebase_remote_config_dart_platform \
             firebase_analytics_dart_platform firebase_auth_secure_storage_flutter \
-            secure_flow_flutter secure_flow_flutter_facebook google_sign_in_dartio \
+            secure_flow_flutter secure_flow_flutter_facebook google_sign_in_dart \
             examples/flutter_notes examples/flutter_web_two_users \
             examples/flutterfire_on_linux \
             examples/flutterfire_on_windows \
@@ -2125,9 +2125,9 @@ jobs:
             echo "::error::Tests of secure_flow_flutter_facebook were skipped."
             exit 1
           fi
-          if ! grep -Eq '^google_sign_in_dartio: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
+          if ! grep -Eq '^google_sign_in_dart: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
             "$RUNNER_TEMP/flutter_summary.txt"; then
-            echo "::error::Tests of google_sign_in_dartio were skipped."
+            echo "::error::Tests of google_sign_in_dart were skipped."
             exit 1
           fi
           # Its web-only app test is a skip on the VM, so "0 skipped" cannot hold here: the gate

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_sign_in_dartio/src/id_token_validator.dart';
+import 'package:google_sign_in_dart/src/id_token_validator.dart';
 import 'package:secure_flow/crypto.dart';
 
 import 'support/test_keys.dart';

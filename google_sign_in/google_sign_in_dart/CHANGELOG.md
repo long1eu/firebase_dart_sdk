@@ -1,5 +1,18 @@
 ## 0.4.0 (unreleased)
 
+* **First version under the name `google_sign_in_dart`; it replaces `google_sign_in_dartio`, which
+  is discontinued.** To migrate, change the dependency and the import:
+  ```yaml
+  dependencies:
+    google_sign_in_dart: ^0.4.0  # was google_sign_in_dartio
+  ```
+  ```dart
+  import 'package:google_sign_in_dart/google_sign_in_dart.dart';
+  // was package:google_sign_in_dartio/google_sign_in_dartio.dart
+  ```
+  The class names (`GoogleSignInDart`, `Store`) are the same. The entries below 0.4.0 are the
+  history of `google_sign_in_dartio`.
+
 A rewrite of the sign-in on `secure_flow`. **Breaking**; read the whole entry.
 
 * **Authorization code with PKCE only.** The implicit flow (`response_type=code token id_token`,

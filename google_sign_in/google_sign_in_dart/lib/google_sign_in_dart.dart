@@ -1,7 +1,7 @@
 /// Google Sign-In for Flutter desktop apps (macOS, Windows, Linux), in Dart: the
 /// `google_sign_in` API on an authorization code flow with PKCE, run on
 /// `secure_flow`'s loopback server.
-library google_sign_in_dartio;
+library google_sign_in_dart;
 
 import 'dart:async';
 import 'dart:convert';
@@ -159,7 +159,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         : Platform.isAndroid || Platform.isIOS;
     if (mobile) {
       throw UnsupportedError(
-        'google_sign_in_dartio runs on macOS, Windows and Linux only. Use '
+        'google_sign_in_dart runs on macOS, Windows and Linux only. Use '
         'the google_sign_in plugin on Android and iOS.',
       );
     }

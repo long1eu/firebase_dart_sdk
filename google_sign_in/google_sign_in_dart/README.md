@@ -1,4 +1,6 @@
-# google_sign_in_dartio
+# google_sign_in_dart
+
+This package replaces `google_sign_in_dartio`, which is discontinued (see the CHANGELOG to migrate).
 
 [Google Sign-In](https://developers.google.com/identity/) for Flutter desktop apps (macOS,
 Windows, Linux), in pure Dart. It implements the `google_sign_in` plugin's platform, so the app
@@ -15,7 +17,7 @@ checked (issuer, audience, expiry, nonce, hosted domain) before it is accepted.
     ```yaml
     dependencies:
       google_sign_in: ^6.2.0
-      google_sign_in_dartio: ^0.4.0
+      google_sign_in_dart: ^0.4.0
     ```
 1. Run `flutter pub get`
 1. Register the package before the first `GoogleSignIn` call, on desktop only
@@ -23,7 +25,7 @@ checked (issuer, audience, expiry, nonce, hosted domain) before it is accepted.
     import 'dart:io';
 
     import 'package:flutter/material.dart';
-    import 'package:google_sign_in_dartio/google_sign_in_dartio.dart';
+    import 'package:google_sign_in_dart/google_sign_in_dart.dart';
 
     Future<void> main() async {
       if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
@@ -76,7 +78,7 @@ Instead of shipping the secret, the package can hand the authorization code to a
 yours: the `exchangeEndpoint`, an `https` URL. It holds the client secret, calls Google's token
 endpoint for the code exchange and for each refresh, and returns Google's JSON answer. The package
 sends it JSON (`code`, `codeVerifier`, `clientId` and `redirectUrl`, or `refreshToken` and
-`clientId`). The [example endpoint](https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dartio/example/gcp)
+`clientId`). The [example endpoint](https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dart/example/gcp)
 documents both requests and has a Cloud Function you can deploy.
 
 When Google refuses a request, the endpoint answers with a 400, a 401 or a 403 and Google's
