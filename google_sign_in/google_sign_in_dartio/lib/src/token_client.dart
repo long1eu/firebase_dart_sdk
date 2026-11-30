@@ -6,20 +6,22 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 /// Why a call of [GoogleTokenClient] failed.
 enum TokenClientFailure {
-  /// The server answered with a status other than 200. When its body named an
-  /// OAuth error code that this package knows,
-  /// [TokenClientException.error] has it.
+  /// The server answered with a status other than 200. When it is a 400, a
+  /// 401 or a 403 whose body named an OAuth error code that this package
+  /// knows, [TokenClientException.error] has it.
   rejected,
 
   /// The server answered with a redirect (a 3xx status). It is never
   /// followed: the request carries the code or a token.
   redirect,
 
-  /// No complete answer came within the timeout.
+  /// No complete answer came within the timeout of the call.
   timeout,
 
   /// The answer was larger than the size cap.
@@ -28,8 +30,24 @@ enum TokenClientFailure {
   /// The request could not be sent, or the answer broke off.
   network,
 
-  /// A 200 whose body is not a token response.
+  /// A 200 whose body is not a token response: not a JSON object, without an
+  /// access token or a lifetime, or with a value that no token response has
+  /// (see [TokenResponse]).
   malformed,
+}
+
+/// What a [GoogleTokenClient.revoke] that completed did.
+enum RevokeOutcome {
+  /// Google revoked the token, and with it the grant.
+  revoked,
+
+  /// Google does not know the token (a 400 with the error `invalid_token`).
+  ///
+  /// For a refresh token the grant is gone: revoked before, or expired. For
+  /// an access token it says nothing of the grant: Google answers the same
+  /// for one that merely expired, while the grant and its refresh token
+  /// live on. The caller decides what to tell the user.
+  tokenUnknown,
 }
 
 /// The failure of a call of [GoogleTokenClient].
@@ -51,8 +69,8 @@ class TokenClientException implements Exception {
   final int? statusCode;
 
   /// The OAuth `error` code of the answer when it is one of
-  /// [GoogleTokenClient.knownErrors], null otherwise. Only ever set for
-  /// [TokenClientFailure.rejected].
+  /// [GoogleTokenClient.knownErrors] and the status is 400, 401 or 403; null
+  /// otherwise. Only ever set for [TokenClientFailure.rejected].
   final String? error;
 
   @override
@@ -71,41 +89,58 @@ class TokenClientException implements Exception {
 }
 
 /// The tokens of a code exchange or of a refresh.
+///
+/// Every value was checked for its shape, so that none can break a header or
+/// a log line later: the tokens are visible ASCII without a space, the ID
+/// token has the three segments of a JWT. Nothing was checked for its
+/// meaning: the ID token is not validated here.
 class TokenResponse {
   const TokenResponse._({
     required this.accessToken,
+    required this.requestedAt,
     required this.expiresIn,
     required this.refreshToken,
     required this.idToken,
     required this.scopes,
   });
 
-  /// The access token. Never empty.
+  /// The access token: one or more visible ASCII characters, no space.
   final String accessToken;
 
-  /// The lifetime of [accessToken], counted from the answer. More than zero
-  /// and at most a year.
+  /// When the request was sent (UTC), before the answer: [expiresAt] counts
+  /// from it, so that a slow answer never makes the token look fresher than
+  /// it is.
+  final DateTime requestedAt;
+
+  /// The lifetime of [accessToken]: at least a second and at most a day.
   final Duration expiresIn;
 
-  /// The refresh token, when the answer has one. A refresh usually has none:
-  /// the one that was sent stays valid.
+  /// When [accessToken] expires at the latest: [requestedAt] plus
+  /// [expiresIn].
+  DateTime get expiresAt => requestedAt.add(expiresIn);
+
+  /// The refresh token, when the answer has one (same characters as
+  /// [accessToken]). A refresh usually has none: the one that was sent stays
+  /// valid.
   final String? refreshToken;
 
-  /// The ID token of THIS answer, not validated. Null when the answer has
-  /// none, which a refresh may do: the client keeps no token between calls,
-  /// so an earlier ID token is never handed back in its place.
+  /// The ID token of THIS answer, not validated beyond its three base64url
+  /// segments. Null when the answer has none, which a refresh may do: the
+  /// client keeps no token between calls, so an earlier ID token is never
+  /// handed back in its place. A sign-in must refuse an exchange without
+  /// one.
   final String? idToken;
 
-  /// The granted scopes (the `scope` of the answer, split), or null when the
-  /// answer does not say.
+  /// The granted scopes (the `scope` of the answer, split at spaces), or
+  /// null when the answer has no `scope`. An empty `scope` is an empty list.
   final List<String>? scopes;
 
-  /// Without the tokens.
+  /// Without the tokens, and without the scopes: they are the server's text.
   @override
   String toString() {
     return 'TokenResponse(expiresIn: ${expiresIn.inSeconds}s, '
         'refreshToken: ${refreshToken != null}, idToken: ${idToken != null}, '
-        'scopes: $scopes)';
+        'scopes: ${scopes?.length})';
   }
 }
 
@@ -127,25 +162,36 @@ class TokenResponse {
 /// Every call is defended the same way, because its request carries the code,
 /// a token or the secret and its answer is not trusted:
 ///
+/// * the request goes through an HTTP client that this class makes for the
+///   call (a `dart:io` one) and closes after it. Never through the client an
+///   app installed with `http.runWithClient`: such a client (a logging
+///   wrapper, a native stack) would see the code, the tokens and the secret,
+///   need not honour what follows, and is not this class's to close;
 /// * a redirect is never followed ([TokenClientFailure.redirect]);
-/// * the whole call, the body included, is bound by a timeout
-///   ([TokenClientFailure.timeout]);
+/// * the whole call, the body included, is bound by a timeout, which each
+///   call can shorten ([TokenClientFailure.timeout]);
 /// * the answer is read up to a size cap ([TokenClientFailure.tooLarge]);
 /// * of an error answer only an OAuth code of [knownErrors] is kept (see
-///   [TokenClientException]).
+///   [TokenClientException]);
+/// * of a token response only values of the expected shape are taken (see
+///   [TokenResponse]).
 ///
-/// The client keeps nothing between calls. Each call makes its HTTP client
-/// with `http.Client()` and closes it, so a test replaces it with
-/// `http.runWithClient`.
+/// What stays with the process: the `dart:io` client is made under the
+/// current `HttpOverrides`. An app that installs one that accepts any
+/// certificate gives up the TLS check that the direct mode relies on.
+///
+/// The client keeps nothing between calls.
 class GoogleTokenClient {
   /// A client that calls Google's token endpoint itself.
   ///
   /// [clientSecret] is the secret of a "Desktop app" OAuth client, or null
   /// for a client without one. Never the secret of a Web client.
   ///
-  /// [timeout] bounds each call. A sign-in gives its exchange a timeout
-  /// shorter than what is left of the run, so that the call cannot outlive
-  /// it. [maxResponseBytes] is the size cap of an answer.
+  /// [timeout] bounds each call that does not give its own.
+  /// [maxResponseBytes] is the size cap of an answer.
+  ///
+  /// [httpClientFactory] is for tests only: it replaces the `dart:io` client
+  /// of each call. The plugin never passes it.
   ///
   /// Throws an [ArgumentError] for an empty [clientId] or [clientSecret], and
   /// for a [timeout] or [maxResponseBytes] that is not more than zero.
@@ -154,6 +200,7 @@ class GoogleTokenClient {
     String? clientSecret,
     Duration timeout = defaultTimeout,
     int maxResponseBytes = defaultMaxResponseBytes,
+    @visibleForTesting http.Client Function()? httpClientFactory,
   }) {
     if (clientSecret != null && clientSecret.isEmpty) {
       throw ArgumentError.value('', 'clientSecret', 'must not be empty');
@@ -164,6 +211,7 @@ class GoogleTokenClient {
       exchangeEndpoint: null,
       timeout: timeout,
       maxResponseBytes: maxResponseBytes,
+      httpClientFactory: httpClientFactory,
     );
   }
 
@@ -174,24 +222,32 @@ class GoogleTokenClient {
   /// is a JSON object (sent as `text/plain`, as before): `code`,
   /// `codeVerifier`, `clientId` and `redirectUrl` for an exchange,
   /// `refreshToken` and `clientId` for a refresh. A 200 answers with the JSON
-  /// of Google's token endpoint; an error answers with another status and,
-  /// if it can, with Google's error JSON.
+  /// of Google's token endpoint. An error answers with a 400, a 401 or a 403
+  /// and Google's error JSON (`{"error": "invalid_grant", ...}`); an error
+  /// in any other form (plain text, another status) is a rejection without a
+  /// code.
   ///
-  /// [exchangeEndpoint] must be an `https` URL with a host: the request
-  /// carries the code and the refresh token. Anything else throws an
-  /// [ArgumentError], as do the values that [GoogleTokenClient.direct]
-  /// refuses.
+  /// [exchangeEndpoint] must be an `https` URL with a host, without user
+  /// info (it would be sent as a Basic authorization) and without a
+  /// fragment: the request carries the code and the refresh token. Anything
+  /// else throws an [ArgumentError] that names the scheme and the host only
+  /// (a query may hold a key), as do the values that
+  /// [GoogleTokenClient.direct] refuses.
   factory GoogleTokenClient.endpoint({
     required String clientId,
     required Uri exchangeEndpoint,
     Duration timeout = defaultTimeout,
     int maxResponseBytes = defaultMaxResponseBytes,
+    @visibleForTesting http.Client Function()? httpClientFactory,
   }) {
-    if (!exchangeEndpoint.isScheme('https') || exchangeEndpoint.host.isEmpty) {
+    if (!exchangeEndpoint.isScheme('https') ||
+        exchangeEndpoint.host.isEmpty ||
+        exchangeEndpoint.userInfo.isNotEmpty ||
+        exchangeEndpoint.hasFragment) {
       throw ArgumentError.value(
-        exchangeEndpoint,
+        '${exchangeEndpoint.scheme}://${exchangeEndpoint.host}',
         'exchangeEndpoint',
-        'must be an https URL',
+        'must be an https URL without user info and without a fragment',
       );
     }
     return GoogleTokenClient._(
@@ -200,6 +256,7 @@ class GoogleTokenClient {
       exchangeEndpoint: exchangeEndpoint,
       timeout: timeout,
       maxResponseBytes: maxResponseBytes,
+      httpClientFactory: httpClientFactory,
     );
   }
 
@@ -209,13 +266,15 @@ class GoogleTokenClient {
     required Uri? exchangeEndpoint,
     required Duration timeout,
     required int maxResponseBytes,
+    required http.Client Function()? httpClientFactory,
   })  : _clientId = clientId,
         _clientSecret = clientSecret,
         _exchangeEndpoint = exchangeEndpoint,
         _timeout = timeout,
-        _maxResponseBytes = maxResponseBytes {
+        _maxResponseBytes = maxResponseBytes,
+        _httpClientFactory = httpClientFactory ?? _ioClient {
     if (clientId.isEmpty) {
-      throw ArgumentError.value(clientId, 'clientId', 'must not be empty');
+      throw ArgumentError.value('', 'clientId', 'must not be empty');
     }
     if (timeout <= Duration.zero) {
       throw ArgumentError.value(timeout, 'timeout', 'must be more than zero');
@@ -229,8 +288,7 @@ class GoogleTokenClient {
     }
   }
 
-  /// The timeout of a call when none is given: 30 seconds. Shorter than a
-  /// sign-in run, which lasts five minutes by default.
+  /// The timeout of a call that gives none: 30 seconds.
   static const Duration defaultTimeout = Duration(seconds: 30);
 
   /// The size cap of an answer when none is given: 64 KiB. A token response
@@ -249,8 +307,24 @@ class GoogleTokenClient {
     'invalid_token',
   };
 
-  /// A lifetime no token response has: a year, in seconds.
-  static const int _maxExpiresIn = 365 * 24 * 60 * 60;
+  /// The statuses whose `error` code is believed. A 5xx that says
+  /// `invalid_grant` is an outage, not a reason to drop a session.
+  static const Set<int> _errorStatuses = <int>{400, 401, 403};
+
+  /// The longest lifetime taken from a token response: a day, in seconds.
+  /// Google's access tokens live an hour.
+  static const int _maxExpiresIn = 24 * 60 * 60;
+
+  /// An access or refresh token: visible ASCII, no space, no control
+  /// character. So it can go into a header as it is (RFC 6750 allows less).
+  static final RegExp _token = RegExp(r'^[\x21-\x7E]+$');
+
+  /// A JWT in compact form: three base64url segments.
+  static final RegExp _jwt =
+      RegExp(r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$');
+
+  /// A scope: the NQCHAR of RFC 6749 (visible ASCII without `"` and `\`).
+  static final RegExp _scope = RegExp(r'^[\x21\x23-\x5B\x5D-\x7E]+$');
 
   static final Uri _tokenEndpoint =
       Uri.parse('https://oauth2.googleapis.com/token');
@@ -262,29 +336,49 @@ class GoogleTokenClient {
   final Uri? _exchangeEndpoint;
   final Duration _timeout;
   final int _maxResponseBytes;
+  final http.Client Function() _httpClientFactory;
+
+  /// A `dart:io` client of this class's own, whatever `http.Client()` gives
+  /// in this zone.
+  static http.Client _ioClient() => IOClient();
 
   /// Exchanges the authorization [code] for tokens.
   ///
   /// [codeVerifier] is the PKCE verifier of the authorization request and
   /// [redirectUri] its `redirect_uri`.
   ///
-  /// The ID token of the result is not validated here.
+  /// [timeout] is required: it is what is left of the sign-in run (less a
+  /// margin, and shared with the calls that follow the exchange), so that the
+  /// exchange cannot outlive the run. It replaces the timeout of the
+  /// constructor, and one that is zero or less fails with
+  /// [TokenClientFailure.timeout] without sending anything. Even so the
+  /// answer can arrive just as the run ends: the sign-in stores the tokens
+  /// only after its run returned them, or behind its generation guard, never
+  /// from here.
   ///
-  /// Throws a [TokenClientException].
+  /// The ID token of the result is not validated here, and may be missing.
+  ///
+  /// Throws a [TokenClientException], or an [ArgumentError] for an empty
+  /// argument.
   Future<TokenResponse> exchangeCode({
     required String code,
     required String codeVerifier,
     required String redirectUri,
+    required Duration timeout,
   }) async {
+    _notEmpty(code, 'code');
+    _notEmpty(codeVerifier, 'codeVerifier');
+    _notEmpty(redirectUri, 'redirectUri');
+    final DateTime requestedAt = DateTime.now().toUtc();
     final Uri? endpoint = _exchangeEndpoint;
     final _Answer answer = endpoint != null
-        ? await _postJson(endpoint, <String, String>{
+        ? await _postJson(endpoint, timeout, <String, String>{
             'code': code,
             'codeVerifier': codeVerifier,
             'clientId': _clientId,
             'redirectUrl': redirectUri,
           })
-        : await _postForm(_tokenEndpoint, <String, String>{
+        : await _postForm(_tokenEndpoint, timeout, <String, String>{
             'grant_type': 'authorization_code',
             'code': code,
             'code_verifier': codeVerifier,
@@ -292,81 +386,132 @@ class GoogleTokenClient {
             if (_clientSecret != null) 'client_secret': _clientSecret!,
             'redirect_uri': redirectUri,
           });
-    return _tokens(answer);
+    return _tokens(answer, requestedAt);
   }
 
   /// Gets a new access token with [refreshToken].
   ///
+  /// [timeout] replaces the timeout of the constructor for this call, as in
+  /// [exchangeCode].
+  ///
   /// The result has the ID token and the refresh token of this answer only,
   /// each null when the answer has none: see [TokenResponse.idToken].
   ///
-  /// Throws a [TokenClientException]. A refresh token that is expired or
-  /// revoked gives [TokenClientFailure.rejected] with the error
-  /// `invalid_grant`.
-  Future<TokenResponse> refresh(String refreshToken) async {
+  /// Throws a [TokenClientException], or an [ArgumentError] for an empty
+  /// [refreshToken]. A refresh token that is expired or revoked gives
+  /// [TokenClientFailure.rejected] with the error `invalid_grant`.
+  Future<TokenResponse> refresh(
+    String refreshToken, {
+    Duration? timeout,
+  }) async {
+    _notEmpty(refreshToken, 'refreshToken');
+    final DateTime requestedAt = DateTime.now().toUtc();
     final Uri? endpoint = _exchangeEndpoint;
     final _Answer answer = endpoint != null
-        ? await _postJson(endpoint, <String, String>{
+        ? await _postJson(endpoint, timeout, <String, String>{
             'refreshToken': refreshToken,
             'clientId': _clientId,
           })
-        : await _postForm(_tokenEndpoint, <String, String>{
+        : await _postForm(_tokenEndpoint, timeout, <String, String>{
             'grant_type': 'refresh_token',
             'refresh_token': refreshToken,
             'client_id': _clientId,
             if (_clientSecret != null) 'client_secret': _clientSecret!,
           });
-    return _tokens(answer);
+    return _tokens(answer, requestedAt);
   }
 
-  /// Revokes [token], a refresh token or an access token, and with it the
-  /// grant it belongs to.
+  /// Asks Google to revoke [token], a refresh token or an access token, and
+  /// with it the grant it belongs to.
   ///
   /// A POST to Google with the token in the form body, never in the URL.
-  /// Completes when the token is revoked, which includes a token that Google
-  /// no longer knows (a 400 with the error `invalid_token`: expired or
-  /// revoked before).
+  /// [timeout] replaces the timeout of the constructor for this call.
   ///
-  /// Throws a [TokenClientException], which never has the token.
-  Future<void> revoke(String token) async {
-    final _Answer answer =
-        await _postForm(_revokeEndpoint, <String, String>{'token': token});
+  /// Completes with [RevokeOutcome.revoked], or with
+  /// [RevokeOutcome.tokenUnknown] when Google does not know the token, which
+  /// for an access token does not mean that the grant is gone: read
+  /// [RevokeOutcome.tokenUnknown] before calling that a success.
+  ///
+  /// Throws a [TokenClientException], which never has the token, or an
+  /// [ArgumentError] for an empty [token].
+  Future<RevokeOutcome> revoke(String token, {Duration? timeout}) async {
+    _notEmpty(token, 'token');
+    final _Answer answer = await _postForm(
+      _revokeEndpoint,
+      timeout,
+      <String, String>{'token': token},
+    );
     if (answer.statusCode == 200) {
-      return;
+      return RevokeOutcome.revoked;
     }
     final TokenClientException error = _rejection(answer);
     if (error.failure == TokenClientFailure.rejected &&
         error.statusCode == 400 &&
         error.error == 'invalid_token') {
-      return;
+      return RevokeOutcome.tokenUnknown;
     }
     throw error;
   }
 
-  Future<_Answer> _postForm(Uri url, Map<String, String> fields) {
-    return _send(http.Request('POST', url)..bodyFields = fields);
+  /// The name only: the value may be a secret.
+  static void _notEmpty(String value, String name) {
+    if (value.isEmpty) {
+      throw ArgumentError.value('', name, 'must not be empty');
+    }
   }
 
-  Future<_Answer> _postJson(Uri url, Map<String, String> fields) {
+  Future<_Answer> _postForm(
+    Uri url,
+    Duration? timeout,
+    Map<String, String> fields,
+  ) {
+    return _send(http.Request('POST', url)..bodyFields = fields, timeout);
+  }
+
+  Future<_Answer> _postJson(
+    Uri url,
+    Duration? timeout,
+    Map<String, String> fields,
+  ) {
     // No content type is set, so the body goes as text/plain: the endpoints
     // written for 0.3 parse the text themselves (`JSON.parse(req.body)`), and
     // a server that parses application/json for them would break that.
-    return _send(http.Request('POST', url)..body = jsonEncode(fields));
+    return _send(http.Request('POST', url)..body = jsonEncode(fields), timeout);
   }
 
-  /// Sends [request] and reads the answer, within the timeout and up to the
-  /// size cap. Nothing of an error of the HTTP stack is kept: its text may
-  /// have the URL or what the server sent.
-  Future<_Answer> _send(http.Request request) {
+  /// Sends [request] and reads the answer, within [timeout] (the one of the
+  /// constructor when null) and up to the size cap. Nothing of an error of
+  /// the HTTP stack is kept: its text may have the URL or what the server
+  /// sent.
+  Future<_Answer> _send(http.Request request, Duration? timeout) {
+    // The caller's trace: the failures below happen in timers and callbacks.
+    final StackTrace stackTrace = StackTrace.current;
+    timeout ??= _timeout;
+    if (timeout <= Duration.zero) {
+      // Nothing is left of the caller's budget: nothing is sent.
+      return Future<_Answer>.error(
+        const TokenClientException(TokenClientFailure.timeout),
+        stackTrace,
+      );
+    }
+
     // Never followed: a redirect would send the code, the token or the
     // secret again to wherever the answer points.
     request.followRedirects = false;
     request.headers['accept'] = 'application/json';
 
-    final http.Client client = http.Client();
     final Completer<_Answer> completer = Completer<_Answer>();
+    http.Client? client;
     StreamSubscription<List<int>>? subscription;
     Timer? timer;
+
+    void drop(Stream<List<int>> body) {
+      try {
+        body.listen(null).cancel().catchError((Object _) {});
+      } catch (_) {
+        // A body that cannot be listened to has nothing to drop.
+      }
+    }
 
     void finish({_Answer? answer, TokenClientFailure? failure}) {
       if (completer.isCompleted) {
@@ -374,90 +519,141 @@ class GoogleTokenClient {
       }
       timer?.cancel();
       // Dropping the body and closing the client ends the connection, so
-      // nothing more is read after a timeout or past the cap.
-      subscription?.cancel().catchError((Object _) {});
+      // nothing more is read after a timeout or past the cap. The client is
+      // this call's own.
       try {
-        client.close();
+        subscription?.cancel().catchError((Object _) {});
+        client?.close();
       } catch (_) {
         // Nothing to do about a client that cannot be closed.
       }
       if (answer != null) {
         completer.complete(answer);
       } else {
-        completer.completeError(
-          TokenClientException(failure!),
-          StackTrace.current,
-        );
+        completer.completeError(TokenClientException(failure!), stackTrace);
       }
     }
 
-    timer = Timer(
-      _timeout,
-      () => finish(failure: TokenClientFailure.timeout),
-    );
+    timer = Timer(timeout, () => finish(failure: TokenClientFailure.timeout));
 
-    Future<http.StreamedResponse>.sync(() => client.send(request)).then(
-      (http.StreamedResponse response) {
-        if (completer.isCompleted) {
-          // Too late: the timeout came first. Drop the body.
-          response.stream.listen(null).cancel().catchError((Object _) {});
-          return;
-        }
-        final int? declared = response.contentLength;
-        if (declared != null && declared > _maxResponseBytes) {
-          finish(failure: TokenClientFailure.tooLarge);
-          return;
-        }
-        final BytesBuilder body = BytesBuilder(copy: false);
-        subscription = response.stream.listen(
-          (List<int> chunk) {
-            if (body.length + chunk.length > _maxResponseBytes) {
-              finish(failure: TokenClientFailure.tooLarge);
-            } else {
-              body.add(chunk);
-            }
-          },
-          onError: (Object _) => finish(failure: TokenClientFailure.network),
-          onDone: () => finish(
-            answer: _Answer(response.statusCode, body.takeBytes()),
-          ),
-          cancelOnError: true,
-        );
-      },
-      onError: (Object _) => finish(failure: TokenClientFailure.network),
-    );
+    void onResponse(http.StreamedResponse response) {
+      if (completer.isCompleted) {
+        // Too late: the timeout came first. The answer is dropped unread.
+        drop(response.stream);
+        return;
+      }
+      final int? declared = response.contentLength;
+      if (declared != null && declared > _maxResponseBytes) {
+        finish(failure: TokenClientFailure.tooLarge);
+        drop(response.stream);
+        return;
+      }
+      final BytesBuilder body = BytesBuilder(copy: false);
+      subscription = response.stream.listen(
+        (List<int> chunk) {
+          if (body.length + chunk.length > _maxResponseBytes) {
+            finish(failure: TokenClientFailure.tooLarge);
+          } else {
+            body.add(chunk);
+          }
+        },
+        onError: (Object _) => finish(failure: TokenClientFailure.network),
+        onDone: () => finish(
+          answer: _Answer(response.statusCode, body.takeBytes()),
+        ),
+        cancelOnError: true,
+      );
+    }
+
+    try {
+      client = _httpClientFactory();
+      client.send(request).then(
+        (http.StreamedResponse response) {
+          try {
+            onResponse(response);
+          } catch (_) {
+            finish(failure: TokenClientFailure.network);
+          }
+        },
+        onError: (Object _) => finish(failure: TokenClientFailure.network),
+      );
+    } catch (_) {
+      // The factory or `send` threw before giving a future.
+      finish(failure: TokenClientFailure.network);
+    }
 
     return completer.future;
   }
 
-  TokenResponse _tokens(_Answer answer) {
+  TokenResponse _tokens(_Answer answer, DateTime requestedAt) {
     if (answer.statusCode != 200) {
       throw _rejection(answer);
     }
-    final Map<String, dynamic>? json = answer.json;
-    final String? accessToken = _string(json, 'access_token');
-    final dynamic expiresIn = json == null ? null : json['expires_in'];
-    if (accessToken == null ||
-        expiresIn is! num ||
-        !expiresIn.isFinite ||
-        expiresIn < 1 ||
-        expiresIn > _maxExpiresIn) {
+    final TokenResponse? tokens = _parse(answer.json, requestedAt);
+    if (tokens == null) {
       throw TokenClientException(
         TokenClientFailure.malformed,
         statusCode: answer.statusCode,
       );
     }
-    final String? scope = _string(json, 'scope');
+    return tokens;
+  }
+
+  /// The token response in [json], or null when it is not one. A value that
+  /// is present must have its shape: one of the wrong type or with other
+  /// characters is not skipped, the whole answer is refused.
+  static TokenResponse? _parse(
+    Map<String, dynamic>? json,
+    DateTime requestedAt,
+  ) {
+    if (json == null) {
+      return null;
+    }
+    final dynamic accessToken = json['access_token'];
+    final dynamic expiresIn = json['expires_in'];
+    final dynamic refreshToken = json['refresh_token'];
+    final dynamic idToken = json['id_token'];
+    final dynamic tokenType = json['token_type'];
+    final dynamic scope = json['scope'];
+
+    if (accessToken is! String || !_token.hasMatch(accessToken)) {
+      return null;
+    }
+    if (expiresIn is! num ||
+        !expiresIn.isFinite ||
+        expiresIn < 1 ||
+        expiresIn > _maxExpiresIn) {
+      return null;
+    }
+    if (refreshToken != null &&
+        (refreshToken is! String || !_token.hasMatch(refreshToken))) {
+      return null;
+    }
+    if (idToken != null && (idToken is! String || !_jwt.hasMatch(idToken))) {
+      return null;
+    }
+    // The tokens are used as Bearer tokens: another type is not understood.
+    if (tokenType != null &&
+        (tokenType is! String || tokenType.toLowerCase() != 'bearer')) {
+      return null;
+    }
+    List<String>? scopes;
+    if (scope != null) {
+      if (scope is! String) {
+        return null;
+      }
+      scopes = scope.split(' ').where((String s) => s.isNotEmpty).toList();
+      if (!scopes.every(_scope.hasMatch)) {
+        return null;
+      }
+    }
     return TokenResponse._(
       accessToken: accessToken,
+      requestedAt: requestedAt,
       expiresIn: Duration(seconds: expiresIn.floor()),
-      refreshToken: _string(json, 'refresh_token'),
-      idToken: _string(json, 'id_token'),
-      scopes: scope == null
-          ? null
-          : List<String>.unmodifiable(
-              scope.split(' ').where((String s) => s.isNotEmpty),
-            ),
+      refreshToken: refreshToken as String?,
+      idToken: idToken as String?,
+      scopes: scopes == null ? null : List<String>.unmodifiable(scopes),
     );
   }
 
@@ -471,18 +667,19 @@ class GoogleTokenClient {
         statusCode: statusCode,
       );
     }
-    final String? error = _string(answer.json, 'error');
+    String? error;
+    if (_errorStatuses.contains(statusCode)) {
+      final Map<String, dynamic>? json = answer.json;
+      final dynamic value = json == null ? null : json['error'];
+      if (value is String && knownErrors.contains(value)) {
+        error = value;
+      }
+    }
     return TokenClientException(
       TokenClientFailure.rejected,
       statusCode: statusCode,
-      error: knownErrors.contains(error) ? error : null,
+      error: error,
     );
-  }
-
-  /// The value of [key] when it is a string that is not empty.
-  static String? _string(Map<String, dynamic>? json, String key) {
-    final dynamic value = json == null ? null : json[key];
-    return value is String && value.isNotEmpty ? value : null;
   }
 }
 

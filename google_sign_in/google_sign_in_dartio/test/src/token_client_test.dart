@@ -109,7 +109,7 @@ class _LocalClient extends http.BaseClient {
 }
 
 String _tokens({
-  String? idToken = 'ID-1',
+  String? idToken = _id1,
   String? refreshToken = 'REFRESH-1',
   Object? expiresIn = 3599,
 }) {
@@ -123,9 +123,18 @@ String _tokens({
   });
 }
 
+/// Runs [body] with [client] as the HTTP client of the token clients made by
+/// the helpers of `main`: their test factory reads it from the zone of the
+/// call.
 Future<T> _with<T>(http.Client client, Future<T> Function() body) {
-  return http.runWithClient(body, () => client);
+  return runZoned(body, zoneValues: <Object, Object>{#client: client});
 }
+
+http.Client _zoneClient() => Zone.current[#client] as http.Client;
+
+const String _id1 = 'aGVhZA.Ym9keQ.SUQx';
+const String _id2 = 'aGVhZA.Ym9keQ.SUQy';
+const String _idOld = 'aGVhZA.Ym9keQ.T0xE';
 
 Future<TokenClientException> _failure(Future<Object?> future) async {
   try {
@@ -147,6 +156,7 @@ void main() {
       clientSecret: clientSecret,
       timeout: timeout,
       maxResponseBytes: maxResponseBytes,
+      httpClientFactory: _zoneClient,
     );
   }
 
@@ -154,14 +164,19 @@ void main() {
     return GoogleTokenClient.endpoint(
       clientId: _clientId,
       exchangeEndpoint: _endpoint,
+      httpClientFactory: _zoneClient,
     );
   }
 
-  Future<TokenResponse> exchange(GoogleTokenClient client) {
+  Future<TokenResponse> exchange(
+    GoogleTokenClient client, {
+    Duration timeout = const Duration(seconds: 5),
+  }) {
     return client.exchangeCode(
       code: 'CODE-1',
       codeVerifier: 'VERIFIER-1',
       redirectUri: 'http://127.0.0.1:4321',
+      timeout: timeout,
     );
   }
 
@@ -190,7 +205,7 @@ void main() {
         'redirect_uri': 'http://127.0.0.1:4321',
       });
       expect(tokens.accessToken, 'ACCESS-1');
-      expect(tokens.idToken, 'ID-1');
+      expect(tokens.idToken, _id1);
       expect(tokens.refreshToken, 'REFRESH-1');
       expect(tokens.expiresIn, const Duration(seconds: 3599));
       expect(tokens.scopes, <String>['openid', 'email']);
@@ -216,6 +231,8 @@ void main() {
       expect(seen.request.method, 'POST');
       expect(seen.request.url, _endpoint);
       expect(seen.request.followRedirects, isFalse);
+      // The 0.3 endpoints parse the text themselves: not application/json.
+      expect(seen.request.headers['content-type'], startsWith('text/plain'));
       expect(seen.json, <String, dynamic>{
         'code': 'CODE-1',
         'codeVerifier': 'VERIFIER-1',
@@ -232,7 +249,9 @@ void main() {
       final TokenResponse tokens = await _with(fake, () => exchange(direct()));
 
       expect('$tokens', isNot(contains('ACCESS-1')));
-      expect('$tokens', isNot(contains('ID-1')));
+      expect('$tokens', isNot(contains(_id1)));
+      expect('$tokens', isNot(contains('openid')));
+      expect('$tokens', contains('scopes: 2'));
       expect('$tokens', isNot(contains('REFRESH-1')));
     });
 
@@ -248,6 +267,12 @@ void main() {
         '{"access_token": "ACCESS-1", "expires_in": 0}',
         '{"access_token": "ACCESS-1", "expires_in": 1e400}',
         '{"access_token": "ACCESS-1", "expires_in": 1e300}',
+        '{"access_token": "ACCESS-1", "expires_in": 0.99}',
+        '{"access_token": "ACCESS-1", "expires_in": 86401}',
+        '{"access_token": "ACCESS-1", "expires_in": 86400.5}',
+        '{"access_token": "ACCESS-1", "expires_in": "3599"}',
+        '{"access_token": "ACCESS-1", "expires_in": null}',
+        '{"access_token": "ACCESS-1", "expires_in": true}',
         '{"access_token": "ACCESS-1", "expires_in": -5}',
       ]) {
         final _FakeClient fake = _FakeClient((_) => _Answer(200, body));
@@ -271,6 +296,10 @@ void main() {
         'example.com/authHandler',
         '/authHandler',
         'https:///authHandler',
+        'https://user:PASSWORD-1@example.com/authHandler',
+        'https://user@example.com/authHandler',
+        'https://example.com/authHandler#fragment',
+        'https://example.com/authHandler#',
         '',
       ]) {
         expect(
@@ -343,6 +372,37 @@ void main() {
         expect('$e', contains(code));
         expect('$e', isNot(contains('SENSITIVE-DETAIL')));
         expect('$e', isNot(contains('Malformed')));
+      }
+    });
+
+    test('an error code is believed at 400, 401 and 403 only', () async {
+      const String body = '{"error": "invalid_grant"}';
+      for (final int status in <int>[400, 401, 403]) {
+        final _FakeClient fake = _FakeClient((_) => _Answer(status, body));
+
+        final TokenClientException e =
+            await _failure(_with(fake, () => direct().refresh('REFRESH-0')));
+
+        expect(e.failure, TokenClientFailure.rejected);
+        expect(e.error, 'invalid_grant', reason: '$status');
+      }
+      for (final int status in <int>[
+        201, 204, 402, 404, 429, 499, 500, 502, 503, 504, 599, //
+      ]) {
+        final _FakeClient fake = _FakeClient((_) => _Answer(status, body));
+
+        final List<TokenClientException> errors = <TokenClientException>[
+          await _failure(_with(fake, () => direct().refresh('REFRESH-0'))),
+          await _failure(_with(fake, () => relay().refresh('REFRESH-0'))),
+          await _failure(_with(fake, () => exchange(direct()))),
+        ];
+
+        for (final TokenClientException e in errors) {
+          expect(e.failure, TokenClientFailure.rejected);
+          expect(e.statusCode, status);
+          expect(e.error, isNull, reason: '$status');
+          expect('$e', isNot(contains('invalid_grant')));
+        }
       }
     });
 
@@ -453,7 +513,9 @@ void main() {
 
   group('redirects', () {
     test('a redirect answer is not followed', () async {
-      for (final int status in <int>[301, 302, 303, 307, 308]) {
+      for (final int status in <int>[
+        300, 301, 302, 303, 304, 305, 307, 308, 399, //
+      ]) {
         final _FakeClient fake = _FakeClient((_Seen seen) {
           if (seen.request.url.host == 'evil.example') {
             return _Answer(200, _tokens());
@@ -528,12 +590,15 @@ void main() {
     test('an answer that never comes ends with a timeout', () async {
       final Completer<_Answer> never = Completer<_Answer>();
       final _FakeClient fake = _FakeClient((_) => never.future);
-      final GoogleTokenClient client =
-          direct(timeout: const Duration(milliseconds: 50));
+      const Duration short = Duration(milliseconds: 50);
+      final GoogleTokenClient client = direct(timeout: short);
 
+      // The exchange's own timeout wins over the client's (5 s by default
+      // here): the remaining time of the run.
       final Stopwatch clock = Stopwatch()..start();
-      final TokenClientException e =
-          await _failure(_with(fake, () => exchange(client)));
+      final TokenClientException e = await _failure(
+        _with(fake, () => exchange(direct(), timeout: short)),
+      );
 
       expect(e.failure, TokenClientFailure.timeout);
       expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
@@ -548,6 +613,94 @@ void main() {
         (await _failure(_with(fake, () => client.revoke('R')))).failure,
         TokenClientFailure.timeout,
       );
+      final GoogleTokenClient slow = direct();
+      expect(
+        (await _failure(
+          _with(fake, () => slow.refresh('R', timeout: short)),
+        ))
+            .failure,
+        TokenClientFailure.timeout,
+      );
+      expect(
+        (await _failure(_with(fake, () => slow.revoke('R', timeout: short))))
+            .failure,
+        TokenClientFailure.timeout,
+      );
+      expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
+    });
+
+    test('a budget that is spent sends nothing', () async {
+      final _FakeClient fake = _FakeClient((_) => _Answer(200, _tokens()));
+      final GoogleTokenClient client = direct();
+
+      for (final Duration spent in <Duration>[
+        Duration.zero,
+        const Duration(seconds: -3),
+      ]) {
+        final List<TokenClientException> errors = <TokenClientException>[
+          await _failure(_with(fake, () => exchange(client, timeout: spent))),
+          await _failure(
+            _with(fake, () => client.refresh('R', timeout: spent)),
+          ),
+          await _failure(_with(fake, () => client.revoke('R', timeout: spent))),
+        ];
+        for (final TokenClientException e in errors) {
+          expect(e.failure, TokenClientFailure.timeout);
+        }
+      }
+      expect(fake.seen, isEmpty);
+    });
+
+    test('an answer that comes after the timeout is dropped unread', () async {
+      final Completer<_Answer> late = Completer<_Answer>();
+      bool listened = false;
+      bool cancelled = false;
+      final StreamController<List<int>> body = StreamController<List<int>>(
+        onListen: () => listened = true,
+        onCancel: () => cancelled = true,
+      );
+      final _FakeClient fake = _FakeClient((_) => late.future);
+
+      final TokenClientException e = await _failure(
+        _with(
+          fake,
+          () => exchange(direct(), timeout: const Duration(milliseconds: 50)),
+        ),
+      );
+      expect(e.failure, TokenClientFailure.timeout);
+
+      body.add(utf8.encode(_tokens()));
+      late.complete(_Answer.stream(200, body.stream));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      // Listened to only to be cancelled: the connection is not left open.
+      expect(listened, isTrue);
+      expect(cancelled, isTrue);
+    });
+
+    test('no timer is left after a call, whatever its end', () async {
+      final List<_Answer Function()> answers = <_Answer Function()>[
+        () => _Answer(200, _tokens()),
+        () => _Answer(400, '{"error": "invalid_grant"}'),
+        () => _Answer(302, ''),
+        () => _Answer(200, _tokens(refreshToken: 'x' * 100000)),
+        () => throw const SocketException('down'),
+      ];
+      for (final _Answer Function() answer in answers) {
+        final _TimerZone timers = _TimerZone();
+        final _FakeClient fake = _FakeClient((_) => answer());
+
+        await timers.run(() async {
+          try {
+            await _with(fake, () => exchange(direct()));
+          } on TokenClientException {
+            // The end of the call does not matter here.
+          }
+        });
+
+        expect(timers.created, greaterThan(0));
+        expect(timers.active, 0);
+      }
     });
 
     test('a body that stalls ends with a timeout and is dropped', () async {
@@ -562,7 +715,7 @@ void main() {
       final TokenClientException e = await _failure(
         _with(
           fake,
-          () => exchange(direct(timeout: const Duration(milliseconds: 50))),
+          () => exchange(direct(), timeout: const Duration(milliseconds: 50)),
         ),
       );
 
@@ -585,19 +738,27 @@ void main() {
   });
 
   group('size cap', () {
-    test('an answer that declares more than the cap is refused unread',
+    test('an answer that declares more than the cap is refused and dropped',
         () async {
-      bool listened = false;
+      bool cancelled = false;
+      final List<List<int>> read = <List<int>>[];
       final _FakeClient fake = _FakeClient((_) {
-        final String body = _tokens(idToken: 'x' * 2000);
+        final String body = _tokens(refreshToken: 'x' * 2000);
         return _Answer(200, body);
       });
       final _FakeClient declared = _FakeClient((_) async {
-        final _Answer inner = _Answer(200, _tokens(idToken: 'x' * 2000));
+        final _Answer inner = _Answer(200, _tokens(refreshToken: 'x' * 2000));
         final StreamController<List<int>> body = StreamController<List<int>>(
-          onListen: () => listened = true,
+          onCancel: () => cancelled = true,
         );
-        return _DeclaredAnswer(inner.contentLength!, body.stream);
+        body.add(utf8.encode('x' * 2000));
+        return _DeclaredAnswer(
+          inner.contentLength!,
+          body.stream.map((List<int> chunk) {
+            read.add(chunk);
+            return chunk;
+          }),
+        );
       });
 
       for (final _FakeClient client in <_FakeClient>[fake, declared]) {
@@ -609,7 +770,9 @@ void main() {
         expect('$e', isNot(contains('ACCESS-1')));
         expect(client.closed, isTrue);
       }
-      expect(listened, isFalse);
+      await Future<void>.delayed(Duration.zero);
+      expect(cancelled, isTrue);
+      expect(read, isEmpty);
     });
 
     test('a stream that passes the cap is refused and dropped', () async {
@@ -671,7 +834,7 @@ void main() {
   group('refresh', () {
     test('direct: a form POST with the refresh token', () async {
       final _FakeClient fake = _FakeClient(
-        (_) => _Answer(200, _tokens(idToken: 'ID-2', refreshToken: null)),
+        (_) => _Answer(200, _tokens(idToken: _id2, refreshToken: null)),
       );
 
       final TokenResponse tokens = await _with(
@@ -689,7 +852,7 @@ void main() {
         'client_id': _clientId,
         'client_secret': 'SECRET-1',
       });
-      expect(tokens.idToken, 'ID-2');
+      expect(tokens.idToken, _id2);
       expect(tokens.refreshToken, isNull);
     });
 
@@ -700,6 +863,7 @@ void main() {
 
       final _Seen seen = fake.seen.single;
       expect(seen.request.url, _endpoint);
+      expect(seen.request.headers['content-type'], startsWith('text/plain'));
       expect(seen.json, <String, dynamic>{
         'refreshToken': 'REFRESH-0',
         'clientId': _clientId,
@@ -712,13 +876,13 @@ void main() {
       final _FakeClient fake = _FakeClient((_) {
         if (first) {
           first = false;
-          return _Answer(200, _tokens(idToken: 'ID-OLD'));
+          return _Answer(200, _tokens(idToken: _idOld));
         }
         return _Answer(200, _tokens(idToken: null, refreshToken: null));
       });
 
       // The same client saw an ID token in the exchange and in a refresh.
-      expect((await _with(fake, () => exchange(client))).idToken, 'ID-OLD');
+      expect((await _with(fake, () => exchange(client))).idToken, _idOld);
       final TokenResponse tokens =
           await _with(fake, () => client.refresh('REFRESH-1'));
 
@@ -727,23 +891,22 @@ void main() {
       expect(tokens.accessToken, 'ACCESS-1');
     });
 
-    test('an id_token that is empty or not a string is no ID token', () async {
-      for (final String idToken in <String>['""', 'null', '7', '{}']) {
-        final _FakeClient fake = _FakeClient(
-          (_) => _Answer(
-            200,
-            '{"access_token": "ACCESS-1", "expires_in": 3599, '
-            '"id_token": $idToken, "refresh_token": $idToken}',
-          ),
-        );
+    test('a null id_token or refresh_token is none', () async {
+      final _FakeClient fake = _FakeClient(
+        (_) => _Answer(
+          200,
+          '{"access_token": "ACCESS-1", "expires_in": 3599, '
+          '"id_token": null, "refresh_token": null, "scope": null, '
+          '"token_type": null}',
+        ),
+      );
 
-        final TokenResponse tokens =
-            await _with(fake, () => relay().refresh('REFRESH-1'));
+      final TokenResponse tokens =
+          await _with(fake, () => relay().refresh('REFRESH-1'));
 
-        expect(tokens.idToken, isNull, reason: idToken);
-        expect(tokens.refreshToken, isNull, reason: idToken);
-        expect(tokens.scopes, isNull);
-      }
+      expect(tokens.idToken, isNull);
+      expect(tokens.refreshToken, isNull);
+      expect(tokens.scopes, isNull);
     });
 
     test('invalid_grant is surfaced as its code', () async {
@@ -798,15 +961,18 @@ void main() {
       }
     });
 
-    test('a 200 with any body is done', () async {
+    test('a 200 with any body is revoked', () async {
       for (final String body in <String>['', 'ok', '{}']) {
         final _FakeClient fake = _FakeClient((_) => _Answer(200, body));
 
-        await _with(fake, () => direct().revoke('REFRESH-0'));
+        expect(
+          await _with(fake, () => direct().revoke('REFRESH-0')),
+          RevokeOutcome.revoked,
+        );
       }
     });
 
-    test('a 400 invalid_token counts as done', () async {
+    test('a 400 invalid_token is tokenUnknown, not revoked', () async {
       final _FakeClient fake = _FakeClient(
         (_) => _Answer(
           400,
@@ -815,8 +981,10 @@ void main() {
         ),
       );
 
-      await _with(fake, () => direct().revoke('REFRESH-0'));
+      final RevokeOutcome outcome =
+          await _with(fake, () => direct().revoke('ACCESS-0'));
 
+      expect(outcome, RevokeOutcome.tokenUnknown);
       expect(fake.seen, hasLength(1));
     });
 
@@ -825,7 +993,8 @@ void main() {
           <_Answer Function(), String?>{
         () => _Answer(400, '{"error": "invalid_request"}'): 'invalid_request',
         () => _Answer(401, '{"error": "invalid_token"}'): 'invalid_token',
-        () => _Answer(500, '{"error": "invalid_token"}'): 'invalid_token',
+        () => _Answer(403, '{"error": "invalid_token"}'): 'invalid_token',
+        () => _Answer(500, '{"error": "invalid_token"}'): null,
         () => _Answer(400, 'invalid_token'): null,
         () => _Answer(400, '{"error": "invalid_token REFRESH-0"}'): null,
         () => _Answer(503, 'REFRESH-0'): null,
@@ -855,9 +1024,413 @@ void main() {
       expect('$e', isNot(contains('REFRESH-0')));
     });
   });
+
+  group('token response shape', () {
+    Future<Object> shape(String json) async {
+      final _FakeClient fake = _FakeClient((_) => _Answer(200, json));
+      try {
+        return await _with(fake, () => exchange(direct()));
+      } on TokenClientException catch (e) {
+        return e;
+      }
+    }
+
+    String body(Map<String, Object?> extra) {
+      return jsonEncode(<String, Object?>{
+        'access_token': 'ACCESS-1',
+        'expires_in': 3599,
+        ...extra,
+      });
+    }
+
+    void expectMalformed(Object result, String reason) {
+      expect(result, isA<TokenClientException>(), reason: reason);
+      final TokenClientException e = result as TokenClientException;
+      expect(e.failure, TokenClientFailure.malformed, reason: reason);
+      expect('$e', isNot(contains('SECRET')), reason: reason);
+    }
+
+    test('a token with a CR, LF, space or other character is malformed',
+        () async {
+      const List<String> bad = <String>[
+        'ya29.SECRET\r\nX-Injected: 1',
+        'ya29.SECRET\n',
+        '\rya29.SECRET',
+        'ya29 SECRET',
+        ' ya29.SECRET',
+        'ya29.SECRET\t',
+        'ya29.SECRET\u0000',
+        'ya29.SECRET\u007f',
+        'ya29.SECRÉT',
+        'ya29.SECRET ',
+        '',
+      ];
+      for (final String token in bad) {
+        expectMalformed(
+          await shape(jsonEncode(<String, Object?>{
+            'access_token': token,
+            'expires_in': 3599,
+          })),
+          'access_token ${jsonEncode(token)}',
+        );
+        expectMalformed(
+          await shape(body(<String, Object?>{'refresh_token': token})),
+          'refresh_token ${jsonEncode(token)}',
+        );
+      }
+      for (final Object wrong in <Object>[
+        7,
+        true,
+        <String>['a'],
+        <String, String>{}
+      ]) {
+        expectMalformed(
+          await shape(body(<String, Object?>{'refresh_token': wrong})),
+          'refresh_token $wrong',
+        );
+      }
+    });
+
+    test('every visible ASCII character is accepted in a token', () async {
+      final String all = String.fromCharCodes(
+        List<int>.generate(0x7E - 0x21 + 1, (int i) => 0x21 + i),
+      );
+
+      final Object result = await shape(
+        jsonEncode(<String, Object?>{
+          'access_token': all,
+          'expires_in': 3599,
+          'refresh_token': '1//$all',
+        }),
+      );
+
+      expect(result, isA<TokenResponse>());
+      expect((result as TokenResponse).accessToken, all);
+      expect(result.refreshToken, '1//$all');
+    });
+
+    test('an id_token that is not three base64url segments is malformed',
+        () async {
+      for (final Object bad in <Object>[
+        '',
+        'SECRET',
+        'aaa.bbb',
+        'aaa.bbb.',
+        'aaa..ccc',
+        '.bbb.ccc',
+        'aaa.bbb.ccc.ddd',
+        'aaa.bbb.ccc\n',
+        'aaa.bbb.ccc\r\nX-Injected: 1',
+        'aaa.b b.ccc',
+        'aaa.bbb.cc=',
+        'aaa.bbb.cc+',
+        'aaa.bbb.cc/',
+        7,
+        <String, String>{},
+      ]) {
+        expectMalformed(
+          await shape(body(<String, Object?>{'id_token': bad})),
+          'id_token ${jsonEncode(bad)}',
+        );
+      }
+
+      final Object good = await shape(
+        body(<String, Object?>{'id_token': 'eyJ-_09.eyJ-_09.sig-_09AZaz'}),
+      );
+      expect((good as TokenResponse).idToken, 'eyJ-_09.eyJ-_09.sig-_09AZaz');
+    });
+
+    test('a token_type other than Bearer is malformed', () async {
+      for (final Object bad in <Object>['mac', 'Bearer ', '', 'bearer2', 7]) {
+        expectMalformed(
+          await shape(body(<String, Object?>{'token_type': bad})),
+          'token_type ${jsonEncode(bad)}',
+        );
+      }
+      for (final String good in <String>['Bearer', 'bearer', 'BEARER']) {
+        expect(
+          await shape(body(<String, Object?>{'token_type': good})),
+          isA<TokenResponse>(),
+          reason: good,
+        );
+      }
+      expect(await shape(body(<String, Object?>{})), isA<TokenResponse>());
+    });
+
+    test('expires_in is taken from one second to one day', () async {
+      final Map<String, int> good = <String, int>{
+        '1': 1,
+        '1.9': 1,
+        '3599': 3599,
+        '3599.0': 3599,
+        '86400': 86400,
+      };
+      for (final MapEntry<String, int> entry in good.entries) {
+        final Object result = await shape(
+          '{"access_token": "ACCESS-1", "expires_in": ${entry.key}}',
+        );
+
+        expect(result, isA<TokenResponse>(), reason: entry.key);
+        expect(
+          (result as TokenResponse).expiresIn,
+          Duration(seconds: entry.value),
+          reason: entry.key,
+        );
+      }
+    });
+
+    test('the expiry counts from before the request', () async {
+      final _FakeClient fake = _FakeClient((_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        return _Answer(200, _tokens());
+      });
+
+      final DateTime before = DateTime.now().toUtc();
+      final TokenResponse tokens = await _with(fake, () => exchange(direct()));
+      final DateTime after = DateTime.now().toUtc();
+
+      expect(tokens.requestedAt.isUtc, isTrue);
+      expect(tokens.requestedAt.isBefore(before), isFalse);
+      expect(
+        after.difference(tokens.requestedAt),
+        greaterThanOrEqualTo(const Duration(milliseconds: 70)),
+      );
+      expect(
+        tokens.expiresAt,
+        tokens.requestedAt.add(const Duration(seconds: 3599)),
+      );
+    });
+
+    test('the scope is split at spaces, and may be empty', () async {
+      final Map<String, List<String>> good = <String, List<String>>{
+        'openid': <String>['openid'],
+        'openid email': <String>['openid', 'email'],
+        '  openid   email ': <String>['openid', 'email'],
+        'https://www.googleapis.com/auth/drive.file openid': <String>[
+          'https://www.googleapis.com/auth/drive.file',
+          'openid',
+        ],
+        '': <String>[],
+        '   ': <String>[],
+      };
+      for (final MapEntry<String, List<String>> entry in good.entries) {
+        final Object result =
+            await shape(body(<String, Object?>{'scope': entry.key}));
+
+        expect(result, isA<TokenResponse>(), reason: entry.key);
+        expect((result as TokenResponse).scopes, entry.value);
+      }
+
+      final Object none = await shape(body(<String, Object?>{}));
+      expect((none as TokenResponse).scopes, isNull);
+    });
+
+    test('a scope of the wrong type or with other characters is malformed',
+        () async {
+      for (final Object bad in <Object>[
+        7,
+        true,
+        <String>['openid'],
+        <String, String>{},
+        'openid\nemail',
+        'openid\temail',
+        'openid\r\n',
+        'open"id',
+        r'open\id',
+        'opénid',
+        'openid\u0000',
+      ]) {
+        expectMalformed(
+          await shape(body(<String, Object?>{'scope': bad})),
+          'scope ${jsonEncode(bad)}',
+        );
+      }
+    });
+  });
+
+  group('arguments', () {
+    test('an empty code, verifier, redirect or token is refused unsent',
+        () async {
+      final _FakeClient fake = _FakeClient((_) => _Answer(200, _tokens()));
+      const Duration t = Duration(seconds: 5);
+      for (final GoogleTokenClient client in <GoogleTokenClient>[
+        direct(),
+        relay(),
+      ]) {
+        final List<Future<Object?> Function()> calls =
+            <Future<Object?> Function()>[
+          () => client.exchangeCode(
+                code: '',
+                codeVerifier: 'V',
+                redirectUri: 'R',
+                timeout: t,
+              ),
+          () => client.exchangeCode(
+                code: 'C',
+                codeVerifier: '',
+                redirectUri: 'R',
+                timeout: t,
+              ),
+          () => client.exchangeCode(
+                code: 'C',
+                codeVerifier: 'V',
+                redirectUri: '',
+                timeout: t,
+              ),
+          () => client.refresh(''),
+          () => client.revoke(''),
+        ];
+        for (final Future<Object?> Function() call in calls) {
+          await expectLater(_with(fake, call), throwsArgumentError);
+        }
+      }
+      expect(fake.seen, isEmpty);
+    });
+
+    test('a refused endpoint is named by its scheme and host only', () {
+      try {
+        GoogleTokenClient.endpoint(
+          clientId: _clientId,
+          exchangeEndpoint: Uri.parse(
+            'http://user:PASSWORD-1@example.com/path-1?key=KEY-1#frag-1',
+          ),
+        );
+        fail('accepted');
+      } on ArgumentError catch (e) {
+        expect('$e', contains('http://example.com'));
+        expect('$e', isNot(contains('PASSWORD-1')));
+        expect('$e', isNot(contains('KEY-1')));
+        expect('$e', isNot(contains('path-1')));
+        expect('$e', isNot(contains('frag-1')));
+      }
+    });
+  });
+
+  group('http client', () {
+    test('the client of http.runWithClient is not used, nor closed', () async {
+      final _FakeClient ambient = _FakeClient((_) => _Answer(200, _tokens()));
+      // Without a test factory. Nothing listens on port 1 of the loopback, so
+      // the real dart:io client fails at once.
+      final GoogleTokenClient client = GoogleTokenClient.endpoint(
+        clientId: _clientId,
+        exchangeEndpoint: Uri.parse('https://127.0.0.1:1/authHandler'),
+      );
+
+      final TokenClientException e = await _failure(
+        http.runWithClient(
+          () => client.exchangeCode(
+            code: 'CODE-1',
+            codeVerifier: 'VERIFIER-1',
+            redirectUri: 'http://127.0.0.1:4321',
+            timeout: const Duration(seconds: 5),
+          ),
+          () => ambient,
+        ),
+      );
+
+      expect(e.failure, TokenClientFailure.network);
+      expect(ambient.seen, isEmpty);
+      expect(ambient.closed, isFalse);
+    });
+
+    test('each call makes its own client and closes it', () async {
+      final List<_FakeClient> made = <_FakeClient>[];
+      final GoogleTokenClient client = GoogleTokenClient.direct(
+        clientId: _clientId,
+        httpClientFactory: () {
+          final _FakeClient fake = _FakeClient((_) => _Answer(200, _tokens()));
+          made.add(fake);
+          return fake;
+        },
+      );
+
+      await exchange(client);
+      await client.refresh('REFRESH-0');
+      await client.revoke('REFRESH-0');
+
+      expect(made, hasLength(3));
+      for (final _FakeClient fake in made) {
+        expect(fake.seen, hasLength(1));
+        expect(fake.closed, isTrue);
+      }
+    });
+
+    test('a factory or a send that throws is a network error', () async {
+      final GoogleTokenClient broken = GoogleTokenClient.direct(
+        clientId: _clientId,
+        timeout: const Duration(seconds: 5),
+        httpClientFactory: () => throw StateError('SENSITIVE-DETAIL'),
+      );
+      final _ThrowingClient thrower = _ThrowingClient();
+      final GoogleTokenClient throwing = GoogleTokenClient.direct(
+        clientId: _clientId,
+        timeout: const Duration(seconds: 5),
+        httpClientFactory: () => thrower,
+      );
+
+      final Stopwatch clock = Stopwatch()..start();
+      for (final GoogleTokenClient client in <GoogleTokenClient>[
+        broken,
+        throwing,
+      ]) {
+        final TokenClientException e = await _failure(exchange(client));
+
+        expect(e.failure, TokenClientFailure.network);
+        expect('$e', isNot(contains('SENSITIVE-DETAIL')));
+      }
+      expect(clock.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(thrower.closed, isTrue);
+    });
+
+    test('an answer that cannot be read is a network error, at once', () async {
+      final GoogleTokenClient client = GoogleTokenClient.direct(
+        clientId: _clientId,
+        timeout: const Duration(seconds: 5),
+        httpClientFactory: () => _BrokenResponseClient(),
+      );
+
+      final Stopwatch clock = Stopwatch()..start();
+      final TokenClientException e = await _failure(exchange(client));
+
+      expect(e.failure, TokenClientFailure.network);
+      expect(clock.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+  });
+
+  group('size cap boundary', () {
+    Future<Object> streamed(int cap, int length) async {
+      final String json = _tokens(refreshToken: null);
+      final List<int> bytes = utf8.encode(json + ' ' * (length - json.length));
+      final _FakeClient fake = _FakeClient(
+        (_) => _Answer.stream(
+          200,
+          Stream<List<int>>.fromIterable(<List<int>>[
+            bytes.sublist(0, 10),
+            bytes.sublist(10, length - 1),
+            bytes.sublist(length - 1),
+          ]),
+        ),
+      );
+      try {
+        return await _with(
+          fake,
+          () => exchange(direct(maxResponseBytes: cap)),
+        );
+      } on TokenClientException catch (e) {
+        return e.failure;
+      }
+    }
+
+    test('a stream of exactly the cap passes, one byte more does not',
+        () async {
+      expect(await streamed(1024, 1023), isA<TokenResponse>());
+      expect(await streamed(1024, 1024), isA<TokenResponse>());
+      expect(await streamed(1024, 1025), TokenClientFailure.tooLarge);
+    });
+  });
 }
 
-/// An answer that declares a length and whose body must not be listened to.
+/// An answer that declares a length that its body need not have.
 class _DeclaredAnswer implements _Answer {
   _DeclaredAnswer(this.contentLength, this.chunks);
 
@@ -872,4 +1445,84 @@ class _DeclaredAnswer implements _Answer {
 
   @override
   int get statusCode => 200;
+}
+
+/// A client whose `send` throws instead of returning a future.
+class _ThrowingClient extends http.BaseClient {
+  bool closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    throw StateError('SENSITIVE-DETAIL');
+  }
+
+  @override
+  void close() => closed = true;
+}
+
+/// A client whose answer throws when its body is listened to.
+class _BrokenResponseClient extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final Stream<List<int>> body = Stream<List<int>>.value(<int>[0x7b]);
+    // A single-subscription stream that already has its listener.
+    body.listen((_) {});
+    return http.StreamedResponse(body, 200);
+  }
+}
+
+/// Counts the timers made in a zone and those that are still to fire.
+class _TimerZone {
+  int created = 0;
+  int active = 0;
+
+  Future<void> run(Future<void> Function() body) {
+    return runZoned(
+      body,
+      zoneSpecification: ZoneSpecification(
+        createTimer: (
+          Zone self,
+          ZoneDelegate parent,
+          Zone zone,
+          Duration duration,
+          void Function() callback,
+        ) {
+          created++;
+          active++;
+          bool over = false;
+          void end() {
+            if (!over) {
+              over = true;
+              active--;
+            }
+          }
+
+          final Timer timer = parent.createTimer(zone, duration, () {
+            end();
+            callback();
+          });
+          return _TrackedTimer(timer, end);
+        },
+      ),
+    );
+  }
+}
+
+class _TrackedTimer implements Timer {
+  _TrackedTimer(this._inner, this._onCancel);
+
+  final Timer _inner;
+  final void Function() _onCancel;
+
+  @override
+  void cancel() {
+    _onCancel();
+    _inner.cancel();
+  }
+
+  @override
+  bool get isActive => _inner.isActive;
+
+  @override
+  int get tick => _inner.tick;
 }
