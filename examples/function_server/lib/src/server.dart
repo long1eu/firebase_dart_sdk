@@ -5,21 +5,12 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
-import 'answers.dart';
-import 'build_id.dart';
+import 'answer.dart';
 import 'log.dart';
+import 'process.dart';
 
 /// `dart:io` cuts a connection that sent nothing, or no whole head, between one and two times this.
 const Duration headerIdle = Duration(seconds: 10);
-
-/// All of a body, from the moment the head is here.
-const Duration bodyTime = Duration(seconds: 2);
-
-/// When a request that is still open is answered 504, whatever it is doing.
-const Duration watchdogTime = Duration(seconds: 12);
-
-/// When a connection is destroyed without an answer: more than the watchdog and the linger.
-const Duration requestDeadline = Duration(seconds: 14);
 
 /// How long an answered connection stays while its client still sends.
 const Duration lingerTime = Duration(seconds: 1);
@@ -27,13 +18,41 @@ const Duration lingerTime = Duration(seconds: 1);
 /// Cloud Run kills ten seconds after SIGTERM.
 const Duration drainTime = Duration(seconds: 8);
 
-/// The most bytes of a body.
-const int bodyCap = 8192;
-
 /// The most connections that linger at a time.
 const int maxLingering = 20;
 
 int _lingering = 0;
+
+/// What differs between functions. The service's own timeout must be more than [watchdog] and 3 s.
+final class ServerOptions {
+  /// [buildId] is sent with every answer, as `x-build`.
+  const ServerOptions({
+    required this.buildId,
+    this.bodyCap = 8192,
+    this.bodyTime = const Duration(seconds: 2),
+    this.watchdog = const Duration(seconds: 12),
+    this.mustEnd = _never,
+  });
+
+  /// Which build answers.
+  final String buildId;
+
+  /// The most bytes of a body. Every open request may hold as many.
+  final int bodyCap;
+
+  /// All of a body, from the moment the head is here.
+  final Duration bodyTime;
+
+  /// When a request that is still open is answered 504, whatever it is doing. Two seconds later its
+  /// connection is destroyed.
+  final Duration watchdog;
+
+  /// Asked after every answer: once it says so, the server drains and the process ends with 70, for
+  /// a new one to take its place.
+  final bool Function() mustEnd;
+
+  static bool _never() => false;
+}
 
 /// A body, or the status that refuses it.
 final class Body {
@@ -48,25 +67,40 @@ final class Body {
 
 /// One request. Its body is listened to from the first moment and never cancelled: `dart:io` waits
 /// for a body nobody listens to before it answers, and destroys the connection of one that is
-/// cancelled. So the bytes that arrive before [read] is called are kept, up to [bodyCap].
+/// cancelled. So the bytes that arrive before [read] is called are kept, up to [ServerOptions.bodyCap].
 final class Exchange {
-  /// Must be made in the same step in which [request] arrives, outside its zone.
-  Exchange(this.request, this._onGone) {
-    request.response
+  /// Must be made in the same step in which [_request] arrives, outside its zone.
+  Exchange._(this._request, this._options, this._onGone) {
+    _request.response
       ..persistentConnection = false
-      ..deadline = requestDeadline;
-    _body = request.listen(
+      ..deadline = _options.watchdog + const Duration(seconds: 2);
+    _body = _request.listen(
       _take,
       // `dart:io` reports a body that broke off as an error and, in the same step, the end.
       onError: (_) => _failed = true,
       onDone: _done,
     );
-    _watchdog = Timer(watchdogTime, _bark);
-    request.response.done.then((_) => _gone(), onError: (_) => _gone());
+    _watchdog = Timer(_options.watchdog, _bark);
+    _request.response.done.then((_) => _gone(), onError: (_) => _gone());
   }
 
-  /// The request; its stream is already listened to.
-  final HttpRequest request;
+  final HttpRequest _request;
+  final ServerOptions _options;
+
+  /// The method, as sent.
+  String get method => _request.method;
+
+  /// The address, as sent. `dart:io` decoded its path.
+  Uri get uri => _request.uri;
+
+  /// The headers.
+  HttpHeaders get headers => _request.headers;
+
+  /// The length the head declares, or -1.
+  int get contentLength => _request.contentLength;
+
+  /// Whether the head declares more than the server reads.
+  bool get declaresTooMuch => contentLength > _options.bodyCap;
   final void Function(Exchange) _onGone;
   final Stopwatch _age = Stopwatch()..start();
   late final StreamSubscription<List<int>> _body;
@@ -94,7 +128,7 @@ final class Exchange {
     if (_over || over) {
       return;
     }
-    if (_bytes.length + chunk.length > bodyCap) {
+    if (_bytes.length + chunk.length > _options.bodyCap) {
       _over = true;
       _bytes.clear();
       _wake?.call();
@@ -104,7 +138,7 @@ final class Exchange {
   }
 
   void _done() {
-    final int declared = request.contentLength;
+    final int declared = contentLength;
     _complete = !_failed && (declared < 0 || _bytes.length == declared);
     _end();
   }
@@ -149,7 +183,7 @@ final class Exchange {
       }
 
       _wake = wake;
-      final Duration left = bodyTime - _age.elapsed;
+      final Duration left = _options.bodyTime - _age.elapsed;
       _timer = Timer(left.isNegative ? Duration.zero : left, wake);
       await woken.future;
       _timer?.cancel();
@@ -194,7 +228,7 @@ final class Exchange {
     _watchdog.cancel();
     _timer?.cancel();
     _bytes.clear();
-    final HttpResponse response = request.response;
+    final HttpResponse response = _request.response;
     try {
       response
         ..statusCode = what.$1
@@ -205,7 +239,7 @@ final class Exchange {
         ..set('cache-control', 'no-store')
         ..set('pragma', 'no-cache')
         ..set('x-content-type-options', 'nosniff')
-        ..set('x-build', buildId);
+        ..set('x-build', _options.buildId);
       response.add(what.$2);
       await response.flush();
       if (!_ended && !_paused && _lingering < maxLingering) {
@@ -245,12 +279,11 @@ final class Exchange {
   }
 }
 
-/// Serves until the process ends: on SIGTERM, or, once [mustEnd] says so after an answer, with 70.
+/// Serves until the process ends: on SIGTERM, or, once [ServerOptions.mustEnd] says so after an answer, with 70.
 /// It never returns.
 Future<Never> serveForEver(
   Future<Answer> Function(Exchange) handle,
-  bool Function() mustEnd,
-  void Function() onStarted,
+  ServerOptions options,
 ) async {
   bool draining = false;
   final Set<Exchange> active = <Exchange>{};
@@ -285,8 +318,9 @@ Future<Never> serveForEver(
   ProcessSignal.sigterm.watch().listen((_) => drain(0));
   server.listen(
     (HttpRequest request) {
-      final Exchange x = Exchange(
+      final Exchange x = Exchange._(
         request,
+        options,
         active.remove,
       ); // first, and in this step
       active.add(x);
@@ -298,7 +332,7 @@ Future<Never> serveForEver(
       runZonedGuarded(() async {
         try {
           await x.answer(await handle(x));
-          if (mustEnd()) {
+          if (options.mustEnd()) {
             unawaited(log('stuck'));
             unawaited(drain(70));
           }
@@ -315,7 +349,13 @@ Future<Never> serveForEver(
       }
     },
   );
-  onStarted();
+  serverStarted();
+  unawaited(
+    log('listening', <String, Object>{
+      'build': options.buildId,
+      'dart': Platform.version.split(' ').first,
+    }),
+  );
   await Completer<void>().future;
   throw StateError('the server ended');
 }

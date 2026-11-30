@@ -7,7 +7,7 @@ client without its secret, PKCE or not. The app sends the authorization code and
 
 **Experimental.** It deploys as a Cloud Functions for Firebase function in Dart, which is
 experimental in the Firebase CLI. The web server of that runtime is never used: the only server is
-the one of this package, started inside the registration callback, which never returns. If it ever
+[function_server](../function_server), started inside the registration callback, which never returns. If it ever
 ends, the process ends (exit 70); the registered handler is dead code that answers 500.
 
 ## What it protects, and what not

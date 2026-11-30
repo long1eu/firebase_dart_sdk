@@ -1,15 +1,6 @@
 import 'dart:convert';
 
-/// A status and a whole body.
-typedef Answer = (int status, List<int> body);
-
-final List<int> _empty = utf8.encode('{}');
-
-/// [status] with the body `{}`.
-Answer plain(int status) => (status, _empty);
-
-/// 504, made before anything can go wrong.
-final Answer unavailable = plain(504);
+import 'package:function_server/function_server.dart';
 
 /// `{"error":"<code>"}`; [code] is a constant of ours or of [knownErrors].
 Answer failure(int status, String code) =>

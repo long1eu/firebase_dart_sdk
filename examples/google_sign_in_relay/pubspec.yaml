@@ -13,6 +13,9 @@ environment:
 dependencies:
   # Exactly this version: the function leans on runFunctions awaiting its callback (README.md).
   firebase_functions: 0.8.0
+  # The only server of the process.
+  function_server:
+    path: ../function_server
 
 dev_dependencies:
   build_runner: ^2.10.5

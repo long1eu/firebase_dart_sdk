@@ -301,6 +301,12 @@ jobs:
       - uses: ./.github/actions/dart
         with:
           sdk: 3.13.7
+      - working-directory: examples/function_server
+        run: |
+          dart pub get --enforce-lockfile
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test -j 1 -r expanded
       - working-directory: examples/google_sign_in_relay
         run: |
           dart pub get --enforce-lockfile

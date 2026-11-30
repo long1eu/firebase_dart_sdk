@@ -82,7 +82,7 @@ void main() {
     expect('HttpClient('.allMatches(all), hasLength(1));
     expect(
       RegExp(r"environment\['?(\w+)").allMatches(all).map((Match m) => m[1]),
-      <String>['PORT'],
+      isEmpty,
     );
   });
 

@@ -41,19 +41,33 @@ final String buildId = 'b${Random.secure().nextInt(1 << 32)}';
 
 typedef Edit = (String file, String from, String to);
 
-/// Compiles the package with [edits] (each must apply exactly once), and answers with the binary.
-Future<String> compile(String name, {List<Edit> edits = const []}) async {
-  final Directory to = Directory('${scratch.path}/$name');
-  for (final String part in <String>['bin', 'lib/src', '.dart_tool']) {
-    Directory('${to.path}/$part').createSync(recursive: true);
-  }
-  for (final String part in <String>['bin', 'lib/src']) {
-    for (final File file in Directory(part).listSync().whereType<File>()) {
-      if (file.path.endsWith('.dart')) {
-        file.copySync('${to.path}/${file.path}');
+/// Copies this package to [to] and function_server beside it, sources only.
+void copyPackages(Directory to) {
+  for (final (String from, String base) in <(String, String)>[
+    ('.', to.path),
+    ('../function_server', '${to.path}/../function_server'),
+  ]) {
+    for (final String part in <String>['bin', 'lib', 'lib/src']) {
+      Directory('$base/$part').createSync(recursive: true);
+      if (Directory('$from/$part').existsSync()) {
+        for (final File f in Directory(
+          '$from/$part',
+        ).listSync().whereType<File>()) {
+          if (f.path.endsWith('.dart')) {
+            f.copySync('$base/$part/${f.uri.pathSegments.last}');
+          }
+        }
       }
     }
+    File('$from/pubspec.yaml').copySync('$base/pubspec.yaml');
   }
+  Directory('${to.path}/.dart_tool').createSync();
+}
+
+/// Compiles the package with [edits] (each must apply exactly once), and answers with the binary.
+Future<String> compile(String name, {List<Edit> edits = const []}) async {
+  final Directory to = Directory('${scratch.path}/$name/relay');
+  copyPackages(to);
   File('pubspec.yaml').copySync('${to.path}/pubspec.yaml');
   File(
     '.dart_tool/package_config.json',

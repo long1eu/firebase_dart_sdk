@@ -1,8 +1,9 @@
 import 'dart:io';
 
+import 'package:function_server/function_server.dart';
+
 import 'answers.dart';
 import 'config.dart';
-import 'exchange.dart';
 import 'google.dart';
 import 'limits.dart';
 import 'shapes.dart';
@@ -18,13 +19,11 @@ final class Relay {
 
   /// The answer to [x].
   Future<Answer> handle(Exchange x) async {
-    final int? refusal = _refusal(x.request);
+    final int? refusal = _refusal(x);
     if (refusal != null) {
       return plain(refusal);
     }
-    final Caller caller = Caller(
-      x.request.headers['x-forwarded-for']?.join(','),
-    );
+    final Caller caller = Caller(x.headers['x-forwarded-for']?.join(','));
     if (!_limits.admit(caller) || !_limits.startRead(caller.key)) {
       return plain(429);
     }
@@ -63,17 +62,17 @@ final class Relay {
   bool get stuck => _google.stuck;
 
   /// What the head alone is refused for.
-  static int? _refusal(HttpRequest request) {
-    final Uri uri = request.uri;
+  static int? _refusal(Exchange x) {
+    final Uri uri = x.uri;
     final String path = uri.path;
     // The second form is the emulator's.
     if (uri.hasAuthority || (path != '/' && path != '/googlesigninrelay')) {
       return 404;
     }
-    if (request.method != 'POST') {
+    if (x.method != 'POST') {
       return 405;
     }
-    final HttpHeaders headers = request.headers;
+    final HttpHeaders headers = x.headers;
     // Only a browser sends these, and no browser has business here. Present is enough.
     if (headers['origin'] != null || headers['sec-fetch-site'] != null) {
       return 403;
@@ -85,6 +84,6 @@ final class Relay {
     if (type != 'text/plain' && type != 'application/json') {
       return 415;
     }
-    return request.contentLength > bodyCap ? 413 : null;
+    return x.declaresTooMuch ? 413 : null;
   }
 }

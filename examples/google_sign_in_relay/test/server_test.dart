@@ -12,17 +12,13 @@ import 'harness.dart';
 
 /// Faults that only a bug could bring, each behind a path of its own.
 const List<Edit> faults = <Edit>[
+  ('bin/server.dart', 'relay.handle,', 'faulty(relay.handle),'),
   (
     'bin/server.dart',
-    'serveForEver(relay.handle,',
-    'serveForEver(faulty(relay.handle),',
-  ),
-  (
-    'bin/server.dart',
-    'void main() {',
+    'void main() => guardProcess(',
     r'''
 Future<Answer> Function(Exchange) faulty(Future<Answer> Function(Exchange) next) => (x) async {
-  switch (x.request.uri.path) {
+  switch (x.uri.path) {
     case '/throw': throw StateError('MARK');
     case '/future': await Future<void>.delayed(const Duration(milliseconds: 20), () => throw StateError('MARK'));
     case '/unawaited':
@@ -40,13 +36,12 @@ Future<Answer> Function(Exchange) faulty(Future<Answer> Function(Exchange) next)
   return next(x);
 };
 
-void main() {''',
+void main() => guardProcess(''',
   ),
   (
     'bin/server.dart',
     "import 'dart:async';",
-    "import 'dart:async';\nimport 'dart:convert';\n"
-        "import 'package:google_sign_in_relay/src/answers.dart';",
+    "import 'dart:async';\nimport 'dart:convert';\n",
   ),
   (
     'lib/src/relay.dart',
@@ -392,7 +387,11 @@ void main() {
           'blocked',
           edits: <Edit>[
             ...faults,
-            ('lib/src/log.dart', '_lines++ >= 60', '_lines++ < 0'),
+            (
+              '../function_server/lib/src/log.dart',
+              '_lines++ >= 60',
+              '_lines++ < 0',
+            ),
           ],
         );
         final Program p = await start(b);
@@ -636,9 +635,9 @@ void main() {
           'stray',
           edits: <Edit>[
             (
-              'lib/src/exchange.dart',
-              '  onStarted();\n',
-              "  onStarted();\n  Timer(const Duration(milliseconds: 200), () => throw StateError('MARK'));\n",
+              '../function_server/lib/src/server.dart',
+              '  serverStarted();\n',
+              "  serverStarted();\n  Timer(const Duration(milliseconds: 200), () => throw StateError('MARK'));\n",
             ),
           ],
         );
@@ -704,9 +703,9 @@ void main() {
         edits: <Edit>[
           ...faults,
           (
-            'lib/src/exchange.dart',
-            'watchdogTime = Duration(seconds: 12)',
-            'watchdogTime = Duration(seconds: 60)',
+            '../function_server/lib/src/server.dart',
+            'this.watchdog = const Duration(seconds: 12)',
+            'this.watchdog = const Duration(seconds: 60)',
           ),
         ],
       );
@@ -849,40 +848,45 @@ void main() {
       expect(await q.exit.timeout(const Duration(seconds: 5)), 70);
     });
     const Edit await_ = (
-      'lib/src/exchange.dart',
+      '../function_server/lib/src/server.dart',
       '  await Completer<void>().future;\n',
       '',
     );
     const Edit close = (
-      'lib/src/exchange.dart',
-      '  onStarted();\n',
-      '  onStarted();\n  Timer(const Duration(milliseconds: 400), () => server.close(force: true));\n',
+      '../function_server/lib/src/server.dart',
+      '  serverStarted();\n',
+      '  serverStarted();\n  Timer(const Duration(milliseconds: 400), () => server.close(force: true));\n',
     );
     // The barriers, each enough alone.
     const Edit noDone = (
-      'lib/src/exchange.dart',
+      '../function_server/lib/src/server.dart',
       'if (!draining) {\n        exit(70);\n      }',
       '',
     );
     const Edit open = (
-      'lib/src/exchange.dart',
+      '../function_server/lib/src/server.dart',
       'Future<Never> serveForEver',
       'Future<void> serveForEver',
     );
     const Edit noThrow = (
-      'lib/src/exchange.dart',
+      '../function_server/lib/src/server.dart',
       "  throw StateError('the server ended');\n",
       '  await server.close(force: true);\n',
     );
     const Edit noInner = (
-      'bin/server.dart',
+      '../function_server/lib/src/process.dart',
       'exit(70); // in the callback',
       '',
     );
     const Edit noOuter = (
-      'bin/server.dart',
+      '../function_server/lib/src/process.dart',
       'exit(70); // around runFunctions',
       '',
+    );
+    const Edit openInner = (
+      '../function_server/lib/src/process.dart',
+      'Future<Never> neverReturn',
+      'Future<void> neverReturn',
     );
     final Map<String, List<Edit>> ends = <String, List<Edit>>{
       'our server closes': <Edit>[close],
@@ -899,10 +903,11 @@ void main() {
         close,
         noDone,
         (
-          'lib/src/exchange.dart',
+          '../function_server/lib/src/server.dart',
           '  await Completer<void>().future;\n',
           '  await Future<void>.delayed(const Duration(seconds: 1));\n',
         ),
+        openInner,
         noInner,
       ],
     };
@@ -921,16 +926,17 @@ void main() {
           'open',
           edits: <Edit>[
             (
-              'lib/src/exchange.dart',
+              '../function_server/lib/src/server.dart',
               '  await Completer<void>().future;\n',
               '  await Future<void>.delayed(const Duration(milliseconds: 400));\n',
             ),
             noThrow,
             noDone,
+            openInner,
             noInner,
             noOuter,
             (
-              'lib/src/exchange.dart',
+              '../function_server/lib/src/server.dart',
               'Future<Never> serveForEver',
               'Future<void> serveForEver',
             ),
