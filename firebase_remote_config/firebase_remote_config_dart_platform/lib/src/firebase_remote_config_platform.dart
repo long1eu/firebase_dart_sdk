@@ -57,11 +57,12 @@ class DartRemoteConfigConfig {
 /// creates then are closed at the first use after the delete). At each
 /// use, when the app of that name no longer exists, or exists with other
 /// options (it was deleted and created again), the clients are closed, and
-/// new ones are created for the app's current options. The
-/// `firebase_app_dart` app of that name is shared with the other platform
-/// packages of this repository, so this class never deletes it: when one
-/// with the old options is left (the native and web cores keep it), the new
-/// clients cannot be created until the app restarts (see [client]).
+/// new ones are created for the app's current options.
+///
+/// The clients are on a `firebase_app_dart` app of their own ([ownAppName]),
+/// made and deleted with them. This class never creates, uses, changes or
+/// deletes the `firebase_app_dart` app with the FlutterFire app's name, which
+/// the other platform packages share.
 ///
 /// Every error of these calls is a [FirebaseException] of the plugin
 /// `firebase_remote_config` (see `convertError`), except `firebase_core`'s
@@ -113,6 +114,10 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
 
   fis.FirebaseInstallations? _installations;
 
+  /// The `firebase_app_dart` app the clients are on, which only this instance
+  /// deletes.
+  dart_app.FirebaseApp? _ownApp;
+
   /// The options of the FlutterFire app [_client] was created for.
   FirebaseOptions? _clientOptions;
 
@@ -126,19 +131,14 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
   ///
   /// When that app no longer exists, or has other options than the ones the
   /// client was created for, the clients are closed first; with other
-  /// options, new ones are created. The `firebase_app_dart` app of that name
-  /// is reused when it has the app's options, as the other platform packages
-  /// of this repository reuse it; the one `dartAppFor` created is deleted with
-  /// the FlutterFire app.
+  /// options, new ones are created.
   ///
   /// Throws `firebase_core`'s `no-app` [FirebaseException] when the app was
   /// deleted and not created again. Otherwise a [FirebaseException] of the
   /// plugin `firebase_remote_config`: `internal` on the registered instance,
-  /// which has no app; while the app is being deleted, or
-  /// after its delete failed; and when a `firebase_app_dart` app of that name
-  /// has other options (the app was deleted and created again with other
-  /// options on a core that keeps that app). The client's code when the app's
-  /// options are not enough for Remote Config.
+  /// which has no app, and while the app is being deleted, or after its delete
+  /// failed; the client's code when the app's options are not enough for
+  /// Remote Config.
   rc.FirebaseRemoteConfig get client => guardSync(_currentClient);
 
   rc.FirebaseRemoteConfig _currentClient() {
@@ -187,53 +187,33 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
     'done.',
   );
 
-  /// The error of [client] when the `firebase_app_dart` app named [appName]
-  /// has other options than the FlutterFire app.
-  static FirebaseException _staleDartApp(String appName) => internalError(
-    'The Firebase app "$appName" has other options than when Remote Config '
-    'first used that name (it was deleted and initialized again), and the '
-    'pure-Dart app with the old options is still in this process, possibly '
-    'shared with other plugins. Remote Config cannot use the new options '
-    'under this name: initialize the app under another name, or restart the '
-    'app.',
-  );
-
   rc.FirebaseRemoteConfig _createClients(FirebaseApp current) {
-    final dart_app.FirebaseApp dartApp;
-    try {
-      dartApp = dartAppFor(current);
-    } on StateError {
-      throw _staleDartApp(current.name);
-    } on FirebaseException catch (e) {
-      // Firebase.app returned the app just now: its delete is running, or
-      // failed. Only dartAppFor's service tells it when no clients of this
-      // instance were registered (their creation threw).
-      if (e.plugin == 'core' && e.code == 'no-app') {
-        throw _beingDeleted(current.name);
-      }
-      rethrow;
+    // First, so that a delete of the app is seen also when the rest throws.
+    if (!identical(current.getService<_RemoteConfigClients>(), _service)) {
+      _registerService(current);
     }
-    final fis.FirebaseInstallations installations = fis.FirebaseInstallations(
-      dartApp,
-      store: config.store ?? defaultStore(),
-      httpClient: config.httpClient,
-    );
+    final dart_app.FirebaseApp ownApp = createOwnApp(current);
+    fis.FirebaseInstallations? installations;
     final rc.FirebaseRemoteConfig created;
     try {
+      installations = fis.FirebaseInstallations(
+        ownApp,
+        store: config.store ?? defaultStore(),
+        httpClient: config.httpClient,
+      );
       created = rc.FirebaseRemoteConfig(
-        dartApp,
+        ownApp,
         installations: installations,
         httpClient: config.httpClient,
         languageCode: config.languageCode,
       );
     } catch (_) {
-      unawaited(installations.close());
+      unawaited(installations?.close());
+      unawaited(ownApp.delete());
       rethrow;
     }
     _anyStarted = true;
-    if (!identical(current.getService<_RemoteConfigClients>(), _service)) {
-      _registerService(current);
-    }
+    _ownApp = ownApp;
     _installations = installations;
     _clientOptions = current.options;
     return _client = created;
@@ -259,14 +239,19 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
     (dart_app.FirebaseApp candidate) => identical(candidate, app),
   );
 
-  /// Forgets the clients, then closes them.
+  /// Forgets the clients, then closes them. Their app is deleted before the
+  /// first await: the name is free for the next one.
   Future<void> _dropClients() async {
     final rc.FirebaseRemoteConfig? client = _client;
     final fis.FirebaseInstallations? installations = _installations;
     _client = null;
     _installations = null;
     _clientOptions = null;
-    await client?.close();
+    final dart_app.FirebaseApp? ownApp = _ownApp;
+    _ownApp = null;
+    final Future<void>? closing = client?.close();
+    unawaited(ownApp?.delete());
+    await closing;
     await installations?.close();
   }
 
@@ -530,9 +515,9 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
       });
 }
 
-/// The `firebase_core` service that closes the clients of one app when that
-/// app is deleted, on every platform (on Linux the Dart core also deletes the
-/// `firebase_app_dart` app, which closes them; elsewhere nothing else does).
+/// The `firebase_core` service that closes the clients of one app, and deletes
+/// the `firebase_app_dart` app they are on, when that app is deleted; nothing
+/// else does.
 ///
 /// It is registered when the per-app instance is created, and again when the
 /// clients are created for an app that no longer has it (the app was deleted
