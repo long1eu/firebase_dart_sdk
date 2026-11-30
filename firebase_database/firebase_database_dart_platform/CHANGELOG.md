@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Raised the dependency on `firebase_database_dart` from `^0.1.2` to `^0.2.0`, which removes the members it
+  deprecated (its CHANGELOG lists them; this package used none of them), and the dev dependency on
+  `firebase_database_dart_sqlite` from `^0.1.0` to `^0.2.0`. The public API of this package is unchanged.
 - Docs: README names the different-user case for pending writes in the persistence cache (official SDKs behave the same) and the ways out; "durable at once" holds when the old close finishes within 5 s (worst case 5 s + 7.5 s). Corrected a stale comment on `forApp` (`_instanceKey` does not throw).
 - Raised the floor of `firebase_app_dart` from `^0.2.0` to `^0.2.3` (the package it wraps, `firebase_database_dart`, requires it).
 
@@ -45,8 +48,7 @@
 - `dartAppFor` finds the `firebase_app_dart` app of a FlutterFire app whose name has leading or trailing white space,
   which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
 - The adapter creates its client with `FirebaseDatabase.emulator` after `useDatabaseEmulator`, and maps `keepSynced`
-  to `Query.startKeepingSynced` and `stopKeepingSynced`, in place of the members `firebase_database_dart` deprecates.
-  The dependency on `firebase_database_dart` is raised to `^0.1.2`, the release that adds those members.
+  to `Query.startKeepingSynced` and `stopKeepingSynced`, in place of the members `firebase_database_dart` removes.
 - Emulator errors when the client is created: an emulator host that is not `host:port` (`localhost`, `localhost:abc`)
   throws `ArgumentError.value` named `emulatorHost` with `Must be host:port.`; a port out of range throws an
   `ArgumentError` named `port`. Before, the first threw a `RangeError` or `FormatException`.

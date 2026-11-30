@@ -73,27 +73,6 @@ final class FirebaseDatabaseException extends FirebaseException {
   }
 }
 
-/// The codes a [FirebaseDatabaseException] can carry, in the order of its documentation table.
-/// `user-code-exception` is internal: a throwing transaction handler fails with its own error object. A
-/// transaction answered `datastale` is run again; `data-stale` reaches a caller only for another request.
-@internal
-@Deprecated('Use DatabaseErrorCode')
-const List<String> firebaseDatabaseExceptionCodes = <String>[
-  'permission-denied',
-  'disconnected',
-  'max-retries',
-  'overridden-by-set',
-  'unavailable',
-  'network-error',
-  'write-canceled',
-  'index-not-defined',
-  'operation-failed',
-  'too-big',
-  'database-closed',
-  'data-stale',
-  'unknown',
-];
-
 /// The public exception for a core [error]: the kebab-case code of [DatabaseError.code], its message, and
 /// the wire status followed by the server's reason as [FirebaseDatabaseException.serverStatus]. There is
 /// none for [DatabaseErrorCode.databaseClosed] and for a [DatabaseError.isLocal] error, which did not come

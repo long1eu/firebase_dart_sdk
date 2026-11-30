@@ -36,21 +36,6 @@ void main() {
   });
 
   test('the exception codes are those of C19', () {
-    expect(firebaseDatabaseExceptionCodes, <String>[
-      'permission-denied',
-      'disconnected',
-      'max-retries',
-      'overridden-by-set',
-      'unavailable',
-      'network-error',
-      'write-canceled',
-      'index-not-defined',
-      'operation-failed',
-      'too-big',
-      'database-closed',
-      'data-stale',
-      'unknown',
-    ]);
     // Every core code is public (with this code) or internal (null); a code added to or removed from
     // the core enum fails this switch.
     for (final DatabaseErrorCode c in DatabaseErrorCode.values) {
@@ -70,11 +55,8 @@ void main() {
         DatabaseErrorCode.databaseClosed => 'database-closed',
         DatabaseErrorCode.unknown => 'unknown',
       };
-      if (public == null) {
-        expect(firebaseDatabaseExceptionCodes, isNot(contains(c.code)));
-      } else {
+      if (public != null) {
         expect(c.code, public);
-        expect(firebaseDatabaseExceptionCodes, contains(public));
       }
     }
   });
@@ -137,16 +119,11 @@ void _firebaseDatabase(FirebaseApp app, FirebaseDatabase db) {
     FirebaseDatabase Function(
       FirebaseApp, {
       String? databaseUrl,
-      String? emulatorHost,
-      String? mockUserToken,
       DatabasePersistence? persistence,
       DatabaseLogger? logger,
-      DateTime Function()? clock,
-      double Function()? random,
     })
   >
   _ = FirebaseDatabase.new.exact;
-  final _Same<String?> _ = FirebaseDatabase.emulatorHostFromEnvironment.exact;
   final _Same<FirebaseApp> _ = db.app.exact;
   final _Same<Uri> _ = db.databaseUrl.exact;
   final _Same<DatabaseReference Function([String])> _ = db.ref.exact;
@@ -190,9 +167,6 @@ void _query(Query q) {
   final _Same<Stream<DatabaseEvent>> _ = q.onChildMoved.exact;
   final _Same<Stream<DatabaseEvent>> _ = q.onChildRemoved.exact;
   final _Same<Stream<DatabaseEvent>> _ = q.onChildEvents.exact;
-  // The published keepSynced(bool).
-  // ignore: avoid_positional_boolean_parameters
-  final _Same<Future<void> Function(bool)> _ = q.keepSynced.exact;
   final _Same<bool> _ = (q == q).exact;
   final _Same<int> _ = q.hashCode.exact;
   final Future<DatabaseEvent> _ = q.once();

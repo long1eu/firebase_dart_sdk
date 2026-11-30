@@ -449,7 +449,7 @@ class Kit {
     DatabasePersistence? persistence,
   }) {
     final KitLog log = KitLog();
-    final FirebaseDatabase db = FirebaseDatabase(
+    final FirebaseDatabase db = FirebaseDatabase.test(
       app,
       databaseUrl: backend.databaseUrl,
       emulatorHost: backend.emulatorHost,
@@ -1440,7 +1440,7 @@ Future<CheckResult> _keepSynced(Kit kit) async {
     'z': <String, Object?>{'w': true},
   };
   await within(b.ref('synced').set(value), 'the data');
-  await within(a.ref('synced').keepSynced(true), 'keepSynced(true)');
+  await within(a.ref('synced').startKeepingSynced(), 'startKeepingSynced()');
   await within(a.ref('synced').once(), 'the first value');
   a.db.goOffline();
   await a.disconnected();
@@ -1455,7 +1455,7 @@ Future<CheckResult> _keepSynced(Kit kit) async {
     );
   }
   final int ms = watch.elapsedMilliseconds;
-  await within(a.ref('synced').keepSynced(false), 'keepSynced(false)');
+  await within(a.ref('synced').stopKeepingSynced(), 'stopKeepingSynced()');
   a.db.goOnline();
   final List<String> diff = differences(value, cached.value);
   return CheckResult(

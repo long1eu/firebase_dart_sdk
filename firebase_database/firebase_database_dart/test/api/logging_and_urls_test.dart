@@ -204,7 +204,7 @@ void main() {
     }
 
     test('the same URL works with emulatorHost', () {
-      final FirebaseDatabase db = FirebaseDatabase(
+      final FirebaseDatabase db = FirebaseDatabase.test(
         newTestApp(),
         databaseUrl: 'http://127.0.0.1:9000?ns=x',
         emulatorHost: '127.0.0.1:9000',
@@ -257,7 +257,7 @@ void main() {
     });
 
     test('on the emulator, a namespace in the URL must be this one', () {
-      final FirebaseDatabase db = FirebaseDatabase(
+      final FirebaseDatabase db = FirebaseDatabase.test(
         newTestApp(),
         emulatorHost: '127.0.0.1:9000',
       );
@@ -286,7 +286,7 @@ void main() {
 
     test('a path ref() refuses is quoted as ref() quotes it, nothing else', () {
       final FirebaseDatabase db = FirebaseDatabase(newTestApp());
-      final FirebaseDatabase emulator = FirebaseDatabase(
+      final FirebaseDatabase emulator = FirebaseDatabase.test(
         newTestApp(),
         emulatorHost: '127.0.0.1:9000',
       );
@@ -319,7 +319,7 @@ void main() {
     });
 
     test('on the emulator, a URL that is not a database URL is refused', () {
-      final FirebaseDatabase db = FirebaseDatabase(
+      final FirebaseDatabase db = FirebaseDatabase.test(
         newTestApp(),
         emulatorHost: '127.0.0.1:9000',
       );
@@ -345,7 +345,7 @@ void main() {
 
     test('no error quotes user info, the query or the whole URL', () {
       final FirebaseDatabase db = FirebaseDatabase(newTestApp());
-      final FirebaseDatabase emulator = FirebaseDatabase(
+      final FirebaseDatabase emulator = FirebaseDatabase.test(
         newTestApp(),
         emulatorHost: '127.0.0.1:9000',
       );
