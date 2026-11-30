@@ -24,9 +24,12 @@ final RegExp _signatureSegment = RegExp(r'^[A-Za-z0-9_-]*$');
 ///   `aud`, `exp`) before any claim of it is believed. [verifyRs256Jwt] checks the signature of an
 ///   RS256 token; the claims stay yours to check.
 /// * It is safe to read the claims of a token that this program **received itself, directly from
-///   the issuer's token endpoint over TLS, as a confidential client** (it authenticated to the
-///   endpoint): OpenID Connect Core 3.1.3.7 then lets the TLS server check stand in for the check
-///   of the signature.
+///   the issuer's token endpoint over TLS**: OpenID Connect Core 3.1.3.7 then lets the TLS server
+///   check stand in for the check of the signature, for a public client (a desktop app, a command
+///   line tool) as for a confidential one. `iss`, `aud`, `exp` and the `nonce` are still to be
+///   checked. A token that arrived any other way (through a relay or another server, in a
+///   redirect, from storage) has no such standing: verify its signature with [verifyRs256Jwt]
+///   first.
 /// * It is also fine for checks that only ever *refuse*, while a party that does verify the token
 ///   makes the decision: comparing the `nonce` claim with the nonce of this sign-in (with
 ///   [constantTimeEquals]) before the token is handed to a backend that checks its signature, or
