@@ -1,3 +1,27 @@
+## 0.1.1
+
+- **Security: after a FlutterFire app was deleted and created again under the same name, its Realtime Database
+  connections could be authenticated as the user of the deleted app.** In 0.1.0, on every `firebase_core` except the
+  Dart core of Linux (shown on a test core that behaves as the native ones), the `firebase_app_dart` app that this
+  package created, or gave a token or App Check provider to, kept that provider after `FirebaseApp.delete()`, and the
+  app created again sent its tokens. Reads and writes then ran with the rights of the earlier user. Apps that never
+  delete a FlutterFire app are not affected, and neither is the default app, which cannot be deleted. Now
+  `FirebaseApp.delete()` deletes the `firebase_app_dart` app that this package created, and takes the providers it
+  installed on one that it found out again, unless another provider was set since; `tokenProviderFor` and
+  `appCheckProviderFor` are asked again. An app that another package or your code created is not deleted by this, and
+  a provider they set is not touched. Another package or code that shares the `firebase_app_dart` app that this
+  package created finds it deleted with its FlutterFire app.
+- Not fixed by this release. The user of the deleted app can still be sent:
+  - when this package is used while `FirebaseApp.delete()` runs, also by a stream listener that listens again when its
+    stream ends then, and when the app is created again before that delete completed;
+  - when another package (`firebase_storage_dart_platform` up to 0.2.1, `FlutterFireBridge` of
+    `cloud_firestore_dart_flutterfire`) or your code created the `firebase_app_dart` app, or set its provider, and
+    keeps it after the delete: delete that `firebase_app_dart` app or replace its provider yourself.
+
+  With `persistenceFor`, writes that were not sent before the delete stay on disk, and the client of the app created
+  again sends them with its own user's token, as the official SDKs do; return a persistence for a directory per user
+  from `persistenceFor` to keep them apart.
+
 ## 0.1.0
 
 - First version. An implementation of the platform interface of the official `firebase_database` plugin (13.1.0,

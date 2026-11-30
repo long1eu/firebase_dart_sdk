@@ -13,7 +13,7 @@ and adding the dependency registers it. On Windows FlutterFire has its own plugi
 app that lists this package as a direct dependency gets this package in its place. On the other platforms it is an
 opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
 
-> **Status: 0.1.0, first version** ([differences](#how-it-differs-from-the-official-plugin)). What ran and what did not:
+> **Status: 0.1.1** ([differences](#how-it-differs-from-the-official-plugin)). What ran and what did not:
 >
 > - The client underneath, `firebase_database_dart`, passes its own suites (2,645 tests on the Dart VM) and its tests
 >   against the Database emulator.
@@ -124,9 +124,9 @@ Called again before that, it replaces the whole configuration: `tokenProviderFor
 `persistenceFor` left out of the later call are unset, not kept from the earlier one (a Dart core already installed
 stays). The provider factories are called when a client is created and the `firebase_app_dart` app of the FlutterFire
 app has no provider of that kind yet: while a factory returns null, for every client created (each database, each new
-client after a delete); once it returned a provider, not again for that app. The Dart core of Linux deletes the
-`firebase_app_dart` app with the FlutterFire app, so a delete and create calls the factories again; the native and web
-cores keep that app and its providers.
+client after a delete); once it returned a provider, not again for that app. A `firebase_app_dart`
+app that this package created is deleted with the FlutterFire app, and providers it installed on one that it found are
+taken out, so a delete and create calls the factories again (not for the default app, which cannot be deleted).
 `FirebaseDatabaseDart.clientFor(app)` returns the client behind an instance, for what the official API does not
 have: `onConnected`, `isConnected`, `serverTimeOffset`, `onChildEvents`, `close`.
 

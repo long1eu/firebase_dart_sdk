@@ -84,10 +84,11 @@ abstract final class FirebaseDatabaseDart {
   ///   and the `firebase_app_dart` app of its FlutterFire app has no token
   ///   provider yet: while it returns null, for every client created (each
   ///   database, each new client after a delete); once it returned a
-  ///   provider, not again for that `firebase_app_dart` app. The Dart core
-  ///   of Linux deletes that app with the FlutterFire app, so a delete and
-  ///   create calls it again; the native and web cores keep it, with its
-  ///   provider. Without it, or when it returns null, the connection carries
+  ///   provider, not again for that `firebase_app_dart` app. An app that
+  ///   this package created is deleted with the FlutterFire app, and a
+  ///   provider it installed on an app that it found is taken out, so a delete
+  ///   and create calls it again (not for the default app outside the web,
+  ///   which cannot be deleted). Without it, or when it returns null, the connection carries
   ///   no user. The provider
   ///   is installed as a `TokenOnChangeProvider`, whose change events carry
   ///   the token. A `firebase_app_dart` app that already exists with the

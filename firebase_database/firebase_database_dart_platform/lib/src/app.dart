@@ -1,5 +1,7 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart' as core;
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
+    show defaultFirebaseAppName;
 import 'package:flutter/foundation.dart';
 
 /// Returns the token provider that the Realtime Database connection of the
@@ -57,6 +59,15 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// [tokenProviderFor] is installed as a [TokenOnChangeProvider], so that its
 /// change events carry the token. Throws a [StateError] when an existing app
 /// has other options.
+///
+/// What this function did is undone when the FlutterFire app is deleted
+/// (`FirebaseApp.delete` of `firebase_core`): the app it created is deleted,
+/// and a provider it installed on an app that it found is taken out again,
+/// unless another one was set since. A FlutterFire app created again under
+/// the name therefore gets the providers that the factories return for it. An
+/// app that it found is not deleted, and a provider that somebody else set is
+/// not touched. Nothing is undone for the default app outside the web, whose
+/// `delete()` always fails. A call made while a delete runs is not undone.
 dart_app.FirebaseApp dartAppFor(
   core.FirebaseApp app, {
   TokenProviderFactory? tokenProviderFor,
@@ -78,17 +89,78 @@ dart_app.FirebaseApp dartAppFor(
     // An app without a token provider answers authProvider with itself.
     if (identical(existing.authProvider, existing)) {
       _setTokenProvider(existing, tokenProviderFor?.call(app));
+      final dart_app.AuthTokenProvider installed = existing.authProvider;
+      if (!identical(installed, existing)) {
+        _whenDeleted(app, () async {
+          if (identical(existing.authProvider, installed)) {
+            // An app that is its own provider has none.
+            existing.authProvider = existing;
+          }
+        });
+      }
     }
-    existing.appCheckProvider ??= appCheckProviderFor?.call(app);
+    if (existing.appCheckProvider == null) {
+      final dart_app.AppCheckTokenProvider? installed = appCheckProviderFor
+          ?.call(app);
+      if (installed != null) {
+        existing.appCheckProvider = installed;
+        _whenDeleted(app, () async {
+          if (identical(existing.appCheckProvider, installed)) {
+            existing.appCheckProvider = null;
+          }
+        });
+      }
+    }
     return existing;
   }
   final dart_app.FirebaseApp created = dart_app.FirebaseApp.withOptions(
     options,
     name: app.name,
   );
+  // Nothing when it is deleted already. Not the app of that name: by then it
+  // may be one that somebody else made.
+  _whenDeleted(app, created.delete);
   _setTokenProvider(created, tokenProviderFor?.call(app));
   created.appCheckProvider = appCheckProviderFor?.call(app);
   return created;
+}
+
+/// Runs [undo] when the delete of the FlutterFire [app] starts.
+///
+/// `firebase_core` disposes the services of an app at the start of its
+/// `delete()`, also when the delete then fails: it always does for the default
+/// app, except on the web, so nothing is undone for it.
+void _whenDeleted(core.FirebaseApp app, Future<void> Function() undo) {
+  if (app.name == defaultFirebaseAppName && !kIsWeb) {
+    return;
+  }
+  _Undo? service = app.getService<_Undo>();
+  if (service == null) {
+    service = _Undo();
+    app.registerService<_Undo>(
+      service,
+      dispose: (_Undo service) => service.dispose(),
+    );
+  }
+  service.steps.add(undo);
+}
+
+/// What [dartAppFor] undoes when the FlutterFire app it is registered with is
+/// deleted.
+class _Undo implements core.FirebaseService {
+  final List<Future<void> Function()> steps = <Future<void> Function()>[];
+
+  /// Runs at each delete of the app, also again after one that failed.
+  Future<void> dispose() async {
+    final List<Future<void> Function()> now = List<Future<void> Function()>.of(
+      steps,
+    );
+    steps.clear();
+    // Every step starts before the first await.
+    await Future.wait(<Future<void>>[
+      for (final Future<void> Function() undo in now) undo(),
+    ]);
+  }
 }
 
 void _setTokenProvider(

@@ -70,8 +70,10 @@ void main() {
 
       expect(
         dart_app.Firebase.apps.map((dart_app.FirebaseApp app) => app.name),
-        contains(name),
-        reason: 'this core leaves the firebase_app_dart app alone',
+        isNot(contains(name)),
+        reason:
+            'this core leaves the firebase_app_dart app alone; the adapter '
+            'deletes the one it created',
       );
       await expectLater(
         client.ref('a').get(),
