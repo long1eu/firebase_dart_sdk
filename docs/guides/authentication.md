@@ -297,8 +297,8 @@ print(result.user?.uid);
 ```
 
 The relay receives Apple's answer and hands it, in a form POST, to the app's one-shot listener on `127.0.0.1`. The
-repository's [`examples/apple_relay`](../../examples/apple_relay/README.md) is a reference relay (a plain Dart server for any
-`https` host, with an optional Cloud Functions for Firebase wrapper), with the Apple and Firebase setup. The rules a relay
+repository's [`examples/cloud_functions`](../../examples/cloud_functions/README.md#sign-in-with-apple) has a reference relay (a Cloud Functions
+for Firebase function, or a plain Dart server for any `https` host), with the Apple and Firebase setup. The rules a relay
 must follow and what it sees are in the
 [`secure_flow` README](../../secure_flow/secure_flow/README.md#sign-in-with-apple-through-a-relay): it sees the
 person's ID token, code, name and email, never the raw nonce, so it cannot sign in as them.

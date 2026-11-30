@@ -41,8 +41,8 @@ All three go through the same queue, rate limit and store.
 The app holds no credential of the project. It sends each report to your relay with its App Check token and,
 when a user is signed in, the user's ID token; the relay checks both, rebuilds the report from the fields it
 trusts, sets the user from the verified token, and forwards it.
-[`examples/error_reporting_relay`](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/error_reporting_relay)
-is a complete relay on `package:shelf`.
+[`examples/cloud_functions`](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/cloud_functions)
+has a complete relay on `package:shelf`.
 
 ```dart
 import 'dart:io';

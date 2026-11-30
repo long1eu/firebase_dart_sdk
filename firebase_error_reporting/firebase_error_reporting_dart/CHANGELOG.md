@@ -78,6 +78,7 @@ Other changes:
   format is parsed and stays the default.
 - The README: setup, the relay and direct transports, capturing errors, users and privacy, behaviour and
   limits. Its Dart snippets are compiled by `test/readme_snippets_test.dart`.
+- Documentation: the example relay is in `examples/cloud_functions` (it was `examples/error_reporting_relay`).
 
 ## 0.1.0-dev.2
 

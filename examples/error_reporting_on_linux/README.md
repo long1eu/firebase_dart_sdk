@@ -4,7 +4,7 @@ A Flutter desktop app for Linux and Windows that reports its Dart errors to Goog
 [`firebase_error_reporting_dart`](../../firebase_error_reporting/firebase_error_reporting_dart/). Crashlytics has
 no Linux or Windows support, and this is the replacement for the Dart side of it. The directory keeps its first
 name; the same code runs on both. The reports go through
-[`error_reporting_relay`](../error_reporting_relay/), so the app holds no credential of the project.
+[`cloud_functions`](../cloud_functions/), so the app holds no credential of the project.
 
 What it shows:
 
@@ -40,9 +40,9 @@ Error Reporting Writer:
 
 ```sh
 gcloud auth application-default login      # once
-cd examples/error_reporting_relay
+cd examples/cloud_functions
 PROJECT_ID=my-project SERVICES=error-reporting-on-linux HOST=127.0.0.1 REQUIRE_APP_CHECK=false \
-  dart run bin/relay.dart
+  dart run bin/error_reporting_relay.dart
 ```
 
 `REQUIRE_APP_CHECK=false` is accepted only on a loopback host.
@@ -66,7 +66,7 @@ and titled by the app's own code.
 
 ## In production
 
-A relay that anyone can reach must require App Check (the default of `relay_guard`). App Check has no
+A relay that anyone can reach must require App Check (the default of `relayGuard`). App Check has no
 attestation for Linux. Give the app the custom provider of
 [`firebase_app_check_dart`](../../firebase_app_check/firebase_app_check_dart/), whose function asks your own server
 for a token, as the [App Check guide](../../docs/guides/app_check.md) shows. `FirebaseAppCheck(app, provider:

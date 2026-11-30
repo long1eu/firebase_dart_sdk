@@ -35,7 +35,7 @@ that belongs to Google's SDK, and a service that accepts only Android and Apple 
 Dart errors (the two Flutter hooks, handled errors, other isolates) to Cloud Error Reporting, where they are grouped
 with counts and notifications, 30 days kept. It has no native crashes, no ANRs, no symbolication, shows in the Google
 Cloud console and not the Firebase console, and its reports go through a small relay server of yours so the app holds
-no credential ([`examples/error_reporting_relay`](examples/error_reporting_relay/)).
+no credential ([`examples/cloud_functions`](examples/cloud_functions/)).
 
 **A/B Testing** has no client of its own: experiments live in the Remote Config template. Conditions and variant
 assignment are evaluated by Google's server from what the fetch request carries (installation id, app id, language
@@ -157,7 +157,7 @@ pub.dev scores (checked 2026-11-30): 160 of 160 for every package on pub.dev exc
   - constant-time comparison of state and nonce, stricter ID-token reading, and owner-only cache files on Linux and
     macOS (`secure_flow` 0.4.2, on main, unreleased);
   - an RS256 signer with blinding and a fault check for service-account keys, and a relay example whose token
-    check accepts only `RS256`, `typ` `JWT` and a known `kid` ([`examples/relay_guard`](examples/relay_guard/)).
+    check accepts only `RS256`, `typ` `JWT` and a known `kid` ([`examples/cloud_functions`](examples/cloud_functions/)).
 
   Report a vulnerability through [SECURITY.md](SECURITY.md).
 

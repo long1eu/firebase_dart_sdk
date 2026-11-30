@@ -70,6 +70,7 @@
   that is a bug of the cache, and the fetch now fails with it.
 - Tests: the check that no API takes a secret reads the identifiers of `lib/` instead of using `dart:mirrors`,
   which Dart 3.14 deprecates.
+- Documentation: the example relay is in `examples/cloud_functions` (it was `examples/apple_relay`).
 
 ## 0.4.1
 

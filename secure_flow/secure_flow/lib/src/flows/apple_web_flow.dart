@@ -32,7 +32,7 @@ const int maxAppleUserFieldLength = 256;
 /// The relay receives Apple's `form_post` at [returnUrl] and answers with a page whose form posts
 /// the same fields, unchanged, to `http://127.0.0.1:<port>/<path>` (the port and the path come in
 /// the `state`). See the README of this package for its rules and for what it sees, and
-/// `examples/apple_relay` of the repository for a reference relay.
+/// `examples/cloud_functions` of the repository for a reference relay.
 final class AppleRelay {
   /// A relay for the Services ID [servicesId] (the `client_id` of the request, and the audience of
   /// the ID token) whose return URL, registered with that Services ID, is [returnUrl].

@@ -354,9 +354,8 @@ use Apple's native sheet instead (`AppleSignInPresenter` of `secure_flow_flutter
 sends its answer only to an `https` return URL on a domain registered with the app's Services ID, never to
 `127.0.0.1` ("can't be an IP address or localhost"), and Firebase's own `/__/auth/handler` hands its result only to
 the Firebase JavaScript SDK in a page. So something on an `https` domain must receive Apple's answer and hand it to the
-app. `AppleRelay` names it; there is no `AppleWebFlow` without one. `examples/apple_relay` of the repository is a
-reference relay: a plain Dart server with no Firebase dependency, for any `https` host (a container), with an optional
-wrapper that deploys it as a Cloud Functions for Firebase function.
+app. `AppleRelay` names it; there is no `AppleWebFlow` without one. `examples/cloud_functions` of the repository has a
+reference relay: a Cloud Functions for Firebase function, or a plain Dart server for any `https` host.
 
 ```dart
 final AppleWebResult result = await AppleWebFlow(
@@ -452,7 +451,7 @@ third-party script or page on it. A relay deployed as a Cloud Function has two a
 `https://<region>-<project>.cloudfunctions.net/<name>`, an origin it shares with every other function of the project
 at that address. Never give the shared one as `AppleRelay.returnUrl`: the listener would take forms from any of those
 functions. Use the `run.app` host, or a Hosting site or domain that serves only the relay
-(`examples/apple_relay` shows both).
+(`examples/cloud_functions` shows both).
 
 ## What the loopback server checks
 
