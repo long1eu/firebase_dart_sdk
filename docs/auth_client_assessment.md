@@ -169,7 +169,7 @@ the only pure-Dart route to phone auth on desktop; it pins firebasejs 7.10.0 and
 credential list in `auth_providers.dart` is a checklist. Everything else is cheaper to rewrite on v1 REST in the
 style of the current package than to migrate (null safety, `built_value`, v3 API, no tests).
 
-Files that look like credentials, listed by path only and not opened:
+Files that look like credentials, listed by path only and not opened (the two `firebase_auth_vm` example ones were removed with that example on 2026-11-30):
 `firebase_auth/firebase_auth_vm/example/flutter/android/upload.key`,
 `firebase_auth/firebase_auth_vm/example/flutter/android/app/google-services.json`,
 `firebase_auth/firebase_auth_vm/example/flutter/ios/Runner/GoogleService-Info.plist`,
