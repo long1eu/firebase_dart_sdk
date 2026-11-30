@@ -333,6 +333,7 @@ class RoundPlan {
     required this.problems,
     required this.notes,
     required this.existingTags,
+    this.skipped = const <String>[],
   });
 
   final String ref;
@@ -351,6 +352,9 @@ class RoundPlan {
 
   /// Tags of [order] that the remote already has at [commit] (an earlier, interrupted round).
   final Set<String> existingTags;
+
+  /// The packages of the round that `--skip` leaves out, by name.
+  final List<String> skipped;
 
   bool get ok => problems.isEmpty;
 }
@@ -385,11 +389,12 @@ class ReleaseRound {
   final RoundTimings timings;
 
   /// Reads everything at [ref] and runs every check; pushes nothing. [from] drops the packages
-  /// before it in the order.
+  /// before it in the order; [skip] drops those packages wherever they are.
   Future<RoundPlan> prepare({
     String ref = 'origin/main',
     String mainRef = 'origin/main',
     String? from,
+    Iterable<String> skip = const <String>[],
   }) async {
     final List<String> problems = <String>[];
     final List<String> notes = <String>[];
@@ -470,7 +475,9 @@ class ReleaseRound {
       }
     }
 
-    // --from.
+    // --from and --skip.
+    final List<RoundPackage> round = order;
+    final Set<String> fromLeftOut = <String>{};
     if (from != null) {
       final int at = order.indexWhere((RoundPackage m) => m.name == from);
       if (at < 0) {
@@ -479,22 +486,42 @@ class ReleaseRound {
           'or not a published package)',
         );
       } else {
-        final Set<String> dropped = order
-            .take(at)
-            .map((RoundPackage m) => m.name)
-            .toSet();
-        for (final Edge e in edges) {
-          if (dropped.contains(e.to) && !dropped.contains(e.from)) {
-            problems.add(
-              '--from $from leaves out ${e.to}, which ${e.from} needs and which is not on pub.dev '
-              'at its pubspec version yet',
-            );
-          }
+        fromLeftOut.addAll(order.take(at).map((RoundPackage m) => m.name));
+        if (fromLeftOut.isNotEmpty) {
+          notes.add('--from $from: left out ${fromLeftOut.join(', ')}');
         }
-        order = order.sublist(at);
-        if (dropped.isNotEmpty) {
-          notes.add('--from $from: left out ${dropped.join(', ')}');
-        }
+      }
+    }
+    final Set<String> skipped = <String>{};
+    for (final String s in skip) {
+      if (!plan.packages.any((PackagePlan p) => p.package.name == s)) {
+        problems.add('--skip $s: $s is not a package of this repository');
+      } else if (!round.any((RoundPackage m) => m.name == s)) {
+        problems.add(
+          '--skip $s: $s is not in this round (already on pub.dev at its pubspec version, or '
+          'not on pub.dev at all)',
+        );
+      } else {
+        skipped.add(s);
+      }
+    }
+    order = <RoundPackage>[
+      for (final RoundPackage m in round)
+        if (!fromLeftOut.contains(m.name) && !skipped.contains(m.name)) m,
+    ];
+    final Set<String> kept = order.map((RoundPackage m) => m.name).toSet();
+    for (final Edge e in edges) {
+      if (!kept.contains(e.from)) continue;
+      if (fromLeftOut.contains(e.to)) {
+        problems.add(
+          '--from $from leaves out ${e.to}, which ${e.from} needs and which is not on pub.dev '
+          'at its pubspec version yet',
+        );
+      } else if (skipped.contains(e.to)) {
+        problems.add(
+          '--skip ${e.to} leaves out ${e.to}, which ${e.from} needs and which is not on pub.dev '
+          'at its pubspec version yet',
+        );
       }
     }
 
@@ -518,6 +545,7 @@ class ReleaseRound {
       problems: problems,
       notes: notes,
       existingTags: existing,
+      skipped: skipped.toList()..sort(),
     );
   }
 
@@ -604,7 +632,11 @@ class ReleaseRound {
       )
       ..writeln();
     if (plan.order.isEmpty) {
-      b.writeln('Nothing to publish: every pubspec version is on pub.dev.');
+      b.writeln(
+        plan.skipped.isEmpty
+            ? 'Nothing to publish: every pubspec version is on pub.dev.'
+            : 'Nothing to publish: every other pubspec version is on pub.dev.',
+      );
     } else {
       b.writeln('Tags, in this order (each waits for the one before it):');
       final int width = plan.order
@@ -622,6 +654,14 @@ class ReleaseRound {
           '${needs.isEmpty ? '' : '  after ${needs.join(', ')}'}'
           '${plan.existingTags.contains(m.tag) ? '  (tag already pushed)' : ''}',
         );
+      }
+    }
+    if (plan.skipped.isNotEmpty) {
+      b
+        ..writeln()
+        ..writeln('Skipped (--skip), not tagged in this round:');
+      for (final String n in plan.skipped) {
+        b.writeln('  - $n');
       }
     }
     if (plan.notes.isNotEmpty) {
@@ -1027,6 +1067,8 @@ once, then pushes one <package>-v<version> tag at a time in dependency order and
   --ref <ref>          the commit every tag points at (default origin/main, after a fetch); it must
                        be on origin/main and main's ci.yml run on it must have succeeded
   --from <package>     start at this package of the order (to resume after a failure)
+  --skip <package>     leave this package out of the round; repeatable. Refused when a package
+                       left in needs its unpublished version
   --dry-run            print the plan and the checks; push nothing
   --yes                do not ask for the confirmation
   --repo <dir>         the repository (default: the one of the current directory)
@@ -1052,6 +1094,7 @@ Future<int> runRound(
   String ref = 'origin/main';
   String? repo;
   String? from;
+  final List<String> skip = <String>[];
   bool dryRun = false;
   bool yes = false;
   for (int i = 0; i < args.length; i++) {
@@ -1067,6 +1110,8 @@ Future<int> runRound(
           ref = value();
         case '--from':
           from = value();
+        case '--skip':
+          skip.add(value());
         case '--repo':
           repo = value();
         case '--dry-run':
@@ -1109,7 +1154,11 @@ Future<int> runRound(
     );
 
     await git.fetch();
-    final RoundPlan plan = await round.prepare(ref: ref, from: from);
+    final RoundPlan plan = await round.prepare(
+      ref: ref,
+      from: from,
+      skip: skip,
+    );
     out.write(round.describe(plan));
     if (!plan.ok) {
       err.writeln('\nNothing was pushed.');
@@ -1135,7 +1184,7 @@ Future<int> runRound(
       await round.publish(plan);
     } on RoundFailure catch (f) {
       err.write(
-        '\n${failureReport(f, 'dart tool/release_plan/bin/release_round.dart${ref == 'origin/main' ? '' : ' --ref $ref'}')}',
+        '\n${failureReport(f, 'dart tool/release_plan/bin/release_round.dart${ref == 'origin/main' ? '' : ' --ref $ref'}${skip.map((String s) => ' --skip $s').join()}')}',
       );
       return 1;
     }

@@ -672,5 +672,77 @@ void main() {
       final RoundPlan unknown = await repo.round().prepare(from: 'd');
       expect(unknown.problems.single, contains('d is not in this round'));
     });
+
+    test('--skip leaves a package out and the plan names it', () async {
+      final Repo repo = Repo()..publishOnSuccess();
+      // c needs b, so skipping c leaves a and b.
+      expect(
+        await repo.run(<String>['--yes', '--skip', 'c']),
+        0,
+        reason: '${repo.err}',
+      );
+      expect(repo.git.pushed, <String>['a-v0.1.1', 'b-v0.2.1']);
+      expect(
+        repo.out.toString(),
+        contains('Skipped (--skip), not tagged in this round:\n  - c\n'),
+      );
+      expect(repo.out.toString(), isNot(contains('c-v0.3.1  ')));
+    });
+
+    test('--skip is repeatable', () async {
+      final Repo repo = Repo();
+      final RoundPlan plan = await repo.round().prepare(
+        skip: <String>['b', 'c'],
+      );
+      expect(plan.problems, isEmpty);
+      expect(plan.order.map((RoundPackage m) => m.name), <String>['a']);
+      expect(plan.skipped, <String>['b', 'c']);
+    });
+
+    test('--skip may not leave out a package that a later one needs', () async {
+      final Repo repo = Repo();
+      final RoundPlan plan = await repo.round().prepare(skip: <String>['a']);
+      expect(
+        plan.problems.single,
+        contains('--skip a leaves out a, which b needs'),
+      );
+    });
+
+    test('--skip refuses an unknown package or one not in the round', () async {
+      final Repo repo = Repo();
+      final RoundPlan unknown = await repo.round().prepare(
+        skip: <String>['zz'],
+      );
+      expect(
+        unknown.problems.single,
+        contains('--skip zz: zz is not a package of this repository'),
+      );
+      final RoundPlan notInRound = await repo.round().prepare(
+        skip: <String>['d'],
+      );
+      expect(notInRound.problems.single, contains('d is not in this round'));
+      expect(await repo.run(<String>['--dry-run', '--skip', 'zz']), 1);
+      expect(repo.git.pushed, isEmpty);
+    });
+
+    test('--skip with --from: the resume command keeps the --skip', () async {
+      final Repo repo = Repo();
+      final RoundPlan plan = await repo.round().prepare(
+        from: 'b',
+        skip: <String>['c'],
+      );
+      expect(
+        plan.problems.single,
+        contains('--from b leaves out a, which b needs'),
+      );
+      final Repo failing = Repo()..publishOnSuccess();
+      failing.gitHub.conclusions['b-v0.2.1'] = 'failure';
+      expect(await failing.run(<String>['--yes', '--skip', 'c']), 1);
+      expect(failing.git.pushed, <String>['a-v0.1.1', 'b-v0.2.1']);
+      expect(
+        failing.err.toString(),
+        contains('release_round.dart --skip c --from b'),
+      );
+    });
   });
 }
