@@ -4,8 +4,9 @@
   firebase_auth_providers_dart, cloud_firestore_dart, firebase_storage_dart, firebase_auth_secure_storage_dart and
   others): `dart pub get`, `dart analyze lib` (errors and warnings fail it, infos are counted) and `dart test` (only
   `test/unit` for cloud_firestore_dart; all of `test/` for firebase_storage_dart, whose emulator, kit and browser tests
-  skip themselves without their environment, for firebase_auth_secure_storage_dart, whose integration tests against the
-  real secret store skip themselves without `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, for firebase_database_dart,
+  skip themselves without their environment, for secure_flow_store and firebase_auth_secure_storage_dart, whose
+  integration tests against the real secret store skip themselves without `SECURE_FLOW_STORE_INTEGRATION=1` and
+  `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, for firebase_database_dart,
   whose emulator tests skip themselves without `FIREBASE_DATABASE_EMULATOR_HOST` and whose browser tests run only in a
   browser, and for firebase_database_dart_sqlite, whose `test/readme_snippets_test.dart` compiles the snippets of its
   README into the generated `test/readme`, resolved with `firebase_auth_providers_dart`, `cloud_firestore_dart` and
@@ -567,7 +568,7 @@
   | `data-connect-browser` | The web import check (no gRPC on the web) and `test_browser_data_connect.sh`; one job per compiler. | `code` and `dataconnect` | yes |
   | `database-flutterfire-gate` | `test_flutterfire_database_gate.sh`: FlutterFire's `firebase_database` tests on the shim. | `code` and `database` | no, allowed to fail |
   | `gallery` | `build_gallery.sh`, `check_gallery.sh`, the tests of two examples, and the smoke test of the Realtime Database examples. | `code` and (`database` or `gallery`) | yes |
-  | `secure-storage-linux` | `firebase_auth_secure_storage_dart` against libsecret (Secret Service). | `code` and `securestorage` | yes |
+  | `secure-storage-linux` | `secure_flow_store`, then `SecureAuthStorage` of `firebase_auth_secure_storage_dart`, against libsecret (Secret Service). | `code` and `securestorage` | yes |
   | `secure-storage-windows` | The same against DPAPI, on `windows-2025`. | `code` and `securestorage` | yes |
   | `secure-storage-macos` | The same against the login keychain, on `macos-26`. | `code` and `securestorage` | no, allowed to fail |
   | `flutter` | `test_all.sh` over the Flutter packages and examples, with the Firestore, Auth and Database emulators. | `code` | yes |
@@ -668,7 +669,8 @@
     `check_web_imports.dart`, `ci.yml` or `.github/actions/`. `firebase_ai_dart` also joins the `others` leg of both
     unit jobs (in the Dart 3.8.0 job only, the format check of `lib`, `test`, `example` and `tool`, without the
     generated `test/readme`). The secure_flow browser job (`secure-flow-browser`) runs `test/browser` of `secure_flow`
-    in Chrome with dart2js and dart2wasm; it runs when a change touches `secure_flow/`, `ci.yml` or `.github/actions/`.
+    in Chrome with dart2js and dart2wasm; it runs when a change touches a package of `secure_flow/` other than
+    `secure_flow_store`, `ci.yml` or `.github/actions/`.
     The secure_flow_flutter job (`secure-flow-flutter-apple`, on `macos-26` with Flutter 3.44.9) runs on the same
     filter: `flutter analyze` of `secure_flow/secure_flow_flutter/example`, `flutter build macos` (ad-hoc signed,
     without the Sign in with Apple entitlement), `flutter build ios --simulator --no-codesign`, and the XCTests of the
@@ -698,8 +700,8 @@
     both unit jobs (in the Dart 3.8.0 job only, the format check of `lib`, `test` and `example`, or `lib`, `test` and
     `tool` for the SQLite package, without its generated `test/readme`, which the formatter does not leave unchanged).
     `firebase_storage_dart` also joins the `others` leg of both unit jobs (its tests and the format check of `lib` and
-    `test`), and so does `firebase_auth_secure_storage_dart` (its unit tests; its integration tests skip there, and the
-    format check of `lib` and `test`). The size check (`check_size.sh`, on Dart 3.12.2) only waits for the path filter.
+    `test`), and so do `secure_flow_store` and `firebase_auth_secure_storage_dart` (their unit tests; their integration
+    tests skip there, and the format check of `lib` and `test`, plus `example` for `secure_flow_store`). The size check (`check_size.sh`, on Dart 3.12.2) only waits for the path filter.
     The Flutter job (`flutter`, Flutter stable via `subosito/flutter-action`) waits only for the path filter like the
     emulator suites and runs
     `test_all.sh cloud_firestore_dart_flutterfire cloud_firestore_dart_platform firebase_auth_dart_platform
@@ -711,9 +713,11 @@
     against a private emulator on 8090, the Auth emulator and a Database emulator on 9100; `test_all.sh` also builds a
     Flutter example that has a `web/index.html` with `flutter build web` and `flutter build web --wasm`. The secure
     storage jobs (`secure-storage-linux`, `secure-storage-windows`, `secure-storage-macos`) wait only for the path
-    filter and run only when a change touches `firebase_auth_secure_storage_dart`, `ci.yml` or `.github/actions/`: the
-    integration tests of that package against the real store, with `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, as its
-    README describes them: on Ubuntu with libsecret and gnome-keyring in `dbus-run-session` (the no-bus case runs inside
+    filter and run only when a change touches `secure_flow_store`, `firebase_auth_secure_storage_dart`, `ci.yml` or
+    `.github/actions/`: the integration tests of `secure_flow_store` against the real store, with
+    `SECURE_FLOW_STORE_INTEGRATION=1` (on Linux a collection locked with `gdbus`, on macOS a locked throwaway keychain
+    with `SECURE_FLOW_STORE_LOCKED_KEYCHAIN=1`), then the one of `SecureAuthStorage` on it, with
+    `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, as their READMEs describe them: on Ubuntu with libsecret and gnome-keyring in `dbus-run-session` (the no-bus case runs inside
     that test), on Windows with DPAPI (setup-dart directly, Bash), on macOS with the login keychain; each fails when no
     test passed or one was skipped. Required (no `continue-on-error`): both unit jobs, the Flutter job, the
     secure_flow_flutter job, the Android job of secure_flow_flutter_facebook, the Storage job, the Functions emulator

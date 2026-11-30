@@ -90,7 +90,7 @@ packages:
     source: hosted
     version: "3.0.8"
   ffi:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: ffi
       sha256: "6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45"
@@ -286,6 +286,13 @@ packages:
       relative: true
     source: path
     version: "0.4.0"
+  secure_flow_store:
+    dependency: "direct main"
+    description:
+      path: "../../secure_flow/secure_flow_store"
+      relative: true
+    source: path
+    version: "0.1.0"
   shelf:
     dependency: transitive
     description:

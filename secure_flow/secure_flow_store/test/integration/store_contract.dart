@@ -1,13 +1,12 @@
 import 'dart:io';
 import 'dart:math';
 
-import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
-import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
+import 'package:secure_flow_store/secure_flow_store.dart';
 import 'package:test/test.dart';
 
 /// The variable that turns on the integration tests, which use the real
 /// secret store of the system.
-const String integrationVariable = 'FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION';
+const String integrationVariable = 'SECURE_FLOW_STORE_INTEGRATION';
 
 /// Why the integration tests are skipped, or null when they run.
 String? integrationSkip() => Platform.environment[integrationVariable] == '1'
@@ -15,14 +14,14 @@ String? integrationSkip() => Platform.environment[integrationVariable] == '1'
     : 'uses the real secret store; set $integrationVariable=1 to run';
 
 /// A service name of its own for one run, so that nothing of the user's is
-/// touched: `firebase_auth_secure_storage_test_<16 random hex digits>`.
+/// touched: `secure_flow_store_test_<16 random hex digits>`.
 String randomService() {
   final Random random = Random.secure();
   final String hex = List<String>.generate(
     8,
     (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
-  return 'firebase_auth_secure_storage_test_$hex';
+  return 'secure_flow_store_test_$hex';
 }
 
 /// The tests every platform store passes against the real system.
@@ -68,8 +67,7 @@ void defineStoreContract({
   });
 
   test('write, read back, overwrite, delete', () async {
-    const String account =
-        'firebase_auth_secure_storage:test/firebase_auth_providers_dart:key';
+    const String account = 'com.example.tool/refresh-token';
     const String first = '{"version":2,"refreshToken":"first"}';
     await write(account, first);
     expect(await store.read(account), first);
@@ -92,35 +90,19 @@ void defineStoreContract({
     expect(await open(randomService()).read('a'), isNull);
   });
 
-  test(
-    'SecureAuthStorage on top: available, and moves a file session',
-    () async {
-      final Directory dir = await Directory.systemTemp.createTemp(
-        'ssd_integration',
-      );
-      addTearDown(() => dir.delete(recursive: true));
-      final FileAuthStorage file = FileAuthStorage('${dir.path}/session.json');
-      const String key = 'firebase_auth_providers_dart:api-key';
-      await file.write(key, '{"version":2}');
-
-      final _RecordingStore recording = _RecordingStore(store, written);
-      final SecureAuthStorage storage = SecureAuthStorage(
-        namespace: 'integration',
-        store: recording,
-        migrateFrom: file,
-      );
-      expect(await storage.isAvailable(), isTrue);
-      final List<String> probes = written
-          .where((String a) => a.startsWith('integration/.probe-'))
-          .toList();
-      expect(probes, hasLength(1));
-      expect(await store.read(probes.single), isNull);
-      expect(await storage.read(key), '{"version":2}');
-      expect(await file.read(key), isNull);
-      await storage.write(key, null);
-      expect(await storage.read(key), isNull);
-    },
-  );
+  test('the probe finds the store available and leaves nothing', () async {
+    final _RecordingStore recording = _RecordingStore(store, written);
+    final SecretStoreProbe probe = await probeSecretStore(
+      recording,
+      accountPrefix: 'integration/.probe',
+    );
+    expect(probe.isAvailable, isTrue);
+    final List<String> probes = written
+        .where((String a) => a.startsWith('integration/.probe-'))
+        .toList();
+    expect(probes, hasLength(1));
+    expect(await store.read(probes.single), isNull);
+  });
 }
 
 /// A [SecretStore] that adds every account written to [written] (so the

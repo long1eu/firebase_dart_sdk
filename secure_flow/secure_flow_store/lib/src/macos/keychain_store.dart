@@ -3,9 +3,9 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:firebase_auth_secure_storage_dart/src/macos/security_bindings.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_store.dart';
-import 'package:firebase_auth_secure_storage_dart/src/secret_text.dart';
+import 'package:secure_flow_store/src/macos/security_bindings.dart';
+import 'package:secure_flow_store/src/secret_store.dart';
+import 'package:secure_flow_store/src/secret_text.dart';
 
 /// `errSecSuccess`.
 const int _errSecSuccess = 0;
