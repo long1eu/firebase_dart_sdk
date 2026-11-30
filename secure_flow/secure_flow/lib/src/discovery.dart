@@ -312,8 +312,9 @@ final class MemoryOidcConfigurationCache implements OidcConfigurationCache {
 ///   (and is checked again). When that fails, [fetch] throws; it never returns the stale copy.
 ///   `no-store` is not stored (and removes the entry). A cached document is checked again every
 ///   time it is used; one that fails the checks is dropped and fetched anew.
-/// * Errors of the cache's `write` and `remove` are ignored: the document was checked, only the
-///   caching is lost.
+/// * An [Exception] of the cache's `write` and `remove` (a file that cannot be written) is
+///   ignored: the document was checked, only the caching is lost. An [Error] is a bug of the cache
+///   and fails the call.
 final class OidcDiscovery {
   /// Discovery with [cache] ([MemoryOidcConfigurationCache] by default), [httpGet] (`dart:io` by
   /// default; none on the web) and [timeout]. [now] is the clock of the freshness (for tests).
@@ -502,10 +503,12 @@ final class OidcDiscovery {
     );
   }
 
+  /// Runs a cache [write] and ignores an [Exception] (a file that cannot be written): only the
+  /// caching is lost. An [Error] is a bug of the cache and is thrown.
   static Future<void> _ignoreErrors(FutureOr<void> Function() write) async {
     try {
       await write();
-    } on Object {
+    } on Exception {
       // Only the caching is lost.
     }
   }

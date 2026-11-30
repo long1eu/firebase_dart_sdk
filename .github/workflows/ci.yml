@@ -81,6 +81,8 @@ jobs:
       publicapi: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.publicapi == 'true' }}
       # Whether the change touches the release planning tool or the workflow that runs it.
       releaseplan: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.releaseplan == 'true' }}
+      # Whether the change touches the Analytics probe or its tests.
+      analyticsprobe: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.analyticsprobe == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -279,6 +281,10 @@ jobs:
             releaseplan:
               - 'tool/release_plan/**'
               - '.github/workflows/publish.yml'
+              - '.github/workflows/ci.yml'
+            analyticsprobe:
+              - 'tool/analytics_probe.dart'
+              - 'tool/analytics_probe_test/**'
               - '.github/workflows/ci.yml'
 
   # The unit suite (tool/test_all.sh) runs in two parallel legs per SDK: cloud_firestore_dart
@@ -609,6 +615,29 @@ jobs:
           sdk: stable
       - name: Test the tool
         working-directory: tool/release_plan
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test
+
+  # The Analytics probe (tool/analytics_probe.dart): its analysis, format and unit tests against a
+  # fake validation server (tool/analytics_probe_test, no network). Waits only for the path filter.
+  analytics-probe:
+    name: Analytics probe (Dart stable)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.analyticsprobe == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Test the probe
+        working-directory: tool/analytics_probe_test
         run: |
           dart pub get
           dart analyze --fatal-infos
@@ -1882,7 +1911,7 @@ jobs:
   # The step also reads those lines from the log, so a run that skipped the test or whose probe
   # proved nothing fails. Same setup as secure-storage-windows.
   secure-flow-windows:
-    name: secure_flow loopback bind (Windows)
+    name: secure_flow on Windows (loopback bind, cache)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
     runs-on: windows-2025
@@ -1914,6 +1943,19 @@ jobs:
               exit 1
             fi
           done
+      # The cache write on Windows: a rename over a file another handle holds open is tried again for
+      # a bounded time, and a reader never sees part of a file. The Windows-only tests are testOn:
+      # 'windows', so a summary with no skip marker means they ran.
+      - name: Run the cache tests
+        working-directory: secure_flow/secure_flow
+        run: |
+          set -o pipefail
+          dart test --reporter expanded --no-color test/replace_file_test.dart test/discovery_test.dart 2>&1 \
+            | tee "$RUNNER_TEMP/secure_flow_cache.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_flow_cache.log"; then
+            echo "::error::The cache tests of secure_flow did not run, skipped a test, or did not pass."
+            exit 1
+          fi
 
   # macOS: the login keychain of the runner's user, through Security.framework. The README asks for a
   # desktop session because the keychain is locked over SSH and macOS cannot prompt; a hosted runner

@@ -324,7 +324,8 @@ void main() {
       1,
       -0.0,
       1.0,
-      9007199254740993,
+      // 2^53 + 1, parsed: dart2js refuses the literal, which JavaScript cannot hold exactly.
+      int.parse('9007199254740993'),
       'text',
       true,
       <String, Object?>{'.sv': 'timestamp'},

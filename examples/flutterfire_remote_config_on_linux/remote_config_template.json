@@ -1,0 +1,71 @@
+{
+  "parameters": {
+    "welcome_message": {
+      "defaultValue": {
+        "value": "Hello from Remote Config (side A)"
+      },
+      "conditionalValues": {
+        "rc_linux_half": {
+          "value": "Hello from Remote Config (side B)"
+        }
+      },
+      "valueType": "STRING",
+      "description": "Shown at the top of examples/flutterfire_remote_config_on_linux"
+    },
+    "new_layout_enabled": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "conditionalValues": {
+        "rc_linux_half": {
+          "value": "true"
+        }
+      },
+      "valueType": "BOOLEAN",
+      "description": "rc_linux example: true on side B"
+    },
+    "max_items": {
+      "defaultValue": {
+        "value": "3"
+      },
+      "conditionalValues": {
+        "rc_linux_half": {
+          "value": "5"
+        }
+      },
+      "valueType": "NUMBER",
+      "description": "rc_linux example: 3 on side A, 5 on side B"
+    },
+    "theme_json": {
+      "defaultValue": {
+        "value": "{\"seed\": \"#3F51B5\", \"label\": \"indigo\"}"
+      },
+      "conditionalValues": {
+        "rc_linux_half": {
+          "value": "{\"seed\": \"#00897B\", \"label\": \"teal\"}"
+        }
+      },
+      "valueType": "JSON",
+      "description": "rc_linux example: a seed colour and its name"
+    },
+    "ab_group": {
+      "defaultValue": {
+        "value": "A"
+      },
+      "conditionalValues": {
+        "rc_linux_half": {
+          "value": "B"
+        }
+      },
+      "valueType": "STRING",
+      "description": "rc_linux example: the side of the rc_linux_half split"
+    }
+  },
+  "conditions": [
+    {
+      "name": "rc_linux_half",
+      "expression": "percent('rc_linux_example') between 0 and 50",
+      "tagColor": "TEAL"
+    }
+  ]
+}

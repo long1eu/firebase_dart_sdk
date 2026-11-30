@@ -30,7 +30,8 @@
   self-generated `client_id` to a GA4 web stream named by `GA_MEASUREMENT_ID` and `GA_API_SECRET` (validation server
   first, then `/mp/collect`), to check that Google Analytics reports them, and asks the validation server the open
   questions of `docs/analytics_protocol.md` §10 (the production kit of the Analytics spec); without `--yes` it sends
-  nothing. For the maintainer to run with their own property; see `tool/analytics_probe.md`.
+  nothing. For the maintainer to run with their own property; see `tool/analytics_probe.md`. Its unit tests, with a
+  fake validation server and no network, are in `analytics_probe_test/` (`dart pub get && dart test` there).
 - `error_reporting_probe.dart`: `dart tool/error_reporting_probe.dart [--yes]` from the repository root sends a set of
   Dart error events, in the two candidate message formats, to Cloud Error Reporting `events:report` of the project in
   `ER_PROJECT_ID`, with an access token (`ER_ACCESS_TOKEN`) or an API key (`ER_API_KEY`), so the console shows how it

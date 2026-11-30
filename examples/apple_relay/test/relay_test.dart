@@ -22,7 +22,8 @@ BigInt _randomBits(int bits) {
   for (int i = 0; i < bits ~/ 8; i++) {
     value = (value << 8) | BigInt.from(_random.nextInt(256));
   }
-  return value | (BigInt.one << (bits - 1)) | BigInt.one;
+  // The two highest bits set: the product of two such primes has twice their bits, never one less.
+  return value | (BigInt.from(3) << (bits - 2)) | BigInt.one;
 }
 
 bool _isProbablePrime(BigInt n) {
@@ -60,7 +61,7 @@ bool _isProbablePrime(BigInt n) {
 
 /// A throwaway RSA key pair.
 final class TestKey {
-  TestKey(this.kid, [int bits = 1024]) {
+  TestKey(this.kid, [int bits = 2048]) {
     BigInt prime() {
       while (true) {
         final BigInt c = _randomBits(bits ~/ 2);
@@ -494,6 +495,35 @@ void main() {
       expect(response.statusCode, 200);
     });
 
+    test('a correct signature of a 1024-bit key: 400', () async {
+      final TestKey weak = TestKey('apple-weak', 1024);
+      apple.keys = <TestKey>[appleKey, weak];
+      expect(
+        (await call(
+          post(<String, String>{'state': state, 'id_token': token()}),
+        )).statusCode,
+        200,
+      );
+      final Response response = await call(
+        post(<String, String>{'state': state, 'id_token': token(key: weak)}),
+      );
+      expect(response.statusCode, 400);
+      expect(await response.readAsString(), isNot(contains('127.0.0.1')));
+    });
+
+    test('a token with padded base64: 400', () async {
+      final List<String> parts = token().split('.');
+      expect(parts[2].length % 4, isNot(0));
+      final Response response = await call(
+        post(<String, String>{
+          'state': state,
+          'id_token':
+              '${parts[0]}.${parts[1]}.${base64Url.normalize(parts[2])}',
+        }),
+      );
+      expect(response.statusCode, 400);
+    });
+
     test('after a failed key fetch, no refetch for a while', () async {
       int fetches = 0;
       DateTime clock = DateTime.now();
@@ -563,6 +593,43 @@ void main() {
         post(<String, String>{'state': state, 'id_token': token(kid: 'nope2')}),
       );
       expect(apple.fetches, 2);
+    });
+
+    test('max-age=0 keeps the keys for 5 minutes all the same', () async {
+      apple.cacheControl = 'max-age=0';
+      Future<int> signIn() async => (await call(
+        post(<String, String>{'state': state, 'id_token': token()}),
+      )).statusCode;
+      expect(<int>[await signIn(), await signIn()], <int>[200, 200]);
+      expect(apple.fetches, 1);
+      keysClock = keysClock.add(const Duration(minutes: 4, seconds: 59));
+      expect(await signIn(), 200);
+      expect(apple.fetches, 1);
+      keysClock = keysClock.add(const Duration(seconds: 2));
+      expect(await signIn(), 200);
+      expect(apple.fetches, 2);
+    });
+
+    test('a key set larger than 64 KiB: 502, nothing forwarded', () async {
+      final Handler flooded = relayHandler(
+        RelayConfig(servicesId: servicesId),
+        keys: AppleKeys(
+          MockClient(
+            (_) async => http.Response(
+              jsonEncode(<String, Object?>{
+                'keys': <Object?>[appleKey.jwk],
+                'filler': 'x' * maxKeysBytes,
+              }),
+              200,
+            ),
+          ),
+        ),
+      );
+      final Response response = await flooded(
+        post(<String, String>{'state': state, 'id_token': token()}),
+      );
+      expect(response.statusCode, 502);
+      expect(await response.readAsString(), isNot(contains('127.0.0.1')));
     });
 
     test('Apple\'s keys unreachable: 502, nothing forwarded', () async {
