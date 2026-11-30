@@ -1,0 +1,4 @@
+# Only these are read for functions: a file under test/ with the same name would replace one.
+targets:
+  $default:
+    sources: [bin/**, lib/**, pubspec.yaml, $package$]

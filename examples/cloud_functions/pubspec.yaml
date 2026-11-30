@@ -1,0 +1,36 @@
+name: cloud_functions
+description: Four small HTTP functions on the experimental Dart runtime of Cloud Functions for Firebase.
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  analytics_relay:
+    path: ../analytics_relay
+  apple_relay:
+    path: ../apple_relay
+  error_reporting_relay:
+    path: ../error_reporting_relay
+  firebase_admin_sdk: ^0.5.6
+  firebase_auth_providers_dart: any
+  firebase_functions: 0.8.0
+  http: ^1.5.0
+  relay_guard:
+    path: ../relay_guard
+  shelf: ^1.4.0
+
+dev_dependencies:
+  build_runner: ^2.10.5
+  lints: ^6.0.0
+  test: ^1.25.0
+
+dependency_overrides:
+  firebase_app_dart:
+    path: ../../firebase_core/firebase_app_dart
+  firebase_auth_providers_dart:
+    path: ../../firebase_auth/firebase_auth_providers_dart
+  firebase_error_reporting_dart:
+    path: ../../firebase_error_reporting/firebase_error_reporting_dart
+  secure_flow:
+    path: ../../secure_flow/secure_flow
