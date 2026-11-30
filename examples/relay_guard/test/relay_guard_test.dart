@@ -561,6 +561,31 @@ void main() {
     });
   }
 
+  for (final int status in <int>[404, 413, 408]) {
+    test('a body that breaks off is not waited for: $status', () async {
+      final StreamController<List<int>> body = StreamController<List<int>>();
+      final Future<Response> answer = Future<Response>.value(
+        handler(
+          path: status == 404 ? 'other' : null,
+          bodyTimeout: const Duration(milliseconds: 100),
+          refusalGrace: const Duration(seconds: 5),
+        )(streamed(body.stream)),
+      );
+      final Stopwatch watch = Stopwatch()..start();
+      if (status == 413) {
+        body.add(Uint8List(1025));
+      }
+      if (status != 404) {
+        await answer;
+      }
+      body.addError(const HttpException('connection closed'));
+      final Response response = await answer;
+      expect(response.statusCode, status);
+      await response.read().drain<void>();
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+  }
+
   test('a body of exactly the largest size is accepted', () async {
     final Response response = await handler()(
       streamed(Stream<List<int>>.value(Uint8List(1024))),
