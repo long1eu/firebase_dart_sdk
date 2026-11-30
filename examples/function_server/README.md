@@ -16,7 +16,8 @@
 - **`Exchange`**: `method`, `uri`, `headers`, `header(name)` (null unless sent exactly once), `contentLength`,
   `declaresTooMuch`. `read()`, once, gives a `Body`: `bytes`, whole, or a `refusal` (413, 408, 400; 504 when the
   request has its answer already). `bytes` of a refused body throws, and so does a second `read()`.
-  `whenOver(call)`: stop the work, the answer is out. `whenBodyOver(call)`: give back what a body held.
+  `whenOver(call)`: stop the work, the answer is out (null takes it back). `whenBodyOver(call)`: give back what a
+  body held. A second registration of either throws.
 - **`Answer(status, ...)`**, `Answer.json`, `Answer.page`, `Answer.seeOther`. A whole body, its type, and
   `retryAfter`, `allow`, `contentSecurityPolicy`, `referrerPolicy`, `location`: each a parameter, so no header can
   be named, and checked when it is made (one line of ASCII; 303 and location together, only to https or the

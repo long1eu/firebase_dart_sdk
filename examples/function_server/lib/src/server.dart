@@ -111,7 +111,7 @@ final class ServerOptions {
   /// What is answered for an error.
   final Answer failed;
 
-  /// Asked after every answer: once it says so, the server drains and the process ends with 70, for
+  /// Asked after every answer, also a 500 and a 504: once it says so, the server drains and the process ends with 70, for
   /// a new one to take its place.
   final bool Function() mustEnd;
 
@@ -139,7 +139,7 @@ final class Body {
 /// cancelled. So the bytes that arrive before [read] is called are kept, up to [ServerOptions.bodyCap].
 final class Exchange {
   /// Must be made in the same step in which [_request] arrives, outside its zone.
-  Exchange._(this._request, this._options, this._onGone) {
+  Exchange._(this._request, this._options, this._onGone, this._onAnswered) {
     _request.response
       ..persistentConnection = false
       ..deadline = _options.watchdog + _options.answerTime;
@@ -177,6 +177,7 @@ final class Exchange {
   /// Whether the head declares more than the server reads.
   bool get declaresTooMuch => contentLength > _options.bodyCap;
   final void Function(Exchange) _onGone;
+  final void Function() _onAnswered;
   final Stopwatch _age = Stopwatch()..start();
   late final StreamSubscription<List<int>> _body;
   late final Timer _watchdog;
@@ -199,10 +200,12 @@ final class Exchange {
   bool get over => _answered;
 
   /// Calls [call] when the request is [over], at once if it is: whatever still works for it must
-  /// stop. One at a time: the last one counts, null takes it back.
+  /// stop. One at a time: null takes it back, and a second one throws.
   void whenOver(void Function()? call) {
     if (_answered) {
       call?.call();
+    } else if (call != null && _onOver != null) {
+      throw StateError('whenOver was called twice');
     } else {
       _onOver = call;
     }
@@ -378,6 +381,7 @@ final class Exchange {
       _pause();
     }
     _gone();
+    _onAnswered();
   }
 
   /// The connection is gone: no timer and no callback of it stays.
@@ -390,7 +394,7 @@ final class Exchange {
   }
 }
 
-/// Serves until the process ends: on SIGTERM, or, once [ServerOptions.mustEnd] says so after an answer, with 70.
+/// Serves until the process ends: on SIGTERM, or, once [ServerOptions.mustEnd] says so after any answer, with 70.
 /// It never returns. Inside [guardProcess] only.
 ///
 /// A handler that throws, or leaves an error behind, is answered [ServerOptions.failed]. All of them, and
@@ -445,6 +449,20 @@ Future<Never> serveForEver(
     }
   }
 
+  // Whoever gave the answer: the handler, its error, or the watchdog.
+  void answered() {
+    try {
+      if (!options.mustEnd()) {
+        return;
+      }
+    } on Object catch (e) {
+      log('mustEnd', <String, Object>{'type': '${e.runtimeType}'});
+      return;
+    }
+    unawaited(log('stuck'));
+    unawaited(drain(70));
+  }
+
   ProcessSignal.sigterm.watch().listen((_) => drain(0));
   server.listen(
     (HttpRequest request) {
@@ -452,6 +470,7 @@ Future<Never> serveForEver(
         request,
         options,
         active.remove,
+        answered,
       ); // first, and in this step
       active.add(x);
       void fail(Object e) {
@@ -463,10 +482,6 @@ Future<Never> serveForEver(
         runZoned(() async {
           try {
             await x._answer(await handle(x));
-            if (options.mustEnd()) {
-              unawaited(log('stuck'));
-              unawaited(drain(70));
-            }
           } on Object catch (e) {
             fail(e);
           }
