@@ -1,0 +1,13 @@
+import 'dart:async';import 'dart:io';
+import 'package:function_server/function_server.dart';
+int w=0,done=0; bool end=false;
+Future<Answer> handle(Exchange x) async { switch(x.uri.path){
+ case '/stats': return Answer.json(200,{'rss':ProcessInfo.currentRss>>20,'w':w,'done':done});
+ case '/slow': await x.read(); await Future<void>.delayed(const Duration(seconds:1)); done++; return Answer.json(200,const {});
+ case '/slowempty': await x.read(); await Future<void>.delayed(const Duration(seconds:1)); done++; return Answer(204);
+ case '/two': w+=2; x.whenOver(()=>w--); x.whenOver(()=>w--); await Completer<void>().future;
+ case '/stray': unawaited(Future<void>.delayed(const Duration(milliseconds:50),()=>throw StateError('MARK'))); await Future<void>.delayed(const Duration(milliseconds:300)); return Answer.json(200,1);
+ case '/endthrow': end=true; throw StateError('MARK'); }
+ return Answer.json(404,const {}); }
+void main(){ if(Platform.environment['ROOT']=='1') Timer(const Duration(seconds:1),()=>throw StateError('MARK'));
+ guardProcess(()=>neverReturn(()=>serveForEver(handle,ServerOptions(buildId:'b1',serviceTimeout:const Duration(seconds:20),watchdog:const Duration(seconds:4),mustEnd:()=>end)))); }
