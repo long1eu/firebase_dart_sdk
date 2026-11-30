@@ -284,7 +284,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         clientId: _clientId,
         hostedDomains: _hostedDomain,
         presenter: presenter,
-        exchangeEndpoint: _exchangeEndpoint!,
+        exchangeEndpoint: _exchangeEndpoint,
         uid: _storage.id,
       );
     } else {

@@ -5,6 +5,19 @@
   them and copied them until now. `unverifiedJwtClaims` returns the claims of a JWT **without verifying it** (no
   signature, issuer, audience or expiry check): read its documentation, and never use it to trust a token.
   `package:secure_flow/secure_flow.dart` exports nothing new.
+- **`verifyRs256Jwt` in `package:secure_flow/crypto.dart`**: verifies the RS256 signature of a JWT (an ID token of
+  Google or Apple) against the `keys` of the issuer's JWK Set and returns its claims, or throws an
+  `Rs256JwtException` with an `Rs256JwtFailure` (`malformed`, `header`, `unknownKey`, `key`, `signature`). It checks
+  the header and the signature only: **`iss`, `aud` and `exp` stay the caller's to check.** `alg` must be exactly
+  `RS256` and the key is chosen by `kid`; the key must be an RSA signature key of 2048 to 8192 bits with the exponent
+  65537 (any other exponent is refused); the signature must have the length of the modulus, be smaller than it, and
+  give, byte for byte, the one PKCS#1 v1.5 block of the token's SHA-256 hash (the block is built and compared, never
+  parsed). Segments are base64url without padding. A token is read up to 32 KiB, its header segment up to 4 KiB (the
+  header is the only JSON parsed before the signature holds). `n` and `e` of the key are taken in their shortest form
+  or with one zero byte in front, not with more. No new dependency: `BigInt` and the SHA-256 the package already has
+  for PKCE.
+- `unverifiedJwtClaims` (and so `AppleWebFlow`) returns null for a token whose header or payload begins with a byte
+  order mark, which `utf8.decode` dropped silently before.
 - `constantTimeEquals` (the state, the path and the nonce checks of the flows) no longer returns early when the
   lengths differ: it reads every code unit of the received value whatever the secret's length is, so the time taken
   does not tell the length of the secret. Results are unchanged.
@@ -30,10 +43,11 @@
   the permissions of the umask, and the rename put them on the cache file, so with a umask of `002` or `000` the
   group or every user could write the endpoints a sign-in uses. Each new file is now created in a new directory
   that only this user can open and made `0600` (with `chmod`, which must be on the `PATH`) before anything is
-  written to it; a write that cannot do that throws. A cache file that the group or other users can write is a
-  miss, and the next write replaces it with an owner-only one; while the group or other users can write its
-  directory, every read is a miss and every write throws. The owner of the file is not checked (`dart:io` does not
-  tell it). Windows is unchanged: the file inherits the ACL of its folder (use one in the user's profile).
+  written to it; a write that cannot do that throws. A cache file that the group or other users can open in any
+  way (any bit of `0077`: the store writes `0600`, so a readable file is not its own) is a miss, and the next write
+  replaces it with an owner-only one; while the group or other users can write its directory, every read is a miss
+  and every write throws. The owner of the file is not checked (`dart:io` does not tell it). Windows is unchanged:
+  the file inherits the ACL of its folder (use one in the user's profile).
 - **`FileOidcConfigurationCache` creates a missing directory, owner-only.** The first write creates the
   directory of the file (its parent must exist), `0700` whatever the umask. A directory that the group or other
   users can write is still not used: with a umask of `002` (user-private groups, the default of several Linux
@@ -41,6 +55,13 @@
   the write's `FileSystemException` says so. Only the directory's mode is checked, not its owner, and symbolic
   links are followed: every directory above the file must belong to the user (a program run as root must not
   cache inside a directory an ordinary user owns).
+- **Security: `FileOidcConfigurationCache` refuses a new directory that another user wrote into.** On SDKs where
+  `Directory.createTemp` gives a new directory the umask's mode (Dart 3.8 on Linux), a user of the group could
+  create a file in it before the `chmod 700`, and the new cache directory was then renamed into place with that
+  file in it: a planted `oidc.json` chose the endpoints. A new directory (the cache directory, or the one a write
+  makes for its new file) is now checked to be empty once it is owner-only. When it is not, the write throws
+  (`OidcDiscovery` ignores it), nothing is renamed into place, and the directory is left as it is (it is only
+  deleted when empty, never recursively, so the other user's files are not touched).
 - `FileOidcConfigurationCache`: a file nested more than 32 levels deep is a miss, and the next write replaces it
   (a file nested thousands of levels deep made every write overflow the stack and fail the fetch). A write whose
   rename went through no longer throws when the empty temporary directory cannot be deleted; a failed write

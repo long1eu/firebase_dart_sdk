@@ -725,6 +725,33 @@ Future<String> windowClientThenOtherOptionsViaForApp(String name) async {
       '${hosts()}';
 }
 
+/// S13c: S13b with a database URL whose `?ns=` is not UTF-8, which
+/// `forApp` cannot key: the window client is still closed and its
+/// firebase_app_dart app deleted before the other-options throw.
+Future<String> windowClientThenUnreadableUrl(String name) async {
+  final FirebaseApp app = await Firebase.initializeApp(
+    name: name,
+    options: options,
+  );
+  final window = await deleteWithWindowUse(app);
+  final FirebaseApp again = await Firebase.initializeApp(
+    name: name,
+    options: otherKey,
+  );
+  final String used = await outcome(
+    () => FirebaseDatabase.instanceFor(
+      app: again,
+      databaseURL: '$otherUrl?ns=%FF',
+    ).goOnline(),
+  );
+  final String result =
+      'during delete ${window.during}; new object goOnline '
+      '${used == otherOptionsErrorOf(name) ? 'E' : used}; window client closed '
+      '${await allClosed(window.clients)}; dart apps ${_dartAppsNamed(name)}';
+  await again.delete();
+  return result;
+}
+
 /// S18b (open, needs the shared fix of `dartAppFor`): S18 with tagged
 /// factories. The other package's app had no token or App Check provider,
 /// so `dartAppFor` gave it the ones minted in the window; it keeps them, and
@@ -1012,6 +1039,20 @@ void defineDeleteWindowTests({bool windowReached = true}) {
         );
       },
     );
+
+    // Only where a use comes in the window: without a kept instance (the
+    // Dart core) the URL makes a client, which the invariant check of that
+    // file refuses for a database it does not name.
+    if (windowReached) {
+      test('S13c an unreadable database URL with other options: the client '
+          'made then is still closed before the StateError', () async {
+        expect(
+          await windowClientThenUnreadableUrl('w14'),
+          'during delete ok; new object goOnline E; window client closed '
+          'true; dart apps 0',
+        );
+      });
+    }
 
     test(
       'S13b through instanceFor with other options: StateError, and the '

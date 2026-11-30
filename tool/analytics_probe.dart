@@ -18,7 +18,8 @@
 //   dart tool/analytics_probe.dart              # prints the plan, sends nothing
 //   dart tool/analytics_probe.dart --yes        # sends
 //
-// Only dart:io and dart:convert, so it runs with a plain `dart` and no pub get.
+// Only dart: libraries, so it runs with a plain `dart` and no pub get. Its unit
+// tests, with a fake validation server, are in tool/analytics_probe_test.
 
 import 'dart:async';
 import 'dart:convert';
@@ -93,7 +94,7 @@ Future<void> main(List<String> args) async {
   // runs a little fast still dates them in the past, and the session starts
   // at the first of them.
   final start = DateTime.now().toUtc().subtract(const Duration(minutes: 2));
-  final run = _Run(
+  final run = ProbeRun(
     // The documented client_id format: two positive numbers joined by a
     // period (docs/analytics_protocol.md, section 3). The second one is the
     // time of first use in seconds, as in gtag.js.
@@ -122,6 +123,7 @@ Future<void> main(List<String> args) async {
       final size = utf8.encode(jsonEncode(check.body)).length;
       stdout.writeln('  ${check.title}: $size bytes');
     }
+    stdout.writeln('  $searchTitle: bodies built during the run');
     return;
   }
 
@@ -144,7 +146,7 @@ Future<void> main(List<String> args) async {
     exitCode = 64;
     return;
   }
-  final redact = _Redactor(apiSecret);
+  final redact = Redactor(apiSecret);
 
   final controlLine = control == null
       ? 'none: a negative result will be inconclusive'
@@ -164,8 +166,14 @@ Analytics reporting probe
 
 It sends:
   1. the validation server, strict mode: nothing is recorded;
-  1b-1j. the validation server again, once per open question of protocol section 10 (informational; see
-     tool/analytics_probe.md);
+  1b-1r. the validation server again, for the open questions of protocol section 10 (informational; see
+     tool/analytics_probe.md):
+     1b device block (question 6); 1c firebase_exp_1 (question 7);
+     1d-1f, 1k-1m page_location of 100, 101, 1000, 300, 420 and 999 characters (question 3);
+     1g, 1h, 1n-1p text of 101 ASCII and of 100, 50, 34 and 33 ă (question 4);
+     1i, 1j, 1q bodies of 130,000, 133,120 and 129,999 bytes, and 1r a search for the
+     largest accepted body, at most $maxSearchRequests requests (question 5);
+     then a summary of the answers;
   2. /mp/collect, ${run.debugEventNames.length} events with debug_mode, for DebugView;
   3. /mp/collect, ${run.reportingEventNames.length} events without debug_mode, for Realtime and the reports;$controlStep
 with the user property probe_kind=measurement_protocol.''');
@@ -204,7 +212,7 @@ with the user property probe_kind=measurement_protocol.''');
         return;
       }
       final messages = validation.status == 200
-          ? _validationMessages(validation.body, redact)
+          ? validationMessages(validation.body, redact)
           : null;
       if (messages == null) {
         stderr.writeln(
@@ -230,32 +238,17 @@ with the user property probe_kind=measurement_protocol.''');
 
     // Informational: the validation server records nothing, and these never stop the run. Each answers a
     // question of docs/analytics_protocol.md, section 10.
-    for (final check in run.informationalChecks()) {
-      stdout.writeln('\n${check.title}');
-      final answer = await _post(
+    await runValidationChecks(
+      run,
+      (body) => _post(
         client,
         endpoint('/debug/mp/collect'),
-        check.body,
+        body,
         recordsData: false,
-      );
-      final messages = answer == null || answer.status != 200
-          ? null
-          : _validationMessages(answer.body, redact);
-      if (messages == null) {
-        stdout.writeln(
-          answer == null
-              ? '   No answer; continuing.'
-              : '   HTTP ${answer.status}, not a validation response; continuing.',
-        );
-      } else if (messages.isEmpty) {
-        stdout.writeln('   Accepted, no validation messages.');
-      } else {
-        stdout.writeln('   Refused, with these messages:');
-        for (final message in messages) {
-          stdout.writeln('   - $message');
-        }
-      }
-    }
+      ),
+      redact,
+      stdout,
+    );
 
     final steps = <(String, Map<String, Object?>)>[
       ('2. /mp/collect, for DebugView', run.debugBody()),
@@ -297,8 +290,8 @@ with the user property probe_kind=measurement_protocol.''');
 var _maybeRecorded = false;
 
 /// One probe run: the identifiers it reports under and the bodies it sends.
-class _Run {
-  _Run({
+class ProbeRun {
+  ProbeRun({
     required this.clientId,
     required this.controlClientId,
     required this.sessionId,
@@ -417,8 +410,9 @@ class _Run {
       _body(clientId, _events(debug: false));
 
   /// One body per open question of docs/analytics_protocol.md, section 10, for the validation server only,
-  /// in strict mode. Each title says what it asks.
-  List<({String title, Map<String, Object?> body})> informationalChecks() {
+  /// in strict mode. Each title says what it asks; its `id` is its step (1b, 1c, ...). Step 1r, the
+  /// search for the largest body, depends on the answers and is run by [runValidationChecks].
+  List<ProbeCheck> informationalChecks() {
     Map<String, Object?> one(
       String arm, {
       String name = 'probe_report',
@@ -427,13 +421,43 @@ class _Run {
       _event(name, 0, arm, debug: false, extra: extra),
     ], validation: true);
 
-    String location(int length) {
-      const prefix = 'https://probe.example/';
-      return prefix + 'a' * (length - prefix.length);
+    ProbeCheck location(String id, int length) => (
+      id: id,
+      title: '$id. Question 3: a page_location of $length characters',
+      body: one(
+        'location_$length',
+        name: 'page_view',
+        extra: <String, Object?>{
+          'page_title': 'Probe',
+          'page_location': pageLocation(length),
+        },
+      ),
+    );
+
+    ProbeCheck nonAscii(String id, int count) {
+      final bytes = utf8.encode('ă' * count).length;
+      final encoded = Uri.encodeComponent('ă' * count).length;
+      return (
+        id: id,
+        title:
+            '$id. Question 4: a text value of $count non-ASCII characters (ă), $bytes UTF-8 bytes, '
+            '$encoded percent-encoded',
+        body: one(
+          'non_ascii_$count',
+          extra: <String, Object?>{'probe_text': 'ă' * count},
+        ),
+      );
     }
 
-    return <({String title, Map<String, Object?> body})>[
+    ProbeCheck size(String id, int bytes) => (
+      id: id,
+      title: '$id. Question 5: a body of exactly $bytes bytes',
+      body: sizedBody(bytes),
+    );
+
+    return <ProbeCheck>[
       (
+        id: '1b',
         title: '1b. Question 6: a complete device block (all nine fields)',
         body: <String, Object?>{
           ...one('device_check'),
@@ -451,6 +475,7 @@ class _Run {
         },
       ),
       (
+        id: '1c',
         title: '1c. Question 7: the A/B testing user property firebase_exp_1',
         body: () {
           final body = one('experiment_check');
@@ -463,25 +488,11 @@ class _Run {
           };
         }(),
       ),
-      for (final length in <int>[100, 101, 1000])
-        (
-          title:
-              '1${switch (length) {
-                100 => 'd',
-                101 => 'e',
-                _ => 'f',
-              }}. Question 3: a page_location of '
-              '$length characters',
-          body: one(
-            'location_$length',
-            name: 'page_view',
-            extra: <String, Object?>{
-              'page_title': 'Probe',
-              'page_location': location(length),
-            },
-          ),
-        ),
+      location('1d', 100),
+      location('1e', 101),
+      location('1f', 1000),
       (
+        id: '1g',
         title:
             '1g. Question 4, control: a text value of 101 ASCII characters (expected: refused)',
         body: one(
@@ -489,24 +500,42 @@ class _Run {
           extra: <String, Object?>{'probe_text': 'a' * 101},
         ),
       ),
-      (
-        title:
-            '1h. Question 4: a text value of 100 non-ASCII characters (\u0103), 200 UTF-8 bytes, 600 '
-            'percent-encoded',
-        body: one(
-          'non_ascii_100',
-          extra: <String, Object?>{'probe_text': '\u0103' * 100},
-        ),
-      ),
-      for (final (letter, size) in <(String, int)>[
-        ('i', 130000),
-        ('j', 133120),
-      ])
-        (
-          title: '1$letter. Question 5: a body of exactly $size bytes',
-          body: sizedBody(size),
-        ),
+      nonAscii('1h', 100),
+      size('1i', 130000),
+      size('1j', 133120),
+      // The follow-ups of the run of 2026-11-29 (docs/analytics_protocol.md, section 10).
+      location('1k', 300),
+      location('1l', 420),
+      location('1m', 999),
+      nonAscii('1n', 50),
+      nonAscii('1o', 34),
+      nonAscii('1p', 33),
+      size('1q', 129999),
     ];
+  }
+
+  /// The steps of question 3 and their page_location lengths.
+  static const Map<String, int> pageLocationSteps = <String, int>{
+    '1d': 100,
+    '1e': 101,
+    '1k': 300,
+    '1l': 420,
+    '1m': 999,
+    '1f': 1000,
+  };
+
+  /// The steps of question 4 and their numbers of `ă`.
+  static const Map<String, int> nonAsciiSteps = <String, int>{
+    '1h': 100,
+    '1n': 50,
+    '1o': 34,
+    '1p': 33,
+  };
+
+  /// A page_location of exactly [length] characters.
+  static String pageLocation(int length) {
+    const prefix = 'https://probe.example/';
+    return prefix + 'a' * (length - prefix.length);
   }
 
   /// A strict-mode body of exactly [bytes] bytes of UTF-8 JSON: `view_item_list` events whose items carry
@@ -569,18 +598,290 @@ class _Run {
   );
 }
 
-class _Response {
-  _Response(this.status, this.contentType, this.body);
+class ProbeResponse {
+  ProbeResponse(this.status, this.contentType, this.body);
 
   final int status;
   final String contentType;
   final String body;
 }
 
+/// A validation-only step: its id (1b, 1c, ...), the title printed before it and the body it sends.
+typedef ProbeCheck = ({String id, String title, Map<String, Object?> body});
+
+/// Sends [body] to the validation server and returns its answer, or null when none came.
+typedef PostValidation =
+    Future<ProbeResponse?> Function(Map<String, Object?> body);
+
+/// The bounds of step 1r, the search for the largest body the validation server accepts.
+const int searchLow = 60000;
+const int searchHigh = 129999;
+const int searchTolerance = 512;
+const int maxSearchRequests = 10;
+const String searchTitle =
+    '1r. Question 5: a search for the largest accepted body between $searchLow and $searchHigh bytes, '
+    'to within $searchTolerance bytes';
+
+/// Runs the validation-only steps 1b to 1r through [post], prints each answer to [out], then a summary of
+/// questions 3, 4 and 5. None of them stops the run. Returns the messages of each step by id: null when no
+/// validation answer came, empty when the body was accepted.
+Future<Map<String, List<String>?>> runValidationChecks(
+  ProbeRun run,
+  PostValidation post,
+  Redactor redact,
+  StringSink out,
+) async {
+  Future<List<String>?> check(String title, Map<String, Object?> body) async {
+    out.writeln('\n$title');
+    final answer = await post(body);
+    final messages = answer == null || answer.status != 200
+        ? null
+        : validationMessages(answer.body, redact);
+    if (messages == null) {
+      out.writeln(
+        answer == null
+            ? '   No answer; continuing.'
+            : '   HTTP ${answer.status}, not a validation response; continuing.',
+      );
+    } else if (messages.isEmpty) {
+      out.writeln('   Accepted, no validation messages.');
+    } else {
+      out.writeln('   Refused, with these messages:');
+      for (final message in messages) {
+        out.writeln('   - $message');
+      }
+      final max = statedMax(messages);
+      if (max != null) {
+        out.writeln('   Stated maximum: $max');
+      }
+    }
+    return messages;
+  }
+
+  final results = <String, List<String>?>{};
+  for (final step in run.informationalChecks()) {
+    results[step.id] = await check(step.title, step.body);
+  }
+
+  out.writeln('\n$searchTitle');
+  final search = await searchBodySize(
+    at129999: results['1q'],
+    at130000: results['1i'],
+    probe: (bytes, n) => check(
+      '1r.$n. Question 5, search: a body of exactly $bytes bytes',
+      run.sizedBody(bytes),
+    ),
+  );
+  out.writeln('   ${search.summary}');
+
+  out.writeln('''
+
+Summary of the validation-only steps
+   Question 3 (page_location): ${pageLocationReading({for (final MapEntry(:key, :value) in ProbeRun.pageLocationSteps.entries) value: results[key]})}
+   Question 4 (non-ASCII): ${nonAsciiReading({for (final MapEntry(:key, :value) in ProbeRun.nonAsciiSteps.entries) value: results[key]}, control: results['1g'])}
+   Question 5 (body size): ${search.summary}''');
+  return results;
+}
+
+/// The maximum a validation message states, such as the 100 of "longer than max characters [100]", or
+/// null when none of [messages] states one.
+int? statedMax(List<String> messages) {
+  final pattern = RegExp(
+    r'max(?:imum)?[a-z ]{0,30}\[(\d+)\]',
+    caseSensitive: false,
+  );
+  for (final message in messages) {
+    final match = pattern.firstMatch(message);
+    if (match != null) {
+      return int.parse(match.group(1)!);
+    }
+  }
+  return null;
+}
+
+/// Whether [messages] refuse a body for its size, and for nothing else.
+bool isSizeRefusal(List<String>? messages) =>
+    messages != null &&
+    messages.isNotEmpty &&
+    messages.every((message) => message.toLowerCase().contains('request size'));
+
+/// The result of step 1r: the largest size known to be accepted and the smallest known to be refused for
+/// its size (either may be unknown), how many requests the search sent, and a line for the output.
+typedef SizeSearch = ({
+  int? accepted,
+  int? refused,
+  int requests,
+  String summary,
+});
+
+/// Step 1r. Bisects between [low] and [high] bytes until the bracket is at most [tolerance] wide, with at
+/// most [maxRequests] requests through [probe] (its second argument numbers the request from 1). [probe]
+/// returns the validation messages, as [runValidationChecks] does. The search is skipped when step 1q
+/// ([at129999]) already answers: accepted, the limit is 130,000; not refused for size, there is nothing to
+/// search. [at130000] is step 1i.
+Future<SizeSearch> searchBodySize({
+  required List<String>? at129999,
+  required List<String>? at130000,
+  required Future<List<String>?> Function(int bytes, int request) probe,
+  int low = searchLow,
+  int high = searchHigh,
+  int tolerance = searchTolerance,
+  int maxRequests = maxSearchRequests,
+}) async {
+  String bytes(int n) =>
+      n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+  if (at129999 != null && at129999.isEmpty) {
+    final refused = isSizeRefusal(at130000) ? 130000 : null;
+    return (
+      accepted: 129999,
+      refused: refused,
+      requests: 0,
+      summary: refused == null
+          ? '129,999 bytes accepted (1q); no search was needed.'
+          : '129,999 bytes accepted (1q) and 130,000 refused (1i): the limit is "under 130,000 bytes". '
+                'No search was needed.',
+    );
+  }
+  if (!isSizeRefusal(at129999)) {
+    return (
+      accepted: null,
+      refused: null,
+      requests: 0,
+      summary:
+          'Step 1q gave no refusal for size, so there was nothing to search.',
+    );
+  }
+  var requests = 0;
+  var hi = high;
+  requests++;
+  final atLow = await probe(low, requests);
+  if (isSizeRefusal(atLow)) {
+    return (
+      accepted: null,
+      refused: low,
+      requests: requests,
+      summary:
+          '${bytes(low)} bytes refused for size too: the limit is below the search range.',
+    );
+  }
+  if (atLow == null || atLow.isNotEmpty) {
+    return (
+      accepted: null,
+      refused: hi,
+      requests: requests,
+      summary:
+          'The ${bytes(low)}-byte body got no clean answer; the search stopped.',
+    );
+  }
+  var lo = low;
+  var stopped = '';
+  while (hi - lo > tolerance && requests < maxRequests) {
+    final mid = lo + (hi - lo) ~/ 2;
+    requests++;
+    final answer = await probe(mid, requests);
+    if (answer != null && answer.isEmpty) {
+      lo = mid;
+    } else if (isSizeRefusal(answer)) {
+      hi = mid;
+    } else {
+      stopped =
+          ' The ${bytes(mid)}-byte body got no clean answer; the search stopped there.';
+      break;
+    }
+  }
+  final width = hi - lo <= tolerance
+      ? ''
+      : ' The bracket is wider than ${bytes(tolerance)} bytes.';
+  return (
+    accepted: lo,
+    refused: hi,
+    requests: requests,
+    summary:
+        'The largest accepted body is between ${bytes(lo)} (accepted) and ${bytes(hi)} bytes (refused for size), '
+        'after $requests requests.$stopped$width',
+  );
+}
+
+/// What steps 1d-1f and 1k-1m say about the page_location limit, from the messages by length.
+String pageLocationReading(Map<int, List<String>?> byLength) {
+  final lengths = byLength.keys.toList()..sort();
+  final accepted = [
+    for (final length in lengths)
+      if (byLength[length]?.isEmpty ?? false) length,
+  ];
+  final refused = [
+    for (final length in lengths)
+      if (byLength[length]?.isNotEmpty ?? false) length,
+  ];
+  if (accepted.isEmpty && refused.isEmpty) {
+    return 'no answers.';
+  }
+  final max = statedMax([for (final length in refused) ...byLength[length]!]);
+  final parts = [
+    if (accepted.isNotEmpty) 'accepted up to ${accepted.last} characters',
+    if (refused.isNotEmpty) 'refused from ${refused.first}',
+    max == null ? 'no maximum stated' : 'the server states a maximum of $max',
+  ];
+  final odd =
+      accepted.isNotEmpty && refused.isNotEmpty && refused.first < accepted.last
+      ? ' (not monotonic: refused at ${refused.first} but accepted at ${accepted.last}; read the messages)'
+      : '';
+  return '${parts.join('; ')}.$odd';
+}
+
+/// What steps 1h and 1n-1p say about how a non-ASCII value is counted, from the messages by the number of
+/// `ă` characters. [control] is step 1g, 101 ASCII characters, which must be refused for the others to mean
+/// anything; its stated maximum (100 if none) is the limit.
+///
+/// Each `ă` is one code point, 2 bytes of UTF-8 and 6 characters percent-encoded (%C4%83). An accepted
+/// count n says the server counts at most limit/n units an `ă`; a refused one, more than that. The
+/// readings that fit every answer are named.
+String nonAsciiReading(
+  Map<int, List<String>?> byCount, {
+  required List<String>? control,
+}) {
+  if (control == null) {
+    return 'the control (1g) got no answer, so the other steps tell nothing.';
+  }
+  if (control.isEmpty) {
+    return 'the control (1g, 101 ASCII characters) was accepted: strict mode did not check the length, so '
+        'the other steps tell nothing.';
+  }
+  final limit = statedMax(control) ?? 100;
+  var low = 0.0; // units per character: more than this
+  var high = double.infinity; // and at most this
+  for (final MapEntry(key: count, value: messages) in byCount.entries) {
+    if (messages == null) {
+      continue;
+    }
+    if (messages.isEmpty) {
+      high = min(high, limit / count);
+    } else {
+      low = max(low, limit / count);
+    }
+  }
+  const readings = <String, int>{
+    'code points': 1,
+    'UTF-8 bytes': 2,
+    'the percent-encoded length': 6,
+  };
+  final fits = [
+    for (final MapEntry(:key, :value) in readings.entries)
+      if (value > low && value <= high) '$key ($value per ă)',
+  ];
+  final bracket =
+      'each ă counts more than ${low.toStringAsFixed(2)}'
+      '${high.isFinite ? ' and at most ${high.toStringAsFixed(2)}' : ''} units against a limit of $limit';
+  if (fits.isEmpty) {
+    return '$bracket: neither code points, bytes nor the percent-encoded length; something else.';
+  }
+  return '$bracket: consistent with ${fits.join(' or ')}.';
+}
+
 /// Removes the secret, in every form a server could echo it, and control
 /// characters from text before it is printed.
-class _Redactor {
-  _Redactor(String secret)
+class Redactor {
+  Redactor(String secret)
     : _forms = <String>{
         secret,
         Uri.encodeQueryComponent(secret),
@@ -597,8 +898,20 @@ class _Redactor {
       out = out.replaceAll(form, '<api secret>');
     }
     out = out.replaceAll(RegExp(r'[\x00-\x08\x0b-\x1f\x7f\x9b]'), '');
-    return out.length <= 300 ? out : '${out.substring(0, 300)}…';
+    // At most 300 characters, but the end survives: a validation message states its limit last ("longer
+    // than max characters [100]"), so a long one loses its middle, not its tail.
+    if (out.length <= maxTextLength) {
+      return out;
+    }
+    final head = maxTextLength - keptTailLength - 1;
+    return '${out.substring(0, head)}…${out.substring(out.length - keptTailLength)}';
   }
+
+  /// The longest text [call] returns.
+  static const int maxTextLength = 300;
+
+  /// How many of the last characters of a longer text [call] keeps.
+  static const int keptTailLength = 80;
 }
 
 /// Posts [body] as JSON and reads at most [_maxResponseBytes] of the answer.
@@ -606,7 +919,7 @@ class _Redactor {
 /// printing what happened when the request failed. [recordsData] says whether
 /// the endpoint keeps what it receives, which decides the advice after a
 /// failure once the body has been sent.
-Future<_Response?> _post(
+Future<ProbeResponse?> _post(
   HttpClient client,
   Uri uri,
   Map<String, Object?> body, {
@@ -632,7 +945,7 @@ Future<_Response?> _post(
     final text = const Utf8Decoder(
       allowMalformed: true,
     ).convert(received.takeBytes());
-    return _Response(
+    return ProbeResponse(
       response.statusCode,
       response.headers.contentType?.mimeType ?? 'no content type',
       text,
@@ -663,7 +976,7 @@ Future<_Response?> _post(
   }
 }
 
-bool _ok(_Response response, _Redactor redact) {
+bool _ok(ProbeResponse response, Redactor redact) {
   if (response.status >= 200 && response.status < 300) {
     stdout.writeln(
       '   HTTP ${response.status}. Accepted for delivery; the endpoint '
@@ -681,7 +994,7 @@ bool _ok(_Response response, _Redactor redact) {
 
 /// The validation messages of a /debug/mp/collect response, as printable
 /// lines, or null when [body] is not such a response.
-List<String>? _validationMessages(String body, _Redactor redact) {
+List<String>? validationMessages(String body, Redactor redact) {
   Object? decoded;
   try {
     decoded = jsonDecode(body);
@@ -703,7 +1016,7 @@ List<String>? _validationMessages(String body, _Redactor redact) {
   ];
 }
 
-String _whatToLookFor(_Run run, String measurementId, DateTime sentAt) {
+String _whatToLookFor(ProbeRun run, String measurementId, DateTime sentAt) {
   final control = run.controlClientId;
   final controlNote = control == null
       ? '''
@@ -747,8 +1060,9 @@ Record for docs/analytics_protocol.md, section 10:
    1. Did the events of the generated client_id appear in DebugView? In
       Realtime? In the standard reports? And those of the control?
    2. Which country, if any, was reported?
-   3. The results of steps 1b to 1j, each under its question of section 10
-      (3: page_location, 4: non-ASCII, 5: body size, 6: device, 7: firebase_exp_).
+   3. The results of steps 1b to 1r, each under its question of section 10
+      (3: page_location, 4: non-ASCII, 5: body size, 6: device, 7: firebase_exp_),
+      and the summary printed after them.
    Also the date, the run tag ${run.tag}, and whether a data filter was active.''';
 }
 

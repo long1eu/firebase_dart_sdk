@@ -297,6 +297,8 @@ void _serverValuesErrorsPersistenceLogging(
   final _Same<String> _ = x.plugin.exact;
   final _Same<String?> _ = x.message.exact;
   final _Same<StackTrace?> _ = x.stackTrace.exact;
+  final _Same<DatabasePersistence Function(Future<void>, {Duration timeout})>
+  _ = p.openedAfter.exact;
 
   final Object _ = p;
 

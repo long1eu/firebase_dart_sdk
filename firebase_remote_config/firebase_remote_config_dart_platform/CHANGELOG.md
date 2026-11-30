@@ -21,6 +21,8 @@
   service that `firebase_core` has forgotten. And the `firebase_app_dart` app of the default FlutterFire app outside the
   web has no host, and the providers installed for it have none: `delete()` of that app always fails, so its app is
   never replaced and nothing is taken back from it.
+- README: the status now records the first run in a Linux desktop build against a real project
+  ([`examples/flutterfire_remote_config_on_linux`](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/flutterfire_remote_config_on_linux)).
 - Deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on every platform,
   as the Firestore platform package does. An app created again under the same name, also with other options, then
   gets new clients on a new `firebase_app_dart` app; the `internal` error for other options is left for a

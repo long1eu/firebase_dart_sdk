@@ -3,7 +3,8 @@
 The reference relay of Sign in with Apple for desktop apps and command line tools: the `https` endpoint that
 `AppleWebFlow` of [`secure_flow`](../../secure_flow/secure_flow/README.md#sign-in-with-apple-through-a-relay) needs on
 Windows, Linux and the command line. One `package:shelf` handler with no state and **no Firebase dependency**
-([`lib/apple_relay.dart`](lib/apple_relay.dart); it needs only `shelf`, `http` and `crypto`), and a server around it
+([`lib/apple_relay.dart`](lib/apple_relay.dart); it needs only `shelf`, `http`, `crypto` and `secure_flow`, whose
+`verifyRs256Jwt` checks the token's signature and which has no dependencies itself), and a server around it
 ([`bin/server.dart`](bin/server.dart)) with a [`Dockerfile`](Dockerfile): it runs on any `https` host (Cloud Run, Fly,
 a VPS, ...). For Firebase users, [`../apple_relay_firebase`](../apple_relay_firebase/) is an optional thin wrapper that
 deploys the same handler as a Cloud Functions for Firebase function in Dart.
@@ -30,8 +31,10 @@ It takes Apple's `form_post` (which `AppleWebFlow` always asks for) on one path,
   target is always `http://127.0.0.1:<port>/<path>`: nothing else of the request chooses it, so it is no open
   redirect.
 - Checks the ID token before it forwards anything (on by default): its RS256 signature against Apple's keys
-  (`https://appleid.apple.com/auth/keys`, cached as their `Cache-Control` says; an unknown `kid` fetches them again,
-  at most once a minute), `iss` is `https://appleid.apple.com`, `aud` is your Services ID, `exp` is in the future
+  (`https://appleid.apple.com/auth/keys`, cached as their `Cache-Control` says, for 5 minutes at least and a day at
+  most; an unknown `kid` fetches them again,
+  at most once a minute; a key under 2048 bits or with another exponent than 65537 is refused), `iss` is
+  `https://appleid.apple.com`, `aud` is your Services ID, `exp` is in the future
   (60 seconds of skew). An answer with only `error` (the person cancelled) is forwarded without a token. The app
   and Firebase check the token again (and the nonce, which the relay never sees): this check is a filter, so that
   the relay forwards only real Apple tokens for your app.
@@ -117,11 +120,15 @@ IDs too.
 The relay is one process with no state and no secret: build the image and run it behind TLS anywhere.
 
 ```sh
-docker build -t apple-relay examples/apple_relay
+# From the root of the repository: the relay takes secure_flow from the directory next to it.
+docker build -f examples/apple_relay/Dockerfile -t apple-relay .
 docker run -p 8080:8080 -e APPLE_SERVICES_ID=com.example.app.web apple-relay
 ```
 
-The [`Dockerfile`](Dockerfile) compiles [`bin/server.dart`](bin/server.dart) to a native binary on an empty image. It
+The [`Dockerfile`](Dockerfile) compiles [`bin/server.dart`](bin/server.dart) to a native binary on an empty image;
+[`Dockerfile.dockerignore`](Dockerfile.dockerignore) limits the build context to the two packages. Only BuildKit
+(the default builder since Docker 23) reads that file: another builder, `gcloud builds submit` among them, sends the
+whole repository as the context; the image is the same, the upload is larger. It
 listens on `$PORT` (8080 by default). Put it behind your host's TLS at `https://apple-relay.example.com`, on a host
 name of its own, and allow requests without credentials (Apple and the person's browser come without any).
 
@@ -176,16 +183,20 @@ for itself.
 ### 3b. Cloud Run directly
 
 ```sh
+# From the root of the repository; the image goes to an Artifact Registry repository of the project.
+docker build -f examples/apple_relay/Dockerfile -t us-central1-docker.pkg.dev/my-project/<repo>/apple-relay .
+docker push us-central1-docker.pkg.dev/my-project/<repo>/apple-relay
 gcloud run deploy apple-relay \
   --project my-project --region us-central1 \
-  --source examples/apple_relay \
+  --image us-central1-docker.pkg.dev/my-project/<repo>/apple-relay \
   --allow-unauthenticated \
   --set-env-vars APPLE_SERVICES_ID=com.example.app.web \
   --cpu 1 --memory 256Mi --min-instances 0 --max-instances 2
 ```
 
-`--source` builds the same [`Dockerfile`](Dockerfile). Give it its host with a Cloud Run domain mapping or a load
-balancer for `apple-relay.example.com`, use its `run.app` address as the host, or put the Hosting rewrite above in
+It is the image of the [`Dockerfile`](Dockerfile) above (`gcloud run deploy --source` cannot build it: its build
+context is one directory, and the relay needs `secure_flow` from the repository). Give it its host with a Cloud Run
+domain mapping or a load balancer for `apple-relay.example.com`, use its `run.app` address as the host, or put the Hosting rewrite above in
 front of it (`"serviceId": "apple-relay"`).
 
 ### 4. Check it

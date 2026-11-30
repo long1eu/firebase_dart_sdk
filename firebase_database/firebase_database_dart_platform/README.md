@@ -167,9 +167,29 @@ none. The client keys the cache by app name and database URL, so one directory s
   providers the factories return for the app created again (same options), in whichever order the databases are used;
   `no-app` without an app of the name; the `StateError` below with other options. Deleting that `firebase_app_dart` app
   also closes, once, the clients another package made on it after finding it. With persistence on, the new client opens
-  the cache file the closed one may still hold: when `persistenceFor` returns a new `sqlitePersistence` per call, its
-  first calls wait about 7.5 s for the file; when it returns one object for every call, the client keeps its data in
-  memory for the session.
+  its cache file only after the closed client released it (`DatabasePersistence.openedAfter`, at most 5 s later), so it
+  is durable as soon as the old client's `close()` finishes, which is normally at once; when that close hangs, the
+  worst case is that 5 s wait plus the 7.5 s the store itself waits for a held file. Without that wait the file was still held: with a new `sqlitePersistence` per call the first
+  calls waited about 7.5 s, or the client kept its data in memory for the session when the file stayed held longer;
+  with one persistence object for every call it always kept its data in memory. A close that takes longer than 5 s
+  leaves those outcomes to the store again.
+- The cache keeps pending writes across a delete and create again, as across a restart: once a new client of the same
+  app name and database owns the cache file, it sends again the writes the closed client had not had acknowledged,
+  with the token of the app created again, although their callers got `database-closed`. `openedAfter` changes only
+  when that happens (at the new client's open, instead of after the 7.5 s wait or, with memory only, at a later
+  start), not which writes are sent.
+- The cache is not scoped to a user. If user A writes offline, the app signs A out (or deletes the app) and user B
+  signs in, B's client sends A's pending writes with B's token, and the security rules judge them as B. The same
+  happens after a restart and when the adapter discards a client. The official Android SDK (cache named by database
+  and app name), the iOS SDK (cache directory named by host and namespace) and the JS SDK (no disk cache; its queued
+  writes live in the connection) do not scope the cache per user either; the Android and iOS SDKs also restore and
+  resend persisted writes on startup, with whatever token the new session has (sources in the
+  `firebase_database_dart` changelog entry). Two ways out: (1) have `persistenceFor` return a persistence for a
+  directory chosen per uid (it is called at every client creation but only receives the cache size, so read the
+  current uid from your own state, e.g. a variable your sign-in code sets before it creates the app again), so
+  that each user's writes stay in that user's file; (2) call `clearSqlitePersistence` (from
+  `firebase_database_dart_sqlite`) for the old user's directory, app name and database URL after the old client's
+  `close()` finished and before the next client is created, which drops that user's unsent offline writes.
 - When the persistence or client factory throws, the `firebase_app_dart` app that this package created for that use
   is deleted, so an app created while the delete ran is not left for the app created again.
 - Left open, until the shared `dartAppFor` fix of `firebase_app_dart` 0.2.4 (`FirebaseApp.host`: a
@@ -177,7 +197,11 @@ none. The client keys the cache by app name and database URL, so one directory s
   `firebase_app_dart` apps it created. A `firebase_app_dart` app of the name that this package did not create, found
   while the delete runs, gets the token and App Check providers minted then when it has none (one another package
   created while the delete ran, or one set up before the delete) and is never deleted by this package. After the app
-  is created again the new client uses that app with those providers.
+  is created again the new client uses that app with those providers. Also until then: when no `FirebaseDatabase`
+  object of the name is used after the app is created again, the `firebase_app_dart` app this package created while
+  the delete ran stays, and another adapter that finds it uses it with the providers minted then, as one it did not
+  create, so the next delete does not remove it either; the shared marker, with which any copy deletes an app that
+  outlived its FlutterFire app, closes this.
 - A `DatabaseReference` or `Query` made before a delete reaches the client through its `FirebaseDatabase` object at
   each call: after the delete its `get`, `set`, `onValue` and transactions throw `no-app` (a listen started then gets
   it as an error event; one started before the delete ends, without an error, when the delete closes its client), and

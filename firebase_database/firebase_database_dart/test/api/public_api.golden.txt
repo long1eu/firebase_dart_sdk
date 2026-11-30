@@ -55,6 +55,7 @@ enum DatabaseLogLevel
   static final warning: DatabaseLogLevel
 typedef DatabaseLogger = void Function(DatabaseLogLevel level, String message)
 class DatabasePersistence
+  openedAfter(Future<void> previous, {Duration timeout}): DatabasePersistence
 class DatabaseReference extends Query
   child(String path): DatabaseReference
   get key: String

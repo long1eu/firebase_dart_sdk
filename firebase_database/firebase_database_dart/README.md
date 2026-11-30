@@ -494,7 +494,10 @@ Pending writes survive a restart and are sent again; cached server data answers 
 `package:firebase_database_dart/storage_engine.dart` is the library for writing a persistence engine of your own
 (`databasePersistence`, the engine interface and `InMemoryPersistenceStorageEngine`).
 The cache is kept per app and normalised database URL (two `?ns=` values on one host are two caches), not per signed-in
-user: on a shared machine call `clearSqlitePersistence` at sign-out. One process or isolate owns a cache file at a time;
+user: pending writes of a user who signed out (or whose app was deleted) are sent by the next client of the same app
+name and database URL with that client's token, so the rules judge them as the new user. The official Android and iOS
+SDKs behave the same (their caches are keyed by database and app name, or host and namespace). Either give each user
+their own directory (the uid) or call `clearSqlitePersistence` at sign-out, which drops that user's unsent writes. One process or isolate owns a cache file at a time;
 see [Limits](#limits).
 
 ## Errors

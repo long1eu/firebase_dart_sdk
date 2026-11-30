@@ -1,18 +1,21 @@
-# Builds the relay as a native (AOT) binary on a minimal image. The relay depends on nothing of this
-# repository, so the build context is this directory:
+# Builds the relay as a native (AOT) binary on a minimal image. The relay takes its RS256 check from
+# secure_flow of this repository (a path dependency), so the build context is the repository root;
+# Dockerfile.dockerignore keeps everything but the two packages out of it:
 #
-#   docker build -t apple-relay examples/apple_relay
-#   gcloud run deploy apple-relay --source examples/apple_relay ...   (see README.md)
+#   docker build -f examples/apple_relay/Dockerfile -t apple-relay .      (see README.md)
 
 # The Dart SDK that the relay was tested with (3.12.2), pinned by digest.
 FROM dart:3.12.2@sha256:5ac89dbcae4327278b257920e2786df0f22c87adc630017266b67cfcceef8348 AS build
 
-WORKDIR /src
-COPY pubspec.yaml pubspec.lock ./
+# The same layout as the repository: pubspec.yaml names secure_flow as ../../secure_flow/secure_flow.
+WORKDIR /src/examples/apple_relay
+COPY secure_flow/secure_flow/pubspec.yaml /src/secure_flow/secure_flow/
+COPY secure_flow/secure_flow/lib/ /src/secure_flow/secure_flow/lib/
+COPY examples/apple_relay/pubspec.yaml examples/apple_relay/pubspec.lock ./
 # The versions of pubspec.lock, not newer ones.
 RUN dart pub get --enforce-lockfile
-COPY bin/ bin/
-COPY lib/ lib/
+COPY examples/apple_relay/bin/ bin/
+COPY examples/apple_relay/lib/ lib/
 RUN dart compile exe bin/server.dart -o /src/server
 
 # /runtime holds what an AOT binary needs on an empty image: the C library, the DNS resolver and the

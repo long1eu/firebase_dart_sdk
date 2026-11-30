@@ -80,6 +80,8 @@ jobs:
       publicapi: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.publicapi == 'true' }}
       # Whether the change touches the release planning tool or the workflow that runs it.
       releaseplan: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.releaseplan == 'true' }}
+      # Whether the change touches the Analytics probe or its tests.
+      analyticsprobe: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.analyticsprobe == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -274,6 +276,10 @@ jobs:
             releaseplan:
               - 'tool/release_plan/**'
               - '.github/workflows/publish.yml'
+              - '.github/workflows/ci.yml'
+            analyticsprobe:
+              - 'tool/analytics_probe.dart'
+              - 'tool/analytics_probe_test/**'
               - '.github/workflows/ci.yml'
 
   # The unit suite (tool/test_all.sh) runs in two parallel legs per SDK: cloud_firestore_dart
@@ -600,6 +606,29 @@ jobs:
           sdk: stable
       - name: Test the tool
         working-directory: tool/release_plan
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test
+
+  # The Analytics probe (tool/analytics_probe.dart): its analysis, format and unit tests against a
+  # fake validation server (tool/analytics_probe_test, no network). Waits only for the path filter.
+  analytics-probe:
+    name: Analytics probe (Dart stable)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.analyticsprobe == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Test the probe
+        working-directory: tool/analytics_probe_test
         run: |
           dart pub get
           dart analyze --fatal-infos

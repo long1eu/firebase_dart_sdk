@@ -12,6 +12,9 @@ environment:
 dependencies:
   crypto: ^3.0.3
   http: ^1.2.0
+  # verifyRs256Jwt of package:secure_flow/crypto.dart (0.4.2). secure_flow has no dependencies.
+  secure_flow:
+    path: ../../secure_flow/secure_flow
   shelf: ^1.4.0
 
 dev_dependencies:
