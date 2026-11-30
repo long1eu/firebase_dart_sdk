@@ -1,26 +1,36 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:secure_flow/src/discovery.dart';
-import 'package:secure_flow/src/secrets.dart';
-
-/// The largest cache file read: 1 MiB. A larger one is a miss.
-const int _maxFileBytes = 1024 * 1024;
+import 'package:secure_flow/src/oidc_file_store_io.dart';
 
 /// An [OidcConfigurationCache] in one JSON file at [path], which the app chooses (the library
 /// never picks a location on disk). Entries are keyed by issuer.
 ///
-/// * A file that is missing, unreadable, larger than 1 MiB or not in this format is a miss, and
-///   the next write replaces it.
+/// * A file that is missing, larger than 1 MiB, nested more than 32 levels deep or not in this
+///   format is a miss, and the next write replaces it. A file that exists but cannot be read is a
+///   miss too; a write then throws and leaves it (on Windows the read is first tried again for up
+///   to 250 ms while the file is in use), so that a refused read does not drop the other issuers'
+///   entries. A missing directory is created by the first write (its parent must exist).
 /// * Writes go to a new file next to [path] that is then renamed over it, so a reader sees the old
-///   file or the new one, never a part. Writes of one object run one after the other; with
+///   file or the new one, never a part. On Windows, which refuses to replace a file while it is
+///   open, the rename is tried again for up to 250 ms; a write that still fails throws, as every
+///   failed write does, and leaves the old file. Writes of one object run one after the other; with
 ///   several processes, the last write wins.
 /// * Whoever can write the file chooses the endpoints (see [OidcConfigurationCache]): put it in a
-///   directory only this user can write.
+///   directory only this user can write. On Linux and macOS this is checked: a file that the group
+///   or other users can write is a miss (and the next write replaces it), and while they can write
+///   the directory every read is a miss and every write throws (nothing is logged: the write's
+///   `FileSystemException` says to `chmod 700` it). An app whose umask is `002` (user-private
+///   groups, as several Linux distributions set it) makes `0775` directories: let the first write
+///   create the directory, which it makes `0700` whatever the umask, or `chmod 700` it. Only the mode of the directory is checked, not its owner (`dart:io` does not
+///   tell it) nor its parents, and symbolic links are followed: every directory above the file
+///   must belong to this user (or root). A program run as root that caches inside a directory an
+///   ordinary user owns follows a link that user plants there. Each new file is written in a new
+///   directory that only this user can open and is made owner-only (`chmod 600`, so `chmod` must be
+///   on the `PATH`) before anything is written to it, whatever the umask; the rename keeps that
+///   mode. On Windows nothing is checked: the file inherits the ACL of its folder, so use a folder
+///   in the user's profile (`%LOCALAPPDATA%\<app>`).
 final class FileOidcConfigurationCache implements OidcConfigurationCache {
   /// A cache in the file at [path].
-  FileOidcConfigurationCache(this.path) {
+  FileOidcConfigurationCache(this.path) : _store = OidcFileStore(path) {
     if (path.isEmpty) {
       throw ArgumentError.value(path, 'path', 'must not be empty');
     }
@@ -29,75 +39,14 @@ final class FileOidcConfigurationCache implements OidcConfigurationCache {
   /// The file.
   final String path;
 
-  Future<void> _writes = Future<void>.value();
+  final OidcFileStore _store;
 
   @override
-  Future<OidcCacheEntry?> read(Uri issuer) async {
-    final OidcCacheEntry? entry = OidcCacheEntry.fromJson(
-      (await _load())[issuer.toString()],
-    );
-    return entry != null && entry.issuer.toString() == issuer.toString()
-        ? entry
-        : null;
-  }
+  Future<OidcCacheEntry?> read(Uri issuer) => _store.read(issuer);
 
   @override
-  Future<void> write(OidcCacheEntry entry) => _update(
-    (Map<String, Object?> entries) =>
-        entries[entry.issuer.toString()] = entry.toJson(),
-  );
+  Future<void> write(OidcCacheEntry entry) => _store.write(entry);
 
   @override
-  Future<void> remove(Uri issuer) => _update(
-    (Map<String, Object?> entries) => entries.remove(issuer.toString()),
-  );
-
-  Future<void> _update(void Function(Map<String, Object?> entries) change) {
-    final Future<void> next = _writes.then<void>((_) async {
-      final Map<String, Object?> entries = await _load();
-      change(entries);
-      await _replace(
-        jsonEncode(<String, Object?>{'version': 1, 'entries': entries}),
-      );
-    });
-    _writes = next.then<void>((_) {}, onError: (_) {});
-    return next;
-  }
-
-  Future<Map<String, Object?>> _load() async {
-    try {
-      final File file = File(path);
-      if (await file.length() > _maxFileBytes) {
-        return <String, Object?>{};
-      }
-      final Object? json = jsonDecode(await file.readAsString());
-      if (json is Map<String, Object?> &&
-          json['version'] == 1 &&
-          json['entries'] is Map<String, Object?>) {
-        return Map<String, Object?>.of(
-          json['entries']! as Map<String, Object?>,
-        );
-      }
-    } on Object {
-      // Missing, unreadable or corrupt: a miss.
-    }
-    return <String, Object?>{};
-  }
-
-  Future<void> _replace(String contents) async {
-    final File temporary = File(
-      '$path.${randomUnreservedString(12).replaceAll('~', '_')}.tmp',
-    );
-    try {
-      await temporary.writeAsString(contents, flush: true);
-      await temporary.rename(path);
-    } on Object {
-      try {
-        await temporary.delete();
-      } on Object {
-        // Never created.
-      }
-      rethrow;
-    }
-  }
+  Future<void> remove(Uri issuer) => _store.remove(issuer);
 }
