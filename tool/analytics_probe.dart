@@ -17,6 +17,7 @@
 //   read -rs GA_API_SECRET && export GA_API_SECRET
 //   dart tool/analytics_probe.dart              # prints the plan, sends nothing
 //   dart tool/analytics_probe.dart --yes        # sends
+//   dart tool/analytics_probe.dart --yes --validate-only   # records nothing
 //
 // Only dart: libraries, so it runs with a plain `dart` and no pub get. Its unit
 // tests, with a fake validation server, are in tool/analytics_probe_test.
@@ -30,6 +31,7 @@ import 'dart:typed_data';
 const String _usage = '''
 Usage: dart tool/analytics_probe.dart [--yes] [--control-client-id=ID]
                                       [--region=global|eu] [--print]
+                                      [--validate-only]
 
 Environment:
   GA_MEASUREMENT_ID  the Measurement ID of a GA4 web data stream (G-...)
@@ -38,6 +40,8 @@ Environment:
 --control-client-id  a client id that gtag.js used on that stream (the _ga
                      cookie of a page tagged with it); the same events are
                      sent under it as a positive control
+--validate-only      stops before /mp/collect: only the validation server is
+                     asked, and nothing is recorded
 Without --yes it prints what it would send and sends nothing.
 --print prints the request bodies and exits; it needs no secret.''';
 
@@ -52,11 +56,14 @@ const int _maxResponseBytes = 64 * 1024;
 Future<void> main(List<String> args) async {
   var yes = false;
   var printOnly = false;
+  var validateOnly = false;
   var region = 'global';
   String? controlClientId;
   for (final arg in args) {
     if (arg == '--yes') {
       yes = true;
+    } else if (arg == '--validate-only') {
+      validateOnly = true;
     } else if (arg == '--print') {
       printOnly = true;
     } else if (arg == '--region=eu' || arg == '--region=global') {
@@ -154,6 +161,11 @@ Future<void> main(List<String> args) async {
   final controlStep = control == null
       ? ''
       : '\n  4. /mp/collect, the same 3 events under the control client_id;';
+  final collectSteps = validateOnly
+      ? 'Nothing goes to /mp/collect (--validate-only).'
+      : '  2. /mp/collect, ${run.debugEventNames.length} events with debug_mode, for DebugView;\n'
+            '  3. /mp/collect, ${run.reportingEventNames.length} events without debug_mode, for Realtime and the reports;$controlStep\n'
+            'with the user property probe_kind=measurement_protocol.';
   stdout.writeln('''
 Analytics reporting probe
   stream       $measurementId
@@ -174,9 +186,7 @@ It sends:
      1i, 1j, 1q bodies of 130,000, 133,120 and 129,999 bytes, and 1r a search for the
      largest accepted body, at most $maxSearchRequests requests (question 5);
      then a summary of the answers;
-  2. /mp/collect, ${run.debugEventNames.length} events with debug_mode, for DebugView;
-  3. /mp/collect, ${run.reportingEventNames.length} events without debug_mode, for Realtime and the reports;$controlStep
-with the user property probe_kind=measurement_protocol.''');
+$collectSteps''');
 
   if (!yes) {
     stdout.writeln(
@@ -249,6 +259,11 @@ with the user property probe_kind=measurement_protocol.''');
       redact,
       stdout,
     );
+
+    if (validateOnly) {
+      stdout.writeln('\nStopped before /mp/collect: nothing was recorded.');
+      return;
+    }
 
     final steps = <(String, Map<String, Object?>)>[
       ('2. /mp/collect, for DebugView', run.debugBody()),
