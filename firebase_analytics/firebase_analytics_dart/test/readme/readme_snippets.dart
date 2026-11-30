@@ -36,8 +36,8 @@ Future<void> analyticsReadmeLine21() async {
   }
 }
 
-// README.md:71
-Future<void> analyticsReadmeLine71() async {
+// README.md:75
+Future<void> analyticsReadmeLine75() async {
   final FirebaseAnalytics gtag = FirebaseAnalytics(
     app,
     transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),

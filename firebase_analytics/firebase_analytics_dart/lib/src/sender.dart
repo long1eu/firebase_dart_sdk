@@ -79,8 +79,9 @@ class OutgoingRequest {
 }
 
 /// What [AnalyticsSender.send] tells `stillWanted` about the ID token of the request: [none] when the
-/// request carries none; otherwise the uid of the provider read at once after the token, or [untrusted]
-/// when it could not be read, is empty, or is not the `sub` of a Firebase ID token.
+/// request carries none; otherwise the uid that the provider answered both just before the token was asked
+/// for and at once after it came, or [untrusted] when it could not be read, is empty, changed in between, or
+/// is not the `sub` of a Firebase ID token.
 @internal
 abstract final class TokenUser {
   /// The request carries no ID token.
@@ -333,16 +334,21 @@ class AnalyticsSender {
     return (headers, TokenUser.none);
   }
 
+  /// The uid of [provider], null when it cannot be read or is empty.
+  static String? _uidOf(AuthTokenProvider provider) {
+    try {
+      final String? uid = provider.uid;
+      return uid == null || uid.isEmpty ? null : uid;
+    } on Object {
+      return null;
+    }
+  }
+
   /// The uid of [provider], which gave [token], read now: [TokenUser.untrusted] when it cannot be read or
   /// is empty, or when [token] is a Firebase ID token of another user (its `sub` claim).
   static String? _tokenUser(AuthTokenProvider provider, GetTokenResult token) {
-    final String? uid;
-    try {
-      uid = provider.uid;
-    } on Object {
-      return TokenUser.untrusted;
-    }
-    if (uid == null || uid.isEmpty) {
+    final String? uid = _uidOf(provider);
+    if (uid == null) {
       return TokenUser.untrusted;
     }
     final Map<String, dynamic> claims = token.claims;
@@ -369,14 +375,22 @@ class AnalyticsSender {
       return null;
     }
     try {
-      final GetTokenResult result = await provider
+      // Before the token is asked for too: the provider may choose it now, and the user come back by the time
+      // it answers.
+      final String? before = _uidOf(provider);
+      final (String, String?) idToken = await provider
           .getAccessToken(forceRefresh: false)
+          // At once after the token, before any other code runs: the user it was read for. A user who comes
+          // and goes inside getAccessToken shows only in the token, hence its `sub`.
+          .then((GetTokenResult result) {
+            final String? after = _tokenUser(provider, result);
+            return (
+              result.token,
+              after == before ? after : TokenUser.untrusted,
+            );
+          })
           .timeout(tokenTimeout);
-      // At once after the token, with no await of this client in between: the user it was read for. A user
-      // who comes and goes inside getAccessToken shows only in the token, hence its `sub`.
-      return result.token.isEmpty
-          ? null
-          : (result.token, _tokenUser(provider, result));
+      return idToken.$1.isEmpty ? null : idToken;
     } on FirebaseNoSignedInUserException {
       return null;
     } on FirebaseApiNotAvailableException {

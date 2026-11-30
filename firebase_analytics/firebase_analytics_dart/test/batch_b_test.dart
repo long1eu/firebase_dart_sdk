@@ -324,6 +324,7 @@ void main() {
         EndpointRefused() => 'refused',
         EndpointUnavailable() => 'unavailable',
         RequestRejected() => 'rejected',
+        IdTokenOfAnotherUser() => 'token',
         IdTokenUnavailable() => 'token',
         EventsHeldForUser() => 'held',
         UserUnreadable() => 'user',

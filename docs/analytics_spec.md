@@ -143,8 +143,10 @@ format, and where it departs from gtag.js, are in [analytics_gtag.md](analytics_
 this section is about the two Measurement Protocol transports.
 
 - **Relay** posts the Measurement Protocol body, without the secret, to a URL of the developer's server.
-  It attaches the App Check token from `app.appCheckProvider` and, when a user is signed in, the ID token
-  from `app.authProvider`, under the same rules as the other packages (design rule 5: https, a
+  It attaches the App Check token from `app.appCheckProvider` and, to the events of the user signed in now
+  (each event records the user signed in when it was logged), the ID token from `app.authProvider`. The events
+  of nobody go without one and those of other users wait; a provider whose `uid` is null (a service account)
+  authenticates nothing. All that under the same rules as the other packages (design rule 5: https, a
   loopback host, or nothing). The server checks those tokens, adds `api_secret` and forwards the body.
   The package ships an example relay in `examples/` (a few dozen lines on `shelf`) and documents the
   checks a relay must do: rate limits per user or App Check token, a size cap, and passing the body on

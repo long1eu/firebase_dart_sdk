@@ -33,15 +33,10 @@ class _Auth extends AuthTokenProvider {
 
   String? _uid;
 
-  /// When set, the next read of [uid] answers this once.
-  String? _nextRead;
   bool throwOnRead = false;
 
   /// The token given for a uid; a plain string by default.
   String Function(String uid) tokenFor = (String uid) => 'token-of-$uid';
-
-  /// Run once the token is chosen, before it is returned: a user change in the middle of the read.
-  void Function()? afterToken;
 
   /// Completed by a test to let a pending token read finish; null answers at once.
   Completer<void>? gate;
@@ -55,11 +50,6 @@ class _Auth extends AuthTokenProvider {
   String? get uid {
     if (throwOnRead) {
       throw StateError('no uid');
-    }
-    final String? once = _nextRead;
-    if (once != null) {
-      _nextRead = null;
-      return once;
     }
     return _uid;
   }
@@ -75,8 +65,6 @@ class _Auth extends AuthTokenProvider {
       throw FirebaseNoSignedInUserException('No user is signed in.');
     }
     final GetTokenResult result = GetTokenResult(tokenFor(user));
-    afterToken?.call();
-    afterToken = null;
     return result;
   }
 
@@ -356,29 +344,7 @@ void main() {
       expect(await store.read(run.queueKey), contains('"au":"alice"'));
     });
 
-    test('A, then B during the token read, then A again: not sent with B\'s '
-        'token', () async {
-      final _Auth auth = _Auth('alice')..gate = Completer<void>();
-      final _Run run = _Run('q-${_n++}', AnalyticsStore.memory(), auth);
-      await run.analytics.logEvent(name: 'level_up');
-      // The app reads a token when the provider is installed; wait for the read of the request.
-      auth.asked = Completer<void>();
-      final Future<void> flushed = run.analytics.flush();
-      await auth.asked.future;
-      // Bob's token, then Alice again at once: only the read right after the token sees Bob.
-      auth
-        ..uid = 'bob'
-        ..afterToken = () {
-          auth
-            .._nextRead = 'bob'
-            ..uid = 'alice';
-        };
-      auth.gate!.complete();
-      await flushed;
-      expect(run.sent, isEmpty);
-      expect(await run.analytics.queuedEventCount, 1);
-      await run.end();
-    });
+    // A, then B around the end of the token read, then A again: in wrong_user_test.dart.
 
     test('a Firebase ID token of another user than the uid says', () async {
       final _Auth auth = _Auth('alice')..tokenFor = (String _) => _jwt('bob');

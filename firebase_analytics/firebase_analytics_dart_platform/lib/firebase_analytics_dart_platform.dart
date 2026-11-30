@@ -53,6 +53,7 @@ export 'package:firebase_analytics_dart/firebase_analytics_dart.dart'
         EventNotEncoded,
         EventsExpired,
         EventsHeldForUser,
+        IdTokenOfAnotherUser,
         IdTokenUnavailable,
         QueueOverflow,
         RequestFailed,

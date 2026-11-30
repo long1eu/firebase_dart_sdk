@@ -291,6 +291,19 @@ final class EventsHeldForUser extends AnalyticsWarning {
       'signs in again.';
 }
 
+/// The app's auth provider gave an ID token that is not of the user its uid names (the `sub` of the token is
+/// another, or the uid could not be read when the token came). The request was not sent; the events of that
+/// user stay queued and are tried again later, and those of the others go on.
+final class IdTokenOfAnotherUser extends AnalyticsWarning {
+  /// The token was not of the user the events belong to.
+  const IdTokenOfAnotherUser();
+
+  @override
+  String get message =>
+      'the ID token is not of the user that the auth provider names (its uid); the events of that user stay '
+      'queued and are tried again later.';
+}
+
 /// The uid of the app's auth provider could not be read. Until it can, the events logged go without an ID
 /// token, and the queued events of a user wait.
 final class UserUnreadable extends AnalyticsWarning {

@@ -5,13 +5,34 @@
   that carries ID tokens, a request holds the events of one user. Those of nobody go without an `Authorization`
   header, also while a user is signed in (App Check still goes); those of another user than the one signed in wait,
   across restarts, until that user signs in again or they are 72 hours old. A request whose token turns out to be
-  another user's is not sent. Other transports carry no ID token and send everything as before. A provider must
-  answer `uid` for the user whose token it gives: with a null `uid` (`OAuthTokenProvider`) events are nobody's and
-  no longer carry its token.
+  another user's is not sent (`IdTokenOfAnotherUser`). Other transports carry no ID token and send everything as
+  before. The user is read when `logEvent` or `logScreenView` is called, so an event that is not awaited before a
+  sign-in stays its caller's. It is what the provider answers then: after a sign-in with FlutterFire Auth, whose
+  bridge answers the user before until its event arrives, await `waitForCurrentUser()` before logging.
+- **Breaking: a provider whose `uid` is null no longer authenticates events.** That is every provider without users:
+  a service account, `OAuthTokenProvider`. Its requests carry no `Authorization` header. A relay behind Cloud Run
+  that allows authenticated callers only (IAM), or with `REQUIRE_USER=true`, answers 401 or 403 to all of them: the
+  events stay queued and are dropped when they are 72 hours old. There is no way to opt in yet. Use a relay that
+  takes anonymous requests (App Check still goes), or `AnalyticsTransport.direct` on a server.
+- A request token must be of the provider's user both just before it is asked for and at once after it came. A user
+  who comes and goes inside the provider's own `getAccessToken` shows only in a token that names its user (the `sub`
+  of a Firebase ID token), not in an opaque one.
+- **One user's events no longer hold back another's.** Users whose token is refused, or is not theirs, are retried
+  each with their own backoff. A refused request of one user next to a delivered one of another stopped the retries
+  (`SendingStopped(ArgumentError)`); it no longer does.
+- **A client that is over does not touch the queue and the state of the client after it.** The stored queue belongs
+  to the client that read it last, and only that one writes or drops it; a client that takes over waits for a write
+  on its way. A client in use whose queue another read warns once (`StoreWriteFailed`) and keeps its events in memory
+  only. A client that read nothing does not read the store when it is closed while another is in use or was created
+  later. A call that comes to its turn after a close and a takeover fails with a `StateError`.
+- Added `AnalyticsEventUser` and `user:` of `logEvent` and `logScreenView`, for integrations that wait between their
+  caller's call and the client's.
+- Limit: a drop that the store refused is known to the clients on that store object in that process only. Another
+  store object on the same directory, or a restart, reads the events again; they still go for their own user alone.
 - The queue is stored under `queue2` instead of `queue`, so that an earlier version does not send these events with
   whichever user is signed in. A queue of an earlier version, which does not say for whom, is read once, sent
   without an ID token, and removed.
-- Added the warnings `EventsHeldForUser` and `UserUnreadable` (the provider's `uid` throws: events go without an ID
+- Added the warnings `EventsHeldForUser`, `IdTokenOfAnotherUser` (the ID token is not of the user the provider names) and `UserUnreadable` (the provider's `uid` throws: events go without an ID
   token). A `switch` over the sealed `AnalyticsWarning` needs a case for each.
 - A relay's 401 or 403 no longer holds back the events of the other users (nobody among them) in the same pass.
 - **Security: the drop of the queue when the app is deleted reaches the store.** The store's keys and a relay's

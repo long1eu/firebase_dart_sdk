@@ -30,7 +30,7 @@ anyone can extract it and send fake events into your property.
 
 | Transport | Use it for | The secret |
 |---|---|---|
-| `AnalyticsTransport.relay(Uri)` | Apps. Recommended. | Only on your server. The client sends the App Check token and, when someone is signed in, the ID token; the relay checks them, adds the secret and forwards the body. |
+| `AnalyticsTransport.relay(Uri)` | Apps. Recommended. | Only on your server. The client sends the App Check token and, for an event of a signed-in user, that user's ID token; the relay checks them, adds the secret and forwards the body. |
 | `AnalyticsTransport.direct(apiSecret: ...)` | Servers and internal tools. | In the program. |
 | `AnalyticsTransport.gtag(measurementId: ...)` | Experimental. Apps that cannot run a relay. | None. |
 
@@ -232,6 +232,12 @@ which is as long as the protocol takes a timestamp. By status:
 | 2xx | Delivered. |
 | 401, 403, 408, 429, 5xx, no network, a timeout | The events stay queued and are retried with backoff (2 s doubling to 5 minutes). 401 and 403 are kept because a wrong relay setting or an expired token is fixed on your side, and the events should survive until it is. |
 | any other 4xx | The request can never succeed: its events are dropped, with a warning to `onWarning`. |
+
+Over a relay, an event goes with the ID token of the user who was signed in when it was logged, and with no other.
+The events of nobody go without a token; those of a user who signed out wait, up to 72 hours, until that user is
+back. Only Firebase users count: the token of a service account (`OAuthTokenProvider`, whose `uid` is null) is never
+sent, so a relay with `REQUIRE_USER=true`, or on Cloud Run for authenticated callers only, answers 401 or 403 to its
+events. With FlutterFire Auth, await `waitForCurrentUser()` of the token provider after a sign-in, before you log.
 
 Delivery is **at least once**. A request that times out may still have arrived, and its events are sent again; the
 Measurement Protocol cannot recognise a repeated request. `onWarning` receives what the client cannot throw (a

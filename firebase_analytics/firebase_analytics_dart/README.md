@@ -46,6 +46,10 @@ Future<void> main() async {
   program shipped to users anyone can extract it. Apps should use `AnalyticsTransport.relay`: events go to a
   server you run, which checks the App Check and ID tokens, adds the secret and forwards the body to Google.
   `AnalyticsTransport.direct(apiSecret: …)` is for servers and internal tools only.
+- **Only Firebase users are authenticated.** Over a relay each event goes with the ID token of the user signed in
+  when it was logged, or without one. A service account (`OAuthTokenProvider`, whose `uid` is null) is nobody: its
+  token is never sent, so a relay with `REQUIRE_USER=true`, or on Cloud Run for authenticated callers only, refuses
+  its events.
 - **A web stream.** Events go to a GA4 web data stream and show as web traffic. App streams need an app
   instance id that only the native SDKs can produce.
 - **Invalid events throw** a `FirebaseAnalyticsException`, where the native SDKs drop them silently. The
