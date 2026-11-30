@@ -1,0 +1,24 @@
+name: Scratch relay checks
+on:
+  push:
+    branches: [scratch/relay-checks-linux-majors]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: 3.13.7
+      - run: bash scratch_relay/run_linux_ci.sh scratch_relay out
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relay-checks
+          path: out
+          retention-days: 7
