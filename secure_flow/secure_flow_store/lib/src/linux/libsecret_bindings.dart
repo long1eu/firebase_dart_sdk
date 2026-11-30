@@ -1,6 +1,9 @@
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
+import 'package:secure_flow_store/src/failure.dart';
+import 'package:secure_flow_store/src/linux/read_rules.dart';
+import 'package:secure_flow_store/src/linux/secret_service_checks.dart';
 import 'package:secure_flow_store/src/secret_store.dart';
 import 'package:secure_flow_store/src/secret_text.dart';
 
@@ -12,13 +15,6 @@ const int _attributeString = 0;
 
 /// `SECRET_SCHEMA_NONE`: the `xdg:schema` attribute is matched too.
 const int _schemaNone = 0;
-
-/// `SECRET_SERVICE_NONE` and `SECRET_COLLECTION_NONE`: open without loading
-/// collections or items, and without asking to unlock anything.
-const int _flagsNone = 0;
-
-/// `SECRET_ERROR_IS_LOCKED`.
-const int _secretErrorIsLocked = 2;
 
 /// `SecretSchemaAttribute`.
 final class SecretSchemaAttribute extends Struct {
@@ -147,16 +143,6 @@ typedef _ClearDart =
       _Str,
       Pointer<Void>,
     );
-typedef _ServiceGetC = Pointer<Void> Function(Int32, Pointer<Void>, _Err);
-typedef _ServiceGetDart = Pointer<Void> Function(int, Pointer<Void>, _Err);
-typedef _ForAliasC =
-    Pointer<Void> Function(Pointer<Void>, _Str, Int32, Pointer<Void>, _Err);
-typedef _ForAliasDart =
-    Pointer<Void> Function(Pointer<Void>, _Str, int, Pointer<Void>, _Err);
-typedef _GetLockedC = Int32 Function(Pointer<Void>);
-typedef _GetLockedDart = int Function(Pointer<Void>);
-typedef _UnrefC = Void Function(Pointer<Void>);
-typedef _UnrefDart = void Function(Pointer<Void>);
 typedef _FreeStringC = Void Function(_Str);
 typedef _FreeStringDart = void Function(_Str);
 typedef _ErrorFreeC = Void Function(Pointer<GError>);
@@ -191,18 +177,7 @@ class LibsecretBindings {
           .lookupFunction<_QuarkToStringC, _QuarkToStringDart>(
             'g_quark_to_string',
           ),
-      _serviceGet = library.lookupFunction<_ServiceGetC, _ServiceGetDart>(
-        'secret_service_get_sync',
-      ),
-      _forAlias = library.lookupFunction<_ForAliasC, _ForAliasDart>(
-        'secret_collection_for_alias_sync',
-      ),
-      _getLocked = library.lookupFunction<_GetLockedC, _GetLockedDart>(
-        'secret_collection_get_locked',
-      ),
-      _objectUnref = library.lookupFunction<_UnrefC, _UnrefDart>(
-        'g_object_unref',
-      ),
+      _checks = SecretServiceChecks.lookup(library),
       schema = _newSchema(schemaName);
 
   /// Loads libsecret ([libsecretName]) and looks up every symbol.
@@ -232,10 +207,7 @@ class LibsecretBindings {
   final _StoreDart _store;
   final _LookupDart _lookup;
   final _ClearDart _clear;
-  final _ServiceGetDart _serviceGet;
-  final _ForAliasDart _forAlias;
-  final _GetLockedDart _getLocked;
-  final _UnrefDart _objectUnref;
+  final SecretServiceChecks _checks;
   final _FreeStringDart _passwordFree;
   final _ErrorFreeDart _errorFree;
   final _QuarkToStringDart _quarkToString;
@@ -243,33 +215,66 @@ class LibsecretBindings {
   /// Stores [secret] for [service] and [account] in the default collection,
   /// with [label] as its label.
   void store(String service, String account, String label, String secret) {
-    using((Arena arena) {
-      final _Err error = _newError(arena);
-      final _Str password = secret.toNativeUtf8(allocator: arena);
-      try {
-        _store(
-          schema,
-          nullptr,
-          label.toNativeUtf8(allocator: arena),
-          password,
-          nullptr,
-          error,
-          _serviceName(arena),
-          service.toNativeUtf8(allocator: arena),
-          _accountName(arena),
-          account.toNativeUtf8(allocator: arena),
-          nullptr,
-        );
-      } finally {
-        _wipe(password);
-      }
-      _check(error, 'secret_password_store_sync');
-    });
+    _guard(
+      () => using((Arena arena) {
+        final _Err error = _newError(arena);
+        final _Str password = secret.toNativeUtf8(allocator: arena);
+        try {
+          _store(
+            schema,
+            nullptr,
+            label.toNativeUtf8(allocator: arena),
+            password,
+            nullptr,
+            error,
+            _serviceName(arena),
+            service.toNativeUtf8(allocator: arena),
+            _accountName(arena),
+            account.toNativeUtf8(allocator: arena),
+            nullptr,
+          );
+        } finally {
+          _wipe(password);
+        }
+        _check(error, 'secret_password_store_sync');
+      }),
+    );
   }
 
   /// The secret of [service] and [account], or null when there is none. The
   /// native copy is wiped and freed once it is decoded.
-  String? lookup(String service, String account) {
+  ///
+  /// libsecret returns no secret and no error when the item is in a
+  /// collection that stays locked (no prompter, a dismissed prompt). So a
+  /// read that finds nothing asks, without a prompt, whether a matching item
+  /// is locked in any collection, and whether the default collection is
+  /// locked (a keyring loaded locked from disk may show no items); either
+  /// fails the read with `secret-error` 2. A matching item that is unlocked
+  /// by then is read once more. A failure of these questions fails the
+  /// read: it never answers "no secret" on a question it could not ask. A
+  /// libsecret that lacks the functions of a question does not ask it.
+  String? lookup(String service, String account) =>
+      _guard(() => _lookupOnce(service, account, again: true));
+
+  String? _lookupOnce(String service, String account, {required bool again}) {
+    final String? found = _lookupPassword(service, account);
+    if (found != null) {
+      return found;
+    }
+    return using(
+      (Arena arena) => resolveEmptyLookup(
+        search: () => _checks.searchItems(arena, <String, String>{
+          'service': service,
+          'account': account,
+        }, _check),
+        defaultLocked: () => _checks.defaultCollectionLocked(arena, _check),
+        lookupAgain: () =>
+            again ? _lookupOnce(service, account, again: false) : null,
+      ),
+    );
+  }
+
+  String? _lookupPassword(String service, String account) {
     return using((Arena arena) {
       final _Err error = _newError(arena);
       final _Str password = _lookup(
@@ -284,20 +289,6 @@ class LibsecretBindings {
       );
       _check(error, 'secret_password_lookup_sync');
       if (password == nullptr) {
-        if (_defaultCollectionLocked(arena)) {
-          // libsecret returns no secret and no error when the collection
-          // stays locked (no prompter, a dismissed prompt), and a locked
-          // collection loaded from disk shows none of its items: that is
-          // not "no secret".
-          throw const SecretStoreError(
-            function: 'secret_password_lookup_sync',
-            domain: 'secret-error',
-            status: _secretErrorIsLocked,
-            message:
-                'no secret was found and the default collection is locked: '
-                'it may hold one',
-          );
-        }
         return null;
       }
       try {
@@ -313,64 +304,43 @@ class LibsecretBindings {
     });
   }
 
-  /// Whether the default collection of the Secret Service exists and is
-  /// locked, asked without loading items or prompting. False when there is
-  /// no default collection, or when the question itself fails: the lookup
-  /// before it found no secret without an error, and stays the answer then.
-  bool _defaultCollectionLocked(Arena arena) {
-    final _Err error = _newError(arena);
-    final Pointer<Void> service = _serviceGet(_flagsNone, nullptr, error);
-    if (_discard(error) || service == nullptr) {
-      return false;
-    }
+  /// Runs [call]; a failure to reach the Secret Service (unreachable) on a
+  /// session bus where nothing owns `org.freedesktop.secrets` and none can
+  /// be started becomes a [SecretStoreError] of [secretServiceAbsent], which
+  /// is unavailable: no Secret Service will answer in this run.
+  T _guard<T>(T Function() call) {
     try {
-      final Pointer<Void> collection = _forAlias(
-        service,
-        'default'.toNativeUtf8(allocator: arena),
-        _flagsNone,
-        nullptr,
-        error,
+      return call();
+    } on SecretStoreError catch (e) {
+      final SecretStoreError explained = explainUnreachable(
+        e,
+        _checks.secretServiceAbsent,
       );
-      if (_discard(error) || collection == nullptr) {
-        return false;
+      if (identical(explained, e)) {
+        rethrow;
       }
-      try {
-        return _getLocked(collection) != 0;
-      } finally {
-        _objectUnref(collection);
-      }
-    } finally {
-      _objectUnref(service);
+      throw explained;
     }
-  }
-
-  /// Frees the `GError` in [error], if any; whether there was one.
-  bool _discard(_Err error) {
-    final Pointer<GError> value = error.value;
-    if (value == nullptr) {
-      return false;
-    }
-    _errorFree(value);
-    error.value = nullptr;
-    return true;
   }
 
   /// Deletes the secret of [service] and [account], if any.
   void clear(String service, String account) {
-    using((Arena arena) {
-      final _Err error = _newError(arena);
-      _clear(
-        schema,
-        nullptr,
-        error,
-        _serviceName(arena),
-        service.toNativeUtf8(allocator: arena),
-        _accountName(arena),
-        account.toNativeUtf8(allocator: arena),
-        nullptr,
-      );
-      _check(error, 'secret_password_clear_sync');
-    });
+    _guard(
+      () => using((Arena arena) {
+        final _Err error = _newError(arena);
+        _clear(
+          schema,
+          nullptr,
+          error,
+          _serviceName(arena),
+          service.toNativeUtf8(allocator: arena),
+          _accountName(arena),
+          account.toNativeUtf8(allocator: arena),
+          nullptr,
+        );
+        _check(error, 'secret_password_clear_sync');
+      }),
+    );
   }
 
   static _Err _newError(Arena arena) {

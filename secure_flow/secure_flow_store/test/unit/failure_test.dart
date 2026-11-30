@@ -38,7 +38,18 @@ void main() {
   });
 
   test('macOS: a locked keychain that cannot prompt is locked', () {
-    expect(_on('macOS', 'SecItemCopyMatching', status: -25308), _locked);
+    for (final String function in <String>[
+      'SecItemCopyMatching',
+      'SecItemAdd',
+      'SecItemUpdate',
+      'SecItemDelete',
+    ]) {
+      expect(_on('macOS', function, status: -25308), _locked);
+    }
+  });
+
+  test('macOS: -25293, also a locked keychain on macOS 26, stays other', () {
+    expect(_on('macOS', 'SecItemCopyMatching', status: -25293), _other);
   });
 
   test('macOS: a denied or cancelled prompt, other statuses are other', () {
@@ -149,6 +160,16 @@ void main() {
   test('Windows: DPAPI refuses to encrypt without an interactive logon', () {
     expect(_on('windows', 'CryptProtectData', status: 5), _unavailable);
     expect(_on('windows', 'LOCALAPPDATA'), _unavailable);
+  });
+
+  test('Windows: a refused write next to existing files is locked', () {
+    expect(_on('windows', dpapiProtectExisting, status: 5), _locked);
+    expect(_on('windows', dpapiProtectExisting, status: 13), _other);
+  });
+
+  test('Linux: no Secret Service that owns or can start the name', () {
+    expect(_on('linux', secretServiceAbsent), _unavailable);
+    expect(_on('macOS', secretServiceAbsent), _other);
   });
 
   test('Windows: a file DPAPI refuses to decrypt there is locked', () {

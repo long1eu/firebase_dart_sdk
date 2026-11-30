@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:secure_flow_store/src/failure.dart';
 import 'package:secure_flow_store/src/secret_store.dart';
 import 'package:secure_flow_store/src/secret_text.dart';
 import 'package:secure_flow_store/src/windows/dpapi_bindings.dart';
@@ -102,6 +103,8 @@ class DpapiSecretStore implements SecretStore {
     final Uint8List blob;
     try {
       blob = cipher.protect(bytes, _entropy(account));
+    } on SecretStoreError catch (e) {
+      throw _withExistingFiles(e, path);
     } finally {
       bytes.fillRange(0, bytes.length, 0);
     }
@@ -128,6 +131,38 @@ class DpapiSecretStore implements SecretStore {
   });
 
   static Uint8List _entropy(String account) => utf8.encode(account);
+
+  /// [error] of `CryptProtectData`, as `CryptProtectData.existing` when it is
+  /// `ERROR_ACCESS_DENIED` and the directory of [path] already holds
+  /// `.dpapi` files: a logon without a DPAPI master key (an OpenSSH key
+  /// logon, an S4U task) cannot write here, but the files of the user's
+  /// desktop session are there and must not look absent.
+  static SecretStoreError _withExistingFiles(
+    SecretStoreError error,
+    String path,
+  ) {
+    if (error.function != 'CryptProtectData' || error.status != 5) {
+      return error;
+    }
+    final bool existing;
+    try {
+      existing = File(path).parent.listSync().any(
+        (FileSystemEntity e) => e.path.endsWith('.dpapi'),
+      );
+    } on FileSystemException {
+      return error;
+    }
+    if (!existing) {
+      return error;
+    }
+    return SecretStoreError(
+      function: dpapiProtectExisting,
+      status: error.status,
+      message:
+          '${error.message}; the directory holds secrets written in another '
+          'logon session',
+    );
+  }
 
   static final Random _random = Random.secure();
 
