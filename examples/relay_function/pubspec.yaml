@@ -1,0 +1,19 @@
+name: relay_function
+description: >-
+  Serves a relay of package:shelf (relay_guard and its handler) with
+  function_server, as a Cloud Functions for Firebase function in Dart.
+publish_to: none
+
+environment:
+  # That of function_server, and Dart 3.11 of firebase_functions.
+  sdk: '>=3.11.0 <3.13.8'
+
+dependencies:
+  function_server:
+    path: ../function_server
+  http: ^1.5.0
+  shelf: ^1.4.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

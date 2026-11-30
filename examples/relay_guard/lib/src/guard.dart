@@ -17,8 +17,15 @@ Caller callerOf(Request request) => request.context[_callerKey]! as Caller;
 /// The body that [relayGuard] read for [request] (at most its `maxBodyBytes`).
 Uint8List bodyOf(Request request) => request.context[_bodyKey]! as Uint8List;
 
+/// Reads the body of a request for [relayGuard], whole, or says with which status it is refused.
+typedef BodyReader =
+    Future<({Uint8List? bytes, int? refusal})> Function(Request request);
+
 /// Middleware that refuses a request unless it is a `POST` of JSON of at most [maxBodyBytes], to [path] when
 /// given, with the tokens [verifier] accepts, within the rate limits. See the library documentation.
+///
+/// With [readBody] the server reads the body, under its own limits: the guard does not touch the stream of the
+/// request and has no deadline, and [bodyTimeout] is not used. Still only after the tokens and the rate limits.
 ///
 /// Answers, with no detail for the caller (the reason goes to [log]) and `Connection: close`:
 ///
@@ -57,6 +64,7 @@ Middleware relayGuard({
   int maxPerAppPerMinute = 3000,
   int maxPerMinute = 10000,
   int trustedProxyHops = 0,
+  BodyReader? readBody,
   DateTime Function()? clock,
   void Function(String message)? log,
 }) {
@@ -130,7 +138,16 @@ Middleware relayGuard({
 
     final Uint8List? body;
     try {
-      body = await _read(request, maxBodyBytes).timeout(bodyTimeout);
+      if (readBody != null) {
+        final (:Uint8List? bytes, :int? refusal) = await readBody(request);
+        if (refusal != null) {
+          note('the body was refused ($refusal)');
+          return refuse(refusal);
+        }
+        body = bytes!.length > maxBodyBytes ? null : bytes;
+      } else {
+        body = await _read(request, maxBodyBytes).timeout(bodyTimeout);
+      }
     } on TimeoutException {
       note('the body did not arrive in time');
       return refuse(408);

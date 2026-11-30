@@ -238,17 +238,29 @@ void main() {
     expect('$output', isNot(contains('SECRETMARKER')));
   });
 
-  test('the routes of the runtime answer before the relay (README)', () async {
-    final (_, int port, StringBuffer output) = await start(settings);
-    await waitFor(port, output);
-    for (final String path in <String>['/__/health', '/__/quitquitquit']) {
-      final (int status, String? build, _) = await call(
-        port,
-        path,
-        method: 'GET',
-      );
-      expect(status, 200);
-      expect(build, isNull);
+  test('the server knows the timeout of the declaration', () {
+    final String source = File('bin/server.dart').readAsStringSync();
+    String of(String pattern) {
+      final List<RegExpMatch> all = RegExp(pattern).allMatches(source).toList();
+      expect(all, hasLength(1), reason: pattern);
+      return all.single[1]!;
     }
+
+    expect(
+      of(r'serviceTimeout: const Duration\(seconds: (\d+)\)'),
+      of(r'timeoutSeconds: (?:const )?TimeoutSeconds\((\d+)\)'),
+    );
+  });
+
+  test('the deployed versions are those of the relay', () {
+    // The limits of the server were found with this package and SDK.
+    expect(
+      File('pubspec.lock').readAsStringSync(),
+      contains('dart: ">=3.11.0 <3.13.8"'),
+    );
+    expect(
+      File('pubspec.yaml').readAsStringSync(),
+      contains('firebase_functions: 0.8.0'),
+    );
   });
 }

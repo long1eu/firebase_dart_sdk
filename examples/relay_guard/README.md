@@ -24,7 +24,11 @@ It answers 404, 405, 415, 413, 408, 400, 401, 429 (`Retry-After: 60`) or 503 (`R
 that check the tokens could not be fetched), with `Connection: close` and without saying why: the reason goes to
 `log`. The handler behind it reads `callerOf(request)` (the verified app id and uid) and `bodyOf(request)`.
 
-Serve it with `serveGuarded(handler, address, port)` instead of `shelf_io.serve`: it destroys every connection
+With `readBody:` the server reads the body in the guard's place (after the tokens and the limits, as always): the
+guard then leaves the stream of the request alone and has no deadline of its own. That is for
+[`relay_function`](../relay_function/), which needs no `serveGuarded`.
+
+Otherwise serve it with `serveGuarded(handler, address, port)` instead of `shelf_io.serve`: it destroys every connection
 20 seconds after it was accepted, because a client that sends the headers and never the body would otherwise
 hold the connection forever (`dart:io` reads the body before it writes any answer). On Cloud Run also set
 `--timeout=30` and choose `--concurrency` and `--max-instances`.

@@ -5,8 +5,9 @@ description: >-
 publish_to: none
 
 environment:
-  # package:firebase_functions needs Dart 3.11. With ^3.13.0 the Firebase CLI builds in another way.
-  sdk: ^3.11.0
+  # package:firebase_functions needs Dart 3.11; with a lower bound of 3.13 the Firebase CLI builds in another
+  # way. No SDK after 3.13.7: function_server depends on how that dart:io drains and closes.
+  sdk: '>=3.11.0 <3.13.8'
 
 dependencies:
   error_reporting_relay:
@@ -15,9 +16,14 @@ dependencies:
   firebase_admin_sdk: ^0.5.6
   firebase_auth_providers_dart:
     path: ../../firebase_auth/firebase_auth_providers_dart
-  # Exact: what its server does before the handler is called is part of what was checked (README.md).
+  # Exact: the function leans on runFunctions awaiting its callback (README.md).
   firebase_functions: 0.8.0
+  # The only server of the process.
+  function_server:
+    path: ../function_server
   http: ^1.5.0
+  relay_function:
+    path: ../relay_function
   relay_guard:
     path: ../relay_guard
   shelf: ^1.4.0

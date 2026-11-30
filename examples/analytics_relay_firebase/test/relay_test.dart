@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:analytics_relay_firebase/analytics_relay_firebase.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:relay_function/relay_function.dart' show BadSetting;
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
@@ -33,20 +34,8 @@ class FakeVerifier implements CallerVerifier {
       token == 'user' ? 'u' : throw const CallerRejected('no');
 }
 
-/// Two requests share one key fetch, which fails.
-class SharedFailure extends FakeVerifier {
-  Completer<String>? _fetch;
-
-  @override
-  Future<String> appIdOf(String token) {
-    final Completer<String>? running = _fetch;
-    if (running != null) {
-      scheduleMicrotask(() => running.completeError(StateError(secret)));
-      return running.future;
-    }
-    return (_fetch = Completer<String>()).future;
-  }
-}
+/// What the server refuses the body for.
+int? refused;
 
 final List<String> logs = <String>[];
 final List<http.Request> sent = <http.Request>[];
@@ -61,6 +50,9 @@ Handler relay({
   apiSecret: secret,
   verifier: (String _) => verifier ?? FakeVerifier(),
   log: logs.add,
+  // Stands for the server's: the socket tests of relay_function have the real one.
+  readBody: (Request request) async =>
+      (bytes: refused == null ? utf8.encode(event) : null, refusal: refused),
   client: MockClient((http.Request request) async {
     sent.add(request);
     return upstream(request);
@@ -75,7 +67,8 @@ Request post({String? app = 'app', String? user = 'user'}) => Request(
     'x-firebase-appcheck': ?app,
     'authorization': ?(user == null ? null : 'Bearer $user'),
   },
-  body: event,
+  // Nobody may read it here.
+  body: Stream<List<int>>.error(StateError('read')),
 );
 
 Future<int> status(Handler handler, Request request) async =>
@@ -86,20 +79,17 @@ Matcher bad(String name) =>
 
 void main() {
   setUp(() {
+    refused = null;
     logs.clear();
     sent.clear();
     upstream = (_) => http.Response('', 204);
   });
 
-  test(
-    'a request with both tokens is forwarded; the answer has the build',
-    () async {
-      final Response answer = await relay()(post());
-      expect(answer.statusCode, 204);
-      expect(answer.headers['x-build'], 'dev');
-      expect(sent, hasLength(1));
-    },
-  );
+  test('a request with both tokens is forwarded', () async {
+    final Response answer = await relay()(post());
+    expect(answer.statusCode, 204);
+    expect(sent, hasLength(1));
+  });
 
   test('by default both App Check and a user are required', () async {
     final Handler handler = relay();
@@ -171,16 +161,7 @@ void main() {
     expect(sent.single.url.queryParameters['api_secret'], secret);
     await call((_) => http.Response(secret, 401));
     await call((http.Request r) => throw http.ClientException('x', r.url));
-    await call((http.Request r) {
-      scheduleMicrotask(() => throw http.ClientException('stray', r.url));
-      return http.Response('', 204);
-    });
-    expect(answers.map((Response r) => r.statusCode), <int>[
-      204,
-      503,
-      503,
-      204,
-    ]);
+    expect(answers.map((Response r) => r.statusCode), <int>[204, 503, 503]);
     for (final Response answer in answers) {
       expect(
         '${answer.headers} ${await answer.readAsString()}',
@@ -189,47 +170,13 @@ void main() {
     }
     expect(logs, isNotEmpty);
     expect(logs.join('\n'), isNot(contains('SECRETMARKER')));
-    expect(logs, contains('uncaught error (ClientException)'));
   });
 
-  test(
-    'requests in two error zones share a failing fetch; both answered',
-    () async {
-      final Handler handler = relay(verifier: SharedFailure());
-      final List<Completer<int>> done = <Completer<int>>[
-        Completer<int>(),
-        Completer<int>(),
-      ];
-      // As the runtime does: one error zone per request.
-      for (final Completer<int> c in done) {
-        unawaited(
-          runZonedGuarded(
-            () async => c.complete(await status(handler, post())),
-            (Object e, StackTrace _) => fail('escaped: $e'),
-          ),
-        );
-      }
-      for (final Completer<int> c in done) {
-        expect(await c.future.timeout(const Duration(seconds: 2)), 503);
-      }
-      expect(logs.join(), isNot(contains('SECRETMARKER')));
-    },
-  );
-
-  test(
-    'a request that breaks outside the relay is 503 and logs a type',
-    () async {
-      final Request broken = Request(
-        'POST',
-        Uri.parse('http://localhost/collect'),
-        headers: <String, String>{
-          'content-type': 'application/json',
-          'x-firebase-appcheck': 'app',
-          'content-length': 'SECRETMARKER',
-        },
-      );
-      expect(await status(relay(), broken), 503);
-      expect(logs, <String>['the relay failed (FormatException)']);
-    },
-  );
+  test('a body the server refuses is never forwarded', () async {
+    for (final int code in <int>[400, 408, 413, 504]) {
+      refused = code;
+      expect(await status(relay(), post()), code);
+    }
+    expect(sent, isEmpty);
+  });
 }

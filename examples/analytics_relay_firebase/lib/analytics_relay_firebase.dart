@@ -3,20 +3,9 @@ library;
 
 import 'package:analytics_relay/analytics_relay.dart';
 import 'package:http/http.dart' as http;
+import 'package:relay_function/relay_function.dart';
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
-
-import 'contain.dart';
-
-/// A setting that is missing or wrong. Names the variable only, never its value.
-final class BadSetting implements Exception {
-  const BadSetting(this.name);
-
-  final String name;
-
-  @override
-  String toString() => 'Missing or wrong setting: $name';
-}
 
 /// The whole relay behind its checks, configured from [environment] (README.md lists the variables) and
 /// [apiSecret]. Throws [BadSetting] when a value is missing or wrong.
@@ -27,6 +16,7 @@ Handler firebaseAnalyticsRelay({
   required Map<String, String> environment,
   required String apiSecret,
   required CallerVerifier Function(String projectNumber) verifier,
+  required BodyReader readBody,
   required void Function(String message) log,
   http.Client? client,
 }) {
@@ -90,21 +80,19 @@ Handler firebaseAnalyticsRelay({
       e.name == 'apiSecret' ? 'GA_API_SECRET' : 'GA_MEASUREMENT_ID',
     );
   }
-  return contain(
-    const Pipeline()
-        .addMiddleware(
-          relayGuard(
-            verifier: callers,
-            path: 'collect',
-            requireUser: requireUser,
-            maxBodyBytes: guardMaxBodyBytes,
-            // The relay's own defaults.
-            maxPerAppPerMinute: 600,
-            maxPerMinute: 3000,
-            log: log,
-          ),
-        )
-        .addHandler(relay),
-    log: log,
-  );
+  return const Pipeline()
+      .addMiddleware(
+        relayGuard(
+          verifier: callers,
+          path: 'collect',
+          requireUser: requireUser,
+          readBody: readBody,
+          maxBodyBytes: guardMaxBodyBytes,
+          // The relay's own defaults.
+          maxPerAppPerMinute: 600,
+          maxPerMinute: 3000,
+          log: log,
+        ),
+      )
+      .addHandler(relay);
 }

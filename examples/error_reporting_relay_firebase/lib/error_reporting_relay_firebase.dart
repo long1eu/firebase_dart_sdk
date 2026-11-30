@@ -3,20 +3,12 @@ library;
 
 import 'package:error_reporting_relay/error_reporting_relay.dart';
 import 'package:http/http.dart' as http;
+import 'package:relay_function/relay_function.dart';
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
 
-import 'contain.dart';
-
-/// A setting that is missing or wrong. Names the variable only, never its value.
-final class BadSetting implements Exception {
-  const BadSetting(this.name);
-
-  final String name;
-
-  @override
-  String toString() => 'Missing or wrong setting: $name';
-}
+/// The largest body, for the server and for the guard.
+const int errorsBodyCap = 64 * 1024;
 
 /// The whole relay behind its checks, configured from [environment] (README.md lists the variables). Throws
 /// [BadSetting] when one is missing or wrong.
@@ -27,6 +19,7 @@ Handler firebaseErrorRelay({
   required Map<String, String> environment,
   required CallerVerifier Function(String projectNumber) verifier,
   required Future<String> Function({bool forceRefresh}) accessToken,
+  required BodyReader readBody,
   required void Function(String message) log,
   http.Client? client,
 }) {
@@ -76,26 +69,25 @@ Handler firebaseErrorRelay({
     // Thrown when ID tokens would be accepted unsigned.
     throw const BadSetting('FIREBASE_AUTH_EMULATOR_HOST');
   }
-  return contain(
-    const Pipeline()
-        .addMiddleware(
-          relayGuard(
-            verifier: callers,
-            path: 'errors',
-            requireUser: requireUser,
-            log: log,
-          ),
-        )
-        .addHandler(
-          errorReportingRelay(
-            projectId: projectId,
-            services: services,
-            servicesByApp: servicesByApp,
-            accessToken: accessToken,
-            client: client,
-            log: log,
-          ),
+  return const Pipeline()
+      .addMiddleware(
+        relayGuard(
+          verifier: callers,
+          path: 'errors',
+          requireUser: requireUser,
+          maxBodyBytes: errorsBodyCap,
+          readBody: readBody,
+          log: log,
         ),
-    log: log,
-  );
+      )
+      .addHandler(
+        errorReportingRelay(
+          projectId: projectId,
+          services: services,
+          servicesByApp: servicesByApp,
+          accessToken: accessToken,
+          client: client,
+          log: log,
+        ),
+      );
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:relay_guard/relay_guard.dart';
 import 'package:shelf/shelf.dart';
@@ -45,6 +46,7 @@ void main() {
     int trustedProxyHops = 0,
     String? path,
     Duration bodyTimeout = const Duration(seconds: 10),
+    BodyReader? readBody,
   }) => const Pipeline()
       .addMiddleware(
         relayGuard(
@@ -58,6 +60,7 @@ void main() {
           trustedProxyHops: trustedProxyHops,
           path: path,
           bodyTimeout: bodyTimeout,
+          readBody: readBody,
           clock: () => now,
           log: logs.add,
         ),
@@ -137,6 +140,74 @@ void main() {
     );
     expect((await handler()(streamed)).statusCode, 413);
     expect(seen, isEmpty);
+  });
+
+  group('with readBody', () {
+    Request unread({Map<String, String>? headers}) => Request(
+      'POST',
+      Uri.parse('http://relay.test/errors'),
+      body: Stream<List<int>>.error(StateError('nobody may read it here')),
+      headers: <String, String>{
+        'content-type': 'application/json',
+        ...headers ?? <String, String>{'x-firebase-appcheck': 'app-ok'},
+      },
+    );
+
+    test('the body is what it gives, and has no deadline here', () async {
+      final Response response = await handler(
+        bodyTimeout: const Duration(milliseconds: 50),
+        readBody: (_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          return (bytes: utf8.encode('{"a":1}'), refusal: null);
+        },
+      )(unread());
+      expect(response.statusCode, 200);
+      expect(await response.readAsString(), '{"a":1}');
+    });
+
+    test('its refusal is the answer; a larger body is still 413', () async {
+      for (final int refusal in <int>[400, 408, 413, 504]) {
+        expect(
+          (await handler(
+            readBody: (_) async => (bytes: null, refusal: refusal),
+          )(unread())).statusCode,
+          refusal,
+        );
+      }
+      expect(
+        (await handler(
+          readBody: (_) async => (bytes: Uint8List(1025), refusal: null),
+        )(unread())).statusCode,
+        413,
+      );
+      expect(seen, isEmpty);
+    });
+
+    test('it is asked only after the tokens and the limits', () async {
+      int asked = 0;
+      final Handler h = handler(
+        maxPerCaller: 1,
+        requireUser: true,
+        readBody: (_) async {
+          asked++;
+          return (bytes: Uint8List(0), refusal: null);
+        },
+      );
+      const Map<String, String> good = <String, String>{
+        'x-firebase-appcheck': 'app-ok',
+        'authorization': 'Bearer user-ok',
+      };
+      for (final (Map<String, String> headers, int status)
+          in <(Map<String, String>, int)>[
+            (const <String, String>{}, 401),
+            (const <String, String>{'x-firebase-appcheck': 'app-ok'}, 401),
+            (good, 200),
+            (good, 429),
+          ]) {
+        expect((await h(unread(headers: headers))).statusCode, status);
+      }
+      expect(asked, 1);
+    });
   });
 
   test(
