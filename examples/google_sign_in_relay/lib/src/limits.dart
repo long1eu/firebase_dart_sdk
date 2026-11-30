@@ -11,7 +11,7 @@ const int callerFromTheRight = 1;
 ({int entries, String used}) callerEntry(String? forwardedFor) {
   final List<String> all = forwardedFor?.split(',') ?? const <String>[];
   return (
-    entries: all.length,
+    entries: forwardedFor == '' ? 0 : all.length,
     used: all.length < callerFromTheRight
         ? ''
         : all[all.length - callerFromTheRight].trim(),

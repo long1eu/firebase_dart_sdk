@@ -73,10 +73,12 @@ Future<String> compile(String name, {List<Edit> edits = const []}) async {
   final Directory to = Directory('${scratch.path}/$name/relay');
   copyPackages(to);
   File('pubspec.yaml').copySync('${to.path}/pubspec.yaml');
-  File('.dart_tool/package_config.json')
-      .copySync('${to.path}/.dart_tool/package_config.json');
-  File('${to.path}/lib/src/google_endpoint.dart')
-      .writeAsStringSync(_fakeEndpoint);
+  File(
+    '.dart_tool/package_config.json',
+  ).copySync('${to.path}/.dart_tool/package_config.json');
+  File(
+    '${to.path}/lib/src/google_endpoint.dart',
+  ).writeAsStringSync(_fakeEndpoint);
   File('${to.path}/lib/src/build_id.dart').writeAsStringSync(
     "const String buildId = '$buildId';\nconst String checkKey = '$checkKey';\n",
   );

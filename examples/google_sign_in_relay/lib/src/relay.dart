@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:function_server/function_server.dart';
 
 import 'answers.dart';
@@ -27,8 +25,8 @@ final class Relay {
     if (refusal != null) {
       return plain(refusal);
     }
-    final String? forwarded = x.headers['x-forwarded-for']?.join(',');
-    if (checkKey.isNotEmpty && x.header('x-relay-check') == checkKey) {
+    final String forwarded = x.header('x-forwarded-for').values.join(',');
+    if (checkKey.isNotEmpty && x.header('x-relay-check').single == checkKey) {
       final (:int entries, :String used) = callerEntry(forwarded);
       return Answer.json(200, <String, Object>{
         'entries': entries,
@@ -56,7 +54,8 @@ final class Relay {
     if (request.clientId != _config.clientId) {
       return failure(401, 'invalid_client');
     }
-    if (!_google.free) {
+    // Cut off by the end of the process, the code would be spent for nothing.
+    if (!_google.free || (x.draining && x.left < googleTimeout)) {
       return unavailable;
     }
     if (!_limits.admitCall()) {
@@ -75,24 +74,24 @@ final class Relay {
 
   /// What the head alone is refused for.
   static int? _refusal(Exchange x) {
-    final Uri uri = x.uri;
-    final String path = uri.path;
+    final String path = x.path;
     // The second form is the emulator's.
-    if (uri.hasAuthority || (path != '/' && path != '/googlesigninrelay')) {
+    if (path != '/' && path != '/googlesigninrelay') {
       return 404;
     }
     if (x.method != 'POST') {
       return 405;
     }
-    final HttpHeaders headers = x.headers;
     // Only a browser sends these, and no browser has business here. Present is enough.
-    if (headers['origin'] != null || headers['sec-fetch-site'] != null) {
+    if (x.header('origin').isPresent || x.header('sec-fetch-site').isPresent) {
       return 403;
     }
-    final List<String> types = headers['content-type'] ?? const <String>[];
-    final String type = types.length == 1
-        ? types.single.split(';').first.trim().toLowerCase()
-        : '';
+    // dart:io keeps the last one sent.
+    final String type = (x.header('content-type').single ?? '')
+        .split(';')
+        .first
+        .trim()
+        .toLowerCase();
     if (type != 'text/plain' && type != 'application/json') {
       return 415;
     }

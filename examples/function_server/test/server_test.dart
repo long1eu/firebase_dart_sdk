@@ -10,7 +10,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
-typedef Seen = ({int? status, String text, String end, int ms});
+typedef Seen = ({int? status, String text, String end, int ms, int? first});
 
 void main() {
   late Directory dir;
@@ -69,6 +69,7 @@ void main() {
     final RawSocket s = await RawSocket.connect('127.0.0.1', port);
     final Stopwatch clock = Stopwatch()..start();
     final List<int> got = <int>[];
+    int? first;
     final Completer<String> end = Completer<String>();
     final List<int> out = latin1.encode(head).toList();
     void push() {
@@ -82,6 +83,7 @@ void main() {
       (RawSocketEvent e) {
         switch (e) {
           case RawSocketEvent.read:
+            first ??= clock.elapsedMilliseconds;
             got.addAll(s.read() ?? const <int>[]);
           case RawSocketEvent.write:
             push();
@@ -104,9 +106,11 @@ void main() {
       out.addAll(then ?? const <int>[]);
       push();
     }
-    if (leave == 'shutdown') {
+    if (leave == 'half') {
       s.shutdown(SocketDirection.send);
-    } else if (leave != null) {
+    } else if (leave == 'shutdown') {
+      s.shutdown(SocketDirection.send);
+    } else if (leave != null && leave != 'half') {
       if (leave == 'rst') {
         final Uint8List linger = Uint8List.fromList(<int>[
           1,
@@ -118,14 +122,18 @@ void main() {
           0,
           0,
         ]);
-        s.setRawOption(
-          Platform.isMacOS
-              ? RawSocketOption(0xffff, 0x80, linger)
-              : RawSocketOption(1, 13, linger),
-        );
+        try {
+          s.setRawOption(
+            Platform.isMacOS
+                ? RawSocketOption(0xffff, 0x80, linger)
+                : RawSocketOption(1, 13, linger),
+          );
+        } on SocketException {
+          // The server was faster.
+        }
       }
       await s.close();
-      return (status: null, text: '', end: 'left', ms: 0);
+      return (status: null, text: '', end: 'left', ms: 0, first: null);
     }
     final Timer? dripping = drip
         ? Timer.periodic(const Duration(milliseconds: 100), (_) {
@@ -146,6 +154,7 @@ void main() {
       text: text,
       end: how,
       ms: clock.elapsedMilliseconds,
+      first: first,
     );
   }
 
@@ -288,9 +297,12 @@ void main() {
   test(
     'errors: 500 with nothing in it, the type in the log, and it goes on',
     () async {
-      for (final String path in <String>['/throw', '/unawaited']) {
+      for (final (String path, int status) in <(String, int)>[
+        ('/throw', 500),
+        ('/unawaited', 504),
+      ]) {
         final Seen s = await ask(head(path, length: 0));
-        expect((s.status, s.text.split('\r\n').last), (500, '{}'));
+        expect((s.status, s.text.split('\r\n').last), (status, '{}'));
       }
       expect('$output', contains('StateError'));
       await serves();
@@ -312,6 +324,29 @@ void main() {
     for (final String l in s.text.split('\r\n\r\n').first.split('\r\n').skip(1))
       l.split(': ').first: l.split(': ').skip(1).join(': '),
   };
+  Future<Map<String, Object?>> stats() async =>
+      jsonDecode(tail(await ask(head('/stats', length: 0))))
+          as Map<String, Object?>;
+  // Another binary, or another environment, in the place of the one that setUp started.
+  Future<void> restart({
+    String? binary,
+    Map<String, String> env = const <String, String>{},
+  }) async {
+    process.kill(ProcessSignal.sigkill);
+    await process.exitCode;
+    output.clear();
+    process = await Process.start(
+      binary ?? '${dir.path}/server',
+      <String>[],
+      environment: <String, String>{'PORT': '$port', ...env},
+    );
+    process.stdout.transform(utf8.decoder).listen(output.write);
+    process.stderr.transform(utf8.decoder).listen(output.write);
+    for (int i = 0; i < 100 && !'$output'.contains('listening'); i++) {
+      await wait(20);
+    }
+  }
+
   const Map<String, String> always = <String, String>{
     'connection': 'close',
     'cache-control': 'no-store',
@@ -371,30 +406,29 @@ void main() {
       );
     },
   );
-  for (final bool chunked in <bool>[false, true]) {
+  for (final String h in <String>[
+    '${head('/half')}aa',
+    head('/half'),
+    '${head('/half', length: null)}5\r\naa',
+  ]) {
     test(
-      'answered while it reads: refused at once, its finally runs ($chunked)',
+      'answered while it reads: refused at once, its finally runs (${h.length})',
       () async {
-        final Seen s = await ask(
-          chunked ? '${head('/half', length: null)}5\r\naa' : head('/half'),
-          then: chunked ? latin1.encode('aaa\r\n0\r\n\r\n') : bytes(50),
-          after: 300,
+        await restart(
+          env: <String, String>{'WATCHDOG': '25000', 'BODYTIME': '20000'},
         );
-        expect((s.status, tail(s)), (500, '{}'));
+        final Future<Seen> open = ask(h, wait: 12000);
         await wait(200);
+        process.kill();
+        final Seen s = await open;
+        expect((s.status, tail(s)), (504, '{}'));
+        await process.exitCode;
+        await wait(50);
         expect('$output', contains('"event":"half","refusal":504'));
-        await wait(200);
-        expect('$output', contains('freed'));
+        expect('$output', contains('"event":"freed"'));
       },
     );
   }
-  test(
-    'answered while it reads a body that never comes: its finally runs',
-    () async {
-      expect((await ask(head('/half'))).status, 500);
-      expect('$output', contains('freed'));
-    },
-  );
   for (final String path in <String>['/twice', '/bytes', '/over2', '/stop2']) {
     test('$path: misuse is a 500', () async {
       final Seen s = await ask('${head(path)}aa', wait: 5000);
@@ -496,6 +530,7 @@ void main() {
         onDone: done.complete,
         onError: (_) => done.complete(),
       );
+      s.done.ignore();
       s.write('${head('/latepage', length: 2)}aa');
       await wait(3700);
       sub.pause();
@@ -514,41 +549,144 @@ void main() {
     expect((await open).status, 504);
     expect(await process.exitCode.timeout(const Duration(seconds: 2)), 0);
   });
-  test('a header sent twice is none', () async {
-    expect(
-      (await ask('GET /header HTTP/1.1\r\nHost: x\r\nX-One: a\r\n\r\n')).text,
-      endsWith('"a"'),
+  test('a header: absent, once, repeated', () async {
+    Future<Object?> of(String more) async => jsonDecode(
+      tail(await ask('GET /header HTTP/1.1\r\nHost: x\r\n$more\r\n')),
     );
+    const List<Object?> absent = <Object?>[false, false, null];
+    expect(await of(''), <Object?>[absent, absent, absent]);
+    expect(await of('X-One: a\r\nOrigin: b\r\nContent-Type: c\r\n'), <Object?>[
+      <Object?>[true, false, 'a'],
+      <Object?>[true, false, 'b'],
+      <Object?>[true, false, 'c'],
+    ]);
     expect(
-      (await ask(
-        'GET /header HTTP/1.1\r\nHost: x\r\nX-One: a\r\nX-One: b\r\n\r\n',
-      )).text,
-      endsWith('"none"'),
+      await of(
+        'X-One: a\r\nx-one: b\r\nOrigin: a\r\nOrigin: b\r\n'
+        'Content-Type: text/html\r\nContent-Type: text/plain\r\n',
+      ),
+      <Object?>[
+        <Object?>[true, true, null],
+        <Object?>[true, true, null],
+        // As documented: dart:io keeps the last.
+        <Object?>[true, false, 'text/plain'],
+      ],
+    );
+    expect(await of('X-One:\r\n'), <Object?>[
+      <Object?>[true, false, ''],
+      absent,
+      absent,
+    ]);
+  });
+  test('nothing a client sends makes a 500 or a line', () async {
+    final int before = '\n'.allMatches('$output').length;
+    for (final String q in <String>['a=%ff', 'a=%zz', '%', 'a=%e2%82', '&&=']) {
+      for (final String path in <String>[
+        '/query',
+        '/header',
+        '/address',
+        '/redirect',
+      ]) {
+        final Seen s = await ask(
+          'GET $path?$q HTTP/1.1\r\nHost: x\r\nX-One: a\r\nX-One: b\r\n'
+          'Origin: a\r\nOrigin: b\r\nDate: x\r\nExpires: y\r\nCookie: =;\r\n'
+          'If-Modified-Since: z\r\n\r\n',
+        );
+        expect(s.status, path == '/redirect' ? 400 : 200, reason: '$path $q');
+      }
+    }
+    expect(tail(await ask(head('/query?a=b&a=c', length: 0))), '1');
+    expect(tail(await ask(head('/query?a=%ff', length: 0))), 'null');
+    expect('\n'.allMatches('$output').length, before);
+  });
+  test('a redirect goes where the function said, and nowhere else', () async {
+    Future<int?> to(String uri) async =>
+        (await ask('GET /redirect?$uri HTTP/1.1\r\nHost: x\r\n\r\n')).status;
+    expect(await to('https://app.example/a?code=b'), 303);
+    expect(await to('https://evil.example/'), 400);
+    expect(await to('http://127.0.0.1:5000/'), 303);
+    expect(await to('https://app.example/${'a' * 8200}'), 400);
+  });
+  test('the address is the connection\'s', () async {
+    expect(tail(await ask(head('/address', length: 0))), '"127.0.0.1"');
+  });
+  test('the time left', () async {
+    expect(
+      int.parse(tail(await ask(head('/left', length: 0)))),
+      inInclusiveRange(3500, 4000),
     );
   });
-
-  Future<Map<String, Object?>> stats() async =>
-      jsonDecode(tail(await ask(head('/stats', length: 0))))
-          as Map<String, Object?>;
-  // Another binary, or another environment, in the place of the one that setUp started.
-  Future<void> restart({
-    String? binary,
-    Map<String, String> env = const <String, String>{},
-  }) async {
-    process.kill(ProcessSignal.sigkill);
-    await process.exitCode;
-    output.clear();
-    process = await Process.start(
-      binary ?? '${dir.path}/server',
-      <String>[],
-      environment: <String, String>{'PORT': '$port', ...env},
-    );
-    process.stdout.transform(utf8.decoder).listen(output.write);
-    process.stderr.transform(utf8.decoder).listen(output.write);
-    for (int i = 0; i < 100 && !'$output'.contains('listening'); i++) {
-      await wait(20);
+  test(
+    'a handler sees that the process drains, and how long it has then',
+    () async {
+      await restart(env: <String, String>{'WATCHDOG': '25000'});
+      final Future<Seen> open = ask(head('/drains', length: 0));
+      await wait(200);
+      process.kill();
+      final List<Object?> saw = jsonDecode(tail(await open)) as List<Object?>;
+      expect(saw.take(2), <bool>[false, true]);
+      expect(saw[2], inInclusiveRange(5000, 5900));
+    },
+  );
+  test('log: whatever it is given, it writes its line, and the next', () async {
+    for (final String path in <String>[
+      '/badlog',
+      '/twolog',
+      '/longlog',
+      '/throw',
+    ]) {
+      await ask(head(path, length: 0));
     }
-  }
+    await wait(100);
+    expect(
+      '$output',
+      contains(
+        RegExp('"event":"bad","a":"Duration","b":"double","c":"_\\w+","d":"'),
+      ),
+    );
+    expect('$output', isNot(contains('a text')));
+    expect('$output', contains('{"event":"one"}\n{"event":"two","n":2}\n'));
+    expect('$output', contains('{"event":"long?","cut":true}\n'));
+    expect('$output', contains('"event":"request","type":"StateError"'));
+  });
+  test('a body has its time from the head, not from read()', () async {
+    final Seen s = await ask('${head('/late')}aa');
+    expect((s.status, s.first! < 850), (408, true));
+  });
+  test('the work stops before the answer is written', () async {
+    final Seen s = await ask(head('/stopfirst', length: 0));
+    expect((s.status, s.first! > 4500), (504, true));
+  });
+  test('whenOver after the answer: at once', () async {
+    await ask(head('/latestop', length: 0));
+    await wait(1000);
+    expect((await stats())['waiting'], 7);
+  });
+  test('retry-after is rounded up', () async {
+    for (final int length in <int>[0, 50]) {
+      final Seen s = await ask(head('/503b', length: length));
+      expect((s.status, headersOf(s)['retry-after']), (503, '2'));
+    }
+    final Seen s = await ask(head('/405'));
+    expect((s.status, headersOf(s)['allow'], tail(s)), (405, 'POST', '{}'));
+  });
+  test('mustEnd lets the other requests finish', () async {
+    final Future<Seen> open = ask(head('/slow', length: 0));
+    await wait(200);
+    expect((await ask(head('/end', length: 0))).status, 200);
+    expect((await open).status, 200);
+    expect(await process.exitCode.timeout(const Duration(seconds: 2)), 70);
+  });
+  test('a client that half-closes and reads on', () async {
+    Future<Seen> half(String h) => ask(h, leave: 'half', after: 50);
+    expect((await half('${head('/')}${'a' * 50}')).status, 200);
+    expect((await half('${head('/')}aa')).status, anyOf(isNull, 400));
+    expect(
+      (await half('${head('/', length: null)}2\r\naa\r\n')).status,
+      anyOf(isNull, 400),
+    );
+    await serves();
+  });
 
   // Whatever the status: what the handler was given.
   final Map<String, (String, String)> broken = <String, (String, String)>{
@@ -622,6 +760,7 @@ void main() {
     expect(await active(), <int>[
       linger,
       answer,
+      answer,
       dog,
       deadline,
     ], reason: 'answered: its watchdog is gone, and its deadline a new one');
@@ -641,6 +780,41 @@ void main() {
       containsAll(<String>['timer 9500', 'timer 200']),
     );
   });
+  test('SIGTERM and a watchdog that is far away: 504 at 7 s, then 0', () async {
+    await restart(env: <String, String>{'WATCHDOG': '25000'});
+    final Future<Seen> open = ask(
+      head('/hang', length: 10000),
+      drip: true,
+      wait: 12000,
+    );
+    await wait(200);
+    process.kill();
+    final Seen s = await open;
+    expect((s.status, s.end != 'open'), (504, true));
+    expect(s.ms, inInclusiveRange(7800, 9500), reason: 'and its linger');
+    expect(await process.exitCode.timeout(const Duration(seconds: 2)), 0);
+  });
+  for (final String how in <String>[
+    'callback',
+    'callback throws',
+    'boot',
+    'boot throws',
+    'early',
+  ]) {
+    test('whatever ends before it serves, the process does: $how', () async {
+      process.kill(ProcessSignal.sigkill);
+      await process.exitCode;
+      output.clear();
+      process = await Process.start(
+        '${dir.path}/server',
+        <String>[],
+        environment: <String, String>{'PORT': '$port', 'ENDS': how},
+      );
+      process.stdout.transform(utf8.decoder).listen(output.write);
+      process.stderr.drain<void>().ignore();
+      expect(await process.exitCode.timeout(const Duration(seconds: 3)), 70);
+    });
+  }
   test('the server closes by itself: 70', () async {
     final Directory copy = Directory('${dir.path}/closes/lib/src')
       ..createSync(recursive: true);
@@ -664,7 +838,7 @@ void main() {
     echo.writeAsStringSync(
       File(
         'test/echo_server.dart',
-      ).readAsStringSync().replaceFirst('package:function_server/', ''),
+      ).readAsStringSync().replaceAll('package:function_server/', ''),
     );
     final ProcessResult r = await Process.run(
       Platform.resolvedExecutable,
@@ -709,7 +883,7 @@ void main() {
   });
   for (final (String path, int status) in <(String, int)>[
     ('/endthrow', 500),
-    ('/endstray', 500),
+    ('/endstray', 504),
     ('/endhang', 504),
   ]) {
     test('mustEnd after a $status ($path): the answer, then 70', () async {
@@ -726,6 +900,88 @@ void main() {
     expect((await ask(head('/stopback', length: 0))).status, 504);
     expect((await stats())['waiting'], 7);
   });
+  // B1: dart:io's futures of a connection that was reset after its whole request never complete.
+  for (final String how in <String>['rst', 'close', 'shutdown']) {
+    for (final int after in <int>[100, 795, 803]) {
+      test('$how $after ms after a whole request: it ends', () async {
+        for (final String path in <String>[
+          '/whole',
+          '/wholeempty',
+          '/wholecap',
+        ]) {
+          for (int i = 0; i < 5; i++) {
+            unawaited(
+              ask(
+                '${head(path, length: 2)}aa',
+                leave: how,
+                after: after,
+              ).then((_) {}),
+            );
+          }
+        }
+        // The handler, and then the time of the answer, at most.
+        await wait(800 + 3000 + 1200);
+        expect((await stats())['active'], 1, reason: 'this very request');
+        process.kill();
+        expect(await process.exitCode.timeout(const Duration(seconds: 2)), 0);
+        await wait(50);
+        expect('$output', contains('"event":"exit","active":0'));
+      });
+    }
+  }
+  test(
+    'reset after a whole request, while it hangs: it ends by the watchdog',
+    () async {
+      for (int i = 0; i < 20; i++) {
+        unawaited(
+          ask(
+            '${head('/hang', length: 2)}aa',
+            leave: 'rst',
+            after: 100,
+          ).then((_) {}),
+        );
+      }
+      await wait(4000 + 3000 + 1000);
+      expect((await stats())['active'], 1);
+    },
+  );
+  for (final String path in <String>['/empty', '/empty204', '/refuse']) {
+    for (final String sent in <String>['', 'aa']) {
+      test(
+        '$path: its first byte comes before the linger (sent: "$sent")',
+        () async {
+          final Seen s = await ask('${head(path)}$sent');
+          expect(s.end, 'closed');
+          expect(s.first, lessThan(300));
+          expect(s.ms, inInclusiveRange(800, 1600), reason: 'and it lingers');
+        },
+      );
+    }
+    test('$path: an unread body, so it is not empty', () async {
+      final Seen s = await ask(head(path));
+      expect((s.status, tail(s)), (path == '/empty204' ? 200 : 403, '{}'));
+      expect(headersOf(s)['content-type'], 'application/json; charset=utf-8');
+    });
+    test('$path, 1 MiB sent: the answer arrives', () async {
+      int got = 0;
+      for (int i = 0; i < 20; i++) {
+        final Seen s = await ask(
+          head(path, length: 1 << 20),
+          then: bytes(1 << 20),
+        );
+        got += s.status == null ? 0 : 1;
+      }
+      expect(got, greaterThanOrEqualTo(19));
+    });
+  }
+  test(
+    'an error that is nobody\'s does not touch a request that works',
+    () async {
+      final Seen s = await ask(head('/stray', length: 0));
+      expect((s.status, tail(s)), (200, '"worked"'));
+      expect('$output', contains('"event":"uncaught","type":"StateError"'));
+    },
+  );
   test('the port is taken: 70', () async {
     final Process second = await Process.start(
       '${dir.path}/server',

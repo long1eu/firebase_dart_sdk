@@ -82,8 +82,9 @@ Future<RelayConfig> configure() async {
     // Named by how far it came.
   }
   try {
-    await log('configuration', <String, Object>{
-      'parameter': wrong,
+    await log(const Word('configuration'), <String, Object>{
+      // One of the names above, or of BadConfig: never a value.
+      'parameter': Word(wrong),
     }).timeout(const Duration(seconds: 1));
   } finally {
     exit(64);

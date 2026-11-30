@@ -9,34 +9,29 @@ bool _started = false;
 /// only) from now on, and ends the process before.
 void serverStarted() => _started = true;
 
-/// The zone value that gets the errors of a zone that nobody catches, as a `void Function(Object)`.
-final Object strayError = Object();
+/// The zone value that says that a zone is inside [guardProcess].
+final Object guarded = Object();
 
-/// Runs [boot], around everything else in `main`. If it ever ends, the process ends with 70.
+/// Runs [boot], around everything else in `main`, which must be this one expression: what was made before
+/// is outside. If it ever ends, the process ends with 70.
 void guardProcess(Future<void> Function() boot) {
-  void ofProcess(Object e) {
-    log('uncaught', <String, Object>{'type': '${e.runtimeType}'});
-    if (!_started) {
-      exit(70);
-    }
-  }
-
-  // One error zone for the whole process. Where an error came from is told by the zone's values.
-  Zone.current
-      .fork(
-        specification: ZoneSpecification(
-          handleUncaughtError: (_, _, Zone from, Object e, _) =>
-              (from[strayError]! as void Function(Object))(e),
-        ),
-        zoneValues: <Object?, Object?>{strayError: ofProcess},
-      )
-      .runGuarded(() async {
-        try {
-          await boot();
-        } finally {
-          exit(70); // around runFunctions
-        }
-      });
+  // One error zone for the whole process.
+  runZonedGuarded(
+    () async {
+      try {
+        await boot();
+      } finally {
+        exit(70); // around runFunctions
+      }
+    },
+    (Object e, _) {
+      log(const Word('uncaught'), <String, Object>{'type': e.runtimeType});
+      if (!_started) {
+        exit(70);
+      }
+    },
+    zoneValues: <Object?, Object?>{guarded: true},
+  );
 }
 
 /// Runs [serve], around everything in the callback of `runFunctions`. If it ever ends, the process

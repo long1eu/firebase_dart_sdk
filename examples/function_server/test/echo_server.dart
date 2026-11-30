@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:function_server/function_server.dart';
+import 'package:function_server/src/server.dart' show active;
 
 int waiting = 0;
 int bodies = 0;
@@ -10,12 +11,16 @@ final List<(int, Timer)> timers = <(int, Timer)>[];
 bool end = false;
 bool endThrows = false;
 Future<void>? shared;
+final Redirects redirects = Redirects(
+  origins: <String>{'https://app.example'},
+  loopback: true,
+);
 late Future<void> Function() failing;
 const Duration ms = Duration(milliseconds: 1);
 void mark() => throw StateError('MARK');
 
 Future<Answer> handle(Exchange x) async {
-  switch (x.uri.path) {
+  switch (x.path) {
     case '/refuse':
       return Answer.json(403, const <String, Object>{});
     case '/throw':
@@ -33,6 +38,7 @@ Future<Answer> handle(Exchange x) async {
     case '/stats':
       return Answer.json(200, <String, Object>{
         'waiting': waiting,
+        'active': active.length,
         'bodies': bodies,
         'timers': <int>[
           for (final (int ms, Timer t) in timers)
@@ -45,19 +51,20 @@ Future<Answer> handle(Exchange x) async {
     case '/afterwards': // a handler that goes on after its 504
       await Future<void>.delayed(ms * 4500);
       final Body b = await x.read();
-      await log('afterwards', <String, Object>{
+      await log(const Word('afterwards'), <String, Object>{
         'refusal': b.refusal ?? 0,
         'over': x.over,
       });
     case '/half': // the answer comes while it reads, and the body ends after that
-      Timer(ms * 100, mark);
       try {
         final Body b = await x.read();
         await Future<void>.delayed(ms * 20); // the line of the error first
-        await log('half', <String, Object>{'refusal': b.refusal ?? 0});
+        await log(const Word('half'), <String, Object>{
+          'refusal': b.refusal ?? 0,
+        });
         return Answer(200);
       } finally {
-        await log('freed');
+        await log(const Word('freed'));
       }
     case '/twice':
       await x.read();
@@ -69,7 +76,7 @@ Future<Answer> handle(Exchange x) async {
       x.whenBodyOver(() {});
     case '/note': // what it was given, also when nobody hears the answer
       final Body b = await x.read();
-      await log('note', <String, Object>{
+      await log(const Word('note'), <String, Object>{
         'refusal': b.refusal ?? 0,
         'n': b.refusal == null ? b.bytes.length : 0,
       });
@@ -107,6 +114,26 @@ Future<Answer> handle(Exchange x) async {
     case '/endbad':
       endThrows = true;
       return Answer(200);
+    case '/whole': // a whole body, and work after it
+      await x.read();
+      await Future<void>.delayed(ms * 800);
+      return Answer.json(200, const <String, Object>{});
+    case '/wholeempty':
+      await x.read();
+      await Future<void>.delayed(ms * 800);
+      return Answer(204);
+    case '/wholecap':
+      await x.read();
+      await Future<void>.delayed(ms * 800);
+      return Answer(200, body: 'a' * maxCap, contentType: 'text/plain');
+    case '/empty':
+      return Answer(403);
+    case '/empty204':
+      return Answer(204);
+    case '/stray': // an error that is nobody's, while the handler works
+      unawaited(Future<void>.delayed(ms * 50, mark));
+      await Future<void>.delayed(ms * 300);
+      return Answer.json(200, 'worked');
     case '/shared':
       await (shared ??= Future<void>.delayed(ms * 300, mark));
     case '/sharedboot':
@@ -128,8 +155,51 @@ Future<Answer> handle(Exchange x) async {
         contentSecurityPolicy: "default-src 'none'",
         referrerPolicy: 'origin',
       );
+    case '/503b':
+      return Answer(503, retryAfter: ms * 1500);
+    case '/stopfirst': // the work stops before the answer is written
+      x.whenOver(() => sleep(ms * 600));
+      await Completer<void>().future;
+    case '/latestop': // asks when it has its answer
+      unawaited(
+        Future<void>.delayed(ms * 4500, () => x.whenOver(() => waiting += 7)),
+      );
+      await Completer<void>().future;
     case '/303':
-      return Answer.seeOther(Uri.parse('http://127.0.0.1:5000/a?code=x'));
+      return redirects.seeOther(Uri.parse('http://127.0.0.1:5000/a?code=x'))!;
+    case '/redirect': // wherever the client wants
+      return redirects.seeOther(Uri.parse(x.rawQuery)) ?? Answer(400);
+    case '/query':
+      return Answer.json(200, x.query?.length);
+    case '/left':
+      return Answer.json(200, x.left.inMilliseconds);
+    case '/drains': // what it sees before and after SIGTERM
+      final bool before = x.draining;
+      await Future<void>.delayed(ms * 1500);
+      return Answer.json(200, <Object>[
+        before,
+        x.draining,
+        x.left.inMilliseconds,
+      ]);
+    case '/address':
+      return Answer.json(200, x.remoteAddress);
+    case '/badlog':
+      await log(const Word('bad'), <String, Object>{
+        'a': Duration.zero,
+        'b': double.nan,
+        'c': Uri(),
+        'd': 'a text',
+      });
+      return Answer(200);
+    case '/twolog':
+      unawaited(log(const Word('one')));
+      unawaited(log(const Word('two'), <String, Object>{'n': 2}));
+      return Answer(200);
+    case '/longlog':
+      await log(const Word('long\u2028'), <String, Object>{
+        for (int i = 0; i < 50; i++) 'key$i': i,
+      });
+      return Answer(200);
     case '/204':
       return Answer(204);
     case '/503':
@@ -141,7 +211,14 @@ Future<Answer> handle(Exchange x) async {
     case '/late':
       await Future<void>.delayed(ms * 400);
     case '/header':
-      return Answer.json(200, x.header('x-one') ?? 'none');
+      return Answer.json(200, <Object?>[
+        for (final String name in <String>['x-one', 'origin', 'content-type'])
+          <Object?>[
+            x.header(name).isPresent,
+            x.header(name).isRepeated,
+            x.header(name).single,
+          ],
+      ]);
     case '/end':
       end = true;
   }
@@ -155,7 +232,32 @@ Future<Answer> handle(Exchange x) async {
 }
 
 /// With TIMERS set, every timer of 100 ms or more is told when it is made, and kept.
-void main() => Platform.environment['TIMERS'] == null
+void main() async {
+  final String? ends = Platform.environment['ENDS'];
+  if (ends != null) {
+    // Something else that serves, as the runtime would: only a barrier ends this process.
+    await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  }
+  switch (ends) {
+    case 'callback':
+      unawaited(neverReturn(() async {}));
+    case 'callback throws':
+      unawaited(neverReturn(() async => mark()));
+    case 'boot':
+      guardProcess(() async {});
+    case 'boot throws':
+      guardProcess(() async => mark());
+    case 'early':
+      guardProcess(() {
+        Timer.run(mark);
+        return Completer<void>().future;
+      });
+    default:
+      run();
+  }
+}
+
+void run() => Platform.environment['TIMERS'] == null
     ? serve()
     : runZoned(
         serve,
@@ -186,10 +288,10 @@ void serve() => guardProcess(
       handle,
       ServerOptions(
         buildId: 'b1',
-        serviceTimeout: ms * 8000,
+        serviceTimeout: ms * 30000,
         bodyCap: 100,
-        bodyTime: ms * 600,
-        watchdog: ms * 4000,
+        bodyTime: ms * int.parse(Platform.environment['BODYTIME'] ?? '600'),
+        watchdog: ms * int.parse(Platform.environment['WATCHDOG'] ?? '4000'),
         answerTime: ms * 3000,
         answerCap: maxCap,
         mustEnd: () => endThrows ? throw StateError('MARK') : end,

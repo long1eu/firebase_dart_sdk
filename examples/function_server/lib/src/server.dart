@@ -30,6 +30,12 @@ const int maxCap = 1 << 20;
 
 int _lingering = 0;
 
+/// The requests that have not come to their end.
+final Set<Exchange> active = <Exchange>{};
+
+/// Since SIGTERM, or since the function said that it must end.
+Stopwatch? _draining;
+
 /// What differs between functions. The times are checked against each other: a request gets its
 /// answer from the handler, or from the watchdog, and has its whole [answerTime] to take it, before
 /// the platform ends it.
@@ -93,13 +99,16 @@ final class ServerOptions {
   /// The most bytes of a body. Every open request may hold as many.
   final int bodyCap;
 
-  /// All of a body, from the moment the head is here.
+  /// How long a body may take, from the moment the head is here. [Exchange.read] holds it to that: a handler
+  /// that never reads, or awaits something first, leaves the body open until it answers.
   final Duration bodyTime;
 
   /// When a request that is still open is answered [timedOut], whatever it is doing.
   final Duration watchdog;
 
-  /// How long the client has to take an answer, from its start. Nothing else cuts one.
+  /// How long the client has to take an answer, from its start. Only the end of the process cuts one
+  /// earlier, [drainRest] after the last answer could start. After it the request is over, whatever
+  /// `dart:io` still waits for.
   final Duration answerTime;
 
   /// The most bytes of an answer's body. A larger one becomes [failed], before anything is sent.
@@ -134,6 +143,25 @@ final class Body {
       _bytes ?? (throw StateError('a refused body has no bytes'));
 }
 
+/// A header of a request. `dart:io` keeps only the last one sent of `content-type`, `date`, `expires`, `host` and
+/// `if-modified-since`: these are never [isRepeated].
+final class Header {
+  const Header._(this.values);
+
+  /// Every value, as sent, in order.
+  final List<String> values;
+
+  /// Whether it was sent, once or more often.
+  bool get isPresent => values.isNotEmpty;
+
+  /// Whether it was sent more than once: not the same as absent, and no value can be taken from it.
+  bool get isRepeated => values.length > 1;
+
+  /// The value if it was sent exactly once. Null says neither that it is absent nor that it is repeated:
+  /// ask [isPresent] first where the two differ.
+  String? get single => values.length == 1 ? values.single : null;
+}
+
 /// One request. Its body is listened to from the first moment and never cancelled: `dart:io` waits
 /// for a body nobody listens to before it answers, and destroys the connection of one that is
 /// cancelled. So the bytes that arrive before [read] is called are kept, up to [ServerOptions.bodyCap].
@@ -159,17 +187,43 @@ final class Exchange {
   /// The method, as sent.
   String get method => _request.method;
 
-  /// The address, as sent. `dart:io` decoded its path.
-  Uri get uri => _request.uri;
+  /// The path, normalized by `dart:io`, or '' when the request line had a whole address.
+  late final String path = _request.uri.hasAuthority ? '' : _request.uri.path;
 
-  /// The headers.
-  HttpHeaders get headers => _request.headers;
+  /// What was sent after the `?`, as sent.
+  String get rawQuery => _request.uri.query;
 
-  /// The header [name] if it was sent exactly once, or null.
-  String? header(String name) {
-    final List<String>? values = headers[name];
-    return values != null && values.length == 1 ? values.single : null;
+  /// The parameters after the `?`, or null when they cannot be decoded.
+  Map<String, List<String>>? get query {
+    try {
+      return _request.uri.queryParametersAll;
+    } on Object {
+      return null;
+    }
   }
+
+  /// The header [name], a lower-case one: absent, sent once, or repeated.
+  Header header(String name) => Header._(
+    List<String>.unmodifiable(_request.headers[name] ?? const <String>[]),
+  );
+
+  /// The address of the connection: behind a proxy, as on Cloud Run, the proxy's. Null once it is gone.
+  late final String? remoteAddress =
+      _request.connectionInfo?.remoteAddress.address;
+
+  /// How long the handler has until the watchdog, or the end of the process, answers in its place. What
+  /// has an effect must fit in it, with its own time limit, or not be started.
+  Duration get left {
+    Duration left = _options.watchdog - _age.elapsed;
+    final Stopwatch? draining = _draining;
+    if (draining != null && drainTime - draining.elapsed < left) {
+      left = drainTime - draining.elapsed;
+    }
+    return over || left.isNegative ? Duration.zero : left;
+  }
+
+  /// Whether the process ends. What has an effect and can be repeated elsewhere is not to be started.
+  bool get draining => _draining != null;
 
   /// The length the head declares, or -1.
   int get contentLength => _request.contentLength;
@@ -196,11 +250,13 @@ final class Exchange {
   void Function()? _onOver;
   Timer? _timer;
 
-  /// Whether nothing may be started for this request any more: it has its answer.
+  /// Whether nothing may be started for this request any more: it has its answer. A client that left
+  /// does not make it so: what was begun for it goes on, to its end or to the watchdog.
   bool get over => _answered;
 
   /// Calls [call] when the request is [over], at once if it is: whatever still works for it must
-  /// stop. One at a time: null takes it back, and a second one throws.
+  /// stop. Not when the client leaves. One at a time: null takes it back, and a second one throws. It must
+  /// stop only what belongs to this request, not what others wait for too.
   void whenOver(void Function()? call) {
     if (_answered) {
       call?.call();
@@ -232,7 +288,7 @@ final class Exchange {
   }
 
   /// Of such a request `dart:io` drops the body and reports it as ended.
-  bool get _upgrades => <String>[...?headers['connection']].any(
+  bool get _upgrades => header('connection').values.any(
     (String v) => v.toLowerCase().split(',').any((t) => t.trim() == 'upgrade'),
   );
 
@@ -338,11 +394,25 @@ final class Exchange {
     _wake = null;
     wake?.call();
     final HttpResponse response = _request.response;
+    // The futures of a connection that was reset after its whole request never complete. Nothing here
+    // waits for `dart:io` longer than this.
+    final Completer<bool> late = Completer<bool>();
+    final Timer end = Timer(_options.answerTime, () => late.complete(false));
+    Future<bool> inTime(Future<void> io) {
+      final Future<bool> done = io.then((_) => true);
+      done.ignore();
+      return Future.any<bool>(<Future<bool>>[done, late.future]);
+    }
+
     try {
-      Answer sent = what;
+      Answer sent = _ended ? what : filled(what);
       Uint8List? body = bodyOf(sent, _options.answerCap);
       if (body == null) {
-        unawaited(log('answer', <String, Object>{'cap': _options.answerCap}));
+        unawaited(
+          log(const Word('answer'), <String, Object>{
+            'cap': _options.answerCap,
+          }),
+        );
         sent = _options.failed;
         body = bodyOf(sent, _options.answerCap)!;
       }
@@ -355,8 +425,8 @@ final class Exchange {
       writeHeaders(sent, response.headers);
       response.headers.set('x-build', _options.buildId);
       response.add(body);
-      await response.flush();
-      if (!_ended && !_paused && _lingering < maxLingering) {
+      final bool sentWhole = await inTime(response.flush());
+      if (sentWhole && !_ended && !_paused && _lingering < maxLingering) {
         _lingering++;
         final Completer<void> enough = Completer<void>();
         void wake() {
@@ -373,12 +443,15 @@ final class Exchange {
         _lingering--;
       }
       _pause();
-      await response.close();
+      final bool closed = await inTime(response.close());
       // Of a connection that was gone before, `dart:io` would keep the timer, and all of this.
-      response.deadline = null;
+      response.deadline = closed ? null : Duration.zero;
     } on Object {
       // The client is gone. Not logged: anyone can cause it as often as they like.
       _pause();
+      response.deadline = Duration.zero;
+    } finally {
+      end.cancel();
     }
     _gone();
     _onAnswered();
@@ -397,18 +470,18 @@ final class Exchange {
 /// Serves until the process ends: on SIGTERM, or, once [ServerOptions.mustEnd] says so after any answer, with 70.
 /// It never returns. Inside [guardProcess] only.
 ///
-/// A handler that throws, or leaves an error behind, is answered [ServerOptions.failed]. All of them, and
-/// what was made before, share one error zone, so requests can share a future that fails: an error
-/// never crosses into another zone, and the second request would wait for ever.
+/// A handler that throws is answered [ServerOptions.failed]. An error that nobody awaits is logged (its
+/// type) and changes no answer: the handler may have done its work, and the error may be another
+/// request's. A handler that hangs because of it is ended by the watchdog. All of them, and what was made
+/// before, share one error zone, so requests can share a future that fails: an error never crosses
+/// into another zone, and the second request would wait for ever.
 Future<Never> serveForEver(
   Future<Answer> Function(Exchange) handle,
   ServerOptions options,
 ) async {
-  if (Zone.current[strayError] == null) {
+  if (Zone.current[guarded] != true) {
     throw StateError('serveForEver outside guardProcess');
   }
-  bool draining = false;
-  final Set<Exchange> active = <Exchange>{};
   final HttpServer server = await HttpServer.bind(
     InternetAddress.anyIPv4,
     int.parse(Platform.environment['PORT'] ?? '8080'),
@@ -418,10 +491,10 @@ Future<Never> serveForEver(
     ..idleTimeout = headerIdle
     ..defaultResponseHeaders.clear();
   Future<void> drain(int code) async {
-    if (draining) {
+    if (_draining != null) {
       return;
     }
-    draining = true;
+    _draining = Stopwatch()..start();
     Timer(
       drainTime + drainRest + const Duration(milliseconds: 500),
       () => exit(code),
@@ -441,7 +514,7 @@ Future<Never> serveForEver(
         x._bark();
       }
       await wait(drainRest);
-      await log('exit', <String, Object>{
+      await log(const Word('exit'), <String, Object>{
         'active': active.length,
       }).timeout(const Duration(milliseconds: 200));
     } finally {
@@ -456,10 +529,10 @@ Future<Never> serveForEver(
         return;
       }
     } on Object catch (e) {
-      log('mustEnd', <String, Object>{'type': '${e.runtimeType}'});
+      log(const Word('mustEnd'), <String, Object>{'type': e.runtimeType});
       return;
     }
-    unawaited(log('stuck'));
+    unawaited(log(const Word('stuck')));
     unawaited(drain(70));
   }
 
@@ -473,34 +546,32 @@ Future<Never> serveForEver(
         answered,
       ); // first, and in this step
       active.add(x);
-      void fail(Object e) {
-        log('request', <String, Object>{'type': '${e.runtimeType}'});
-        unawaited(x._answer(options.failed));
-      }
-
-      unawaited(
-        runZoned(() async {
-          try {
-            await x._answer(await handle(x));
-          } on Object catch (e) {
-            fail(e);
-          }
-        }, zoneValues: <Object?, Object?>{strayError: fail}),
-      );
+      unawaited(() async {
+        Answer answer;
+        try {
+          answer = await handle(x);
+        } on Object catch (e) {
+          unawaited(
+            log(const Word('request'), <String, Object>{'type': e.runtimeType}),
+          );
+          answer = options.failed;
+        }
+        await x._answer(answer);
+      }());
     },
     onError: (Object e) =>
-        log('server', <String, Object>{'type': '${e.runtimeType}'}),
+        log(const Word('server'), <String, Object>{'type': e.runtimeType}),
     onDone: () {
-      if (!draining) {
+      if (_draining == null) {
         exit(70);
       }
     },
   );
   serverStarted();
   unawaited(
-    log('listening', <String, Object>{
-      'build': options.buildId,
-      'dart': Platform.version.split(' ').first,
+    log(const Word('listening'), <String, Object>{
+      'build': Word(options.buildId),
+      'dart': Word(Platform.version.split(' ').first),
     }),
   );
   await Completer<void>().future;

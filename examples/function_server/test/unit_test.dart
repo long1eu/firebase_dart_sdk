@@ -3,6 +3,8 @@
 library;
 
 import 'package:function_server/function_server.dart';
+import 'package:function_server/src/log.dart'
+    show LogLimit, lineCap, lineOf, maxLines;
 import 'package:test/test.dart';
 
 const Duration s = Duration(seconds: 1);
@@ -40,11 +42,17 @@ void main() {
           watchdog: s * 52,
           answer: s * 5,
         ),
-        'relay_guard': () => options(
-          service: s * 45,
+        'error_reporting_relay': () => options(
+          service: s * 30,
           bodyCap: 64 * 1024,
           body: s * 10,
-          watchdog: s * 40,
+          watchdog: s * 27,
+        ),
+        'analytics_relay': () => options(
+          service: s * 45,
+          bodyCap: 128 * 1024,
+          body: s * 10,
+          watchdog: s * 42,
         ),
       };
   good.forEach((String name, ServerOptions Function() make) {
@@ -79,7 +87,6 @@ void main() {
     test('refused: $name', () => expect(make, throwsArgumentError));
   });
 
-  final Uri to = Uri.parse('http://127.0.0.1:5000/a');
   final Map<String, Answer Function()> answers = <String, Answer Function()>{
     'a status below 200': () => Answer(199),
     'a status over 599': () => Answer(600),
@@ -96,17 +103,8 @@ void main() {
     'SVG': () => Answer(200, body: 'a', contentType: 'image/svg+xml'),
     'plain text with a lie': () =>
         Answer(200, body: 'a', contentType: 'text/plain, text/html'),
-    'a 303 without a location': () => Answer(303),
-    'a location of a 200': () => Answer(200, location: to),
-    'a location of a 302': () => Answer(302, location: to),
-    'a location without a host': () => Answer.seeOther(Uri.parse('/a')),
-    'a javascript: location': () =>
-        Answer.seeOther(Uri.parse('javascript:alert(1)')),
-    'http to another host': () => Answer.seeOther(Uri.parse('http://a.b/')),
-    'http to a host that looks like it': () =>
-        Answer.seeOther(Uri.parse('http://127.0.0.1.a.b/')),
-    'a location with a user': () =>
-        Answer.seeOther(Uri.parse('https://a@b.c/')),
+    for (final int status in <int>[300, 301, 302, 303, 307, 308, 399])
+      '$status, which only Redirects makes': () => Answer(status),
     'retry-after 0': () => Answer(503, retryAfter: Duration.zero),
     'retry-after over a day': () => Answer(503, retryAfter: s * 86401),
     for (final String bad in <String>[
@@ -144,14 +142,107 @@ void main() {
       );
     });
   });
-  test('good locations', () {
-    for (final String good in <String>[
-      'https://a.b/c?d=e',
-      'http://127.0.0.1:5000/a?code=b',
-      'http://[::1]:5000/',
-    ]) {
-      expect('${Answer.seeOther(Uri.parse(good)).location}', good);
+  final Redirects redirects = Redirects(
+    origins: <String>{'https://a.b', 'https://c.d:8443'},
+    loopback: true,
+  );
+  for (final String good in <String>[
+    'https://a.b/c?d=e',
+    'https://a.b',
+    'https://c.d:8443/x#y',
+    'http://127.0.0.1:5000/a?code=b',
+    'http://[::1]:5000/',
+  ]) {
+    test('a redirect to $good', () {
+      expect('${redirects.seeOther(Uri.parse(good))?.location}', good);
+    });
+  }
+  for (final String bad in <String>[
+    '/a',
+    '//a.b/',
+    'https:///a',
+    'https:a.b',
+    'javascript:alert(1)',
+    'http://a.b/',
+    'https://a.b.evil/',
+    'https://evil/',
+    'https://a.b:444/',
+    'https://c.d/',
+    'https://x.a.b/',
+    'https://user@a.b/',
+    'https://a.b@evil/',
+    'http://127.0.0.1/',
+    'http://127.0.0.1.a.b:80/',
+    'http://127.0.0.2:80/',
+    'http://localhost:80/',
+    'http://u@127.0.0.1:5000/',
+    'https://127.0.0.1:5000/',
+    'https://a.b/${'a' * 8200}',
+  ]) {
+    test('no redirect to ${bad.length > 60 ? 'a long one' : bad}', () {
+      expect(redirects.seeOther(Uri.parse(bad)), isNull);
+    });
+  }
+  test('without loopback, none to it', () {
+    expect(
+      Redirects(
+        origins: const <String>{},
+        loopback: false,
+      ).seeOther(Uri.parse('http://127.0.0.1:5000/')),
+      isNull,
+    );
+  });
+  for (final String bad in <String>[
+    '',
+    'a.b',
+    'http://a.b',
+    'https://',
+    'https://a.b/',
+    'https://a.b/c',
+    'https://A.b',
+    'https://u@a.b',
+    'https://a.b?',
+    'https://a.b:443',
+    '*',
+  ]) {
+    test('no origin: $bad', () {
+      expect(
+        () => Redirects(origins: <String>{bad}, loopback: false),
+        throwsArgumentError,
+      );
+    });
+  }
+  test('log does not fit where a text is expected', () {
+    expect(log, isNot(isA<void Function(String)>()));
+    expect(log, isNot(isA<void Function(String, Map<String, Object>)>()));
+  });
+  test('log: 60 lines a minute, 400 in all', () {
+    final LogLimit limit = LogLimit();
+    int admitted(int minute) => <int>[
+      for (int i = 0; i < 100; i++)
+        if (limit.admit(minute)) i,
+    ].length;
+    expect(
+      <int>[for (int m = 0; m < 9; m++) admitted(m)],
+      <int>[60, 60, 60, 60, 60, 60, 40, 0, 0],
+    );
+    final LogLimit other = LogLimit();
+    for (int i = 0; i < 100; i++) {
+      other.admit(5);
     }
+    expect(other.admit(6), isTrue);
+  });
+  test('log: every line fits', () {
+    for (final int n in <int>[0, 1, 3, 10, 1000]) {
+      for (final String key in <String>['k', 'k' * 500, 'é\n']) {
+        final String line = lineOf(Word(key), <String, Object>{
+          for (int i = 0; i < n; i++) '$i$key': Word(key),
+        });
+        expect(line.length, lessThanOrEqualTo(lineCap));
+        expect(line, matches(RegExp(r'^[\x20-\x7e]+\n$')));
+      }
+    }
+    expect(lineCap * maxLines, lessThanOrEqualTo(64 * 1024));
   });
   test('the server runs only inside guardProcess', () async {
     await expectLater(
