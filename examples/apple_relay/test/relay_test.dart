@@ -130,6 +130,9 @@ final TestKey appleKey = TestKey('apple-1');
 final TestKey otherKey = TestKey('apple-1');
 final TestKey rotatedKey = TestKey('apple-2');
 
+/// Stands for "no override" in [token], whose `rawExp: null` leaves `exp` out.
+const Object _defaultExp = Object();
+
 /// An ID token signed by [key] with these claims.
 String token({
   TestKey? key,
@@ -140,12 +143,13 @@ String token({
   Duration expiresIn = const Duration(minutes: 10),
   DateTime? now,
   int? exp,
+  Object? rawExp = _defaultExp,
 }) {
   final TestKey signer = key ?? appleKey;
   final int t = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
   final String signed =
       '${_segment(<String, String>{'alg': alg, 'kid': kid ?? signer.kid})}.'
-      '${_segment(<String, Object?>{'iss': iss, 'aud': aud, 'sub': '001.abc', 'exp': exp ?? t + expiresIn.inSeconds, 'nonce': 'ab' * 32})}';
+      '${_segment(<String, Object?>{'iss': iss, 'aud': aud, 'sub': '001.abc', if (rawExp != null) 'exp': identical(rawExp, _defaultExp) ? exp ?? t + expiresIn.inSeconds : rawExp, 'nonce': 'ab' * 32})}';
   return '$signed.${_b64(signer.sign(ascii.encode(signed)))}';
 }
 
@@ -430,6 +434,23 @@ void main() {
     );
   });
 
+  test('a streamed body without a Content-Length is capped too', () async {
+    final Response response = await call(
+      Request(
+        'POST',
+        Uri.parse('https://apple-relay.example.com/apple'),
+        headers: <String, String>{
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: Stream<List<int>>.fromIterable(<List<int>>[
+          utf8.encode('state=$state&error=x&pad='),
+          List<int>.filled(maxBodyBytes, 0x61),
+        ]),
+      ),
+    );
+    expect(response.statusCode, 413);
+  });
+
   group('the ID token is checked against Apple\'s keys', () {
     for (final ({String name, String Function() make}) c
         in <({String name, String Function() make})>[
@@ -484,6 +505,29 @@ void main() {
         expect(await response.readAsString(), isNot(contains('127.0.0.1')));
       });
     }
+
+    test('a token without exp, or with one that is no number: 400', () async {
+      for (final Object? exp in <Object?>[null, '9999999999', true]) {
+        final Response response = await call(
+          post(<String, String>{
+            'state': state,
+            'id_token': token(rawExp: exp),
+          }),
+        );
+        expect(response.statusCode, 400, reason: '$exp');
+      }
+    });
+
+    test('a bad token is refused even when it comes with an error', () async {
+      final Response response = await call(
+        post(<String, String>{
+          'state': state,
+          'error': 'user_cancelled_authorize',
+          'id_token': token(key: otherKey),
+        }),
+      );
+      expect(response.statusCode, 400);
+    });
 
     test('a huge exp does not overflow into the past', () async {
       final Response response = await call(
