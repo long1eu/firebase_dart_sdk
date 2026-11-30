@@ -78,7 +78,7 @@ Future<void> main() async {
         serviceAccount: ServiceAccount(
           'dart-functions@flutter-sdk.iam.gserviceaccount.com',
         ),
-        timeoutSeconds: TimeoutSeconds(60),
+        timeoutSeconds: TimeoutSeconds(10),
         concurrency: Concurrency(80),
         maxInstances: Instances(2),
       ),
@@ -108,7 +108,7 @@ Future<void> main() async {
         serviceAccount: ServiceAccount(
           'dart-functions@flutter-sdk.iam.gserviceaccount.com',
         ),
-        timeoutSeconds: TimeoutSeconds(60),
+        timeoutSeconds: TimeoutSeconds(10),
         concurrency: Concurrency(80),
         maxInstances: Instances(2),
       ),
@@ -137,7 +137,7 @@ Future<void> main() async {
         serviceAccount: const ServiceAccount(
           'dart-functions@flutter-sdk.iam.gserviceaccount.com',
         ),
-        timeoutSeconds: const TimeoutSeconds(60),
+        timeoutSeconds: const TimeoutSeconds(10),
         concurrency: const Concurrency(80),
         maxInstances: const Instances(2),
         secrets: [gaApiSecret],
@@ -161,7 +161,7 @@ Future<void> main() async {
         serviceAccount: const ServiceAccount(
           'dart-functions@flutter-sdk.iam.gserviceaccount.com',
         ),
-        timeoutSeconds: const TimeoutSeconds(30),
+        timeoutSeconds: const TimeoutSeconds(10),
         concurrency: const Concurrency(80),
         maxInstances: const Instances(2),
         secrets: [googleClientSecret],

@@ -10,7 +10,7 @@ Handler googleToken({
   required String clientId,
   required String clientSecret,
   required http.Client client,
-  Duration timeout = const Duration(seconds: 8),
+  Duration timeout = const Duration(seconds: 7),
 }) {
   if (clientId.isEmpty || clientSecret.isEmpty) {
     throw ArgumentError('not configured');
