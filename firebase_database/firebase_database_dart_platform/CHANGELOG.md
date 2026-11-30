@@ -27,6 +27,17 @@
   and the delete of the app created again closed neither. Left open until the shared `dartAppFor` fix of
   `firebase_app_dart` 0.2.4: a `firebase_app_dart` app of the name that this package did not create, found while the
   delete runs, gets the providers minted then when it has none and is not deleted; the new client uses it with them.
+- With persistence on, a client that replaces one this package closed without awaiting the close (made while the
+  app's delete ran, or on a `firebase_app_dart` app deleted directly) opens its cache file only after that close, at
+  most 5 s later (`DatabasePersistence.openedAfter` of `firebase_database_dart`). Before, with a `sqlitePersistence`
+  per call its first calls waited about 7.5 s for the file, or it kept its data in memory for the session when the
+  file stayed held longer; with one persistence object for every call it always kept its data in memory. The writes
+  the closed client had not had acknowledged are still sent again by the new client, under the token of the app
+  created again, although their callers got `database-closed`, as across any delete and create again; now at its
+  open.
+- `instanceFor` with other options discards the clients of an earlier incarnation before it reads the database URL,
+  so a URL it cannot read (an `?ns=` that is not UTF-8) no longer skips that. The other-options `StateError` also
+  names the case of an app object of an earlier app of the name.
 - A `DatabaseReference` or `Query` made before a delete no longer keeps the client it first used: each call goes
   through its `FirebaseDatabase` object, so after the delete `get`, `set`, `onValue` and transactions throw `no-app`,
   and after the app is created again they use the new client.

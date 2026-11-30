@@ -73,7 +73,9 @@ class DatabaseClientSettings {
   /// variable is not read: an app goes to the emulator only when it asks to.
   final String? emulatorHost;
 
-  /// What [DatabasePersistenceFactory] returned, or null for memory only.
+  /// What [DatabasePersistenceFactory] returned, or null for memory only. When
+  /// the instance replaced a client it closed without awaiting the close, it
+  /// is that persistence `openedAfter` the close.
   final fs.DatabasePersistence? persistence;
 
   /// Prints through `debugPrint`: warnings and errors always, debug and info
@@ -224,7 +226,6 @@ class DartFirebaseDatabase extends DatabasePlatform {
   /// for the new options. Before it throws, it closes the clients of the name
   /// made in another incarnation, as [client] does.
   static DartFirebaseDatabase forApp(FirebaseApp app, String? databaseURL) {
-    final String key = _instanceKey(app, databaseURL);
     if (_instances.values.any(
       (DartFirebaseDatabase it) => it.app?.name == app.name && it.app != app,
     )) {
@@ -233,16 +234,23 @@ class DartFirebaseDatabase extends DatabasePlatform {
       _discardStale(app.name, app.getService<_DatabaseClients>());
       throw _recreatedWithOtherOptions(app.name);
     }
+    // After the check: a URL that _instanceKey cannot read throws, and the
+    // discard above must run first.
+    final String key = _instanceKey(app, databaseURL);
     return _instances[key] ??= DartFirebaseDatabase._(app, databaseURL);
   }
 
   /// The error of [forApp] and [client] for an app named [appName] that was
-  /// deleted and created again with other options.
+  /// deleted and created again with other options: other than those of the
+  /// instances kept for the name, or, for an app object of an earlier
+  /// incarnation, other than those of the app of the name now.
   static StateError _recreatedWithOtherOptions(String appName) => StateError(
     'The Firebase app "$appName" was deleted and created again with other '
-    'options. The FirebaseDatabase instances of the earlier app and their '
-    'settings are not replaced: use another app name for the new options, '
-    'or restart the app.',
+    'options: the app of that name now, or the FirebaseDatabase instances '
+    'kept for the name, have other options than the app object used (which '
+    'may be one of an earlier app of the name). The kept instances and their '
+    'settings are not replaced: use the app of the name now, another app '
+    'name for other options, or restart the app.',
   );
 
   /// The key of [forApp]: the app name and the database the client would
@@ -263,7 +271,13 @@ class DartFirebaseDatabase extends DatabasePlatform {
     }
     final String host = uri.host.toLowerCase();
     final bool secure = uri.scheme == 'https' || uri.scheme == 'wss';
-    final String namespace = uri.queryParameters['ns'] ?? host.split('.').first;
+    final String namespace;
+    try {
+      namespace = uri.queryParameters['ns'] ?? host.split('.').first;
+    } on FormatException {
+      // An escape that is not UTF-8 (`?ns=%FF`): keyed by its text, as above.
+      return '${app.name}|$databaseURL';
+    }
     final String port = uri.hasPort ? ':${uri.port}' : '';
     return '${app.name}|${secure ? 'https' : 'http'}://$host$port|$namespace';
   }
@@ -431,14 +445,12 @@ class DartFirebaseDatabase extends DatabasePlatform {
     _client = null;
     _settings = null;
     _mine = null;
-    unawaited(
-      client.close().catchError((Object error) {
-        debugPrint(
-          'firebase_database_dart_platform: closing a client that is not '
-          'reused after a delete of its app failed ($error).',
-        );
-      }),
-    );
+    _closing = client.close().catchError((Object error) {
+      debugPrint(
+        'firebase_database_dart_platform: closing a client that is not '
+        'reused after a delete of its app failed ($error).',
+      );
+    });
     final dart_app.FirebaseApp dartApp = client.app;
     if (_createdHere[dartApp] ?? false) {
       _createdHere[dartApp] = null;
@@ -471,15 +483,30 @@ class DartFirebaseDatabase extends DatabasePlatform {
     await client?.close();
   }
 
+  /// The close of the last client that [_discardClient] dropped without
+  /// awaiting it, until the next client is created: that client opens its
+  /// store after this close (see [_clientSettings]).
+  Future<void>? _closing;
+
+  /// The settings of a new client. Its persistence, when on, opens its store
+  /// only after the close of the client this instance discarded last (at
+  /// most 5 s later), so that it does not find the store still held by that
+  /// client.
   DatabaseClientSettings _clientSettings() {
     final DatabasePersistenceFactory? persistenceFor = config.persistenceFor;
     final bool persist = persistenceFor != null && _persistenceEnabled != false;
+    fs.DatabasePersistence? persistence = persist
+        ? persistenceFor(_cacheSizeBytes ?? _defaultCacheSizeBytes)
+        : null;
+    final Future<void>? closing = _closing;
+    _closing = null;
+    if (persistence != null && closing != null) {
+      persistence = persistence.openedAfter(closing);
+    }
     return DatabaseClientSettings(
       databaseUrl: databaseURL,
       emulatorHost: _emulator,
-      persistence: persist
-          ? persistenceFor(_cacheSizeBytes ?? _defaultCacheSizeBytes)
-          : null,
+      persistence: persistence,
       logger: _log,
     );
   }
