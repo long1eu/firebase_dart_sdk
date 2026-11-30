@@ -45,6 +45,7 @@ final class Harness {
     Store? store,
     int? port,
     Duration runTimeout = const Duration(seconds: 20),
+    Duration? deadlineMargin,
   }) {
     google = FakeGoogle();
     browser = FakeBrowser(google);
@@ -74,6 +75,7 @@ final class Harness {
       presenter: browser.present,
       port: port,
       runTimeout: runTimeout,
+      deadlineMargin: deadlineMargin ?? const Duration(milliseconds: 500),
     );
   }
 
@@ -1361,6 +1363,158 @@ void main() {
       expect(
         () => h.plugin.requestScopes(<String>['a b']),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('re-check of 1c71446b', () {
+    FakeAnswer userinfoOf(String sub) => FakeAnswer.json(<String, Object?>{
+      'sub': sub,
+      'email': 'ada@example.com',
+      'email_verified': true,
+    });
+
+    flowTest('1: clearAuthCache in memory-only mode never writes', () async {
+      final FakeSessionStore memoryOnly = FakeSessionStore()
+        ..state = SessionStoreAvailability.memoryOnly;
+      final Harness h = Harness(sessionStore: memoryOnly);
+      await h.signIn();
+
+      await h.plugin.clearAuthCache(token: 'x');
+
+      expect(memoryOnly.ops, <String>['availability']);
+      final GoogleSignInTokenData tokens = await h.plugin.getTokens(
+        email: 'ada@example.com',
+      );
+      expect(tokens.accessToken, isNot('ya29.access-1'));
+    });
+
+    flowTest(
+      '2: an exchange that ends after its run has its grant revoked',
+      () async {
+        // A negative margin lets the exchange outlive the 1 s run.
+        final Harness h = Harness(
+          runTimeout: const Duration(seconds: 1),
+          deadlineMargin: const Duration(seconds: -3),
+        );
+        h.google.overrides['token'] = (Recorded r) async {
+          await Future<void>.delayed(const Duration(milliseconds: 1500));
+          return _default(h, r);
+        };
+
+        await expectLater(h.signIn(), platformError('sign_in_failed'));
+        await Future<void>.delayed(const Duration(milliseconds: 1000));
+        expect(await h.revoked(), <String>['refresh-token-1']);
+        expect(h.store!.changes, isEmpty);
+      },
+    );
+
+    flowTest('3: a refresh with an ID token whose userinfo is another account '
+        'is refused', () async {
+      final Harness h = Harness()..google.expiresIn = 30;
+      await h.signIn();
+      h.google.overrides['userinfo'] = (_) async => userinfoOf('someone-else');
+
+      await h.expectRefused(h.plugin.signInSilently, 'sign_in_failed');
+      expect(h.google.at('token').last.isRefresh, isTrue);
+    });
+
+    flowTest('4: a late invalid_grant of A\'s old refresh does not end the '
+        'newer session B', () async {
+      final Harness h = Harness()..google.expiresIn = 30;
+      await h.signIn();
+      final Completer<void> reached = Completer<void>();
+      final Completer<void> release = Completer<void>();
+      h.google.overrides['token'] = (Recorded r) async {
+        if (!r.isRefresh) {
+          return _default(h, r);
+        }
+        reached.complete();
+        await release.future;
+        return FakeAnswer.json(<String, Object?>{
+          'error': 'invalid_grant',
+        }, status: 400);
+      };
+      final Future<GoogleSignInUserData?> silent = h.plugin.signInSilently();
+      await reached.future;
+      h.google
+        ..subject = 'sub-B'
+        ..expiresIn = 3600;
+
+      expect((await h.signIn())!.id, 'sub-B');
+      release.complete();
+
+      await expectLater(silent, platformError('sign_in_required'));
+      expect(h.store!.value!.subject, 'sub-B');
+      expect(h.store!.changes.last, 'write');
+      expect((await h.plugin.signInSilently())!.id, 'sub-B');
+    });
+
+    flowTest('5: a refresh started before a sign-in is not handed to a caller '
+        'after it', () async {
+      final Harness h = Harness()..google.expiresIn = 30;
+      await h.signIn();
+      final Completer<void> reached = Completer<void>();
+      final Completer<void> release = Completer<void>();
+      bool first = true;
+      h.google.overrides['token'] = (Recorded r) async {
+        if (r.isRefresh && first) {
+          first = false;
+          reached.complete();
+          await release.future;
+        }
+        return _default(h, r);
+      };
+      final Future<GoogleSignInUserData?> old = h.plugin.signInSilently();
+      await reached.future;
+      // B signs in; its access token is old at once too.
+      h.google.subject = 'sub-B';
+      expect((await h.signIn())!.id, 'sub-B');
+
+      final GoogleSignInUserData? user = await h.plugin.signInSilently();
+      release.complete();
+
+      expect(user!.id, 'sub-B');
+      await expectLater(old, throwsA(isA<PlatformException>()));
+      expect(
+        h.google.at('token').where((Recorded r) => r.isRefresh),
+        hasLength(2),
+      );
+    });
+
+    flowTest('6: a slow exchange leaves less time to a stalled userinfo: it '
+        'ends before the run does', () async {
+      final Harness h = Harness(runTimeout: const Duration(seconds: 3));
+      h.google.overrides['token'] = (Recorded r) async {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        return _default(h, r);
+      };
+      h.google.overrides['userinfo'] = (_) => Completer<FakeAnswer>().future;
+      final Duration start = h.google.clock.elapsed;
+
+      await expectLater(h.signIn(), throwsA(isA<PlatformException>()));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+
+      expect(h.google.closedAt, hasLength(h.google.requests.length));
+      expect(
+        h.google.closedAt.last - start,
+        lessThan(const Duration(milliseconds: 2800)),
+      );
+    });
+
+    flowTest('7: clearAuthCache with a failing write: sign_in_failed, and the '
+        'access token stays', () async {
+      final Harness h = Harness();
+      await h.signIn();
+      h.store!.failWrite = true;
+
+      await expectLater(
+        h.plugin.clearAuthCache(token: 'x'),
+        platformError('sign_in_failed'),
+      );
+      expect(
+        (await h.plugin.getTokens(email: 'ada@example.com')).accessToken,
+        'ya29.access-1',
       );
     });
   });

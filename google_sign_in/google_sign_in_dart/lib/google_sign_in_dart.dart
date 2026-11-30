@@ -81,11 +81,13 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     required this.presenter,
     int? port,
     Duration runTimeout = SecureFlow.defaultTimeout,
+    Duration deadlineMargin = _kDeadlineMargin,
   }) : _clientId = clientId,
        _tokens = tokenClient,
        _store = sessionStore,
        _port = port,
        _runTimeout = runTimeout,
+       _deadlineMargin = deadlineMargin,
        _keys = tokenClient.viaEndpoint
            ? GoogleSigningKeyCache(tokenClient)
            : null;
@@ -94,6 +96,8 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   /// client the test makes) and either [sessionStore] or a [store] behind the
   /// package's own DataStorage, with a sign-in run of [runTimeout]. The plugin
   /// itself never makes a token client with a test HTTP client.
+  /// [deadlineMargin] replaces the margin kept back from the run's remaining
+  /// time (a test makes it negative to let an exchange outlive its run).
   @visibleForTesting
   factory GoogleSignInDart.forTesting({
     required String clientId,
@@ -103,6 +107,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     required UrlPresenter presenter,
     int? port,
     Duration runTimeout = SecureFlow.defaultTimeout,
+    Duration deadlineMargin = _kDeadlineMargin,
   }) {
     validateRegisterConfig(clientId: clientId);
     if ((sessionStore == null) == (store == null)) {
@@ -116,6 +121,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       presenter: presenter,
       port: port,
       runTimeout: runTimeout,
+      deadlineMargin: deadlineMargin,
     );
   }
 
@@ -235,6 +241,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   final SessionStore _store;
   final int? _port;
   final Duration _runTimeout;
+  final Duration _deadlineMargin;
   final GoogleSigningKeyCache? _keys;
 
   List<String> _scopes = _kBaseScopes;
@@ -696,7 +703,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     final String nonce = randomUnreservedString();
     final _Grant grant = _Grant();
     final Stopwatch clock = Stopwatch()..start();
-    Duration remaining() => _runTimeout - clock.elapsed - _kDeadlineMargin;
+    Duration remaining() => _runTimeout - clock.elapsed - _deadlineMargin;
 
     final SecureFlow<StoredSession> flow =
         OAuthFlow.authorization(
@@ -975,7 +982,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     final String refreshToken = session.refreshToken!;
     final Stopwatch clock = Stopwatch()..start();
     Duration remaining() =>
-        GoogleTokenClient.defaultTimeout - clock.elapsed - _kDeadlineMargin;
+        GoogleTokenClient.defaultTimeout - clock.elapsed - _deadlineMargin;
 
     final TokenResponse tokens;
     try {
