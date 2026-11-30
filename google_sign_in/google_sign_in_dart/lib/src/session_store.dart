@@ -2,11 +2,11 @@
 // client, read, written and deleted whole, plus whether the store can be used
 // in this run. Not exported.
 //
-// Today the only implementation is the DataStorage adapter (data_storage.dart:
-// shared_preferences or the app's custom `Store`). The secure store (the OS
-// secret store with the BL1 sign-out marker and the migration of 0.3
-// sessions) plugs in here as a second implementation, chosen in
-// `GoogleSignInDart.register`; nothing else of the flow changes.
+// Two implementations, chosen in `GoogleSignInDart.register`: the
+// SecureSessionStore (secure_session_store.dart: the OS secret store, with the
+// BL1 sign-out marker and the migration of 0.3 sessions) for the default
+// store, and the DataStorage adapter (data_storage.dart) for the app's custom
+// `Store`.
 
 /// What a [SessionStore] can do in this run, asked once, before the first read.
 enum SessionStoreAvailability {
@@ -42,12 +42,22 @@ abstract interface class SessionStore {
 
   /// Deletes the stored session of the client. Nothing else.
   Future<void> delete();
+
+  /// Records that the session of the client was signed out or replaced (a
+  /// sign-out, a disconnect, a sign-in) in a run whose [availability] was
+  /// not [SessionStoreAvailability.available], so that the next run that
+  /// can use the store deletes the session it holds before reading anything.
+  /// It never touches the store itself. Throws when it cannot be recorded:
+  /// the stored session may then come back.
+  Future<void> markSignedOut();
 }
 
 /// The keys a store of 0.3 left behind: one token per key, in plaintext. A
 /// store that may hold them implements this, and the plugin removes them at
 /// its first read and at each sign-out and disconnect (revoking the refresh
-/// token first, as a best effort). The secure store's migration replaces this.
+/// token first, as a best effort). On macOS and Windows the secure store
+/// moves a 0.3 refresh token into the secret store first, and then has none
+/// left to revoke here.
 abstract interface class LegacyTokenKeys {
   /// The refresh token of 0.3, or null.
   String? legacyRefreshToken();
@@ -107,10 +117,9 @@ final class StoredSession {
 
   /// The refresh token, or null.
   ///
-  /// MEMORY ONLY in this version (design M-7): [toJson] leaves it out unless
-  /// asked, and the DataStorage adapter never asks, so no refresh token is
-  /// written to shared_preferences or to a custom `Store`. The secure store
-  /// will keep it.
+  /// The secure store keeps it with the rest of the session. [toJson] leaves
+  /// it out unless asked, and the DataStorage adapter of a custom `Store`
+  /// (plaintext) never asks: there it lives in memory only.
   final String? refreshToken;
 
   /// This session with the given fields replaced. [clearAccessToken] drops
@@ -140,7 +149,8 @@ final class StoredSession {
   );
 
   /// The session as one JSON object. The refresh token only with
-  /// [includeRefreshToken], which a plaintext store must never pass.
+  /// [includeRefreshToken], which only the secure store passes; a plaintext
+  /// store must never pass it.
   Map<String, Object?> toJson({required bool includeRefreshToken}) =>
       <String, Object?>{
         'v': 1,

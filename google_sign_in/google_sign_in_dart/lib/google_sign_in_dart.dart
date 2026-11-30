@@ -27,6 +27,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'src/google_keys.dart';
 import 'src/id_token_validator.dart';
+import 'src/secure_session_store.dart';
 import 'src/session_store.dart';
 import 'src/token_client.dart';
 
@@ -137,9 +138,12 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   ///   then comes through your server, so its signature is checked against
   ///   Google's keys.
   ///
-  /// [store] replaces the default shared_preferences store. Refresh tokens
-  /// are kept in memory only and are never written to either (see the
-  /// CHANGELOG of 0.4.0).
+  /// The session, refresh token included, is kept in the secret store of the
+  /// system: the login keychain on macOS, the Secret Service (libsecret) on
+  /// Linux, files encrypted with DPAPI on Windows. Where there is none in a
+  /// run, it is kept in memory for that run. [store] replaces it with a store
+  /// of the app; a [Store] is plaintext, so it never gets the refresh token,
+  /// which then lives in memory only.
   ///
   /// [presenter] opens the sign-in page; by default the system browser
   /// ([launchUrl]). [port] fixes the port of the loopback server (any free
@@ -203,17 +207,18 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       );
     }
 
+    final SessionStore sessionStore;
     if (store == null) {
       WidgetsFlutterBinding.ensureInitialized();
-      store = _SharedPreferencesStore(await SharedPreferences.getInstance());
+      // Nothing is probed or read here: the secret store is probed at the
+      // first call of the plugin, off the UI isolate.
+      sessionStore = SecureSessionStore.platform(
+        clientId: clientId,
+        preferences: await SharedPreferences.getInstance(),
+      );
+    } else {
+      sessionStore = DataStorage._(store: store, clientId: clientId);
     }
-
-    // The plug-in point of the secure store: it replaces this DataStorage for
-    // the default store (store == null above), and a custom store keeps it.
-    final SessionStore sessionStore = DataStorage._(
-      store: store,
-      clientId: clientId,
-    );
 
     platform.GoogleSignInPlatform.instance = GoogleSignInDart._(
       clientId: clientId,
@@ -240,7 +245,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   List<String> _scopes = _kBaseScopes;
   String? _hostedDomain;
 
-  /// The session of this run. Its refresh token exists only here.
+  /// The session of this run.
   StoredSession? _session;
 
   /// The user id of the last session, as a `login_hint`. Dropped by
@@ -375,11 +380,16 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   /// memory as the `login_hint` of the next sign-in. Token keys left by 0.3
   /// are removed too.
   ///
+  /// With the secret store, a delete that fails is finished at the next
+  /// start (one printed line); in a run that cannot use the store, the
+  /// sign-out is recorded and the next run that can deletes the stored
+  /// session before reading it.
+  ///
   /// The plugin is signed out when this returns or throws. It throws a
-  /// [PlatformException] `sign_in_failed` when the stored session could not
-  /// be deleted: it may then come back at the next start. `GoogleSignIn`
-  /// keeps its `currentUser` when a platform call throws, so call `signOut()`
-  /// again (it retries the delete).
+  /// [PlatformException] `sign_in_failed` when the stored session could
+  /// neither be deleted nor its sign-out be recorded: it may then come back
+  /// at the next start. `GoogleSignIn` keeps its `currentUser` when a
+  /// platform call throws, so call `signOut()` again (it retries).
   @override
   Future<void> signOut() async {
     final SessionStoreAvailability availability = await _load();
@@ -388,9 +398,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       _generation++;
       _loginHint = _session?.subject ?? _loginHint;
       _session = null;
-      if (availability == SessionStoreAvailability.available) {
-        deleted = await _deleteStored();
-      }
+      deleted = await _forgetStored(availability);
     });
     if (!deleted) {
       throw PlatformException(
@@ -428,9 +436,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       session = _session;
       _session = null;
       _loginHint = null;
-      if (availability == SessionStoreAvailability.available) {
-        deleted = await _deleteStored();
-      }
+      deleted = await _forgetStored(availability);
     });
     final PlatformException? revokeError = await _revokeSession(session);
     if (!deleted) {
@@ -486,9 +492,19 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     return null;
   }
 
-  /// Deletes the stored session and the token keys of 0.3; false when the
-  /// session could not be deleted. Runs inside [_storeCall].
-  Future<bool> _deleteStored() async {
+  /// Deletes the stored session and the token keys of 0.3 when the store is
+  /// [SessionStoreAvailability.available]; otherwise only records the
+  /// sign-out ([SessionStore.markSignedOut]) and never touches the store.
+  /// False when the stored session may come back. Runs inside [_storeCall].
+  Future<bool> _forgetStored(SessionStoreAvailability availability) async {
+    if (availability != SessionStoreAvailability.available) {
+      try {
+        await _store.markSignedOut();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
     bool deleted = true;
     try {
       await _store.delete();
@@ -580,8 +596,8 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   // --- The store ---
 
   /// Reads the store once per instance; a run whose store failed asks again
-  /// at the next call. The secure store will probe here (lazily, off the UI
-  /// isolate).
+  /// at the next call. The secure store probes here, at the first call of
+  /// the plugin (never at `register`), off the UI isolate.
   Future<SessionStoreAvailability> _load() {
     return _loaded ??= _readStore().then((SessionStoreAvailability result) {
       if (result == SessionStoreAvailability.failed) {
@@ -604,6 +620,11 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
             _loginHint = stored?.subject ?? _loginHint;
           }
         });
+      } else if (availability == SessionStoreAvailability.memoryOnly) {
+        // The 0.3 keys are not in the store: they are revoked and deleted
+        // even when it cannot be used. A failed store leaves them, for the
+        // run that can move them.
+        await _storeCall(_clearLegacy);
       }
       _availability = availability;
     } catch (_) {
@@ -669,6 +690,18 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
           throw PlatformException(
             code: _kSignInFailedError,
             message: 'The session could not be saved.',
+          );
+        }
+      } else if (bump) {
+        // A sign-in in a run without the store: the session the store may
+        // hold (this account's or another's) must not come back at the next
+        // start. A refresh keeps the account of this run's sign-in.
+        try {
+          await _store.markSignedOut();
+        } catch (_) {
+          throw PlatformException(
+            code: _kSignInFailedError,
+            message: 'The sign-in could not be recorded.',
           );
         }
       }
@@ -994,8 +1027,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
             try {
               await _store.delete();
             } catch (_) {
-              // The stored value has no refresh token; it ends with its
-              // access token.
+              // Its refresh token is dead: the stored value cannot sign in.
             }
           }
         });

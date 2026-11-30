@@ -36,16 +36,43 @@ A rewrite of the sign-in on `secure_flow`. **Breaking**; read the whole entry.
   `register(clientId: ...)` alone throws an `ArgumentError`, and so do both together.
 * **Android and iOS are no longer supported**: `register` throws an `UnsupportedError` there, and
   the package no longer lists them as plugin platforms. Use `google_sign_in` on mobile.
-* **Refresh tokens are kept in memory only** in this version. They are never written to
-  shared_preferences or to a custom `Store`, so a session outlives the app only as long as its
-  access token (about an hour); after that `signInSilently` gives `sign_in_required`. A secure
-  store (the OS keychain, libsecret or DPAPI) will keep them in a later release.
-* The session is one value per client id (`DataStorage___<clientId>__session`). Sessions of 0.3
-  (the per-field keys) are not read: their ID tokens were never checked. Sign in once. At the
-  first start, 0.4.0 revokes a 0.3 refresh token (best effort) and deletes the 0.3 token keys
-  (`idToken`, `accessToken`, `refreshToken`, `expiresAt`, `scope`); the 0.3 user id stays as the
-  login hint. `signOut` and `disconnect` delete them too. A stored value that cannot be read is
-  deleted.
+* **The session is kept in the secret store of the system**, refresh token included: the login
+  keychain on macOS, the Secret Service (libsecret) on Linux, files encrypted with DPAPI for the
+  user on Windows (`%LOCALAPPDATA%\google_sign_in_dart`), through `secure_flow_store` (pure Dart,
+  `dart:ffi`). One value per client id, service `google_sign_in_dart`, account
+  `<namespace>/<clientId>`; the namespace is a hash of the program's path, since the store is shared
+  by every program of the user. Nothing of the session is written to shared_preferences, which
+  keeps only a non-secret mark per client (`DataStorage___<clientId>__secureSession`).
+  * The store is probed (a write, read and delete of a probe entry, off the UI isolate) at the
+    plugin's first call, never at `register`.
+  * No secret store in a run (no libsecret or Secret Service, DPAPI refusing to protect): the
+    session lives in memory for that run, and the store is never written or deleted, sign-out
+    included. One printed line says so.
+  * A store that is there but cannot be read now (a locked keychain or collection, a Secret
+    Service that does not answer, a probe that misbehaves): `signInSilently` gives
+    `sign_in_failed`, never `sign_in_required`, and nothing stored is changed. The next call asks
+    again. An interactive sign-in works, in memory.
+  * A sign-out, a disconnect or a sign-in made in a run without the store is recorded in the mark;
+    the next start that can open the store deletes the stored session before reading anything. So
+    a session you signed out of, or replaced, never comes back.
+  * `signOut` records the sign-out first, then deletes. A delete that fails completes with one
+    printed line, and the next start finishes it. `signOut` throws `sign_in_failed` only when
+    neither worked: the session may then come back.
+  * A custom `store:` keeps the plaintext layout below and never receives the refresh token, which
+    then lives in memory only (the session outlives the app as long as its access token).
+* **Sessions of 0.3** (the per-field keys of shared_preferences) are never read as a session: their
+  ID tokens came from the implicit flow and were never checked. At the first start:
+  * **macOS and Windows**: a 0.3 refresh token (with its user id) is moved into the secret store,
+    read back, and only then deleted from shared_preferences. The first use refreshes it, bound to
+    the same account; nothing is revoked and the user stays signed in.
+  * **Linux**: the shared_preferences file was world-readable (0644), so the token may have been
+    copied. It is revoked (best effort) and deleted, nothing is moved, and **the user signs in
+    once**.
+  * In a run without a secret store, on any platform, the token is revoked and deleted. In a run
+    whose store cannot be read, the keys stay until a start that can move them.
+  * The 0.3 access and ID tokens and their expiry and scopes are deleted, never moved; the 0.3 user
+    id stays as the login hint. A custom `store:` revokes and deletes the 0.3 refresh token on
+    every platform. `signOut` and `disconnect` delete these keys too.
 * Refresh: one at a time, with a 60 s margin on the access token; an ID token is handed out only
   while it has more than 60 s left, and `getTokens` refreshes for a new one. Every refresh is
   bound to the account again: through its ID token, or (without one) through userinfo, whose

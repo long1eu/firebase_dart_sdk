@@ -10,6 +10,8 @@ environment:
   flutter: ">=3.32.0"
 
 dependencies:
+  # The namespace of the stored session: a hash of the program's path.
+  crypto: ^3.0.3
   flutter:
     sdk: flutter
   google_sign_in_platform_interface: ^2.4.3
@@ -20,6 +22,11 @@ dependencies:
   # resolves it from ../../secure_flow/secure_flow through
   # pubspec_overrides.yaml.
   secure_flow: ^0.4.2
+  # The OS secret store (Keychain, libsecret, DPAPI) that keeps the session,
+  # refresh token included, with the default store. Resolved from
+  # ../../secure_flow/secure_flow_store through pubspec_overrides.yaml until it
+  # is on pub.dev.
+  secure_flow_store: ^0.1.0
   shared_preferences: ^2.2.2
   shared_preferences_foundation: ^2.3.4
   shared_preferences_linux: ^2.3.2
@@ -41,8 +48,6 @@ flutter:
         dartPluginClass: GoogleSignInDart
 
 dev_dependencies:
-  # The tests sign ID tokens with test keys.
-  crypto: ^3.0.3
   flutter_test:
     sdk: flutter
   # The tests check the error codes against GoogleSignIn's. The library does

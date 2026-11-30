@@ -298,6 +298,7 @@ final class FakeSessionStore implements SessionStore {
   bool failRead = false;
   bool failWrite = false;
   bool failDelete = false;
+  bool failMark = false;
   final List<String> ops = <String>[];
 
   /// What [write] was given, as the plaintext store would write it.
@@ -340,6 +341,14 @@ final class FakeSessionStore implements SessionStore {
       throw StateError('cannot delete');
     }
     value = null;
+  }
+
+  @override
+  Future<void> markSignedOut() async {
+    ops.add('mark');
+    if (failMark) {
+      throw StateError('cannot mark');
+    }
   }
 
   /// The calls that change the store.

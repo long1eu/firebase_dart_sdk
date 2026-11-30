@@ -1,5 +1,7 @@
-# Local development only: use the sibling checkout instead of the hosted
-# package. Excluded from the published archive by .pubignore.
+# Local development only: use the sibling checkouts instead of the hosted
+# packages. Excluded from the published archive by .pubignore.
 dependency_overrides:
   secure_flow:
     path: ../../secure_flow/secure_flow
+  secure_flow_store:
+    path: ../../secure_flow/secure_flow_store

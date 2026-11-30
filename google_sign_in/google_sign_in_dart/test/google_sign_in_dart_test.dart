@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_dart/google_sign_in_dart.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class _MapStore extends Store {
   final Map<String, String> values = <String, String>{};
@@ -169,55 +168,7 @@ void main() {
     expect(GoogleSignInPlatform.instance, same(registered));
   });
 
-  group('default shared preferences store', () {
-    const String otherClientId = 'other.apps.googleusercontent.com';
-
-    setUp(() {
-      TestWidgetsFlutterBinding.ensureInitialized();
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        // A 0.3 session.
-        'DataStorage___${clientId}__refreshToken': 'old-refresh',
-        'DataStorage___${clientId}__accessToken': 'old-access',
-        'DataStorage___${clientId}__id': 'old-sub',
-        'DataStorage___${otherClientId}__session': 'other',
-        'app_setting': 'kept',
-        'app_counter': 3,
-      });
-    });
-
-    test('the first read deletes the 0.3 token keys; signOut touches only '
-        'this client and keeps the app data', () async {
-      await GoogleSignInDart.register(clientId: clientId, clientSecret: 's');
-      await GoogleSignInPlatform.instance.init();
-
-      expect(await GoogleSignInPlatform.instance.isSignedIn(), isFalse);
-      await GoogleSignInPlatform.instance.signOut();
-
-      final SharedPreferences preferences =
-          await SharedPreferences.getInstance();
-      expect(preferences.getKeys(), <String>{
-        'DataStorage___${clientId}__id',
-        'DataStorage___${otherClientId}__session',
-        'app_setting',
-        'app_counter',
-      });
-      expect(preferences.getInt('app_counter'), 3);
-    });
-
-    test('disconnect without a session says nothing was revoked', () async {
-      await GoogleSignInDart.register(clientId: clientId, clientSecret: 's');
-      await GoogleSignInPlatform.instance.init();
-
-      await expectLater(
-        GoogleSignInPlatform.instance.disconnect(),
-        throwsA(
-          isA<PlatformException>().having(
-            (PlatformException e) => e.code,
-            'code',
-            revokeUnconfirmedError,
-          ),
-        ),
-      );
-    });
-  });
+  // The default store (the OS secret store) is not registered here: its
+  // probe would reach this machine's real keychain. Its tests, on fakes, are
+  // in secure_session_store_test.dart.
 }

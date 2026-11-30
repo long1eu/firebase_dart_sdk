@@ -2,7 +2,8 @@
 // server, a fake browser that follows the launch address, and fakes of
 // Google's endpoints behind the token client's test HTTP client. The numbers
 // are those of the design's test list (design_gsi_on_secure_flow, section 5);
-// the store tests 14-16 and 19 (BL1, the migration) belong to the store PR.
+// the secure store's tests (12, 14-17, 19: BL1, the migration) are in
+// secure_session_store_test.dart.
 //
 // No test here initialises the Flutter test binding: its HttpOverrides would
 // answer the fake browser's requests to the loopback server with a 400.
@@ -728,7 +729,7 @@ void main() {
     });
   });
 
-  group('the store (the secure store and BL1 come in the store PR)', () {
+  group('the store (a custom Store, and the SessionStore seam)', () {
     flowTest('12: after a sign-in the store holds one value for the client, '
         'without the refresh token', () async {
       final _MapStore map = _MapStore();
@@ -836,7 +837,15 @@ void main() {
       await h.plugin.signOut();
       await h.signIn();
       await h.plugin.disconnect();
-      expect(memoryOnly.ops, <String>['availability']);
+      // Each sign-in, the sign-out and the disconnect are recorded for the
+      // next run that can use the store (BL1); nothing else is asked.
+      expect(memoryOnly.ops, <String>[
+        'availability',
+        'mark',
+        'mark',
+        'mark',
+        'mark',
+      ]);
     });
 
     flowTest('clearAuthCache drops the access token only', () async {

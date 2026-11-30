@@ -4,15 +4,13 @@
 
 part of '../google_sign_in_dart.dart';
 
-/// The session of one client id in a [Store]: the [SessionStore] of this
-/// version, for the default shared_preferences store and for a custom one.
+/// The session of one client id in the app's custom [Store]. The default
+/// store is the SecureSessionStore (the OS secret store) instead.
 ///
 /// It keeps the whole session as one JSON value under
 /// `DataStorage___<clientId>__session`, the key prefix of every release.
-/// **Refresh tokens are never written** (memory only, design M-7): this store
-/// is plaintext. The secure store (the OS secret store, with the sign-out
-/// marker and the migration of 0.3 sessions) replaces it for the default
-/// store in a later change; a custom [Store] keeps this one.
+/// **Refresh tokens are never written**: a [Store] is plaintext, so with a
+/// custom store the refresh token lives in memory only.
 ///
 /// The per-field keys of 0.3 (`DataStorage___<clientId>__idToken`, ...) are
 /// never read as a session: a session of 0.3 came from the implicit flow and
@@ -58,16 +56,7 @@ class DataStorage implements SessionStore, LegacyTokenKeys {
     }
   }
 
-  Future<void> _remove(String key) async {
-    final Store store = _store;
-    if (store is _SharedPreferencesStore) {
-      if (store.get(key) != null) {
-        await store.removeAwaited(key);
-      }
-    } else {
-      store.remove(key);
-    }
-  }
+  Future<void> _remove(String key) async => _store.remove(key);
 
   /// A [Store] is always usable.
   @override
@@ -97,17 +86,15 @@ class DataStorage implements SessionStore, LegacyTokenKeys {
 
   @override
   Future<void> write(StoredSession session) async {
-    final String value = jsonEncode(session.toJson(includeRefreshToken: false));
-    final Store store = _store;
-    if (store is _SharedPreferencesStore) {
-      await store.setAwaited(_key, value);
-    } else {
-      store.set(_key, value);
-    }
+    _store.set(_key, jsonEncode(session.toJson(includeRefreshToken: false)));
   }
 
   @override
   Future<void> delete() => _remove(_key);
+
+  /// Never called: a [Store] is always available.
+  @override
+  Future<void> markSignedOut() async {}
 }
 
 /// Interface for persisting key/value pairs
@@ -126,50 +113,4 @@ abstract class Store {
   /// No longer called by the package: since 0.4.0 `signOut` removes the
   /// session of its own client id only. Kept so that existing stores compile.
   void clearAll();
-}
-
-class _SharedPreferencesStore extends Store {
-  _SharedPreferencesStore(this._preferences);
-
-  final SharedPreferences _preferences;
-
-  @override
-  String? get(String key) {
-    return _preferences.getString(key);
-  }
-
-  @override
-  void remove(String key) {
-    _preferences.remove(key);
-  }
-
-  @override
-  void set(String key, String value) {
-    _preferences.setString(key, value);
-  }
-
-  /// [set], complete when the value is on disk.
-  Future<void> setAwaited(String key, String value) async {
-    if (!await _preferences.setString(key, value)) {
-      throw StateError('The session could not be saved.');
-    }
-  }
-
-  /// [remove], complete when the value is gone from disk.
-  Future<void> removeAwaited(String key) async {
-    if (!await _preferences.remove(key)) {
-      throw StateError('The session could not be removed.');
-    }
-  }
-
-  /// Removes only the package's keys: the preferences also hold the app's own
-  /// data.
-  @override
-  void clearAll() {
-    for (final String key in _preferences.getKeys().toList()) {
-      if (key.startsWith(DataStorage._kKeyPrefix)) {
-        _preferences.remove(key);
-      }
-    }
-  }
 }

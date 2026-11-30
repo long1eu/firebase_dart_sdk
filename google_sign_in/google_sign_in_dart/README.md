@@ -91,9 +91,18 @@ a global `HttpOverrides` that accepts any certificate.
 
 ## Sessions
 
-In this version the refresh token is kept in memory only, never written to disk. A session
-survives a restart of the app as long as its access token (about an hour). `signOut` removes this
-client's session; `disconnect` also revokes the grant at Google.
+The session, refresh token included, is kept in the secret store of the system: the login keychain
+on macOS, the Secret Service (libsecret, for example GNOME Keyring or KWallet) on Linux, and files
+encrypted with DPAPI on Windows. A signed-in user stays signed in across restarts. `signOut`
+removes this client's session; `disconnect` also revokes the grant at Google.
+
+Where a run has no secret store (a Linux desktop without a Secret Service), the session lives in
+memory for that run only. Where the store is there but cannot be read (a locked keychain),
+`signInSilently` fails with `sign_in_failed` instead of reporting no session. A custom `store:` is
+plaintext and never receives the refresh token.
+
+On macOS and Windows a signed-in user of 0.3 stays signed in: the refresh token moves into the
+secret store. On Linux it is revoked instead, and the user signs in once.
 
 `signOut` and `disconnect` leave the plugin signed out even when they throw (a store that cannot
 delete, or a revoke Google did not confirm: `revoke_unconfirmed`). `GoogleSignIn` keeps its
