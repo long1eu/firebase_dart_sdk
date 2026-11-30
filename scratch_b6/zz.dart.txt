@@ -1,0 +1,36 @@
+import 'dart:async';import 'dart:io';
+import 'package:function_server/function_server.dart';
+int calls=0,pend=0,over=0,w=0,done=0,bo=0; bool end=false; Future<void>? shared;
+final bool ef=Platform.environment['EF']=='1';
+Answer J(int s,Object? o)=>Answer.json(s,o);
+Future<Answer> handle(Exchange x) async {
+  final p=x.path;
+  switch(p){
+  case '/stats': return J(200,{'rss':ProcessInfo.currentRss>>20,'max':ProcessInfo.maxRss>>20,'calls':calls,'pend':pend,'over':over,'done':done,'bo':bo,'w':w});
+  case '/await': await Future<void>.delayed(const Duration(milliseconds:300));
+  case '/late': await Future<void>.delayed(const Duration(milliseconds:5000));
+  case '/hang': pend++; x.whenBodyOver(()=>bo++); x.whenOver((){pend--;over++;}); await Completer<void>().future;
+  case '/hangread': pend++; x.whenOver((){pend--;over++;}); final b=await x.read(); stderr.writeln('hangread ${b.refusal}'); await Completer<void>().future;
+  case '/big': return Answer(200,body:'a'*(128*1024),contentType:'text/plain');
+  case '/huge': return Answer(200,body:'a'*(1<<20),contentType:'text/plain');
+  case '/throw': throw StateError('MARK');
+  case '/empty': return Answer(403);
+  case '/e204': return Answer(204);
+  case '/body': return J(403,{});
+  case '/shared': await (shared??=Future<void>.delayed(const Duration(milliseconds:300),()=>throw StateError('MARK')));
+  case '/slow': await x.read(); await Future<void>.delayed(const Duration(seconds:1)); done++; return J(200,{});
+  case '/slowempty': await x.read(); await Future<void>.delayed(const Duration(seconds:1)); done++; return Answer(204);
+  case '/q': return J(200,{'q':x.query?.length,'raw':x.rawQuery});
+  case '/h': final h=x.header('x-one'),c=x.header('content-type'),o=x.header('origin'); return J(200,{'one':[h.isPresent,h.isRepeated,h.single],'ct':[c.isRepeated,c.single],'origin':[o.isPresent,o.single],'p':x.path,'ra':x.remoteAddress});
+  case '/badlog': await log(const Word('x'),{'n':Duration.zero,'d':double.nan,'s':'CLIENT'}); return J(200,{});
+  case '/two': unawaited(log(const Word('a'))); unawaited(log(const Word('b'))); return J(200,{});
+  case '/wo': x.whenOver((){}); x.whenOver((){}); return J(200,{});
+  case '/stray': unawaited(Future<void>.delayed(const Duration(milliseconds:50),()=>throw StateError('MARK'))); await Future<void>.delayed(const Duration(milliseconds:300)); return J(200,{});
+  case '/endthrow': end=true; throw StateError('MARK');
+  case '/endhang': end=true; await Completer<void>().future;
+  }
+  final b=await x.read(); if(p=='/twice') await x.read(); if(b.refusal==null&&p!='/') calls++;
+  stderr.writeln('$p refusal=${b.refusal} n=${b.refusal==null?b.bytes.length:-1} over=${x.over}');
+  return J(b.refusal??200,{'n':b.refusal==null?b.bytes.length:-1});
+}
+void main()=>guardProcess(()=>neverReturn(()=>serveForEver(handle,ServerOptions(buildId:'b1',serviceTimeout:const Duration(seconds:20),watchdog:const Duration(seconds:4),answerCap:1<<17,mustEnd:()=>end,failed:ef?Answer(500):null))));

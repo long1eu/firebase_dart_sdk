@@ -1,0 +1,30 @@
+name: Scratch function server B6
+on:
+  push:
+    branches: [scratch/function-server-b6]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: 3.13.7
+      - working-directory: examples/function_server
+        run: |
+          cp ../../scratch_b6/zz.dart.txt test/zz.dart
+          dart pub get --enforce-lockfile && dart compile exe test/zz.dart -o "$RUNNER_TEMP/zz"
+      - run: |
+          u=$(id -u); g=$(id -g)
+          sudo -n unshare --net -- /bin/bash -c 'ip link set lo up && u=$1 g=$2 && shift 2 && exec setpriv --reuid "$u" --regid "$g" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"' _ "$u" "$g" python3 -I "$PWD/scratch_b6/b6_portable.py" "$RUNNER_TEMP/zz" > "$RUNNER_TEMP/b6.txt" 2>&1; echo "exit $?" >> "$RUNNER_TEMP/b6.txt"; cat "$RUNNER_TEMP/b6.txt"; tail -3 "$RUNNER_TEMP/zz.log" | cut -c1-200
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: b6
+          path: ${{ runner.temp }}/b6.txt
+          retention-days: 7
