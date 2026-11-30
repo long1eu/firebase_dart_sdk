@@ -1013,6 +1013,143 @@ void main() {
       expect(Directory('${directory.path}/b').existsSync(), isFalse);
     });
 
+    // Another user of the group writes into a new directory between Directory.createTemp (the
+    // umask's mode on Dart 3.8 on Linux) and its chmod 700: the hook below stands for that user.
+    List<String> names(Directory parent) => parent
+        .listSync()
+        .map(
+          (FileSystemEntity e) =>
+              e.uri.pathSegments.where((String s) => s.isNotEmpty).last,
+        )
+        .toList();
+
+    test(
+      'a new cache directory that another user wrote into is refused and not renamed into place',
+      () async {
+        final String nested = '${directory.path}/a/oidc.json';
+        final String planted = jsonEncode(<String, Object?>{
+          'version': 1,
+          'entries': <String, Object?>{
+            _issuer.toString(): entry(
+              _issuer,
+              token: 'https://attacker.example/token',
+            ).toJson(),
+          },
+        });
+        int calls = 0;
+        final OidcFileStore store = OidcFileStore(
+          nested,
+          onNewDirectory: (Directory created) async {
+            calls++;
+            _writeFixture('${created.path}/oidc.json', planted);
+          },
+        );
+        await expectLater(
+          store.write(entry(_issuer)),
+          throwsA(
+            isA<FileSystemException>().having(
+              (FileSystemException e) => e.message,
+              'message',
+              contains('not empty'),
+            ),
+          ),
+        );
+        expect(calls, 1);
+        expect(Directory('${directory.path}/a').existsSync(), isFalse);
+        expect(await FileOidcConfigurationCache(nested).read(_issuer), isNull);
+        // The other user's directory is left as it is, owner-only, with their file in it.
+        final List<String> left = names(directory);
+        expect(left, hasLength(1));
+        expect(left.single, startsWith('a.'));
+        final Directory kept = Directory('${directory.path}/${left.single}');
+        expect(names(kept), <String>['oidc.json']);
+        if (!Platform.isWindows) {
+          expect(_mode(kept.path), 0x1c0);
+        }
+        // Without the other user, the next write creates the directory.
+        await FileOidcConfigurationCache(nested).write(entry(_issuer));
+        expect(
+          (await FileOidcConfigurationCache(nested).read(_issuer))!.document,
+          isNot(contains('attacker')),
+        );
+      },
+    );
+
+    test(
+      'a refused new cache directory fails the write even when the directory appeared meanwhile',
+      () async {
+        final String nested = '${directory.path}/a/oidc.json';
+        bool first = true;
+        final OidcFileStore store = OidcFileStore(
+          nested,
+          onNewDirectory: (Directory created) async {
+            // Only the new cache directory, not the new directory of the file.
+            if (!first) {
+              return;
+            }
+            first = false;
+            File('${created.path}/planted').createSync();
+            // Another program of this user creates the cache directory meanwhile.
+            Directory('${directory.path}/a').createSync();
+            if (!Platform.isWindows) {
+              await _chmod('700', '${directory.path}/a');
+            }
+          },
+        );
+        await expectLater(
+          store.write(entry(_issuer)),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(Directory('${directory.path}/a').listSync(), isEmpty);
+      },
+    );
+
+    test(
+      'a new directory for a write that another user wrote into is refused, and the file is kept',
+      () async {
+        final FileOidcConfigurationCache plain = FileOidcConfigurationCache(
+          path,
+        );
+        await plain.write(entry(_issuer));
+        final String before = File(path).readAsStringSync();
+        final OidcFileStore store = OidcFileStore(
+          path,
+          onNewDirectory: (Directory created) async {
+            Directory('${created.path}/planted').createSync();
+          },
+        );
+        await expectLater(
+          store.write(entry(_issuer, token: 'https://t.example/2')),
+          throwsA(
+            isA<FileSystemException>().having(
+              (FileSystemException e) => e.message,
+              'message',
+              contains('not empty'),
+            ),
+          ),
+        );
+        expect(File(path).readAsStringSync(), before);
+        final List<String> left = names(directory);
+        expect(left, hasLength(2));
+        expect(left, contains('oidc.json'));
+        final Directory kept = Directory(
+          '${directory.path}/${left.firstWhere((String name) => name != 'oidc.json')}',
+        );
+        // No file was made in it, and what the other user put there was not deleted.
+        expect(names(kept), <String>['planted']);
+        await expectLater(
+          createPrivateFile(
+            path,
+            onNewDirectory: (Directory created) async {
+              File('${created.path}/planted').createSync();
+            },
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(names(directory), hasLength(3));
+      },
+    );
+
     test(
       'a file nested deeper than 32 levels is a miss, and the next write replaces it',
       () async {
@@ -1122,10 +1259,18 @@ void main() {
     );
 
     test(
-      'a cache file the group or others can write is a miss, and a write replaces it',
+      'a cache file the group or others can read, write or open is a miss, and a write replaces it',
       () async {
         final Uri other = Uri.parse('https://login.example.org');
-        for (final String mode in <String>['620', '602']) {
+        for (final String mode in <String>[
+          '620',
+          '602',
+          '640',
+          '604',
+          '644',
+          '610',
+          '601',
+        ]) {
           final FileOidcConfigurationCache store = FileOidcConfigurationCache(
             path,
           );
