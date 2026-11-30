@@ -6,8 +6,8 @@ repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_i
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
 
 environment:
-  sdk: '>=2.12.0 <4.0.0'
-  flutter: ">=2.0.0"
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
 
 dependencies:
   crypto: ^3.0.3
