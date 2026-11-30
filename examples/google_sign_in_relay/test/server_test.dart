@@ -704,8 +704,8 @@ void main() {
           ...faults,
           (
             '../function_server/lib/src/server.dart',
-            'this.watchdog = const Duration(seconds: 12)',
-            'this.watchdog = const Duration(seconds: 60)',
+            'Timer(_options.watchdog, _bark)',
+            'Timer(const Duration(days: 1), _bark)',
           ),
         ],
       );
