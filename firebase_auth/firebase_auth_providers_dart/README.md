@@ -533,7 +533,7 @@ print(result.user?.uid);
 app supplies (`AppleRelay`; Windows, Linux, the command line). **Without either it is not available**:
 `canSignInWithApple(...)` is false, and every Apple method throws `operation-not-supported-in-this-environment` before
 anything is shown. Apple never redirects to `127.0.0.1`, so the browser path needs an `https` endpoint of yours; the
-repository's `examples/apple_relay` is one, with its deployment steps.
+repository's `examples/cloud_functions` has one, with its deployment steps.
 
 ```dart
 final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);

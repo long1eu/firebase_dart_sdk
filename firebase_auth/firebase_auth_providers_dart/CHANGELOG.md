@@ -26,6 +26,7 @@
   `127.+1.0.1` and parts with a leading zero are not loopback (the warning is printed); `::1` in any spelling is.
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.0`, the version this package is developed and
   tested with.
+- Documentation: the example relay is in `examples/cloud_functions` (it was `examples/apple_relay`).
 
 ## 0.4.2
 

@@ -1,4 +1,4 @@
-# Only these are read for functions: a file under test/ with the same name would replace one.
+# Only bin/server.dart is read for functions: a declaration elsewhere, even of the same name, changes nothing.
 targets:
   $default:
-    sources: [bin/**, lib/**, pubspec.yaml, $package$]
+    sources: [bin/server.dart, lib/$lib$, pubspec.yaml, $package$]

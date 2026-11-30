@@ -2,14 +2,14 @@
 // (README.md). A function whose settings are missing answers 503 and the others work.
 import 'dart:io';
 
-import 'package:analytics_relay/analytics_relay.dart';
-import 'package:apple_relay/apple_relay.dart';
+import 'package:cloud_functions/analytics_relay.dart';
+import 'package:cloud_functions/apple_relay.dart';
 import 'package:cloud_functions/google_token.dart';
-import 'package:error_reporting_relay/error_reporting_relay.dart';
+import 'package:cloud_functions/error_reporting_relay.dart';
 import 'package:firebase_auth_providers_dart/adc.dart';
 import 'package:firebase_functions/firebase_functions.dart';
 import 'package:http/http.dart' as http;
-import 'package:relay_guard/relay_guard.dart';
+import 'package:cloud_functions/relay_guard.dart';
 import 'package:shelf/shelf.dart' show Handler, Pipeline;
 
 final SecretParam gaApiSecret = defineSecret('GA_API_SECRET');

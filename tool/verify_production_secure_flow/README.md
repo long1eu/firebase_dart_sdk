@@ -130,7 +130,7 @@ Save the report: `... --yes 2>&1 | tee verify_secure_flow_report.txt`. It holds 
 codes, and no credentials, codes or tokens, except the short Facebook user code you have to read to type it; that
 code is useless once the check has ended (it expires within minutes and was already used).
 
-**`apple-web`** (the steps are in [`examples/apple_relay`](../../examples/apple_relay/README.md#deploy-it)):
+**`apple-web`** (the steps are in [`examples/cloud_functions`](../../examples/cloud_functions/README.md#sign-in-with-apple)):
 
 - [ ] Apple Developer Program, a primary App ID with Sign in with Apple, and a **Services ID** with Sign in with
       Apple, whose Website URLs list the relay's domain and its return URL (`https://apple-relay.example.com/apple`).

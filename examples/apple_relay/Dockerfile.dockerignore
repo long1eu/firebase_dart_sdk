@@ -1,8 +1,0 @@
-# The build context is the repository root (see Dockerfile): only what the image is built from.
-**
-!examples/apple_relay/pubspec.yaml
-!examples/apple_relay/pubspec.lock
-!examples/apple_relay/bin/**
-!examples/apple_relay/lib/**
-!secure_flow/secure_flow/pubspec.yaml
-!secure_flow/secure_flow/lib/**

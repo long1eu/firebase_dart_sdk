@@ -34,7 +34,7 @@ anyone can extract it and send fake events into your property.
 | `AnalyticsTransport.direct(apiSecret: ...)` | Servers and internal tools. | In the program. |
 | `AnalyticsTransport.gtag(measurementId: ...)` | Experimental. Apps that cannot run a relay. | None. |
 
-A relay is a small server. [`examples/analytics_relay`](../../examples/analytics_relay/README.md) is one on
+A relay is a small server. [`examples/cloud_functions`](../../examples/cloud_functions/README.md#analytics) has one on
 `package:shelf`, with the checks and the limits it applies. The relay URL must be `https`, or `http` to a loopback
 host for local development.
 

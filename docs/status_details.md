@@ -171,7 +171,7 @@ on pub.dev, as is their Flutter adapter for Linux, `firebase_remote_config_dart_
 ([README](../firebase_remote_config/firebase_remote_config_dart_platform/README.md)).
 `firebase_analytics/firebase_analytics_dart` is a Google Analytics client over the GA4 Measurement Protocol, for
 Windows and Linux apps, command-line tools and servers, with `firebase_analytics_dart_platform` as the adapter for
-the official `firebase_analytics` API. It sends to a web data stream through a relay you run ([`examples/analytics_relay`](../examples/analytics_relay/))
+the official `firebase_analytics` API. It sends to a web data stream through a relay you run ([`examples/cloud_functions`](../examples/cloud_functions/))
 or directly, has no automatic events or attribution, and is in development and not released
 ([guide](guides/analytics.md), [parity](analytics_parity.md)).
 `firebase_ai_dart` calls Gemini models through Firebase AI Logic (0.1.0, not released): generate, stream, chat,

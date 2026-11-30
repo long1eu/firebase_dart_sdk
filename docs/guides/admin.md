@@ -137,7 +137,7 @@ Two things to know about `firebase_admin_sdk` 0.5.6 before you put it in front o
   Google rotates the keys, valid tokens signed with a key published within the last six hours may be refused
   until the cache runs out. It is to be reported upstream.
 
-[`examples/relay_guard`](../../examples/relay_guard/) wraps both checks for a `package:shelf` relay: it checks
+`relayGuard` of [`examples/cloud_functions`](../../examples/cloud_functions/) wraps both checks for a `package:shelf` relay: it checks
 the shape of a token before the library sees it, and adds a time limit, one shared key fetch with a pause
 after a failure, a project number check and a refusal to start with `FIREBASE_AUTH_EMULATOR_HOST` set.
 

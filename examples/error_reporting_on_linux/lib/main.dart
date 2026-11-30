@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'home_page.dart';
 import 'reporting.dart';
 
-/// Where the reports go: your relay (examples/error_reporting_relay). The default is a relay on this machine.
+/// Where the reports go: your relay (examples/cloud_functions). The default is a relay on this machine.
 const String _relayUrl = String.fromEnvironment(
   'RELAY_URL',
   defaultValue: 'http://127.0.0.1:8080/errors',

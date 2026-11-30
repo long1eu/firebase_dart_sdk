@@ -1,9 +1,0 @@
-# The builder of firebase_functions scans every Dart file it is given, and a declaration in a test or a tool would
-# replace the function's own in the manifest. bin/ and lib/ are what is deployed.
-targets:
-  $default:
-    sources:
-      - $package$
-      - pubspec.yaml
-      - bin/**
-      - lib/**
