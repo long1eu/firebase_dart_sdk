@@ -1,5 +1,7 @@
 ## Unreleased
 
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
 - Depends on the internal `_firebase_transport_dart` for bounded numbers, guarded JSON, server text, the
   one-time log and the capped send, in place of copies of them. The one-time log now remembers at most 256
   message ids.

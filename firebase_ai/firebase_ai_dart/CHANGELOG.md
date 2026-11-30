@@ -1,5 +1,7 @@
 ## Unreleased
 
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
 - Tuned and custom model names on Agent Platform: `publishers/<publisher>/models/<model>` and `endpoints/<endpoint>`,
   each segment checked; the Gemini Developer API still takes plain names only.
 - A `warning` through the `logger` for a model id that starts with neither `gemini-` nor `gemma-`, as Android and iOS

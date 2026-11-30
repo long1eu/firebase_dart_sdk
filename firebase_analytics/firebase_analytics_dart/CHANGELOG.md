@@ -1,5 +1,13 @@
 ## Unreleased
 
+- Added `close(flush: false)`: closes without sending. The queued events are dropped, from the store too, so that
+  the next instance on that store does not send them, and a request whose tokens are being read does not leave; the
+  rest of the state is saved. For a caller that knows the events no longer belong to the user the app's providers
+  now answer for. `close()` still sends the queue first.
+- Added `close(keepUnsent: false)`: sends the queue as `close()` does, then drops what a failed request did not
+  deliver, from the store too, instead of keeping it for the next instance on that store.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
 - The loopback rule of a relay over http and of the tokens is the transport's: `127.x.y.z` with each part at most
   255 and without a leading zero, `localhost`, and `::1` in any spelling. `127.999.1.1` is no longer loopback.
 - Added `AnalyticsErrorCode` and `FirebaseAnalyticsException.errorCode`, the typed form of `code`.

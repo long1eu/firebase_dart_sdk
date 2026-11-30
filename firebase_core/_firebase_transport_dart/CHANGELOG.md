@@ -1,5 +1,8 @@
 ## Unreleased
 
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
+
 ### Breaking (unreleased API)
 
 The package was never published, so these changes have no deprecation path; the callers in this repository are updated.

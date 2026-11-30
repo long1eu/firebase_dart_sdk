@@ -6,7 +6,7 @@
   code.
 - `sqliteOpener()` on the Dart VM without a `directory` throws an `ArgumentError` that says what to pass.
 - Docs: who owns the opened database and the order of terminate and clear.
-- The constraint on `firebase_app_dart` is `^0.2.3` instead of `^0.2.0`, the version this package is developed and
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.0`, the version this package is developed and
   tested with.
 
 ## 0.1.3

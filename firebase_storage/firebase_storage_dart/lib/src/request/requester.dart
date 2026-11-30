@@ -224,6 +224,9 @@ class Requester {
   bool get isClosed => _closed;
 
   /// Closes the client when it is owned; later requests throw a [StateError].
+  ///
+  /// Once [app] is deleted that error is an [AppDeletedException], which is a [StateError] too, so a request
+  /// in flight reports why it stopped.
   void close() {
     if (_closed) {
       return;
@@ -548,6 +551,12 @@ class Requester {
 
   void _checkOpen() {
     if (_closed) {
+      try {
+        // Throws once the app is deleted.
+        app.name;
+      } on AppDeletedException {
+        throw const AppDeletedException('This FirebaseStorage was closed.');
+      }
       throw StateError('This FirebaseStorage was closed.');
     }
   }
