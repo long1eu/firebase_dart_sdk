@@ -140,6 +140,77 @@ void main() {
     expect(result.availability, SecretStoreAvailability.unavailable);
     expect(result.operation, 'read');
   });
+
+  test('unreachable is told apart, and the entry is cleaned up', () async {
+    store.failures['write'] = const SecretStoreError(
+      function: 'secret_password_store_sync',
+      domain: 'g-dbus-error-quark',
+      status: 12,
+      message: 'timeout',
+    );
+    final SecretStoreProbe result = await probe();
+    expect(result.availability, SecretStoreAvailability.unreachable);
+    expect(result.isAvailable, isFalse);
+    // A write that timed out may have reached the store.
+    final String account = probeOf(store.calls);
+    expect(store.calls, <String>['write $account', 'delete $account']);
+  });
+
+  test('a locked write is cleaned up too', () async {
+    store.failures['write'] = _locked;
+    await probe();
+    expect(store.calls.last, 'delete ${probeOf(store.calls)}');
+  });
+
+  test('a failed final delete is tried once more', () async {
+    store.failures['delete'] = _storeDown;
+    await probe();
+    final String account = probeOf(store.calls);
+    expect(store.calls, <String>[
+      'write $account',
+      'read $account',
+      'delete $account',
+      'delete $account',
+    ]);
+  });
+
+  test('an Error of the store still deletes the entry', () async {
+    final _ErrorOnRead failing = _ErrorOnRead();
+    await expectLater(
+      probeSecretStore(failing, accountPrefix: _prefix),
+      throwsStateError,
+    );
+    expect(failing.secrets, isEmpty);
+    expect(failing.calls.last, startsWith('delete $_prefix-'));
+  });
+
+  test('an empty account prefix is refused', () {
+    expect(
+      () => probeSecretStore(store, accountPrefix: ''),
+      throwsArgumentError,
+    );
+    expect(store.calls, isEmpty);
+  });
+
+  test('a failed probe cannot say available', () {
+    expect(
+      () => SecretStoreProbe.failed(
+        availability: SecretStoreAvailability.available,
+        operation: 'write',
+        error: _storeDown,
+      ),
+      throwsArgumentError,
+    );
+  });
+}
+
+/// A store whose reads throw an [Error], not an [Exception].
+class _ErrorOnRead extends FakeSecretStore {
+  @override
+  Future<String?> read(String account) async {
+    calls.add('read $account');
+    throw StateError('crashed');
+  }
 }
 
 Future<Object> _errorOf(Future<Object?> future) async {

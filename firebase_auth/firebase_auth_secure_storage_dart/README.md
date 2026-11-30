@@ -120,8 +120,10 @@ sessions, CI and containers usually have none.
 Every failure of the store becomes a `SecureAuthStorageException` with the `platform`, the `operation` (`read`,
 `write` or `delete`), the `cause` (a `SecretStoreError` with the native `function` and `status`), and a `remedy`.
 
-`isUnavailable` is true when the store as a whole cannot be used in this run (`classifySecretStoreFailure` of
-`secure_flow_store` says `unavailable`, or `locked` for a locked Linux collection):
+`isUnavailable` is true when the store as a whole cannot be used in this run. It gives the answers of 0.1.1:
+`classifySecretStoreFailure` of `secure_flow_store` says `unavailable`, or `locked` or `unreachable` on Linux, or
+`locked` on Windows. A package other than this one branches on that finer split, or on the probe of
+`secure_flow_store`, not on `isUnavailable`: a locked or unreachable store may still hold a session.
 
 | System | Cause |
 | --- | --- |

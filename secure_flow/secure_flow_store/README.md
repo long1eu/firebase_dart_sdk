@@ -10,8 +10,9 @@ Android, iOS or the data-protection keychain of signed macOS apps uses a plugin 
 instead.
 
 > **Status: 0.1.0, not published yet.** Unit-tested with fakes on any system. The integration tests run against the
-> real store of each system in CI, on GitHub-hosted runners: libsecret with gnome-keyring on Ubuntu, DPAPI on Windows
-> and the login keychain on macOS. See [Integration tests](#integration-tests).
+> real store of each system in CI, on GitHub-hosted runners: libsecret with gnome-keyring on Ubuntu (a locked
+> collection included) and DPAPI on Windows, both required; the login keychain and a locked throwaway keychain on
+> macOS, in a job that is allowed to fail. See [Integration tests](#integration-tests).
 
 ## Use
 
@@ -23,6 +24,8 @@ dependencies:
 ```dart
 import 'package:secure_flow_store/secure_flow_store.dart';
 
+/// The refresh token, null when there is none, or an error when the store
+/// may hold one that cannot be read now.
 Future<String?> loadToken() async {
   final SecretStore store = SecretStore.platform(service: 'com.example.tool');
   final SecretStoreProbe probe = await probeSecretStore(
@@ -31,14 +34,26 @@ Future<String?> loadToken() async {
   );
   switch (probe.availability) {
     case SecretStoreAvailability.available:
-      return store.read('refresh-token');
+      return store.read('refresh-token'); // null: there is no token
     case SecretStoreAvailability.unavailable:
-      return null; // no store in this run: keep the token in memory, or ask again
+      // No store in this run. It may still hold a token from another run or
+      // session: keep a new one in memory, and delete or replace nothing.
+      return null;
     case SecretStoreAvailability.locked:
-      throw StateError('The secret store is locked: ${probe.error}');
+    case SecretStoreAvailability.unreachable:
+      // The store may hold a token that cannot be read now: fail, delete
+      // nothing, and try again later.
+      throw StateError('The secret store cannot be read now: ${probe.error}');
   }
 }
 ```
+
+**Branch on the probe.** Read a missing secret as "no secret" only after a probe of this run said `available`, and
+keep data elsewhere (in memory) only when it said `unavailable`. `locked` and `unreachable` mean the store may hold a
+secret that cannot be read now. Do not branch on `isUnavailable` of `firebase_auth_secure_storage_dart`: for its own
+compatibility it also counts a locked Linux collection, an unreachable Secret Service and a file DPAPI refuses to
+decrypt as unavailable. A `switch` over `SecretStoreAvailability` or `SecretStoreFailure` should list every value, so
+that a value added later fails to compile instead of falling into a default.
 
 `SecretStore` has three calls: `read(account)` (null when there is none), `write(account, secret)` (replaces the one
 it had) and `delete(account)` (nothing happens when there is none). Secrets are UTF-8 strings. Creating the store does
@@ -76,29 +91,47 @@ sessions, CI and containers usually have none.
 
 Every failure of a call is a `SecretStoreError` with the native `function`, the `status` (an `OSStatus`, the code of
 a `GError`, a Win32 error), the `domain` of the `GError` on Linux, and the message of the system. No stored value is
-ever put in an exception. `classifySecretStoreFailure(error)` says what the failure means for the store:
+ever put in an exception. `classifySecretStoreFailure(error)` says what the failure means for the store (`SecretStoreCodes` names the codes):
 
 | Result | System | Cause |
 | --- | --- | --- |
 | `unavailable` | any | the native library could not be loaded (`dlopen`); a system other than macOS, Linux or Windows |
 | | macOS | `errSecNotAvailable` (-25291), `errSecNoDefaultKeychain` (-25307) |
-| | Linux | a `GError` of `g-dbus-error-quark` or `g-io-error-quark` (no session bus, no Secret Service) |
-| | Windows | `CryptProtectData` or `CryptUnprotectData` with `ERROR_ACCESS_DENIED` (5): no interactive logon; `LOCALAPPDATA` not set |
+| | Linux | no session bus: `g-io-error-quark` 1 (the socket does not exist) or 39 (refused), or 0 with "Cannot autolaunch" (no address and no display) |
+| | Windows | `CryptProtectData` with `ERROR_ACCESS_DENIED` (5): no interactive logon; `LOCALAPPDATA` not set |
 | `locked` | macOS | `errSecInteractionNotAllowed` (-25308): a locked keychain that cannot prompt |
-| | Linux | `secret-error` 2: a locked collection |
+| | Linux | `secret-error` 2: a locked collection, for a write, and for a read that finds nothing while the default collection is locked |
+| | Windows | `CryptUnprotectData` with `ERROR_ACCESS_DENIED` (5): a file written in the user's desktop session, read from a service or a scheduled task |
+| `unreachable` | Linux | any other `g-io-error-quark` (a timeout, a cancelled call, a closed connection) or `g-dbus-error-quark` error (no Secret Service on the bus yet, no reply, access denied, gnome-keyring without a login collection) |
 | `other` | any | everything else, which may concern one stored value: a value that does not decrypt or is not UTF-8, a file that cannot be read, a denied or cancelled prompt on macOS |
 
-Only `unavailable` means that nothing can be stored in this run. A `locked` store may hold secrets that cannot be read
-now, and an `other` failure may concern a value that is there: reading either as "no secret" would make a stored
-session look signed out.
+Only `unavailable` means that nothing stored can be read in this run, and even then the store may hold secrets from
+another run or session. `locked` and `unreachable` stores may hold secrets that cannot be read now, and an `other`
+failure may concern a value that is there: reading any of them as "no secret" would make a stored session look signed
+out.
+
+Two cases read as "no secret" without an error, which only a probe catches:
+
+- **macOS outside the user's session.** Under `sudo` or in a LaunchDaemon the login keychain is not searched, so a
+  stored item reads as absent (`errSecItemNotFound`, -25300); the probe's write goes to another keychain or fails.
+- **Linux before libsecret 0.19**, or a Secret Service that does not say whether its default collection is locked: a
+  locked collection reads as null there.
 
 ## The probe
 
 `probeSecretStore(store, accountPrefix: ...)` writes a probe value under `<accountPrefix>-<pid>-<random>`, reads it
-back and deletes it, so that processes of one program that probe at the same time do not collide. It returns a
-`SecretStoreProbe` that is `available`, `unavailable` or `locked` (with the failed step and its exception), and throws
-a `SecretStoreProbeException` for any other failure or for a value that reads back different: the store is there but
-misbehaves, and a fallback would hide that. The probe entry is deleted in every case where it may have been written.
+back and deletes it, so that processes of one program that probe at the same time do not collide. The prefix must not
+be empty, and no real account may start with it: a write replaces an item of the same name. It returns a
+`SecretStoreProbe` that is `available`, `unavailable`, `locked` or `unreachable` (with the failed step and its
+exception), and throws a `SecretStoreProbeException` for any other failure or for a value that reads back different:
+the store is there but misbehaves, and a fallback would hide that.
+
+Once the write has started, the probe entry is deleted at the end whatever happens (a write that failed or timed out
+may still have reached the store, a failed read, an `Error`, a failed final delete, which is tried once more), except
+after a write that failed as `unavailable`. A crash of the process can still leave one behind.
+
+The calls are synchronous: on a locked store the probe may raise an unlock prompt and wait for it. A Flutter app
+probes off the UI isolate (`Isolate.run`) and when the secret is first needed, not at start-up.
 
 ## Integration tests
 
@@ -112,11 +145,19 @@ macOS, in a desktop session (not over SSH):
 SECURE_FLOW_STORE_INTEGRATION=1 dart test test/integration/macos_keychain_test.dart
 ```
 
-Linux (Debian or Ubuntu with `libsecret-1-0`, `gnome-keyring` and `dbus`; `libsecret-tools` adds a check of the item's
-attributes), headless:
+The locked-keychain test makes a throwaway keychain the default and only keychain of the user for its run (and puts
+them back), so it is meant for a CI runner and needs a variable of its own:
 
 ```sh
-SECURE_FLOW_STORE_INTEGRATION=1 dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dart test test/integration/linux_libsecret_test.dart'
+SECURE_FLOW_STORE_LOCKED_KEYCHAIN=1 dart test test/integration/macos_locked_keychain_test.dart
+```
+
+Linux (Debian or Ubuntu with `libsecret-1-0`, `gnome-keyring`, `dbus` and `libglib2.0-bin` for `gdbus`;
+`libsecret-tools` adds a check of the item's attributes), headless. The locked-collection test starts session buses
+and keyrings of its own in a temporary `HOME`:
+
+```sh
+SECURE_FLOW_STORE_INTEGRATION=1 dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dart test test/integration/linux_libsecret_test.dart test/integration/linux_locked_test.dart'
 ```
 
 Windows, in the user's desktop session (DPAPI refuses access over SSH), in PowerShell:

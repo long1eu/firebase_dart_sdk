@@ -38,9 +38,10 @@ void main() {
       },
     );
 
-    test('without a Secret Service the store is unavailable', () async {
+    test('without a session bus the store is unavailable', () async {
       // A session bus address that does not exist makes libsecret fail to
-      // connect, in a child process so this process keeps its bus.
+      // connect (g-io-error-quark 1), in a child process so this process
+      // keeps its bus.
       final ProcessResult result = await Process.run(
         Platform.resolvedExecutable,
         <String>['run', 'test/integration/linux_no_bus.dart'],
@@ -49,8 +50,32 @@ void main() {
         },
       );
       expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      print(result.stdout);
       expect('${result.stdout}', contains('failure=unavailable'));
       expect('${result.stdout}', contains('probe=unavailable'));
     });
+
+    test(
+      'without a bus address or a display the store is unavailable',
+      () async {
+        // No DBUS_SESSION_BUS_ADDRESS, no XDG_RUNTIME_DIR, no DISPLAY: GLib
+        // cannot autolaunch a bus (g-io-error-quark 0).
+        final Map<String, String> environment = <String, String>{
+          for (final String name in <String>['PATH', 'HOME', 'PUB_CACHE'])
+            if (Platform.environment[name] != null)
+              name: Platform.environment[name]!,
+        };
+        final ProcessResult result = await Process.run(
+          Platform.resolvedExecutable,
+          <String>['run', 'test/integration/linux_no_bus.dart'],
+          environment: environment,
+          includeParentEnvironment: false,
+        );
+        expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+        print(result.stdout);
+        expect('${result.stdout}', contains('failure=unavailable'));
+        expect('${result.stdout}', contains('probe=unavailable'));
+      },
+    );
   });
 }

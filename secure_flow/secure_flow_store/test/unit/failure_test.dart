@@ -18,6 +18,7 @@ SecretStoreFailure _on(
 
 const SecretStoreFailure _unavailable = SecretStoreFailure.unavailable;
 const SecretStoreFailure _locked = SecretStoreFailure.locked;
+const SecretStoreFailure _unreachable = SecretStoreFailure.unreachable;
 const SecretStoreFailure _other = SecretStoreFailure.other;
 
 void main() {
@@ -50,25 +51,74 @@ void main() {
     }
   });
 
-  test('Linux: no D-Bus session bus or no Secret Service', () {
+  test('Linux: no session bus is unavailable', () {
+    // The codes linux_no_bus.dart shows: a socket that does not exist, and
+    // no address with no X11 display to autolaunch a bus.
+    expect(
+      classifySecretStoreFailure(
+        const SecretStoreError(
+          function: 'secret_password_lookup_sync',
+          domain: 'g-io-error-quark',
+          status: 1,
+          message: 'Could not connect: No such file or directory',
+        ),
+        platform: 'linux',
+      ),
+      _unavailable,
+    );
     expect(
       _on(
         'linux',
         'secret_password_lookup_sync',
-        status: 2,
-        domain: 'g-dbus-error-quark',
-      ),
-      _unavailable,
-    );
-    expect(
-      _on(
-        'linux',
-        'secret_password_store_sync',
-        status: 0,
+        status: 39,
         domain: 'g-io-error-quark',
       ),
       _unavailable,
     );
+    expect(
+      classifySecretStoreFailure(
+        const SecretStoreError(
+          function: 'secret_password_lookup_sync',
+          domain: 'g-io-error-quark',
+          status: 0,
+          message: r'Cannot autolaunch D-Bus without X11 $DISPLAY',
+        ),
+        platform: 'linux',
+      ),
+      _unavailable,
+    );
+  });
+
+  test('Linux: a Secret Service that does not answer is unreachable', () {
+    // g-dbus-error-quark: SERVICE_UNKNOWN (2), NO_REPLY (4), ACCESS_DENIED
+    // (9), TIMEOUT (12), UNKNOWN_METHOD (19, gnome-keyring without a login
+    // collection).
+    for (final int status in <int>[0, 2, 4, 9, 12, 19, 20]) {
+      expect(
+        _on(
+          'linux',
+          'secret_password_store_sync',
+          status: status,
+          domain: 'g-dbus-error-quark',
+        ),
+        _unreachable,
+        reason: 'g-dbus $status',
+      );
+    }
+    // g-io-error-quark: a generic failure, CLOSED (18), CANCELLED (19),
+    // TIMED_OUT (24), DBUS_ERROR (36).
+    for (final int status in <int>[0, 18, 19, 24, 36]) {
+      expect(
+        _on(
+          'linux',
+          'secret_password_lookup_sync',
+          status: status,
+          domain: 'g-io-error-quark',
+        ),
+        _unreachable,
+        reason: 'g-io $status',
+      );
+    }
   });
 
   test('Linux: a locked collection is locked', () {
@@ -96,10 +146,38 @@ void main() {
     expect(_on('linux', 'secret_password_lookup_sync'), _other);
   });
 
-  test('Windows: DPAPI refuses access without an interactive logon', () {
+  test('Windows: DPAPI refuses to encrypt without an interactive logon', () {
     expect(_on('windows', 'CryptProtectData', status: 5), _unavailable);
-    expect(_on('windows', 'CryptUnprotectData', status: 5), _unavailable);
     expect(_on('windows', 'LOCALAPPDATA'), _unavailable);
+  });
+
+  test('Windows: a file DPAPI refuses to decrypt there is locked', () {
+    expect(_on('windows', 'CryptUnprotectData', status: 5), _locked);
+  });
+
+  test('DPAPI access denied, by function', () {
+    const SecretStoreError protect = SecretStoreError(
+      function: 'CryptProtectData',
+      status: 5,
+      message: 'x',
+    );
+    const SecretStoreError unprotect = SecretStoreError(
+      function: 'CryptUnprotectData',
+      status: 5,
+      message: 'x',
+    );
+    expect(isDpapiAccessDenied(protect), isTrue);
+    expect(isDpapiAccessDenied(unprotect), isTrue);
+    expect(
+      isDpapiAccessDenied(unprotect, function: 'CryptProtectData'),
+      isFalse,
+    );
+    expect(
+      isDpapiAccessDenied(
+        const SecretStoreError(function: 'File.read', status: 5, message: 'x'),
+      ),
+      isFalse,
+    );
   });
 
   test('Windows: a value that does not decrypt, a file error are other', () {

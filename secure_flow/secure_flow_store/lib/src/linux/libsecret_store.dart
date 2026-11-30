@@ -16,6 +16,9 @@ import 'package:secure_flow_store/src/secret_store.dart';
 /// Secret Service on it, they fail with a `GError` of the D-Bus or GIO
 /// domain; with a locked collection and no prompter they fail with
 /// `secret-error` code 2 (`SECRET_ERROR_IS_LOCKED`) or wait for the prompt.
+/// libsecret itself returns no secret and no error for a read of a locked
+/// collection; this store then fails the read with `secret-error` 2 when the
+/// default collection is locked.
 class LibsecretSecretStore implements SecretStore {
   /// A store for the items of [service].
   LibsecretSecretStore({required this.service});

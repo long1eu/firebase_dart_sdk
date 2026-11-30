@@ -16,9 +16,15 @@ abstract interface class SecretStore {
   /// * macOS: generic-password items of the login keychain (the legacy,
   ///   file-based keychain) with the Keychain service [service]
   ///   (`kSecAttrService`) and the account name as `kSecAttrAccount`.
+  ///   Outside the user's login session (`sudo`, a LaunchDaemon) the login
+  ///   keychain is not searched: a stored item reads as absent
+  ///   (`errSecItemNotFound`, -25300), so probe first.
   /// * Linux: libsecret, loaded at the first call, with the attributes
   ///   `service` = [service] and `account` = the account name, in the default
-  ///   collection of the Secret Service.
+  ///   collection of the Secret Service. A read of an item in a collection
+  ///   that stays locked (no prompter, a dismissed prompt) fails with
+  ///   `secret-error` 2 (locked) instead of returning null; libsecret before
+  ///   0.19 cannot tell, and returns null.
   /// * Windows: one file per account, encrypted with DPAPI for the current
   ///   user, in `%LOCALAPPDATA%\<service>`.
   /// * Anywhere else: a store whose every call fails with a

@@ -5,18 +5,27 @@ import 'package:secure_flow_store/src/failure.dart';
 import 'package:secure_flow_store/src/secret_store.dart';
 
 /// Whether a [SecretStore] can be used in this run, as [probeSecretStore]
-/// found it.
+/// found it. This is what a caller branches on.
+///
+/// Only [available] lets a caller read a missing secret as "no secret". Only
+/// [unavailable] lets it keep its data elsewhere (in memory) for the run.
+/// [locked] and [unreachable] mean the store may hold a secret that cannot
+/// be read now: fail the operation, and do not delete or replace anything.
 enum SecretStoreAvailability {
   /// The probe value was written, read back the same and deleted.
   available,
 
   /// A step failed with a [SecretStoreFailure.unavailable] error: the store
-  /// cannot be used at all in this run.
+  /// cannot be reached at all in this run.
   unavailable,
 
   /// A step failed with a [SecretStoreFailure.locked] error: the store is
   /// there but locked, and may hold secrets that cannot be read now.
   locked,
+
+  /// A step failed with a [SecretStoreFailure.unreachable] error (Linux):
+  /// the Secret Service did not answer as asked, and may hold secrets.
+  unreachable,
 }
 
 /// The result of [probeSecretStore].
@@ -27,13 +36,22 @@ final class SecretStoreProbe {
       operation = null,
       error = null;
 
-  /// A store that is [availability] (not
-  /// [SecretStoreAvailability.available]): [operation] failed with [error].
-  const SecretStoreProbe.failed({
+  /// A store that is [availability]: [operation] failed with [error].
+  ///
+  /// Throws an [ArgumentError] for [SecretStoreAvailability.available].
+  SecretStoreProbe.failed({
     required this.availability,
     required String this.operation,
     required Exception this.error,
-  });
+  }) {
+    if (availability == SecretStoreAvailability.available) {
+      throw ArgumentError.value(
+        availability,
+        'availability',
+        'a failed probe is not available',
+      );
+    }
+  }
 
   /// What the probe found.
   final SecretStoreAvailability availability;
@@ -50,9 +68,9 @@ final class SecretStoreProbe {
   bool get isAvailable => availability == SecretStoreAvailability.available;
 }
 
-/// A step of [probeSecretStore] failed with an exception that is neither
-/// [SecretStoreFailure.unavailable] nor [SecretStoreFailure.locked], or the
-/// probe value read back different: the store is there but misbehaves.
+/// A step of [probeSecretStore] failed with an exception that
+/// [classifySecretStoreFailure] reports as [SecretStoreFailure.other], or
+/// the probe value read back different: the store is there but misbehaves.
 class SecretStoreProbeException implements Exception {
   /// A failure of [operation] (`write`, `read` or `delete`), caused by
   /// [cause].
@@ -81,31 +99,41 @@ class SecretStoreProbeException implements Exception {
 final Random _random = Random.secure();
 
 /// Writes a probe value to [store], reads it back and deletes it, to find
-/// out whether the store can be used in this run.
+/// out whether the store can be used in this run. Branch on the
+/// [SecretStoreProbe.availability] of the result (see
+/// [SecretStoreAvailability]), and read a missing secret as "no secret" only
+/// after a probe of this run said available.
 ///
 /// The account is `<accountPrefix>-<pid>-<random>`: the process ID and 8
 /// random hexadecimal digits, so that processes of one program that probe at
-/// the same time do not read each other's value. Pass a prefix in the
-/// namespace of the program, for example `com.example.tool/.probe`.
+/// the same time do not read each other's value. [accountPrefix] must not be
+/// empty, and no real account may start with it: a write replaces the item
+/// of the same name (on macOS, "update, else add"). Use one in the namespace
+/// of the program that no real account starts with, for example
+/// `com.example.tool/.probe`.
 ///
 /// * Every step succeeds and the value reads back the same: available.
 /// * A step fails with an exception that [classifySecretStoreFailure] (for
-///   [platform], by default the running system) reports as
-///   [SecretStoreFailure.unavailable] or [SecretStoreFailure.locked]: that
-///   result, with the step and the exception. A locked store is not an empty
-///   one.
+///   [platform], by default the running system) reports as unavailable,
+///   locked or unreachable: that result, with the step and the exception.
 /// * Any other exception of a step, or a value that reads back different,
 ///   throws a [SecretStoreProbeException]: the store is there but
 ///   misbehaves, and a fallback would hide that.
 ///
-/// The probe entry is deleted in every case where it may have been written:
-/// after a failed read, a failure of that delete is not reported over the
-/// read's. No probe value is put in an exception.
+/// Once the write has started, the probe entry is deleted at the end
+/// whatever happens (a failed or timed-out write that may have reached the
+/// store, a failed read, an [Error], a failed final delete, which is tried
+/// once more), except after a write that failed as unavailable, which stores
+/// nothing. A failure of that clean-up is not reported over the result. No
+/// probe value is put in an exception.
 Future<SecretStoreProbe> probeSecretStore(
   SecretStore store, {
   required String accountPrefix,
   String? platform,
 }) async {
+  if (accountPrefix.isEmpty) {
+    throw ArgumentError.value(accountPrefix, 'accountPrefix', 'is empty');
+  }
   final String unique = _random
       .nextInt(1 << 32)
       .toRadixString(16)
@@ -118,6 +146,7 @@ Future<SecretStoreProbe> probeSecretStore(
         switch (classifySecretStoreFailure(error, platform: platform)) {
           SecretStoreFailure.unavailable => SecretStoreAvailability.unavailable,
           SecretStoreFailure.locked => SecretStoreAvailability.locked,
+          SecretStoreFailure.unreachable => SecretStoreAvailability.unreachable,
           SecretStoreFailure.other => throw SecretStoreProbeException(
             operation: operation,
             cause: error,
@@ -130,43 +159,52 @@ Future<SecretStoreProbe> probeSecretStore(
     );
   }
 
-  // A failed write stores nothing: there is nothing to delete then.
+  bool cleanUp = true;
   try {
-    await store.write(account, value);
-  } on Exception catch (e) {
-    return failed('write', e);
+    try {
+      await store.write(account, value);
+    } on Exception catch (e) {
+      cleanUp =
+          classifySecretStoreFailure(e, platform: platform) !=
+          SecretStoreFailure.unavailable;
+      return failed('write', e);
+    }
+    final String? back;
+    try {
+      back = await store.read(account);
+    } on Exception catch (e) {
+      return failed('read', e);
+    }
+    try {
+      await store.delete(account);
+    } on Exception catch (e) {
+      return failed('delete', e);
+    }
+    cleanUp = false;
+    if (back != value) {
+      throw const SecretStoreProbeException(
+        operation: 'read',
+        cause: SecretStoreError(
+          function: 'probeSecretStore',
+          message: 'the probe value read back differs from the one written',
+        ),
+        readBackDiffers: true,
+      );
+    }
+    return const SecretStoreProbe.available();
+  } finally {
+    if (cleanUp) {
+      await _deleteQuietly(store, account);
+    }
   }
-  final String? back;
-  try {
-    back = await store.read(account);
-  } on Exception catch (e) {
-    await _deleteAfterFailure(store, account);
-    return failed('read', e);
-  }
-  try {
-    await store.delete(account);
-  } on Exception catch (e) {
-    return failed('delete', e);
-  }
-  if (back != value) {
-    throw const SecretStoreProbeException(
-      operation: 'read',
-      cause: SecretStoreError(
-        function: 'probeSecretStore',
-        message: 'the probe value read back differs from the one written',
-      ),
-      readBackDiffers: true,
-    );
-  }
-  return const SecretStoreProbe.available();
 }
 
-/// Deletes the probe entry after its read failed. That failure is what the
+/// Deletes the probe entry after a step failed. That failure is what the
 /// probe reports, so a failure here is not thrown over it.
-Future<void> _deleteAfterFailure(SecretStore store, String account) async {
+Future<void> _deleteQuietly(SecretStore store, String account) async {
   try {
     await store.delete(account);
-  } on Exception {
+  } on Object {
     return;
   }
 }

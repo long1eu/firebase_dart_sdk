@@ -714,7 +714,8 @@
     storage jobs (`secure-storage-linux`, `secure-storage-windows`, `secure-storage-macos`) wait only for the path
     filter and run only when a change touches `secure_flow_store`, `firebase_auth_secure_storage_dart`, `ci.yml` or
     `.github/actions/`: the integration tests of `secure_flow_store` against the real store, with
-    `SECURE_FLOW_STORE_INTEGRATION=1`, then the one of `SecureAuthStorage` on it, with
+    `SECURE_FLOW_STORE_INTEGRATION=1` (on Linux a collection locked with `gdbus`, on macOS a locked throwaway keychain
+    with `SECURE_FLOW_STORE_LOCKED_KEYCHAIN=1`), then the one of `SecureAuthStorage` on it, with
     `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, as their READMEs describe them: on Ubuntu with libsecret and gnome-keyring in `dbus-run-session` (the no-bus case runs inside
     that test), on Windows with DPAPI (setup-dart directly, Bash), on macOS with the login keychain; each fails when no
     test passed or one was skipped. Required (no `continue-on-error`): both unit jobs, the Flutter job, the

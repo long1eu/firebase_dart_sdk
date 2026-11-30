@@ -21,11 +21,14 @@ Future<void> main() async {
     case SecretStoreAvailability.available:
       break;
     case SecretStoreAvailability.unavailable:
-      stderr.writeln('No secret store here: ${probe.error}');
+      // No store this run. It may still hold a secret from another run:
+      // keep a new one in memory, and delete or replace nothing elsewhere.
+      stderr.writeln('No secret store in this run: ${probe.error}');
       exit(1);
     case SecretStoreAvailability.locked:
+    case SecretStoreAvailability.unreachable:
       // Not "no secret": the store may hold one that cannot be read now.
-      stderr.writeln('The secret store is locked: ${probe.error}');
+      stderr.writeln('The secret store cannot be read now: ${probe.error}');
       exit(1);
   }
   await store.write('refresh-token', 'a secret value');
