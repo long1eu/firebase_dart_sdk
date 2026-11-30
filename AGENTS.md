@@ -15,19 +15,19 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.4, Dart `^3.8.0`):
 | `_firebase_transport_grpc_dart` (0.1.0; internal gRPC transport for Data Connect; not on pub.dev yet) | `firebase_core/_firebase_transport_grpc_dart` |
 | `firebase_auth_providers_dart` (0.4.3) | `firebase_auth/firebase_auth_providers_dart` |
 | `secure_flow` (0.4.2; the browser flows of the Auth client) | `secure_flow/secure_flow` |
-| `google_sign_in_dartio` (0.3.0, Flutter; the `google_sign_in` API in Dart, for desktop) | `google_sign_in/google_sign_in_dartio` |
+| `google_sign_in_dartio` (0.3.1, Flutter; the `google_sign_in` API in Dart, for desktop) | `google_sign_in/google_sign_in_dartio` |
 | `cloud_firestore_dart_sqlite` (0.1.3) | `cloud_firestore/cloud_firestore_dart_sqlite` |
 | `cloud_firestore_dart_flutterfire` (0.1.3, Flutter) | `cloud_firestore/cloud_firestore_dart_flutterfire` |
-| `cloud_firestore_dart_platform` (0.1.2, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
-| `firebase_auth_dart_platform` (0.2.0, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
-| `firebase_storage_dart` (0.2.0) | `firebase_storage/firebase_storage_dart` |
-| `firebase_storage_dart_platform` (0.2.0, Flutter) | `firebase_storage/firebase_storage_dart_platform` |
+| `cloud_firestore_dart_platform` (0.1.3, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
+| `firebase_auth_dart_platform` (0.2.1, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
+| `firebase_storage_dart` (0.2.1) | `firebase_storage/firebase_storage_dart` |
+| `firebase_storage_dart_platform` (0.2.2, Flutter) | `firebase_storage/firebase_storage_dart_platform` |
 | `firebase_database_dart` (0.1.1) | `firebase_database/firebase_database_dart` |
 | `firebase_database_dart_sqlite` (0.1.1) | `firebase_database/firebase_database_dart_sqlite` |
-| `firebase_database_dart_platform` (0.1.0, Flutter) | `firebase_database/firebase_database_dart_platform` |
+| `firebase_database_dart_platform` (0.1.1, Flutter) | `firebase_database/firebase_database_dart_platform` |
 | `firebase_installations_dart` (0.1.1) | `firebase_installations/firebase_installations_dart` |
 | `firebase_remote_config_dart` (0.1.1) | `firebase_remote_config/firebase_remote_config_dart` |
-| `firebase_remote_config_dart_platform` (0.1.0, Flutter; not on pub.dev yet) | `firebase_remote_config/firebase_remote_config_dart_platform` |
+| `firebase_remote_config_dart_platform` (0.1.0, Flutter) | `firebase_remote_config/firebase_remote_config_dart_platform` |
 | `cloud_functions_dart` (0.1.0; Cloud Functions callable client; not on pub.dev yet) | `cloud_functions/cloud_functions_dart` |
 | `firebase_app_check_dart` (0.1.0; App Check client: debug and custom providers) | `firebase_app_check/firebase_app_check_dart` |
 | `firebase_error_reporting_dart` (0.1.1) | `firebase_error_reporting/firebase_error_reporting_dart` |

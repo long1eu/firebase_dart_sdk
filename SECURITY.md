@@ -33,9 +33,10 @@ The packages published from this repository (the list with their versions is in 
 `cloud_firestore_dart_flutterfire`, `firebase_app_dart`, `firebase_auth_providers_dart`,
 `firebase_auth_dart_platform`, `firebase_auth_secure_storage_dart`, `firebase_auth_secure_storage_flutter`,
 `secure_flow`, `google_sign_in_dartio`, `firebase_storage_dart`, `firebase_storage_dart_platform`,
-`firebase_database_dart`, `firebase_database_dart_sqlite` and `firebase_database_dart_platform`, and the packages
-that are on `main` and not yet published (Remote Config, Installations, Analytics, Error Reporting, App Check,
-Functions, AI Logic, Data Connect). The Sign in with Apple server in `examples/cloud_functions` is in scope as reference code.
+`firebase_database_dart`, `firebase_database_dart_sqlite`, `firebase_database_dart_platform`,
+`firebase_remote_config_dart`, `firebase_remote_config_dart_platform`, `firebase_installations_dart`,
+`firebase_error_reporting_dart`, `firebase_app_check_dart`, `firebase_ai_dart` and `_firebase_transport_dart`, and the
+packages that are on `main` and not yet published (Analytics, Functions, Data Connect). The Sign in with Apple server in `examples/cloud_functions` is in scope as reference code.
 
 Problems in the Firebase backend, in the official Firebase SDKs or in the Firestore emulator belong to Google:
 <https://www.google.com/about/appsecurity/>.

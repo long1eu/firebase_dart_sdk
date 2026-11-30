@@ -23,10 +23,10 @@ one line in `pubspec.yaml`.
 dependencies:
   firebase_core: ^5.1.0
   firebase_storage: ^14.1.0
-  firebase_storage_dart_platform: ^0.1.0   # registers itself on Linux
+  firebase_storage_dart_platform: ^0.2.2   # registers itself on Linux
 ```
 
-`firebase_storage_dart_platform` is not on pub.dev yet, so `pubspec.yaml` has a
+`firebase_storage_dart_platform` is on pub.dev; `pubspec.yaml` still has a
 `dependency_overrides` section that takes it, `firebase_storage_dart` and `firebase_app_dart` from
 this repository. Outside the repository, remove that section and use the versions on pub.dev. The
 dependencies need Dart 3.12, so Flutter 3.44 or later.
