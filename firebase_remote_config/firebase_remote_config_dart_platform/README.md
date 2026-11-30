@@ -12,7 +12,9 @@ implementation of their own: add it to `pubspec.yaml` and it registers itself. O
 that gives realtime updates and persistence through the same clients. It is not affiliated with or endorsed by
 Google or Firebase.
 
-> **Status: 0.1.0.** Not yet tested in a desktop build or against a production project.
+> **Status: 0.1.0.** Run once in a Linux desktop build (an arm64 Debian 13 container) against a real project:
+> fetch, typed values, a percentile condition and a realtime update
+> ([example](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/flutterfire_remote_config_on_linux)). Not yet on Windows or macOS desktop builds.
 
 ## How to enable it
 

@@ -1,65 +1,194 @@
-# Firebase Dart SDK: Cloud Firestore for pure Dart
+# Firebase Dart SDK: pure-Dart Firebase clients
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 [![Nightly](../../actions/workflows/nightly.yml/badge.svg)](../../actions/workflows/nightly.yml)
 
-An unofficial Cloud Firestore client written only in Dart, with real-time listeners, queries, transactions and
-an offline cache, for the places the official FlutterFire plugins do not reach. It is not affiliated with or
-endorsed by Google or Firebase.
+Unofficial Firebase clients written only in Dart, with no native SDK and no Flutter plugin underneath. They run on
+the Dart VM (servers, command-line tools, background isolates), in Flutter on every platform, and in the browser.
+Their first job is Flutter desktop on **Linux**, where FlutterFire has no native SDK to wrap: a Linux app keeps the
+official FlutterFire API (`firebase_auth`, `cloud_firestore`, `firebase_database`, `firebase_storage`,
+`firebase_remote_config`, `firebase_analytics`) and adds one adapter package per product (`*_dart_platform`) that
+registers itself on Linux. Where FlutterFire works, use it; these packages sit beside it, and on other platforms
+the adapters can share FlutterFire's `FirebaseAuth` user. Not affiliated with or endorsed by Google or Firebase.
+One maintainer; most of the recent code was written with Claude Code and reviewed and tested by the maintainer.
 
-**Use it when**, most proven first ([the evidence](docs/why_this_library.md)):
+## Firebase on Linux desktop (Flutter)
 
-1. **You build a Flutter app for Linux desktop.** FlutterFire has no Linux implementation and says it is not
-   on its roadmap. Add `cloud_firestore_dart_platform` and keep the official `cloud_firestore` API. Caveat:
-   one app was built and run on Debian 13 x86_64, a debug build against the emulator only. For sign-in on
-   Linux add `firebase_auth_dart_platform` (0.2.0) and keep the official `firebase_auth` API.
-2. **You write a Dart server, worker or CLI that needs listeners, an offline cache, or to act as a signed-in
-   Firebase user under security rules.** The official Dart Admin SDK has no listeners and always bypasses
-   rules. Caveat: it has draft PRs for listeners since 2026-11-09, so that part of the gap may close.
-3. **You need a Firestore listener on a background isolate of a Flutter app.** FlutterFire does not support it
-   and closed the request as not planned. Caveat: tested in isolates on the Dart VM, not in a Flutter app.
-4. **You want to test Firestore code with `dart test` or `flutter test` against the emulator, running a real
-   client instead of a fake.** Caveat: the test runs this engine, not the Android or iOS SDK your app ships.
-5. **Your app stays offline for weeks or months and keeps writing** (field work, kiosks, embedded devices).
-   Writes, reads by key and reopening stay constant up to 10 million pending writes on the SQLite cache, and two
-   extensions the official SDKs do not have help: `mergeUnsentWrites` keeps a document edited many times as one
-   pending write, and `pendingWriteCounts()` shows the queue drain ([measured](docs/guides/long_offline.md)).
-   Caveat: measured on one desktop machine against the emulator, not on a phone or against production, and not
-   compared with the official SDKs; the cache file grows by about 1 KB per pending document.
-6. **Your web app has users on the Firebase JS SDK or FlutterFire web, and you want to move to this client
-   and keep their offline cache, pending writes included.** The IndexedDB cache reads and writes the JS SDK's
-   own database, `importJsSdkCache` moves a JS cache into the other caches, and tabs can share it (a preview).
-   Caveat: Chrome and the emulator only; the format is checked against the real JS SDK in a CI job, but no JS
-   SDK tab was run beside a tab of this client, and multi-tab is a preview since 0.3.2.
-7. **You build a Flutter app for Linux desktop that needs the Realtime Database.** The official
-   `firebase_database` plugin has no Linux implementation. Add `firebase_database_dart_platform` and keep the
-   official API (on Windows it can replace the native plugin). Caveat: version 0.1.0 is a first release; on Linux
-   x64 the Dart suites ran and a debug build of the example app ran under a virtual display (no real display, no release
-   build; section 23 of [the decisions](docs/database_decisions.md)); on Windows one debug app did a write, a read
-   and a transaction against the emulator; against production only the client's verification kit, once
-   ([status](firebase_database/firebase_database_dart/README.md)).
+What runs on Linux today. "Released" means on pub.dev (checked 2026-11-29); "main" means on this branch and not
+yet released. Test depth is stated per row because it differs: a "fake" suite runs against a stand-in server, an
+"emulator" suite against Google's Firebase emulator, "production" means a real project.
 
-**Do not use it when**
+| Product | Linux Flutter adapter (keeps the official API) | Dart client | Status | Tested how |
+|---|---|---|---|---|
+| Auth | [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) 0.2.1 (main: 0.2.2) | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) 0.4.2 (main: 0.4.3) | email, anonymous, custom token, email link, provider sign-in through the system browser, phone, MFA; no popup or redirect sign-in ([parity](docs/auth_parity.md)) | unit, Auth emulator, one real project (phone sign-in with a test number); the adapter has not run in a Linux desktop build |
+| Cloud Firestore | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) 0.1.3 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) 0.3.3, [`_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) 0.1.3 | listeners, queries, transactions, offline cache on disk ([parity](docs/parity.md)) | unit, emulator over three transports, a 15-check production kit run once (13 passed, 2 skipped), example app built and run on Debian 13 |
+| Realtime Database | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) 0.1.0 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) 0.1.1, [`_sqlite`](firebase_database/firebase_database_dart_sqlite/) 0.1.1 | first release ([parity](docs/database_parity.md)) | unit, emulator, FlutterFire's own `firebase_database` suite through the adapter, a 42-check production kit run once |
+| Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) 0.2.1 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) 0.2.1 | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
+| Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0, unreleased | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.0 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.0, unreleased | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
+| Analytics | `firebase_analytics_dart_platform` 0.1.0-dev.1, unreleased | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) 0.1.0-dev.1, unreleased | events over the GA4 Measurement Protocol, through a relay you run ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
+| Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) 0.1.0-dev.2, unreleased | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
+| A/B Testing | none | through Remote Config (below) | experiments handed to the analytics client on activate | unit |
 
-- FlutterFire already works for you on Android, iOS or the web: Google's SDKs come with support and years of
-  production use. This client was checked against a real database only by a 15-check kit. On the web it was
-  run in Chrome against the emulator only (Firefox passed the browser tests once; Safari and production untested).
-- You need several browser tabs on one cache: only the IndexedDB cache has it (`multiTab: true`, a preview, not
-  released yet), and never beside a JS SDK tab. The SQLite caches stay at one tab, and isolates on the Dart VM
-  do not share listeners.
-- You ship a Windows app and cannot test it yourself first: it was run on one Windows 11 VM against the
-  emulator only (the Dart VM suites and two Flutter debug apps, no window drawn), not in CI, not in a
-  release build and not against production.
-- You need a provider's sign-in page inside a browser page (`signInWithPopup` and `signInWithRedirect` throw
-  `unimplemented`; `signInWithProvider` opens the system browser on a loopback address instead), a phone or SMS
-  second factor proven by a real SMS (phone sign-in was run against a real project with a test phone number
-  only), Messaging or the other Firebase services this repository does not port, or admin jobs such as bulk
-  writes and recursive deletes (use `firebase_admin_sdk`).
-- You need the Realtime Database in production today: that client is at version 0.1.1, and against production only its
-  verification kit ran, once, and the report of its large-snapshot benchmark is not written yet.
-- You need a vendor to call: one person maintains it, with no SLA.
+**Error reporting is not Crashlytics.** Crashlytics has no Linux or Windows support, and this repository does not
+have a Crashlytics client and will not have one ([why](docs/crashlytics_feasibility.md): a private protocol, a key
+that belongs to Google's SDK, and a service that accepts only Android and Apple apps). The error reporter sends
+Dart errors (the two Flutter hooks, handled errors, other isolates) to Cloud Error Reporting, where they are grouped
+with counts and notifications, 30 days kept. It has no native crashes, no ANRs, no symbolication, shows in the Google
+Cloud console and not the Firebase console, and its reports go through a small relay server of yours so the app holds
+no credential ([`examples/error_reporting_relay`](examples/error_reporting_relay/)).
 
-**Start** with the emulator (`firebase emulators:start --only firestore --project demo-my-app`):
+**A/B Testing** has no client of its own: experiments live in the Remote Config template. Conditions and variant
+assignment are evaluated by Google's server from what the fetch request carries (installation id, app id, language
+and custom signals; the body is listed in the [parity table](docs/remote_config_parity.md)). The client keeps the
+experiment descriptions and, on activate, hands them to the analytics client as user properties, as the JS SDK does
+([README](firebase_remote_config/firebase_remote_config_dart/README.md#ab-testing)). No test here pins a condition type,
+because there is no emulator; whether an experiment's results appear in the console depends on the Analytics delivery
+described below and has not been checked end to end.
+
+### How a Linux Flutter app uses it
+
+The app code stays on the official API. Each product adds one dependency, which Flutter registers before `main()`
+on Linux, with nothing to import:
+
+```yaml
+dependencies:
+  firebase_core: ^5.1.0
+  cloud_firestore: ^7.1.0
+  cloud_firestore_dart_platform: ^0.1.3   # registers itself on Linux
+  firebase_auth: ^7.1.0
+  firebase_auth_dart_platform: ^0.2.1
+```
+
+`firebase_core` has no Linux implementation either; the adapters install a small pure-Dart one when none is present.
+Complete apps, each written only against the official API (a few lines of `pubspec.yaml` are the only sign of this
+SDK): [`flutterfire_on_linux`](examples/flutterfire_on_linux/) (Firestore, with an offline switch and a disk cache),
+[`flutterfire_database_on_linux`](examples/flutterfire_database_on_linux/),
+[`flutterfire_storage_on_linux`](examples/flutterfire_storage_on_linux/) and
+[`error_reporting_on_linux`](examples/error_reporting_on_linux/) (also builds on Windows). The [guide](docs/guides/flutterfire_platform.md)
+has the details.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="examples/flutterfire_on_linux/screenshots/02-offline-pending-dark.png">
+    <img src="examples/flutterfire_on_linux/screenshots/02-offline-pending-light.png" width="640"
+         alt="The Firestore example app on Linux with the network switched off: a status line reading 6 docs and hasPendingWrites true, and six items, the last three marked as pending writes">
+  </picture>
+</p>
+
+### What is specific to Linux
+
+- **Secure token storage.** [`firebase_auth_secure_storage_dart`](firebase_auth/firebase_auth_secure_storage_dart/) 0.1.1
+  keeps the signed-in session in the Secret Service (libsecret, called through `dart:ffi`; GNOME Keyring tested,
+  KDE Wallet and KeePassXC not tried), and falls back to a file when no Secret Service is running. A CI job runs it
+  against a real gnome-keyring on a D-Bus session bus. The Flutter adapter for Auth uses
+  [`firebase_auth_secure_storage_flutter`](firebase_auth/firebase_auth_secure_storage_flutter/), which goes through
+  `flutter_secure_storage`'s libsecret; that path has not run in CI against a Secret Service.
+- **Sign-in through the system browser.** Provider sign-in (`signInWithProvider`) runs OAuth with PKCE on a loopback
+  address and the system browser ([`secure_flow`](secure_flow/secure_flow/)); over SSH or without a display it prints the URL.
+  It replaces the popup and redirect flows, which do not exist on desktop.
+- **Offline cache on disk.** SQLite caches for Firestore and the Realtime Database; pending writes survive a restart
+  (the example above shows it with the network off).
+
+### What Linux still cannot get, and why
+
+- **Crashlytics**: see above; Google's service accepts only Android and Apple apps through a private protocol.
+- **Analytics as the mobile SDK has it.** The client sends GA4 Measurement Protocol events to a *web* data stream.
+  There are no automatic events (`first_open`, `session_start`, screen tracking), no install attribution and no
+  device data, because the protocol cannot carry them; app data streams need an app instance id that only the native
+  SDKs produce. Google's documentation says a web event is valid only with a `client_id` that gtag.js has used. A probe
+  on 2026-11-28 showed events with a client-made id in DebugView and Realtime; whether they reach the standard reports
+  after 24 to 48 hours is not checked, which is why the package is not released
+  ([protocol notes](docs/analytics_protocol.md)).
+- **Whatever Google's service accepts only from the platforms it lists**, as with Crashlytics and Analytics app
+  streams; and the products this repository does not port, such as Messaging.
+- **Remote Config personalization events**, which only the Android and iOS SDKs send.
+- **App Check attestation** (no reCAPTCHA or native provider); the debug and custom providers exist
+  ([`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/), unreleased).
+
+## All packages
+
+| Package | pub.dev | Platforms | How complete, and tested how |
+|---|---|---|---|
+| [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.3 | every platform | `FirebaseApp` and the token-provider seam; unit, Chrome |
+| [`secure_flow`](secure_flow/secure_flow/) | 0.4.1 (main: 0.4.2) | VM, Chrome | OAuth, reCAPTCHA, typed-code flows through a loopback server; unit, Chrome |
+| [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.3 | every platform | [parity](docs/parity.md); unit, emulator (gRPC and web transports), Enterprise emulator, Chrome |
+| [`cloud_firestore_dart_flutterfire`](cloud_firestore/cloud_firestore_dart_flutterfire/) | 0.1.3 (main: 0.1.4) | Flutter, shares FlutterFire's `FirebaseAuth` user | for apps where `cloud_firestore` has a native plugin; unit |
+| [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) | 0.2.1 | every platform | [parity](docs/storage_parity.md); unit, Storage emulator |
+| [`firebase_database_dart`](firebase_database/firebase_database_dart/) | 0.1.1 | VM, Chrome | [parity](docs/database_parity.md); unit, emulator, Chrome |
+| [`google_sign_in_dartio`](google_sign_in/google_sign_in_dartio/) | 0.3.1 (main: 0.3.2) | Flutter desktop | the `google_sign_in` API through the browser and a loopback redirect |
+| [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/) | unreleased 0.1.0 | VM, Chrome | callable functions, streaming included ([parity](docs/functions_parity.md)); unit, Functions emulator, Chrome |
+| [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | unreleased 0.1.0 | VM, Chrome | debug and custom providers ([parity](docs/app_check_parity.md)); unit, Chrome |
+| [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | unreleased 0.1.0 | VM, Chrome | Gemini through Firebase AI Logic ([parity](docs/ai_logic_parity.md)); unit, Chrome |
+| [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | unreleased 0.1.0 | VM (gRPC), Chrome (REST) | queries and mutations ([parity](docs/data_connect_parity.md)); Data Connect emulator, not run against production |
+
+pub.dev scores (checked 2026-11-29): 160 of 160 for every package on pub.dev except `cloud_firestore_dart` (140) and
+`google_sign_in_dartio` (150). The Linux rows above list the other published packages.
+
+## How it is built and verified
+
+- **Port, not a guess.** Firestore is a port of the open-source Firebase Android SDK, triaged commit by commit against
+  upstream ([`docs/upstream_sync/`](docs/upstream_sync/)); the other clients follow the JS, Android and iOS SDKs, each
+  with a parity document that compares method by method ([index](docs/guides/features.md)). Deliberate deviations are
+  written down with the test that pins each ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the
+  `docs/<product>_decisions.md` files).
+- **CI** ([`ci.yml`](.github/workflows/ci.yml): 38 jobs, plus [`nightly.yml`](.github/workflows/nightly.yml)): unit
+  suites on Dart 3.8.0 (the lowest supported SDK) and on stable; the Firestore emulator suites over gRPC, WebChannel
+  and WebChannel with long polling, and the Enterprise emulator; the Storage, Database, Functions and Data Connect
+  emulators; Chrome jobs for dart2js and dart2wasm; a public-API scan of every package; real-store jobs for the
+  secret stores (libsecret on Linux, DPAPI on Windows, the Keychain on macOS, which is allowed to fail); Flutter
+  builds. Nightly adds scale soaks and long property-test runs. The job table is in [`tool/README.md`](tool/README.md).
+- **Tests.** 1250 `*_test.dart` files across the packages. Test counts per suite, with the date they were taken, are
+  in [docs/how_we_test.md](docs/how_we_test.md). Against production only the verification kits ran, once each
+  (Firestore, Realtime Database), against one database and one test project.
+- **Review.** A change to network, storage, concurrency or security code is reviewed by a reviewer who did not write
+  it and is not told what to conclude ([`docs/contributing_a_product.md`](docs/contributing_a_product.md), step 8);
+  fixes from such a review are reviewed again (`secure_flow` 0.4.1 is the fixes from reviews of 0.4.0). Two reviews of the database connection and SQLite packages
+  found 4 high and 13 medium defects in code whose suites were green.
+- **Security hardening done in this repository**, all in the CHANGELOGs:
+  - loopback OAuth with PKCE, per-run state, a one-time launch address instead of the flow URL on a command line,
+    and, on Linux and macOS, a loopback server that accepts connections of its own account only (`secure_flow` 0.4.0
+    and 0.4.1, released);
+  - token providers that fail closed once their app is deleted: no token, and no write of the session afterwards
+    (`firebase_auth_providers_dart` 0.4.3, on main, unreleased);
+  - transports that cap response size, refuse redirects and require deadlines (`_firebase_transport_dart`, internal,
+    on main, unreleased; used by Remote Config and Installations);
+  - constant-time comparison of state and nonce, stricter ID-token reading, and owner-only cache files on Linux and
+    macOS (`secure_flow` 0.4.2, on main, unreleased);
+  - an RS256 signer with blinding and a fault check for service-account keys, and a relay example whose token
+    check accepts only `RS256`, `typ` `JWT` and a known `kid` ([`examples/relay_guard`](examples/relay_guard/)).
+
+  Report a vulnerability through [SECURITY.md](SECURITY.md).
+
+## Release process
+
+`dart tool/release_plan/bin/release_plan.dart` lists, per package, the files changed since its version on pub.dev and
+the next version its CHANGELOG suggests. A release round (`release_round.dart`) checks every prepared package against
+`origin/main` and a green CI run, shows the order, asks once, and pushes the tags `<package>-v<version>` at one
+commit, one at a time. `publish.yml` publishes only on such a tag, through pub.dev automated publishing (a
+short-lived GitHub token, no stored secret), and refuses a tag whose package has nothing to release. Details:
+[versions and releases](docs/support_policy.md#versions-and-breaking-changes) and [`tool/README.md`](tool/README.md).
+Versions below 1.0 follow semver as pub applies it; breaking changes are listed in the CHANGELOGs.
+
+## Known limits and what is next
+
+- **One maintainer, no SLA.** First answer to a security report within 48 hours, to an issue within 5 working days
+  ([support policy](docs/support_policy.md)).
+- **Mostly emulators.** Against production, only the Firestore and Realtime Database kits ran, once each, and the
+  Remote Config example app (Remote Config has no emulator). The Linux runs on record were in Debian 13 and Linux
+  arm64 containers under a virtual display, none on a physical desktop; the Auth and Storage adapters have not yet
+  run in a Linux desktop build.
+- **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
+  Chrome only.
+- **Unreleased:** Remote Config and Installations with their adapter, Analytics with its adapter, Error Reporting,
+  App Check, Functions, AI Logic and Data Connect. The fixes marked "on main" wait for the next release round.
+- **Next**, from the open work: the Analytics reports check (24 to 48 hours), a first release of the Remote Config
+  and Installations clients after a check against production, running each Linux adapter in a desktop build, and the
+  Realtime Database large-snapshot benchmark report. Gaps are listed per product in the parity documents and in
+  [docs/guides/features.md](docs/guides/features.md).
+
+## Start with Firestore on the Dart VM
+
+Create the app against the emulator (`firebase emulators:start --only firestore --project demo-my-app`):
 
 ```shell
 dart pub add cloud_firestore_dart firebase_app_dart
@@ -89,321 +218,21 @@ In a Flutter app that already uses `cloud_firestore`, add `cloud_firestore_dart_
 it registers itself, elsewhere one call turns it on ([guide](docs/guides/flutterfire_platform.md)). Coming
 from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migration_0_2.md).
 
-| Package | pub.dev | Who needs it |
-|---|---|---|
-| [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.2 | Any Dart program, server or Flutter app that calls Firestore through this client |
-| [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.3 | Every user of `cloud_firestore_dart`: the `FirebaseApp` and its options |
-| [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) | 0.4.1 | Apps with signed-in users, and servers with a service account or Application Default Credentials |
-| [`secure_flow`](secure_flow/secure_flow/) | 0.2.0 | Desktop apps and command line tools with a browser step (OAuth sign-in, reCAPTCHA, a typed code); used by `firebase_auth_providers_dart` |
-| [`secure_flow_flutter`](secure_flow/secure_flow_flutter/) | 0.1.0-dev.1, not released | Flutter apps on iOS and macOS that sign in with Apple natively through `secure_flow`'s `OAuthFlow` |
-| [`google_sign_in_dartio`](google_sign_in/google_sign_in_dartio/) | 0.3.0 | Flutter desktop apps that use the `google_sign_in` API: Google Sign-In in Dart, through the browser and a loopback redirect |
-| [`secure_flow_flutter_facebook`](secure_flow/secure_flow_flutter_facebook/) | 0.1.0-dev.1, not released | Flutter apps on iOS and Android that sign in with Facebook through Meta's SDK and `secure_flow`'s `OAuthFlow` (Limited Login on iOS; the Android access token only on opt-in) |
-| [`cloud_firestore_dart_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) | 0.1.3 | Anyone who wants the offline cache on disk instead of in memory |
-| [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) | 0.1.2 | Flutter apps written against the official `cloud_firestore` API, on Linux or by choice elsewhere |
-| [`cloud_firestore_dart_flutterfire`](cloud_firestore/cloud_firestore_dart_flutterfire/) | 0.1.3 | Flutter apps that sign in with `firebase_auth` and want `cloud_firestore_dart` to use that user |
-| [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) | 0.2.0 | Flutter apps written against the official `firebase_auth` API, on Linux or by choice elsewhere; needs `firebase_auth_providers_dart` 0.3.2 |
-| [`firebase_auth_secure_storage_dart`](firebase_auth/firebase_auth_secure_storage_dart/) | 0.1.0 | Command line tools and servers that keep the signed-in session in the system's secret store (macOS Keychain; Linux and Windows untested) instead of a file |
-| [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) | 0.2.0 | Apps and servers that upload, download and list Cloud Storage for Firebase objects ([guide](docs/guides/storage.md), [parity](docs/storage_parity.md)) |
-| `firebase_admin_dart` | 0.1.2, discontinued and removed from the repository | Nobody new: for custom tokens, users, ID token and App Check checks use Google's [`firebase_admin_sdk`](https://pub.dev/packages/firebase_admin_sdk) ([Admin calls](docs/guides/admin.md)) |
-| [`firebase_database_dart`](firebase_database/firebase_database_dart/) | 0.1.1 | Dart programs, servers and web apps that use the Realtime Database through this client ([guide](docs/guides/database.md), [parity](docs/database_parity.md)) |
-| [`firebase_database_dart_sqlite`](firebase_database/firebase_database_dart_sqlite/) | 0.1.1 | Anyone who wants the Realtime Database cache on disk on the VM or in Flutter |
-| [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) | 0.1.0 | Flutter apps written against the official `firebase_database` API, on desktop |
-| [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) | 0.1.0 | Dart programs, servers and web apps that need a Firebase installation id and auth token, or a store for them ([guide](docs/guides/remote_config.md), [parity](docs/installations_parity.md)) |
-| [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) | 0.1.0 | Dart programs, servers and web apps that fetch Remote Config values and listen for realtime updates ([guide](docs/guides/remote_config.md), [parity](docs/remote_config_parity.md)) |
-| [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) | 0.1.0 | Flutter apps written against the official `firebase_remote_config` API, on Linux or by choice elsewhere; realtime updates on desktop |
-| [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) | in development, not released | Dart programs, servers and desktop apps that send events to a GA4 web stream over the Measurement Protocol ([guide](docs/guides/analytics.md), [parity](docs/analytics_parity.md)) |
-| [`firebase_analytics_dart_platform`](firebase_analytics/firebase_analytics_dart_platform/) | in development, not released | Flutter apps written against the official `firebase_analytics` API, on Windows and Linux |
-| [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/) | 0.1.0, not released | Dart programs, servers and web apps that call Firebase callable functions, streaming ones included ([guide](docs/guides/functions.md), [parity](docs/functions_parity.md)) |
-| [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | in development, not released | Dart programs, servers and web apps that need App Check tokens for their Firebase requests, from a debug token or their own server ([guide](docs/guides/app_check.md), [parity](docs/app_check_parity.md)) |
-| [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | 0.1.0, not released | Dart programs, servers and web apps that call Gemini models through Firebase AI Logic: generate, stream, chat, function calling, structured output ([guide](docs/guides/ai_logic.md), [parity](docs/ai_logic_parity.md)) |
-| [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | 0.1.0, not released | Dart programs, servers and web apps that run the queries and mutations of a Data Connect connector, over gRPC on the VM and REST on the web ([guide](docs/guides/data_connect.md), [parity](docs/data_connect_parity.md)) |
+## Documentation
 
-## How it fits together
-
-It is a port of the open-source [Firebase Android SDK](https://github.com/firebase/firebase-android-sdk),
-including its offline cache, listeners with local-write snapshots, transactions and retry logic, on Dart 3
-with `dart:io`, gRPC and SQLite; no Flutter plugin and no native SDK. Your program creates a `FirebaseApp`, an
-optional token provider plugs into it, and `cloud_firestore_dart` talks to Firestore over gRPC on the Dart VM
-and in Flutter, or over REST and WebChannel in the browser (supported in Chrome).
-
-![Your Dart program, Flutter app or browser app uses three packages: firebase_auth_providers_dart sets the token provider of the FirebaseApp from firebase_app_dart, and cloud_firestore_dart is created from that app. cloud_firestore_dart reaches Cloud Firestore or the emulator over gRPC on the VM and in Flutter, and over REST and WebChannel in the browser.](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/images/readme/overview.svg)
-
-See the [guides](docs/guides/README.md) for more and `cloud_firestore/cloud_firestore_dart/example/main.dart`
-for a runnable program.
-
-## Start here
-
-- [Parity with upstream Firestore](docs/parity.md): what matches the Android and JS SDKs, and
-  what does not.
-- [Migrating from FlutterFire](docs/guides/migrating_from_flutterfire.md) (`cloud_firestore`), and
-  [what changed in 0.2](docs/api_migration_0_2.md).
-- [Why this library](docs/why_this_library.md): where it is the better or the only choice, with the
-  evidence, and when not to use it.
-- [Example apps](examples/README.md): an HTTP server with a live change feed, a command-line
-  import, export and watch tool, a Cloud Run job, a worker queue, a Flutter app and a browser app.
-- [`examples/playground/`](examples/playground/): try the client in a browser with no backend and no
-  Firebase project, and see its snapshot events and pending writes.
-- [For AI coding agents](docs/guides/for_ai_agents.md), [llms.txt](llms.txt) and an
+- [Guides](docs/guides/README.md), [migrating from FlutterFire](docs/guides/migrating_from_flutterfire.md),
+  [examples](examples/README.md) (servers, command-line tools, Cloud Run, Flutter and web apps) and a
+  [browser playground](examples/playground/).
+- [Parity with upstream Firestore](docs/parity.md), [architecture](docs/ARCHITECTURE.md),
+  [how we test](docs/how_we_test.md), [support policy](docs/support_policy.md),
+  [why this library](docs/why_this_library.md) (a dated Firestore note).
+- [Status details](docs/status_details.md): the long per-product status text, the Firestore feature list, how to run
+  the test suites, regenerating protos and the upstream sync, which used to be in this file.
+- For AI coding agents: [for_ai_agents.md](docs/guides/for_ai_agents.md), [llms.txt](llms.txt),
   [Agent Skill](skills/README.md).
-- [API examples](cloud_firestore/cloud_firestore_dart/example/): short runnable programs, listed
-  in [example/README.md](cloud_firestore/cloud_firestore_dart/example/README.md).
-- [How we test](docs/how_we_test.md): the suites, how to run them, and bugs they caught.
-- [Support policy](docs/support_policy.md): supported Dart SDKs and platforms, how upstream
-  changes are tracked, versioning.
-
-## What it does
-
-- Documents, collections, collection groups, typed data converters (`withConverter`), queries
-  with `!=`, `not-in`, OR / AND filters, `limitToLast`, cursors and aggregations (count, sum,
-  average).
-- Real-time listeners, offline persistence in SQLite (index-free queries, document overlays),
-  write queue with pending-write snapshots, `waitForPendingWrites`, `snapshotsInSync()`,
-  `terminate`, `clearPersistence`.
-- Transactions (read-write and read-only) with retry and backoff, write batches, field transforms
-  (server timestamp, increment, min/max, array union/remove).
-- Data bundles and named queries, snapshots as JSON (in the format of the JS SDK), vector values
-  with `findNearest`, App Check token plumbing, emulator support with a mock user token.
-- Persistent cache indexes (`persistentCacheIndexManager`, `setIndexConfigurationFromJSON`), and a
-  built-in detector of connectivity changes on the VM.
-- For Enterprise edition databases: the BSON value types, and Pipelines as a preview library
-  (executed by the server).
-- Two clients on the same SQLite cache file (a hot restart, a background isolate) keep it
-  consistent.
-- Authentication through a token provider on the `FirebaseApp`; ready-made ones (Firebase Auth
-  sign-in over REST, service accounts, Application Default Credentials) are in
-  `firebase_auth_providers_dart`.
-- Firestore Lite (`package:cloud_firestore_dart/lite.dart`): a client without
-  cache and listeners where every call is one request.
-
-Without a connection, the client answers from its cache and queues writes; what needs the backend
-fails until it is reachable again:
-
-![Works offline: get() and listeners from the cache, Source.cache and ListenSource.cache, set, update, delete and batches queued and sent later, pending writes kept across restarts with the SQLite cache, loadBundle and named queries. Needs the backend: transactions, count, sum and average, findNearest, Pipelines, get(Source.server) and Firestore Lite.](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/images/readme/offline.svg)
-
-## What it has that the official client SDKs do not
-
-Besides the places it runs (above), these are in this client and not in the official ones. Each row of
-[the parity page](docs/parity.md) marked *extra* has its test.
-
-| Extra | What it is |
-|---|---|
-| `mergeUnsentWrites` | A document edited many times offline stays one pending write. Off by default; rules and functions then see fewer writes ([guide](docs/guides/long_offline.md)) |
-| `getPendingWriteCount()`, `pendingWriteCounts()` | How many writes still wait for the backend ([guide](docs/guides/offline_persistence.md)) |
-| A cache in your own storage | `keyValueCacheSettings(store: ...)` over any ordered key-value store ([guide](docs/guides/custom_cache_store.md)) |
-| The JS SDK's cache | The IndexedDB cache reads and writes the JS SDK's database, and `importJsSdkCache` moves it, pending writes included, into the other caches. Chrome only ([guide](docs/guides/web.md)) |
-| A busy or failing cache database | The client recovers instead of failing (`TransientDatabaseException`) ([guide](docs/guides/offline_persistence.md)) |
-| Several clients on one SQLite file | Isolates, processes or a Flutter hot restart elect one primary and keep the file consistent; they do not share listeners ([guide](docs/guides/multiple_clients.md)) |
-| Read-only transactions, `findNearest` on a query, pipelines in a read-only transaction | Not in the JS client SDK; FlutterFire was not checked ([parity](docs/parity.md)) |
-
-## Guides
-
-[docs/guides](docs/guides/README.md): getting started (VM, Flutter, web), queries and data,
-transactions and the lifecycle, offline persistence and cache settings, several clients on one
-cache, authentication and App Check, Pipelines (preview, Enterprise only), Firestore Lite,
-platforms, the emulator and testing, configuring the `FirebaseApp`, features and limits, and
-migrating from the `_vm` packages.
-
-## Status
-
-The original port stopped at the 2019 Android SDK and the repository was archived in 2021. Since
-November 2026 it follows the Android SDK's behaviour up to late 2026, on Dart 3.8 or later, and
-its public API follows FlutterFire and the JS SDK. It has 6869 passing unit tests (2026-11-20) and about 880
-integration tests per transport (gRPC, WebChannel, WebChannel with long polling) against the
-Firestore emulator ([how we test](docs/how_we_test.md)).
-
-**Issues:** <https://github.com/long1eu/firebase_dart_sdk/issues>.
-
-**Maintenance:** one maintainer, Razvan Lung, in his own time. The port was started in 2018, had its last
-release in April 2020 and then stood still: keeping a hand port of the Android SDK in step with upstream was
-too much work for one person. It was revived in November 2026 with Claude Code, which wrote most of the recent
-code; he reviews and tests it. Response times are in the [support policy](docs/support_policy.md).
-
-- **Tested mostly against the Firestore emulator.** Against production, only the production
-  verification kit (`tool/verify_production`) was run, on a real Firestore database in Standard
-  edition: 13 of its 15 checks passed in one run and 2 were skipped (one needs an Enterprise
-  edition database, the other a Web API key with anonymous sign-in). An earlier run found one bug
-  of this SDK, which is fixed (-0.0 read over the web transport lost its sign). Not verified
-  against production: the Enterprise edition features (BSON value types, Pipelines; tested
-  against the emulator in Enterprise edition only), Firebase Auth user sign-in, the integration
-  suite as a whole and long-running load. Test against your own project before relying on it.
-- Platforms: the Dart VM on macOS and Linux (CI on Ubuntu x64, a Debian arm64 container). In
-  Flutter: an app with this client was built and run on macOS, and an app on the official
-  `cloud_firestore` API with `cloud_firestore_dart_platform` on Debian 13 x86_64 (debug) and in
-  an Ubuntu 24.04 arm64 container (release), both against the emulator only. On Windows 11 x64
-  (one VM, against the emulator): the unit and standard integration suites on the Dart VM, and
-  two Flutter debug apps (`flutter_notes`, and
-  `flutterfire_on_windows` on the official `cloud_firestore` API), driven from an SSH session
-  without a drawn window. Never run: Android or iOS (devices or emulators), embedded Linux or a
-  physical ARM board, a Linux profile build, a Windows release build, Windows in CI.
-- `cloud_firestore_dart` 0.0.1 on pub.dev (2020) is an early release of the same package. The
-  packages replace the ones published as `cloud_firestore_vm` and `firebase_core_vm` (and the
-  internal `_firebase_internal_vm` and `_firebase_database_collection_vm`, now folded in). See
-  [docs/migrating_from_vm_packages.md](docs/migrating_from_vm_packages.md).
-- Web is supported in Chrome. In a browser the client uses REST and WebChannel over `fetch`
-  instead of gRPC, with a memory cache or an opt-in SQLite cache in IndexedDB. The browser tests
-  pass in Chrome against the emulator (dart2wasm and dart2js), and the whole standard
-  integration suite passes on the VM over the web transport. A Flutter web app with two signed-in
-  users in one page ([`examples/flutter_web_two_users`](examples/flutter_web_two_users/)) is built
-  with dart2js and dart2wasm in CI and was driven in headless Chrome against the emulators. No
-  other browser was tried, and no browser was run against a production backend (the verification
-  kit used the web transport against production from the VM).
-- Not implemented: coordination between clients that share one SQLite cache (isolates and processes;
-  deferred until after 0.1.0; the tabs of the web IndexedDB cache have a preview, `multiTab: true`), popup and
-  redirect sign-in of Firebase Auth (the loopback `signInWithProvider` replaces them on desktop), and
-  Pipelines beyond the preview (no real-time pipelines and no offline evaluation; a local
-  evaluator exists but is internal and not used yet; search, window functions and explain
-  options are only checked for their encoding, since the emulator rejects them).
-  [docs/guides/features.md](docs/guides/features.md) lists the known gaps.
-
-This repository ports Firestore and the Firebase Core pieces it needs, a Firebase Auth client in
-`firebase_auth/firebase_auth_providers_dart`. `firebase_auth/firebase_auth_dart_platform` runs the official `firebase_auth` API
-on top of the Auth client. The Auth client covers email, anonymous, custom token, email link and provider sign-in (with
-tokens the app holds, or through a loopback browser flow on desktop), phone sign-in, account management, linking, and
-TOTP and SMS multi-factor; it has no popup or redirect sign-in. Phone sign-in and SMS second factors were run against
-one real project with a test phone number, not with a real SMS. [docs/auth_parity.md](docs/auth_parity.md) compares it
-with the JS SDK, method by method. `firebase_storage/firebase_storage_dart` is a Cloud Storage for Firebase client
-([docs/storage_parity.md](docs/storage_parity.md)). `firebase_database/firebase_database_dart` is a Realtime Database
-client for the Dart VM and the web, ported from the protocol of the JS SDK; `firebase_database_dart_sqlite` keeps its
-cache on disk and `firebase_database_dart_platform` runs the official `firebase_database` API on top of it
-([docs/database_parity.md](docs/database_parity.md)). The client and the SQLite package are at 0.1.1 on pub.dev, the
-adapter at 0.1.0.
-What has run: its test suites on macOS, Windows 11 and Linux (Dart VM and Chrome), 33 tests against the Database
-emulator, FlutterFire's own `firebase_database` integration suite through the adapter, and one Flutter Windows debug app
-against the emulator; against production, its verification kit (42 checks), once. What has not: a release build of a
-desktop app, Safari and Firefox; the report of its large-snapshot benchmark is not written yet. See its
-[README](firebase_database/firebase_database_dart/README.md), the [guide](docs/guides/database.md) and the
-[decisions](docs/database_decisions.md).
-`firebase_installations/firebase_installations_dart` is an Installations client (installation id, auth token, a key-value
-store for them) and `firebase_remote_config/firebase_remote_config_dart` a Remote Config client with realtime updates for the
-Dart VM and the web, built on it ([docs/remote_config_parity.md](docs/remote_config_parity.md),
-[docs/installations_parity.md](docs/installations_parity.md), [guide](docs/guides/remote_config.md)); both are at 0.1.0 and
-not yet on pub.dev.
-`firebase_analytics/firebase_analytics_dart` is a Google Analytics client over the GA4 Measurement Protocol, for
-Windows and Linux apps, command-line tools and servers, with `firebase_analytics_dart_platform` as the adapter for
-the official `firebase_analytics` API. It sends to a web data stream through a relay you run ([`examples/analytics_relay`](examples/analytics_relay/))
-or directly, has no automatic events or attribution, and is in development and not released
-([guide](docs/guides/analytics.md), [parity](docs/analytics_parity.md)).
-`firebase_ai_dart` calls Gemini models through Firebase AI Logic (0.1.0, not released): generate, stream, chat,
-function calling and structured output, with App Check and Auth tokens, on the Dart VM and the web
-([guide](docs/guides/ai_logic.md), [parity](docs/ai_logic_parity.md), [decisions](docs/ai_logic_decisions.md)).
-`firebase_app_check/firebase_app_check_dart` is a Firebase App Check client with two providers, debug and custom,
-that caches and refreshes the token and plugs into the `FirebaseApp` for the other clients; it has no reCAPTCHA or
-native attestation provider, and is in development and not released ([guide](docs/guides/app_check.md),
-[parity](docs/app_check_parity.md), [decisions](docs/app_check_decisions.md)).
-`firebase_data_connect/firebase_data_connect_dart` is a Firebase Data Connect client: it runs the queries and mutations of a
-connector with typed references and GraphQL errors that carry the partial data, over gRPC on the Dart VM and REST on the web,
-with a compatibility library for the code `firebase dataconnect:sdk:generate` writes. It has no realtime push and no entity
-cache, has not run against a production service, and is at 0.1.0, not released ([guide](docs/guides/data_connect.md),
-[parity](docs/data_connect_parity.md), [decisions](docs/data_connect_decisions.md)). The other directories under `firebase_auth` are
-older code from the original project and are not part of the migrated, tested set.
-`cloud_functions/cloud_functions_dart` calls Firebase callable functions, streaming ones included, from the Dart VM and the web ([guide](docs/guides/functions.md), [parity](docs/functions_parity.md)); it is at 0.1.0, not released.
-
-## Packages
-
-The table at the top lists the packages. `cloud_firestore_dart` was formerly `cloud_firestore_vm` and
-`firebase_app_dart` was `firebase_core_vm`. `firebase_admin_dart` was discontinued in favour of Google's
-`firebase_admin_sdk`, which the examples use; it is no longer in the repository (its published versions stay on pub.dev).
-The former internal packages are folded in:
-`_firebase_database_collection_vm` into `cloud_firestore_dart` (`lib/src/database_collection`) and
-`_firebase_internal_vm` into `firebase_app_dart` (`package:firebase_app_dart/internal.dart`, not public API).
-`cloud_firestore_dart` depends on the hosted `firebase_app_dart`; inside this repository its
-`pubspec_overrides.yaml` points it at the sibling directory.
-
-## Running the tests
-
-Unit tests (pub get, analyze `lib`, and tests for the three packages, only `test/unit` for
-Firestore; then pub get and analyze for each example in `examples/`, whose tests need an
-emulator):
-
-    ./tool/test_all.sh
-
-Integration tests need the Firestore emulator. Java and Node are required. Install the Firebase
-CLI locally once:
-
-    mkdir -p .emulator && cd .emulator && npm init -y && npm install firebase-tools && cd ..
-
-Then:
-
-    ./tool/start_emulator.sh              # emulator on 127.0.0.1:8080, project demo-test
-    ./tool/test_integration.sh standard   # dart test test/integration against it
-    ./tool/stop_emulator.sh
-
-Tests that need the Enterprise edition of Firestore use a second emulator on port 8181. The
-same command also runs the standard suite against it:
-
-    ./tool/start_enterprise_emulator.sh
-    ./tool/test_integration.sh enterprise # test/integration, then test/integration_enterprise
-    ./tool/stop_enterprise_emulator.sh
-
-`./tool/test_integration.sh both` runs the two when both emulators are up. To run tests by
-hand, from `cloud_firestore/cloud_firestore_dart`:
-
-    FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 dart test test/integration
-    FIRESTORE_ENTERPRISE_EMULATOR_HOST=127.0.0.1:8181 dart test test/integration_enterprise
-
-The web transport and the browser tests use a private emulator on port 8090, which the scripts
-start themselves:
-
-    ./tool/test_integration.sh standard --transport=webchannel   # the suite on the VM, over REST and WebChannel
-    ./tool/test_browser.sh both                                  # test/browser in Chrome, dart2wasm and dart2js
-
-Two more checks:
-
-    ./tool/check_size.sh                                         # Firestore Lite stays small and free of the sync engine
-    FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 ./tool/verify_production/run.sh --backend=emulator
-
-The last one is the production verification kit run against the emulator. Against a real project
-it only runs with your own credentials and `--yes` (see `tool/verify_production/README.md`); that
-was done on a Standard edition database (the results are in that README).
-
-See `tool/README.md` for details, [docs/how_we_test.md](docs/how_we_test.md) for an overview of
-all the suites, and "Against a real Firebase project" in
-[docs/guides/emulator_and_testing.md](docs/guides/emulator_and_testing.md) for the opt-in run of
-the integration suite against a real project.
-
-## Regenerating protos
-
-    dart pub global activate protoc_plugin 25.1.0   # generates code for protobuf 6.x
-    cloud_firestore/cloud_firestore_dart/tool/gen_protos.sh
-
-If the installed `protoc` is unusable, set up the Python wrapper (instructions at the top of
-`tool/protoc_wrap.sh`) and run:
-
-    PROTOC="$PWD/tool/protoc_wrap.sh" cloud_firestore/cloud_firestore_dart/tool/gen_protos.sh
-
-## Upstream sync
-
-[`docs/upstream_sync/UPSTREAM_PLAN.md`](docs/upstream_sync/UPSTREAM_PLAN.md) lists the
-upstream Android SDK commits since the sync point, triaged per commit (`analysis_0.md` to
-`analysis_4.md`), and the order in which they are being ported. Rows the analysis did not read in
-depth are marked unverified there. The top of that file has the current status. Behaviour is
-ported in Dart, not copied verbatim.
-
-## Architecture
-
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) maps the layers of the client to the upstream code,
-describes the test suites and lists the deliberate deviations from upstream with the tests that
-pin them.
-
-## Contributing
-
-Issues and pull requests are welcome; [`CONTRIBUTING.md`](CONTRIBUTING.md) says what helps most. Before opening a pull request, run `./tool/test_all.sh`
-and, for changes that touch networking or the local store, the emulator integration tests. Do not
-weaken or remove assertions to get a test passing; report flaky tests instead.
-
-`lib` and `example` of the three packages are kept formatted with `dart format lib example`
-(run it in the package directory; CI checks it with
-`dart format --output=none --set-exit-if-changed lib example` on a pinned Dart SDK,
-currently 3.8.0, the lowest supported one). Do not format
-`test/readme/readme_snippets.dart`, which is generated from the README.
+- [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md).
 
 ## License
 
-The [`LICENSE`](LICENSE) file at the root is the Apache License 2.0, the licence of the eight published
-packages. The older packages that were not migrated carry their own licence in their own folder.
-
-`cloud_firestore_dart`, `firebase_app_dart`, `firebase_auth_providers_dart`, `cloud_firestore_dart_sqlite`,
-`cloud_firestore_dart_flutterfire`, `cloud_firestore_dart_platform` and `firebase_auth_dart_platform` are licensed under
-the Apache License 2.0, as upstream; see the `LICENSE` and `NOTICE` files of each package. The
-`_vm` packages they replace were licensed under BSD-3-Clause. The packages of this repository
-that were not migrated keep their own `LICENSE` files.
+Apache License 2.0 ([`LICENSE`](LICENSE)). Each package has its own `LICENSE` and `NOTICE`; the legacy packages that
+were not migrated keep their own licences in their folders.
