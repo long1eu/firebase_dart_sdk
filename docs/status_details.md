@@ -167,7 +167,8 @@ desktop app, Safari and Firefox; the report of its large-snapshot benchmark is n
 store for them) and `firebase_remote_config/firebase_remote_config_dart` a Remote Config client with realtime updates for the
 Dart VM and the web, built on it ([docs/remote_config_parity.md](remote_config_parity.md),
 [docs/installations_parity.md](installations_parity.md), [guide](guides/remote_config.md)); both are at 0.1.0 and
-not yet on pub.dev.
+on pub.dev, as is their Flutter adapter for Linux, `firebase_remote_config_dart_platform`
+([README](../firebase_remote_config/firebase_remote_config_dart_platform/README.md)).
 `firebase_analytics/firebase_analytics_dart` is a Google Analytics client over the GA4 Measurement Protocol, for
 Windows and Linux apps, command-line tools and servers, with `firebase_analytics_dart_platform` as the adapter for
 the official `firebase_analytics` API. It sends to a web data stream through a relay you run ([`examples/analytics_relay`](../examples/analytics_relay/))

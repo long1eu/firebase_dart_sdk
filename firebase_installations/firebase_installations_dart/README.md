@@ -9,28 +9,16 @@ the Firebase JavaScript SDK.
 
 ## Status
 
-0.1.0: create, auth token, delete, id changes, persistence. Not published yet. No emulator exists for Firebase
+0.1.0: create, auth token, delete, id changes, persistence. On [pub.dev](https://pub.dev/packages/firebase_installations_dart). No emulator exists for Firebase
 Installations, so the package talks to the project of your app. The wire format was measured with probe
-requests against a test project on 2026-11-27; the client has not run against production yet.
+requests against a test project on 2026-11-27; it has run against a real project inside the Remote Config
+[Linux example app](../../examples/flutterfire_remote_config_on_linux/).
 
 ## Install
 
-Only `firebase_app_dart` is on pub.dev. Depend on this package from the repository:
-
-```yaml
-dependencies:
-  firebase_app_dart: ^0.2.0
-  firebase_installations_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_installations/firebase_installations_dart
+```shell
+dart pub add firebase_installations_dart firebase_app_dart
 ```
-
-The `ref: main` lines assume the packages have landed on `main` with this change (until then, use the branch
-that carries them).
-
-Once it is published, `dart pub add firebase_installations_dart firebase_app_dart` does the same.
 
 The app options come from a web app (or any app) registered in your Firebase project; the console has no desktop
 app type, so desktop and server programs use the same options.
