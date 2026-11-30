@@ -18,8 +18,12 @@ Google or Firebase.
 
 ## How to enable it
 
-The adapter needs Dart ^3.12 and Flutter >=3.44. It and the two clients below it are not on pub.dev yet, so
-depend on them from this repository (`firebase_app_dart` is hosted):
+The adapter needs Dart ^3.12 and Flutter >=3.44. Its two clients, `firebase_remote_config_dart` and
+`firebase_installations_dart` (0.1.0), are on pub.dev. When the adapter itself is on pub.dev, add
+`firebase_remote_config_dart_platform` next to `firebase_core` and `firebase_remote_config` and you are done. Check pub.dev for
+`firebase_remote_config_dart_platform`: if it is not there yet, depend on the
+adapter from this repository, and override `firebase_app_dart` the same way while pub.dev has no `firebase_app_dart`
+0.2.4 or later (the adapter asks for `^0.2.4`; without the override `pub get` fails):
 
 ```yaml
 dependencies:
@@ -31,24 +35,12 @@ dependencies:
       ref: main
       path: firebase_remote_config/firebase_remote_config_dart_platform
 dependency_overrides:
-  firebase_remote_config_dart:
+  firebase_app_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
-      path: firebase_remote_config/firebase_remote_config_dart
-  firebase_installations_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_installations/firebase_installations_dart
+      path: firebase_core/firebase_app_dart
 ```
-
-The `ref: main` lines assume the packages have landed on `main` with this change (until then, use the branch
-that carries them).
-
-The two overrides are needed because the adapter asks pub.dev for `firebase_remote_config_dart ^0.1.0` and
-`firebase_installations_dart ^0.1.0`, which do not exist there yet. Once the packages are published, the
-three hosted entries (`firebase_remote_config_dart_platform: ^0.1.0` and the two clients) replace this block.
 
 **On Linux** nothing else is needed: Flutter calls `FirebaseRemoteConfigDart.registerWith()` before `main()`. Pass
 the options to `Firebase.initializeApp` (there is no native configuration file to read them from):
@@ -130,7 +122,7 @@ so that `setupFirebaseCoreMocks` keeps working; call `use()` to choose otherwise
 | `getValue`, `getString`, `getBool`, `getInt`, `getDouble`, `getAll` | the client's active values, then the defaults | FlutterFire's conversions (below) |
 | `lastFetchTime`, `lastFetchStatus` | the client's `info` | the epoch (UTC) before a successful fetch |
 | `setCustomSignals` | the client's | a signal over a limit throws `invalid-argument` |
-| `onConfigUpdated` | the client's realtime stream | works on every platform, desktop included |
+| `onConfigUpdated` | the client's realtime stream | run on Linux; the same code on Windows and macOS, not run there |
 
 The reads in the `getValue` and `lastFetchTime` rows never throw. While the clients cannot be created (the app's
 options lack the project id, API key or app id, for example), they answer from the defaults (else empty static
@@ -150,7 +142,7 @@ throw `internal` with a message that says so. Use another app name for the new o
 
 ## How it differs from the native plugins
 
-- **Realtime updates work on Linux, Windows and macOS**, through the same stream as on the web.
+- **Realtime updates** come through the same stream as on the web: run on Linux, the same code on Windows and macOS (not run there).
 - **Value conversions** are FlutterFire's: `getBool` is true only for `true` (any case) and `1`; `getInt` and
   `getDouble` give 0 for text that does not parse. The pure-Dart client used directly follows Android's rules
   instead (`yes`, `on`, ... are true).

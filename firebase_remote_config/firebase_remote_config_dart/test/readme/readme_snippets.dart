@@ -32,8 +32,8 @@ class AppDependencies extends PlatformDependencies {
   BehaviorSubject<bool> get onNetworkConnected => connectivity;
 }
 
-// README.md:62
-Future<void> remoteConfigReadmeLine62() async {
+// README.md:41
+Future<void> remoteConfigReadmeLine41() async {
   final FirebaseApp app = FirebaseApp.withOptions(
     const FirebaseOptions(
       apiKey: '<the API key of the app, 39 characters>',
@@ -52,8 +52,8 @@ Future<void> remoteConfigReadmeLine62() async {
   );
 }
 
-// README.md:102
-Future<void> remoteConfigReadmeLine102() async {
+// README.md:81
+Future<void> remoteConfigReadmeLine81() async {
   final FetchResult result = await remoteConfig.fetch();
   switch (result) {
     case FetchResult.updated:
@@ -67,29 +67,29 @@ Future<void> remoteConfigReadmeLine102() async {
   print('activated: $activated');
 }
 
-// README.md:121
-Future<void> remoteConfigReadmeLine121() async {
+// README.md:100
+Future<void> remoteConfigReadmeLine100() async {
   final StreamSubscription<void> activations = remoteConfig.onActivated.listen((_) {
     print('New values are active.');
   });
 }
 
-// README.md:133
-Future<void> remoteConfigReadmeLine133() async {
+// README.md:112
+Future<void> remoteConfigReadmeLine112() async {
   await remoteConfig.reset();
   print(remoteConfig.info.lastFetchStatus); // RemoteConfigFetchStatus.noFetchYet
 }
 
-// README.md:144
-Future<void> remoteConfigReadmeLine144() async {
+// README.md:123
+Future<void> remoteConfigReadmeLine123() async {
   final String message = remoteConfig.getString('welcome_message');
   final int maxItems = remoteConfig.getInt('max_items');
   final RemoteConfigValue value = remoteConfig.getValue('welcome_message');
   print('$message, $maxItems, from ${value.source.name}');
 }
 
-// README.md:151
-Future<void> remoteConfigReadmeLine151() async {
+// README.md:130
+Future<void> remoteConfigReadmeLine130() async {
   final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
   final RemoteConfigValue fromDefaults = remoteConfig.getValueFrom(
     'welcome_message',
@@ -100,8 +100,8 @@ Future<void> remoteConfigReadmeLine151() async {
   print('$themeKeys, ${fromDefaults.text}, $layout, ${bytes.length}');
 }
 
-// README.md:187
-Future<void> remoteConfigReadmeLine187() async {
+// README.md:166
+Future<void> remoteConfigReadmeLine166() async {
   await remoteConfig.setCustomSignals(<String, Object?>{
     'subscription_tier': 'pro',
     'app_build': 412,
@@ -109,8 +109,8 @@ Future<void> remoteConfigReadmeLine187() async {
   });
 }
 
-// README.md:210
-Future<void> remoteConfigReadmeLine210() async {
+// README.md:189
+Future<void> remoteConfigReadmeLine189() async {
   final StreamSubscription<RemoteConfigUpdate> subscription = remoteConfig.onConfigUpdated.listen(
     (RemoteConfigUpdate update) async {
       print('Updated: ${update.updatedKeys}');
@@ -123,8 +123,8 @@ Future<void> remoteConfigReadmeLine210() async {
   );
 }
 
-// README.md:250
-Future<void> remoteConfigReadmeLine250() async {
+// README.md:229
+Future<void> remoteConfigReadmeLine229() async {
   final StreamSubscription<Set<RolloutAssignment>> rollouts = remoteConfig.onRolloutsStateChanged.listen(
     (Set<RolloutAssignment> assignments) {
       for (final RolloutAssignment assignment in assignments) {
@@ -134,8 +134,8 @@ Future<void> remoteConfigReadmeLine250() async {
   );
 }
 
-// README.md:342
-Future<void> remoteConfigReadmeLine342() async {
+// README.md:321
+Future<void> remoteConfigReadmeLine321() async {
   try {
     await remoteConfig.fetch();
   } on RemoteConfigThrottledException catch (e) {

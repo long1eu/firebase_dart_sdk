@@ -37,10 +37,10 @@ dependencies:
   firebase_remote_config_dart_platform: ^0.1.0   # registers itself on Linux
 ```
 
-The adapter and the two clients under it are not on pub.dev yet, so `pubspec.yaml` takes them (and
-`firebase_app_dart` and `_firebase_transport_dart`, which they share) from this repository with
-`dependency_overrides` on relative paths. To use the folder outside the repository, replace the overrides with the
-git entries of the [adapter's README](../../firebase_remote_config/firebase_remote_config_dart_platform/README.md#how-to-enable-it).
+`pubspec.yaml` takes the adapter and the packages under it from this repository with `dependency_overrides` on relative
+paths, so that the example runs the code at `main`: the adapter may not be on pub.dev yet, and it asks for
+`firebase_app_dart ^0.2.4`, which pub.dev may not have yet. To use the folder outside the repository, replace the
+overrides with the entries of the [adapter's README](../../firebase_remote_config/firebase_remote_config_dart_platform/README.md#how-to-enable-it).
 
 ## Settings (`--dart-define`)
 
@@ -139,7 +139,7 @@ flutter test integration_test/realtime_test.dart -d linux --dart-define-from-fil
 Run on 2026-11-30 in an **arm64 Linux container (Debian GNU/Linux 13 trixie, aarch64, kernel 6.12 linuxkit) in
 Docker Desktop's VM on an Apple Silicon Mac**, not on a physical ARM board, under **Xvfb** 1280x800 with software
 rendering and no window manager. **Flutter 3.47.8** (Dart 3.13.7). The packages of this repository at `main`
-(`22d0483e`), all unreleased or not yet at these versions on pub.dev: `firebase_remote_config_dart_platform` 0.1.0,
+(`22d0483e`), taken through path overrides: `firebase_remote_config_dart_platform` 0.1.0,
 `firebase_remote_config_dart` 0.1.0, `firebase_installations_dart` 0.1.0, `firebase_app_dart` 0.2.3 and
 `_firebase_transport_dart` 0.1.0. From pub.dev: `firebase_remote_config` 7.1.0,
 `firebase_remote_config_platform_interface` 3.1.0, `firebase_core` 5.2.0 and `firebase_core_platform_interface`
