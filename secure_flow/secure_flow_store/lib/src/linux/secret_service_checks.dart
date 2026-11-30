@@ -67,6 +67,9 @@ typedef _VariantTypeNewC = _P Function(_Str);
 typedef _VariantTypeNewDart = _P Function(_Str);
 
 /// `GList`.
+// Used only as a type argument (Pointer<_GList>), which the Dart 3.8 analyzer does
+// not count as a reference.
+// ignore: unused_element
 final class _GList extends Struct {
   external _P data;
   external Pointer<_GList> next;
