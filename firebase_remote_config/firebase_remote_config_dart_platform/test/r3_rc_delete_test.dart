@@ -11,6 +11,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart'
     as rc;
+import 'package:firebase_remote_config_dart_platform/src/app.dart';
 import 'package:firebase_remote_config_dart_platform/src/firebase_remote_config_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -183,13 +184,13 @@ void main() {
       final DartFirebaseRemoteConfig platform = platformOf(app);
       final rc.FirebaseRemoteConfig before = platform.client;
       await before.app.delete();
-      expect(dartAppNamed(app.name), isFalse);
+      expect(dartAppNamed(ownAppName(app.name)), isFalse);
 
       final rc.FirebaseRemoteConfig after = platform.client;
       expect(after, isNot(same(before)));
       expect(after.app, isNot(same(before.app)));
-      expect(after.app.name, app.name);
-      expect(dartAppNamed(app.name), isTrue);
+      expect(after.app.name, ownAppName(app.name));
+      expect(dartAppNamed(ownAppName(app.name)), isTrue);
       await app.delete();
     });
 
@@ -200,7 +201,7 @@ void main() {
       final rc.FirebaseRemoteConfig before = platform.client;
       await app.delete();
       await before.app.delete().catchError((Object _) {});
-      expect(dartAppNamed(app.name), isFalse);
+      expect(dartAppNamed(ownAppName(app.name)), isFalse);
       final int requests = backend.requests.length;
 
       final Matcher noApp = isA<FirebaseException>()
@@ -208,7 +209,7 @@ void main() {
           .having((FirebaseException e) => e.code, 'code', 'no-app');
       expect(() => platform.client, throwsA(noApp));
       await expectLater(platform.fetch(), throwsA(noApp));
-      expect(dartAppNamed(app.name), isFalse);
+      expect(dartAppNamed(ownAppName(app.name)), isFalse);
       expect(backend.requests, hasLength(requests));
     });
   });

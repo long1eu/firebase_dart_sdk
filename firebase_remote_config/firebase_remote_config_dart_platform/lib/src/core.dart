@@ -85,7 +85,8 @@ class _App extends FirebaseAppPlatform {
 
   /// Removes the app. The `firebase_app_dart` app of the same name, which the
   /// pure-Dart packages (Storage, Firestore) keep for a FlutterFire app, is
-  /// deleted too. The default app cannot be deleted, as with the official
+  /// deleted too, as every core of those packages does: some published versions
+  /// rely on it (this package has its own app and deletes it itself). The default app cannot be deleted, as with the official
   /// implementation.
   @override
   Future<void> delete() async {
