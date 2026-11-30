@@ -33,6 +33,7 @@ export 'src/warning.dart'
         EndpointUnavailable,
         EventNotEncoded,
         EventsExpired,
+        EventsHeldForUser,
         IdTokenUnavailable,
         QueueOverflow,
         RequestFailed,
@@ -45,4 +46,5 @@ export 'src/warning.dart'
         StoredEventsDropped,
         StoredItem,
         StoredStateField,
-        StoredStateRepaired;
+        StoredStateRepaired,
+        UserUnreadable;
