@@ -20,7 +20,7 @@ void main() {
   final String root = 'public-api-${DateTime.now().microsecondsSinceEpoch}';
 
   FirebaseDatabase open({String? mockUserToken}) {
-    final FirebaseDatabase db = FirebaseDatabase(
+    final FirebaseDatabase db = FirebaseDatabase.test(
       FirebaseApp.withOptions(
         const FirebaseOptions(
           apiKey: 'test-key',

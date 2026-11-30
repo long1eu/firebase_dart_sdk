@@ -1,12 +1,14 @@
-## Unreleased
+## 0.2.0 (unreleased)
 
-- `SqlitePersistence.test(directory, options:)` carries the test hooks. The `options` parameter of the main constructor
-  is deprecated: use `SqlitePersistence.test`.
+- **Breaking:** removed the `options` parameter of the `SqlitePersistence(directory)` constructor
+  (`@visibleForTesting`): use `SqlitePersistence.test(directory, options:)`, new in this release.
+- **Breaking:** requires `firebase_database_dart` `^0.2.0` (was `^0.1.2`), the release that removes its deprecated
+  members (its CHANGELOG lists them).
+- `SqlitePersistence.test(directory, options:)` carries the test hooks.
 - Better `ArgumentError` messages for an empty directory and for a URL that is not a database URL.
 - Docs: who owns the store and the order of close and clear.
 - The example and the docs use `FirebaseDatabase.emulator` and `Query.startKeepingSynced` of `firebase_database_dart`,
-  in place of the `emulatorHost:` parameter and `keepSynced(true)` that it deprecates. No code change; the dependency on
-  `firebase_database_dart` is raised to `^0.1.2`, the release that adds them.
+  in place of the `emulatorHost:` parameter and `keepSynced(true)` that it removes.
 
 ## 0.1.1
 

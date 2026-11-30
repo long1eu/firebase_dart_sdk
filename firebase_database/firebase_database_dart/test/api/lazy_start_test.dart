@@ -71,8 +71,8 @@ void main() {
             _ignore(db.ref('a').onDisconnect.set(1)),
         'onDisconnect.cancel': (FirebaseDatabase db) =>
             _ignore(db.ref('a').onDisconnect.cancel()),
-        'keepSynced(true)': (FirebaseDatabase db) =>
-            _ignore(db.ref('a').keepSynced(true)),
+        'startKeepingSynced()': (FirebaseDatabase db) =>
+            _ignore(db.ref('a').startKeepingSynced()),
         'onConnected': (FirebaseDatabase db) =>
             db.onConnected.listen((_) {}, onError: (Object _) {}),
         '.info/serverTimeOffset listen': (FirebaseDatabase db) => db
@@ -102,13 +102,13 @@ void main() {
     });
   }
 
-  test('keepSynced(false) as the first operation does not connect', () {
+  test('stopKeepingSynced() as the first operation does not connect', () {
     _withDatabase((
       FirebaseDatabase db,
       FakeDatabaseServer server,
       FakeTime time,
     ) {
-      _ignore(db.ref('a').keepSynced(false));
+      _ignore(db.ref('a').stopKeepingSynced());
       time.elapse(const Duration(minutes: 1));
       expect(server.connectionAttempts, 0);
     });

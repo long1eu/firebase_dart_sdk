@@ -128,12 +128,12 @@ void main() {
   });
 
   group('(c) keepSynced', () {
-    scenario('true twice sends one listen; false once stops it', (Harness h) {
-      h.ref('a').keepSynced(true);
-      h.ref('a').keepSynced(true);
+    scenario('start twice sends one listen; stop once stops it', (Harness h) {
+      h.ref('a').startKeepingSynced();
+      h.ref('a').startKeepingSynced();
       h.settle();
       expect(h.server.requests.where((String r) => r == 'q /a'), hasLength(1));
-      h.ref('a').keepSynced(false);
+      h.ref('a').stopKeepingSynced();
       h.settle();
       expect(h.server.requests.last, 'n /a');
     });

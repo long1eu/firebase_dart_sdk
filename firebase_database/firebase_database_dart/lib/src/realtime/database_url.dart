@@ -46,7 +46,7 @@ const String _emulatorFallbackNamespace = 'fake-server';
 /// Accepts `https://` and `wss://` (and a bare host, read as `https`); the host is lowercased.
 /// Namespace: the `ns` parameter when given, else the first label of a `firebaseio.com` /
 /// `firebasedatabase.app` host. Throws [FormatException] for: `http`/`ws` (the message points to
-/// the `emulatorHost` argument and FlutterFire's `useDatabaseEmulator`, T3), userinfo, a
+/// `FirebaseDatabase.emulator` and FlutterFire's `useDatabaseEmulator`, T3), userinfo, a
 /// fragment, any query key but `ns`, a non-root path, an empty host, IP literals other than
 /// loopback, a port other than 443, a custom domain without `ns`, a namespace that does not match
 /// `^[a-z0-9-]{1,63}$` after lowercasing, and the domain `firebase.com` (2.1 step 6). The message

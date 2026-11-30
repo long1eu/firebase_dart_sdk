@@ -33,8 +33,8 @@ database: the page has no server of its own, and its Content-Security-Policy (a 
 
 ## Status
 
-The page uses the real connection (`FirebaseDatabase(app, emulatorHost: ..., databaseUrl: ...)` in
-`web/main.dart`). I could not verify that this page was served and used against an emulator; the
+The page uses the real connection (`FirebaseDatabase.emulator(app, host: ..., port: ..., databaseUrl: ...)` or
+`FirebaseDatabase(app, databaseUrl: ...)` in `web/main.dart`). I could not verify that this page was served and used against an emulator; the
 package's own browser tests run the client in a browser (see `firebase_database_dart/README.md`).
 
 ## Build

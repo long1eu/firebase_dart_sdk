@@ -16,7 +16,7 @@ int _apps = 0;
 
 /// The databaseUrl of an instance built with [url] and [emulatorHost].
 String emulatorUrl(String url, String emulatorHost) => fakeTime(
-  (FakeTime time) => FirebaseDatabase(
+  (FakeTime time) => FirebaseDatabase.test(
     newTestApp(),
     databaseUrl: url,
     emulatorHost: emulatorHost,
@@ -28,7 +28,7 @@ String emulatorUrl(String url, String emulatorHost) => fakeTime(
 void expectRefused(String url, String message, {String? emulatorHost}) {
   fakeTime((FakeTime time) {
     expect(
-      () => FirebaseDatabase(
+      () => FirebaseDatabase.test(
         newTestApp(),
         databaseUrl: url,
         emulatorHost: emulatorHost,
@@ -130,7 +130,7 @@ void main() {
           'http://localhost:9000?ns=s3cret_',
         ]) {
           expect(
-            () => FirebaseDatabase(
+            () => FirebaseDatabase.test(
               newTestApp(),
               databaseUrl: url,
               emulatorHost: '127.0.0.1:9000',
@@ -159,7 +159,7 @@ void main() {
         name: 'emulator-url-${databaseURL.hashCode}-${_apps++}',
       );
       Uri urlOf(FirebaseApp app, {String? databaseUrl}) => fakeTime(
-        (FakeTime time) => FirebaseDatabase(
+        (FakeTime time) => FirebaseDatabase.test(
           app,
           databaseUrl: databaseUrl,
           emulatorHost: '127.0.0.1:9000',
@@ -194,7 +194,7 @@ void main() {
           ('https://db.example.com', '[::1]:9000'),
           ('http://10.0.2.2:9000?ns=X', '10.0.2.2:9000'),
         ]) {
-          final FirebaseDatabase db = FirebaseDatabase(
+          final FirebaseDatabase db = FirebaseDatabase.test(
             newTestApp(),
             databaseUrl: url,
             emulatorHost: host,
