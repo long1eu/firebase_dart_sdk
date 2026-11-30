@@ -29,13 +29,13 @@ In `.env` in this directory (ignored by git and not uploaded):
 | --- | --- |
 | `PROJECT_NUMBER` | the number of the project. Required |
 | `GA_MEASUREMENT_ID` | the `G-...` id of the web data stream. Required |
-| `FIREBASE_SECRET_REF_GA_API_SECRET` | which secret and version the function gets, for example `GA_API_SECRET:1`. The value itself never goes into `.env`: the CLI would then deploy it as a plain variable |
+| `FIREBASE_SECRET_REF_GA_API_SECRET` | which secret and version the function gets, for example `ga4-api-secret:1` (any name in Secret Manager; the version is pinned by its number). The value itself never goes into `.env`: the CLI would then deploy it as a plain variable |
 | `ALLOWED_APP_IDS` | the Firebase app ids that may send, comma-separated. Optional for the code; set it before opening |
 | `GA_REGION` | `eu` or `global` (the default) |
 | `REQUIRE_USER` | `false` also lets requests without a user through. Default `true` |
 
 The account needs no project role. It needs one binding, on the one secret: `roles/secretmanager.secretAccessor`
-(Secret Manager Secret Accessor) on `GA_API_SECRET`. The CLI adds that binding itself when it is missing. The
+(Secret Manager Secret Accessor) on the secret that line names. The CLI adds that binding itself when it is missing. The
 secret must exist before the deploy; do not let the CLI create one. Use an account of its own, never the default compute account.
 
 ## Deploy
@@ -45,7 +45,7 @@ Replace `my-project` in `bin/server.dart` (and in the golden manifest), then:
 ```
 gcloud services enable run.googleapis.com secretmanager.googleapis.com firebaseappcheck.googleapis.com
 gcloud iam service-accounts create analytics-relay
-gcloud secrets add-iam-policy-binding GA_API_SECRET \
+gcloud secrets add-iam-policy-binding ga4-api-secret \
   --member serviceAccount:analytics-relay@my-project.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor
 dart test
 N=$(openssl rand -hex 32); echo "$N" > .deploy_nonce
