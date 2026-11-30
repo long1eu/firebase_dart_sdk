@@ -6,8 +6,8 @@ repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_i
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
 
 environment:
-  sdk: '>=2.12.0 <4.0.0'
-  flutter: ">=2.0.0"
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
 
 dependencies:
   crypto: ^3.0.3
@@ -17,6 +17,10 @@ dependencies:
   google_sign_in_platform_interface: ^2.4.3
   html_unescape: ^2.0.0
   http: ^1.1.2
+  # unverifiedJwtClaims and constantTimeEquals (package:secure_flow/crypto.dart, from 0.4.2) for
+  # the ID token checks. Local development resolves it from ../../secure_flow/secure_flow through
+  # pubspec_overrides.yaml.
+  secure_flow: ^0.4.2
   shared_preferences: ^2.2.2
   shared_preferences_foundation: ^2.3.4
   shared_preferences_linux: ^2.3.2
