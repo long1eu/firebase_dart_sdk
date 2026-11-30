@@ -145,11 +145,11 @@ independent review of its secret handling and of how misleading its results coul
 control and the unredacted server text, both fixed here. The validation-only checks 1b to 1j were run the same way against a local fake server, which refused some of
 them and echoed the secret in a message: every check ran, none stopped the run, the two size bodies arrived at
 exactly 130,000 and 133,120 bytes, and the secret did not appear in the output. The maintainer ran it against
-Google Analytics on 2026-11-28 (run tag 22tjj8) and 2026-11-29 (6txypr); the results are in
+Google Analytics on 2026-11-28 (run tag 22tjj8) and 2026-11-29 (6txypr), and with
+`--validate-only` on 2026-11-30 (um4u3n); the results are in
 [analytics_protocol.md](../docs/analytics_protocol.md), sections 5 and 10.
 
-Steps 1k to 1r, the summary and the longer message tail are newer than both runs and have not run against
-Google Analytics. Unit tests in `tool/analytics_probe_test` check them with a fake validation server and no
+Steps 1k to 1r, the summary and the longer message tail ran against Google Analytics in um4u3n only. Unit tests in `tool/analytics_probe_test` check them with a fake validation server and no
 network: the bodies of every step, the message tail and its redaction, the bisection (within 512 bytes in at
 most 10 requests, and when it is skipped or stops), and the readings of the summary. Run them with
 `cd tool/analytics_probe_test && dart pub get && dart test`.

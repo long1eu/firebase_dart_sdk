@@ -111,7 +111,9 @@ production.
   validation server.
 - A batch is cut at 25 events or at 130,000 bytes of UTF-8 JSON, whichever comes first. 130,000 is the
   smaller reading of "130kB". Strict validation refused bodies of exactly 130,000 and 133,120 bytes
-  (2026-11-29, run 6txypr; section 10, question 5); whether it accepts 129,999 is the next run's question.
+  (2026-11-29, run 6txypr) and of 129,999 (2026-11-30, run um4u3n). The largest the
+  validation server accepted was 128,084 bytes, with one ASCII body shape (section 10, question 5). The
+  client's cap is above that.
 - `user_data`, `ip_override` and `non_personalized_ads` are not sent.
 
 ## 4. Names and limits
@@ -144,14 +146,16 @@ that "must start with an alphabetic character" [ANDROID].
 2. **Long page parameters:** [LIMITS] allows `page_title` 300, `page_referrer` 420 and `page_location` 1,000
    characters, for tag and SDK collection. [SEND] gives 100 for every parameter value and does not list
    exceptions. The client enforces 100 everywhere. Strict validation accepted a `page_location` of 101
-   characters and refused one of 1,000 (2026-11-29, run 6txypr; section 10, question 3). The exception goes
-   in once the next run has located the maximum.
+   characters and refused one of 300, with a stated maximum of 256 (2026-11-29 and 2026-11-30, runs 6txypr
+   and um4u3n; section 10, question 3). The exception is not in the client yet.
 3. **How characters are counted:** [LIMITS] says "the encoded URL character length is used when counting
    character limits", and the limits are the same for single-width and double-width scripts. Whether that
    applies to the JSON body of the Measurement Protocol is not said. The client counts the length of
    `Uri.encodeComponent(value)`, the stricter reading: an ASCII name counts the same either way, and a
    non-ASCII value is never sent longer than either reading allows. Strict validation refused 100 × `ă`
    (2026-11-29, run 6txypr; section 10, question 4), so the server does not count code points either.
+   It accepted 50 × `ă` (2026-11-30, run um4u3n), which fits UTF-8 bytes and rules out the encoded form: the
+   client's rule is stricter than the server's.
 
 **Items per event.** No page gives a maximum number of `items`. The body limit bounds it.
 
@@ -296,7 +300,7 @@ the property's settings. The kit is `tool/analytics_probe.dart`: questions 3 to 
 steps 1b to 1r ([tool/analytics_probe.md](../tool/analytics_probe.md)), and questions 1 and 2 are read in
 DebugView, Realtime and the reports after its run.
 
-The runs so far, both by the maintainer on the test web stream:
+The runs so far, all by the maintainer on the test web stream:
 
 - **22tjj8**, 2026-11-28 at 00:52 UTC: steps 1 to 4, with a gtag.js `client_id` as the control (section 5).
   Steps 1b to 1j did not exist yet.
@@ -304,7 +308,10 @@ The runs so far, both by the maintainer on the test web stream:
   filter noted. As always, steps 2 and 3 sent no `device` block, no `user_location` and no `ip_override`.
   Step 1 got HTTP 200 with no validation messages.
 
-Steps 1k to 1r were added after run 6txypr, for what it left open. They have not run yet.
+- **um4u3n**, 2026-11-30: steps 1 and 1b to 1r with `--validate-only`, so nothing went to `/mp/collect`.
+  Step 1 got HTTP 200 with no validation messages. Steps 1b to 1j gave the same verdicts as in 6txypr.
+
+Steps 1k to 1r were added after run 6txypr, for what it left open.
 
 1. Do events with a `client_id` that gtag.js never used appear in Realtime and DebugView? (Section 5. This
    decides whether the package works at all.) **Yes for DebugView and Realtime** (2026-11-28, run 22tjj8;
@@ -328,28 +335,30 @@ Steps 1k to 1r were added after run 6txypr, for what it left open. They have not
    101 accepted, 1,000 refused with `VALUE_TOO_LONG`. The probe cut the message to 300 characters, so the
    maximum it stated was lost. The client still enforces 100, which is stricter and safe.
 
-   Follow-up: steps 1k, 1l and 1m send 300, 420 and 999 characters, and the probe now keeps the end of a long
-   message, where the maximum is stated. The summary prints the largest length accepted, the smallest refused
-   and the stated maximum.
+   Run um4u3n (2026-11-30): 300, 420, 999 and 1,000 characters were all refused, and each message states
+   "longer than max characters [256]". So the maximum is 256 as stated; the lengths between 101 and 300 were
+   not tried. It is not the 1,000 of [LIMITS].
 4. Does it count a non-ASCII value by code points or by its percent-encoded length? (Section 4.) **Not by
    code points** (2026-11-29, run 6txypr). The control, 101 ASCII characters, was refused: "longer than max
    characters [100]". 100 × `ă` (100 code points, 200 UTF-8 bytes, 600 characters percent-encoded) was
    refused with the same message. So the server counts UTF-8 bytes or the encoded form. The client counts
    the length of `Uri.encodeComponent(value)`, which is at least as strict as either, so it stays.
 
-   Still open: bytes or the encoded form. Steps 1n, 1o and 1p send 50, 34 and 33 × `ă` (100, 68 and 66
-   bytes; 300, 204 and 198 percent-encoded). If 50 are accepted, the server counts bytes. If all three are
-   refused, it fits the encoded form. If 33 are accepted and 34 refused, it counts about three units a
-   character, which is neither. The summary prints the reading that fits.
+   Run um4u3n (2026-11-30): 50, 34 and 33 × `ă` (100, 68 and 66 bytes; 300, 204 and 198 percent-encoded) were
+   all accepted. That **rules out the encoded form** and fits UTF-8 bytes. Only a two-byte character was tried,
+   and 100 ASCII characters were not sent as a control. The client's rule stays safe, but it refuses non-ASCII
+   values that the validation server accepts: at most 16 × `ă`, where the server takes at least 50.
 5. Is a body of 130,000 bytes accepted, and one of 133,120? (Section 3.) **Neither** (2026-11-29, run
    6txypr): both were refused with `VALUE_OUT_OF_BOUNDS`, "The request size is larger than the maximum size
    supported by Google Analytics." The client cuts a batch strictly below 130,000 bytes (its checks are
    `>=`), so the refusal at 130,000 fits it. But a 129,999-byte batch was not tried, and the real limit may
    be lower.
 
-   Follow-up: step 1q sends 129,999 bytes. If that is refused, step 1r bisects between 60,000 and 129,999
-   bytes against the validation server, to within 512 bytes and in at most 10 requests, and prints the
-   bracket: the largest size accepted and the smallest refused.
+   Run um4u3n (2026-11-30): 129,999 bytes were refused too, with the same message. The search (step 1r, 9
+   requests) **accepted 128,084 bytes and refused 128,358**; the limit is between them. A size is the
+   `Content-Length` of the uncompressed JSON. The bodies held only ASCII `view_item_list` events, padded with
+   items; other shapes and `/mp/collect` itself were not measured. So the client, which cuts strictly below
+   130,000 bytes, can build a body that the validation server refuses.
 6. Which `device` fields does strict mode require, and does it accept a block with all nine? (Section 7;
    step 1b of the probe.) **All nine are accepted** (2026-11-29, run 6txypr): no validation messages. With
    run 22tjj8, strict mode requires at least `model` and `browser`. Whether it requires the others is not
