@@ -112,7 +112,11 @@ void main() {
     List<String> printed,
   ) {
     final bool Function() done = _start(() async {
-      await db.ref('scores').orderByValue().limitToLast(10).startKeepingSynced();
+      await db
+          .ref('scores')
+          .orderByValue()
+          .limitToLast(10)
+          .startKeepingSynced();
     });
     h.settle();
     expect(done(), isTrue);
@@ -224,7 +228,8 @@ void main() {
     fakeTime((FakeTime time) {
       final FirebaseApp app = newTestApp();
       final FirebaseDatabase db =
-          FirebaseDatabase.emulatorFromEnvironment(app) ?? FirebaseDatabase(app);
+          FirebaseDatabase.emulatorFromEnvironment(app) ??
+          FirebaseDatabase(app);
       expect(
         db.databaseUrl.queryParameters['ns'] ?? db.databaseUrl.host,
         isNotEmpty,
