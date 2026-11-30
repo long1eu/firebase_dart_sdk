@@ -15,9 +15,10 @@ part of '../google_sign_in_dart.dart';
 /// store in a later change; a custom [Store] keeps this one.
 ///
 /// The per-field keys of 0.3 (`DataStorage___<clientId>__idToken`, ...) are
-/// neither read nor written: a session of 0.3 came from the implicit flow and
-/// its ID token was never checked. Their migration belongs to the secure store.
-class DataStorage implements SessionStore {
+/// never read as a session: a session of 0.3 came from the implicit flow and
+/// its ID token was never checked. Their token keys are deleted
+/// ([LegacyTokenKeys]); the user id of 0.3 stays as the login hint.
+class DataStorage implements SessionStore, LegacyTokenKeys {
   DataStorage._({required Store store, required String clientId})
     : _store = store,
       _clientId = clientId;
@@ -31,24 +32,65 @@ class DataStorage implements SessionStore {
 
   static const String _kSessionKey = 'session';
 
-  String get _key => '$_kKeyPrefix${_clientId}__$_kSessionKey';
+  /// The token fields of 0.3.
+  static const List<String> _kLegacyTokenFields = <String>[
+    'idToken',
+    'accessToken',
+    'refreshToken',
+    'expiresAt',
+    'scope',
+  ];
+
+  String get _key => _keyOf(_kSessionKey);
+
+  String _keyOf(String field) => '$_kKeyPrefix${_clientId}__$field';
+
+  @override
+  String? legacyRefreshToken() => _store.get(_keyOf('refreshToken'));
+
+  @override
+  String? legacyUserId() => _store.get(_keyOf('id'));
+
+  @override
+  Future<void> deleteLegacyTokens() async {
+    for (final String field in _kLegacyTokenFields) {
+      await _remove(_keyOf(field));
+    }
+  }
+
+  Future<void> _remove(String key) async {
+    final Store store = _store;
+    if (store is _SharedPreferencesStore) {
+      if (store.get(key) != null) {
+        await store.removeAwaited(key);
+      }
+    } else {
+      store.remove(key);
+    }
+  }
 
   /// A [Store] is always usable.
   @override
   Future<SessionStoreAvailability> availability() async =>
       SessionStoreAvailability.available;
 
-  /// Throws a [FormatException] for a value that is not a session this
-  /// version wrote, so that it is never read as "no session".
+  /// A value that is not a session this version wrote is deleted and read as
+  /// none: this plaintext store can always be read, so such a value is
+  /// damage, not a store that cannot be opened.
   @override
   Future<StoredSession?> read() async {
     final String? value = _store.get(_key);
     if (value == null) {
       return null;
     }
-    final StoredSession? session = StoredSession.fromJson(jsonDecode(value));
+    StoredSession? session;
+    try {
+      session = StoredSession.fromJson(jsonDecode(value));
+    } on FormatException {
+      session = null;
+    }
     if (session == null) {
-      throw const FormatException('The stored session cannot be read.');
+      await delete();
     }
     return session;
   }
@@ -65,14 +107,7 @@ class DataStorage implements SessionStore {
   }
 
   @override
-  Future<void> delete() async {
-    final Store store = _store;
-    if (store is _SharedPreferencesStore) {
-      await store.removeAwaited(_key);
-    } else {
-      store.remove(_key);
-    }
-  }
+  Future<void> delete() => _remove(_key);
 }
 
 /// Interface for persisting key/value pairs

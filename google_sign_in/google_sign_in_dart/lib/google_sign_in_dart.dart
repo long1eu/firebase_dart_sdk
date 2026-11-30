@@ -12,7 +12,8 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart' show WidgetsFlutterBinding;
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart'
     as platform;
-import 'package:secure_flow/crypto.dart' show randomUnreservedString;
+import 'package:secure_flow/crypto.dart'
+    show randomUnreservedString, unverifiedJwtClaims;
 import 'package:secure_flow/secure_flow.dart'
     show
         CallbackPresenter,
@@ -53,6 +54,13 @@ const List<String> _kBaseScopes = <String>['openid', 'email', 'profile'];
 /// call of the exchange (the exchange, Google's keys, userinfo): so that the
 /// call ends before the run does.
 const Duration _kDeadlineMargin = Duration(milliseconds: 500);
+
+/// How long the revoke of a 0.3 refresh token may take at the first read.
+const Duration _kLegacyRevokeTimeout = Duration(seconds: 5);
+
+/// The granted scopes of a token response without `scope`: only `openid`,
+/// never everything that was asked for.
+const List<String> _kScopesWhenNoneGiven = <String>['openid'];
 
 /// How long before its expiry an access token is no longer handed out.
 const Duration _kAccessTokenSkew = Duration(seconds: 60);
@@ -172,9 +180,14 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     }
     final GoogleTokenClient tokenClient;
     if (exchangeEndpoint != null) {
+      final Uri? endpoint = Uri.tryParse(exchangeEndpoint);
+      if (endpoint == null) {
+        // Not the value: a query may hold a key.
+        throw ArgumentError('exchangeEndpoint is not a URL.');
+      }
       tokenClient = GoogleTokenClient.endpoint(
         clientId: clientId,
-        exchangeEndpoint: Uri.parse(exchangeEndpoint),
+        exchangeEndpoint: endpoint,
       );
     } else if (clientSecret != null) {
       tokenClient = GoogleTokenClient.direct(
@@ -241,6 +254,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   Future<SessionStoreAvailability>? _loaded;
   SessionStoreAvailability _availability = SessionStoreAvailability.failed;
   Future<StoredSession>? _refreshing;
+  int _refreshingGeneration = -1;
   Future<void> _storeQueue = Future<void>.value();
 
   /// Opens the sign-in page. See [UrlPresenter].
@@ -260,13 +274,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         'is not the client id the plugin was registered with',
       );
     }
-    if (scopes.any((String scope) => scope.isEmpty || scope.contains(' '))) {
-      throw ArgumentError.value(
-        scopes,
-        'scopes',
-        'OAuth 2.0 scopes for Google APIs are not empty and have no spaces',
-      );
-    }
+    _checkScopes(scopes);
     validateRegisterConfig(clientId: _clientId, hostedDomain: hostedDomain);
     _scopes = <String>{..._kBaseScopes, ...scopes}.toList();
     _hostedDomain = hostedDomain;
@@ -275,7 +283,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   @override
   Future<platform.GoogleSignInUserData?> signInSilently() async {
     final SessionStoreAvailability availability = await _load();
-    StoredSession? session = _session;
+    final StoredSession? session = _session;
     if (session == null) {
       if (availability == SessionStoreAvailability.failed) {
         throw PlatformException(
@@ -290,8 +298,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       return _userData(session);
     }
     if (session.refreshToken != null) {
-      session = await _refresh();
-      return _userData(session);
+      return _userData(await _refresh());
     }
     if (_accessUsable(session, now)) {
       return _userData(session);
@@ -306,6 +313,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     if (session != null && _accessUsable(session, DateTime.now())) {
       return _userData(session);
     }
+    // The person may pick another account here: no required subject.
     return _userData(
       await _interactiveSignIn(
         scopes: _scopes,
@@ -315,14 +323,22 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     );
   }
 
+  /// The tokens of the signed-in user: refreshed when the access token is
+  /// old or the ID token is no longer usable. When nothing else works and
+  /// [shouldRecoverAuth] is true, a sign-in runs, which must be for the same
+  /// account as the session (or the last one): its tokens go back to that
+  /// account's object.
   @override
   Future<platform.GoogleSignInTokenData> getTokens({
     required String email,
     bool? shouldRecoverAuth = true,
   }) async {
     await _load();
-    StoredSession? session = _session;
-    if (session != null && _accessUsable(session, DateTime.now())) {
+    final StoredSession? session = _session;
+    final DateTime now = DateTime.now();
+    if (session != null &&
+        _accessUsable(session, now) &&
+        (_idTokenUsable(session, now) || session.refreshToken == null)) {
       return _tokenData(session);
     }
     if (session?.refreshToken != null) {
@@ -335,50 +351,108 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         }
       }
     }
+    final StoredSession? current = _session;
+    if (current != null && _accessUsable(current, DateTime.now())) {
+      return _tokenData(current);
+    }
     if (shouldRecoverAuth ?? true) {
-      session = await _interactiveSignIn(
-        scopes: _scopes,
-        loginHint: _loginHint,
-        prompt: 'select_account',
+      final String? subject =
+          current?.subject ?? session?.subject ?? _loginHint;
+      return _tokenData(
+        await _interactiveSignIn(
+          scopes: <String>{..._scopes, ...?session?.scopes}.toList(),
+          loginHint: subject,
+          prompt: 'select_account',
+          requiredSubject: subject,
+        ),
       );
-      return _tokenData(session);
     }
     throw PlatformException(code: _kUserRecoverableAuthError);
   }
 
   /// Signs out this client on this device: the session is removed from
   /// memory and from the store, and nothing is revoked. The user id stays in
-  /// memory as the `login_hint` of the next sign-in.
+  /// memory as the `login_hint` of the next sign-in. Token keys left by 0.3
+  /// are removed too.
+  ///
+  /// The plugin is signed out when this returns or throws. It throws a
+  /// [PlatformException] `sign_in_failed` when the stored session could not
+  /// be deleted: it may then come back at the next start. `GoogleSignIn`
+  /// keeps its `currentUser` when a platform call throws, so call `signOut()`
+  /// again (it retries the delete).
   @override
   Future<void> signOut() async {
     final SessionStoreAvailability availability = await _load();
-    _generation++;
-    _loginHint = _session?.subject ?? _loginHint;
-    _session = null;
-    if (availability == SessionStoreAvailability.available) {
-      await _storeCall(_store.delete);
+    bool deleted = true;
+    await _storeCall(() async {
+      _generation++;
+      _loginHint = _session?.subject ?? _loginHint;
+      _session = null;
+      if (availability == SessionStoreAvailability.available) {
+        deleted = await _deleteStored();
+      }
+    });
+    if (!deleted) {
+      throw PlatformException(
+        code: _kSignInFailedError,
+        message:
+            'Signed out in this run, but the stored session could not be '
+            'deleted.',
+      );
     }
   }
 
   /// Removes the session from memory and from the store first, the user id
   /// too, then asks Google to revoke the grant with the refresh token (or,
-  /// without one, an access token that is still valid).
+  /// without one, an access token that is still valid). The revoke is tried
+  /// even when the store could not be changed.
   ///
-  /// Throws, after the local clean-up: a [PlatformException] `network_error`
-  /// when Google could not be reached, and [revokeUnconfirmedError] when only
-  /// an access token was left and Google did not confirm the revoke.
+  /// The plugin is signed out when this returns or throws. It throws, after
+  /// the local clean-up and the revoke:
+  ///
+  /// * `sign_in_failed` when the stored session could not be deleted;
+  /// * `network_error` when Google could not be reached;
+  /// * [revokeUnconfirmedError] when no session was known, when no valid
+  ///   token was left, or when only an access token was left and Google did
+  ///   not confirm the revoke.
+  ///
+  /// `GoogleSignIn` keeps its `currentUser` when a platform call throws: call
+  /// `signOut()` after a disconnect that threw.
   @override
   Future<void> disconnect() async {
     final SessionStoreAvailability availability = await _load();
-    _generation++;
-    final StoredSession? session = _session;
-    _session = null;
-    _loginHint = null;
-    if (availability == SessionStoreAvailability.available) {
-      await _storeCall(_store.delete);
+    StoredSession? session;
+    bool deleted = true;
+    await _storeCall(() async {
+      _generation++;
+      session = _session;
+      _session = null;
+      _loginHint = null;
+      if (availability == SessionStoreAvailability.available) {
+        deleted = await _deleteStored();
+      }
+    });
+    final PlatformException? revokeError = await _revokeSession(session);
+    if (!deleted) {
+      throw PlatformException(
+        code: _kSignInFailedError,
+        message:
+            'Signed out in this run, but the stored session could not be '
+            'deleted.${revokeError == null ? ' The grant was revoked.' : ''}',
+      );
     }
+    if (revokeError != null) {
+      throw revokeError;
+    }
+  }
+
+  /// Revokes the grant of [session]; the failure to report, or null.
+  Future<PlatformException?> _revokeSession(StoredSession? session) async {
     if (session == null) {
-      return;
+      return PlatformException(
+        code: revokeUnconfirmedError,
+        message: 'No session was known in this run: nothing was revoked.',
+      );
     }
     final String? refreshToken = session.refreshToken;
     final String? accessToken = _accessUsable(session, DateTime.now())
@@ -386,7 +460,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         : null;
     final String? token = refreshToken ?? accessToken;
     if (token == null) {
-      throw PlatformException(
+      return PlatformException(
         code: revokeUnconfirmedError,
         message:
             'Signed out on this device. No valid token was left to revoke the '
@@ -397,18 +471,32 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     try {
       outcome = await _tokens.revoke(token);
     } on TokenClientException catch (e) {
-      throw _fromTokenClient(e, 'Google could not revoke the grant');
+      return _fromTokenClient(e, 'Google could not revoke the grant');
     }
     // For a refresh token "unknown" means the grant is gone; for an access
     // token it says nothing of the grant.
     if (outcome == RevokeOutcome.tokenUnknown && refreshToken == null) {
-      throw PlatformException(
+      return PlatformException(
         code: revokeUnconfirmedError,
         message:
             'Signed out on this device. Google did not confirm that the grant '
             'is revoked.',
       );
     }
+    return null;
+  }
+
+  /// Deletes the stored session and the token keys of 0.3; false when the
+  /// session could not be deleted. Runs inside [_storeCall].
+  Future<bool> _deleteStored() async {
+    bool deleted = true;
+    try {
+      await _store.delete();
+    } catch (_) {
+      deleted = false;
+    }
+    await _clearLegacy();
+    return deleted;
   }
 
   @override
@@ -424,23 +512,34 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   @override
   Future<void> clearAuthCache({String? token}) async {
     final SessionStoreAvailability availability = await _load();
-    final StoredSession? session = _session;
-    if (session == null || session.accessToken == null) {
-      return;
-    }
-    final StoredSession next = session.copyWith(clearAccessToken: true);
-    _session = next;
-    if (availability == SessionStoreAvailability.available) {
-      await _storeCall(() => _store.write(next));
-    }
+    await _storeCall(() async {
+      final StoredSession? session = _session;
+      if (session == null || session.accessToken == null) {
+        return;
+      }
+      final StoredSession next = session.copyWith(clearAccessToken: true);
+      if (availability == SessionStoreAvailability.available) {
+        try {
+          await _store.write(next);
+        } catch (_) {
+          throw PlatformException(
+            code: _kSignInFailedError,
+            message: 'The session could not be saved.',
+          );
+        }
+      }
+      _session = next;
+    });
   }
 
   /// Runs a full sign-in for the granted scopes and [scopes], with
   /// `prompt=consent` and the user as `login_hint` (Google does not support
   /// incremental authorization for installed apps). A result for another
-  /// account is refused and the session stays as it was.
+  /// account is refused (the browser gets the failed page, the new grant is
+  /// revoked) and the session stays as it was.
   @override
   Future<bool> requestScopes(List<String> scopes) async {
+    _checkScopes(scopes);
     await _load();
     final StoredSession? session = _session;
     if (session == null) {
@@ -468,22 +567,43 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     return session != null && scopes.every(session.scopes.contains);
   }
 
+  static void _checkScopes(List<String> scopes) {
+    if (scopes.any((String scope) => scope.isEmpty || scope.contains(' '))) {
+      throw ArgumentError.value(
+        scopes,
+        'scopes',
+        'OAuth 2.0 scopes for Google APIs are not empty and have no spaces',
+      );
+    }
+  }
+
   // --- The store ---
 
-  /// Reads the store once per instance. The secure store will probe here
-  /// (lazily, off the UI isolate).
-  Future<SessionStoreAvailability> _load() => _loaded ??= _readStore();
+  /// Reads the store once per instance; a run whose store failed asks again
+  /// at the next call. The secure store will probe here (lazily, off the UI
+  /// isolate).
+  Future<SessionStoreAvailability> _load() {
+    return _loaded ??= _readStore().then((SessionStoreAvailability result) {
+      if (result == SessionStoreAvailability.failed) {
+        _loaded = null;
+      }
+      return result;
+    });
+  }
 
   Future<SessionStoreAvailability> _readStore() async {
     try {
       final SessionStoreAvailability availability = await _store.availability();
       if (availability == SessionStoreAvailability.available) {
-        final StoredSession? stored = await _storeCall(_store.read);
-        // A sign-in of this run may have finished first.
-        if (_session == null && _generation == 0) {
-          _session = stored;
-          _loginHint = stored?.subject;
-        }
+        await _storeCall(() async {
+          await _clearLegacy();
+          final StoredSession? stored = await _store.read();
+          // A sign-in or a sign-out of this run came first.
+          if (_session == null && _generation == 0) {
+            _session = stored;
+            _loginHint = stored?.subject ?? _loginHint;
+          }
+        });
       }
       _availability = availability;
     } catch (_) {
@@ -492,7 +612,33 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     return _availability;
   }
 
-  /// Runs [call] after every store call issued before it.
+  /// Removes the token keys of a 0.3 store, after revoking its refresh token
+  /// as a best effort (it sat in plaintext and may have been copied). The 0.3
+  /// user id becomes the login hint. Runs inside [_storeCall]; never throws.
+  Future<void> _clearLegacy() async {
+    final SessionStore store = _store;
+    if (store is! LegacyTokenKeys) {
+      return;
+    }
+    final LegacyTokenKeys legacy = store as LegacyTokenKeys;
+    try {
+      _loginHint ??= legacy.legacyUserId();
+      final String? refreshToken = legacy.legacyRefreshToken();
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        try {
+          await _tokens.revoke(refreshToken, timeout: _kLegacyRevokeTimeout);
+        } catch (_) {
+          // Best effort: the token is deleted below in any case.
+        }
+      }
+      await legacy.deleteLegacyTokens();
+    } catch (_) {
+      // Tried again at the next sign-out or disconnect.
+    }
+  }
+
+  /// Runs [call] after every store call issued before it. A call never
+  /// issues another: that would wait for itself.
   Future<T> _storeCall<T>(Future<T> Function() call) {
     final Future<T> result = _storeQueue.then((_) => call());
     _storeQueue = result.then<void>((_) {}, onError: (Object _) {});
@@ -500,42 +646,39 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   }
 
   /// Makes [next] the session, if nothing signed out or signed in since
-  /// [started]: first the store, then memory. [bump] for a sign-in.
+  /// [started]: the check, the write, the bump and the memory update are one
+  /// store call, so no other commit, sign-out or disconnect can come between
+  /// them. [bump] for a sign-in.
   Future<StoredSession> _commit(
     StoredSession next, {
     required int started,
     required bool bump,
     required String supersededCode,
-  }) async {
-    if (_generation != started) {
-      throw PlatformException(
-        code: supersededCode,
-        message: 'A sign-out or another sign-in came first.',
-      );
-    }
-    if (_availability == SessionStoreAvailability.available) {
-      try {
-        await _storeCall(() => _store.write(next));
-      } catch (_) {
+  }) {
+    return _storeCall(() async {
+      if (_generation != started) {
         throw PlatformException(
-          code: _kSignInFailedError,
-          message: 'The session could not be saved.',
+          code: supersededCode,
+          message: 'A sign-out or another sign-in came first.',
         );
       }
-    }
-    if (_generation != started) {
-      // The sign-out's delete was queued after this write: the store is empty.
-      throw PlatformException(
-        code: supersededCode,
-        message: 'A sign-out or another sign-in came first.',
-      );
-    }
-    if (bump) {
-      _generation++;
-    }
-    _session = next;
-    _loginHint = next.subject;
-    return next;
+      if (_availability == SessionStoreAvailability.available) {
+        try {
+          await _store.write(next);
+        } catch (_) {
+          throw PlatformException(
+            code: _kSignInFailedError,
+            message: 'The session could not be saved.',
+          );
+        }
+      }
+      if (bump) {
+        _generation++;
+      }
+      _session = next;
+      _loginHint = next.subject;
+      return next;
+    });
   }
 
   // --- The sign-in ---
@@ -548,8 +691,10 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   }) async {
     await _load();
     final int started = _generation;
+    final String? hostedDomain = _hostedDomain;
     final String state = randomUnreservedString();
     final String nonce = randomUnreservedString();
+    final _Grant grant = _Grant();
     final Stopwatch clock = Stopwatch()..start();
     Duration remaining() => _runTimeout - clock.elapsed - _kDeadlineMargin;
 
@@ -572,50 +717,78 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
               'access_type': 'offline',
               'prompt': prompt,
               'login_hint': ?loginHint,
-              'hd': ?_hostedDomain,
+              'hd': ?hostedDomain,
             },
           ),
         ).map(
           (OAuthResult result) => _exchange(
             result,
+            grant: grant,
             nonce: nonce,
-            scopes: scopes,
+            hostedDomain: hostedDomain,
+            requiredSubject: requiredSubject,
             remaining: remaining,
           ),
         );
 
-    final StoredSession session;
     try {
-      session = await flow.run(
-        presenter: CallbackPresenter((Uri uri) => presenter(uri)),
-        timeout: _runTimeout,
+      final StoredSession session;
+      try {
+        session = await flow.run(
+          presenter: CallbackPresenter((Uri uri) => presenter(uri)),
+          timeout: _runTimeout,
+        );
+      } on PlatformException {
+        rethrow;
+      } on SecureFlowTimeout {
+        throw PlatformException(
+          code: _kSignInFailedError,
+          message: 'The sign-in timed out.',
+        );
+      } catch (e) {
+        throw PlatformException(
+          code: _kSignInFailedError,
+          message: 'The sign-in did not complete (${e.runtimeType}).',
+        );
+      }
+      // Only now, after the run returned it: a result the run dropped (its
+      // timeout came first) never gets here.
+      final StoredSession committed = await _commit(
+        session,
+        started: started,
+        bump: true,
+        supersededCode: _kSignInFailedError,
       );
-    } on PlatformException {
-      rethrow;
-    } on SecureFlowTimeout {
-      throw PlatformException(
-        code: _kSignInFailedError,
-        message: 'The sign-in timed out.',
-      );
-    } catch (e) {
-      throw PlatformException(
-        code: _kSignInFailedError,
-        message: 'The sign-in did not complete (${e.runtimeType}).',
-      );
+      grant.kept = true;
+      return committed;
+    } finally {
+      grant.done = true;
+      if (!grant.kept) {
+        _dropGrant(grant);
+      }
     }
-    // Only now, after the run returned it: a result the run dropped (its
-    // timeout came first) never gets here.
-    if (requiredSubject != null && session.subject != requiredSubject) {
-      throw PlatformException(
-        code: _kSignInFailedError,
-        message: 'The sign-in was for another account.',
-      );
+  }
+
+  /// Revokes the grant of an exchange whose result is not kept (refused,
+  /// timed out, superseded, or not saved), as a best effort and outside the
+  /// run's budget, unless it belongs to the account signed in now: revoking
+  /// that would end its session too.
+  void _dropGrant(_Grant grant) {
+    final TokenResponse? tokens = grant.tokens;
+    if (tokens == null || grant.revoked) {
+      return;
     }
-    return _commit(
-      session,
-      started: started,
-      bump: true,
-      supersededCode: _kSignInFailedError,
+    final StoredSession? live = _session;
+    if (live != null &&
+        grant.subject != null &&
+        live.subject == grant.subject) {
+      return;
+    }
+    grant.revoked = true;
+    unawaited(
+      _tokens
+          .revoke(tokens.refreshToken ?? tokens.accessToken)
+          .then<void>((_) {}, onError: (Object _) {}),
     );
   }
 
@@ -624,8 +797,10 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   /// remaining time.
   Future<StoredSession> _exchange(
     OAuthResult result, {
+    required _Grant grant,
     required String nonce,
-    required List<String> scopes,
+    required String? hostedDomain,
+    required String? requiredSubject,
     required Duration Function() remaining,
   }) async {
     if (result is! OAuthRedirect) {
@@ -657,9 +832,21 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         timeout: remaining(),
       );
     } on TokenClientException catch (e) {
-      throw _fromTokenClient(e, 'The code exchange failed');
+      throw _fromTokenClient(e, 'The code exchange failed', inRun: true);
     }
+    grant.tokens = tokens;
     final String? idToken = tokens.idToken;
+    // Only to decide whether a dropped grant may be revoked (never for one
+    // of the account signed in now); nothing else believes it.
+    final Object? claimedSubject = idToken == null
+        ? null
+        : unverifiedJwtClaims(idToken)?['sub'];
+    grant.subject = claimedSubject is String ? claimedSubject : null;
+    if (grant.done) {
+      // The run ended while the exchange was under way.
+      _dropGrant(grant);
+      throw PlatformException(code: _kSignInFailedError);
+    }
     if (idToken == null) {
       throw PlatformException(
         code: _kSignInFailedError,
@@ -673,7 +860,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       clientId: _clientId,
       nonce: nonce,
       now: DateTime.now(),
-      hostedDomain: _hostedDomain,
+      hostedDomain: hostedDomain,
     );
     final ValidatedIdToken? token = checked.value;
     if (token == null) {
@@ -684,6 +871,13 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       tokens.accessToken,
       remaining(),
     );
+    grant.subject = identity.subject;
+    if (requiredSubject != null && identity.subject != requiredSubject) {
+      throw PlatformException(
+        code: _kSignInFailedError,
+        message: 'The sign-in was for another account.',
+      );
+    }
     return StoredSession(
       subject: identity.subject,
       email: identity.email!,
@@ -693,7 +887,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       accessTokenExpiry: tokens.expiresAt,
       idToken: identity.idToken,
       idTokenExpiry: identity.idTokenExpiry,
-      scopes: tokens.scopes ?? scopes,
+      scopes: tokens.scopes ?? _kScopesWhenNoneGiven,
       refreshToken: tokens.refreshToken,
     );
   }
@@ -730,31 +924,49 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     String accessToken,
     Duration timeout,
   ) async {
-    final Map<String, Object?> userinfo;
-    try {
-      userinfo = await _tokens.userinfo(accessToken, timeout: timeout);
-    } on TokenClientException catch (e) {
-      throw _fromTokenClient(e, 'The userinfo request failed');
-    }
-    final Checked<AcceptedIdentity> bound = bindUserinfo(token, userinfo);
+    final Checked<AcceptedIdentity> bound = bindUserinfo(
+      token,
+      await _userinfo(accessToken, timeout),
+    );
     final AcceptedIdentity? identity = bound.value;
     if (identity == null) {
       throw _refused(bound.failure!);
     }
     if (identity.email == null || !identity.emailVerified) {
-      throw PlatformException(
-        code: _kSignInFailedError,
-        message: 'The account has no verified email.',
-      );
+      throw _noVerifiedEmail();
     }
     return identity;
   }
 
+  Future<Map<String, Object?>> _userinfo(
+    String accessToken,
+    Duration timeout,
+  ) async {
+    try {
+      return await _tokens.userinfo(accessToken, timeout: timeout);
+    } on TokenClientException catch (e) {
+      throw _fromTokenClient(e, 'The userinfo request failed');
+    }
+  }
+
   // --- The refresh ---
 
-  /// One refresh at a time: concurrent callers share it.
+  /// One refresh at a time per generation: concurrent callers of the same
+  /// session share it; after a sign-out or a sign-in a new one starts.
   Future<StoredSession> _refresh() {
-    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+    final Future<StoredSession>? running = _refreshing;
+    if (running != null && _refreshingGeneration == _generation) {
+      return running;
+    }
+    late final Future<StoredSession> mine;
+    mine = _doRefresh().whenComplete(() {
+      if (identical(_refreshing, mine)) {
+        _refreshing = null;
+      }
+    });
+    _refreshing = mine;
+    _refreshingGeneration = _generation;
+    return mine;
   }
 
   Future<StoredSession> _doRefresh() async {
@@ -772,13 +984,21 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       if (e.failure == TokenClientFailure.rejected &&
           e.error == 'invalid_grant') {
         // The grant is gone: so is the session.
-        if (_generation == started) {
+        await _storeCall(() async {
+          if (_generation != started) {
+            return;
+          }
           _generation++;
           _session = null;
           if (_availability == SessionStoreAvailability.available) {
-            await _storeCall(_store.delete).catchError((Object _) {});
+            try {
+              await _store.delete();
+            } catch (_) {
+              // The stored value has no refresh token; it ends with its
+              // access token.
+            }
           }
-        }
+        });
         throw PlatformException(code: _kSignInRequiredError);
       }
       throw _fromTokenClient(e, 'The refresh failed');
@@ -812,13 +1032,39 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         idToken: identity.idToken,
         idTokenExpiry: identity.idTokenExpiry,
       );
+    } else {
+      // No ID token to check: userinfo with the new access token must still
+      // be the session's account. The stored ID token stays, handed out only
+      // while idTokenUsableAt says so.
+      final Map<String, Object?> userinfo = await _userinfo(
+        tokens.accessToken,
+        remaining(),
+      );
+      final Object? subject = userinfo['sub'];
+      final Object? email = userinfo['email'];
+      if (subject is! String || subject != session.subject) {
+        throw PlatformException(
+          code: _kSignInFailedError,
+          message: 'The refreshed token is for another account.',
+        );
+      }
+      if (email is! String ||
+          email.isEmpty ||
+          userinfo['email_verified'] != true) {
+        throw _noVerifiedEmail();
+      }
+      final Object? name = userinfo['name'];
+      final Object? picture = userinfo['picture'];
+      next = next.copyWith(
+        email: email,
+        displayName: name is String ? name : null,
+        photoUrl: picture is String ? picture : null,
+      );
     }
-    // Without a new ID token the stored one stays, handed out only while
-    // idTokenUsableAt says so.
     next = next.copyWith(
       accessToken: tokens.accessToken,
       accessTokenExpiry: tokens.expiresAt,
-      scopes: tokens.scopes,
+      scopes: tokens.scopes ?? _kScopesWhenNoneGiven,
       refreshToken: tokens.refreshToken,
     );
     return _commit(
@@ -869,16 +1115,41 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         message: 'The ID token was refused (${failure.reason.name}).',
       );
 
-  /// [e] carries only the failure, the status and an allow-listed code.
+  static PlatformException _noVerifiedEmail() => PlatformException(
+    code: _kSignInFailedError,
+    message: 'The account has no verified email.',
+  );
+
+  /// [e] carries only the failure, the status and an allow-listed code. In a
+  /// sign-in run ([inRun]) a spent budget is the run's failure, not the
+  /// network's.
   static PlatformException _fromTokenClient(
     TokenClientException e,
-    String what,
-  ) => PlatformException(
+    String what, {
+    bool inRun = false,
+  }) => PlatformException(
     code:
         e.failure == TokenClientFailure.network ||
-            e.failure == TokenClientFailure.timeout
+            (e.failure == TokenClientFailure.timeout && !inRun)
         ? _kNetworkError
         : _kSignInFailedError,
     message: '$what: $e.',
   );
+}
+
+/// What a sign-in run's exchange gave, so that a grant whose result is not
+/// kept can be revoked.
+final class _Grant {
+  TokenResponse? tokens;
+
+  /// The account of [tokens]: the ID token's claim, then userinfo's.
+  String? subject;
+
+  /// The run has ended (with a result or not).
+  bool done = false;
+
+  /// The result was committed.
+  bool kept = false;
+
+  bool revoked = false;
 }

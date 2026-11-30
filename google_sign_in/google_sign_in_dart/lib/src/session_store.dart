@@ -44,6 +44,22 @@ abstract interface class SessionStore {
   Future<void> delete();
 }
 
+/// The keys a store of 0.3 left behind: one token per key, in plaintext. A
+/// store that may hold them implements this, and the plugin removes them at
+/// its first read and at each sign-out and disconnect (revoking the refresh
+/// token first, as a best effort). The secure store's migration replaces this.
+abstract interface class LegacyTokenKeys {
+  /// The refresh token of 0.3, or null.
+  String? legacyRefreshToken();
+
+  /// The user id of 0.3 (`id`), kept as the login hint, or null.
+  String? legacyUserId();
+
+  /// Deletes the token keys of 0.3 (the access, ID and refresh tokens, their
+  /// expiry and scopes). The user id stays.
+  Future<void> deleteLegacyTokens();
+}
+
 /// The session of a signed-in user: what was accepted at the sign-in (or the
 /// last refresh) and nothing else. Only the flow makes one, from an
 /// `AcceptedIdentity` and the token response it was accepted with.

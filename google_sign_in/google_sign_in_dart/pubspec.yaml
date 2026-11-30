@@ -12,7 +12,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  google_sign_in: ^6.2.0
   google_sign_in_platform_interface: ^2.4.3
   http: ^1.1.2
   # OAuthFlow (code + PKCE on the hardened loopback server) for the sign-in, and
@@ -46,6 +45,9 @@ dev_dependencies:
   crypto: ^3.0.3
   flutter_test:
     sdk: flutter
+  # The tests check the error codes against GoogleSignIn's. The library does
+  # not import it: the app depends on google_sign_in itself.
+  google_sign_in: ^6.2.0
   lints: ^6.1.0
 
 false_secrets:

@@ -76,6 +76,23 @@ void main() {
       );
     });
 
+    test('an exchange endpoint that is not a URL, without echoing it', () {
+      expect(
+        () => GoogleSignInDart.register(
+          clientId: clientId,
+          exchangeEndpoint: 'https://[bad?key=SECRET',
+          store: _MapStore(),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => '$e',
+            'text',
+            isNot(contains('SECRET')),
+          ),
+        ),
+      );
+    });
+
     test('an empty client id', () {
       expect(
         GoogleSignInDart.register(clientId: '', clientSecret: 'secret'),
@@ -158,26 +175,28 @@ void main() {
     setUp(() {
       TestWidgetsFlutterBinding.ensureInitialized();
       SharedPreferences.setMockInitialValues(<String, Object>{
-        // A 0.3 refresh token, left for the migration of the store PR.
+        // A 0.3 session.
         'DataStorage___${clientId}__refreshToken': 'old-refresh',
+        'DataStorage___${clientId}__accessToken': 'old-access',
+        'DataStorage___${clientId}__id': 'old-sub',
         'DataStorage___${otherClientId}__session': 'other',
         'app_setting': 'kept',
         'app_counter': 3,
       });
     });
 
-    test('signOut, and disconnect without a session, touch only this '
-        'client\'s session and keep the app data', () async {
+    test('the first read deletes the 0.3 token keys; signOut touches only '
+        'this client and keeps the app data', () async {
       await GoogleSignInDart.register(clientId: clientId, clientSecret: 's');
       await GoogleSignInPlatform.instance.init();
 
+      expect(await GoogleSignInPlatform.instance.isSignedIn(), isFalse);
       await GoogleSignInPlatform.instance.signOut();
-      await GoogleSignInPlatform.instance.disconnect();
 
       final SharedPreferences preferences =
           await SharedPreferences.getInstance();
       expect(preferences.getKeys(), <String>{
-        'DataStorage___${clientId}__refreshToken',
+        'DataStorage___${clientId}__id',
         'DataStorage___${otherClientId}__session',
         'app_setting',
         'app_counter',
@@ -185,11 +204,20 @@ void main() {
       expect(preferences.getInt('app_counter'), 3);
     });
 
-    test('a refresh token of 0.3 is not used', () async {
+    test('disconnect without a session says nothing was revoked', () async {
       await GoogleSignInDart.register(clientId: clientId, clientSecret: 's');
       await GoogleSignInPlatform.instance.init();
 
-      expect(await GoogleSignInPlatform.instance.isSignedIn(), isFalse);
+      await expectLater(
+        GoogleSignInPlatform.instance.disconnect(),
+        throwsA(
+          isA<PlatformException>().having(
+            (PlatformException e) => e.code,
+            'code',
+            revokeUnconfirmedError,
+          ),
+        ),
+      );
     });
   });
 }

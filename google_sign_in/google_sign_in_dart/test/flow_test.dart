@@ -110,6 +110,16 @@ final class Harness {
   }
 }
 
+extension on Harness {
+  /// The tokens revoked so far, once the best-effort revokes had time to go.
+  Future<List<String>> revoked() async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    return <String>[
+      for (final Recorded r in google.at('revoke')) r.fields['token']!,
+    ];
+  }
+}
+
 String? query(Uri? url, String name) => url?.queryParameters[name];
 
 void main() {
@@ -136,6 +146,7 @@ void main() {
         expect(query(auth, 'state'), hasLength(greaterThanOrEqualTo(32)));
         expect(query(auth, 'nonce'), hasLength(greaterThanOrEqualTo(32)));
         expect(query(auth, 'access_type'), 'offline');
+        expect(query(auth, 'prompt'), 'select_account');
         expect(
           query(auth, 'scope')!.split(' '),
           containsAll(<String>[
@@ -237,6 +248,8 @@ void main() {
       await h.expectRefused(h.plugin.signIn, 'sign_in_failed');
       // Validate comes before userinfo.
       expect(h.google.at('userinfo'), isEmpty);
+      // The grant of the refused exchange is revoked.
+      expect(await h.revoked(), <String>['refresh-token-1']);
       await expectLater(
         h.plugin.signInSilently(),
         platformError('sign_in_required'),
@@ -367,25 +380,11 @@ void main() {
       await unsigned.expectRefused(unsigned.plugin.signIn, 'sign_in_failed');
     });
 
-    flowTest('an unknown kid refetches the keys once: refused when they '
-        'still lack it, accepted after a rotation', () async {
+    flowTest('an unknown kid is refused; a refetch within a minute of the '
+        'last fetch is not made (google_keys_test has the rotation)', () async {
       final Harness stale = Harness(endpoint: true)..google.kid = 'kZ';
       await stale.expectRefused(stale.plugin.signIn, 'sign_in_failed');
-      expect(stale.google.at('certs'), hasLength(2));
-
-      final Harness rotated = Harness(endpoint: true)
-        ..google.kid = 'kB'
-        ..google.signingKey = testKeyB;
-      int fetches = 0;
-      rotated.google.overrides['certs'] = (_) async =>
-          FakeAnswer.json(<String, Object?>{
-            'keys': <Map<String, Object?>>[
-              testKeyA.jwk('kA'),
-              if (fetches++ > 0) testKeyB.jwk('kB'),
-            ],
-          });
-      expect((await rotated.signIn())!.id, 'sub-1');
-      expect(rotated.google.at('certs'), hasLength(2));
+      expect(stale.google.at('certs'), hasLength(1));
     });
   });
 
@@ -396,6 +395,7 @@ void main() {
         runTimeout: const Duration(seconds: 3),
       );
       h.google.overrides[endpoint] = (_) => Completer<FakeAnswer>().future;
+      final Duration start = h.google.clock.elapsed;
 
       // The call's own deadline (network_error) or the run's (sign_in_failed).
       await h.expectRefused(
@@ -408,7 +408,12 @@ void main() {
       expect(h.google.at(endpoint), hasLength(1));
       // Every call's client was closed, the stalled one included.
       expect(h.google.closedAt, hasLength(h.google.requests.length));
-      expect(h.google.closedAt.last, lessThan(const Duration(seconds: 4)));
+      // Within the run's remaining time less the margin: before the run's
+      // own 3 s end, not at it.
+      expect(
+        h.google.closedAt.last - start,
+        lessThan(const Duration(milliseconds: 2800)),
+      );
     }
 
     flowTest('a stalled exchange ends with the run', () => stalls('token'));
@@ -437,6 +442,8 @@ void main() {
       release.complete();
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(h.store!.changes, isEmpty);
+      // The exchange had been made: its grant is revoked.
+      expect(await h.revoked(), <String>['refresh-token-1']);
       await expectLater(
         h.plugin.signInSilently(),
         platformError('sign_in_required'),
@@ -614,9 +621,10 @@ void main() {
       await expectLater(signIn, platformError('sign_in_failed'));
       expect(h.store!.changes, <String>['delete']);
       expect(await h.plugin.isSignedIn(), isFalse);
+      expect(await h.revoked(), <String>['refresh-token-1']);
     });
-    flowTest('18: a sign-out while the sign-in is being written: memory '
-        'stays signed out, and the store ends empty', () async {
+    flowTest('18: a sign-out while the sign-in is being written comes after '
+        'it: signed out, and the store ends empty', () async {
       final Harness h = Harness();
       final Completer<void> gate = Completer<void>();
       h.store!.writeGate = gate;
@@ -629,7 +637,7 @@ void main() {
       gate.complete();
       await signOut;
 
-      await expectLater(signIn, platformError('sign_in_failed'));
+      expect((await signIn)!.id, 'sub-1');
       expect(h.store!.changes, <String>['write', 'delete']);
       expect(h.store!.value, isNull);
       expect(await h.plugin.isSignedIn(), isFalse);
@@ -909,6 +917,464 @@ void main() {
       },
     );
   });
+
+  group('M1: commits do not interleave', () {
+    /// Stalls the next refresh at the token endpoint; exchanges go through.
+    (Completer<void> reached, Completer<void> release) stallRefresh(Harness h) {
+      final Completer<void> reached = Completer<void>();
+      final Completer<void> release = Completer<void>();
+      h.google.overrides['token'] = (Recorded r) async {
+        if (!r.isRefresh) {
+          return _default(h, r);
+        }
+        reached.complete();
+        await release.future;
+        return FakeAnswer.json(<String, Object?>{
+          'access_token': 'ya29.stale-refresh',
+          'expires_in': 3600,
+          'token_type': 'Bearer',
+          'scope': 'openid email profile',
+        });
+      };
+      return (reached, release);
+    }
+
+    flowTest('a refresh of A overtaken by a sign-in as B is dropped: memory '
+        'and store hold B', () async {
+      final Harness h = Harness()..google.expiresIn = 30;
+      await h.signIn();
+      final (Completer<void> reached, Completer<void> release) = stallRefresh(
+        h,
+      );
+      final Future<GoogleSignInUserData?> silent = h.plugin.signInSilently();
+      await reached.future;
+      h.google
+        ..subject = 'sub-B'
+        ..expiresIn = 3600;
+      // The stalled refresh's own userinfo still answers for A.
+      h.google.overrides['userinfo'] = (Recorded r) async =>
+          r.headers['authorization'] == 'Bearer ya29.stale-refresh'
+          ? FakeAnswer.json(<String, Object?>{
+              'sub': 'sub-1',
+              'email': 'ada@example.com',
+              'email_verified': true,
+            })
+          : _default(h, r);
+
+      expect((await h.signIn())!.id, 'sub-B');
+      release.complete();
+
+      await expectLater(silent, platformError('sign_in_required'));
+      expect(h.store!.value!.subject, 'sub-B');
+      expect(h.store!.value!.accessToken, isNot('ya29.stale-refresh'));
+      expect((await h.plugin.signInSilently())!.id, 'sub-B');
+    });
+
+    flowTest('a sign-in overtaken by a sign-in that completed first is '
+        'dropped and its grant revoked', () async {
+      final Harness h = Harness();
+      final Completer<void> gate = Completer<void>();
+      h.store!.writeGate = gate;
+      final Future<GoogleSignInUserData?> first = h.plugin.signIn();
+      while (!h.store!.ops.contains('write')) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      // The second run starts while the first one's write is under way.
+      h.google
+        ..subject = 'sub-B'
+        ..refreshTokenOfExchange = 'refresh-token-B';
+      final Future<GoogleSignInUserData?> second = h.plugin.signIn();
+      while (h.google.at('userinfo').length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      gate.complete();
+
+      expect((await first)!.id, 'sub-1');
+      await expectLater(second, platformError('sign_in_failed'));
+      await h.browser.done;
+      expect(h.store!.value!.subject, 'sub-1');
+      expect((await h.plugin.signInSilently())!.id, 'sub-1');
+      expect(await h.revoked(), <String>['refresh-token-B']);
+    });
+
+    flowTest('a disconnect during a refresh: the refresh is dropped', () async {
+      final Harness h = Harness()..google.expiresIn = 30;
+      await h.signIn();
+      final (Completer<void> reached, Completer<void> release) = stallRefresh(
+        h,
+      );
+      final Future<GoogleSignInUserData?> silent = h.plugin.signInSilently();
+      await reached.future;
+
+      await h.plugin.disconnect();
+      release.complete();
+
+      await expectLater(silent, platformError('sign_in_required'));
+      expect(h.store!.changes.last, 'delete');
+      expect(h.store!.value, isNull);
+      expect(await h.plugin.isSignedIn(), isFalse);
+    });
+
+    flowTest('a disconnect during a sign-in: the sign-in is dropped and its '
+        'grant revoked', () async {
+      final Harness h = Harness();
+      final Completer<void> reached = Completer<void>();
+      final Completer<void> release = Completer<void>();
+      h.google.overrides['userinfo'] = (_) async {
+        reached.complete();
+        await release.future;
+        return FakeAnswer.json(<String, Object?>{
+          'sub': 'sub-1',
+          'email': 'ada@example.com',
+          'email_verified': true,
+        });
+      };
+      final Future<GoogleSignInUserData?> signIn = h.signIn();
+      await reached.future;
+
+      await expectLater(
+        h.plugin.disconnect(),
+        platformError(revokeUnconfirmedError),
+      );
+      release.complete();
+
+      await expectLater(signIn, platformError('sign_in_failed'));
+      expect(h.store!.changes, <String>['delete']);
+      expect(await h.revoked(), <String>['refresh-token-1']);
+    });
+
+    flowTest('clearAuthCache during a commit works on the committed '
+        'session', () async {
+      final Harness h = Harness()..google.expiresIn = 30;
+      await h.signIn();
+      final DateTime before = h.store!.value!.accessTokenExpiry;
+      h.google.expiresIn = 3600;
+      final Completer<void> gate = Completer<void>();
+      h.store!.writeGate = gate;
+      final int writes = h.store!.ops.where((String o) => o == 'write').length;
+      final Future<GoogleSignInUserData?> silent = h.plugin.signInSilently();
+      while (h.store!.ops.where((String o) => o == 'write').length == writes) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      final Future<void> clear = h.plugin.clearAuthCache(token: 'x');
+      gate.complete();
+      await silent;
+      await clear;
+
+      final StoredSession stored = h.store!.value!;
+      expect(stored.accessToken, isNull);
+      expect(stored.accessTokenExpiry.isAfter(before), isTrue);
+    });
+  });
+
+  group('M2: getTokens recovers the same account only', () {
+    flowTest('after a restart, a recovery that picks B is refused; A stays and '
+        'B\'s grant is revoked', () async {
+      final Harness first = Harness()..google.expiresIn = 30;
+      await first.signIn();
+      // A new run: the stored session has no refresh token.
+      final Harness h = Harness(sessionStore: first.store);
+      h.google
+        ..subject = 'sub-B'
+        ..refreshTokenOfExchange = 'refresh-token-B';
+      final StoredSession before = h.store!.value!;
+
+      await expectLater(
+        h.plugin.getTokens(email: 'ada@example.com'),
+        platformError('sign_in_failed'),
+      );
+      await h.browser.done;
+
+      expect(query(h.browser.authorizationUrl, 'login_hint'), 'sub-1');
+      expect(h.browser.redirectStatus, isNot(200));
+      expect(h.store!.value, same(before));
+      expect(await h.revoked(), <String>['refresh-token-B']);
+    });
+
+    flowTest('the same account is accepted', () async {
+      final Harness first = Harness()..google.expiresIn = 30;
+      await first.signIn();
+      final Harness h = Harness(sessionStore: first.store);
+
+      final GoogleSignInTokenData tokens = await h.plugin.getTokens(
+        email: 'ada@example.com',
+      );
+      await h.browser.done;
+      expect(tokens.accessToken, 'ya29.access-1');
+      expect(h.store!.value!.subject, 'sub-1');
+    });
+
+    flowTest('getTokens refreshes when only the ID token is no longer '
+        'usable', () async {
+      final Harness h = Harness()..google.idTokenLifetime = 30;
+      await h.signIn();
+
+      await h.plugin.getTokens(email: 'ada@example.com');
+
+      expect(h.google.at('token').last.isRefresh, isTrue);
+    });
+  });
+
+  group('M3: failures of the store in signOut and disconnect', () {
+    flowTest('a delete that throws in disconnect: Google is still asked, the '
+        'error is a PlatformException, and the plugin is signed out', () async {
+      final Harness h = Harness();
+      await h.signIn();
+      h.store!.failDelete = true;
+
+      Object? error;
+      try {
+        await h.plugin.disconnect();
+      } catch (e) {
+        error = e;
+      }
+      expect(error, isA<PlatformException>());
+      expect((error! as PlatformException).code, 'sign_in_failed');
+      expect(await h.revoked(), <String>['refresh-token-1']);
+      expect(await h.plugin.isSignedIn(), isFalse);
+    });
+
+    flowTest('a delete that throws in signOut: a PlatformException, and the '
+        'plugin is signed out', () async {
+      final Harness h = Harness();
+      await h.signIn();
+      h.store!.failDelete = true;
+
+      await expectLater(h.plugin.signOut(), platformError('sign_in_failed'));
+      expect(await h.plugin.isSignedIn(), isFalse);
+      expect(h.google.at('revoke'), isEmpty);
+    });
+
+    flowTest('a write that fails: sign_in_failed, not signed in, and the new '
+        'grant revoked', () async {
+      final Harness h = Harness();
+      h.store!.failWrite = true;
+
+      await expectLater(h.signIn(), platformError('sign_in_failed'));
+      expect(await h.plugin.isSignedIn(), isFalse);
+      expect(await h.revoked(), <String>['refresh-token-1']);
+    });
+
+    flowTest(
+      'disconnect with no session reports that nothing was revoked',
+      () async {
+        final Harness h = Harness();
+        await expectLater(
+          h.plugin.disconnect(),
+          platformError(revokeUnconfirmedError),
+        );
+        expect(h.google.at('revoke'), isEmpty);
+      },
+    );
+  });
+
+  group('M4: the plaintext keys of 0.3', () {
+    _MapStore legacyStore() => _MapStore()
+      ..set('DataStorage___${clientId}__refreshToken', 'old-refresh')
+      ..set('DataStorage___${clientId}__accessToken', 'old-access')
+      ..set('DataStorage___${clientId}__idToken', 'old.id.token')
+      ..set('DataStorage___${clientId}__expiresAt', '2999-01-01T00:00:00Z')
+      ..set('DataStorage___${clientId}__scope', 'openid')
+      ..set('DataStorage___${clientId}__id', 'old-sub')
+      ..set('app_setting', 'kept');
+
+    flowTest('the first read revokes the old refresh token and deletes the '
+        'token keys; the old user id is the login hint', () async {
+      final _MapStore map = legacyStore();
+      final Harness h = Harness(store: map);
+
+      await expectLater(
+        h.plugin.signInSilently(),
+        platformError('sign_in_required'),
+      );
+
+      expect(h.google.at('revoke').single.fields, <String, String>{
+        'token': 'old-refresh',
+      });
+      expect(map.values.keys.toSet(), <String>{
+        'DataStorage___${clientId}__id',
+        'app_setting',
+      });
+      await h.signIn();
+      expect(query(h.browser.authorizationUrl, 'login_hint'), 'old-sub');
+    });
+
+    flowTest('signOut and disconnect remove them too', () async {
+      final _MapStore map = _MapStore();
+      final Harness h = Harness(store: map);
+      await h.signIn();
+      map.set('DataStorage___${clientId}__accessToken', 'old-access');
+
+      await h.plugin.signOut();
+      expect(map.values.keys, isNot(contains(endsWith('__accessToken'))));
+
+      await h.signIn();
+      map.set('DataStorage___${clientId}__refreshToken', 'old-refresh');
+      await h.plugin.disconnect();
+      expect(map.values, isEmpty);
+      expect(
+        h.google.at('revoke').map((Recorded r) => r.fields['token']),
+        containsAll(<String>['old-refresh', 'refresh-token-1']),
+      );
+    });
+
+    flowTest('a stored value that cannot be read is deleted and read as no '
+        'session', () async {
+      final _MapStore map = _MapStore()
+        ..set('DataStorage___${clientId}__session', '{not json');
+      final Harness h = Harness(store: map);
+
+      await expectLater(
+        h.plugin.signInSilently(),
+        platformError('sign_in_required'),
+      );
+      expect(map.values, isEmpty);
+    });
+  });
+
+  group('M6 and the refresh', () {
+    Future<Harness> stale() async {
+      final Harness h = Harness()..google.expiresIn = 30;
+      await h.signIn();
+      h.google.refreshIdToken = false;
+      return h;
+    }
+
+    flowTest('a refresh without an ID token whose userinfo is another account '
+        'is refused; the session stays', () async {
+      final Harness h = await stale();
+      h.google.overrides['userinfo'] = (_) async =>
+          FakeAnswer.json(<String, Object?>{
+            'sub': 'someone-else',
+            'email': 'x@example.com',
+            'email_verified': true,
+          });
+
+      await h.expectRefused(h.plugin.signInSilently, 'sign_in_failed');
+      expect(await h.plugin.isSignedIn(), isTrue);
+    });
+
+    flowTest('a refresh without an ID token whose email is not verified is '
+        'refused', () async {
+      final Harness h = await stale();
+      h.google.emailVerified = false;
+
+      await h.expectRefused(h.plugin.signInSilently, 'sign_in_failed');
+    });
+
+    flowTest('two refreshes one after the other make two requests', () async {
+      final Harness h = await stale();
+
+      await h.plugin.signInSilently();
+      await h.plugin.signInSilently();
+
+      expect(
+        h.google.at('token').where((Recorded r) => r.isRefresh),
+        hasLength(2),
+      );
+    });
+
+    flowTest(
+      'a rejected refresh other than invalid_grant keeps the session',
+      () async {
+        final Harness h = await stale();
+        h.google.overrides['token'] = (_) async => FakeAnswer.json(
+          <String, Object?>{'error': 'invalid_client'},
+          status: 401,
+        );
+
+        await h.expectRefused(h.plugin.signInSilently, 'sign_in_failed');
+        expect(await h.plugin.isSignedIn(), isTrue);
+      },
+    );
+
+    flowTest('a token response without scope grants only openid', () async {
+      final Harness h = Harness();
+      h.google.overrides['token'] = (Recorded r) async =>
+          FakeAnswer.json(<String, Object?>{
+            'access_token': 'ya29.noscope',
+            'expires_in': 3600,
+            'token_type': 'Bearer',
+            'id_token': h.google.idToken(
+              forRefresh: false,
+              code: r.fields['code'],
+            ),
+          });
+
+      await h.signIn();
+      expect(await h.plugin.canAccessScopes(<String>['openid']), isTrue);
+      expect(await h.plugin.canAccessScopes(<String>['email']), isFalse);
+    });
+
+    flowTest('a store that failed is asked again at the next call', () async {
+      final Harness first = Harness();
+      await first.signIn();
+      final FakeSessionStore store = first.store!..failRead = true;
+      final Harness h = Harness(sessionStore: store);
+
+      await expectLater(
+        h.plugin.signInSilently(),
+        platformError('sign_in_failed'),
+      );
+      store.failRead = false;
+      expect((await h.plugin.signInSilently())!.id, 'sub-1');
+    });
+  });
+
+  group('M5: requestScopes for another account', () {
+    flowTest('the browser gets the failed page and the new grant is '
+        'revoked', () async {
+      final Harness h = Harness();
+      await h.signIn();
+      h.google
+        ..subject = 'someone-else'
+        ..refreshTokenOfExchange = 'refresh-token-B';
+
+      await expectLater(
+        h.plugin.requestScopes(<String>['https://example.com/x']),
+        platformError('sign_in_failed'),
+      );
+      await h.browser.done;
+      expect(h.browser.redirectStatus, isNot(200));
+      expect(await h.revoked(), <String>['refresh-token-B']);
+      expect(await h.plugin.isSignedIn(), isTrue);
+    });
+
+    flowTest('a dropped grant of the account signed in is not revoked: that '
+        'would end its session', () async {
+      final Harness h = Harness(runTimeout: const Duration(seconds: 2));
+      await h.signIn();
+      h.google.overrides['userinfo'] = (_) => Completer<FakeAnswer>().future;
+
+      await expectLater(
+        h.plugin.requestScopes(<String>['https://example.com/x']),
+        throwsA(isA<PlatformException>()),
+      );
+      await h.browser.done;
+      expect(await h.revoked(), isEmpty);
+      expect(await h.plugin.isSignedIn(), isTrue);
+    });
+
+    flowTest('a scope with a space is refused before anything runs', () async {
+      final Harness h = Harness();
+      await h.signIn();
+      expect(
+        () => h.plugin.requestScopes(<String>['a b']),
+        throwsArgumentError,
+      );
+    });
+  });
+}
+
+/// The fake's own answer for [r], bypassing overrides.
+Future<FakeAnswer> _default(Harness h, Recorded r) {
+  final Map<String, Responder> saved = Map<String, Responder>.of(
+    h.google.overrides,
+  );
+  h.google.overrides.clear();
+  return h.google
+      .answerFor(r)
+      .whenComplete(() => h.google.overrides.addAll(saved));
 }
 
 class _MapStore extends Store {

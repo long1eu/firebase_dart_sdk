@@ -41,15 +41,31 @@ A rewrite of the sign-in on `secure_flow`. **Breaking**; read the whole entry.
   access token (about an hour); after that `signInSilently` gives `sign_in_required`. A secure
   store (the OS keychain, libsecret or DPAPI) will keep them in a later release.
 * The session is one value per client id (`DataStorage___<clientId>__session`). Sessions of 0.3
-  (the per-field keys) are not read: their ID tokens were never checked. Sign in once.
+  (the per-field keys) are not read: their ID tokens were never checked. Sign in once. At the
+  first start, 0.4.0 revokes a 0.3 refresh token (best effort) and deletes the 0.3 token keys
+  (`idToken`, `accessToken`, `refreshToken`, `expiresAt`, `scope`); the 0.3 user id stays as the
+  login hint. `signOut` and `disconnect` delete them too. A stored value that cannot be read is
+  deleted.
 * Refresh: one at a time, with a 60 s margin on the access token; an ID token is handed out only
-  while it has more than 60 s left. `invalid_grant` ends the session (`sign_in_required`). A
-  network error is `network_error` and never opens the browser.
+  while it has more than 60 s left, and `getTokens` refreshes for a new one. Every refresh is
+  bound to the account again: through its ID token, or (without one) through userinfo, whose
+  `sub` must be the session's and whose email must be verified. `invalid_grant` ends the session
+  (`sign_in_required`); another refusal keeps it (`sign_in_failed`). A network error is
+  `network_error` and never opens the browser.
+* A sign-in, a refresh, `signOut`, `disconnect` and `clearAuthCache` change the session one at a
+  time: a result that a sign-out or another sign-in overtook is dropped, never written. A dropped
+  sign-in whose code was already exchanged (refused, timed out, overtaken, not saved, or for the
+  wrong account) has its new grant revoked, unless it is the grant of the account signed in.
+* The browser recovery of `getTokens` must sign in the same account as the session; another
+  account is `sign_in_failed`. A token response without `scope` grants only `openid`.
 * `signOut` removes this client's session only (0.3.2 removed every client's) and revokes nothing.
   `disconnect` clears the session and the user id first, then revokes the refresh token (or a
-  still valid access token) with a POST; when only an access token was left and Google does not
-  confirm, it throws `revoke_unconfirmed` (`revokeUnconfirmedError`). `clearAuthCache` drops the
-  access token only and no longer revokes.
+  still valid access token) with a POST, also when the store could not be changed. It throws
+  `revoke_unconfirmed` (`revokeUnconfirmedError`) when no session was known, when no valid token
+  was left, or when only an access token was left and Google did not confirm. A store that cannot
+  delete gives `sign_in_failed`. Either way the plugin is signed out; `GoogleSignIn` keeps its
+  `currentUser` after a platform call throws, so call `signOut()` again. `clearAuthCache` drops
+  the access token only and no longer revokes.
 * `requestScopes` runs a full sign-in for the granted and the new scopes with `prompt=consent`
   (Google has no incremental authorization for installed apps) and refuses another account.
   `canAccessScopes` is implemented. `openid email profile` are always requested.
@@ -60,8 +76,11 @@ A rewrite of the sign-in on `secure_flow`. **Breaking**; read the whole entry.
   launch address on `127.0.0.1` and must open it unchanged. Each sign-in waits at least 3 s after
   the browser opened the page (15 s where the system cannot tell which account a connection
   belongs to, such as a sandboxed macOS app).
-* `init` throws an `ArgumentError` for another client id, a scope with a space or a malformed
-  `hostedDomain` (it used `assert`).
+* `init` and `requestScopes` throw an `ArgumentError` for a scope with a space; `init` also for
+  another client id or a malformed `hostedDomain` (it used `assert`).
+* Endpoint mode caches Google's keys by `max-age` (5 minutes to a day), fetches them once for
+  concurrent callers, and refetches for an unknown key at most once a minute.
+* `google_sign_in` is no longer a dependency of the package (the app depends on it).
 
 ## 0.3.2 (unreleased)
 

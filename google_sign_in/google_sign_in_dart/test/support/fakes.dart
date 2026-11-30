@@ -83,6 +83,9 @@ final class FakeGoogle {
   String? nonce;
   String? scope;
 
+  /// The nonce of each run, by the code its redirect carried.
+  final Map<String, String> nonces = <String, String>{};
+
   int expiresIn = 3600;
   int idTokenLifetime = 3600;
   bool exchangeIdToken = true;
@@ -107,7 +110,7 @@ final class FakeGoogle {
   Iterable<Recorded> at(String endpoint) =>
       requests.where((Recorded r) => r.endpoint == endpoint);
 
-  String idToken({required bool forRefresh}) {
+  String idToken({required bool forRefresh, String? code}) {
     final int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     Map<String, Object?> claims = <String, Object?>{
       'iss': 'https://accounts.google.com',
@@ -117,7 +120,7 @@ final class FakeGoogle {
       'email': email,
       'iat': now - 1,
       'exp': now + idTokenLifetime,
-      if (!forRefresh) 'nonce': nonce,
+      if (!forRefresh) 'nonce': nonces[code] ?? nonce,
     };
     if (editClaims != null) {
       claims = editClaims!(claims);
@@ -128,6 +131,9 @@ final class FakeGoogle {
       key: signingKey,
     );
   }
+
+  /// The answer to [request], overrides included.
+  Future<FakeAnswer> answerFor(Recorded request) => _answer(request);
 
   Future<FakeAnswer> _answer(Recorded request) async {
     final Responder? override = overrides[request.endpoint];
@@ -146,7 +152,10 @@ final class FakeGoogle {
           if (!refresh && refreshTokenOfExchange != null)
             'refresh_token': refreshTokenOfExchange,
           if (refresh ? refreshIdToken : exchangeIdToken)
-            'id_token': idToken(forRefresh: refresh),
+            'id_token': idToken(
+              forRefresh: refresh,
+              code: request.fields['code'],
+            ),
         });
       case 'userinfo':
         return FakeAnswer.json(<String, Object?>{
@@ -221,6 +230,7 @@ final class FakeBrowser {
   int? redirectStatus;
   String? redirectBody;
   Future<void>? done;
+  int _runs = 0;
 
   Future<void> present(Uri launch) async {
     shown.add(launch);
@@ -238,7 +248,11 @@ final class FakeBrowser {
         response.headers.value(HttpHeaders.locationHeader)!,
       );
       authorizationUrl = location;
+      // The first run sends [code]; later runs of the same browser number it.
+      final String runCode = _runs == 0 ? code : '$code-$_runs';
+      _runs++;
       google.nonce = location.queryParameters['nonce'];
+      google.nonces[runCode] = location.queryParameters['nonce']!;
       google.scope = location.queryParameters['scope'];
       if (!answer) {
         return;
@@ -251,7 +265,7 @@ final class FakeBrowser {
       final (int, String) result = await get(
         redirectUri.replace(
           queryParameters: <String, String>{
-            if (error != null) 'error': error! else 'code': code,
+            if (error != null) 'error': error! else 'code': runCode,
             'state': state,
           },
         ),
@@ -282,6 +296,8 @@ final class FakeSessionStore implements SessionStore {
   SessionStoreAvailability state = SessionStoreAvailability.available;
   StoredSession? value;
   bool failRead = false;
+  bool failWrite = false;
+  bool failDelete = false;
   final List<String> ops = <String>[];
 
   /// What [write] was given, as the plaintext store would write it.
@@ -309,6 +325,9 @@ final class FakeSessionStore implements SessionStore {
   Future<void> write(StoredSession session) async {
     ops.add('write');
     await writeGate?.future;
+    if (failWrite) {
+      throw StateError('cannot write');
+    }
     // As a plaintext store keeps it: without the refresh token.
     lastJson = jsonEncode(session.toJson(includeRefreshToken: false));
     value = StoredSession.fromJson(jsonDecode(lastJson!));
@@ -317,6 +336,9 @@ final class FakeSessionStore implements SessionStore {
   @override
   Future<void> delete() async {
     ops.add('delete');
+    if (failDelete) {
+      throw StateError('cannot delete');
+    }
     value = null;
   }
 

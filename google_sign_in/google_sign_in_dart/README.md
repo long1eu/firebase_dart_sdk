@@ -95,6 +95,10 @@ In this version the refresh token is kept in memory only, never written to disk.
 survives a restart of the app as long as its access token (about an hour). `signOut` removes this
 client's session; `disconnect` also revokes the grant at Google.
 
+`signOut` and `disconnect` leave the plugin signed out even when they throw (a store that cannot
+delete, or a revoke Google did not confirm: `revoke_unconfirmed`). `GoogleSignIn` keeps its
+`currentUser` when a platform call throws, so call `signOut()` after such an error.
+
 `GoogleSignInTokenData.serverAuthCode` is always null: the code is exchanged by the package.
 
 ## Setup checklist
