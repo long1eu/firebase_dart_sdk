@@ -1,0 +1,33 @@
+name: Scratch function server on Linux
+on:
+  push:
+    branches: [scratch/function-server-linux]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: 3.13.7
+      - if: always()
+        working-directory: examples/function_server
+        run: |
+          set -o pipefail
+          dart pub get --enforce-lockfile && dart analyze --fatal-infos && dart test -j 1 -r expanded 2>&1 | tee "$RUNNER_TEMP/server.log"
+      - if: always()
+        working-directory: examples/google_sign_in_relay
+        run: |
+          set -o pipefail
+          dart pub get --enforce-lockfile && dart analyze --fatal-infos && dart test -j 1 -r expanded 2>&1 | tee "$RUNNER_TEMP/relay.log"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs
+          path: ${{ runner.temp }}/*.log
+          retention-days: 7
