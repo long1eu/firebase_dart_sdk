@@ -14,7 +14,7 @@ dependencies:
   cloud_firestore_dart: ^0.3.3
   # The SQLite cache in IndexedDB.
   cloud_firestore_dart_sqlite: ^0.1.3
-  firebase_app_dart: ^0.2.4
+  firebase_app_dart: ^0.2.3
   # Email and password sign-in against the Auth emulator.
   firebase_auth_providers_dart: ^0.4.2
   flutter:
