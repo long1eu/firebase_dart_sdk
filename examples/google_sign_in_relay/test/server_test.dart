@@ -869,7 +869,7 @@ void main() {
     // The barriers, each enough alone.
     const Edit noDone = (
       '../function_server/lib/src/server.dart',
-      'if (!draining) {\n        exit(70);\n      }',
+      'if (_draining == null) {\n        exit(70);\n      }',
       '',
     );
     const Edit open = (
