@@ -18,29 +18,23 @@ Google or Firebase.
 
 ## How to enable it
 
-The adapter needs Dart ^3.12 and Flutter >=3.44. Its two clients, `firebase_remote_config_dart` and
-`firebase_installations_dart` (0.1.0), are on pub.dev. When the adapter itself is on pub.dev, add
-`firebase_remote_config_dart_platform` next to `firebase_core` and `firebase_remote_config` and you are done. Check pub.dev for
-`firebase_remote_config_dart_platform`: if it is not there yet, depend on the
-adapter from this repository, and override `firebase_app_dart` the same way while pub.dev has no `firebase_app_dart`
-0.2.4 or later (the adapter asks for `^0.2.4`; without the override `pub get` fails):
+The adapter needs Dart ^3.12 and Flutter >=3.44. Add it next to the official package:
+
+```shell
+flutter pub add firebase_remote_config firebase_remote_config_dart_platform
+```
+
+or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
   firebase_core: ^5.1.0
   firebase_remote_config: ^7.1.0
-  firebase_remote_config_dart_platform:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_remote_config/firebase_remote_config_dart_platform
-dependency_overrides:
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
+  firebase_remote_config_dart_platform: ^0.1.0   # registers itself on Linux
 ```
+
+It builds on the clients [`firebase_remote_config_dart`](https://pub.dev/packages/firebase_remote_config_dart) and
+[`firebase_installations_dart`](https://pub.dev/packages/firebase_installations_dart), which pub fetches for you.
 
 **On Linux** nothing else is needed: Flutter calls `FirebaseRemoteConfigDart.registerWith()` before `main()`. Pass
 the options to `Firebase.initializeApp` (there is no native configuration file to read them from):
@@ -79,7 +73,8 @@ Future<void> main() async {
 ### The default store
 
 Without `use(store: ...)`, every app shares one store per isolate; each app's records are kept under a key of its
-own. If the lookup of the application support directory fails, the next call tries it again.
+own. If the lookup of the application support directory fails, the store tries it again at its next call; the client
+built on it does not (see Limits).
 
 - **Linux, Windows, macOS:** a `FileKeyValueStore` in the `firebase_dart` directory under the application support
   directory (`getApplicationSupportDirectory()` of `path_provider`). A store directory belongs to one process. A
@@ -148,6 +143,21 @@ throw `internal` with a message that says so. Use another app name for the new o
   instead (`yes`, `on`, ... are true).
 - **Throttling fails fast**, as on Android: inside a backoff window `fetch` throws `throttled` without sending.
 - **The store** is a file store under the application support directory, owned by one process (above).
+
+## Limits
+
+Observed in test runs on macOS, unless noted.
+
+- Reads before the first `await` answer from the defaults: `await remoteConfig.ensureInitialized()` before reading values.
+- A store directory that cannot be written, or that another process holds, makes every call except the reads fail until the app restarts.
+- Damaged store files are ignored, and the next fetch recovers.
+- On disk: the store directory is `0700`, and its plain JSON files hold the installation id and its tokens (the installation's, not a user's).
+- After an app is deleted and created again under one name, the old app's defaults and settings stay and its remote values do not.
+- An `onConfigUpdated` stream does not survive a delete; after a fatal error, listen again.
+- A 503 reports `throttled`; 400, 404 and 500 report `remote-config-server-error`.
+- `lastFetchTime` is UTC.
+- Records are keyed by app name and `appId`, not by project.
+- Not run as an app on Windows or macOS; only Linux (an arm64 Debian 13 container) was.
 
 ## Errors
 

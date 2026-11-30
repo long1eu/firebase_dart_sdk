@@ -37,10 +37,10 @@ dependencies:
   firebase_remote_config_dart_platform: ^0.1.0   # registers itself on Linux
 ```
 
-`pubspec.yaml` takes the adapter and the packages under it from this repository with `dependency_overrides` on relative
-paths, so that the example runs the code at `main`: the adapter may not be on pub.dev yet, and it asks for
-`firebase_app_dart ^0.2.4`, which pub.dev may not have yet. To use the folder outside the repository, replace the
-overrides with the entries of the [adapter's README](../../firebase_remote_config/firebase_remote_config_dart_platform/README.md#how-to-enable-it).
+In this repository `pubspec.yaml` also takes the adapter and the packages under it from the source tree with
+`dependency_overrides` on relative paths, so that the example runs the code at `main`. In your own app the three lines
+above are all you need; the [adapter's README](../../firebase_remote_config/firebase_remote_config_dart_platform/README.md#how-to-enable-it)
+has the details.
 
 ## Settings (`--dart-define`)
 

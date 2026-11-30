@@ -8,7 +8,7 @@ the Dart VM (servers, command-line tools, background isolates), in Flutter on ev
 Their first job is Flutter desktop on **Linux**, where FlutterFire has no native SDK to wrap: a Linux app keeps the
 official FlutterFire API (`firebase_auth`, `cloud_firestore`, `firebase_database`, `firebase_storage`,
 `firebase_remote_config`, `firebase_analytics`) and adds one adapter package per product (`*_dart_platform`) that
-registers itself on Linux; the table below says which adapters are on pub.dev. Where FlutterFire works, use it; these packages sit beside it, and on other platforms
+registers itself on Linux. Where FlutterFire works, use it; these packages sit beside it, and on other platforms
 the adapters can share FlutterFire's `FirebaseAuth` user. Not affiliated with or endorsed by Google or Firebase.
 One maintainer; most of the recent code was written with Claude Code and reviewed and tested by the maintainer.
 
@@ -24,7 +24,7 @@ yet released. Test depth is stated per row because it differs: a "fake" suite ru
 | Cloud Firestore | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) 0.1.3 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) 0.3.3, [`_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) 0.1.3 | listeners, queries, transactions, offline cache on disk ([parity](docs/parity.md)) | unit, emulator over three transports, a 15-check production kit run once (13 passed, 2 skipped), example app built and run on Debian 13 |
 | Realtime Database | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) 0.1.0 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) 0.1.1, [`_sqlite`](firebase_database/firebase_database_dart_sqlite/) 0.1.1 | first release ([parity](docs/database_parity.md)) | unit, emulator, FlutterFire's own `firebase_database` suite through the adapter, a 42-check production kit run once |
 | Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) 0.2.1 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) 0.2.1 | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
-| Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0, unreleased (install from git, see its [README](firebase_remote_config/firebase_remote_config_dart_platform/README.md#how-to-enable-it)) | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.0 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.0 | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
+| Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0 | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.0 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.0 | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
 | Analytics | `firebase_analytics_dart_platform` 0.1.0-dev.1, unreleased | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) 0.1.0-dev.1, unreleased | events over the GA4 Measurement Protocol, through a relay you run ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
 | Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) 0.1.0-dev.2, unreleased | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
 | A/B Testing | none | through Remote Config (below) | experiments handed to the analytics client on activate | unit |
@@ -133,13 +133,13 @@ pub.dev scores (checked 2026-11-30): 160 of 160 for every package on pub.dev exc
   with a parity document that compares method by method ([index](docs/guides/features.md)). Deliberate deviations are
   written down with the test that pins each ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the
   `docs/<product>_decisions.md` files).
-- **CI** ([`ci.yml`](.github/workflows/ci.yml): 38 jobs, plus [`nightly.yml`](.github/workflows/nightly.yml)): unit
+- **CI** ([`ci.yml`](.github/workflows/ci.yml): about 40 jobs, plus [`nightly.yml`](.github/workflows/nightly.yml)): unit
   suites on Dart 3.8.0 (the lowest supported SDK) and on stable; the Firestore emulator suites over gRPC, WebChannel
   and WebChannel with long polling, and the Enterprise emulator; the Storage, Database, Functions and Data Connect
   emulators; Chrome jobs for dart2js and dart2wasm; a public-API scan of every package; real-store jobs for the
   secret stores (libsecret on Linux, DPAPI on Windows, the Keychain on macOS, which is allowed to fail); Flutter
   builds. Nightly adds scale soaks and long property-test runs. The job table is in [`tool/README.md`](tool/README.md).
-- **Tests.** 1250 `*_test.dart` files across the packages. Test counts per suite, with the date they were taken, are
+- **Tests.** Over 1200 `*_test.dart` files across the packages. Test counts per suite, with the date they were taken, are
   in [docs/how_we_test.md](docs/how_we_test.md). Against production only the verification kits ran, once each
   (Firestore, Realtime Database), against one database and one test project.
 - **Review.** A change to network, storage, concurrency or security code is reviewed by a reviewer who did not write
@@ -181,10 +181,9 @@ Versions below 1.0 follow semver as pub applies it; breaking changes are listed 
   run in a Linux desktop build.
 - **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
   Chrome only.
-- **Unreleased:** the Remote Config adapter, Analytics with its adapter, Error Reporting,
+- **Unreleased:** Analytics with its adapter, Error Reporting,
   App Check, Functions, AI Logic and Data Connect. The fixes marked "on main" wait for the next release round.
-- **Next**, from the open work: the Analytics reports check (24 to 48 hours), a first release of the Remote Config
-  adapter, running each Linux adapter in a desktop build, and the
+- **Next**, from the open work: the Analytics reports check (24 to 48 hours), the first Windows and macOS runs of the Remote Config adapter, running each Linux adapter in a desktop build, and the
   Realtime Database large-snapshot benchmark report. Gaps are listed per product in the parity documents and in
   [docs/guides/features.md](docs/guides/features.md).
 
