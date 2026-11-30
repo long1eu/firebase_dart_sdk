@@ -3,6 +3,8 @@
 - An `ErrorReporter` closes itself when its `firebase_app_dart` app is deleted (`FirebaseApp.onDeleteApp`), as the other
   clients of this repository do: nothing more is sent with the providers that app still holds. The events not sent yet
   are saved to the store and not flushed; before, the reporter went on sending for the deleted app.
+- An `ErrorReporter` made on a `firebase_app_dart` app that is deleted already is closed from the start: nothing is
+  sent. Before, it never closed, as the app's `onDeleteApp` emits nothing once the app is deleted.
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
   tested with.
 - The answer of a refused event no longer shows part of a secret where two secrets overlap in it: the covered

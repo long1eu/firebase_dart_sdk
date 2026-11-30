@@ -20,7 +20,15 @@
   gets the earlier app, or the provider installed while the delete ran: nothing runs at the end of a delete for a
   service that `firebase_core` has forgotten. And the `firebase_app_dart` app of the default FlutterFire app outside the
   web has no host, and the providers installed for it have none: `delete()` of that app always fails, so its app is
-  never replaced and nothing is taken back from it.
+  never replaced and nothing is taken back from it. It keeps its providers after such a delete; one that the delete
+  disposed (that of `firebase_auth`) gives no token from then on, so its requests fail closed instead of going as
+  another user. A `firebase_app_dart` app set up from outside (without a host) is not deleted either: the first call
+  for the app created again removes the provider installed while the delete ran and installs one made for the new app.
+  `FirebaseApp.delete()` awaits the closing of the clients made for the app, so a close that hangs delays it.
+- Not to be released before `firebase_database_dart_platform` has the same `dartAppFor` block (with the hosts, and
+  `firebase_app_dart` ^0.2.4): until then a `firebase_app_dart` app that the Realtime Database adapter creates while a
+  delete runs has no host, so this package keeps its provider for the app created again, and the Database adapter does
+  not delete an app that outlived its host.
 - README: the status now records the first run in a Linux desktop build against a real project
   ([`examples/flutterfire_remote_config_on_linux`](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/flutterfire_remote_config_on_linux)).
 - Deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on every platform,

@@ -45,4 +45,29 @@ void main() {
       reason: 'the reporter does not listen to onDeleteApp',
     );
   });
+
+  test('a reporter made on an app deleted already is closed: nothing is '
+      'sent', () async {
+    final FirebaseApp app = newApp()
+      ..authProvider = FakeAuth(<String>['id-token', 'id-token']);
+    await app.delete();
+    final Server server = Server();
+    final ErrorReporter reporter = ErrorReporter(
+      app,
+      service: 'notes',
+      transport: ErrorReportingTransport.relay(
+        Uri.parse('https://example.com/errors'),
+      ),
+      httpClient: server.client,
+      onDiagnostic: (ReporterDiagnostic diagnostic) {},
+    );
+    addTearDown(reporter.close);
+    await reporter.recordError(StateError('after'), appStack);
+    await reporter.flush();
+    await Future<void>.delayed(Duration.zero);
+    await reporter.recordError(StateError('later'), appStack);
+    await reporter.flush();
+
+    expect(server.requests, isEmpty, reason: 'the reporter is not closed');
+  });
 }

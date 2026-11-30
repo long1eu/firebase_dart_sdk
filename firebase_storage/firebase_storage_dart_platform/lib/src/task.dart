@@ -147,10 +147,13 @@ class DartUploadTask extends DartTask {
   /// Starts the upload that [create] returns. When [create] throws (a string
   /// that does not match its format, for example), the task fails with that
   /// error, after the caller had the chance to listen.
-  static DartTask start(DartReference ref, fs.UploadTask Function() create) {
+  static DartTask start(
+    DartReference ref,
+    fs.UploadTask Function(fs.Reference ref) create,
+  ) {
     final fs.UploadTask task;
     try {
-      task = create();
+      task = ref.startOn(create, (fs.UploadTask task) => task.result);
     } catch (error, stackTrace) {
       return _FailedTask(ref, error, stackTrace);
     }
@@ -258,7 +261,10 @@ class DartDownloadTask extends DartTask {
   static DartTask start(DartReference ref, File file) {
     final fs_io.DownloadTask task;
     try {
-      task = ref.clientRef.startDownloadToFile(file);
+      task = ref.startOn(
+        (fs.Reference r) => r.startDownloadToFile(file),
+        (fs_io.DownloadTask task) => task.result,
+      );
     } catch (error, stackTrace) {
       return _FailedTask(ref, error, stackTrace);
     }

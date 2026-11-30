@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage_dart/firebase_storage_dart.dart' as fs;
 import 'package:firebase_storage_platform_interface/firebase_storage_platform_interface.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'app.dart';
 import 'reference.dart';
+import 'slot_guard.dart';
 
 /// What `FirebaseStorageDart.use` configures; read when an instance creates
 /// its client.
@@ -91,9 +96,18 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
   fs.FirebaseStorage? _client;
 
   /// Every client made for the FlutterFire app that [_incarnation] stands
-  /// for: [_client] and those that a setter replaced, which tasks may still
-  /// use.
+  /// for: [_client] and those that a setter replaced while an operation or a
+  /// task still ran on them.
   final Set<fs.FirebaseStorage> _clients = <fs.FirebaseStorage>{};
+
+  /// How many operations and tasks run on each client, by [track].
+  final Map<fs.FirebaseStorage, int> _running =
+      Map<fs.FirebaseStorage, int>.identity();
+
+  /// How many clients this instance keeps: [_client] and the replaced ones
+  /// that still run something. For tests.
+  @visibleForTesting
+  int get debugClientCount => _clients.length;
 
   /// The `firebase_app_dart` app of [_clients].
   dart_app.FirebaseApp? _dartApp;
@@ -145,6 +159,7 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
       tokenProviderFor: config.tokenProviderFor,
       appCheckProviderFor: config.appCheckProviderFor,
     );
+    final Object? incarnation = incarnationOf(current);
     final fs.FirebaseStorage created = fs.FirebaseStorage(
       dartApp,
       bucket: bucket,
@@ -154,12 +169,20 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
         upload: _uploadRetry,
         download: _downloadRetry,
       ),
-      httpClient: config.httpClient ?? (_sharedHttpClient ??= http.Client()),
+      // The client reads the token providers of dartApp at each request: an
+      // upload held past the delete of the FlutterFire app must not send
+      // with those that another package installs for the next app.
+      httpClient: SlotGuardClient(
+        config.httpClient ?? (_sharedHttpClient ??= http.Client()),
+        app: dartApp,
+        incarnation: incarnation,
+        ownsInner: false,
+      ),
       maxConcurrentUploads: config.maxConcurrentUploads,
       maxUploadChunkSize: config.maxUploadChunkSize,
     );
     _dartApp = dartApp;
-    _incarnation = incarnationOf(current);
+    _incarnation = incarnation;
     _clients.add(created);
     closeWithApp(current, this, _closeClients);
     return _client = created;
@@ -171,6 +194,7 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
   void _closeClients() {
     final List<fs.FirebaseStorage> clients = _clients.toList();
     _clients.clear();
+    _running.clear();
     _client = null;
     _dartApp = null;
     _incarnation = null;
@@ -182,10 +206,45 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
   /// The `firebase_app_dart` app behind the client, for its token providers.
   dart_app.FirebaseApp get dartApp => client.app;
 
-  /// Makes the next operation create a new client. The old one is not closed
-  /// here: it does not own the HTTP client, and tasks may still be using it.
-  /// It is closed with the FlutterFire app it was made for; see [client].
-  void _reconfigure() => _client = null;
+  /// Counts [work], an operation or a task that runs on [client], until it
+  /// completes. A client that a setter replaced is closed and forgotten once
+  /// nothing runs on it.
+  void track(fs.FirebaseStorage client, Future<Object?> work) {
+    _running[client] = (_running[client] ?? 0) + 1;
+    unawaited(
+      work
+          .then<void>((Object? _) {}, onError: (Object _) {})
+          .whenComplete(() => _finished(client)),
+    );
+  }
+
+  void _finished(fs.FirebaseStorage client) {
+    final int? running = _running[client];
+    if (running == null) {
+      // Forgotten by _closeClients meanwhile.
+      return;
+    }
+    if (running > 1) {
+      _running[client] = running - 1;
+      return;
+    }
+    _running.remove(client);
+    if (!identical(client, _client) && _clients.remove(client)) {
+      client.close();
+    }
+  }
+
+  /// Makes the next operation create a new client. The old one is closed
+  /// when nothing runs on it, now or once its last operation or task is
+  /// over (it does not own the HTTP client); else with the FlutterFire app it
+  /// was made for, see [client].
+  void _reconfigure() {
+    final fs.FirebaseStorage? old = _client;
+    _client = null;
+    if (old != null && !_running.containsKey(old) && _clients.remove(old)) {
+      old.close();
+    }
+  }
 
   @override
   FirebaseStoragePlatform delegateFor({

@@ -649,16 +649,27 @@ class FirebaseAnalytics {
 
   /// Sends what is queued, as [flush] does, saves the state and releases the HTTP client. Calls made before
   /// it complete. Calls made once it is called, also while it is still sending, throw a [StateError]; [flush]
-  /// and [setAppActive] do nothing then. Idempotent: calling it again returns the same future. It runs by
-  /// itself when the app is deleted.
-  Future<void> close() => _closing ??= _close();
+  /// and [setAppActive] do nothing then. Idempotent: calling it again returns the same future, whatever
+  /// [flush] says. It runs by itself when the app is deleted, with [flush].
+  ///
+  /// With [flush] false nothing more is sent: the queued events are dropped, from the store too (kept there,
+  /// the next instance on the store would send them), and a request whose tokens are being read does not
+  /// leave. A request already on its way is not called back. The rest of the state is saved. For a caller
+  /// that knows the events no longer belong to the user the app's providers now answer for.
+  Future<void> close({bool flush = true}) => _closing ??= _close(flush: flush);
 
-  Future<void> _close() async {
+  Future<void> _close({required bool flush}) async {
     // Not awaited: cancelling a broadcast subscription takes effect at once.
     unawaited(_appDeleted.cancel());
-    await _flush();
+    if (flush) {
+      await _flush();
+    }
     await _locked(() async {
       _closed = true;
+      if (!flush) {
+        // A request between its tokens and the wire asks stillWanted, which sees the new generation.
+        _dropQueue();
+      }
       _batchTimer?.cancel();
       _retryTimer?.cancel();
       _queueSaveTimer?.cancel();

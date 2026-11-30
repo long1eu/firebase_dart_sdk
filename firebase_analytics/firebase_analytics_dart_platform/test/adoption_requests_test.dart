@@ -26,6 +26,26 @@ import '../../../firebase_storage/firebase_storage_dart_platform/lib/src/app.dar
 import 'harness.dart' show FakeRelay, options, relayUri;
 import 'window_core.dart';
 
+/// A provider set up from outside that answers for whichever user is signed
+/// in now, as `FirebaseUserAuth.forApp` does: [token] is read at each call.
+class _Current extends dart_app.AuthTokenProvider {
+  _Current(this.token);
+
+  final String Function() token;
+
+  @override
+  Future<dart_app.GetTokenResult> getAccessToken({
+    required bool forceRefresh,
+  }) async => dart_app.GetTokenResult(token());
+
+  @override
+  String? get uid => token();
+
+  @override
+  Stream<dart_app.AuthTokenChange> get onTokenChanged =>
+      const Stream<dart_app.AuthTokenChange>.empty();
+}
+
 class _Token extends dart_app.AuthTokenProvider {
   _Token(this.token);
 
@@ -54,21 +74,26 @@ void main() {
   // The incarnation of each call of the token factory.
   final List<int> factoryAskedIn = <int>[];
 
-  setUp(() async {
-    await DartFirebaseAnalytics.debugReset();
-    relay.reset();
-    incarnation = 0;
-    factoryAskedIn.clear();
+  void configure({fa.AnalyticsOptions options = const fa.AnalyticsOptions()}) {
     FirebaseAnalyticsDart.configure(
       transport: AnalyticsTransport.relay(relayUri),
       store: AnalyticsStore.memory(),
       httpClient: relay.client,
       useDartCore: false,
+      options: options,
       tokenProviderFor: (FirebaseApp app) {
         factoryAskedIn.add(incarnation);
         return _Token('token-n$incarnation');
       },
     );
+  }
+
+  setUp(() async {
+    await DartFirebaseAnalytics.debugReset();
+    relay.reset();
+    incarnation = 0;
+    factoryAskedIn.clear();
+    configure();
     FirebasePlatform.instance = core;
     core
       ..holdDelete = null
@@ -213,6 +238,98 @@ void main() {
       expect(factoryAskedIn, <int>[1, 2]);
     },
   );
+
+  /// Every request that carries an event named [name], as its
+  /// `Authorization` header.
+  List<String> sentWith(String name) => <String>[
+    for (final http.Request request in relay.requests)
+      if (request.body.contains('"$name"'))
+        '${request.headers['authorization']}',
+  ];
+
+  test('a firebase_app_dart app set up from outside, whose own provider '
+      'answers for the user signed in now: an event queued in the window of '
+      'n#1 is not sent when n#2 replaces the client, neither then nor '
+      'later', () async {
+    configure(
+      options: const fa.AnalyticsOptions(batchDelay: Duration(hours: 1)),
+    );
+    dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'queued-in-window',
+    ).authProvider = _Current(
+      () => 'token-n$incarnation',
+    );
+    final FirebaseApp first = await create('queued-in-window');
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    await DartFirebaseAnalytics.forApp(first).logEvent(name: 'window_event');
+    window.release();
+    await window.deleting;
+
+    final FirebaseApp second = await create('queued-in-window');
+    expect(await tokenSentFor(second), 'Bearer token-n2');
+    await (await FirebaseAnalyticsDart.clientFor(second)).flush();
+
+    expect(
+      sentWith('window_event'),
+      isEmpty,
+      reason: 'the event of the window of n#1 went out for n#2',
+    );
+    expect(relay.eventNames, contains('probe'));
+  });
+
+  test('a firebase_app_dart app set up from outside: the client of the '
+      'window of n#1, still held, sends nothing once another package put '
+      'its provider for n#2 on the app', () async {
+    configure(
+      options: const fa.AnalyticsOptions(batchDelay: Duration(hours: 1)),
+    );
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'held-client',
+    );
+    final FirebaseApp first = await create('held-client');
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    await DartFirebaseAnalytics.forApp(first).logEvent(name: 'window_event');
+    final fa.FirebaseAnalytics held = await FirebaseAnalyticsDart.clientFor(
+      first,
+    );
+    window.release();
+    await window.deleting;
+
+    final FirebaseApp second = await create('held-client');
+    other.dartAppFor(
+      second,
+      tokenProviderFor: (FirebaseApp app) => _Token('token-of-other-n2'),
+    );
+    expect((outside.authProvider as _Token).token, 'token-of-other-n2');
+    expect(held.isClosed, isFalse, reason: 'nothing told the held client');
+    await held.flush();
+
+    expect(
+      sentWith('window_event'),
+      isEmpty,
+      reason: 'the held client of n#1 sent with the provider of n#2',
+    );
+  });
+
+  test('a provider that another package installs on the app for the same '
+      'FlutterFire app is used by the client made before', () async {
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'same-app',
+    );
+    final FirebaseApp first = await create('same-app');
+    expect(await tokenSentFor(first), 'Bearer token-n1');
+    outside.authProvider = outside;
+    other.dartAppFor(
+      first,
+      tokenProviderFor: (FirebaseApp app) => _Token('token-of-other-n1'),
+    );
+    expect(await tokenSentFor(first), 'Bearer token-of-other-n1');
+  });
 
   test('a firebase_app_dart app set up from outside, used by n#1: the '
       'delete of n#1 closes the client, without a later use', () async {

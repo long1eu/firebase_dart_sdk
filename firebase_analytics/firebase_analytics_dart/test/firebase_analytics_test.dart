@@ -388,6 +388,44 @@ void main() {
       env.fa.elapse(const Duration(minutes: 1));
       expect(env.sent, hasLength(1));
     });
+
+    fakeTest('close(flush: false) sends nothing and drops the queue, also '
+        'from the store, so the next instance on the store does not send '
+        'it', (_Env env) {
+      final AnalyticsStore store = AnalyticsStore.memory();
+      final FirebaseAnalytics first = env.create(store: store);
+      final String clientId = env.wait(first.appInstanceId)!;
+      env.wait(first.logEvent(name: 'a'));
+      env.wait(first.logEvent(name: 'b'));
+      final Future<void> closing = first.close(flush: false);
+      expect(first.isClosed, isTrue);
+      expect(first.close(), same(closing), reason: 'the first close wins');
+      env.wait(closing);
+      env.fa.elapse(const Duration(minutes: 1));
+      expect(env.sent, isEmpty);
+
+      final FirebaseAnalytics second = env.create(store: store);
+      expect(env.wait(second.appInstanceId), clientId, reason: 'state kept');
+      expect(env.wait(second.queuedEventCount), 0);
+      env.wait(second.logEvent(name: 'c'));
+      env.wait(second.flush());
+      expect(env.sent.expand((_Sent s) => s.names), <String>['c']);
+      env.wait(second.close());
+    });
+
+    fakeTest('close(flush: false) while a send fails and waits for its retry: '
+        'the retry never comes', (_Env env) {
+      env.status = 503;
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      env.wait(analytics.flush());
+      final int failed = env.sent.length;
+      env.status = 204;
+      env.wait(analytics.close(flush: false));
+      env.fa.elapse(const Duration(hours: 1));
+      expect(env.sent, hasLength(failed));
+      expect(env.delivered, isEmpty);
+    });
   });
 
   fakeTest('events before and after setUserId go in separate requests', (

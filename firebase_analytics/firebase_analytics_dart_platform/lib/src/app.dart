@@ -63,6 +63,11 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// `FirebaseAuth` of a deleted app, and `FirebaseAuth.instanceFor` returns
 /// another one for the new app).
 ///
+/// Each factory must return a live provider made for the FlutterFire app it
+/// is given. A provider kept from an earlier app of the name (a cache keyed
+/// by the name, for example) is disposed or answers for that app's user, and
+/// this function cannot tell.
+///
 /// An existing app of that name without a host, or whose host is this
 /// FlutterFire app (one that `FirebaseApp.withOptions`,
 /// `cloud_firestore_dart_flutterfire` or another platform package of this
@@ -105,13 +110,23 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// of the delete on, the found app still holds that provider, and code that
 /// reads the app directly (not through a copy of this function) gets it:
 /// nothing runs at the end of a delete for a service that `firebase_core`
-/// forgot.
+/// forgot. That call does not delete the found app (it has no host): it
+/// installs the provider that the factory returns for the new app, which a
+/// client of the earlier app still held on the found app may then read. Each
+/// platform package keeps its own clients of an earlier app from using it.
+/// A client that copied the provider when it was made keeps the one of the
+/// window: a `cloud_firestore_dart` instance made then, with its
+/// `WriteBatch` and `Transaction` objects, until the next use of the
+/// Firestore platform package ends it.
 ///
 /// The app of the default FlutterFire app outside the web has no host, and
 /// the providers installed for it have none: `delete()` of that app always
 /// fails, after `firebase_core` disposed its services, so nothing is
 /// registered for it, its `firebase_app_dart` app is never deleted here and
-/// nothing is taken back from it.
+/// nothing is taken back from it. It keeps its providers after such a
+/// delete; one that the delete disposed (that of `firebase_auth`) gives no
+/// token from then on, so the requests fail closed instead of going as
+/// another user.
 ///
 /// The name is compared without leading and trailing white space, as
 /// `firebase_app_dart` keeps it.
@@ -296,6 +311,10 @@ bool servesStill(
 /// `firebase_app_dart` app that is not deleted with it (one that
 /// [dartAppFor] found). One [close] for each [owner]: a later call replaces
 /// it. What [close] throws is dropped.
+///
+/// `FirebaseApp.delete` of `firebase_core` awaits the dispose of this
+/// package's service, which awaits every [close]: a terminate or a flush that
+/// hangs delays the delete.
 ///
 /// Nothing is kept when [dartAppFor] registered nothing for the app (the
 /// default app outside the web, which is not deleted). A [close] given while

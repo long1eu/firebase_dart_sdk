@@ -25,7 +25,25 @@
   gets the earlier app, or the provider installed while the delete ran: nothing runs at the end of a delete for a
   service that `firebase_core` has forgotten. And the `firebase_app_dart` app of the default FlutterFire app outside the
   web has no host, and the providers installed for it have none: `delete()` of that app always fails, so its app is
-  never replaced and nothing is taken back from it.
+  never replaced and nothing is taken back from it. It keeps its providers after such a delete; one that the delete
+  disposed (that of `firebase_auth`) gives no token from then on, so its requests fail closed instead of going as
+  another user. A `firebase_app_dart` app set up from outside (without a host) is not deleted either: the first call
+  for the app created again removes the provider installed while the delete ran and installs one made for the new app,
+  which a client of the earlier app still held on that app may read. `FirebaseApp.delete()` awaits the closing of the
+  clients made for the app, so a terminate that hangs delays it. `tokenProviderFor` must return a live provider made
+  for the app it is given, not one kept from an earlier app of the name.
+- Limit: a `cloud_firestore_dart` instance takes its token provider when it starts. One started while the delete of
+  its FlutterFire app ran, on a `firebase_app_dart` app set up from outside, keeps the provider of that time, and so do
+  its `WriteBatch` and `Transaction` objects, until the next use of this package for the app created again terminates
+  it (or that app is deleted).
+- Ending an instance of an earlier FlutterFire app terminates its `cloud_firestore_dart` instance, which is shared by
+  everyone who uses that `firebase_app_dart` app and database: the listeners that `cloud_firestore_dart_flutterfire`
+  or another package opened on it end with `cancelled` too, and their writes not yet sent from a memory cache are
+  lost. This package cannot tell those users from a provider that is gone, so it terminates.
+- Not to be released before `firebase_database_dart_platform` has the same `dartAppFor` block (with the hosts, and
+  `firebase_app_dart` ^0.2.4): until then a `firebase_app_dart` app that the Realtime Database adapter creates while a
+  delete runs has no host, so this package keeps its provider for the app created again, and the Database adapter does
+  not delete an app that outlived its host.
 - A `firebase_app_dart` app that another package set up without a token provider gets the one of `tokenProviderFor`,
   as with the Storage, Realtime Database, Remote Config and Analytics adapters. Before, Firestore requests on that app
   went without a user. The Storage, Realtime Database, Remote Config and Analytics adapters now also delete the app

@@ -27,6 +27,21 @@ import 'fake_backend.dart';
 import 'harness.dart' show FixedToken, bucket, options;
 import 'window_core.dart';
 
+class _AppCheck extends dart_app.AppCheckTokenProvider {
+  _AppCheck(this.token);
+
+  final String token;
+
+  @override
+  Future<dart_app.AppCheckTokenResult> getToken({
+    required bool forceRefresh,
+  }) async => dart_app.AppCheckTokenResult(token);
+
+  @override
+  Stream<dart_app.AppCheckTokenResult> get onTokenChanged =>
+      const Stream<dart_app.AppCheckTokenResult>.empty();
+}
+
 void main() {
   final WindowCore core = WindowCore();
   final FakeBackend backend = FakeBackend();
@@ -300,6 +315,141 @@ void main() {
       reason: 'the upload of n#1 sent a request for n#3',
     );
     expect(dart_app.Firebase.apps, contains(same(outside)), reason: 'kept');
+  });
+
+  test('a firebase_app_dart app set up from outside: an upload of n#1 that '
+      'is still running when another package installs its provider for n#2 '
+      'on that app fails at its next request, before this instance is used '
+      'again, and sends nothing with the token of n#2', () async {
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'held-on-found',
+    );
+    final FirebaseApp first = await create('held-on-found');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final ({Future<String> outcome, void Function() release}) upload =
+        await heldUpload(storage);
+    window.release();
+    await window.deleting;
+
+    final FirebaseApp second = await create('held-on-found');
+    // The app from outside is kept, and the client of the upload reads its
+    // token provider at each request: the copy of another package replaces
+    // the provider of the window with one made for n#2.
+    other.dartAppFor(
+      second,
+      tokenProviderFor: (FirebaseApp app) => FixedToken('token-of-other-n2'),
+    );
+    expect((outside.authProvider as FixedToken).token, 'token-of-other-n2');
+    final int sentBefore = backend.requests.length;
+    upload.release();
+
+    expect(
+      await upload.outcome.timeout(const Duration(seconds: 10)),
+      'failed',
+      reason: 'the upload of n#1 went on for n#2',
+    );
+    expect(
+      backend.requests
+          .sublist(sentBefore)
+          .map((http.Request r) => '${r.headers['authorization']}'),
+      isEmpty,
+      reason: 'the upload of n#1 sent a request with the token of n#2',
+    );
+  });
+
+  test('a firebase_app_dart app set up from outside with its own provider: '
+      'an upload of n#1 still running when that provider is replaced (no '
+      'host before or after) fails at its next request', () async {
+    final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+      dartOptionsOf(options),
+      name: 'replaced-outside',
+    )..authProvider = FixedToken('token-of-outside-1');
+    final FirebaseApp first = await create('replaced-outside');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final ({Future<void> deleting, void Function() release}) window = await core
+        .startDelete(first);
+    final ({Future<String> outcome, void Function() release}) upload =
+        await heldUpload(storage);
+    window.release();
+    await window.deleting;
+    await create('replaced-outside');
+    outside.authProvider = FixedToken('token-of-outside-2');
+    final int sentBefore = backend.requests.length;
+    upload.release();
+
+    expect(await upload.outcome.timeout(const Duration(seconds: 10)), 'failed');
+    expect(backend.requests.sublist(sentBefore), isEmpty);
+  });
+
+  test(
+    'a firebase_app_dart app set up from outside, used by n#1: a '
+    'provider that another package installs on it for n#1 is used by the '
+    'client made before (the FlutterFire app of the client is current)',
+    () async {
+      final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(options),
+        name: 'installed-later',
+      );
+      final FirebaseApp first = await create('installed-later');
+      final FirebaseStorage storage = FirebaseStorage.instanceFor(
+        app: first,
+        bucket: bucket,
+      );
+      expect(await tokenSentBy(storage), 'Firebase token-n1');
+      // This package's factory has no App Check provider: the slot is empty
+      // until the other package fills it.
+      other.dartAppFor(
+        first,
+        appCheckProviderFor: (FirebaseApp app) => _AppCheck('app-check-n1'),
+      );
+      expect(outside.appCheckProviderHost, isNotNull);
+      final int before = backend.requests.length;
+      expect(await tokenSentBy(storage), 'Firebase token-n1');
+      expect(
+        backend.requests.sublist(before).single.headers['x-firebase-appcheck'],
+        'app-check-n1',
+      );
+    },
+  );
+
+  test('a setting replaces the client: the replaced one is closed when '
+      'nothing runs on it, and kept for an upload until it ends', () async {
+    final FirebaseApp first = await create('pruned');
+    final FirebaseStorage storage = FirebaseStorage.instanceFor(
+      app: first,
+      bucket: bucket,
+    );
+    final DartFirebaseStorage platform = DartFirebaseStorage.forApp(
+      first,
+      bucket,
+    );
+    for (int i = 1; i <= 5; i++) {
+      storage.setMaxOperationRetryTime(Duration(seconds: i));
+      expect(await tokenSentBy(storage), 'Firebase token-n1');
+    }
+    expect(platform.debugClientCount, 1);
+
+    final ({Future<String> outcome, void Function() release}) upload =
+        await heldUpload(storage);
+    storage.setMaxUploadRetryTime(const Duration(minutes: 5));
+    expect(await tokenSentBy(storage), 'Firebase token-n1');
+    expect(platform.debugClientCount, 2, reason: 'the upload runs on it');
+    upload.release();
+    expect(
+      await upload.outcome.timeout(const Duration(seconds: 10)),
+      'completed',
+    );
+    await pumpEventQueue();
+    expect(platform.debugClientCount, 1);
   });
 
   test('a client that a setting replaced in the window of n#1 '

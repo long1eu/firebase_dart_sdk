@@ -5,7 +5,9 @@ import 'package:firebase_analytics_dart_platform/src/app.dart';
 import 'package:firebase_analytics_dart_platform/src/default_store.dart';
 import 'package:firebase_analytics_dart_platform/src/errors.dart';
 import 'package:firebase_analytics_dart_platform/src/lifecycle.dart';
+import 'package:firebase_analytics_dart_platform/src/slot_guard.dart';
 import 'package:firebase_analytics_platform_interface/firebase_analytics_platform_interface.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -124,7 +126,9 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         .._sessionTimeout = null
         .._store = null
         .._listening = false;
-      await client?.close();
+      if (client != null) {
+        await _release(client);
+      }
     }
     AppActivity.instance.reset();
   }
@@ -162,7 +166,10 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   /// that was created for an app deleted since (also when it was created
   /// while that delete ran), or whose `firebase_app_dart` app is gone, is
   /// closed, and a new one is created for the app that holds the name now,
-  /// with a provider made for it. Calls that arrive meanwhile wait for the
+  /// with a provider made for it. That close sends nothing: the events still
+  /// queued in the old client are dropped, from the store too, as they would
+  /// go with the providers its `firebase_app_dart` app has now, which may be
+  /// those of the new app's user. Calls that arrive meanwhile wait for the
   /// close, so one client is created.
   Future<fa.FirebaseAnalytics> client() async {
     AppActivity.instance.attach();
@@ -177,21 +184,24 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
           servesStill(app, _incarnation, existing.app)) {
         break;
       }
-      unawaited(_closeClient());
+      // Not sent: the providers of its firebase_app_dart app may answer for
+      // the user of the app that holds the name now.
+      unawaited(_closeClient(flush: false));
     }
     return _client ?? _createClient();
   }
 
   /// Closes the client and forgets it; no client is created until the close
-  /// is over. Also called when the delete of the FlutterFire app starts.
-  Future<void> _closeClient() async {
+  /// is over. Also called, with [flush], when the delete of the FlutterFire
+  /// app starts. Without [flush] its queued events are dropped.
+  Future<void> _closeClient({bool flush = true}) async {
     final fa.FirebaseAnalytics? old = _client;
     if (old == null) {
       return _closing;
     }
     _client = null;
     _incarnation = null;
-    final Future<void> closing = old.close().catchError((Object _) {});
+    final Future<void> closing = _release(old, flush: flush);
     _closing = closing;
     try {
       await closing;
@@ -201,6 +211,18 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       }
     }
   }
+
+  /// The HTTP client of each client this package created.
+  static final Expando<SlotGuardClient> _guards = Expando<SlotGuardClient>();
+
+  /// Closes [client] and then its HTTP client; never throws.
+  static Future<void> _release(
+    fa.FirebaseAnalytics client, {
+    bool flush = true,
+  }) => client
+      .close(flush: flush)
+      .catchError((Object _) {})
+      .whenComplete(() => _guards[client]?.close());
 
   fa.FirebaseAnalytics _createClient() {
     final FirebaseApp? stored = appInstance;
@@ -233,23 +255,41 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         'Analytics with the API secret (AnalyticsTransport.direct).',
       );
     }
-    final fa.FirebaseAnalytics created = fa.FirebaseAnalytics(
-      dartAppFor(
-        app,
-        tokenProviderFor: settings.tokenProviderFor,
-        appCheckProviderFor: settings.appCheckProviderFor,
-      ),
-      measurementId: settings.measurementId,
-      transport: transport,
-      store: _store ??= settings.store ?? defaultStore(),
-      options: settings.options.copyWith(sessionTimeout: _sessionTimeout),
-      device: settings.device,
-      userLocation: settings.userLocation,
-      onWarning: settings.onWarning,
-      httpClient: settings.httpClient,
+    final dart_app.FirebaseApp dartApp = dartAppFor(
+      app,
+      tokenProviderFor: settings.tokenProviderFor,
+      appCheckProviderFor: settings.appCheckProviderFor,
     );
+    final Object? incarnation = incarnationOf(app);
+    // The client reads the token providers of dartApp at each request:
+    // events held past the delete of the FlutterFire app must not go with
+    // those that another package installs for the next app.
+    final SlotGuardClient guarded = SlotGuardClient(
+      settings.httpClient ?? http.Client(),
+      app: dartApp,
+      incarnation: incarnation,
+      ownsInner: settings.httpClient == null,
+    );
+    final fa.FirebaseAnalytics created;
+    try {
+      created = fa.FirebaseAnalytics(
+        dartApp,
+        measurementId: settings.measurementId,
+        transport: transport,
+        store: _store ??= settings.store ?? defaultStore(),
+        options: settings.options.copyWith(sessionTimeout: _sessionTimeout),
+        device: settings.device,
+        userLocation: settings.userLocation,
+        onWarning: settings.onWarning,
+        httpClient: guarded,
+      );
+    } on Object {
+      guarded.close();
+      rethrow;
+    }
+    _guards[created] = guarded;
     _client = created;
-    _incarnation = incarnationOf(app);
+    _incarnation = incarnation;
     closeWithApp(app, this, _closeClient);
     _started = true;
     debugOnClientCreated?.call(created);
@@ -288,6 +328,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         return action(current);
       }
       if (identical(current, _client)) {
+        unawaited(_release(current));
         // The client closed by itself: its firebase_app_dart app was deleted.
         // FlutterFire's Firebase.app throws no-app when the app it mirrors is
         // gone too; then nothing is created again.

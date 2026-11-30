@@ -126,8 +126,18 @@ class ErrorReporter {
     }
     _ready = _load();
     // A broadcast stream that closes with the app: nothing is held once the
-    // app is deleted.
-    _appDeleted = app.onDeleteApp.listen((_) => _closeUnsent());
+    // app is deleted. On an app deleted already it is closed and emits
+    // nothing: onDone, and the check below, close the reporter then.
+    _appDeleted = app.onDeleteApp.listen(
+      (_) => _closeUnsent(),
+      onDone: _closeUnsent,
+    );
+    try {
+      app.name;
+    } on StateError {
+      // Synchronously: a call right after the constructor finds it closed.
+      unawaited(_closeUnsent());
+    }
   }
 
   /// Closes this reporter when [app] is deleted.
