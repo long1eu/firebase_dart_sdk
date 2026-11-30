@@ -150,7 +150,6 @@ class FirebaseFirestore
   toString(): String
   useFirestoreEmulator(String host, int port, {bool sslEnabled}): void
   validateReference(DocumentReference<Object> docRef): void @internal
-typedef Firestore = FirebaseFirestore
 abstract class FirestoreDataConverter
   fromFirestore(QueryDocumentSnapshot<Map<String, Object>> snapshot): X0
   new FirestoreDataConverter()
@@ -186,7 +185,6 @@ class FirestoreException extends FirebaseException
   get message: String
   new FirestoreException({FirestoreErrorCode errorCode, String message, Object cause, StackTrace stackTrace})
   toString(): String
-typedef FirestoreSettings = Settings
 typedef FromFirestore = T Function(QueryDocumentSnapshot<Map<String, Object?>> snapshot)
 class GeoPoint
   ==(Object other): bool

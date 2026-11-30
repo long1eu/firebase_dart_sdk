@@ -33,7 +33,7 @@ missing on. With the Xcode used to test this package, apps themselves need iOS 1
 ```yaml
 dependencies:
   crypto: ^3.0.3                       # the SHA-256 of the raw nonce
-  firebase_auth_providers_dart: ^0.4.1 # the Firebase sign-in
+  firebase_auth_providers_dart: ^0.5.0 # the Firebase sign-in
   secure_flow: ^0.4.0                  # OAuthFlow (0.4.0 is not published yet)
   secure_flow_flutter: ^0.1.0-dev.1
 ```
@@ -70,7 +70,7 @@ Future<void> signInWithApple(FirebaseUserAuth auth) async {
 
   final AppleFullName? name = tokens.details.fullName;
   await auth.signInWithCredential(
-    AppleAuthProvider.credentialWithIDToken(tokens.idToken, rawNonce),
+    AppleAuthProvider.credentialWithIdToken(tokens.idToken, rawNonce),
   );
   // Only on the first sign-in, and never again: keep it now.
   if (name?.displayName != null && (auth.currentUser?.displayName ?? '').isEmpty) {
@@ -142,7 +142,7 @@ timeout or cancel is different: once `run` has thrown, a result that comes later
 
 Apple sends the name and the email **only on the first sign-in of a person to the app**. Later sign-ins have
 neither: `fullName` and `email` are null, and the name is not in the ID token. Firebase does not store the name
-from the credential either (`AppleAuthProvider.credentialWithIDToken` keeps it on the credential without sending
+from the credential either (`AppleAuthProvider.credentialWithIdToken` keeps it on the credential without sending
 it). Save it right after the first sign-in, as above with `updateProfile`. To get it again while testing, remove the
 app under Settings, Apple Account, Sign in with Apple (or appleid.apple.com, Sign in with Apple) and sign in again.
 

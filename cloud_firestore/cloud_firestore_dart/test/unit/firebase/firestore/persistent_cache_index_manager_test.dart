@@ -15,7 +15,6 @@ import '../../../util/test_util.dart' show doc, field, version;
 import 'clear_persistence_test.dart' show newApp, offlineSettings, openFixed;
 import 'local/mock/database_mock.dart';
 
-// ignore_for_file: deprecated_member_use_from_same_package
 
 void main() {
   int appCounter = 0;
@@ -338,7 +337,7 @@ void main() {
 
     test('also deletes the indexes of setIndexConfiguration', () async {
       final FirebaseFirestore firestore = await open();
-      await firestore.setIndexConfigurationFromJSON(
+      await firestore.setIndexConfigurationFromJson(
         '{"indexes": [{"collectionGroup": "coll", "fields": '
         '[{"fieldPath": "match", "order": "ASCENDING"}]}]}',
       );
@@ -374,7 +373,7 @@ void main() {
     // testCanConfigureIndexes (Android)
     test('configures the indexes of the definition', () async {
       final FirebaseFirestore firestore = await open();
-      await firestore.setIndexConfigurationFromJSON(restaurants);
+      await firestore.setIndexConfigurationFromJson(restaurants);
 
       final List<FieldIndex> configured = indexes(firestore)
         ..sort(FieldIndex.semanticCompare);
@@ -410,12 +409,12 @@ void main() {
       'replaces the configuration and keeps the indexes that stay',
       () async {
         final FirebaseFirestore firestore = await open();
-        await firestore.setIndexConfigurationFromJSON(restaurants);
+        await firestore.setIndexConfigurationFromJson(restaurants);
         final Set<int> before = indexes(
           firestore,
         ).map((FieldIndex i) => i.indexId).toSet();
 
-        await firestore.setIndexConfigurationFromJSON(
+        await firestore.setIndexConfigurationFromJson(
           '{"indexes": [{"collectionGroup": "restaurants", "fields": '
           '[{"fieldPath": "price", "order": "ASCENDING"}]}, '
           '{"collectionGroup": "cities", "fields": '
@@ -433,7 +432,7 @@ void main() {
         );
         expect(before, contains(price.indexId));
 
-        await firestore.setIndexConfigurationFromJSON('{"indexes": []}');
+        await firestore.setIndexConfigurationFromJson('{"indexes": []}');
         expect(indexes(firestore), isEmpty);
       },
     );
@@ -442,25 +441,25 @@ void main() {
     test('a bad definition fails and does not break the instance', () async {
       final FirebaseFirestore firestore = await open();
       await expectLater(
-        firestore.setIndexConfigurationFromJSON('{,'),
+        firestore.setIndexConfigurationFromJson('{,'),
         throwsArgumentError,
       );
       await expectLater(
-        firestore.setIndexConfigurationFromJSON(
+        firestore.setIndexConfigurationFromJson(
           '{"indexes": [{"collectionGroup": "restaurants", "fields": '
           '[{"fieldPath": "price", "order": "INVALID" ,]}]}',
         ),
         throwsArgumentError,
       );
       expect(indexes(firestore), isEmpty);
-      await firestore.setIndexConfigurationFromJSON(restaurants);
+      await firestore.setIndexConfigurationFromJson(restaurants);
       expect(indexes(firestore), hasLength(2));
     });
 
     test('fails without the persistent cache', () async {
       final FirebaseFirestore firestore = await open(persistent: false);
       await expectLater(
-        firestore.setIndexConfigurationFromJSON(restaurants),
+        firestore.setIndexConfigurationFromJson(restaurants),
         throwsStateError,
       );
     });
@@ -469,14 +468,14 @@ void main() {
       final FirebaseFirestore firestore = await open();
       await firestore.terminate();
       await expectLater(
-        firestore.setIndexConfigurationFromJSON(restaurants),
+        firestore.setIndexConfigurationFromJson(restaurants),
         throwsTerminated,
       );
     });
 
     test('a configured index serves cache queries once it is filled', () async {
       final FirebaseFirestore firestore = await open();
-      await firestore.setIndexConfigurationFromJSON(
+      await firestore.setIndexConfigurationFromJson(
         '{"indexes": [{"collectionGroup": "coll", "fields": '
         '[{"fieldPath": "match", "order": "ASCENDING"}]}]}',
       );
@@ -531,7 +530,7 @@ void main() {
           indexBackfill: IndexBackfillSettings(documentsPerRun: 7),
         ),
       );
-      await firestore.setIndexConfigurationFromJSON(config);
+      await firestore.setIndexConfigurationFromJson(config);
       await writeDocs(firestore, 20, 2);
       expect(await firestore.client.backfillIndexes(), 7);
     });
@@ -546,7 +545,7 @@ void main() {
           ),
         ),
       );
-      await firestore.setIndexConfigurationFromJSON(config);
+      await firestore.setIndexConfigurationFromJson(config);
       await writeDocs(firestore, 60, 2);
       await Future<void>.delayed(const Duration(milliseconds: 2500));
       // Nothing is left for a run by hand.
@@ -556,7 +555,7 @@ void main() {
 
     test('fillIndexes fills everything, over several runs', () async {
       final FirebaseFirestore firestore = await open();
-      await firestore.setIndexConfigurationFromJSON(config);
+      await firestore.setIndexConfigurationFromJson(config);
       await writeDocs(firestore, 250, 2);
       expect(await firestore.persistentCacheIndexManager!.fillIndexes(), 250);
       expect(await firestore.persistentCacheIndexManager!.fillIndexes(), 0);
@@ -566,7 +565,7 @@ void main() {
 
     test('fillIndexes stops at maxDocuments', () async {
       final FirebaseFirestore firestore = await open();
-      await firestore.setIndexConfigurationFromJSON(config);
+      await firestore.setIndexConfigurationFromJson(config);
       await writeDocs(firestore, 250, 2);
       final PersistentCacheIndexManager manager =
           firestore.persistentCacheIndexManager!;

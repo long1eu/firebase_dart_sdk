@@ -31,7 +31,7 @@ import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
 
 late FirebaseApp app;
-late Firestore firestore;
+late FirebaseFirestore firestore;
 late CollectionReference<Map<String, Object?>> users;
 late Query<Map<String, Object?>> query;
 late List<int> bundleBytes;
@@ -1532,9 +1532,8 @@ Future<void> performanceGuideLine176() async {
   // and a fill now, during a loading screen (at most 20,000 documents).
   await firestore.persistentCacheIndexManager?.fillIndexes(maxDocuments: 20000);
 
-  // An index for a query that automatic creation skips (deprecated API).
-  // ignore: deprecated_member_use
-  await firestore.setIndexConfigurationFromJSON('''
+  // An index for a query that automatic creation skips.
+  await firestore.setIndexConfigurationFromJson('''
   {
     "indexes": [
       {
@@ -1547,22 +1546,22 @@ Future<void> performanceGuideLine176() async {
   }''');
 }
 
-// ../../docs/guides/performance.md:246
-Future<void> performanceGuideLine246() async {
+// ../../docs/guides/performance.md:245
+Future<void> performanceGuideLine245() async {
   final Settings settings = Settings(
     cacheSettings: PersistentCacheSettings(sizeBytes: 200 * 1024 * 1024),
   );
 }
 
-// ../../docs/guides/performance.md:298
-Future<void> performanceGuideLine298() async {
+// ../../docs/guides/performance.md:297
+Future<void> performanceGuideLine297() async {
   final Stream<QuerySnapshot<Map<String, Object?>>> local = users
       .where('online', isEqualTo: true)
       .snapshots(source: ListenSource.cache);
 }
 
-// ../../docs/guides/performance.md:313
-Future<void> performanceGuideLine313() async {
+// ../../docs/guides/performance.md:312
+Future<void> performanceGuideLine312() async {
   final QuerySnapshot<Map<String, Object?>> page1 =
       await users.orderBy('name').limit(25).get();
   final QuerySnapshot<Map<String, Object?>> page2 = await users
@@ -1572,21 +1571,21 @@ Future<void> performanceGuideLine313() async {
       .get();
 }
 
-// ../../docs/guides/performance.md:332
-Future<void> performanceGuideLine332() async {
+// ../../docs/guides/performance.md:331
+Future<void> performanceGuideLine331() async {
   final AggregateQuerySnapshot snapshot = await users.where('active', isEqualTo: true).count().get();
   print(snapshot.count);
 }
 
-// ../../docs/guides/performance.md:373
-Future<void> performanceGuideLine373() async {
+// ../../docs/guides/performance.md:372
+Future<void> performanceGuideLine372() async {
   final LoadBundleTaskSnapshot progress = await firestore.loadBundle(bundleBytes).future;
   final Query<Map<String, Object?>>? latest = await firestore.namedQuery('latest-stories');
   final QuerySnapshot<Map<String, Object?>> firstScreen = await latest!.get(const GetOptions(source: Source.cache));
 }
 
-// ../../docs/guides/performance.md:392
-Future<void> performanceGuideLine392() async {
+// ../../docs/guides/performance.md:391
+Future<void> performanceGuideLine391() async {
   final DocumentSnapshot<Map<String, Object?>> cached = await users.doc('ada').get(const GetOptions(source: Source.cache));
 }
 

@@ -1,5 +1,7 @@
 ## 0.4.2 (unreleased)
 
+- The documentation of `AppleWebResult` and the README name `AppleAuthProvider.credentialWithIdToken` of
+  `firebase_auth_providers_dart`, whose deprecated `credentialWithIDToken` spelling 0.5.0 removes.
 - **New library `package:secure_flow/crypto.dart`**: `randomUnreservedString`, `constantTimeEquals` and
   `unverifiedJwtClaims`, the helpers the flows use for their secrets, for packages that build a sign-in on top of
   them and copied them until now. `unverifiedJwtClaims` returns the claims of a JWT **without verifying it** (no

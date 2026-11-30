@@ -39,11 +39,11 @@ names (`FirebaseFirestore`).
 
 | 0.1 | 0.2 | FlutterFire | Why |
 | --- | --- | --- | --- |
-| `Firestore` (class) | `FirebaseFirestore` | `FirebaseFirestore` | The name of the class in FlutterFire and Android. `Firestore` stays as a deprecated alias. |
-| `FirestoreSettings` | `Settings` | `Settings` | FlutterFire name. `FirestoreSettings` stays as a deprecated alias. |
+| `Firestore` (class) | `FirebaseFirestore` | `FirebaseFirestore` | The name of the class in FlutterFire and Android. `Firestore` was a deprecated alias until 0.4.0. |
+| `FirestoreSettings` | `Settings` | `Settings` | FlutterFire name. `FirestoreSettings` was a deprecated alias until 0.4.0. |
 | `Firestore.instanceFor(database: ...)` | `FirebaseFirestore.instanceFor(databaseId: ...)` | `instanceFor(databaseId: ...)` | FlutterFire parameter name. |
 | `Firestore.getNamedQuery(name)` | `FirebaseFirestore.namedQuery(name)` | none (`namedQueryGet`, see additions) | No `get` prefix on a Dart method that is not a getter; the JS SDK name. |
-| `Firestore.setIndexConfiguration(json)` (deprecated) | `FirebaseFirestore.setIndexConfigurationFromJSON(json)` (still deprecated) | `setIndexConfigurationFromJSON(json)` | FlutterFire name. Use `persistentCacheIndexManager` instead. |
+| `Firestore.setIndexConfiguration(json)` (deprecated) | `FirebaseFirestore.setIndexConfigurationFromJson(json)` | `setIndexConfigurationFromJSON(json)` | Dart casing of the FlutterFire name (the `JSON` spelling was removed in 0.4.0). Prefer `persistentCacheIndexManager` instead. |
 | `TransactionCallback<T>` | `TransactionHandler<T>` | `TransactionHandler<T>` | FlutterFire name. |
 | `FirestoreError` | `FirestoreException` | `FirebaseException` | It reports a failed operation, which is an `Exception` in Dart, not an `Error` (a bug in the program). See shape changes for its members. |
 | `DocumentSnapshot.ref` | `DocumentSnapshot.reference` | `reference` | FlutterFire name. |
@@ -131,7 +131,6 @@ names (`FirebaseFirestore`).
 | `FirebaseFirestore.useFirestoreEmulator(host, port, {sslEnabled = false})` | same | Before the first use only, like the setter. |
 | `runTransaction(..., {Duration timeout = 30 s})` | `timeout` | Fails with `deadline-exceeded` after the timeout and starts no new attempt. The attempt in flight is not cancelled: if it was committing, its writes may still take effect. |
 | `FirebaseFirestore.namedQueryGet(name, {GetOptions? options})` | `namedQueryGet` | Runs a named query of a loaded bundle; throws a `FirestoreException` with `not-found` when there is no such query. |
-| `QuerySnapshot.size` | `size` | FlutterFire name for the number of documents (`length` stays: `QuerySnapshot` is an `Iterable`). |
 | `FieldPath.components` | `components` | The field names of the path. |
 | `Timestamp.fromMicrosecondsSinceEpoch(us)`, `Timestamp.microsecondsSinceEpoch` | same | Names of `DateTime`. |
 | `FirestoreErrorCode.code` | none | The FlutterFire string of each code. |

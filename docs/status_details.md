@@ -61,7 +61,7 @@ Most proven first; [the evidence](why_this_library.md).
   (server timestamp, increment, min/max, array union/remove).
 - Data bundles and named queries, snapshots as JSON (in the format of the JS SDK), vector values
   with `findNearest`, App Check token plumbing, emulator support with a mock user token.
-- Persistent cache indexes (`persistentCacheIndexManager`, `setIndexConfigurationFromJSON`), and a
+- Persistent cache indexes (`persistentCacheIndexManager`, `setIndexConfigurationFromJson`), and a
   built-in detector of connectivity changes on the VM.
 - For Enterprise edition databases: the BSON value types, and Pipelines as a preview library
   (executed by the server).

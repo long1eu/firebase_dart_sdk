@@ -1,6 +1,5 @@
 // The additive Dart-style names: FirestoreErrorCode.fromCode, SetOptions.merge/mergeFields, and Iterable arguments of
 // Filter.or/and and FieldValue.arrayUnion/arrayRemove.
-// ignore_for_file: deprecated_member_use_from_same_package
 
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 import 'package:test/test.dart';

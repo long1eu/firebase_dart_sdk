@@ -1,5 +1,7 @@
 ## 0.2.2 (unreleased)
 
+- The constraint on `firebase_auth_providers_dart` is `^0.5.0` instead of `^0.4.3`. 0.5.0 removes deprecated
+  constants and `AppleAuthProvider.credentialWithIDToken` of that package, which this package does not use.
 - **Security:** needs `firebase_auth_providers_dart` 0.4.3, whose disposed client gives no token. The client that
   `FirebaseAuthDart.userAuthFor(app)` returned has no user and throws from `getAccessToken` once `app` is
   deleted, so a token provider that outlives the app fails its requests instead of sending them for the old

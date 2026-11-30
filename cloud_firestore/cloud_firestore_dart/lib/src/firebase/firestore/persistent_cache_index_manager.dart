@@ -87,7 +87,7 @@ class PersistentCacheIndexManager {
   }
 
   /// Removes all persistent cache indexes. This also deletes the indexes that
-  /// were configured with the deprecated `FirebaseFirestore.setIndexConfiguration`.
+  /// were configured with `FirebaseFirestore.setIndexConfigurationFromJson`.
   Future<void> deleteAllIndexes() {
     return _client.deleteAllFieldIndexes();
   }

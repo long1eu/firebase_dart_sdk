@@ -36,7 +36,7 @@ Future<void> main() async {
       .snapshots()
       .first;
   final double firstSnapshot = web.window.performance.now();
-  if (first.size != 0 || !first.metadata.isFromCache) {
+  if (first.isNotEmpty || !first.metadata.isFromCache) {
     throw StateError('unexpected first snapshot');
   }
 

@@ -62,11 +62,6 @@ void main() {
         throwsArgumentErrorWith(emptyPath('Firestore.doc')),
       );
       expect(
-        // ignore: deprecated_member_use_from_same_package
-        () => firestore.doc(''),
-        throwsArgumentErrorWith(emptyPath('Firestore.doc')),
-      );
-      expect(
         () => firestore.collection('coll').doc(''),
         throwsArgumentErrorWith(emptyPath('CollectionReference.doc')),
       );

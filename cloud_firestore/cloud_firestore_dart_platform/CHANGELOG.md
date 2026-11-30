@@ -1,5 +1,8 @@
 ## 0.1.4 (unreleased)
 
+- `setIndexConfigurationFromJSON` calls `setIndexConfigurationFromJson` of `cloud_firestore_dart`, whose
+  deprecated `setIndexConfigurationFromJSON` 0.4.0 removes. The constraint on `cloud_firestore_dart` is
+  `>=0.3.3 <0.5.0` instead of `>=0.2.0 <0.4.0`: 0.3.3 added `setIndexConfigurationFromJson`.
 - A `firebase_app_dart` app that another package set up without a token provider gets the one of `tokenProviderFor`,
   as with the Storage, Realtime Database, Remote Config and Analytics adapters. Before, Firestore requests on that app
   went without a user. The Storage, Realtime Database, Remote Config and Analytics adapters now also delete the app

@@ -10,11 +10,11 @@ environment:
   sdk: ^3.8.0
 
 dependencies:
-  cloud_firestore_dart: ^0.3.3
+  cloud_firestore_dart: ^0.4.0
   # The SQLite cache in the browser (IndexedDB or OPFS).
   cloud_firestore_dart_sqlite: ^0.1.3
   firebase_app_dart: ^0.2.3
-  firebase_storage_dart: ^0.2.1
+  firebase_storage_dart: ^0.3.0
   path: ^1.9.0
   # Pinned: the sqlite3.wasm file next to the page must be the build of this
   # exact version (see README.md), and 2.9.4 is the version the browser cache

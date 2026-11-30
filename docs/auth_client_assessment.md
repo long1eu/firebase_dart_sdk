@@ -54,8 +54,8 @@ API decisions, made additively:
   the enum without a default; it is what returning an unknown operation "as given" needs.
 - `userChanges()` keeps 0.2's behaviour (no initial event); the two new streams start with the current user, as
   FlutterFire's three do. Aligning `userChanges()` is a breaking change proposed for a later major version.
-- The provider classes are static (`GoogleAuthProvider.credential(...)`), with FlutterFire's names and constants
-  (`PROVIDER_ID`); they cannot be instantiated for `signInWithProvider`, which does not exist here.
+- The provider classes are static (`GoogleAuthProvider.credential(...)`), with FlutterFire's names (the ids are
+  `ProviderId` and `SignInMethod` constants); they cannot be instantiated for `signInWithProvider`, which does not exist here.
 
 FlutterFire coverage, recounted on `firebase_auth_platform_interface` 9.2.0 (the members that throw
 `UnimplementedError`: 36 on `FirebaseAuthPlatform`, 20 on `UserPlatform`, 11 multi-factor, 1

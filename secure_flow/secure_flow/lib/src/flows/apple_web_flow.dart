@@ -167,7 +167,7 @@ final class AppleWebUser {
 
 /// The result of an [AppleWebFlow]: Apple's ID token, and its authorization code when Apple sent
 /// one. The app decides what to do with them: sign in to Firebase
-/// (`AppleAuthProvider.credentialWithIDToken` with the raw nonce, or `signInWithApple` of
+/// (`AppleAuthProvider.credentialWithIdToken` with the raw nonce, or `signInWithApple` of
 /// `firebase_auth_providers_dart`), or send them to a backend of its own.
 ///
 /// [toString] leaves out the token and the code.

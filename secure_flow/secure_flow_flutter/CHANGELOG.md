@@ -1,5 +1,6 @@
 ## Unreleased
 
+- The README uses `AppleAuthProvider.credentialWithIdToken` and `firebase_auth_providers_dart: ^0.5.0`.
 - The nonce check of an ID token (`checkedIdToken`, the Apple presenter) uses `unverifiedJwtClaims` and
   `constantTimeEquals` of `package:secure_flow/crypto.dart` (`secure_flow` 0.4.2), not copies in this package. A
   token whose header or payload is not base64url without padding, or whose header is not a JSON object, is an

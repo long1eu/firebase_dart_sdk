@@ -130,10 +130,6 @@ class QuerySnapshot<T extends dynamic>
   @override
   int get length => snapshot.documents.length;
 
-  /// The number of documents in the QuerySnapshot: the FlutterFire and JS SDK name of [length].
-  @Deprecated('Use length')
-  int get size => length;
-
   /// Iterates over the documents of this snapshot in the order of the query.
   @override
   Iterator<QueryDocumentSnapshot<T>> get iterator {

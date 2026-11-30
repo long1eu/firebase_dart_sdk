@@ -79,7 +79,7 @@ Future<void> main() async {
           .collection('bench')
           .get(const GetOptions(source: Source.cache));
       result['read'] = now();
-      result['found'] = snapshot.size;
+      result['found'] = snapshot.length;
     } else {
       final DocumentSnapshot<Map<String, Object?>> snapshot = await doc.get(
         const GetOptions(source: Source.cache),

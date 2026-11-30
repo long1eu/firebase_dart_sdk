@@ -1,5 +1,7 @@
 ## 0.1.4 (unreleased)
 
+- The constraint on `cloud_firestore_dart` is `>=0.2.0 <0.5.0` instead of `>=0.2.0 <0.4.0`, so that the package
+  can be used with `cloud_firestore_dart` 0.4.0.
 - **Security: a `FlutterFireAuthTokenProvider` that outlives its `FirebaseApp` no longer gives tokens.** After
   `FirebaseApp.delete()`, `firebase_auth` (checked with 6.7.1 and later) attaches the disposed `FirebaseAuth` object to the next
   app of the same name, and fetches the ID token of whoever is signed in there. A provider that was still in use

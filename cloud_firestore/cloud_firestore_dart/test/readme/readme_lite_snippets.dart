@@ -13,7 +13,7 @@ import 'package:cloud_firestore_dart/lite.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 late FirebaseApp app;
-late Firestore firestore;
+late FirebaseFirestore firestore;
 
 // ../../docs/guides/lite.md:33
 Future<void> liteGuideLine33() async {

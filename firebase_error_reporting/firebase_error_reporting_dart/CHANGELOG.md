@@ -1,5 +1,6 @@
 ## Unreleased
 
+- The dev dependency on `firebase_auth_providers_dart` is `^0.5.0`.
 - The answer of a refused event no longer shows part of a secret where two secrets overlap in it: the covered
   ranges are marked first and replaced after, as in the transport's redaction. Each whitespace-separated part of a
   header value and the percent-decoded forms are redacted too, and control characters are removed from the answer.

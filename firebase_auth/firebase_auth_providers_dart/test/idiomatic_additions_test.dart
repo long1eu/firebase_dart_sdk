@@ -320,34 +320,6 @@ void main() {
   });
 
   group('names', () {
-    test('credentialWithIdToken equals the deprecated spelling', () {
-      final OAuthCredential a = AppleAuthProvider.credentialWithIdToken(
-        'id',
-        'nonce',
-      );
-      // ignore: deprecated_member_use_from_same_package
-      final OAuthCredential b = AppleAuthProvider.credentialWithIDToken(
-        'id',
-        'nonce',
-      );
-      expect(a.toJson(), b.toJson());
-      expect(a.providerId, ProviderId.apple);
-      expect(a.rawNonce, 'nonce');
-    });
-
-    test('the deprecated constants equal ProviderId and SignInMethod', () {
-      /* ignore_for_file: deprecated_member_use_from_same_package */
-      expect(GoogleAuthProvider.PROVIDER_ID, ProviderId.google);
-      expect(GoogleAuthProvider.GOOGLE_SIGN_IN_METHOD, SignInMethod.google);
-      expect(EmailAuthProvider.PROVIDER_ID, ProviderId.password);
-      expect(
-        EmailAuthProvider.EMAIL_LINK_SIGN_IN_METHOD,
-        SignInMethod.emailLink,
-      );
-      expect(PhoneAuthProvider.PROVIDER_ID, ProviderId.phone);
-      expect(PhoneAuthProvider.PHONE_SIGN_IN_METHOD, SignInMethod.phone);
-    });
-
     test('credentials of the email provider keep their sign-in method', () {
       expect(
         EmailAuthProvider.credential(

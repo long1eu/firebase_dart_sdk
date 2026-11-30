@@ -175,8 +175,8 @@ An index lets a query read the matching documents instead of scanning the collec
 two things matter.
 
 - **Automatic creation counts only documents that came from the backend, not pending writes.** A collection that exists
-  only as pending writes never gets an automatic index. Configure one with `setIndexConfigurationFromJSON` (deprecated,
-  but the only way to name an index) and let `fillIndexes` fill it. See
+  only as pending writes never gets an automatic index. Configure one with `setIndexConfigurationFromJson` (the only
+  way to name an index) and let `fillIndexes` fill it. See
   [Persistent cache indexes](offline_persistence.md#persistent-cache-indexes).
 - **The fill is fast again.** One scheduled run of 50 documents took up to 6.5 s with 1 million pending writes in
   small collections and now takes 2 ms. A complete fill of 1 million documents in `small` took about 106 s (it was

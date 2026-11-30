@@ -107,7 +107,7 @@ const String _generatedLite = 'test/readme/readme_lite_snippets.dart';
 /// What a snippet may assume to exist.
 const String _context = '''
 late FirebaseApp app;
-late Firestore firestore;
+late FirebaseFirestore firestore;
 late CollectionReference<Map<String, Object?>> users;
 late Query<Map<String, Object?>> query;
 late List<int> bundleBytes;
@@ -121,7 +121,7 @@ final RegExp _openLite = RegExp(r'^\s*```dart lite\s*$');
 /// What a Firestore Lite snippet may assume to exist.
 const String _liteContext = '''
 late FirebaseApp app;
-late Firestore firestore;
+late FirebaseFirestore firestore;
 ''';
 final RegExp _close = RegExp(r'^\s*```\s*$');
 final RegExp _classStart = RegExp(r'^(abstract\s+)?class\s');

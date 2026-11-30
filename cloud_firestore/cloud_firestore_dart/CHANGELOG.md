@@ -1,5 +1,13 @@
-## 0.3.4 (unreleased)
+## 0.4.0 (unreleased)
 
+- **Breaking: removed deprecated members.** Nobody depends on them yet, so they go now instead of in a later
+  release:
+  - the typedef `Firestore`, in the main library and in `lite.dart`: use `FirebaseFirestore`;
+  - the typedef `FirestoreSettings`, in the main library and in `lite.dart`: use `Settings`;
+  - `FirebaseFirestore.setIndexConfigurationFromJSON`: use `setIndexConfigurationFromJson`, or better
+    `persistentCacheIndexManager?.enableIndexAutoCreation()`;
+  - `QuerySnapshot.size`: use `length` (`QuerySnapshot` is an `Iterable` of its documents).
+- The dev dependencies on `firebase_auth_providers_dart` and `firebase_storage_dart` are `^0.5.0` and `^0.3.0`.
 - The gRPC channel limits each response message to 17 MiB, the limit of the Android and Node SDKs (the backend
   stores documents of up to 16 MiB). Before, there was no limit: `package:grpc` allocates the length a message
   announces, so a server could make the client allocate up to 4 GiB. A larger message ends its call with

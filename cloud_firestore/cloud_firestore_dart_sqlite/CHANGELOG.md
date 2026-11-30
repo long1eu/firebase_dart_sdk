@@ -1,5 +1,7 @@
 ## Unreleased
 
+- The constraint on `cloud_firestore_dart` is `>=0.2.0 <0.5.0` instead of `>=0.2.0 <0.4.0`, so that the package
+  can be used with `cloud_firestore_dart` 0.4.0.
 - `defaultStoragePrefix` and `defaultSqlite3Wasm` name the defaults of `sqliteOpener`; `setupWebOpfsWorker` is the
   file name of the OPFS worker that `setup_web` writes.
 - `SqliteWebSetupException.toString` names the problem and the cause; `SqliteOpfsException.toString` shows the result

@@ -113,8 +113,8 @@ What the client does:
   when the scan read at least 100 documents and more than twice as many documents as it returned.
 - Because a scan returns every match before the limit is applied, a limit query without selective filters
   (for example `orderBy('total', descending: true).limit(5)` on a large collection) returns as many documents
-  as it read, and never gets an index automatically. Configure one with the deprecated
-  `setIndexConfigurationFromJSON` instead.
+  as it read, and never gets an index automatically. Configure one with
+  `setIndexConfigurationFromJson` instead.
 - **Filling** (`local/index_backfiller.dart`) runs in the background, on the client's queue: by default the
   first run 15 seconds after the instance was created, then one run per minute, each run indexing at most
   **50 documents** across all collections (the fixed rate of the official SDKs). A new index on a collection of
@@ -168,7 +168,7 @@ version again, so a query served by the index does not miss it (the JS and Andro
   loading screen): it runs in batches of 100 documents (about 5 to 20 ms each, other operations run in between)
   until the indexes are up to date or `maxDocuments` were indexed.
 - For `orderBy` + `limit` queries on large collections, configure an index for the ordered field with
-  `setIndexConfigurationFromJSON` (deprecated, as in the other SDKs; it replaces the whole configuration).
+  `setIndexConfigurationFromJson` (deprecated in the other SDKs; it replaces the whole configuration).
 - Do not turn it on for short-lived processes or for small collections (under a few thousand documents a scan
   takes a few milliseconds, see above).
 - `deleteAllIndexes()` removes them all, for example if the file has grown too large.
@@ -190,9 +190,8 @@ final Settings settings = Settings(
 // and a fill now, during a loading screen (at most 20,000 documents).
 await firestore.persistentCacheIndexManager?.fillIndexes(maxDocuments: 20000);
 
-// An index for a query that automatic creation skips (deprecated API).
-// ignore: deprecated_member_use
-await firestore.setIndexConfigurationFromJSON('''
+// An index for a query that automatic creation skips.
+await firestore.setIndexConfigurationFromJson('''
 {
   "indexes": [
     {

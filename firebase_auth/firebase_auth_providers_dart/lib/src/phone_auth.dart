@@ -27,14 +27,6 @@ import 'package:firebase_auth_providers_dart/src/firebase_user_auth.dart';
 /// );
 /// ```
 abstract final class PhoneAuthProvider {
-  /// The provider id: `phone`.
-  @Deprecated('Use ProviderId.phone')
-  static const String PROVIDER_ID = 'phone';
-
-  /// The sign-in method of a phone number: `phone`.
-  @Deprecated('Use SignInMethod.phone')
-  static const String PHONE_SIGN_IN_METHOD = 'phone';
-
   /// The credential of [verificationId] (what [FirebaseUserAuth.verifyPhoneNumber] returned) and
   /// [verificationCode] (the code of the SMS), like
   /// `credential(withVerificationID:verificationCode:)` of the iOS SDK. Nothing is checked until

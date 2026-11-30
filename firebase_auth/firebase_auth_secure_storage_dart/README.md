@@ -20,7 +20,7 @@ covers Android, iOS and the data-protection keychain of signed macOS apps). Both
 
 ```yaml
 dependencies:
-  firebase_auth_providers_dart: ^0.4.0
+  firebase_auth_providers_dart: ^0.5.0
   firebase_auth_secure_storage_dart: ^0.1.0
 ```
 

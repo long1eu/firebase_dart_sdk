@@ -130,7 +130,7 @@ Compared with FlutterFire `main` [F] and Android [J/U].
 5. `snapshotsInSync`, `waitForPendingWrites`, `clearPersistence`, `useFirestoreEmulator`, `terminate` [F firestore.dart]: waitForPendingWrites M (sync engine: Android `waitForPendingWrites` [U]); clearPersistence S-M (persistence delete); `useFirestoreEmulator` S (set host/port/ssl); `snapshotsInSync` M.
 6. `ListenSource` (cache-only listeners) [F]: M.
 7. `GetOptions`: S.
-8. Index configuration (`setIndexConfigurationFromJSON`), `PersistentCacheIndexManager`, `VectorValue`, Pipelines [F]: out of scope; mark as non-goals.
+8. Index configuration (`setIndexConfigurationFromJson`), `PersistentCacheIndexManager`, `VectorValue`, Pipelines [F]: out of scope; mark as non-goals.
 9. `SnapshotOptions` (Android): this port exposes the same through `ServerTimestampBehavior` params; add a `SnapshotOptions` wrapper only if API parity with Android is the goal [U].
 10. `Firestore.collection` etc. path validation messages: fine.
 

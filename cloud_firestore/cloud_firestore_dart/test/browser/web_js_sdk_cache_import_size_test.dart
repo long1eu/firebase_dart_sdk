@@ -170,7 +170,7 @@ void main() {
         (await firestore
                 .collection('cached')
                 .get(const GetOptions(source: Source.cache)))
-            .size,
+            .length,
         documents,
       );
       report('read the documents from the cache');

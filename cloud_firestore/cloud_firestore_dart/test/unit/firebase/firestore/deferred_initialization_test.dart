@@ -1,4 +1,4 @@
-// Firestore.instanceFor returns at once; the client opens its cache and starts
+// FirebaseFirestore.instanceFor returns at once; the client opens its cache and starts
 // in the background, as the first task of its queue. These tests pin what that
 // must keep: operations wait for the initialization, the first user is known
 // before the cache is opened, a failed initialization fails the operations,

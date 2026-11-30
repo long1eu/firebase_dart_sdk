@@ -377,7 +377,7 @@ These are programming errors. Fix the code rather than catching them.
 | `StateError` | settings that mix `cacheSettings` with `persistenceEnabled` or `cacheSizeBytes` |
 | `StateError` | a `WriteBatch` used after `commit()`; a `Transaction` used after its attempt completed (for example a write in a callback that was not awaited) |
 | `StateError` | `limitToLast` without an `orderBy` |
-| `StateError` | `setIndexConfigurationFromJSON` (deprecated) without a persistent cache |
+| `StateError` | `setIndexConfigurationFromJson` without a persistent cache |
 | `FirestoreException` `failedPrecondition` | any call on a terminated instance ("The client has already been terminated."); calling `terminate()` again is allowed |
 | `FirestoreException` `failedPrecondition` | `clearPersistence()` before `terminate()`, or while a newer instance of the same app and database runs |
 | `FirestoreException` `invalidArgument` | the transaction rules above: reads after writes, `getQuery` in a read-write transaction, writes in a read-only one |

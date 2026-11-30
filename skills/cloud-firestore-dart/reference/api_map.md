@@ -35,7 +35,7 @@ Right: the name in this client, or "not available".
 | FF `ref.snapshots()`; JS `onSnapshot(ref, cb)` | `ref.snapshots().listen(cb)`; cancel the subscription to stop |
 | FF `snapshots(includeMetadataChanges: true)` | `snapshots(includeMetadataChanges: true)` |
 | FF `snapshots(source: ListenSource.cache)` | `snapshots(source: ListenSource.cache)` |
-| FF `querySnapshot.size`; JS `snap.size`, `snap.empty` | `querySnapshot.size`, `isEmpty` |
+| FF `querySnapshot.size`; JS `snap.size`, `snap.empty` | `querySnapshot.length`, `isEmpty` |
 | JS `snap.docChanges()` | `snap.docChanges` (a getter) |
 | FF/JS `change.doc` | `change.doc` |
 | JS `query(col, where('a', '==', 1), orderBy('a', 'desc'), limit(5))` | `col.where('a', isEqualTo: 1).orderBy('a', descending: true).limit(5)` |

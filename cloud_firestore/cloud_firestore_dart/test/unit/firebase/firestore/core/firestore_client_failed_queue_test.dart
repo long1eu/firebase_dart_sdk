@@ -26,13 +26,13 @@ final Matcher _alreadyFailed = predicate<Object>(
 void main() {
   checkTestsLeaveNothingBehind();
 
-  late Firestore firestore;
+  late FirebaseFirestore firestore;
   late DocumentReference<Map<String, Object?>> doc;
 
   setUp(() async {
     final FirebaseApp app = newApp('failed-queue-${const Uuid().v4()}');
     addTearDown(app.delete);
-    firestore = Firestore.instanceFor(app: app, settings: offlineSettings);
+    firestore = FirebaseFirestore.instanceFor(app: app, settings: offlineSettings);
     doc = firestore.doc('col/doc');
     // Starts the client.
     await doc

@@ -96,7 +96,6 @@ export 'src/firebase/firestore/aggregate_query.dart'
 export 'src/firebase/firestore/aggregate_query_snapshot.dart'
     hide AggregateQuerySnapshotInternal;
 export 'src/firebase/firestore/aggregate_source.dart';
-export 'src/firebase/firestore/aliases.dart';
 export 'src/firebase/firestore/blob.dart';
 export 'src/firebase/firestore/bson_object_id.dart';
 export 'src/firebase/firestore/bson_timestamp.dart';

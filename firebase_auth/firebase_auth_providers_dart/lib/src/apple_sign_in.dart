@@ -58,7 +58,7 @@ final class AppleSignInResult {
     this.providerAppTokens,
   });
 
-  /// `AppleAuthProvider.credentialWithIDToken(idToken, rawNonce)`, with the name of [user] when
+  /// `AppleAuthProvider.credentialWithIdToken(idToken, rawNonce)`, with the name of [user] when
   /// Apple sent one.
   final OAuthCredential credential;
 
@@ -184,7 +184,7 @@ Future<AppleSignInResult> authorizeWithApple({
   );
   final AppleWebUser? user = result.user;
   return AppleSignInResult(
-    credential: AppleAuthProvider.credentialWithIDToken(
+    credential: AppleAuthProvider.credentialWithIdToken(
       result.idToken,
       rawNonce,
       user == null || (user.firstName == null && user.lastName == null)
@@ -242,7 +242,7 @@ Future<AppleSignInResult> _withProviderApp(
     );
   }
   return AppleSignInResult(
-    credential: AppleAuthProvider.credentialWithIDToken(idToken, rawNonce),
+    credential: AppleAuthProvider.credentialWithIdToken(idToken, rawNonce),
     idToken: idToken,
     rawNonce: rawNonce,
     providerAppTokens: result as OAuthTokens,

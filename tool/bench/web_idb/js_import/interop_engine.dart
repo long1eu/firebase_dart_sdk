@@ -282,7 +282,7 @@ steps = <String, Future<void> Function()>{
   // B: the engine writes, as alice.
   'b-write': () async {
     final FirebaseFirestore firestore = await open();
-    await firestore.setIndexConfigurationFromJSON(cityIndex);
+    await firestore.setIndexConfigurationFromJson(cityIndex);
     // Over 1 MB of documents with no target, written first: the oldest sequence numbers.
     final String pad = 'x' * 40000;
     for (int i = 0; i < 32; i++) {
@@ -307,7 +307,7 @@ steps = <String, Future<void> Function()>{
         .snapshots(includeMetadataChanges: true)
         .firstWhere(
           (QuerySnapshot<Map<String, Object?>> s) =>
-              !s.metadata.isFromCache && s.size == 3,
+              !s.metadata.isFromCache && s.length == 3,
         );
     await firestore.collection('cities').get(server);
     await firestore.loadBundle(buildBundle()).future;
@@ -377,7 +377,7 @@ steps = <String, Future<void> Function()>{
   // D: the engine's index on `v`, then equality queries on the JS SDK's one.
   'd-write': () async {
     final FirebaseFirestore firestore = await open();
-    await firestore.setIndexConfigurationFromJSON(kindIndex);
+    await firestore.setIndexConfigurationFromJson(kindIndex);
     final Map<String, Object?> values = kindValues(firestore);
     for (final MapEntry<String, Object?> entry in values.entries) {
       await firestore.doc('kinds/${entry.key}').set(<String, Object?>{

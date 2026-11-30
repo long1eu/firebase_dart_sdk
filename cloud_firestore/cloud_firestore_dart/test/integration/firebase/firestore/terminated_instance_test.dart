@@ -377,14 +377,6 @@ final List<Entry> entries = <Entry>[
   // Persistent cache indexes. The getter of the manager keeps working after
   // terminate (see the test below); its methods fail.
   Entry(
-    'FirebaseFirestore.setIndexConfigurationFromJSON',
-    <String>{'FirebaseFirestore.setIndexConfigurationFromJSON'},
-    After.futureFails,
-    // ignore: deprecated_member_use_from_same_package
-    (Fixture f) =>
-        f.firestore.setIndexConfigurationFromJSON(_indexConfiguration),
-  ),
-  Entry(
     'FirebaseFirestore.setIndexConfigurationFromJson',
     <String>{'FirebaseFirestore.setIndexConfigurationFromJson'},
     After.futureFails,
@@ -681,7 +673,6 @@ void main() {
 
     test('terminate and shutdown can be repeated', () async {
       await fixture.firestore.terminate();
-      // ignore: deprecated_member_use_from_same_package
       await fixture.firestore.terminate();
     });
 
@@ -706,8 +697,7 @@ void main() {
       'setIndexConfiguration reports termination before a bad definition',
       () async {
         await expectLater(
-          // ignore: deprecated_member_use_from_same_package
-          fixture.firestore.setIndexConfigurationFromJSON('not json'),
+          fixture.firestore.setIndexConfigurationFromJson('not json'),
           throwsTerminated,
         );
       },

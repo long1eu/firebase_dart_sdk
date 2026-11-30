@@ -248,7 +248,7 @@ The Auth emulator: `FirebaseUserAuth.forApp(app, emulatorHost: '127.0.0.1:9099')
 | Listen | `ref.snapshots()` (a method) | same | same |
 | With metadata changes | `snapshots(includeMetadataChanges: true)` | same | same |
 | From the cache only | `snapshots(source: ListenSource.cache)` | same | same |
-| Query snapshot | `docs`, `docChanges`, `size`, `metadata` | same; it is also an `Iterable` of documents | same |
+| Query snapshot | `docs`, `docChanges`, `size`, `metadata` | `docs`, `docChanges`, `length`, `metadata`: it is an `Iterable` of documents | **different**: `length`, not `size` |
 | Document change | `change.doc`, `type`, `oldIndex`, `newIndex` | same | same |
 | Metadata | `metadata.isFromCache`, `metadata.hasPendingWrites` | same | same |
 | All listeners in sync | `snapshotsInSync()` (a method) | same | same |
@@ -303,7 +303,7 @@ The Auth emulator: `FirebaseUserAuth.forApp(app, emulatorHost: '127.0.0.1:9099')
 | End, clear the cache | `terminate()`, `clearPersistence()` | same | same |
 | Bundles | `loadBundle(Uint8List)` with `.stream` | `loadBundle(List<int>)` with `.stream` and `.future`; `loadBundleStream(Stream<List<int>>)` | more here |
 | Named queries | `namedQueryGet(name)` | same; also `namedQuery(name)` for the `Query` | same |
-| Cache indexes | `persistentCacheIndexManager()` (a method), `setIndexConfigurationFromJSON(json)` | `persistentCacheIndexManager` (a getter), `setIndexConfigurationFromJSON(json)` (deprecated) | **different**: a getter |
+| Cache indexes | `persistentCacheIndexManager()` (a method), `setIndexConfigurationFromJSON(json)` | `persistentCacheIndexManager` (a getter), `setIndexConfigurationFromJson(json)` | **different**: a getter; `Json`, not `JSON` |
 | Logging | `FirebaseFirestore.setLoggingEnabled(true)` | same, plus `FirebaseFirestore.setLogLevel(LogLevel.debug)` | same |
 | Pipelines | `firestore.pipeline()` | `firestore.pipeline()` from `package:cloud_firestore_dart/pipelines.dart` (preview, Enterprise edition) | same name |
 

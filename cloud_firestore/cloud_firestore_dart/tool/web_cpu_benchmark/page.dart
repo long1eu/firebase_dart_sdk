@@ -310,8 +310,8 @@ Future<void> queries(
     final QuerySnapshot<Map<String, Object?>> s = await coll
         .where('n', isEqualTo: docs ~/ 2)
         .get(cache);
-    if (s.size != 1) {
-      throw StateError('the filter found ${s.size}');
+    if (s.length != 1) {
+      throw StateError('the filter found ${s.length}');
     }
   });
   await measure('${prefix}_orderby_limit', () async {
@@ -319,8 +319,8 @@ Future<void> queries(
         .orderBy('n', descending: true)
         .limit(10)
         .get(cache);
-    if (s.size != 10 || s.docs.first.data()['n'] != docs - 1) {
-      throw StateError('orderBy and limit found ${s.size}');
+    if (s.length != 10 || s.docs.first.data()['n'] != docs - 1) {
+      throw StateError('orderBy and limit found ${s.length}');
     }
   });
   await measure('${prefix}_listener_first', () async {
@@ -328,8 +328,8 @@ Future<void> queries(
         .where('g', isEqualTo: 3)
         .snapshots()
         .first;
-    if (s.size != docs ~/ 10 || s.docChanges.length != s.size) {
-      throw StateError('the listener got ${s.size}');
+    if (s.length != docs ~/ 10 || s.docChanges.length != s.length) {
+      throw StateError('the listener got ${s.length}');
     }
   });
 }
@@ -378,7 +378,7 @@ Future<void> writeFanOut(int listeners) async {
           if (!first.isCompleted) {
             first.complete();
           }
-          if (s.size == writes && !all.isCompleted) {
+          if (s.length == writes && !all.isCompleted) {
             all.complete();
           }
         }),

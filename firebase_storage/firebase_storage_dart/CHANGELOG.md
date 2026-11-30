@@ -1,5 +1,9 @@
-## 0.2.2 (unreleased)
+## 0.3.0 (unreleased)
 
+- **Breaking: removed deprecated parameters.** Nobody depends on them yet, so they go now instead of in a later
+  release: the `clock`, `random` and `delay` parameters of the `FirebaseStorage` constructor. A test passes them
+  to `FirebaseStorage.test`, which takes the other parameters of the constructor too.
+- The dev dependency on `firebase_auth_providers_dart` is `^0.5.0`.
 - Tokens go over plain HTTP only to a loopback host by the rule of the other packages: `127.x.y.z` with each part
   at most 255 and without a leading zero, `localhost`, and `::1` in any spelling (`[0:0:0:0:0:0:0:1]` was
   refused). `127.999.1.1` and `127.0.0.01` no longer count as loopback. The emulator host still may carry tokens.

@@ -143,7 +143,7 @@ mode for a real project that has not been run yet; see [Known limitations](#know
 |---|---|---|
 | `getPersistentCacheIndexManager` | supported | `firestore.persistentCacheIndexManager` (null with a memory cache, as in JS) |
 | `enablePersistentCacheIndexAutoCreation`, `disable...`, `deleteAllPersistentCacheIndexes` | supported | `enableIndexAutoCreation()`, `disableIndexAutoCreation()`, `deleteAllIndexes()`; `test/integration/firebase/firestore/index_engine_test.dart`, `test/unit/firebase/firestore/persistent_cache_index_manager_test.dart` |
-| `setIndexConfiguration` (deprecated in JS) | supported | `firestore.setIndexConfigurationFromJSON(json)` (deprecated here too); `test/integration/firebase/firestore/indexing_test.dart` |
+| `setIndexConfiguration` (deprecated in JS) | supported | `firestore.setIndexConfigurationFromJson(json)`; `test/integration/firebase/firestore/indexing_test.dart` |
 | Indexes for queries with inequalities on several fields | not supported | Scanned instead, as in the JS SDK |
 | Queries served by a persistent cache index | supported, with fixes over JS | Three gaps that the JS and Android SDKs have are fixed here: after one of the client's own writes the index no longer misses documents that watch sends later at an older or equal version; a document that watch sends in a later snapshot at the same version is indexed too; and a limit query refills its window when the document at its edge arrived late from a lagging target. A query served by an index also no longer returns documents that do not match it. Compared with a scan of the cache by `test/unit/firebase/firestore/core/view_listeners_property_test.dart` ("with and without field indexes") |
 

@@ -183,7 +183,6 @@ class FirebaseFirestore
   runBatch((.WriteBatch) -> dart.async.Future batchFunction): Future<void>
   runTransaction((.Transaction) -> dart.async.Future updateFunction, {Duration timeout, int maxAttempts, bool readOnly, Timestamp readTime}): Future<dynamic>
   set settings=(Settings settings)
-  setIndexConfigurationFromJSON(String json): Future<void> @deprecated
   setIndexConfigurationFromJson(String json): Future<void>
   snapshotsInSync(): Stream<void>
   static get instance: FirebaseFirestore
@@ -193,7 +192,6 @@ class FirebaseFirestore
   terminate(): Future<void>
   useFirestoreEmulator(String host, int port, {bool sslEnabled}): void
   waitForPendingWrites(): Future<void>
-typedef Firestore = FirebaseFirestore
 abstract class FirestoreDataConverter
   fromFirestore(DocumentSnapshot<Map<String, Object>> snapshot, SnapshotOptions options): X0
   new FirestoreDataConverter()
@@ -229,7 +227,6 @@ class FirestoreException extends FirebaseException
   get message: String
   new FirestoreException({FirestoreErrorCode errorCode, String message, Object cause, StackTrace stackTrace})
   toString(): String
-typedef FirestoreSettings = Settings
 typedef FromFirestore = T Function(DocumentSnapshot<Map<String, Object?>> snapshot, SnapshotOptions? options)
 class GeoPoint
   ==(Object other): bool
@@ -436,7 +433,6 @@ class QuerySnapshot extends Iterable<QueryDocumentSnapshot<C1X0>>
   get isEmpty: bool
   get iterator: Iterator<QueryDocumentSnapshot<C1X0>>
   get length: int
-  get size: int @deprecated
   new QuerySnapshot.fromJson(FirebaseFirestore firestore, Map<String, Object> json, {FirestoreDataConverter<dynamic> converter})
   static final jsonType: String
   toJson(): Map<String, Object>

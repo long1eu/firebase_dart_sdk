@@ -1,5 +1,18 @@
-## 0.4.3 (unreleased)
+## 0.5.0 (unreleased)
 
+- **Breaking: removed deprecated members.** Nobody depends on them yet, so they go now instead of in a later
+  release:
+  - the `PROVIDER_ID` constants of `EmailAuthProvider`, `PhoneAuthProvider`, `GoogleAuthProvider`,
+    `AppleAuthProvider`, `FacebookAuthProvider`, `GithubAuthProvider`, `TwitterAuthProvider`,
+    `MicrosoftAuthProvider` and `YahooAuthProvider`: use `ProviderId.password`, `ProviderId.phone`,
+    `ProviderId.google` and so on;
+  - their sign-in method constants (`EMAIL_PASSWORD_SIGN_IN_METHOD`, `EMAIL_LINK_SIGN_IN_METHOD`,
+    `PHONE_SIGN_IN_METHOD`, `GOOGLE_SIGN_IN_METHOD`, `APPLE_SIGN_IN_METHOD`, `FACEBOOK_SIGN_IN_METHOD`,
+    `GITHUB_SIGN_IN_METHOD`, `TWITTER_SIGN_IN_METHOD`, `MICROSOFT_SIGN_IN_METHOD`, `YAHOO_SIGN_IN_METHOD`): use
+    `SignInMethod.emailPassword`, `SignInMethod.emailLink`, `SignInMethod.phone`, `SignInMethod.google` and so on;
+  - `AppleAuthProvider.credentialWithIDToken`: use `AppleAuthProvider.credentialWithIdToken`, which takes the same
+    arguments.
+- The dev dependency on `cloud_firestore_dart` is `^0.4.0`.
 - **Security: a disposed `FirebaseUserAuth` gives no token.** After `dispose()`, `getAccessToken` throws a
   `FirebaseUserAuthDisposedError` at once (it kept answering, and refreshing, for the last session), also when
   the instance is disposed while the token is refreshed; `currentUser`, `uid` and `refreshToken` are null, and

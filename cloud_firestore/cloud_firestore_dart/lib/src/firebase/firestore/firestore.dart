@@ -796,15 +796,6 @@ class FirebaseFirestore {
     return client.configureFieldIndexes(parseIndexConfiguration(json));
   }
 
-  /// The old spelling of [setIndexConfigurationFromJson].
-  @Deprecated(
-    'Use setIndexConfigurationFromJson, or better '
-    'persistentCacheIndexManager.enableIndexAutoCreation().',
-  )
-  Future<void> setIndexConfigurationFromJSON(String json) {
-    return setIndexConfigurationFromJson(json);
-  }
-
   /// The [PersistentCacheIndexManager] of this instance, or null when it uses a memory cache.
   ///
   /// Persistent cache indexes are optional indexes that only exist within the SDK to assist in local query execution;

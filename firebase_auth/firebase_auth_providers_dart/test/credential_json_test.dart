@@ -154,7 +154,7 @@ void main() {
             '"signInMethod":"twitter.com"}',
       ),
       'ID token and raw nonce': (
-        AppleAuthProvider.credentialWithIDToken(
+        AppleAuthProvider.credentialWithIdToken(
           'id-token',
           'raw-nonce',
           const AppleFullPersonName(givenName: 'Ada'),

@@ -475,7 +475,7 @@ await indexes?.enableIndexAutoCreation();
   complete at every moment.
 - `disableIndexAutoCreation()` stops creating indexes (existing ones stay in use);
   `deleteAllIndexes()` removes them all.
-- `Firestore.setIndexConfigurationFromJSON(json)` (deprecated, as in the other SDKs) configures the
+- `FirebaseFirestore.setIndexConfigurationFromJson(json)` (deprecated in the other SDKs) configures the
   indexes from a definition in the format of `firestore.indexes.json`; `queryScope` and
   `fieldOverrides` are ignored. It replaces the previous configuration.
 - All query forms can be served: comparison operators, `in` / `not-in`, `array-contains(-any)`,

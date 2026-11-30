@@ -9,7 +9,6 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/local/local_store.da
 import 'package:cloud_firestore_dart/src/firebase/firestore/local/persistance/index_manager.dart';
 import 'package:test/test.dart';
 
-// ignore_for_file: deprecated_member_use_from_same_package
 
 typedef Docs = Map<String, Map<String, Object?>>;
 typedef QueryBuilder =
@@ -112,7 +111,7 @@ Future<void> checkIndexedQueries({
     hasLength(docs.length),
   );
 
-  await firestore.setIndexConfigurationFromJSON(
+  await firestore.setIndexConfigurationFromJson(
     indexConfiguration(collection.id, indexes),
   );
   expect(localStore.getFieldIndexes(), hasLength(indexes.length));

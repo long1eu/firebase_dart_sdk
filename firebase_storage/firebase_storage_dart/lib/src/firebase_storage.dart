@@ -67,7 +67,8 @@ class FirebaseStorage {
   ///   rest of an upload of bytes or of a file in one request on the VM, and chunks of up to 16 MiB on the web
   ///   and for streams. A value is rounded down to a multiple of 256 KiB, with 256 KiB as the minimum; zero
   ///   or less is an [ArgumentError].
-  /// * [clock], [random] and [delay] are for tests; use [FirebaseStorage.test] for them.
+  ///
+  /// A test that needs its own clock, jitter or delay uses [FirebaseStorage.test].
   FirebaseStorage(
     FirebaseApp app, {
     String? bucket,
@@ -78,10 +79,6 @@ class FirebaseStorage {
     Duration requestTimeout = const Duration(minutes: 1),
     int maxConcurrentUploads = 8,
     int? maxUploadChunkSize,
-    @Deprecated('Use FirebaseStorage.test') DateTime Function()? clock,
-    @Deprecated('Use FirebaseStorage.test') double Function()? random,
-    @Deprecated('Use FirebaseStorage.test')
-    Future<void> Function(Duration duration)? delay,
   }) : this.test(
          app,
          bucket: bucket,
@@ -92,9 +89,6 @@ class FirebaseStorage {
          requestTimeout: requestTimeout,
          maxConcurrentUploads: maxConcurrentUploads,
          maxUploadChunkSize: maxUploadChunkSize,
-         clock: clock,
-         random: random,
-         delay: delay,
        );
 
   /// Creates an instance like the main constructor, with the [clock], [random] and [delay] that the retry

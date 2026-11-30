@@ -465,7 +465,7 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   Future<void> setIndexConfiguration(String indexConfiguration) {
     return guard(
       // ignore: deprecated_member_use
-      () => delegate.setIndexConfigurationFromJSON(indexConfiguration),
+      () => delegate.setIndexConfigurationFromJson(indexConfiguration),
     );
   }
 

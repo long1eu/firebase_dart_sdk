@@ -345,7 +345,7 @@ seconds or a code lifetime above one hour is refused as an unusable answer. To s
 `AppleWebFlow` signs a person in with Apple on Windows, Linux and the command line, and returns **Apple's** tokens: the
 ID token, the authorization code, and on a first sign-in the name and email. What the app does with them is its own
 choice: sign in to Firebase (`signInWithApple` of `firebase_auth_providers_dart`, or
-`AppleAuthProvider.credentialWithIDToken` with the raw nonce), or send them to a backend of its own. On macOS and iOS
+`AppleAuthProvider.credentialWithIdToken` with the raw nonce), or send them to a backend of its own. On macOS and iOS
 use Apple's native sheet instead (`AppleSignInPresenter` of `secure_flow_flutter`).
 
 **It needs a relay that the app supplies; without one, Sign in with Apple is not available on these systems.** Apple

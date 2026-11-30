@@ -60,12 +60,12 @@ void main() {
       expect(storage.bucket, 'b');
     });
 
-    test('the main constructor forwards the deprecated seams', () async {
+    test('the retry logic uses the seams', () async {
       int requests = 0;
       int clockCalls = 0;
       int randomCalls = 0;
       final List<Duration> delays = <Duration>[];
-      final FirebaseStorage storage = FirebaseStorage(
+      final FirebaseStorage storage = FirebaseStorage.test(
         newApp(),
         httpClient: MockClient((http.Request request) async {
           requests++;
@@ -73,17 +73,14 @@ void main() {
               ? http.Response('', 503)
               : http.Response('{"name":"o"}', 200);
         }),
-        // ignore: deprecated_member_use_from_same_package
         clock: () {
           clockCalls++;
           return DateTime.utc(2020);
         },
-        // ignore: deprecated_member_use_from_same_package
         random: () {
           randomCalls++;
           return 0.5;
         },
-        // ignore: deprecated_member_use_from_same_package
         delay: (Duration d) async => delays.add(d),
       );
       addTearDown(storage.close);

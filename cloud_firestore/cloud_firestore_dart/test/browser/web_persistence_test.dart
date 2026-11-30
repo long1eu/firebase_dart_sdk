@@ -305,7 +305,7 @@ void main() {
             'code', FirestoreErrorCode.unavailable)));
     // And it works against the backend.
     await firestore.collection(collection).doc('b').set(<String, Object?>{'b': 2});
-    expect((await firestore.collection(collection).get(GetOptions(source: Source.server))).size, 2);
+    expect((await firestore.collection(collection).get(GetOptions(source: Source.server))).length, 2);
   });
 
   persistenceTest('clearPersistence deletes the stored cache', () async {

@@ -1,5 +1,7 @@
 ## 0.2.2 (unreleased)
 
+- The constraint on `firebase_storage_dart` is `^0.3.0` instead of `^0.2.1`. 0.3.0 removes the deprecated test
+  parameters of the `FirebaseStorage` constructor, which this package does not use.
 - Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
   this package created for it, on every platform, as the Firestore platform package does; before, only the Dart core
   of Linux did. A FlutterFire app created again under the same name then gets a new `firebase_app_dart` app, and

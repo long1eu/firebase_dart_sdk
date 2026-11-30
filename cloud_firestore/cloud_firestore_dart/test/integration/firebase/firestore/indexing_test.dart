@@ -2,7 +2,6 @@
 // persistent_cache_index_manager.test.ts (see
 // notes/parity/integration_test_map.md).
 
-// ignore_for_file: deprecated_member_use_from_same_package
 
 import 'dart:async';
 
@@ -69,13 +68,13 @@ void main() {
 
   test('testCanConfigureIndexes', () async {
     final FirebaseFirestore db = await IntegrationTestUtil.testFirestore();
-    await db.setIndexConfigurationFromJSON(_validConfiguration);
+    await db.setIndexConfigurationFromJson(_validConfiguration);
   });
 
   test('testBadJsonDoesNotCrashClient', () async {
     final FirebaseFirestore db = await IntegrationTestUtil.testFirestore();
     await expectLater(
-      db.setIndexConfigurationFromJSON('{,'),
+      db.setIndexConfigurationFromJson('{,'),
       throwsArgumentError,
     );
     // The client still works.
@@ -87,13 +86,13 @@ void main() {
           (_) {},
           onError: (Object e) => expect(e, isA<FirestoreException>()),
         );
-    await db.setIndexConfigurationFromJSON(_validConfiguration);
+    await db.setIndexConfigurationFromJson(_validConfiguration);
   });
 
   test('testBadIndexDoesNotCrashClient', () async {
     final FirebaseFirestore db = await IntegrationTestUtil.testFirestore();
     await expectLater(
-      db.setIndexConfigurationFromJSON('''
+      db.setIndexConfigurationFromJson('''
 {
   "indexes": [
     {
@@ -112,7 +111,7 @@ void main() {
       throwsArgumentError,
     );
     // The client still works.
-    await db.setIndexConfigurationFromJSON(_validConfiguration);
+    await db.setIndexConfigurationFromJson(_validConfiguration);
   });
 
   Future<void> checkAutoIndexCreation(FirebaseFirestore db) async {

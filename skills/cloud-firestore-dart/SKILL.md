@@ -61,7 +61,7 @@ A name that is not in it does not exist.
 | `orderBy('a', descending: true)` | `orderBy('a', descending: true)` |
 | `Filter('a', isEqualTo: 1)`, `Filter.or(a, b)` | `Filter('a', isEqualTo: 1)`, `Filter.or([a, b])` |
 | `FieldPath(['a'])`, `FieldPath.documentId` | `FieldPath(['a'])`, `FieldPath.documentId` |
-| `querySnapshot.size`, `change.doc` | `querySnapshot.size`, `change.doc` |
+| `querySnapshot.size`, `change.doc` | `querySnapshot.length`, `change.doc` |
 | `count().get()` then `.count` | `count().get()` then `.count` |
 | `Timestamp.millisecondsSinceEpoch` | `Timestamp.millisecondsSinceEpoch` |
 | `FirebaseException`, `e.code == 'permission-denied'` | the same (`FirestoreException` extends it); `e.errorCode == FirestoreErrorCode.permissionDenied` |

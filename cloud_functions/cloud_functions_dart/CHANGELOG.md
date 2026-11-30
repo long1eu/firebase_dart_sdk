@@ -1,5 +1,7 @@
 ## Unreleased
 
+- The dev dependency on `firebase_auth_providers_dart` is `^0.5.0`.
+
 ### Breaking (unreleased API)
 
 The package has never been published, so these change the 0.1.0 API in place.

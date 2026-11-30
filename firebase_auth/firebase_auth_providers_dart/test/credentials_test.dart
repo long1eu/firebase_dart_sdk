@@ -70,7 +70,7 @@ void main() {
         },
       ),
       'Apple ID token and nonce': (
-        AppleAuthProvider.credentialWithIDToken('a-id', 'raw nonce/+='),
+        AppleAuthProvider.credentialWithIdToken('a-id', 'raw nonce/+='),
         <String, String>{
           'id_token': 'a-id',
           'providerId': 'apple.com',

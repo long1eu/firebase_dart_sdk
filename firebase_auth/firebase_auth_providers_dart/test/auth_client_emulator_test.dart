@@ -431,7 +431,7 @@ void main() {
                 'given_name': 'Ada',
               }),
             ),
-            'apple.com': (String s) => AppleAuthProvider.credentialWithIDToken(
+            'apple.com': (String s) => AppleAuthProvider.credentialWithIdToken(
               fakeIdToken(<String, Object?>{'sub': s}),
               'a raw nonce',
             ),

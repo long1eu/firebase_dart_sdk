@@ -101,7 +101,7 @@ class _MyDatabase implements Database {
   void close() {}
 }
 
-// Section 6. Renamed members (the old names are deprecated and still work).
+// Section 6. Renamed members.
 Future<void> renamedMembers(FirebaseFirestore firestore) async {
   // Before:
   //   final QuerySnapshot result = await firestore

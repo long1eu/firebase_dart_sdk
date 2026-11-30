@@ -7,7 +7,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/firestore.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/firestore_multi_db_component.dart';
 import 'package:test/test.dart';
 
-/// The instances created with `Firestore.instanceFor` that are still running,
+/// The instances created with `FirebaseFirestore.instanceFor` that are still running,
 /// as `app/database` names (the registry's own keys stay internal).
 List<String> runningFirestoreInstances() {
   return <String>[

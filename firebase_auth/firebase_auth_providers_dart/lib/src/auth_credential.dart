@@ -161,18 +161,6 @@ String _signInLinkOf(String code, String? tenantId) {
 /// await auth.reauthenticateWithCredential(credential);
 /// ```
 abstract final class EmailAuthProvider {
-  /// The provider id: `password`.
-  @Deprecated('Use ProviderId.password')
-  static const String PROVIDER_ID = 'password';
-
-  /// The sign-in method of an email address with a password: `password`.
-  @Deprecated('Use SignInMethod.emailPassword')
-  static const String EMAIL_PASSWORD_SIGN_IN_METHOD = 'password';
-
-  /// The sign-in method of an email link: `emailLink`.
-  @Deprecated('Use SignInMethod.emailLink')
-  static const String EMAIL_LINK_SIGN_IN_METHOD = 'emailLink';
-
   /// The credential of [email] and [password].
   static EmailAuthCredential credential({
     required String email,
@@ -445,14 +433,6 @@ class OAuthProvider {
 
 /// Google (`GoogleAuthProvider` of FlutterFire and of the JS SDK).
 abstract final class GoogleAuthProvider {
-  /// The provider id: `google.com`.
-  @Deprecated('Use ProviderId.google')
-  static const String PROVIDER_ID = 'google.com';
-
-  /// The sign-in method: `google.com`.
-  @Deprecated('Use SignInMethod.google')
-  static const String GOOGLE_SIGN_IN_METHOD = 'google.com';
-
   /// A credential with Google's [idToken] (from Google Sign-In; its audience must be a client id of the project)
   /// and/or [accessToken]. Throws an [ArgumentError] without a token.
   static OAuthCredential credential({String? idToken, String? accessToken}) =>
@@ -461,14 +441,6 @@ abstract final class GoogleAuthProvider {
 
 /// Sign in with Apple (`AppleAuthProvider` of FlutterFire; `OAuthProvider('apple.com')` of the JS SDK).
 abstract final class AppleAuthProvider {
-  /// The provider id: `apple.com`.
-  @Deprecated('Use ProviderId.apple')
-  static const String PROVIDER_ID = 'apple.com';
-
-  /// The sign-in method: `apple.com`.
-  @Deprecated('Use SignInMethod.apple')
-  static const String APPLE_SIGN_IN_METHOD = 'apple.com';
-
   /// A credential with an access token of Apple.
   static OAuthCredential credential(String accessToken) =>
       _oauth(ProviderId.apple, accessToken: accessToken);
@@ -486,26 +458,10 @@ abstract final class AppleAuthProvider {
     rawNonce: rawNonce,
     appleFullPersonName: appleFullPersonName,
   );
-
-  /// [credentialWithIdToken] under the name of FlutterFire.
-  @Deprecated('Use credentialWithIdToken')
-  static OAuthCredential credentialWithIDToken(
-    String idToken,
-    String rawNonce, [
-    AppleFullPersonName? appleFullPersonName,
-  ]) => credentialWithIdToken(idToken, rawNonce, appleFullPersonName);
 }
 
 /// Facebook (`FacebookAuthProvider` of FlutterFire and of the JS SDK).
 abstract final class FacebookAuthProvider {
-  /// The provider id: `facebook.com`.
-  @Deprecated('Use ProviderId.facebook')
-  static const String PROVIDER_ID = 'facebook.com';
-
-  /// The sign-in method: `facebook.com`.
-  @Deprecated('Use SignInMethod.facebook')
-  static const String FACEBOOK_SIGN_IN_METHOD = 'facebook.com';
-
   /// A credential with a Facebook access token.
   static OAuthCredential credential(String accessToken) =>
       _oauth(ProviderId.facebook, accessToken: accessToken);
@@ -513,14 +469,6 @@ abstract final class FacebookAuthProvider {
 
 /// GitHub (`GithubAuthProvider` of FlutterFire and of the JS SDK).
 abstract final class GithubAuthProvider {
-  /// The provider id: `github.com`.
-  @Deprecated('Use ProviderId.github')
-  static const String PROVIDER_ID = 'github.com';
-
-  /// The sign-in method: `github.com`.
-  @Deprecated('Use SignInMethod.github')
-  static const String GITHUB_SIGN_IN_METHOD = 'github.com';
-
   /// A credential with a GitHub OAuth access token.
   static OAuthCredential credential(String accessToken) =>
       _oauth(ProviderId.github, accessToken: accessToken);
@@ -528,14 +476,6 @@ abstract final class GithubAuthProvider {
 
 /// Twitter, now X (`TwitterAuthProvider` of FlutterFire and of the JS SDK): OAuth 1.0a.
 abstract final class TwitterAuthProvider {
-  /// The provider id: `twitter.com`.
-  @Deprecated('Use ProviderId.twitter')
-  static const String PROVIDER_ID = 'twitter.com';
-
-  /// The sign-in method: `twitter.com`.
-  @Deprecated('Use SignInMethod.twitter')
-  static const String TWITTER_SIGN_IN_METHOD = 'twitter.com';
-
   /// A credential with the OAuth 1.0a [accessToken] and token [secret].
   static OAuthCredential credential({
     required String accessToken,
@@ -545,14 +485,6 @@ abstract final class TwitterAuthProvider {
 
 /// Microsoft (`MicrosoftAuthProvider` of FlutterFire; `OAuthProvider('microsoft.com')` of the JS SDK).
 abstract final class MicrosoftAuthProvider {
-  /// The provider id: `microsoft.com`.
-  @Deprecated('Use ProviderId.microsoft')
-  static const String PROVIDER_ID = 'microsoft.com';
-
-  /// The sign-in method: `microsoft.com`.
-  @Deprecated('Use SignInMethod.microsoft')
-  static const String MICROSOFT_SIGN_IN_METHOD = 'microsoft.com';
-
   /// A credential with Microsoft's [idToken] and/or [accessToken] (`OAuthProvider('microsoft.com').credential`;
   /// FlutterFire has no such method). The audience of the ID token must be the application id configured for the
   /// provider in the project.
@@ -562,14 +494,6 @@ abstract final class MicrosoftAuthProvider {
 
 /// Yahoo (`YahooAuthProvider` of FlutterFire; `OAuthProvider('yahoo.com')` of the JS SDK).
 abstract final class YahooAuthProvider {
-  /// The provider id: `yahoo.com`.
-  @Deprecated('Use ProviderId.yahoo')
-  static const String PROVIDER_ID = 'yahoo.com';
-
-  /// The sign-in method: `yahoo.com`.
-  @Deprecated('Use SignInMethod.yahoo')
-  static const String YAHOO_SIGN_IN_METHOD = 'yahoo.com';
-
   /// A credential with a Yahoo access token (FlutterFire's shape). For an ID token use
   /// `OAuthProvider('yahoo.com').credential(idToken: ...)`.
   static OAuthCredential credential(String accessToken) =>

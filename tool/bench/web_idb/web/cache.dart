@@ -138,14 +138,14 @@ Future<void> measure(String kind, String tag, int total, Map<String, Object?> re
     t = now();
     final QuerySnapshot<Map<String, Object?>> snapshot = await entry.value.get(fromCache);
     result[entry.key] = now() - t;
-    sizes[entry.key] = snapshot.size;
+    sizes[entry.key] = snapshot.length;
   }
 
   t = now();
   unawaited(firestore.doc('big/new').set(data(-1)).catchError((Object _) {}));
   final QuerySnapshot<Map<String, Object?>> afterWrite = await limit.get(fromCache);
   result['write_then_limit_query'] = now() - t;
-  sizes['write_then_limit_query'] = afterWrite.size;
+  sizes['write_then_limit_query'] = afterWrite.length;
   // The new document has the lowest n: it must be the first result.
   result['writeSeen'] = afterWrite.docs.isNotEmpty && afterWrite.docs.first.id == 'new';
 

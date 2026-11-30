@@ -359,8 +359,8 @@ void main() {
       );
       expect(c.toString(), isNot(contains(verificationIdSecret)));
       expect(c.toString(), isNot(contains(code)));
-      expect(c.providerId, PhoneAuthProvider.PROVIDER_ID);
-      expect(c.signInMethod, PhoneAuthProvider.PHONE_SIGN_IN_METHOD);
+      expect(c.providerId, ProviderId.phone);
+      expect(c.signInMethod, SignInMethod.phone);
     });
   });
 

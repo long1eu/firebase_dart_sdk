@@ -123,7 +123,7 @@ Future<void> seed(
         .collection('rb')
         .where('a', isEqualTo: a)
         .get();
-    size += snapshot.size;
+    size += snapshot.length;
   }
   result['seed'] = now() - start;
   result['size'] = size;
@@ -172,15 +172,15 @@ Future<void> measure(
           }
           return found;
         },
-        'whole': () async => (await collection.get(fromCache)).size,
+        'whole': () async => (await collection.get(fromCache)).length,
         'eq': () async =>
-            (await collection.where('a', isEqualTo: 7).get(fromCache)).size,
+            (await collection.where('a', isEqualTo: 7).get(fromCache)).length,
         'ord': () async =>
             (await collection
                     .orderBy('order', descending: true)
                     .limit(20)
                     .get(fromCache))
-                .size,
+                .length,
       };
   for (final MapEntry<String, Future<int> Function()> entry in cases.entries) {
     final double divisor = entry.key == 'point' ? pointReads.toDouble() : 1;

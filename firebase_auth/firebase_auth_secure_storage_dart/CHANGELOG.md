@@ -1,5 +1,7 @@
 ## 0.1.2 (unreleased)
 
+- The constraint on `firebase_auth_providers_dart` is `^0.5.0` instead of `^0.4.2`. 0.5.0 removes deprecated
+  constants this package does not use.
 - The constraint on `firebase_auth_providers_dart` is `^0.4.2` instead of `^0.4.0`, the version this package is
   developed and tested with.
 
