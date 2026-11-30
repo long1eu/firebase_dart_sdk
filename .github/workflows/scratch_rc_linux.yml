@@ -1,0 +1,60 @@
+name: Scratch Remote Config on Linux
+on:
+  push:
+    branches: [scratch/rc-linux-example]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.47.8
+          cache: false
+      - name: Install the Linux desktop toolchain and the screenshot tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev lld llvm \
+            xvfb xdotool imagemagick tesseract-ocr dbus-x11 dbus-daemon fonts-dejavu-core fonts-roboto bc libgl1-mesa-dri
+      - name: Build the example as it is, release
+        working-directory: examples/flutterfire_remote_config_on_linux
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/out"; OUT=$RUNNER_TEMP/out
+          # Only the shape of a key (the client checks it), made here; it is no one's key.
+          mkdir -p "$RUNNER_TEMP/work"; KEY="AI""za$(printf 'x%.0s' $(seq 35))"; echo "$KEY" > "$RUNNER_TEMP/work/placeholder_key"
+          { uname -a; cat /etc/os-release; flutter --version; git rev-parse HEAD; git log -1 --format=%s; } | tee "$OUT/environment.txt"
+          flutter config --no-analytics
+          flutter pub get 2>&1 | tee "$OUT/pub_get.log"
+          flutter build linux --release \
+            "--dart-define=API_KEY=$KEY" --dart-define=APP_ID=1:123456789012:web:abcdef0123456789 \
+            --dart-define=PROJECT_ID=fake-project --dart-define=SENDER_ID=123456789012 2>&1 | tee "$OUT/build_release.log"
+          git diff --stat | tee "$OUT/git_diff_after_build.txt"; git status --porcelain | tee -a "$OUT/git_diff_after_build.txt"
+          cp .flutter-plugins-dependencies "$OUT/flutter-plugins-dependencies.json"
+          find .dart_tool -name dart_plugin_registrant.dart -exec cp {} "$OUT/dart_plugin_registrant.dart" \;
+          (cd build/linux/x64/release/bundle && find . -type f | xargs ls -l; file flutterfire_remote_config_on_linux) | tee "$OUT/bundle.txt"
+          # Fetches the debug engine while there is a network; the checks below have none.
+          flutter precache --linux
+      - name: Run against the local fake, with no network
+        run: |
+          WORK=$RUNNER_TEMP/work; mkdir -p "$WORK"
+          bash scratch_rc/make_certs.sh "$WORK"
+          sudo --preserve-env=PATH,CI,FLUTTER_SUPPRESS_ANALYTICS env "PATH=$PATH" unshare --net --mount \
+            bash "$PWD/scratch_rc/outer.sh" "$WORK" "$RUNNER_TEMP/out" "$(id -un)" 2>&1 | tee "$RUNNER_TEMP/run.log"
+          cp "$RUNNER_TEMP/run.log" "$RUNNER_TEMP/out/run.log"
+          exit "${PIPESTATUS[0]}"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rc-linux
+          path: ${{ runner.temp }}/out
+          retention-days: 7
