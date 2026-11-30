@@ -125,7 +125,8 @@ final Random _random = Random.secure();
 /// store, a failed read, an [Error], a failed final delete, which is tried
 /// once more), except after a write that failed as unavailable, which stores
 /// nothing. A failure of that clean-up is not reported over the result. No
-/// probe value is put in an exception.
+/// probe value is put in an exception. After a write that timed out, the
+/// clean-up can wait for a timeout of its own (about 25 seconds on D-Bus).
 Future<SecretStoreProbe> probeSecretStore(
   SecretStore store, {
   required String accountPrefix,

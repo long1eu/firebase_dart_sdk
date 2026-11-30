@@ -1992,23 +1992,6 @@ jobs:
             echo "::error::No integration test of the login keychain passed, or one was skipped."
             exit 1
           fi
-      # A throwaway keychain, made the default and only keychain of the runner's user for the test and
-      # locked, read by a process without user interaction: errSecInteractionNotAllowed must come back
-      # as locked, not as no secret.
-      - name: Run the locked keychain test (secure_flow_store)
-        if: ${{ !cancelled() }}
-        working-directory: secure_flow/secure_flow_store
-        env:
-          SECURE_FLOW_STORE_LOCKED_KEYCHAIN: '1'
-        run: |
-          set -o pipefail
-          dart pub get
-          dart test --reporter expanded --no-color test/integration/macos_locked_keychain_test.dart 2>&1 \
-            | tee "$RUNNER_TEMP/secure_storage_macos_locked.log"
-          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_macos_locked.log"; then
-            echo "::error::The locked keychain test did not pass, or was skipped."
-            exit 1
-          fi
       - name: Run the integration tests (firebase_auth_secure_storage_dart)
         if: ${{ !cancelled() }}
         working-directory: firebase_auth/firebase_auth_secure_storage_dart
@@ -2021,6 +2004,37 @@ jobs:
             | tee "$RUNNER_TEMP/secure_auth_storage_macos.log"
           if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_auth_storage_macos.log"; then
             echo "::error::The integration test of SecureAuthStorage on the login keychain did not pass, or was skipped."
+            exit 1
+          fi
+
+  # macOS: a locked throwaway keychain, made the default and only keychain of the runner's user for
+  # the test (and put back), read and written by a process without user interaction. The read must
+  # not come back null, nothing may fall back, and the item must be kept; macOS 26 answers
+  # errSecAuthFailed (-25293) there. Deterministic, so required, apart from the login keychain job.
+  secure-storage-macos-locked:
+    name: Secure storage on a locked keychain (macOS)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.securestorage == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Run the locked keychain test (secure_flow_store)
+        working-directory: secure_flow/secure_flow_store
+        env:
+          SECURE_FLOW_STORE_LOCKED_KEYCHAIN: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/integration/macos_locked_keychain_test.dart 2>&1 \
+            | tee "$RUNNER_TEMP/secure_storage_macos_locked.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_macos_locked.log"; then
+            echo "::error::The locked keychain test did not pass, or was skipped."
             exit 1
           fi
 

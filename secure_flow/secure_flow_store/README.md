@@ -11,8 +11,8 @@ instead.
 
 > **Status: 0.1.0, not published yet.** Unit-tested with fakes on any system. The integration tests run against the
 > real store of each system in CI, on GitHub-hosted runners: libsecret with gnome-keyring on Ubuntu (a locked
-> collection included) and DPAPI on Windows, both required; the login keychain and a locked throwaway keychain on
-> macOS, in a job that is allowed to fail. See [Integration tests](#integration-tests).
+> collection included) and DPAPI on Windows, both required; on macOS a locked throwaway keychain in a required job and
+> the login keychain in a job that is allowed to fail. See [Integration tests](#integration-tests).
 
 ## Use
 
@@ -96,14 +96,15 @@ ever put in an exception. `classifySecretStoreFailure(error)` says what the fail
 | Result | System | Cause |
 | --- | --- | --- |
 | `unavailable` | any | the native library could not be loaded (`dlopen`); a system other than macOS, Linux or Windows |
-| | macOS | `errSecNotAvailable` (-25291), `errSecNoDefaultKeychain` (-25307) |
-| | Linux | no session bus: `g-io-error-quark` 1 (the socket does not exist) or 39 (refused), or 0 with "Cannot autolaunch" (no address and no display) |
-| | Windows | `CryptProtectData` with `ERROR_ACCESS_DENIED` (5): no interactive logon; `LOCALAPPDATA` not set |
-| `locked` | macOS | `errSecInteractionNotAllowed` (-25308): a locked keychain that cannot prompt |
-| | Linux | `secret-error` 2: a locked collection, for a write, and for a read that finds nothing while the default collection is locked |
-| | Windows | `CryptUnprotectData` with `ERROR_ACCESS_DENIED` (5): a file written in the user's desktop session, read from a service or a scheduled task |
-| `unreachable` | Linux | any other `g-io-error-quark` (a timeout, a cancelled call, a closed connection) or `g-dbus-error-quark` error (no Secret Service on the bus yet, no reply, access denied, gnome-keyring without a login collection) |
-| `other` | any | everything else, which may concern one stored value: a value that does not decrypt or is not UTF-8, a file that cannot be read, a denied or cancelled prompt on macOS |
+| | macOS | `errSecNotAvailable` (-25291), `errSecNoDefaultKeychain` (-25307; the login keychain may still be readable) |
+| | Linux | no session bus: `g-io-error-quark` 1 (the socket does not exist) or 39 (refused), or 0 with "Cannot autolaunch" (no address and no display; a translated message is `unreachable`) |
+| | Linux | `SecretService.absent`: a call failed, nothing owns `org.freedesktop.secrets` on the bus and no service can be started for it (`NameHasOwner`, `ListActivatableNames`): a minimal desktop, KeePassXC with its integration off or not started yet, a snap or Flatpak without access to the name |
+| | Windows | `CryptProtectData` with `ERROR_ACCESS_DENIED` (5) and no `.dpapi` file in the directory: no interactive logon; `LOCALAPPDATA` not set (the files may sit at their usual path) |
+| `locked` | macOS | `errSecInteractionNotAllowed` (-25308): macOS would have to ask (to unlock the keychain, or to confirm access to an item) and cannot |
+| | Linux | `secret-error` 2: a locked collection, for a write, and for a read that finds nothing while a matching item is locked in any collection, or the default collection is locked |
+| | Windows | `CryptUnprotectData` with `ERROR_ACCESS_DENIED` (5): a file written in the user's desktop session, read from a service or a scheduled task; `CryptProtectData.existing` (5): a write refused there while `.dpapi` files exist (an OpenSSH key logon, an S4U task) |
+| `unreachable` | Linux | any other `g-io-error-quark` (a timeout, a cancelled call, a closed connection) or `g-dbus-error-quark` error (no reply, access denied, gnome-keyring without a login collection) while a Secret Service owns the name or can be started; a failure of the questions a read that found nothing asks |
+| `other` | any | everything else, which may concern one stored value: a value that does not decrypt or is not UTF-8, a file that cannot be read, a denied or cancelled prompt on macOS (`errSecAuthFailed` -25293, also a locked keychain without UI on macOS 26; `errSecUserCanceled` -128) |
 
 Only `unavailable` means that nothing stored can be read in this run, and even then the store may hold secrets from
 another run or session. `locked` and `unreachable` stores may hold secrets that cannot be read now, and an `other`
@@ -118,8 +119,16 @@ Two cases read as "no secret" without an error, which only a probe catches:
 
 - **macOS outside the user's session.** Under `sudo` or in a LaunchDaemon the login keychain is not searched, so a
   stored item reads as absent (`errSecItemNotFound`, -25300); the probe's write goes to another keychain or fails.
-- **Linux before libsecret 0.19**, or a Secret Service that does not say whether its default collection is locked: a
-  locked collection reads as null there.
+- **Linux with a libsecret that lacks the functions of the questions** (`secret_service_search_sync`,
+  `secret_item_get_locked`, `secret_collection_for_alias_sync`, `secret_collection_get_locked`; each is looked up on
+  its own, and a question whose functions are missing is skipped): a locked collection reads as null there.
+
+The questions a Linux read that found nothing asks go to the Secret Service on the session bus. In a Flatpak whose
+libsecret keeps secrets in its own file backend, they still ask the host's service: with access to it and a locked
+host keyring, an absent item reads as `locked` until the keyring is unlocked. That fails closed.
+
+The Linux codes are GLib's; a process of the same user that owns `org.freedesktop.secrets` could send any of them as a
+remote error. That is outside what this classification defends against.
 
 ## The probe
 
@@ -130,7 +139,8 @@ be empty, and no real account may start with it: a write replaces an item of the
 exception), and throws a `SecretStoreProbeException` for any other failure or for a value that reads back different:
 the store is there but misbehaves, and a fallback would hide that.
 
-Once the write has started, the probe entry is deleted at the end whatever happens (a write that failed or timed out
+A write that timed out (`unreachable`) is followed by the clean-up delete, which can wait for a D-Bus timeout too
+(about 25 seconds each). Once the write has started, the probe entry is deleted at the end whatever happens (a write that failed or timed out
 may still have reached the store, a failed read, an `Error`, a failed final delete, which is tried once more), except
 after a write that failed as `unavailable`. A crash of the process can still leave one behind.
 

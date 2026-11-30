@@ -1,4 +1,6 @@
 import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
+import 'package:secure_flow_store/secure_flow_store.dart'
+    show dpapiProtectExisting, secretServiceAbsent;
 import 'package:test/test.dart';
 
 SecureAuthStorageException _on(
@@ -133,6 +135,24 @@ void main() {
       expect(e.status, isNull);
     });
 
+    test('macOS: a locked keychain that cannot prompt is not unavailable', () {
+      expect(
+        _on('macOS', 'SecItemCopyMatching', status: -25308).isUnavailable,
+        isFalse,
+      );
+    });
+
+    test('the new causes of 0.1.2 answer as their 0.1.1 cases did', () {
+      // No Secret Service on the bus: 0.1.1 saw a g-dbus error (true).
+      expect(_on('linux', secretServiceAbsent).isUnavailable, isTrue);
+      // A refused write next to existing files: 0.1.1 saw
+      // CryptProtectData 5 (true).
+      expect(
+        _on('windows', dpapiProtectExisting, status: 5).isUnavailable,
+        isTrue,
+      );
+    });
+
     test('the same answer as 0.1.1 for every code', () {
       final List<String> functions = <String>[
         'dlopen',
@@ -206,6 +226,16 @@ void main() {
         _on('macOS', 'SecItemCopyMatching', status: -25293).remedy,
         contains('Always Allow'),
       );
+    });
+
+    test('macOS: -25293 says unlock first, deleting last', () {
+      final String remedy = _on(
+        'macOS',
+        'SecItemCopyMatching',
+        status: -25293,
+      ).remedy;
+      expect(remedy, contains('unlock-keychain'));
+      expect(remedy, contains('last resort'));
     });
 
     test('Linux: a locked keyring, or no Secret Service', () {

@@ -21,10 +21,13 @@ abstract interface class SecretStore {
   ///   (`errSecItemNotFound`, -25300), so probe first.
   /// * Linux: libsecret, loaded at the first call, with the attributes
   ///   `service` = [service] and `account` = the account name, in the default
-  ///   collection of the Secret Service. A read of an item in a collection
-  ///   that stays locked (no prompter, a dismissed prompt) fails with
-  ///   `secret-error` 2 (locked) instead of returning null; libsecret before
-  ///   0.19 cannot tell, and returns null.
+  ///   collection of the Secret Service. A read that finds nothing while a
+  ///   matching item is locked in any collection, or while the default
+  ///   collection is locked, fails with `secret-error` 2 (locked) instead of
+  ///   returning null; a libsecret that lacks the functions to ask that
+  ///   returns null. A call that cannot reach a Secret Service on a bus
+  ///   where none owns or can start `org.freedesktop.secrets` fails with
+  ///   [secretServiceAbsent] (unavailable).
   /// * Windows: one file per account, encrypted with DPAPI for the current
   ///   user, in `%LOCALAPPDATA%\<service>`.
   /// * Anywhere else: a store whose every call fails with a

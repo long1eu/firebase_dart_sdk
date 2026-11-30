@@ -171,6 +171,56 @@ void main() {
     expect(Directory(dir).existsSync(), isFalse);
   });
 
+  test('a refused encryption without files there is unavailable', () async {
+    cipher.failure = const SecretStoreError(
+      function: 'CryptProtectData',
+      status: 5,
+      message: 'access denied',
+    );
+    final Object error = await store
+        .write(_account, _secret)
+        .then<Object>((_) => fail('wrote'), onError: (Object e) => e);
+    expect((error as SecretStoreError).function, 'CryptProtectData');
+    expect(
+      classifySecretStoreFailure(error, platform: 'windows'),
+      SecretStoreFailure.unavailable,
+    );
+  });
+
+  test('a refused encryption next to existing files is locked', () async {
+    await store.write('other/account', 'written in the desktop session');
+    cipher.failure = const SecretStoreError(
+      function: 'CryptProtectData',
+      status: 5,
+      message: 'access denied',
+    );
+    final Object error = await store
+        .write(_account, _secret)
+        .then<Object>((_) => fail('wrote'), onError: (Object e) => e);
+    expect((error as SecretStoreError).function, dpapiProtectExisting);
+    expect(error.status, 5);
+    expect(
+      classifySecretStoreFailure(error, platform: 'windows'),
+      SecretStoreFailure.locked,
+    );
+  });
+
+  test(
+    'another encryption error next to existing files stays as it is',
+    () async {
+      await store.write('other/account', 'value');
+      cipher.failure = const SecretStoreError(
+        function: 'CryptProtectData',
+        status: 13,
+        message: 'invalid data',
+      );
+      final Object error = await store
+          .write(_account, _secret)
+          .then<Object>((_) => fail('wrote'), onError: (Object e) => e);
+      expect((error as SecretStoreError).function, 'CryptProtectData');
+    },
+  );
+
   test(
     'a file that cannot be read is a SecretStoreError, not a null',
     () async {

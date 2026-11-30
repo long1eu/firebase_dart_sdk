@@ -11,12 +11,15 @@ abstract final class SecretStoreCodes {
   /// macOS `errSecNoDefaultKeychain`: the user has no default keychain.
   static const int errSecNoDefaultKeychain = -25307;
 
-  /// macOS `errSecInteractionNotAllowed`: the keychain is locked and macOS
-  /// may not ask the user to unlock it (no window server: SSH, a daemon).
+  /// macOS `errSecInteractionNotAllowed`: macOS would have to ask the user
+  /// (to unlock the keychain, or to confirm access to an item) and may not
+  /// (no window server: SSH, a daemon).
   static const int errSecInteractionNotAllowed = -25308;
 
   /// macOS `errSecAuthFailed`: the user denied access, or entered a wrong
-  /// password.
+  /// password. macOS 26 also returns it for a locked keychain that a process
+  /// without user interaction reads or writes (seen on the CI runner), where
+  /// earlier versions return [errSecInteractionNotAllowed].
   static const int errSecAuthFailed = -25293;
 
   /// macOS `errSecUserCanceled`: the user cancelled the prompt.
@@ -63,23 +66,37 @@ enum SecretStoreFailure {
   /// or `LOCALAPPDATA` is not set.
   ///
   /// A caller may keep its data in memory, or in another storage, for this
-  /// run. The store may still hold secrets from another run or session.
+  /// run, and should then not write to or delete from the store. The store
+  /// may still hold secrets from another run or session; with
+  /// `errSecNoDefaultKeychain` the login keychain may even be readable, and
+  /// with `LOCALAPPDATA` unset the files sit at their usual path.
+  ///
+  /// On Linux it is also a session bus on which nothing owns
+  /// `org.freedesktop.secrets` and no service can be started for it (a
+  /// minimal desktop, KeePassXC with its Secret Service integration off or
+  /// not started yet, a sandbox without access to the name): every call
+  /// then fails with `SecretService.absent`.
   unavailable,
 
   /// The store is there but locked, and this program cannot unlock it now: a
   /// locked collection on Linux (`secret-error` code 2, also reported for a
   /// read of an item in a collection that stays locked), a locked macOS
-  /// keychain that cannot ask the user (`errSecInteractionNotAllowed`: an
-  /// SSH session, a daemon), or on Windows a file that DPAPI refuses to
+  /// keychain, or an item whose access needs a confirmation, that cannot ask
+  /// the user (`errSecInteractionNotAllowed`: an SSH session, a daemon; macOS
+  /// 26 answers `errSecAuthFailed` there instead, which is [other]), or on
+  /// Windows a file that DPAPI refuses to
   /// decrypt without an interactive logon (`CryptUnprotectData` with
   /// `ERROR_ACCESS_DENIED`: a service or scheduled task reading what the
-  /// user's desktop session wrote).
+  /// user's desktop session wrote), or a write it refuses while such files
+  /// are there (`CryptProtectData.existing`: an OpenSSH key logon, an S4U
+  /// task).
   ///
   /// The store may hold secrets that cannot be read now.
   locked,
 
-  /// Linux only: the session bus is there but the Secret Service did not
-  /// answer as asked: not on the bus yet (KeePassXC not started), a timeout
+  /// Linux only: the session bus is there, and a Secret Service owns
+  /// `org.freedesktop.secrets` or can be started for it, but did not answer
+  /// as asked: a timeout
   /// (an unlock prompt left open), a cancelled call, a closed connection,
   /// access refused, or any other error of the `g-dbus-error-quark` or
   /// `g-io-error-quark` domain.
@@ -102,16 +119,23 @@ enum SecretStoreFailure {
 /// ([secretStorePlatform]). A status means something only on its own
 /// platform: `-25291` is a keychain status on macOS and nothing on Linux.
 ///
+/// The Linux codes are those of GLib. A failed autolaunch is recognised by
+/// its English message; a translated one falls to unreachable. A process of
+/// the same user that owns `org.freedesktop.secrets` could send any of them
+/// as a remote error; that is outside what this classification defends
+/// against.
+///
 /// | Platform | Error | Result |
 /// | --- | --- | --- |
 /// | any | `dlopen`, `SecretStore.platform` | unavailable |
 /// | macOS | -25291, -25307 | unavailable |
 /// | macOS | -25308 | locked |
 /// | Linux | `g-io-error-quark` 1 or 39, or 0 for a failed autolaunch | unavailable |
+/// | Linux | `SecretService.absent`: nothing owns or can start `org.freedesktop.secrets` | unavailable |
 /// | Linux | `secret-error` 2 | locked |
 /// | Linux | other `g-io-error-quark`, any `g-dbus-error-quark` | unreachable |
 /// | Windows | `CryptProtectData` 5, `LOCALAPPDATA` | unavailable |
-/// | Windows | `CryptUnprotectData` 5 | locked |
+/// | Windows | `CryptUnprotectData` 5, `CryptProtectData.existing` 5 | locked |
 /// | any | anything else | other |
 SecretStoreFailure classifySecretStoreFailure(
   Object error, {
@@ -133,7 +157,7 @@ SecretStoreFailure classifySecretStoreFailure(
         return SecretStoreFailure.locked;
       }
     case 'linux':
-      if (_isNoSessionBus(error)) {
+      if (error.function == secretServiceAbsent || _isNoSessionBus(error)) {
         return SecretStoreFailure.unavailable;
       }
       if (error.domain == 'secret-error' &&
@@ -149,7 +173,8 @@ SecretStoreFailure classifySecretStoreFailure(
           isDpapiAccessDenied(error, function: 'CryptProtectData')) {
         return SecretStoreFailure.unavailable;
       }
-      if (isDpapiAccessDenied(error, function: 'CryptUnprotectData')) {
+      if (isDpapiAccessDenied(error, function: 'CryptUnprotectData') ||
+          isDpapiAccessDenied(error, function: dpapiProtectExisting)) {
         return SecretStoreFailure.locked;
       }
   }
@@ -168,9 +193,19 @@ String secretStorePlatform() =>
 bool isDpapiAccessDenied(SecretStoreError error, {String? function}) =>
     (function == null
         ? error.function == 'CryptProtectData' ||
+              error.function == dpapiProtectExisting ||
               error.function == 'CryptUnprotectData'
         : error.function == function) &&
     error.status == SecretStoreCodes.errorAccessDenied;
+
+/// The `function` of a [SecretStoreError] on Linux when nothing owns
+/// `org.freedesktop.secrets` on the session bus and no service can be
+/// started for it.
+const String secretServiceAbsent = 'SecretService.absent';
+
+/// The `function` of a [SecretStoreError] on Windows when `CryptProtectData`
+/// refuses access while the directory already holds `.dpapi` files.
+const String dpapiProtectExisting = 'CryptProtectData.existing';
 
 /// GLib could not connect to a session bus: its socket is missing
 /// (`Could not connect: No such file or directory`), nothing listens on it,

@@ -180,10 +180,14 @@ String _macRemedy(Exception cause) {
           'server). Unlock it first (security unlock-keychain), or run the '
           'program in the user\'s desktop session.',
     SecretStoreCodes.errSecAuthFailed || SecretStoreCodes.errSecUserCanceled =>
-      'The user denied this program access to the keychain item. The item '
-          'trusts the program that created it; a rebuilt or moved program is '
-          'another one to macOS. Allow it when asked ("Always Allow"), or '
-          'delete the item in Keychain Access.',
+      'The keychain is locked and cannot ask to be unlocked (macOS 26 '
+          'answers this status then, for example over SSH), or the user '
+          'denied this program access to the item. Unlock the keychain '
+          '(security unlock-keychain), or allow access when asked ("Always '
+          'Allow"): the item trusts the program that created it, and a '
+          'rebuilt or moved program is another one to macOS. Deleting the '
+          'item in Keychain Access is the last resort: it signs the user '
+          'out.',
     SecretStoreCodes.errSecNotAvailable ||
     SecretStoreCodes.errSecNoDefaultKeychain =>
       'The user has no usable login keychain (a daemon or a user without a '

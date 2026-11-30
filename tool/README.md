@@ -571,6 +571,7 @@
   | `secure-storage-linux` | `secure_flow_store`, then `SecureAuthStorage` of `firebase_auth_secure_storage_dart`, against libsecret (Secret Service). | `code` and `securestorage` | yes |
   | `secure-storage-windows` | The same against DPAPI, on `windows-2025`. | `code` and `securestorage` | yes |
   | `secure-storage-macos` | The same against the login keychain, on `macos-26`. | `code` and `securestorage` | no, allowed to fail |
+  | `secure-storage-macos-locked` | `secure_flow_store` against a locked throwaway keychain, read without user interaction, on `macos-26`. | `code` and `securestorage` | yes |
   | `flutter` | `test_all.sh` over the Flutter packages and examples, with the Firestore, Auth and Database emulators. | `code` | yes |
   | `size` | `check_size.sh`: the lite and full web builds against their budgets. | `code` | no, allowed to fail |
 
@@ -712,11 +713,12 @@
     `flutterfire_database_on_linux`, `flutterfire_database_on_windows`, analyzed only) with `TEST_ALL_REQUIRE_FLUTTER=1`
     against a private emulator on 8090, the Auth emulator and a Database emulator on 9100; `test_all.sh` also builds a
     Flutter example that has a `web/index.html` with `flutter build web` and `flutter build web --wasm`. The secure
-    storage jobs (`secure-storage-linux`, `secure-storage-windows`, `secure-storage-macos`) wait only for the path
+    storage jobs (`secure-storage-linux`, `secure-storage-windows`, `secure-storage-macos`,
+    `secure-storage-macos-locked`) wait only for the path
     filter and run only when a change touches `secure_flow_store`, `firebase_auth_secure_storage_dart`, `ci.yml` or
     `.github/actions/`: the integration tests of `secure_flow_store` against the real store, with
     `SECURE_FLOW_STORE_INTEGRATION=1` (on Linux a collection locked with `gdbus`, on macOS a locked throwaway keychain
-    with `SECURE_FLOW_STORE_LOCKED_KEYCHAIN=1`), then the one of `SecureAuthStorage` on it, with
+    with `SECURE_FLOW_STORE_LOCKED_KEYCHAIN=1`, in a required job of its own), then the one of `SecureAuthStorage` on it, with
     `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, as their READMEs describe them: on Ubuntu with libsecret and gnome-keyring in `dbus-run-session` (the no-bus case runs inside
     that test), on Windows with DPAPI (setup-dart directly, Bash), on macOS with the login keychain; each fails when no
     test passed or one was skipped. Required (no `continue-on-error`): both unit jobs, the Flutter job, the

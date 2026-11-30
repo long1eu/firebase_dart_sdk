@@ -5,8 +5,12 @@
   unchanged), and `isAvailable()` and `isUnavailable` use its probe and failure split with the same results as before.
   The integration tests of the store moved with it; this package keeps one of `SecureAuthStorage` on the real store
   and the one without a session bus. `ffi` is no longer a direct dependency.
-- Linux: a read that finds no session while the default collection is locked (no prompter, a dismissed prompt)
-  throws a `SecureAuthStorageException` whose `isUnavailable` is true, instead of returning null, which looked like a
+- macOS: the remedy of `errSecAuthFailed` (-25293), which macOS 26 also answers for a locked keychain without UI,
+  says to unlock the keychain or allow access, and that deleting the item signs the user out.
+- `isUnavailable` keeps the answers of 0.1.1 for the new causes of `secure_flow_store` too: no Secret Service on the
+  bus, and a refused DPAPI write next to existing files, are unavailable as their 0.1.1 errors were.
+- Linux: a read that finds no session while a matching item is locked in any collection, or the default collection
+  is locked (no prompter, a dismissed prompt), throws a `SecureAuthStorageException` whose `isUnavailable` is true, instead of returning null, which looked like a
   sign-out (and let `migrateFrom` move an older session over it).
 
 - The constraint on `firebase_auth_providers_dart` is `^0.4.2` instead of `^0.4.0`, the version this package is

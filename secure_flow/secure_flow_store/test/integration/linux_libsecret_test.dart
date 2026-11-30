@@ -77,5 +77,40 @@ void main() {
         expect('${result.stdout}', contains('probe=unavailable'));
       },
     );
+
+    test('a bus without a Secret Service is unavailable', () async {
+      // A session bus of its own with no service directories: nothing owns
+      // org.freedesktop.secrets and nothing can be started for it.
+      final Directory dir = await Directory.systemTemp.createTemp('sfs_bus');
+      addTearDown(() => dir.delete(recursive: true));
+      final File config = File('${dir.path}/session.conf')
+        ..writeAsStringSync('''
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:dir=${dir.path}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+''');
+      final ProcessResult result =
+          await Process.run('dbus-run-session', <String>[
+            '--config-file=${config.path}',
+            '--',
+            Platform.resolvedExecutable,
+            'run',
+            'test/integration/linux_no_bus.dart',
+          ]);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      print(result.stdout);
+      expect('${result.stdout}', contains('failure=unavailable'));
+      expect('${result.stdout}', contains('SecretService.absent'));
+      expect('${result.stdout}', contains('probe=unavailable'));
+    });
   });
 }

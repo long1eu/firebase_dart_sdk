@@ -33,7 +33,9 @@ export 'src/failure.dart'
         SecretStoreCodes,
         SecretStoreFailure,
         classifySecretStoreFailure,
+        dpapiProtectExisting,
         isDpapiAccessDenied,
+        secretServiceAbsent,
         secretStorePlatform;
 export 'src/probe.dart'
     show
