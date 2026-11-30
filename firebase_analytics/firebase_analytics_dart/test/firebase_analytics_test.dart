@@ -413,6 +413,25 @@ void main() {
       env.wait(second.close());
     });
 
+    fakeTest('close(keepUnsent: false) sends the queue, and drops what a '
+        'failed request did not deliver, also from the store', (_Env env) {
+      final AnalyticsStore store = AnalyticsStore.memory();
+      env.status = 503;
+      final FirebaseAnalytics first = env.create(store: store);
+      env.wait(first.logEvent(name: 'a'));
+      env.wait(first.close(keepUnsent: false));
+      expect(env.sent, hasLength(1), reason: 'the queue is sent first');
+      expect(env.delivered, isEmpty);
+
+      env.status = 204;
+      final FirebaseAnalytics second = env.create(store: store);
+      expect(env.wait(second.queuedEventCount), 0);
+      env.wait(second.logEvent(name: 'b'));
+      env.wait(second.flush());
+      expect(env.delivered.expand((_Sent s) => s.names), <String>['b']);
+      env.wait(second.close());
+    });
+
     fakeTest('close(flush: false) while a send fails and waits for its retry: '
         'the retry never comes', (_Env env) {
       env.status = 503;

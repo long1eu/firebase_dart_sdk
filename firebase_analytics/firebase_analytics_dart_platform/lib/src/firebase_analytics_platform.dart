@@ -192,16 +192,20 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   }
 
   /// Closes the client and forgets it; no client is created until the close
-  /// is over. Also called, with [flush], when the delete of the FlutterFire
-  /// app starts. Without [flush] its queued events are dropped.
-  Future<void> _closeClient({bool flush = true}) async {
+  /// is over. Without [flush] its queued events are dropped; without
+  /// [keepUnsent], those that the flush did not deliver.
+  Future<void> _closeClient({bool flush = true, bool keepUnsent = true}) async {
     final fa.FirebaseAnalytics? old = _client;
     if (old == null) {
       return _closing;
     }
     _client = null;
     _incarnation = null;
-    final Future<void> closing = _release(old, flush: flush);
+    final Future<void> closing = _release(
+      old,
+      flush: flush,
+      keepUnsent: keepUnsent,
+    );
     _closing = closing;
     try {
       await closing;
@@ -219,8 +223,9 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   static Future<void> _release(
     fa.FirebaseAnalytics client, {
     bool flush = true,
+    bool keepUnsent = true,
   }) => client
-      .close(flush: flush)
+      .close(flush: flush, keepUnsent: keepUnsent)
       .catchError((Object _) {})
       .whenComplete(() => _guards[client]?.close());
 
@@ -290,7 +295,9 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     _guards[created] = guarded;
     _client = created;
     _incarnation = incarnation;
-    closeWithApp(app, this, _closeClient);
+    // The delete sends the queue; what it cannot deliver is dropped, as the
+    // next app of the name may have another user.
+    closeWithApp(app, this, () => _closeClient(keepUnsent: false));
     _started = true;
     debugOnClientCreated?.call(created);
     if (!_listening) {

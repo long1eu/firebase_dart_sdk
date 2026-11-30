@@ -17,6 +17,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 // The copy of dartAppFor of another platform package of this repository.
 // ignore: avoid_relative_lib_imports
@@ -74,11 +75,14 @@ void main() {
   // The incarnation of each call of the token factory.
   final List<int> factoryAskedIn = <int>[];
 
-  void configure({fa.AnalyticsOptions options = const fa.AnalyticsOptions()}) {
+  void configure({
+    fa.AnalyticsOptions options = const fa.AnalyticsOptions(),
+    http.Client? httpClient,
+  }) {
     FirebaseAnalyticsDart.configure(
       transport: AnalyticsTransport.relay(relayUri),
       store: AnalyticsStore.memory(),
-      httpClient: relay.client,
+      httpClient: httpClient ?? relay.client,
       useDartCore: false,
       options: options,
       tokenProviderFor: (FirebaseApp app) {
@@ -246,6 +250,63 @@ void main() {
       if (request.body.contains('"$name"'))
         '${request.headers['authorization']}',
   ];
+
+  for (final bool outside in <bool>[false, true]) {
+    test(
+      'the delete of n#1 sends the queue, and when that fails drops it: '
+      'the client of n#2 on the same store sends none of those events '
+      '(${outside ? 'an app set up from outside with its provider' : 'the app this package made'})',
+      () async {
+        bool failing = false;
+        final List<http.Request> sent = <http.Request>[];
+        configure(
+          options: const fa.AnalyticsOptions(batchDelay: Duration(hours: 1)),
+          httpClient: MockClient((http.Request request) async {
+            sent.add(request);
+            return http.Response('', failing ? 503 : 204);
+          }),
+        );
+        final String name = 'failed-flush-$outside';
+        if (outside) {
+          // With its own provider, which nothing takes back: the requests of
+          // the delete go out. (A provider this package installed is taken
+          // back when the delete starts, and the client then sends nothing.)
+          dart_app.FirebaseApp.withOptions(
+            dartOptionsOf(options),
+            name: name,
+          ).authProvider = _Token(
+            'token-of-outside',
+          );
+        }
+        final FirebaseApp first = await create(name);
+        await DartFirebaseAnalytics.forApp(first).logEvent(name: 'lost_event');
+        failing = true;
+        await first.delete();
+        if (outside) {
+          // The app and its provider are kept: the request goes out, and fails.
+          expect(
+            sent.where((http.Request r) => r.body.contains('"lost_event"')),
+            isNotEmpty,
+            reason: 'the delete sends the queue',
+          );
+        }
+        failing = false;
+        final int before = sent.length;
+
+        final FirebaseApp second = await create(name);
+        await DartFirebaseAnalytics.forApp(second).logEvent(name: 'probe');
+        await (await FirebaseAnalyticsDart.clientFor(second)).flush();
+
+        final List<http.Request> later = sent.sublist(before);
+        expect(later, isNotEmpty);
+        expect(
+          later.where((http.Request r) => r.body.contains('"lost_event"')),
+          isEmpty,
+          reason: 'an event of n#1 went out with the provider of n#2',
+        );
+      },
+    );
+  }
 
   test('a firebase_app_dart app set up from outside, whose own provider '
       'answers for the user signed in now: an event queued in the window of '

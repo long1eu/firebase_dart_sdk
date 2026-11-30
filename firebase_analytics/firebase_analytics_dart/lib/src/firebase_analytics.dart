@@ -656,9 +656,14 @@ class FirebaseAnalytics {
   /// the next instance on the store would send them), and a request whose tokens are being read does not
   /// leave. A request already on its way is not called back. The rest of the state is saved. For a caller
   /// that knows the events no longer belong to the user the app's providers now answer for.
-  Future<void> close({bool flush = true}) => _closing ??= _close(flush: flush);
+  ///
+  /// With [keepUnsent] false the queue is sent as with [flush], and what the sending did not deliver (a
+  /// request that failed) is dropped the same way instead of being kept for the next instance on the store.
+  /// For a caller whose next instance may serve another user.
+  Future<void> close({bool flush = true, bool keepUnsent = true}) =>
+      _closing ??= _close(flush: flush, keepUnsent: keepUnsent);
 
-  Future<void> _close({required bool flush}) async {
+  Future<void> _close({required bool flush, required bool keepUnsent}) async {
     // Not awaited: cancelling a broadcast subscription takes effect at once.
     unawaited(_appDeleted.cancel());
     if (flush) {
@@ -666,7 +671,7 @@ class FirebaseAnalytics {
     }
     await _locked(() async {
       _closed = true;
-      if (!flush) {
+      if (!flush || !keepUnsent) {
         // A request between its tokens and the wire asks stillWanted, which sees the new generation.
         _dropQueue();
       }
