@@ -21,5 +21,6 @@
 library;
 
 export 'src/caller.dart';
+export 'src/checks.dart';
 export 'src/guard.dart';
 export 'src/serve.dart';

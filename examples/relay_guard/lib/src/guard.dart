@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:shelf/shelf.dart';
 
 import 'caller.dart';
+import 'checks.dart';
 
 const String _callerKey = 'relay_guard.caller';
 const String _bodyKey = 'relay_guard.body';
@@ -68,72 +67,63 @@ Middleware relayGuard({
   DateTime Function()? clock,
   void Function(String message)? log,
 }) {
-  final _RateLimit limit = _RateLimit(clock ?? DateTime.now);
-  final void Function(String) note = log ?? (_) {};
-  Response refuse(
-    int status, [
-    Map<String, String> headers = const <String, String>{},
-  ]) => Response(
-    status,
-    headers: <String, String>{...headers, 'connection': 'close'},
+  final GuardChecks checks = GuardChecks(
+    path: path,
+    requireAppCheck: requireAppCheck,
+    requireUser: requireUser,
+    maxBodyBytes: maxBodyBytes,
+    maxPerCallerPerMinute: maxPerCallerPerMinute,
+    maxPerAppPerMinute: maxPerAppPerMinute,
+    maxPerMinute: maxPerMinute,
   );
+  final DateTime Function() now = clock ?? DateTime.now;
+  final void Function(String) note = log ?? (_) {};
+  Response refuse(Refusal refusal) {
+    final String? reason = refusal.reason;
+    if (reason != null) {
+      note(reason);
+    }
+    return Response(
+      refusal.status,
+      headers: <String, String>{
+        'retry-after': ?refusal.retryAfterSeconds?.toString(),
+        'allow': ?refusal.allow,
+        'connection': 'close',
+      },
+    );
+  }
 
   return (Handler inner) => (Request request) async {
-    if (path != null && request.url.path != path) {
-      return refuse(404);
+    final (:Tokens? tokens, refusal: Refusal? ofHead) = checks.head(
+      method: request.method,
+      path: request.url.path,
+      headers: request.headersAll,
+      contentLength: request.contentLength,
+    );
+    if (tokens == null) {
+      return refuse(ofHead!);
     }
-    if (request.method != 'POST') {
-      return refuse(405, <String, String>{'allow': 'POST'});
-    }
-    if (request.mimeType != 'application/json') {
-      return refuse(415);
-    }
-    final int? declared = request.contentLength;
-    if (declared != null && declared > maxBodyBytes) {
-      return refuse(413);
-    }
-
-    final String? appCheck = request.headers['x-firebase-appcheck'];
-    String? appId;
-    String? uid;
+    final Caller caller;
     try {
-      if (appCheck != null && appCheck.isNotEmpty) {
-        appId = await verifier.appIdOf(appCheck);
-      } else if (requireAppCheck) {
-        throw const CallerRejected('no App Check token');
-      }
-      final String? authorization = request.headers['authorization'];
-      if (authorization != null && authorization.isNotEmpty) {
-        if (!authorization.startsWith('Bearer ')) {
-          throw const CallerRejected(
-            'the Authorization header is not a bearer token',
-          );
-        }
-        uid = await verifier.uidOf(authorization.substring(7));
-      } else if (requireUser) {
-        throw const CallerRejected('no ID token');
-      }
-    } on CallerRejected catch (e) {
-      note('refused: ${e.reason}');
-      return refuse(401);
+      caller = Caller(
+        appId: tokens.appCheck == null
+            ? null
+            : await verifier.appIdOf(tokens.appCheck!),
+        uid: tokens.idToken == null
+            ? null
+            : await verifier.uidOf(tokens.idToken!),
+      );
     } on Object catch (e) {
-      note('could not check the tokens (${e.runtimeType})');
-      return refuse(503, <String, String>{'retry-after': '30'});
+      return refuse(checks.notVerified(e));
     }
-
-    final List<(String, int)> buckets = <(String, int)>[
-      ('all', maxPerMinute),
-      if (appId != null) ('app:$appId', maxPerAppPerMinute),
-      if (appCheck != null && appCheck.isNotEmpty)
-        ('token:${_hash(appCheck)}', maxPerCallerPerMinute),
-      if (uid != null) ('user:$uid', maxPerCallerPerMinute),
-      if (appCheck == null || appCheck.isEmpty)
-        ('addr:${_address(request, trustedProxyHops)}', maxPerCallerPerMinute),
-    ];
-    final String? full = limit.admit(buckets);
+    final Refusal? full = checks.admit(
+      caller,
+      tokens,
+      now: now(),
+      address: _address(request, trustedProxyHops),
+    );
     if (full != null) {
-      note('rate limited: $full');
-      return refuse(429, <String, String>{'retry-after': '60'});
+      return refuse(full);
     }
 
     final Uint8List? body;
@@ -142,28 +132,28 @@ Middleware relayGuard({
         final (:Uint8List? bytes, :int? refusal) = await readBody(request);
         if (refusal != null) {
           note('the body was refused ($refusal)');
-          return refuse(refusal);
+          return refuse(Refusal(refusal));
         }
-        body = bytes!.length > maxBodyBytes ? null : bytes;
+        body = bytes;
       } else {
         body = await _read(request, maxBodyBytes).timeout(bodyTimeout);
       }
     } on TimeoutException {
       note('the body did not arrive in time');
-      return refuse(408);
+      return refuse(const Refusal(408));
     } on Object catch (e) {
       note('the body broke off (${e.runtimeType})');
-      return refuse(400);
+      return refuse(const Refusal(400));
     }
-    if (body == null) {
-      return refuse(413);
+    final Refusal? ofBody = body == null
+        ? const Refusal(413)
+        : checks.body(body);
+    if (ofBody != null) {
+      return refuse(ofBody);
     }
     return inner(
       request.change(
-        context: <String, Object>{
-          _callerKey: Caller(appId: appId, uid: uid),
-          _bodyKey: body,
-        },
+        context: <String, Object>{_callerKey: caller, _bodyKey: body!},
       ),
     );
   };
@@ -181,11 +171,7 @@ Future<Uint8List?> _read(Request request, int max) async {
   return builder.takeBytes();
 }
 
-/// A short, stable name for a token in a rate-limit key and in the log, without the token itself.
-String _hash(String token) =>
-    sha256.convert(utf8.encode(token)).toString().substring(0, 32);
-
-String _address(Request request, int trustedProxyHops) {
+InternetAddress? _address(Request request, int trustedProxyHops) {
   String? address;
   if (trustedProxyHops > 0) {
     final List<String> hops = (request.headers['x-forwarded-for'] ?? '')
@@ -202,80 +188,5 @@ String _address(Request request, int trustedProxyHops) {
       address = info.remoteAddress.address;
     }
   }
-  final InternetAddress? parsed = address == null
-      ? null
-      : InternetAddress.tryParse(address);
-  if (parsed == null) {
-    return 'unknown';
-  }
-  if (parsed.type == InternetAddressType.IPv6) {
-    // One host usually has a whole /64.
-    return parsed.rawAddress
-        .sublist(0, 8)
-        .map((int b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
-  }
-  return parsed.address;
-}
-
-/// Fixed one-minute windows per key, at most [_maxKeys] keys. When the table is full, expired windows are
-/// removed (at most every ten seconds); if it is still full, requests that need a new key are refused.
-final class _RateLimit {
-  _RateLimit(this.clock);
-
-  final DateTime Function() clock;
-  final Map<String, _Window> _windows = <String, _Window>{};
-  DateTime? _prunedAt;
-  static const int _maxKeys = 100000;
-  static const Duration _window = Duration(minutes: 1);
-
-  /// Admits a request that counts against every bucket, or returns the key of a full one (nothing is counted
-  /// then).
-  String? admit(List<(String, int)> buckets) {
-    final DateTime now = clock();
-    final List<_Window> windows = <_Window>[];
-    for (final (String key, int max) in buckets) {
-      _Window? window = _windows[key];
-      if (window != null && !now.isBefore(window.start.add(_window))) {
-        window
-          ..start = now
-          ..count = 0;
-      }
-      if (window == null) {
-        if (_windows.length >= _maxKeys) {
-          _prune(now);
-          if (_windows.length >= _maxKeys) {
-            return key;
-          }
-        }
-        window = _windows[key] = _Window(now);
-      }
-      if (window.count >= max) {
-        return key;
-      }
-      windows.add(window);
-    }
-    for (final _Window window in windows) {
-      window.count++;
-    }
-    return null;
-  }
-
-  void _prune(DateTime now) {
-    final DateTime? last = _prunedAt;
-    if (last != null && now.isBefore(last.add(const Duration(seconds: 10)))) {
-      return;
-    }
-    _prunedAt = now;
-    _windows.removeWhere(
-      (String _, _Window w) => !now.isBefore(w.start.add(_window)),
-    );
-  }
-}
-
-final class _Window {
-  _Window(this.start);
-
-  DateTime start;
-  int count = 0;
+  return address == null ? null : InternetAddress.tryParse(address);
 }

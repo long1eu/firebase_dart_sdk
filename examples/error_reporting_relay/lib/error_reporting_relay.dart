@@ -34,8 +34,10 @@ const int maxFieldLength = 2048;
 /// Answers 204 when Error Reporting took the event; 400 when the event is malformed or Error Reporting refused
 /// it with 400; 422 for a service that is not allowed; 503 with `Retry-After` for anything that is the relay's
 /// or Error Reporting's problem (no token, a refused credential, a wrong project, an outage). The client drops
-/// events on 400 and 422 and keeps them on 503. Error Reporting gets 10 seconds, so the relay answers before
-/// the client's own 30-second deadline.
+/// events on 400 and 422 and keeps them on 503. Everything that is asked of Google for one event, the access token,
+/// the report and what a 401 repeats, has [budget] (10 seconds) together, and no more than [left], the time the
+/// server has left for the request, when given: nothing is started after it, and what is on its way is broken off.
+/// So the relay answers before the server's and the client's own deadlines, which would hide that an event was taken.
 Handler errorReportingRelay({
   required String projectId,
   required Set<String> services,
@@ -43,6 +45,8 @@ Handler errorReportingRelay({
   Map<String, Set<String>>? servicesByApp,
   RegExp? versionPattern,
   http.Client? client,
+  Duration budget = const Duration(seconds: 10),
+  Duration Function(Request request)? left,
   DateTime Function()? clock,
   void Function(String message)? log,
 }) {
@@ -135,26 +139,37 @@ Handler errorReportingRelay({
       event['context'] = errorContext;
     }
 
+    final Stopwatch spent = Stopwatch()..start();
+    final Duration? most = left?.call(request);
+    final Duration time = most != null && most < budget ? most : budget;
+    Duration rest() {
+      final Duration d = time - spent.elapsed;
+      return d.isNegative ? Duration.zero : d;
+    }
+
     late http.Response answer;
     for (bool refresh = false; ; refresh = true) {
       final String token;
       try {
-        token = await accessToken(forceRefresh: refresh);
+        token = await accessToken(forceRefresh: refresh).timeout(rest());
       } on Object catch (e) {
         note('no access token (${e.runtimeType})');
         return Response(503, headers: <String, String>{'retry-after': '30'});
       }
+      if (rest() == Duration.zero) {
+        note('no access token in time');
+        return Response(503, headers: <String, String>{'retry-after': '30'});
+      }
+      final Completer<void> abort = Completer<void>();
       try {
-        answer = await httpClient
-            .post(
-              endpoint,
-              headers: <String, String>{
-                'authorization': 'Bearer $token',
-                'content-type': 'application/json; charset=utf-8',
+        answer = await _post(httpClient, endpoint, token, event, abort.future)
+            .timeout(
+              rest(),
+              onTimeout: () {
+                abort.complete();
+                throw TimeoutException(null);
               },
-              body: jsonEncode(event),
-            )
-            .timeout(const Duration(seconds: 10));
+            );
       } on Object catch (e) {
         note('Error Reporting unreachable (${e.runtimeType})');
         return Response(503, headers: <String, String>{'retry-after': '30'});
@@ -185,6 +200,21 @@ Handler errorReportingRelay({
     );
   };
 }
+
+Future<http.Response> _post(
+  http.Client client,
+  Uri endpoint,
+  String token,
+  Map<String, Object?> event,
+  Future<void> abort,
+) async => http.Response.fromStream(
+  await client.send(
+    http.AbortableRequest('POST', endpoint, abortTrigger: abort)
+      ..headers['authorization'] = 'Bearer $token'
+      ..headers['content-type'] = 'application/json; charset=utf-8'
+      ..body = jsonEncode(event),
+  ),
+);
 
 /// RFC 3339 with a zone: `2026-11-28T12:00:00Z` or `...+02:00`, optional fractions.
 final RegExp _rfc3339 = RegExp(

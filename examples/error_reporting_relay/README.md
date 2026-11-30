@@ -17,7 +17,7 @@ What it does with each report, on `POST /errors` only:
    removed, cut at 32 KiB), `serviceContext`, `context.reportLocation` and `context.httpRequest` (control
    characters removed, fields cut at 2 KiB, `remoteIp` left out). Anything else is dropped.
 4. `context.user` is the uid of the verified ID token, never what the app wrote.
-5. Error Reporting gets 10 seconds; after a 401 the relay retries once with a refreshed token. Its answer
+5. Google gets 10 seconds in all (the access token, the report, and after a 401 once more both, with a refreshed token). Its answer
    becomes 204, 400 (Error Reporting refused the event), or 503 with `Retry-After` for anything that is not the
    event's fault (a refused credential, a wrong project, an outage). The client drops events on 400 and 422 and
    keeps them on 503 and 401; `test/contract_test.dart` runs the client against the relay to pin this.

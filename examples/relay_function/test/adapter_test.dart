@@ -139,7 +139,7 @@ void main() {
         (503, '60'),
         reason: path,
       );
-      expect(s.text, endsWith('\r\n\r\n'), reason: path);
+      expect(s.text, endsWith('\r\n\r\n{}'), reason: path);
     }
     final Seen s = await send(head('/moved', length: 0));
     expect((s.status, headersOf(s)['location']), (303, 'https://a.b/c'));
@@ -186,7 +186,7 @@ void main() {
           (status, retry),
           reason: path,
         );
-        expect(s.text, endsWith('\r\n\r\n'), reason: path);
+        expect(s.text, endsWith('\r\n\r\n{}'), reason: path);
       }
       expect(
         '${program.output}',

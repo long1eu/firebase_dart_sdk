@@ -112,7 +112,8 @@ void main() {
   test(
     'only POST of JSON, only the given path; refusals close the connection',
     () async {
-      expect((await handler()(post(method: 'GET', body: ''))).statusCode, 405);
+      final Response get = await handler()(post(method: 'GET', body: ''));
+      expect((get.statusCode, get.headers['allow']), (405, 'POST'));
       expect(
         (await handler()(post(contentType: 'text/plain'))).statusCode,
         415,

@@ -294,7 +294,8 @@ final class Program {
   }
 }
 
-typedef Seen = ({int? status, String text, String end, int ms});
+/// `firstMs`: when the first byte came.
+typedef Seen = ({int? status, String text, String end, int ms, int firstMs});
 
 /// The head of a request. A [length] of null is chunked.
 String head(
@@ -325,6 +326,7 @@ Future<Seen> ask(
   final RawSocket s = await RawSocket.connect('127.0.0.1', port);
   final Stopwatch clock = Stopwatch()..start();
   final BytesBuilder got = BytesBuilder();
+  int? first;
   final Completer<String> end = Completer<String>();
   final List<int> out = latin1.encode(text).toList();
   void finish(String how) {
@@ -347,6 +349,9 @@ Future<Seen> ask(
         return;
       }
       got.add(s.read() ?? Uint8List(0));
+      if (got.isNotEmpty) {
+        first ??= clock.elapsedMilliseconds;
+      }
       if (e == RawSocketEvent.readClosed || e == RawSocketEvent.closed) {
         finish('closed');
       }
@@ -376,7 +381,7 @@ Future<Seen> ask(
     s.shutdown(SocketDirection.send);
   } else if (leave != null) {
     await s.close();
-    return (status: null, text: '', end: 'left', ms: 0);
+    return (status: null, text: '', end: 'left', ms: 0, firstMs: 0);
   }
   final Timer? dripping = drip
       ? Timer.periodic(const Duration(milliseconds: 100), (_) {
@@ -398,6 +403,7 @@ Future<Seen> ask(
     text: all,
     end: how,
     ms: clock.elapsedMilliseconds,
+    firstMs: first ?? clock.elapsedMilliseconds,
   );
 }
 

@@ -63,7 +63,7 @@ Future<({Uint8List? bytes, int? refusal})> readBody(Request request) async {
 /// clients retry.
 Future<Answer> Function(Exchange) serve(Handler relay) => (Exchange x) async {
   if (x.uri.hasAuthority || !x.uri.path.startsWith('/')) {
-    return Answer(404);
+    return _plain(404);
   }
   final Request request;
   try {
@@ -78,20 +78,26 @@ Future<Answer> Function(Exchange) serve(Handler relay) => (Exchange x) async {
       body: Stream<List<int>>.error(StateError('not by readBody')),
       context: <String, Object>{_key: x},
     );
+  } on Object {
+    return _plain(400); // nothing shelf can hold
+  }
+  try {
     request.mimeType;
   } on Object {
-    return Answer(415); // not a type, or nothing shelf can hold
+    return _plain(415); // not a type
   }
+  final Completer<void> over = Completer<void>();
+  x.whenOver(over.complete);
   try {
     return await _answer(
       await runZoned(
         () async => relay(request),
-        zoneValues: <Object?, Object?>{_zoneKey: x},
+        zoneValues: <Object?, Object?>{_zoneKey: (x, over.future)},
       ),
     );
   } on Object catch (e) {
     unawaited(log('relay', <String, Object>{'type': '${e.runtimeType}'}));
-    return Answer(503, retryAfter: _later);
+    return _plain(503, retryAfter: _later);
   }
 };
 
@@ -125,11 +131,19 @@ Future<Answer> _answer(Response response) async {
     throw ArgumentError('a streamed body');
   }
   final String body = await response.readAsString(utf8);
+  final Duration? retryAfter = retry == null
+      ? null
+      : Duration(seconds: int.parse(retry!));
+  if (body.isEmpty &&
+      response.statusCode >= 400 &&
+      (type, policy, referrer, location) == (null, null, null, null)) {
+    return _plain(response.statusCode, retryAfter: retryAfter, allow: allow);
+  }
   return Answer(
     response.statusCode,
     body: body,
     contentType: type,
-    retryAfter: retry == null ? null : Duration(seconds: int.parse(retry!)),
+    retryAfter: retryAfter,
     allow: allow,
     contentSecurityPolicy: policy,
     referrerPolicy: referrer,
@@ -137,9 +151,18 @@ Future<Answer> _answer(Response response) async {
   );
 }
 
+/// A refusal with the body `{}`: without a body, dart:io would send nothing of it before the server's linger is over
+/// (a second, and a reset can overtake it then). A 204 comes after the whole body, where nothing lingers.
+Answer _plain(int status, {Duration? retryAfter, String? allow}) => Answer.json(
+  status,
+  const <String, Object>{},
+  retryAfter: retryAfter,
+  allow: allow,
+);
+
 /// What the server answers in the relay's place. The clients keep what they sent and try again.
-final Answer timedOut = Answer(504, retryAfter: _later);
-final Answer failed = Answer(500, retryAfter: _later);
+final Answer timedOut = _plain(504, retryAfter: _later);
+final Answer failed = _plain(500, retryAfter: _later);
 
 const Duration _later = Duration(minutes: 1);
 
@@ -152,27 +175,21 @@ final class ForwardClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final Exchange x = Zone.current[_zoneKey]! as Exchange;
+    final (Exchange x, Future<void> over) =
+        Zone.current[_zoneKey]! as (Exchange, Future<void>);
     final List<int> body = await request.finalize().toBytes();
     if (x.over) {
       throw http.ClientException('answered already');
-    }
-    final Completer<void> over = Completer<void>();
-    void stop() {
-      if (!over.isCompleted) {
-        over.complete();
-      }
-    }
-
-    x.whenOver(stop);
-    if (request is http.Abortable) {
-      unawaited(request.abortTrigger?.whenComplete(stop));
     }
     return _inner.send(
       http.AbortableRequest(
           request.method,
           request.url,
-          abortTrigger: over.future,
+          abortTrigger: Future.any<void>(<Future<void>>[
+            over,
+            if (request case http.Abortable(:final Future<void> abortTrigger?))
+              abortTrigger,
+          ]),
         )
         ..followRedirects = request.followRedirects
         ..headers.addAll(request.headers)

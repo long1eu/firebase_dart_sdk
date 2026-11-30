@@ -24,6 +24,10 @@ It answers 404, 405, 415, 413, 408, 400, 401, 429 (`Retry-After: 60`) or 503 (`R
 that check the tokens could not be fetched), with `Connection: close` and without saying why: the reason goes to
 `log`. The handler behind it reads `callerOf(request)` (the verified app id and uid) and `bodyOf(request)`.
 
+The checks themselves are `GuardChecks` (`lib/src/checks.dart`): functions of the method, the path, the headers, the
+caller and the body, without shelf, streams, timers or a clock. `relayGuard` drives them; a server of another kind can.
+A `Content-Type` that is none is 415.
+
 With `readBody:` the server reads the body in the guard's place (after the tokens and the limits, as always): the
 guard then leaves the stream of the request alone and has no deadline of its own. That is for
 [`relay_function`](../relay_function/), which needs no `serveGuarded`.

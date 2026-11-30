@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:error_reporting_relay/error_reporting_relay.dart';
@@ -30,6 +31,9 @@ void main() {
   Handler relay({
     Future<String> Function({bool forceRefresh})? token,
     Map<String, Set<String>>? servicesByApp,
+    Duration budget = const Duration(seconds: 10),
+    Duration Function(Request)? left,
+    http.Client? client,
   }) => const Pipeline()
       .addMiddleware(relayGuard(verifier: _Verifier(), clock: () => now))
       .addHandler(
@@ -43,12 +47,19 @@ void main() {
                 refreshes.add(forceRefresh);
                 return forceRefresh ? 'fresh-token' : 'relay-token';
               },
-          client: MockClient((http.Request request) async {
-            forwarded.add(request);
-            final int status =
-                statuses[(forwarded.length - 1).clamp(0, statuses.length - 1)];
-            return http.Response('{}', status);
-          }),
+          budget: budget,
+          left: left,
+          client:
+              client ??
+              MockClient((http.Request request) async {
+                forwarded.add(request);
+                final int status =
+                    statuses[(forwarded.length - 1).clamp(
+                      0,
+                      statuses.length - 1,
+                    )];
+                return http.Response('{}', status);
+              }),
           clock: () => now,
           log: logs.add,
         ),
@@ -337,6 +348,110 @@ void main() {
     )(post(event()));
     expect(response.statusCode, 503);
     expect(forwarded, isEmpty);
+  });
+
+  group('one budget for everything asked of Google', () {
+    const Duration ms = Duration(milliseconds: 1);
+
+    Future<(int, int)> timed(Handler handler) async {
+      final Stopwatch clock = Stopwatch()..start();
+      final Response r = await handler(post(event()));
+      return (r.statusCode, clock.elapsedMilliseconds);
+    }
+
+    test('an access token that does not come: 503, nothing sent', () async {
+      final (int status, int took) = await timed(
+        relay(
+          budget: ms * 200,
+          token: ({bool forceRefresh = false}) => Completer<String>().future,
+        ),
+      );
+      expect((status, took < 800), (503, true));
+      expect(forwarded, isEmpty);
+    });
+
+    test('the token takes from the time of the report', () async {
+      bool aborted = false;
+      final (int status, int took) = await timed(
+        relay(
+          budget: ms * 600,
+          token: ({bool forceRefresh = false}) async {
+            await Future<void>.delayed(ms * 400);
+            return 't';
+          },
+          client: MockClient.streaming((http.BaseRequest r, _) async {
+            unawaited(
+              (r as http.Abortable).abortTrigger!.then((_) => aborted = true),
+            );
+            return Completer<http.StreamedResponse>().future;
+          }),
+        ),
+      );
+      expect(status, 503);
+      expect(took, inInclusiveRange(550, 850));
+      await Future<void>.delayed(ms);
+      expect(aborted, isTrue, reason: 'what is on its way is broken off');
+    });
+
+    test('a 401 does not start the time again', () async {
+      int posts = 0;
+      final (int status, int took) = await timed(
+        relay(
+          budget: ms * 600,
+          client: MockClient((_) async {
+            posts++;
+            await Future<void>.delayed(ms * 500);
+            return http.Response('', 401);
+          }),
+        ),
+      );
+      expect((status, posts), (503, 2));
+      expect(took, inInclusiveRange(550, 850));
+    });
+
+    test('a body of the answer that does not end is in it too', () async {
+      final (int status, int took) = await timed(
+        relay(
+          budget: ms * 300,
+          client: MockClient.streaming(
+            (_, _) async => http.StreamedResponse(
+              StreamController<List<int>>().stream,
+              200,
+            ),
+          ),
+        ),
+      );
+      expect((status, took < 800), (503, true));
+    });
+
+    test('no report is sent when the token took all of it', () async {
+      final (int status, _) = await timed(
+        relay(
+          left: (_) => Duration.zero,
+          token: ({bool forceRefresh = false}) => Future<String>.value('t'),
+        ),
+      );
+      expect(status, 503);
+      expect(forwarded, isEmpty);
+    });
+
+    test('never more than the server has left', () async {
+      final (int status, int took) = await timed(
+        relay(
+          left: (_) => ms * 200,
+          client: MockClient((_) => Completer<http.Response>().future),
+        ),
+      );
+      expect((status, took < 800), (503, true));
+      final (int own, int tookOwn) = await timed(
+        relay(
+          budget: ms * 200,
+          left: (_) => ms * 5000,
+          client: MockClient((_) => Completer<http.Response>().future),
+        ),
+      );
+      expect((own, tookOwn < 800), (503, true));
+    });
   });
 
   test('without a valid App Check token nothing is forwarded', () async {

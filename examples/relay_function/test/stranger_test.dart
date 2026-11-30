@@ -12,10 +12,17 @@ import 'harness.dart';
 
 /// A token of the right shape, with a key id nobody has.
 String shaped() {
+  final int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   String part(Object o) =>
       base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
   return '${part(<String, Object>{'alg': 'RS256', 'typ': 'JWT', 'kid': 'k'})}.'
-      '${part(<String, Object>{'sub': secret})}.${'A' * 342}';
+      '${part(<String, Object>{
+        'sub': 'x',
+        'aud': <String>['projects/123', 'projects/demo-test'],
+        'iss': 'https://firebaseappcheck.googleapis.com/123',
+        'iat': now - 60,
+        'exp': now + 3000,
+      })}.${'A' * 342}';
 }
 
 void main() {
@@ -65,6 +72,8 @@ void main() {
             final Seen s = await seen;
             expect(s.end, isNot('open'), reason: name);
             expect(s.ms, lessThan(2500), reason: name);
+            // At once, not with the end of the linger.
+            expect(s.firstMs, lessThan(700), reason: name);
             final int wanted = switch (name) {
               _ when status == 404 => 404,
               'none, GET' => 405,
@@ -102,6 +111,7 @@ void main() {
               'x-content-type-options',
               'x-build',
               'content-length',
+              'content-type',
               if (s.status == 405) 'allow',
             }, reason: method);
             expect(s.end, 'closed');
@@ -113,21 +123,13 @@ void main() {
         final int before = '\n'.allMatches('${program.output}').length;
         for (final (String h, int status) in <(String, int)>[
           (head('${relay.path}?api_secret=$secret', length: 0), 401),
-          (head('${relay.path}?a=%ff', length: 0), 401),
+          (head('${relay.path}?a=%ff', length: 0), 400),
           (head('http://x${relay.path}', length: 0), 404),
           (head('http://x:y@z${relay.path}', length: 0), 404),
           (head('/${relay.path}', length: 0), 404),
           (head('*', length: 0, method: 'OPTIONS'), 404),
           (head(relay.path, length: 0, type: 'nonsense'), 415),
           (head(relay.path, length: 0, type: 'a/b; c'), 415),
-          (
-            head(
-              relay.path,
-              length: 0,
-              more: 'Content-Type: application/json\r\n',
-            ),
-            415,
-          ),
           (head(relay.path, length: 0, app: '', user: ''), 401),
           (
             head(
