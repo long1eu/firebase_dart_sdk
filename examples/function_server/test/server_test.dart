@@ -395,7 +395,7 @@ void main() {
       expect('$output', contains('freed'));
     },
   );
-  for (final String path in <String>['/twice', '/bytes', '/over2']) {
+  for (final String path in <String>['/twice', '/bytes', '/over2', '/stop2']) {
     test('$path: misuse is a 500', () async {
       final Seen s = await ask('${head(path)}aa', wait: 5000);
       expect((s.status, '$output'.contains('StateError')), (500, true));
@@ -706,6 +706,25 @@ void main() {
   test('mustEnd: the answer, then 70', () async {
     expect((await ask(head('/end', length: 0))).status, 200);
     expect(await process.exitCode.timeout(const Duration(seconds: 3)), 70);
+  });
+  for (final (String path, int status) in <(String, int)>[
+    ('/endthrow', 500),
+    ('/endstray', 500),
+    ('/endhang', 504),
+  ]) {
+    test('mustEnd after a $status ($path): the answer, then 70', () async {
+      expect((await ask(head(path, length: 0))).status, status);
+      expect(await process.exitCode.timeout(const Duration(seconds: 3)), 70);
+    });
+  }
+  test('a mustEnd that throws: its type in the log, and it goes on', () async {
+    expect((await ask(head('/endbad', length: 0))).status, 200);
+    expect((await ask(head('/', length: 2), then: bytes(2))).status, 200);
+    expect('$output', contains('"event":"mustEnd","type":"StateError"'));
+  });
+  test('a stop that was taken back is not called, the next one is', () async {
+    expect((await ask(head('/stopback', length: 0))).status, 504);
+    expect((await stats())['waiting'], 7);
   });
   test('the port is taken: 70', () async {
     final Process second = await Process.start(

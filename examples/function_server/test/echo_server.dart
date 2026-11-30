@@ -8,6 +8,7 @@ int waiting = 0;
 int bodies = 0;
 final List<(int, Timer)> timers = <(int, Timer)>[];
 bool end = false;
+bool endThrows = false;
 Future<void>? shared;
 late Future<void> Function() failing;
 const Duration ms = Duration(milliseconds: 1);
@@ -85,6 +86,27 @@ Future<Answer> handle(Exchange x) async {
         Future<void>.delayed(ms * 1300, () => x.whenBodyOver(() => bodies++)),
       );
       return Answer(403);
+    case '/stop2':
+      x.whenOver(() {});
+      x.whenOver(() {});
+    case '/stopback': // taken back, one may register again
+      x.whenOver(() => waiting -= 100);
+      x.whenOver(null);
+      x.whenOver(() => waiting += 7);
+      await Completer<void>().future;
+    case '/endthrow':
+      end = true;
+      mark();
+    case '/endhang':
+      end = true;
+      await Completer<void>().future;
+    case '/endstray':
+      end = true;
+      unawaited(Future<void>.delayed(ms * 20, mark));
+      await Completer<void>().future;
+    case '/endbad':
+      endThrows = true;
+      return Answer(200);
     case '/shared':
       await (shared ??= Future<void>.delayed(ms * 300, mark));
     case '/sharedboot':
@@ -170,7 +192,7 @@ void serve() => guardProcess(
         watchdog: ms * 4000,
         answerTime: ms * 3000,
         answerCap: maxCap,
-        mustEnd: () => end,
+        mustEnd: () => endThrows ? throw StateError('MARK') : end,
       ),
     );
   }),
