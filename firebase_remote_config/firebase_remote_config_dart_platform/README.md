@@ -21,7 +21,7 @@ Google or Firebase.
 The adapter needs Dart ^3.12 and Flutter >=3.44. Add it next to the official package:
 
 ```shell
-flutter pub add firebase_remote_config firebase_remote_config_dart_platform
+flutter pub add firebase_core firebase_remote_config firebase_remote_config_dart_platform
 ```
 
 or in `pubspec.yaml`:
@@ -82,12 +82,17 @@ built on it does not (see Limits).
   another process"; to run several processes, give each its own directory:
 
   ```dart
+  // Needs firebase_installations_dart and path_provider in your pubspec.yaml.
+  import 'package:firebase_installations_dart/io.dart';
+  import 'package:path_provider/path_provider.dart';
+
+  final Directory support = await getApplicationSupportDirectory();
   FirebaseRemoteConfigDart.use(
     store: FileKeyValueStore('${support.path}/firebase_dart_$processName'),
   );
   ```
 
-  (`FileKeyValueStore` comes from `package:firebase_installations_dart/io.dart`.) On Windows, after a hot restart
+  (`FileKeyValueStore` comes from `package:firebase_installations_dart/io.dart`; `Directory` from `dart:io`.) On Windows, after a hot restart
   the new isolate can report the same error until the app is fully restarted, because the old isolate still holds
   the lock.
 
@@ -111,9 +116,9 @@ so that `setupFirebaseCoreMocks` keeps working; call `use()` to choose otherwise
 | --- | --- | --- |
 | `FirebaseRemoteConfig.instanceFor(app:)` | one `FirebaseInstallations` and one `FirebaseRemoteConfig` per app | created on first use |
 | `fetch`, `fetchAndActivate` | the client's `fetch` and `fetchAndActivate` | with the timeout and minimum fetch interval of `settings` |
-| `activate`, `ensureInitialized` | the client's | |
-| `setConfigSettings`, `settings` | kept by this package | 60 s and 12 h before the first call; a negative fetch timeout or interval throws `invalid-argument` (a zero timeout is kept, as the client accepts it); `settings` returns a copy |
-| `setDefaults` | kept by this package | values kept as `toString()`, as Android does; a `List<int>` as its bytes decoded as UTF-8; a null value is left out |
+| `activate`, `ensureInitialized` | the client's | `ensureInitialized` completes when the stored state is loaded |
+| `setConfigSettings`, `settings` | kept by this package | 60 s and 12 h before the first call; a negative fetch timeout or interval throws `invalid-argument` (a zero timeout is kept, as the client accepts it); `settings` returns a copy; then waits for the stored state |
+| `setDefaults` | kept by this package | values kept as `toString()`, as Android does; a `List<int>` as its bytes decoded as UTF-8; a null value is left out; then waits for the stored state |
 | `getValue`, `getString`, `getBool`, `getInt`, `getDouble`, `getAll` | the client's active values, then the defaults | FlutterFire's conversions (below) |
 | `lastFetchTime`, `lastFetchStatus` | the client's `info` | the epoch (UTC) before a successful fetch |
 | `setCustomSignals` | the client's | a signal over a limit throws `invalid-argument` |
@@ -128,12 +133,9 @@ them, on every platform; trying to delete the default app off the web, which thr
 delete runs (or after it failed), no new clients are created: the reads answer from the defaults, and the other calls
 throw `internal` (an instance first created during the delete closes the clients it created then at its next use). After
 the delete, the calls throw `firebase_core`'s `no-app`, as `Firebase.app` does, and nothing is created. If an app of
-the same name is created again with the same options, the next use creates new clients. With other options, the next use closes the old clients and creates new ones only when no
-`firebase_app_dart` app of that name with the old options is left: the Linux core deletes it with the FlutterFire app,
-and so does the platform package of this repository that created that app, but an app that something else set up
-(`cloud_firestore_dart_flutterfire`, your own code) stays on the native and web cores. There an app re-created under the same name
-with other options is a restriction: it is not supported until the app restarts: the reads answer from the defaults, and the other calls
-throw `internal` with a message that says so. Use another app name for the new options.
+the same name is created again with the same options, the next use creates new clients. With other options it gets new clients too. The clients are on a `firebase_app_dart` app of this package's own, so the order in which an app first uses the Firebase products does not matter.
+
+Deleting an app doesn't clear Remote Config: the config, the custom signals and the installation id stay for an app created again with the same options. Clear your custom signals at sign-out.
 
 ## How it differs from the native plugins
 
@@ -148,11 +150,11 @@ throw `internal` with a message that says so. Use another app name for the new o
 
 Observed in test runs on macOS, unless noted.
 
-- Reads before the first `await` answer from the defaults: `await remoteConfig.ensureInitialized()` before reading values.
+- Reads before any `await` answer from the defaults: await `ensureInitialized()` first (awaiting `setDefaults` or `setConfigSettings` also restores the activated values, waiting at most 2 s).
 - A store directory that cannot be written, or that another process holds, makes every call except the reads fail until the app restarts.
 - Damaged store files are ignored, and the next fetch recovers.
 - On disk: the store directory is `0700`, and its plain JSON files hold the installation id and its tokens (the installation's, not a user's).
-- After an app is deleted and created again under one name, the old app's defaults and settings stay and its remote values do not.
+- After an app is deleted and created again under one name, the old app's defaults and settings stay (what else is kept is described above).
 - An `onConfigUpdated` stream does not survive a delete; after a fatal error, listen again.
 - A 503 reports `throttled`; 400, 404 and 500 report `remote-config-server-error`.
 - `lastFetchTime` is UTC.
@@ -172,7 +174,7 @@ On Linux, Windows and macOS the codes are those the platform interface documents
 | `forbidden` | the server answered 403 (for example, the Remote Config API is disabled for the project) |
 | `remote-config-server-error` | the server answered another error status |
 | `invalid-argument` | `setCustomSignals` with a signal over a limit; `setConfigSettings` with a negative duration |
-| `internal` | anything else: a store failure, an Installations failure, a malformed response, a realtime failure, an app that is being deleted or was re-created with other options (above); after the delete, `firebase_core`'s `no-app`. A failure of Installations carries the Installations message (for example the store's); the others carry the client's or this package's |
+| `internal` | anything else: a store failure, an Installations failure, a malformed response, a realtime failure, an app that is being deleted (above); after the delete, `firebase_core`'s `no-app`. A failure of Installations carries the Installations message (for example the store's); the others carry the client's or this package's |
 
 `onConfigUpdated` reports an error through the stream it returns; it does not throw when it is called. Like the
 official plugin it has one stream for updates and errors: the Dart client keeps the problems it recovers from on a
@@ -184,5 +186,5 @@ On the web the client's codes pass through, as the official plugin passes the JS
 `fetch-timeout`, `fetch-throttle`, `fetch-client-parse`, `fetch-status`, `stream-error`, `realtime-unavailable`,
 `update-message-invalid`, `update-not-fetched` and `invalid-app-config`, plus three of this SDK's own:
 `installations-error` (getting the installation id or token failed), `storage-error` (the store failed) and
-`remote-config-closed` (the app was deleted). The errors of this package itself (an app being deleted or re-created, an
+`remote-config-closed` (the app was deleted). The errors of this package itself (an app being deleted, an
 unexpected failure) are `internal` there too, and a deleted app is `no-app`.
