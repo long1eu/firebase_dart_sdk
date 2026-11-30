@@ -16,18 +16,22 @@ import 'package:secure_flow/src/oidc_file_store_io.dart';
 ///   several processes, the last write wins.
 /// * Whoever can write the file chooses the endpoints (see [OidcConfigurationCache]): put it in a
 ///   directory only this user can write. On Linux and macOS this is checked: a file that the group
-///   or other users can write is a miss (and the next write replaces it), and while they can write
-///   the directory every read is a miss and every write throws (nothing is logged: the write's
+///   or other users can open in any way (read, write or execute: any bit of `0077`, where the store
+///   writes `0600`) is a miss (and the next write replaces it), and while they can write the
+///   directory every read is a miss and every write throws (nothing is logged: the write's
 ///   `FileSystemException` says to `chmod 700` it). An app whose umask is `002` (user-private
 ///   groups, as several Linux distributions set it) makes `0775` directories: let the first write
-///   create the directory, which it makes `0700` whatever the umask, or `chmod 700` it. Only the mode of the directory is checked, not its owner (`dart:io` does not
-///   tell it) nor its parents, and symbolic links are followed: every directory above the file
-///   must belong to this user (or root). A program run as root that caches inside a directory an
-///   ordinary user owns follows a link that user plants there. Each new file is written in a new
-///   directory that only this user can open and is made owner-only (`chmod 600`, so `chmod` must be
-///   on the `PATH`) before anything is written to it, whatever the umask; the rename keeps that
-///   mode. On Windows nothing is checked: the file inherits the ACL of its folder, so use a folder
-///   in the user's profile (`%LOCALAPPDATA%\<app>`).
+///   create the directory, which it makes `0700` whatever the umask, or `chmod 700` it. Only the
+///   mode of the directory is checked, not its owner (`dart:io` does not tell it) nor its parents,
+///   and symbolic links are followed: every directory above the file must belong to this user (or
+///   root). A program run as root that caches inside a directory an ordinary user owns follows a
+///   link that user plants there. Each new file is written in a new directory that only this user
+///   can open and is made owner-only (`chmod 600`, so `chmod` must be on the `PATH`) before
+///   anything is written to it, whatever the umask; the rename keeps that mode. A new directory
+///   (the cache directory, or one for a new file) that is not empty once it is owner-only (another
+///   user wrote into it before the `chmod`) is not used: the write throws and the directory is
+///   left as it is. On Windows nothing is checked: the file inherits the ACL of its folder, so use
+///   a folder in the user's profile (`%LOCALAPPDATA%\<app>`).
 final class FileOidcConfigurationCache implements OidcConfigurationCache {
   /// A cache in the file at [path].
   FileOidcConfigurationCache(this.path) : _store = OidcFileStore(path) {

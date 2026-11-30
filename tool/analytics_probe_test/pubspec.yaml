@@ -1,0 +1,12 @@
+name: analytics_probe_test
+description: >-
+  Unit tests of tool/analytics_probe.dart, with a fake validation server and no network. The probe
+  itself runs with plain `dart` and no `pub get`; only its tests need this package. Not published.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0
