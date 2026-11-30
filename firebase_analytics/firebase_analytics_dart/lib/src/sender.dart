@@ -121,7 +121,8 @@ class AnalyticsSender {
     Random? random,
     this.timeout = const Duration(seconds: 30),
     this.tokenTimeout = const Duration(seconds: 10),
-  }) : _client = httpClient ?? http.Client(),
+  }) : appId = app.options.appId,
+       _client = httpClient ?? http.Client(),
        _ownsClient = httpClient == null,
        _gtag = transport is GtagTransport
            ? GtagEncoder(
@@ -133,6 +134,10 @@ class AnalyticsSender {
 
   final AnalyticsTransport transport;
   final FirebaseApp app;
+
+  /// The app id, read once: reading the options throws once the app was deleted, when the close that follows
+  /// still sends the queue.
+  final String appId;
   final String measurementId;
   final AnalyticsWarningHandler warn;
   final Duration timeout;
@@ -307,7 +312,6 @@ class AnalyticsSender {
     required bool withIdToken,
   }) async {
     final Map<String, String> headers = <String, String>{};
-    final String appId = app.options.appId;
     if (_isHeaderSafe(appId)) {
       headers['X-Firebase-GMPID'] = appId;
     }

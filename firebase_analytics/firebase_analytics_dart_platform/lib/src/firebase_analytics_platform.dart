@@ -219,7 +219,9 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   /// The HTTP client of each client this package created.
   static final Expando<SlotGuardClient> _guards = Expando<SlotGuardClient>();
 
-  /// Closes [client] and then its HTTP client; never throws.
+  /// Closes [client] and then its HTTP client; never throws. A queue that could
+  /// not be dropped from the store is not read by the next client, which
+  /// has the same store, in this process.
   static Future<void> _release(
     fa.FirebaseAnalytics client, {
     bool flush = true,
@@ -335,7 +337,6 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         return action(current);
       }
       if (identical(current, _client)) {
-        unawaited(_release(current));
         // The client closed by itself: its firebase_app_dart app was deleted.
         // FlutterFire's Firebase.app throws no-app when the app it mirrors is
         // gone too; then nothing is created again.
@@ -343,7 +344,9 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         if (stored != null) {
           Firebase.app(stored.name);
         }
-        _client = null;
+        // Awaited: the next client has the same store. Its queue is kept, as
+        // the FlutterFire app is the same.
+        await _closeClient();
       }
     }
     throw FirebaseException(

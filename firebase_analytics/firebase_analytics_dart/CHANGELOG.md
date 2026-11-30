@@ -14,10 +14,13 @@
 - Added the warnings `EventsHeldForUser` and `UserUnreadable` (the provider's `uid` throws: events go without an ID
   token). A `switch` over the sealed `AnalyticsWarning` needs a case for each.
 - A relay's 401 or 403 no longer holds back the events of the other users (nobody among them) in the same pass.
-- When the app is deleted, the client's last save reaches the store; before, it failed, and a drop left the stored
-  events there. The client of an app that outlived its host (`FirebaseApp.outlivedHost`) drops its queue then.
+- **Security: the drop of the queue when the app is deleted reaches the store.** The store's keys and a relay's
+  headers were read from the deleted app, which throws: the queue was neither sent nor removed, and the next client
+  on the store sent it. Both are now read when the client is created. The client of an app that outlived its host (`FirebaseApp.outlivedHost`) drops its queue then.
   `close(flush: false)` and `close(keepUnsent: false)` drop the stored queue also when the client already closed by
-  itself, and when the stored state or queue could not be read.
+  itself, and when the stored state or queue could not be read. They fail with
+  `AnalyticsErrorCode.queueNotDropped` when the store refuses; called again, they retry. Until the store has taken
+  the drop, no client on that store object in the process reads the old events, and the next one removes them.
 - Added `close(flush: false)`: closes without sending. The queued events are dropped, from the store too, so that
   the next instance on that store does not send them, and a request whose tokens are being read does not leave; the
   rest of the state is saved. For a caller that knows the events no longer belong to the user the app's providers

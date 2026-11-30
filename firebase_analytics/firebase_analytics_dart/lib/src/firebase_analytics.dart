@@ -248,6 +248,21 @@ class FirebaseAnalytics {
   /// Whether [close] was asked to drop the queue.
   bool _closeDrops = false;
 
+  /// Whether the last [close] that was asked to drop the queue could not.
+  bool _closeDropFailed = false;
+
+  /// Whether a [close] dropped the queue while no later client had read it.
+  bool _closeDropOwned = false;
+
+  /// What the clients of this process know about the queue of this app and stream in [store].
+  late final _StoredQueue _stored = _StoredQueue.of(
+    store,
+    '$_appName/$measurementId',
+  );
+
+  /// Whether no later client read the stored queue.
+  bool get _ownsStored => identical(_stored.owner, this);
+
   /// The number of held events last reported with [EventsHeldForUser]; 0 when none wait.
   int _heldReported = 0;
 
@@ -406,7 +421,7 @@ class FirebaseAnalytics {
         ...?parameters,
         'page_title': screenName,
         'page_location':
-            'app://${app.options.appId}/${Uri.encodeComponent(screenName)}',
+            'app://${_sender.appId}/${Uri.encodeComponent(screenName)}',
         'screen_class': ?screenClass,
       },
     );
@@ -690,6 +705,12 @@ class FirebaseAnalytics {
   ///
   /// The events of another user than the one signed in are not sent; they are kept or dropped with the rest.
   ///
+  /// A call that drops the queue fails with a [FirebaseAnalyticsException] of
+  /// [AnalyticsErrorCode.queueNotDropped] when the store refused it, or when another client has read the
+  /// queue already; the client is closed nevertheless. Such a call again retries. Until the store has taken
+  /// it, the clients on the same store object in this process do not read the queue, and remove it with
+  /// their next save; after a restart the program reads it again.
+  ///
   /// With [flush] false nothing more is sent: the queued events are dropped, from the store too (kept there,
   /// the next instance on the store would send them), and a request whose tokens are being read does not
   /// leave. A request already on its way is not called back. The rest of the state is saved. For a caller
@@ -705,19 +726,44 @@ class FirebaseAnalytics {
       _closeDrops = drops;
       return _closing = _close(flush: flush, keepUnsent: keepUnsent);
     }
-    if (!drops || _closeDrops) {
+    if (!drops || (_closeDrops && !_closeDropFailed)) {
       return running;
     }
-    // The client closed by itself before (its app was deleted), and kept the queue.
+    // The client closed by itself before (its app was deleted) and kept the queue, or could not drop it.
     _closeDrops = true;
-    return _closing = Future.wait(<Future<void>>[
-      _locked(() async {
+    _closeDropFailed = false;
+    return _closing = _dropAfter(running);
+  }
+
+  Future<void> _dropAfter(Future<void> running) async {
+    // Now, not after [running]: a request that has not left yet must not.
+    await _locked(() async {
+      if (!_closed || _ownsStored) {
+        _closeDropOwned = _ownsStored;
         _dropQueue();
         await _saveQueueNow();
         _queueSaveTimer?.cancel();
-      }, allowClosed: true),
-      running,
-    ]).then((_) {});
+      }
+    }, allowClosed: true);
+    try {
+      await running;
+    } on Object {
+      // An earlier drop that failed; this one says how it went.
+    }
+    _checkDropped();
+  }
+
+  /// Throws when the stored queue may still hold the events that [close] was asked to drop.
+  void _checkDropped() {
+    // A client that read the queue after the drop saw it, and finishes it; one before has the events.
+    if (!_closeDropOwned || (_ownsStored && _dropStored)) {
+      _closeDropFailed = true;
+      throw analyticsException(
+        AnalyticsErrorCode.queueNotDropped,
+        'The queued events could not be removed from the store. Until they are, no client on this store '
+        'object reads them; call close again to retry.',
+      );
+    }
   }
 
   Future<void> _close({required bool flush, required bool keepUnsent}) async {
@@ -730,14 +776,19 @@ class FirebaseAnalytics {
       _closed = true;
       if (!flush || !keepUnsent) {
         // A request between its tokens and the wire asks stillWanted, which sees the new generation.
+        _closeDropOwned = _ownsStored;
         _dropQueue();
       }
       _batchTimer?.cancel();
       _retryTimer?.cancel();
       _queueSaveTimer?.cancel();
       await _saveQueueNow();
+      _queueSaveTimer?.cancel();
       _sender.close();
     }, allowClosed: true);
+    if (!flush || !keepUnsent) {
+      _checkDropped();
+    }
   }
 
   // ---------------------------------------------------------------------------------------------------------
@@ -812,6 +863,12 @@ class FirebaseAnalytics {
     } else {
       _state = state;
     }
+    _stored.owner = this;
+    if (_stored.dropped.isNotEmpty) {
+      // A drop that could not be written: its events are not read, and the next save removes them.
+      _dropStored = true;
+      _markQueueDirty();
+    }
     final List<QueuedEvent> legacy = await _readQueue(
       _legacyQueueKey,
       now,
@@ -854,6 +911,9 @@ class FirebaseAnalytics {
     required bool readUser,
   }) async {
     final List<QueuedEvent> events = <QueuedEvent>[];
+    if (_stored.dropped.contains(key)) {
+      return events;
+    }
     String? text;
     try {
       text = await store.read(key);
@@ -1006,6 +1066,7 @@ class FirebaseAnalytics {
     _retryTimer = null;
     _failures = 0;
     _dropStored = true;
+    _stored.dropped.addAll(<String>[_queueKey, _legacyQueueKey]);
     _markQueueDirty();
   }
 
@@ -1049,6 +1110,7 @@ class FirebaseAnalytics {
   Future<bool> _writeQueue(String key, String? text) async {
     try {
       await store.write(key, text);
+      _stored.dropped.remove(key);
       return true;
     } on Object catch (error) {
       _warn(
@@ -1329,6 +1391,25 @@ class FirebaseAnalytics {
   /// The number of events waiting to be sent.
   @visibleForTesting
   Future<int> get queuedEventCount => _locked(() async => _queue.length);
+}
+
+/// What the clients of this process know about one stored queue, per store object: kept in memory, so a drop
+/// that the store refused still holds for the clients created later.
+class _StoredQueue {
+  _StoredQueue._();
+
+  static final Expando<Map<String, _StoredQueue>> _ofStores =
+      Expando<Map<String, _StoredQueue>>();
+
+  static _StoredQueue of(AnalyticsStore store, String prefix) =>
+      (_ofStores[store] ??= <String, _StoredQueue>{})[prefix] ??=
+          _StoredQueue._();
+
+  /// The client that read the queue last.
+  FirebaseAnalytics? owner;
+
+  /// The keys whose content was dropped and is not yet overwritten or removed: nobody reads them.
+  final Set<String> dropped = <String>{};
 }
 
 class _Batch {
