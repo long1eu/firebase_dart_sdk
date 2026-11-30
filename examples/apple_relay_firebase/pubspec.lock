@@ -568,6 +568,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.2"
+  secure_flow:
+    dependency: transitive
+    description:
+      path: "../../secure_flow/secure_flow"
+      relative: true
+    source: path
+    version: "0.4.2"
   shelf:
     dependency: "direct main"
     description:

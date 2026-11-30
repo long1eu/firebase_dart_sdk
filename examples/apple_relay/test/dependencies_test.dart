@@ -11,6 +11,7 @@ const Set<String> allowedImports = <String>{
   'apple_relay',
   'crypto',
   'http',
+  'secure_flow',
   'shelf',
 };
 
@@ -26,23 +27,26 @@ void main() {
     );
   });
 
-  test('lib/ and bin/ import only dart:, shelf, http and crypto', () {
-    for (final String dir in <String>['lib', 'bin']) {
-      for (final FileSystemEntity file in Directory(
-        dir,
-      ).listSync(recursive: true)) {
-        if (file is! File || !file.path.endsWith('.dart')) {
-          continue;
-        }
-        for (final Match m in RegExp(
-          r'''^\s*(?:import|export)\s+['"]package:([a-z0-9_]+)/''',
-          multiLine: true,
-        ).allMatches(file.readAsStringSync())) {
-          expect(allowedImports, contains(m[1]), reason: file.path);
+  test(
+    'lib/ and bin/ import only dart:, shelf, http, crypto and secure_flow',
+    () {
+      for (final String dir in <String>['lib', 'bin']) {
+        for (final FileSystemEntity file in Directory(
+          dir,
+        ).listSync(recursive: true)) {
+          if (file is! File || !file.path.endsWith('.dart')) {
+            continue;
+          }
+          for (final Match m in RegExp(
+            r'''^\s*(?:import|export)\s+['"]package:([a-z0-9_]+)/''',
+            multiLine: true,
+          ).allMatches(file.readAsStringSync())) {
+            expect(allowedImports, contains(m[1]), reason: file.path);
+          }
         }
       }
-    }
-  });
+    },
+  );
 }
 
 /// The packages in the dependency graph of this package, dev dependencies included, from
