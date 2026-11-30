@@ -203,8 +203,8 @@ Future<void> clientReadmeLine463() async {
   );
 }
 
-// ../firebase_database_dart/README.md:505
-Future<void> clientReadmeLine505() async {
+// ../firebase_database_dart/README.md:508
+Future<void> clientReadmeLine508() async {
   try {
     await ref.get();
   } on FirebaseDatabaseException catch (e) {
@@ -219,8 +219,8 @@ Future<void> clientReadmeLine505() async {
   }
 }
 
-// ../firebase_database_dart/README.md:544
-Future<void> clientReadmeLine544() async {
+// ../firebase_database_dart/README.md:547
+Future<void> clientReadmeLine547() async {
   final FirebaseDatabase logged = FirebaseDatabase(
     app,
     logger: (DatabaseLogLevel level, String message) {

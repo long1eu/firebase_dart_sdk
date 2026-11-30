@@ -43,7 +43,8 @@ final class DatabasePersistence {
   /// keeps the data in memory when the same persistence object opened it, or when the file stays
   /// held longer than that wait). Calls made meanwhile wait, as they wait for any open. When
   /// [previous] has not completed within [timeout], the store's own rules decide as without this
-  /// method.
+  /// method. In the worst case (the old close hangs) the new store opens after this 5 s plus
+  /// the store's own 7.5 s wait for a held file.
   ///
   /// It changes when the new client takes the store, not what the store holds: the writes the old
   /// client had not had acknowledged stay in the store and are sent again by the new client once it
@@ -51,6 +52,13 @@ final class DatabasePersistence {
   /// `database-closed`. That is the store's behaviour across any close and reopen (as across a
   /// restart); this method only makes it happen at the new client's open, rather than after a
   /// 7.5 s wait or, when the store kept its data in memory, not until a later start.
+  ///
+  /// The store is keyed by app name and database URL, not by user: when the signed-in user
+  /// differs between the old and the new client, the new client sends the old user's writes with
+  /// its own user's token, and the security rules evaluate them as that user. The official Android
+  /// and iOS SDKs behave the same. Use a directory per user (the uid) for the store, or clear the
+  /// old user's store (`clearSqlitePersistence` in `firebase_database_dart_sqlite`, which drops
+  /// that user's unsent writes) before the new client opens.
   DatabasePersistence openedAfter(
     Future<void> previous, {
     Duration timeout = const Duration(seconds: 5),
