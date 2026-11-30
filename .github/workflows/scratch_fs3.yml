@@ -1,0 +1,55 @@
+name: Scratch function server on Linux
+on:
+  push:
+    branches: [scratch/function-server-linux-3]
+permissions:
+  contents: read
+jobs:
+  leak:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: 3.13.7
+      - working-directory: examples/function_server
+        run: dart pub get --enforce-lockfile && dart compile exe test/reset_server.dart -o "$RUNNER_TEMP/zzb"
+      - run: |
+          set -o pipefail
+          u=$(id -u); g=$(id -g)
+          sudo -n unshare --net -- /bin/bash -c 'ip link set lo up && u=$1 g=$2 && shift 2 && exec setpriv --reuid "$u" --regid "$g" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"' _ "$u" "$g" python3 -I "$PWD/scratch_b1/b1_portable.py" "$RUNNER_TEMP/zzb" 2>&1 | tee "$RUNNER_TEMP/b1.log"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: leak
+          path: ${{ runner.temp }}/b1.log
+          retention-days: 7
+  tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: 3.13.7
+      - if: always()
+        working-directory: examples/function_server
+        run: |
+          set -o pipefail
+          dart pub get --enforce-lockfile && dart analyze --fatal-infos && dart test -j 1 -r expanded 2>&1 | tee "$RUNNER_TEMP/server.log"
+      - if: always()
+        working-directory: examples/google_sign_in_relay
+        run: |
+          set -o pipefail
+          dart pub get --enforce-lockfile && dart analyze --fatal-infos && dart test -j 1 -r expanded 2>&1 | tee "$RUNNER_TEMP/relay.log"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs
+          path: ${{ runner.temp }}/*.log
+          retention-days: 7
