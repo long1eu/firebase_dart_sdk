@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_analytics_dart/firebase_analytics_dart.dart';
@@ -140,6 +141,7 @@ class _Store implements AnalyticsStore {
   Completer<void> gate = Completer<void>();
   Completer<void> held = Completer<void>();
   String? failWrite;
+  int reads = 0;
 
   Future<void> _wait() {
     held.complete();
@@ -154,6 +156,7 @@ class _Store implements AnalyticsStore {
 
   @override
   Future<String?> read(String key) async {
+    reads++;
     if (holdRead != null && key.endsWith(holdRead!)) {
       holdRead = null;
       await _wait();
@@ -186,6 +189,7 @@ class _Run {
     _Stops? stops,
     this.status = 204,
     FirebaseApp? on,
+    bool fixed = false,
   }) {
     app =
         on ??
@@ -207,6 +211,8 @@ class _Run {
       options: const AnalyticsOptions(batchDelay: Duration(hours: 1)),
       store: store,
       onWarning: warnings.add,
+      clock: fixed ? () => DateTime.utc(2026, 11, 30) : null,
+      random: fixed ? Random(1) : null,
       httpClient: MockClient((http.Request r) async {
         await stops?.pass(_At.wire);
         final int answered = answer?.call(r) ?? status;
@@ -489,6 +495,22 @@ void main() {
       await run.analytics.flush();
       expect(run.sent, <String>['token-of-alice: e']);
     });
+
+    test(
+      'the events of a user who is not signed in ask for no token',
+      () async {
+        final _Stops stops = _Stops()..stopAt(_At.asked);
+        final _Auth auth = _Auth('alice', stops: stops);
+        final _Run run = _Run(_name(), _Store(), auth, stops: stops);
+        await run.analytics.logEvent(name: 'e');
+        auth
+          ..armed = true
+          ..user = 'bob';
+        await run.analytics.flush();
+        expect(stops.reached[_At.asked]!.isCompleted, isFalse);
+        expect(run.warnings.whereType<EventsHeldForUser>(), hasLength(1));
+      },
+    );
 
     test('bob signs in between a 503 and the retry of the timer', () {
       fakeAsync((FakeAsync time) {
@@ -952,6 +974,92 @@ void main() {
       await expectIntact(x, y);
     });
 
+    test('a client that was never used, when the one created after it is '
+        'closed too', () async {
+      final _Run x = _Run(_name(), _Store(), _Auth('bob'));
+      unawaited(x.app.delete());
+      final _Run y = await second(x);
+      await y.analytics.close();
+      await y.app.delete();
+      await x.analytics.close();
+      expect(x.sent, isEmpty);
+      await ignore(x.analytics.close(flush: false));
+      expect(y.stored, contains('b1'));
+    });
+
+    test('a client that was never used, closed with a drop when the one '
+        'created after it is closed too', () async {
+      final _Run x = _Run(_name(), _Store(), _Auth('bob'));
+      final _Run y = await second(x, sameApp: true);
+      await y.analytics.close();
+      await expectLater(
+        x.analytics.close(flush: false),
+        throwsA(isA<FirebaseAnalyticsException>()),
+      );
+      expect(y.stored, contains('b1'));
+    });
+
+    test('the load of a call made before the delete, behind the load of a '
+        'later client', () async {
+      final _Run x = _Run(_name(), _Store(), _Auth('alice'), status: 503);
+      final _Run y = _Run(
+        x.name,
+        x.store,
+        _Auth('bob'),
+        status: 503,
+        on: x.app,
+      );
+      final Future<void> b1 = y.analytics.logEvent(name: 'b1');
+      // y has the store from here on, and is still reading it.
+      await Future<void>.value();
+      final Future<Object?> a1 = x.analytics
+          .logEvent(name: 'a1')
+          .then<Object?>((_) => null, onError: (Object e) => e);
+      unawaited(x.app.delete());
+      await b1;
+      expect(await a1, isA<StateError>());
+      await x.analytics.close();
+      await y.analytics.close();
+      expect(y.stored, allOf(contains('b1'), isNot(contains('a1'))));
+    });
+
+    test('a close that drops does not read the store for it', () async {
+      final _Run y = await second(
+        _Run(_name(), _Store(), _Auth('bob')),
+        sameApp: true,
+      );
+      final _Run x = _Run(y.name, y.store, _Auth('bob'), on: y.app);
+      final int reads = y.store.reads;
+      Future<void> drop() => x.analytics.close(flush: false);
+      await expectLater(drop(), throwsA(isA<FirebaseAnalyticsException>()));
+      await y.analytics.close();
+      await drop();
+      expect(y.stored, isEmpty);
+      expect(y.store.reads, reads);
+    });
+
+    test('a call that is under way at the takeover writes no state', () async {
+      final _Run x = _Run(_name(), _Store(), _Auth('alice'), status: 503);
+      await x.analytics.setUserId('alice');
+      final String key = '${x.name}/$_id/state';
+      expect(x.store.values[key], isNot(contains('clientId')));
+      // logEvent saves the new client id, and the session after that.
+      x.store.holdWrites('/state');
+      final Future<void> logged = x.analytics.logEvent(name: 'a1');
+      await x.store.held.future;
+      unawaited(x.app.delete());
+      final _Run y = _Run(x.name, x.store, _Auth('bob'), status: 503);
+      final Future<Object?> id = y.analytics.appInstanceId;
+      await _settle();
+      x.store.gate.complete();
+      await logged;
+      await id;
+      expect(
+        x.store.values[key],
+        allOf(contains('clientId'), isNot(contains('sessionId'))),
+      );
+    });
+
     test('the state that a client saves while it ends', () async {
       final _Run x = await first();
       x.store.holdWrites('/state');
@@ -977,6 +1085,147 @@ void main() {
       );
       await expectIntact(x, y);
     });
+  });
+
+  group('the size of a body, below 128,000 bytes:', () {
+    /// An `items` event whose request has exactly [bytes] of JSON, or nearly: [pad] is what its items hold.
+    Map<String, Object> items(int pad) => <String, Object>{
+      'items': <Map<String, Object>>[
+        for (int left = pad, i = 0; left > 0; left -= 100, i++)
+          <String, Object>{'item_id': 'x' * (left < 100 ? left : 100)},
+      ],
+    };
+
+    /// The pad whose event alone is the smallest that [refused] says is too large.
+    Future<int> largest(Future<bool> Function(int pad) accepted) async {
+      int low = 1;
+      int high = 130000;
+      while (high - low > 1) {
+        final int mid = (low + high) ~/ 2;
+        if (await accepted(mid)) {
+          low = mid;
+        } else {
+          high = mid;
+        }
+      }
+      return low;
+    }
+
+    test('logEvent refuses the event that reaches it, and takes the one '
+        'below', () async {
+      int? refusedAt;
+      Future<int?> sizeOf(int pad) async {
+        final _Run run = _Run('wu-size', _Store(), _Auth(null), fixed: true);
+        int? size;
+        run.answer = (http.Request r) {
+          size = r.bodyBytes.length;
+          return 204;
+        };
+        try {
+          await run.analytics.logEvent(name: 'e', parameters: items(pad));
+          await run.analytics.flush();
+        } on FirebaseAnalyticsException catch (e) {
+          expect(e.errorCode, AnalyticsErrorCode.eventTooLarge);
+          refusedAt = pad;
+        }
+        await run.analytics.close();
+        await run.app.delete();
+        return size;
+      }
+
+      final int pad = await largest((int p) async => await sizeOf(p) != null);
+      final int size = (await sizeOf(pad))!;
+      expect(size, lessThan(128000));
+      // The next byte of pad may open an item of its own, 14 bytes or so.
+      expect(size, greaterThan(128000 - 40));
+      refusedAt = null;
+      expect(await sizeOf(pad + 1), isNull);
+      expect(refusedAt, pad + 1);
+    });
+
+    test('a batch is split below it', () async {
+      final _Run run = _Run(_name(), _Store(), _Auth('alice'));
+      final List<int> sizes = <int>[];
+      run.answer = (http.Request r) {
+        sizes.add(r.bodyBytes.length);
+        return 204;
+      };
+      // Two of them make about 128,500 bytes, between the limit and the earlier one.
+      int pad = 0;
+      for (int p = 54000; p < 60000 && pad == 0; p += 100) {
+        final int one = utf8.encode(jsonEncode(items(p))).length;
+        if (2 * one > 128600 && 2 * one < 129400) {
+          pad = p;
+        }
+      }
+      expect(pad, isNot(0));
+      await run.analytics.logEvent(name: 'a', parameters: items(pad));
+      await run.analytics.logEvent(name: 'b', parameters: items(pad));
+      await run.analytics.flush();
+      expect(sizes, hasLength(2));
+      expect(sizes.reduce((int a, int b) => a + b), greaterThan(128000));
+      expect(sizes.reduce((int a, int b) => a + b), lessThan(130500));
+      expect(run.sent, <String>[
+        _line('alice', event: 'a'),
+        _line('alice', event: 'b'),
+      ]);
+    });
+
+    for (final (String? big, String? other) in const <(String?, String?)>[
+      (null, 'alice'),
+      ('alice', null),
+      ('alice', 'alice'),
+      ('bob', 'alice'),
+    ]) {
+      for (final bool first in <bool>[true, false]) {
+        test('an event of 129,000 bytes of $big that an earlier version queued '
+            '${first ? 'before' : 'after'} one of $other holds nobody '
+            'up', () async {
+          final _Auth auth = _Auth(null);
+          final _Run run = _Run(_name(), _Store(), auth, status: 503);
+          for (final String name
+              in first ? <String>['big', 'small'] : <String>['small', 'big']) {
+            auth.user = name == 'big' ? big : other;
+            await run.analytics.logEvent(name: name);
+          }
+          await run.analytics.close();
+          await run.app.delete();
+          final List<Object?> queue =
+              jsonDecode(run.store.values[run.queueKey]!) as List<Object?>;
+          final Map<String, Object?> event = queue
+              .cast<Map<String, Object?>>()
+              .singleWhere((Map<String, Object?> e) => e['n'] == 'big');
+          int pad = 100;
+          while (true) {
+            final Map<String, Object> p = items(pad);
+            if (utf8.encode(jsonEncode(p)).length >= 128800) {
+              (event['p']! as Map<String, Object?>).addAll(p);
+              break;
+            }
+            pad += 100;
+          }
+          expect(
+            utf8.encode(jsonEncode(event['p'])).length,
+            inInclusiveRange(128000, 129400),
+          );
+          run.store.values[run.queueKey] = jsonEncode(queue);
+
+          final _Run next = _Run(run.name, run.store, _Auth('alice'));
+          await next.analytics.flush();
+          expect(next.sent, <String>[_line(other, event: 'small')]);
+          if (big == 'bob') {
+            (next.app.authProvider as _Auth).user = 'bob';
+            await next.analytics.flush();
+            expect(next.sent, hasLength(1));
+          }
+          expect(next.warnings.whereType<StoredEventTooLarge>(), hasLength(1));
+          expect(await next.analytics.queuedEventCount, 0);
+          await next.analytics.logEvent(name: 'later');
+          await next.analytics.flush();
+          expect(next.sent.last, endsWith(': later'));
+        });
+      }
+    }
   });
 
   // The limit that the documentation states: the drop that the store refused is known to the clients on that

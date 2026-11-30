@@ -158,7 +158,7 @@ this section is about the two Measurement Protocol transports.
 Both transports:
 
 - send at most the documented number of events per request and keep the body under the documented
-  size: 25 events, and 130,000 bytes of UTF-8 JSON
+  size: 25 events, and 128,000 bytes of UTF-8 JSON
   ([protocol §3](analytics_protocol.md#3-request-body));
 - treat 2xx as delivered. The production endpoint answers 2xx even for invalid events, which is why
   validation lives in the client;

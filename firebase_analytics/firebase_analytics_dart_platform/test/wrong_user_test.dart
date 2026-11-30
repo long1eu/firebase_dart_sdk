@@ -108,6 +108,7 @@ void main() {
   late _User auth;
   late List<http.Request> sent;
   late bool failing;
+  late List<AnalyticsWarning> warnings;
 
   /// While set, a request waits for it.
   Completer<void>? net;
@@ -147,7 +148,7 @@ void main() {
       options: const fa.AnalyticsOptions(batchDelay: Duration(hours: 1)),
       tokenProviderFor: (FirebaseApp app) =>
           provider == null ? auth : provider(),
-      onWarning: (_) {},
+      onWarning: warnings.add,
     );
     FirebasePlatform.instance = core;
   }
@@ -164,6 +165,7 @@ void main() {
     store = _Store();
     auth = _User('alice');
     sent = <http.Request>[];
+    warnings = <AnalyticsWarning>[];
     failing = false;
     net = null;
     core
@@ -406,6 +408,7 @@ void main() {
       await analytics.getSessionId();
       await flush();
       expect(lines(), <String>[line('bob', 'of_bob')]);
+      expect(warnings.whereType<EventsHeldForUser>(), hasLength(1));
     });
 
     test('a request does not leave with the token of another user than the '
@@ -628,6 +631,33 @@ void main() {
       expect(sent, isEmpty);
       expect(store.queues, isEmpty);
       await expectNextClean(name);
+    });
+
+    test('a Dart client that the program made on the same store and app does '
+        'not drop the queue that this package uses', () async {
+      const String name = 'own-client';
+      final FirebaseApp app = await create(name);
+      await of(app).getSessionId();
+      final dart_app.FirebaseApp dartApp = dart_app.Firebase.app(name);
+      await DartFirebaseAnalytics.debugReset();
+      final fa.FirebaseAnalytics own = fa.FirebaseAnalytics(
+        dartApp,
+        transport: AnalyticsTransport.relay(relayUri),
+        store: store,
+        onWarning: warnings.add,
+        httpClient: MockClient((_) async => http.Response('', 503)),
+      );
+      await own.sessionId;
+      configure();
+      failing = true;
+      await of(app).logEvent(name: 'kept');
+      await (await FirebaseAnalyticsDart.clientFor(app)).flush();
+      expect(store.queues, contains('kept'));
+      await expectLater(
+        own.close(flush: false),
+        throwsA(isA<fa.FirebaseAnalyticsException>()),
+      );
+      expect(store.queues, contains('kept'));
     });
 
     test('a client still held does not drop or write over the queue of the '

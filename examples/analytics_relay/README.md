@@ -29,7 +29,7 @@ On `POST /collect` only:
    per user, 600 per app, 3000 in all, per instance; `MAX_PER_CALLER`, `MAX_PER_APP` and `MAX_PER_MINUTE`
    change them). A refreshed App Check token starts a new per-token budget, so for an app whose users are
    anonymous the per-app limit is what bounds one install that misbehaves; where users sign in, set
-   `REQUIRE_USER=true` and the per-user limit applies too. The client sends at most 130,000 bytes per request,
+   `REQUIRE_USER=true` and the per-user limit applies too. The client sends less than 128,000 bytes per request,
    about one request every five seconds while events come in.
 2. With `ALLOWED_APP_IDS`, the app id of the verified App Check token must be one of them; otherwise 403,
    which the client keeps, so a typo in the list does not drop a real app's events.

@@ -831,16 +831,9 @@ class FirebaseAnalytics {
     unawaited(_appDeleted.cancel());
     _claim.dead = true;
     if (flush) {
-      // After the calls made before. A client that read nothing yet reads the queue to send it, but does not
-      // take it from a client that is in use or was created later.
-      final bool sends = await _locked(
-        () async => _loading != null || _mayTake(_stored.owner),
-        allowClosed: true,
-        load: false,
-      );
-      if (sends) {
-        await _flush();
-      }
+      // A client that read nothing yet reads the queue to send it, but [_load] does not take it from a client
+      // that is in use or was created later.
+      await _flush();
     }
     await _locked(
       () async {
@@ -1332,14 +1325,15 @@ class FirebaseAnalytics {
             if (outcome == SendOutcome.skipped && !otherUser) {
               return false;
             }
-            if (otherUser ||
-                (outcome == SendOutcome.refused && _sender.carriesIdToken)) {
+            if (_sender.carriesIdToken &&
+                (otherUser || outcome == SendOutcome.refused)) {
               // Of this user alone: a relay that wants a user refuses the events of nobody, and a token that
               // is not this user's says nothing about the others.
               _setAside(batch);
               return true;
             }
-            if (outcome == SendOutcome.retry ||
+            if (otherUser ||
+                outcome == SendOutcome.retry ||
                 outcome == SendOutcome.refused) {
               _failures++;
               if (!_closed) {

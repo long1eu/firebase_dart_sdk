@@ -25,6 +25,9 @@
   on its way. A client in use whose queue another read warns once (`StoreWriteFailed`) and keeps its events in memory
   only. A client that read nothing does not read the store when it is closed while another is in use or was created
   later. A call that comes to its turn after a close and a takeover fails with a `StateError`.
+- A request body stays below 128,000 bytes of UTF-8 JSON instead of 130,000: Google's validation server accepted
+  128,084 bytes and refused 128,358. An event larger than that is refused by `logEvent`, and one already queued is
+  dropped with `StoredEventTooLarge`; the others go on. The gtag transport has the same cap, not measured there.
 - Added `AnalyticsEventUser` and `user:` of `logEvent` and `logScreenView`, for integrations that wait between their
   caller's call and the client's.
 - Limit: a drop that the store refused is known to the clients on that store object in that process only. Another

@@ -222,7 +222,7 @@ Delivery problems never throw; they are handled as below. A missing or bad `meas
 
 ## Delivery
 
-Events are queued in the store and sent in batches of at most 25 events and 130,000 bytes: `AnalyticsOptions.batchDelay` (5 s)
+Events are queued in the store and sent in batches of at most 25 events and 128,000 bytes: `AnalyticsOptions.batchDelay` (5 s)
 after the first event of a batch, when a batch is full, on `flush` and on `close`. The queue keeps at most
 `AnalyticsOptions.maxQueuedEvents` (1,000); past that the oldest go first, and events older than about 72 hours are dropped,
 which is as long as the protocol takes a timestamp. By status:
@@ -281,7 +281,7 @@ not apps: Remote Config's A/B testing hand-off calls it. These names break two r
 At most 23 parameters per event, 25 user properties, event and parameter names of 40
 characters, parameter values of 100, user property values of 36 and user ids of 256, counted as the protocol
 counts them; the constants are in `AnalyticsLimits`. The client also keeps the limits of a request (25 events,
-130,000 bytes) itself. The reserved names and the sources of every number are in
+128,000 bytes) itself. The reserved names and the sources of every number are in
 [analytics_protocol.md](../analytics_protocol.md), section 4. By default no `device` block is sent, because strict
 validation refused one without `model` and `browser`, and no location is guessed: pass `device:` and
 `userLocation:` to the constructor to send them.
