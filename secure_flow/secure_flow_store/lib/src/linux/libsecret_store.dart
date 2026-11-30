@@ -18,7 +18,10 @@ import 'package:secure_flow_store/src/secret_store.dart';
 /// `secret-error` code 2 (`SECRET_ERROR_IS_LOCKED`) or wait for the prompt.
 /// libsecret itself returns no secret and no error for a read of a locked
 /// collection; this store then fails the read with `secret-error` 2 when the
-/// default collection is locked.
+/// default collection is locked. A delete skips a locked item without an error
+/// too: after every delete this store checks, without a prompt, that no such
+/// item is left and that the default collection is unlocked, and fails with
+/// `secret-error` 2 or `g-io-error-quark` 15 otherwise.
 class LibsecretSecretStore implements SecretStore {
   /// A store for the items of [service].
   LibsecretSecretStore({required this.service});

@@ -4,8 +4,9 @@ import 'package:secure_flow_store/secure_flow_store.dart';
 
 /// Run by linux_locked_delete_test.dart inside a session bus and a keyring of
 /// its own: each argument is one step, in order, and prints what it saw.
-/// `write` stores the item, `read` reads it, `delete` deletes it and `lock`
-/// locks the login collection over D-Bus.
+/// `write` stores the item, `read` reads it, `delete` deletes it, `absent`
+/// deletes an item that was never stored, `lock` locks the login collection
+/// over D-Bus and `prompts` counts the lines of the file `$PROMPTS`.
 Future<void> main(List<String> steps) async {
   final SecretStore store = SecretStore.platform(
     service: 'secure_flow_store_locked_delete',
@@ -22,6 +23,15 @@ Future<void> main(List<String> steps) async {
         case 'delete':
           await store.delete(account);
           print('delete=ok');
+        case 'absent':
+          await store.delete('locked/absent');
+          print('absent=ok');
+        case 'prompts':
+          final File prompts = File(Platform.environment['PROMPTS']!);
+          final int count = prompts.existsSync()
+              ? prompts.readAsLinesSync().length
+              : 0;
+          print('prompts=$count');
         case 'lock':
           final ProcessResult lock = await Process.run('gdbus', <String>[
             'call',

@@ -62,6 +62,11 @@ abstract interface class SecretStore {
   Future<void> write(String account, String secret);
 
   /// Deletes the secret of [account]; nothing happens when there is none.
+  ///
+  /// It completes only when the secret is gone. On Linux that is verified
+  /// after every delete, without a prompt: a locked item or default
+  /// collection, or a check that fails, throws a [SecretStoreError], and the
+  /// secret must then be taken to be there still.
   Future<void> delete(String account);
 }
 

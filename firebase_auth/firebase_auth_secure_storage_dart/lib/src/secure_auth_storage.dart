@@ -41,6 +41,9 @@ typedef MigrationIssueHandler =
 /// * Every exception of the store becomes a [SecureAuthStorageException]
 ///   that names the platform and the remedy. The value is never written
 ///   anywhere else instead.
+/// * The store fails to delete (a sign-out, for example while a Linux
+///   keyring is locked): the exception is thrown after the key was deleted
+///   from [migrateFrom], and the store may still hold the session.
 /// * The store fails while a session is moved: the exception is thrown, and
 ///   [migrateFrom] is left as it was.
 /// * The value read back differs: the copy in the store is deleted,
@@ -215,14 +218,19 @@ class SecureAuthStorage implements AuthStorage {
 
   Future<void> _write(String key, String? value) async {
     final String account = storageKeyFor(key);
-    if (value == null) {
-      await _secure('delete', () => store.delete(account));
-    } else {
+    if (value != null) {
       await _secure('write', () => store.write(account, value));
+      return;
     }
-    final AuthStorage? old = migrateFrom;
-    if (value == null && old != null) {
-      await _deleteOld(old, key);
+    try {
+      await _secure('delete', () => store.delete(account));
+    } finally {
+      // Also when the store failed to delete: the copy there must not come
+      // back as a session at a later start.
+      final AuthStorage? old = migrateFrom;
+      if (old != null) {
+        await _deleteOld(old, key);
+      }
     }
   }
 

@@ -1,10 +1,15 @@
 ## 0.1.2 (unreleased)
 
-- The secret store moved, unchanged, to the new package `secure_flow_store`, which has no Firebase dependency:
-  `SecretStore` and `SecretStoreError` are re-exported from there (the same types, so code written for 0.1.1 is
-  unchanged), and `isAvailable()` and `isUnavailable` use its probe and failure split with the same results as before.
-  The integration tests of the store moved with it; this package keeps one of `SecureAuthStorage` on the real store
-  and the one without a session bus. `ffi` is no longer a direct dependency.
+- **Security, Linux: a sign-out while the keyring is locked no longer reports success without deleting the session.**
+  Affected: 0.1.0 and 0.1.1, where the session was back after an unlock. Such a sign-out now throws a
+  `SecureAuthStorageException`; the user is signed out in memory, but the session may still be stored: unlock the
+  keyring and delete it again (`FirebaseUserAuth.restore()` on the same instance does; a second `signOut()` does not).
+  A sign-out that the store fails now deletes the session from `migrateFrom` too.
+- The secret store moved to the new package `secure_flow_store`, which has no Firebase dependency: `SecretStore` and
+  `SecretStoreError` are re-exported from there (the same types, so code written for 0.1.1 is unchanged), and
+  `isAvailable()` and `isUnavailable` use its probe and failure split with the same results as before. The integration
+  tests of the store moved with it; this package keeps one of `SecureAuthStorage` on the real store and the one
+  without a session bus. `ffi` is no longer a direct dependency.
 - Linux: a read that finds no session while the default collection is locked (no prompter, a dismissed prompt)
   throws a `SecureAuthStorageException` whose `isUnavailable` is true, instead of returning null, which looked like a
   sign-out (and let `migrateFrom` move an older session over it).

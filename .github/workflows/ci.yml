@@ -1799,7 +1799,7 @@ jobs:
   # gnome-keyring-daemon creates no login keyring, and every write then needs a prompt).
   # secret-tool (libsecret-tools) lets the test check the attributes of the stored item. The test
   # of secure_flow_store also runs test/integration/linux_no_bus.dart in child processes with a bus
-  # that does not exist and with no bus address, and linux_locked_test.dart starts session buses and
+  # that does not exist and with no bus address, and linux_locked*_test.dart start session buses and
   # gnome-keyrings of its own (a temporary HOME) to lock a collection with gdbus (libglib2.0-bin).
   # The test of firebase_auth_secure_storage_dart runs its own no-bus case too. Required.
   secure-storage-linux:
@@ -1828,7 +1828,7 @@ jobs:
           set -o pipefail
           dart pub get
           dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
-            dart test --reporter expanded --no-color test/integration/linux_libsecret_test.dart test/integration/linux_locked_test.dart' 2>&1 \
+            dart test --reporter expanded --no-color test/integration/linux_libsecret_test.dart test/integration/linux_locked_test.dart test/integration/linux_locked_delete_test.dart' 2>&1 \
             | tee "$RUNNER_TEMP/secure_storage_linux.log"
           if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_linux.log"; then
             echo "::error::No integration test of the Secret Service passed, or one was skipped."

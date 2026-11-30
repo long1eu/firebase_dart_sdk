@@ -22,6 +22,14 @@ const SecretStoreError _perValue = SecretStoreError(
   message: 'interaction not allowed',
 );
 
+/// A delete of a locked Linux item, as the libsecret store throws it.
+const SecretStoreError _deleteLocked = SecretStoreError(
+  function: 'secret_password_clear_sync',
+  domain: 'secret-error',
+  status: 2,
+  message: 'locked',
+);
+
 void main() {
   late FakeSecretStore store;
   late FakeOldStorage old;
@@ -427,6 +435,19 @@ void main() {
       await storage(migrate: true).write(_key, null);
       expect(old.values, isEmpty);
       expect(old.calls, <String>['write $_key null']);
+    });
+
+    test('a sign-out the store fails deletes the key from the old storage '
+        'all the same, and throws', () async {
+      old.values[_key] = _session;
+      store.secrets[_account] = _session;
+      store.failures['delete'] = _deleteLocked;
+      await expectLater(
+        storage(migrate: true).write(_key, null),
+        throwsA(isA<SecureAuthStorageException>()),
+      );
+      expect(old.values, isEmpty);
+      expect(store.secrets, <String, String>{_account: _session});
     });
 
     test('sign-in does not touch the old storage', () async {

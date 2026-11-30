@@ -100,9 +100,9 @@ ever put in an exception. `classifySecretStoreFailure(error)` says what the fail
 | | Linux | no session bus: `g-io-error-quark` 1 (the socket does not exist) or 39 (refused), or 0 with "Cannot autolaunch" (no address and no display) |
 | | Windows | `CryptProtectData` with `ERROR_ACCESS_DENIED` (5): no interactive logon; `LOCALAPPDATA` not set |
 | `locked` | macOS | `errSecInteractionNotAllowed` (-25308): a locked keychain that cannot prompt |
-| | Linux | `secret-error` 2: a locked collection, for a write, and for a read that finds nothing while the default collection is locked |
+| | Linux | `secret-error` 2: a locked collection, for a write, for a read that finds nothing while the default collection is locked, and for a delete while the default collection or a matching item is locked |
 | | Windows | `CryptUnprotectData` with `ERROR_ACCESS_DENIED` (5): a file written in the user's desktop session, read from a service or a scheduled task |
-| `unreachable` | Linux | any other `g-io-error-quark` (a timeout, a cancelled call, a closed connection) or `g-dbus-error-quark` error (no Secret Service on the bus yet, no reply, access denied, gnome-keyring without a login collection) |
+| `unreachable` | Linux | any other `g-io-error-quark` (a timeout, a cancelled call, a closed connection) or `g-dbus-error-quark` error (no Secret Service on the bus yet, no reply, access denied, gnome-keyring without a login collection); a delete that could not be verified (`g-io-error-quark` 15) |
 | `other` | any | everything else, which may concern one stored value: a value that does not decrypt or is not UTF-8, a file that cannot be read, a denied or cancelled prompt on macOS |
 
 Only `unavailable` means that nothing stored can be read in this run, and even then the store may hold secrets from
@@ -161,7 +161,7 @@ Linux (Debian or Ubuntu with `libsecret-1-0`, `gnome-keyring`, `dbus` and `libgl
 and keyrings of its own in a temporary `HOME`:
 
 ```sh
-SECURE_FLOW_STORE_INTEGRATION=1 dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dart test test/integration/linux_libsecret_test.dart test/integration/linux_locked_test.dart'
+SECURE_FLOW_STORE_INTEGRATION=1 dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dart test test/integration/linux_libsecret_test.dart test/integration/linux_locked_test.dart test/integration/linux_locked_delete_test.dart'
 ```
 
 Windows, in the user's desktop session (DPAPI refuses access over SSH), in PowerShell:

@@ -9,6 +9,12 @@
 - One change of behaviour against 0.1.1: on Linux, a read that finds nothing while the default collection is locked
   (no prompter, a dismissed prompt, a locked keyring loaded from disk) fails with `secret-error` 2 instead of returning
   null, since libsecret gives no error there.
+- **Security, Linux: a delete no longer reports success when it deleted nothing.** libsecret skips the items of a
+  locked keyring without an error, so in 0.1.0 and 0.1.1 of `firebase_auth_secure_storage_dart` a secret deleted then
+  was back after an unlock. `delete` now checks after every call, without a prompt, that no such item is left in any
+  collection and that the default collection is unlocked. It fails with `secret-error` 2 when one is locked, and with
+  `g-io-error-quark` 15 (`unreachable`) when the check fails, cannot be asked, or finds the item. In a Flatpak or snap
+  without access to `org.freedesktop.secrets` the check cannot be asked, so every delete fails there.
 - `classifySecretStoreFailure` sorts a failure into `unavailable` (the store cannot be reached in this run: no
   library, no keychain, no session bus, DPAPI refusing to encrypt), `locked` (a locked Linux collection, a locked
   macOS keychain that cannot prompt, a file DPAPI refuses to decrypt), `unreachable` (Linux: the Secret Service did

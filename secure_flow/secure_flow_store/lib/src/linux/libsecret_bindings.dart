@@ -1,6 +1,8 @@
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
+import 'package:secure_flow_store/src/linux/delete_checks.dart';
+import 'package:secure_flow_store/src/linux/delete_rules.dart';
 import 'package:secure_flow_store/src/secret_store.dart';
 import 'package:secure_flow_store/src/secret_text.dart';
 
@@ -172,7 +174,8 @@ typedef _QuarkToStringDart = _Str Function(int);
 /// per store), as libsecret expects of a schema.
 class LibsecretBindings {
   LibsecretBindings._(DynamicLibrary library, this.schemaName)
-    : _store = library.lookupFunction<_StoreC, _StoreDart>(
+    : _library = library,
+      _store = library.lookupFunction<_StoreC, _StoreDart>(
         'secret_password_store_sync',
       ),
       _lookup = library.lookupFunction<_LookupC, _LookupDart>(
@@ -228,6 +231,11 @@ class LibsecretBindings {
 
   /// The schema, never freed.
   final Pointer<SecretSchema> schema;
+
+  final DynamicLibrary _library;
+
+  /// Null when this libsecret lacks the functions to verify a delete.
+  late final DeleteChecks? _deleteChecks = DeleteChecks.load(_library, _check);
 
   final _StoreDart _store;
   final _LookupDart _lookup;
@@ -355,11 +363,26 @@ class LibsecretBindings {
     return true;
   }
 
-  /// Deletes the secret of [service] and [account], if any.
+  /// Deletes the secret of [service] and [account], if any, and verifies
+  /// that none is left ([deleteVerified]).
   void clear(String service, String account) {
-    using((Arena arena) {
+    final DeleteChecks? checks = _deleteChecks;
+    deleteVerified(
+      clear: () => _clearUnlocked(service, account),
+      defaultCollection: () => checks?.defaultCollection(),
+      search: () => checks?.search(<String, String>{
+        'service': service,
+        'account': account,
+      }),
+    );
+  }
+
+  /// Deletes the unlocked items of [service] and [account]. Whether there
+  /// were any does not tell whether a locked one is left.
+  bool _clearUnlocked(String service, String account) {
+    return using((Arena arena) {
       final _Err error = _newError(arena);
-      _clear(
+      final int cleared = _clear(
         schema,
         nullptr,
         error,
@@ -370,6 +393,7 @@ class LibsecretBindings {
         nullptr,
       );
       _check(error, 'secret_password_clear_sync');
+      return cleared != 0;
     });
   }
 
