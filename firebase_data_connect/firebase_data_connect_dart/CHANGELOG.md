@@ -2,6 +2,8 @@
 
 Unreleased.
 
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
 - `DataConnect` for a `FirebaseApp` and a `ConnectorConfig`: `executeQuery`, `executeMutation` and typed
   `QueryRef` and `MutationRef`, with GraphQL errors and partial data, Auth and App Check tokens, the emulator
   and `close()`.

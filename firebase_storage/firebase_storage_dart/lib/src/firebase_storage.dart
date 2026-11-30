@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
@@ -141,7 +143,13 @@ class FirebaseStorage {
       random: random,
       delay: delay,
     );
+    // A broadcast stream that closes with the app: nothing is held once the
+    // app is deleted.
+    _appDeleted = app.onDeleteApp.listen((_) => close());
   }
+
+  /// Closes this instance when [app] is deleted.
+  late final StreamSubscription<String> _appDeleted;
 
   /// The `host:port` of the Cloud Storage emulator from the `FIREBASE_STORAGE_EMULATOR_HOST` environment
   /// variable, or null when it is not set (always null on the web, which has no environment).
@@ -202,7 +210,14 @@ class FirebaseStorage {
 
   /// Closes the HTTP client when this instance created it. Later operations throw a [StateError], and so do
   /// those in flight when they would retry.
-  void close() => requester.close();
+  ///
+  /// The instance also closes itself when [app] is deleted (`FirebaseApp.delete`): it does not go on for an app
+  /// that is gone, with the token providers that app still holds. That [StateError] is an
+  /// `AppDeletedException` (`core/app-deleted`).
+  void close() {
+    unawaited(_appDeleted.cancel());
+    requester.close();
+  }
 
   static int _checkConcurrency(int value) {
     if (value < 1) {

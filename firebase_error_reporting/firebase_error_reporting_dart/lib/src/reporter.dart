@@ -125,7 +125,23 @@ class ErrorReporter {
       }
     }
     _ready = _load();
+    // A broadcast stream that closes with the app: nothing is held once the
+    // app is deleted. On an app deleted already it is closed and emits
+    // nothing: onDone, and the check below, close the reporter then.
+    _appDeleted = app.onDeleteApp.listen(
+      (_) => _closeUnsent(),
+      onDone: _closeUnsent,
+    );
+    try {
+      app.name;
+    } on StateError {
+      // Synchronously: a call right after the constructor finds it closed.
+      unawaited(_closeUnsent());
+    }
   }
+
+  /// Closes this reporter when [app] is deleted.
+  late final StreamSubscription<String> _appDeleted;
 
   static final RegExp _projectIdPattern = RegExp(r'^[a-z][a-z0-9.:\-]{3,62}$');
 
@@ -351,6 +367,9 @@ class ErrorReporter {
 
   /// Sends what it can within [timeout], saves the queue and releases the HTTP client. Events left over are
   /// sent by the next reporter on the same store. Later calls record nothing.
+  ///
+  /// The reporter also closes itself when [app] is deleted (`FirebaseApp.delete`), without sending: the queue is
+  /// saved for the next reporter on the same store.
   Future<void> close({Duration timeout = const Duration(seconds: 10)}) async {
     if (_closed) {
       return;
@@ -363,7 +382,17 @@ class ErrorReporter {
         'close: the queue was not sent within $timeout; it stays in the store.',
       );
     }
+    await _closeUnsent();
+  }
+
+  /// Closes without sending: the queue is saved and the HTTP client released. Also called when [app] is deleted:
+  /// nothing is posted for an app that is gone, with the tokens of the providers it still holds.
+  Future<void> _closeUnsent() async {
+    if (_closed) {
+      return;
+    }
     _closed = true;
+    unawaited(_appDeleted.cancel());
     _timer?.cancel();
     _timer = null;
     // Before the store was read, the state in memory is empty: saving it would erase the saved one.
