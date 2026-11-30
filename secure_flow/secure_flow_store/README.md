@@ -110,6 +110,10 @@ another run or session. `locked` and `unreachable` stores may hold secrets that 
 failure may concern a value that is there: reading any of them as "no secret" would make a stored session look signed
 out.
 
+On the macOS 26 runner of CI, a locked keychain read by a process without user interaction answers
+`errSecAuthFailed` (-25293, `other`) rather than `errSecInteractionNotAllowed`: the read and the write fail and the
+probe throws, so the item is kept and nothing falls back, but the result is not `locked`.
+
 Two cases read as "no secret" without an error, which only a probe catches:
 
 - **macOS outside the user's session.** Under `sudo` or in a LaunchDaemon the login keychain is not searched, so a

@@ -27,11 +27,15 @@ Future<void> main(List<String> args) async {
           );
       print('interaction-off=${setInteractionAllowed(0)}');
       print('read=${await _read(store, account)}');
-      final SecretStoreProbe probe = await probeSecretStore(
-        store,
-        accountPrefix: 'locked/.probe',
-      );
-      print('probe=${probe.availability.name} ${probe.error}');
+      try {
+        final SecretStoreProbe probe = await probeSecretStore(
+          store,
+          accountPrefix: 'locked/.probe',
+        );
+        print('probe=${probe.availability.name} ${probe.error}');
+      } on SecretStoreProbeException catch (e) {
+        print('probe=threw $e');
+      }
       try {
         await store.write(account, 'other');
         print('write=ok');

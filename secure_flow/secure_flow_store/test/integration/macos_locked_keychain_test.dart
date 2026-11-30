@@ -66,10 +66,15 @@ void main() {
       await _security(<String>['lock-keychain', keychain]);
       final String locked = await _child('locked');
       expect(locked, contains('interaction-off=0'));
-      expect(locked, contains('read=locked'));
-      expect(locked, contains('probe=locked'));
-      expect(locked, contains('write=locked'));
-      expect(locked, contains('status -25308'));
+      // Never "no secret", never a fallback. macOS 26 on the hosted runner
+      // answers errSecAuthFailed (-25293, other) here, not
+      // errSecInteractionNotAllowed (-25308, locked): either keeps the item
+      // and fails the operation.
+      expect(locked, isNot(contains('read=null')));
+      expect(locked, matches(RegExp(r'read=(locked|other) ')));
+      expect(locked, matches(RegExp('status -(25308|25293)')));
+      expect(locked, matches(RegExp(r'probe=(locked|threw) ')));
+      expect(locked, matches(RegExp(r'write=(locked|other) ')));
 
       await _security(<String>['unlock-keychain', '-p', 'test', keychain]);
       expect(await _child('check'), contains('after=value'));
