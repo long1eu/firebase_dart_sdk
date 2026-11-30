@@ -177,7 +177,7 @@ Versions below 1.0 follow semver as pub applies it; breaking changes are listed 
   ([support policy](docs/support_policy.md)).
 - **Mostly emulators.** Against production, only the Firestore and Realtime Database kits ran, once each, and the
   Remote Config example app (Remote Config has no emulator). The Linux runs on record were in Debian 13 and Linux
-  arm64 containers under a virtual display, none on a physical desktop; the Auth and Storage adapters have not yet
+  arm64 containers and on an x86_64 Ubuntu runner, under a virtual display, none on a physical desktop; the Auth and Storage adapters have not yet
   run in a Linux desktop build.
 - **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
   Chrome only.

@@ -17,7 +17,8 @@
   first uses the products does not matter. (The `firebase_core` implementation above deletes it with the FlutterFire
   app, as that of the other packages does.)
 - Deleting the FlutterFire app closes the clients and ends `onConfigUpdated`, on every platform. While the delete
-  runs, calls that need the clients throw `internal`; after it, `firebase_core`'s `no-app`. An app created again under
+  runs, calls that need the clients throw `internal`, except `setDefaults` and `setConfigSettings`, and except on an
+  instance first created in that window; after it, `firebase_core`'s `no-app`. An app created again under
   the name, also with other options, gets new clients. With the same options it keeps the stored config, custom
   signals and installation id.
 - `setDefaults` and `setConfigSettings` complete once the state stored by an earlier run is loaded, so the getters

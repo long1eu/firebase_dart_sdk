@@ -12,8 +12,8 @@ implementation of their own: add it to `pubspec.yaml` and it registers itself. O
 that gives realtime updates and persistence through the same clients. It is not affiliated with or endorsed by
 Google or Firebase.
 
-> **Status: 0.1.0.** Run once in a Linux desktop build (an arm64 Debian 13 container) against a real project:
-> fetch, typed values, a percentile condition and a realtime update
+> **Status: 0.1.0.** Run in Linux desktop builds (x86_64 Ubuntu 26.04, with this code; an earlier build on arm64
+> Debian 13) against a real project: fetch, typed values, a percentile condition and a realtime update
 > ([example](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/flutterfire_remote_config_on_linux)). Not yet on Windows or macOS desktop builds.
 
 ## How to enable it
@@ -68,7 +68,8 @@ Future<void> main() async {
 | `languageCode` | the platform's locale | The language the template's conditions see. |
 | `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs a small pure-Dart `firebase_core`. Pass `true` to force it (tests), `false` to never do it. |
 
-`use()` throws a `StateError` once an instance has created its clients, because the configuration is read then.
+`use()` throws a `StateError` once an instance has created its clients, because the configuration is read then:
+`setDefaults` and `setConfigSettings` create them too.
 
 ### The default store
 
@@ -126,13 +127,15 @@ so that `setupFirebaseCoreMocks` keeps working; call `use()` to choose otherwise
 
 The reads in the `getValue` and `lastFetchTime` rows never throw. While the clients cannot be created (the app's
 options lack the project id, API key or app id, for example), they answer from the defaults (else empty static
-values), the epoch and `noFetchYet`, and the cause is logged once with `debugPrint`; the other calls throw it.
+values), the epoch and `noFetchYet`, and the cause is logged once with `debugPrint`; the other calls throw it, except
+`setDefaults` and `setConfigSettings`, which keep their value and complete.
 
 The clients belong to the FlutterFire app and the options it had when they were created. Deleting the app closes
 them, on every platform; trying to delete the default app off the web, which throws, leaves them open. While a
 delete runs (or after it failed), no new clients are created: the reads answer from the defaults, and the other calls
-throw `internal` (an instance first created during the delete closes the clients it created then at its next use). After
-the delete, the calls throw `firebase_core`'s `no-app`, as `Firebase.app` does, and nothing is created. If an app of
+throw `internal`, except `setDefaults` and `setConfigSettings`, which keep their value and complete (an instance first
+created during the delete can create clients then, and closes them at its next use). After the delete, the calls that
+need the clients throw `firebase_core`'s `no-app`, as `Firebase.app` does, and nothing is created. If an app of
 the same name is created again with the same options, the next use creates new clients. With other options it gets new clients too. The clients are on a `firebase_app_dart` app of this package's own, so the order in which an app first uses the Firebase products does not matter.
 
 Deleting an app doesn't clear Remote Config: the config, the custom signals and the installation id stay for an app created again with the same options. Clear your custom signals at sign-out.
@@ -151,7 +154,7 @@ Deleting an app doesn't clear Remote Config: the config, the custom signals and 
 Observed in test runs on macOS, unless noted.
 
 - Reads before any `await` answer from the defaults: await `ensureInitialized()` first (awaiting `setDefaults` or `setConfigSettings` also restores the activated values, waiting at most 2 s).
-- A store directory that cannot be written, or that another process holds, makes every call except the reads fail until the app restarts.
+- A store directory that cannot be written, or that another process holds, makes `ensureInitialized`, `fetch`, `activate`, `fetchAndActivate` and `setCustomSignals` fail until the app restarts.
 - Damaged store files are ignored, and the next fetch recovers.
 - On disk: the store directory is `0700`, and its plain JSON files hold the installation id and its tokens (the installation's, not a user's).
 - After an app is deleted and created again under one name, the old app's defaults and settings stay (what else is kept is described above).
@@ -159,7 +162,7 @@ Observed in test runs on macOS, unless noted.
 - A 503 reports `throttled`; 400, 404 and 500 report `remote-config-server-error`.
 - `lastFetchTime` is UTC.
 - Records are keyed by app name and `appId`, not by project.
-- Not run as an app on Windows or macOS; only Linux (an arm64 Debian 13 container) was.
+- Not run as an app on Windows or macOS; only Linux was (an x86_64 Ubuntu runner and an arm64 Debian 13 container, both under a virtual display).
 
 ## Errors
 

@@ -136,6 +136,13 @@ flutter test integration_test/realtime_test.dart -d linux --dart-define-from-fil
 
 ## What was observed
 
+**Run of 2026-11-30 on x86_64** (a GitHub-hosted Ubuntu 26.04 runner under Xvfb, Flutter 3.47.8), with the packages of
+this repository at `27fe5e7b`, the code of `firebase_remote_config_dart_platform` 0.1.0, against the same real project:
+`flutter build linux --release` succeeded; `app_test.dart` passed on six of six new installations, two on side A and
+four on side B; `realtime_test.dart` received a change published while it ran. The integration tests are debug builds.
+
+An earlier build of the same day, in more detail:
+
 Run on 2026-11-30 in an **arm64 Linux container (Debian GNU/Linux 13 trixie, aarch64, kernel 6.12 linuxkit) in
 Docker Desktop's VM on an Apple Silicon Mac**, not on a physical ARM board, under **Xvfb** 1280x800 with software
 rendering and no window manager. **Flutter 3.47.8** (Dart 3.13.7). The packages of this repository at `main`
@@ -175,5 +182,5 @@ Remote Config has no emulator, so this ran against a real project: the results d
 and on Google's servers at the time. The A/B split is a percentile condition in the template, not a Firebase A/B
 Testing experiment, and no analytics connector was passed, so no experiment hand-off was tried. Not tried here:
 custom signals, a fetch throttled by the server, an API key with application restrictions, App Check, a real
-desktop session with a GPU and a window manager, x86_64, other distributions, a physical ARM board, profile builds,
+desktop session with a GPU and a window manager, other distributions, a physical ARM board, profile builds,
 and packaging (snap, Flatpak, AppImage).
