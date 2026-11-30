@@ -307,6 +307,226 @@ void main() {
     await serves();
     expect('\n'.allMatches('$output').length, before);
   });
+  String tail(Seen s) => s.text.substring(s.text.indexOf('\r\n\r\n') + 4);
+  Map<String, String> headersOf(Seen s) => <String, String>{
+    for (final String l in s.text.split('\r\n\r\n').first.split('\r\n').skip(1))
+      l.split(': ').first: l.split(': ').skip(1).join(': '),
+  };
+  const Map<String, String> always = <String, String>{
+    'connection': 'close',
+    'cache-control': 'no-store',
+    'pragma': 'no-cache',
+    'x-content-type-options': 'nosniff',
+    'x-build': 'b1',
+  };
+  final Map<String, (int, Map<String, String>)> answers =
+      <String, (int, Map<String, String>)>{
+        '/page': (
+          200,
+          <String, String>{
+            'content-length': '5',
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy': "default-src 'none'",
+            'referrer-policy': 'origin',
+            'x-frame-options': 'DENY',
+          },
+        ),
+        '/303': (
+          303,
+          <String, String>{
+            'content-length': '0',
+            'location': 'http://127.0.0.1:5000/a?code=x',
+            'referrer-policy': 'no-referrer',
+          },
+        ),
+        '/204': (204, <String, String>{'content-length': '0'}),
+        '/503': (
+          503,
+          <String, String>{'content-length': '0', 'retry-after': '30'},
+        ),
+        '/405': (405, <String, String>{'content-length': '0', 'allow': 'POST'}),
+      };
+  for (final String path in answers.keys) {
+    test('$path: these headers and no other', () async {
+      final Seen s = await ask(head(path, length: 0));
+      final (int status, Map<String, String> more) = answers[path]!;
+      expect(s.status, status);
+      expect(headersOf(s), <String, String>{...always, ...more});
+    });
+  }
+  test('a header that cannot be sent safely: 500, and nothing of it', () async {
+    final Seen s = await ask(head('/inject', length: 0));
+    expect((s.status, tail(s)), (500, '{}'));
+    expect(s.text, isNot(contains('set-cookie')));
+  });
+  test(
+    'a body after the answer is a refusal, never an empty whole one',
+    () async {
+      final Seen s = await ask(head('/afterwards'), then: bytes(50));
+      expect(s.status, 504);
+      await wait(1500);
+      expect(
+        '$output',
+        contains('"event":"afterwards","refusal":504,"over":true'),
+      );
+    },
+  );
+  for (final bool chunked in <bool>[false, true]) {
+    test(
+      'answered while it reads: refused at once, its finally runs ($chunked)',
+      () async {
+        final Seen s = await ask(
+          chunked ? '${head('/half', length: null)}5\r\naa' : head('/half'),
+          then: chunked ? latin1.encode('aaa\r\n0\r\n\r\n') : bytes(50),
+          after: 300,
+        );
+        expect((s.status, tail(s)), (500, '{}'));
+        await wait(200);
+        expect('$output', contains('"event":"half","refusal":504'));
+        await wait(200);
+        expect('$output', contains('freed'));
+      },
+    );
+  }
+  test(
+    'answered while it reads a body that never comes: its finally runs',
+    () async {
+      expect((await ask(head('/half'))).status, 500);
+      expect('$output', contains('freed'));
+    },
+  );
+  for (final String path in <String>['/twice', '/bytes', '/over2']) {
+    test('$path: misuse is a 500', () async {
+      final Seen s = await ask('${head(path)}aa', wait: 5000);
+      expect((s.status, '$output'.contains('StateError')), (500, true));
+    });
+  }
+  test('a body that was dropped for an upgrade is no whole body', () async {
+    for (final String more in <String>[
+      'Connection: upgrade',
+      'Connection: Upgrade\r\nUpgrade: h2c',
+      'Connection: keep-alive, upgrade',
+      'Connection: keep-alive\r\nConnection: UPGRADE',
+    ]) {
+      final Seen s = await ask(
+        'POST / HTTP/1.1\r\nHost: x\r\n$more\r\nTransfer-Encoding: chunked\r\n\r\n32\r\n${'a' * 50}\r\n0\r\n\r\n',
+      );
+      expect(s.status, 400, reason: more);
+    }
+    expect(
+      (await ask(
+        'POST / HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\nContent-Length: 50\r\n\r\n${'a' * 50}',
+      )).status,
+      200,
+    );
+  });
+  for (final String path in <String>['/shared', '/sharedboot']) {
+    test(
+      '$path: requests that share a future that fails are all answered',
+      () async {
+        final List<Seen> all = await Future.wait(<Future<Seen>>[
+          for (int i = 0; i < 3; i++) ask(head(path, length: 0)),
+        ]);
+        expect(all.map((Seen s) => s.status), everyElement(500));
+        expect(all.map((Seen s) => s.ms), everyElement(lessThan(1500)));
+      },
+    );
+  }
+  test(
+    'the work is told to stop, and a stop that throws stops nothing',
+    () async {
+      final List<Seen> all = await Future.wait(<Future<Seen>>[
+        ask(head('/hang', length: 0)),
+        ask(head('/hang', length: 0)),
+        ask(head('/badstop', length: 0)),
+      ]);
+      expect(all.map((Seen s) => s.status), everyElement(504));
+      expect(
+        (await ask(head('/stats', length: 0))).text,
+        contains('"waiting":0'),
+      );
+    },
+  );
+  test('an answer over the cap: 500 before its first byte', () async {
+    for (final String path in <String>['/large', '/utf8']) {
+      final Seen s = await ask(head(path, length: 0));
+      expect((s.status, tail(s)), (500, '{}'));
+    }
+    final Seen most = await ask(head('/cap', length: 0));
+    expect((most.status, tail(most).length), (200, 1 << 20));
+  });
+  test(
+    'answers of 1 MiB that nobody reads: bounded, and gone in time',
+    () async {
+      final List<RawSocket> all = <RawSocket>[];
+      for (int i = 0; i < 40; i++) {
+        final RawSocket s = await RawSocket.connect('127.0.0.1', port);
+        s.readEventsEnabled = false;
+        s.write(latin1.encode(head('/cap', length: 0)));
+        all.add(s);
+      }
+      await wait(1000);
+      final Seen s = await ask(head('/stats', length: 0));
+      final int rss = int.parse(RegExp(r'"rss":(\d+)').firstMatch(s.text)![1]!);
+      expect(rss, lessThan(400));
+      await wait(3000);
+      process.kill();
+      expect(await process.exitCode.timeout(const Duration(seconds: 2)), 0);
+      await wait(50);
+      expect('$output', contains('"event":"exit","active":0'));
+      for (final RawSocket s in all) {
+        s.close().ignore();
+      }
+    },
+  );
+  test(
+    'an answer that starts just before the watchdog has its whole time',
+    () async {
+      final Socket s = await Socket.connect('127.0.0.1', port);
+      s.setRawOption(
+        Platform.isMacOS
+            ? RawSocketOption.fromInt(0xffff, 0x1002, 4096)
+            : RawSocketOption.fromInt(1, 8, 4096),
+      );
+      int got = 0;
+      final Completer<void> done = Completer<void>();
+      late final StreamSubscription<List<int>> sub;
+      sub = s.listen(
+        (List<int> b) => got += b.length,
+        onDone: done.complete,
+        onError: (_) => done.complete(),
+      );
+      s.write('${head('/latepage', length: 2)}aa');
+      await wait(3700);
+      sub.pause();
+      await wait(
+        2700,
+      ); // past the watchdog and the time after it, within the time of the answer
+      sub.resume();
+      await done.future;
+      expect(got, greaterThan(1 << 20));
+    },
+  );
+  test('SIGTERM with a handler that never answers: 504, and 0', () async {
+    final Future<Seen> open = ask(head('/hang', length: 0));
+    await wait(200);
+    process.kill();
+    expect((await open).status, 504);
+    expect(await process.exitCode.timeout(const Duration(seconds: 2)), 0);
+  });
+  test('a header sent twice is none', () async {
+    expect(
+      (await ask('GET /header HTTP/1.1\r\nHost: x\r\nX-One: a\r\n\r\n')).text,
+      endsWith('"a"'),
+    );
+    expect(
+      (await ask(
+        'GET /header HTTP/1.1\r\nHost: x\r\nX-One: a\r\nX-One: b\r\n\r\n',
+      )).text,
+      endsWith('"none"'),
+    );
+  });
+
   test('SIGTERM after aborts: nothing is held, 0 at once', () async {
     for (final String how in <String>['close', 'rst', 'shutdown']) {
       unawaited(ask('${head('/')}aa', leave: how, after: 50).then((_) {}));

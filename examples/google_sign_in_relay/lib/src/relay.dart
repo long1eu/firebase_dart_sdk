@@ -11,7 +11,11 @@ import 'shapes.dart';
 /// The relay: every check, in order, the cheapest first, and Google last.
 final class Relay {
   /// For one client, whose secret it adds.
-  Relay(this._config, this._limits) : _google = Google(_config.clientSecret);
+  Relay(this._config, this._limits, {this.checkKey = ''})
+    : _google = Google(_config.clientSecret);
+
+  /// Who knows it is told which caller the limits see. Empty: nobody.
+  final String checkKey;
 
   final RelayConfig _config;
   final Limits _limits;
@@ -23,7 +27,15 @@ final class Relay {
     if (refusal != null) {
       return plain(refusal);
     }
-    final Caller caller = Caller(x.headers['x-forwarded-for']?.join(','));
+    final String? forwarded = x.headers['x-forwarded-for']?.join(',');
+    if (checkKey.isNotEmpty && x.header('x-relay-check') == checkKey) {
+      final (:int entries, :String used) = callerEntry(forwarded);
+      return Answer.json(200, <String, Object>{
+        'entries': entries,
+        'used': used,
+      });
+    }
+    final Caller caller = Caller(forwarded);
     if (!_limits.admit(caller) || !_limits.startRead(caller.key)) {
       return plain(429);
     }

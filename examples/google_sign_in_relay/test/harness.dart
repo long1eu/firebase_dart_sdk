@@ -39,6 +39,10 @@ HttpClient newGoogleClient() {
 /// Compiled in, and what every answer must carry.
 final String buildId = 'b${Random.secure().nextInt(1 << 32)}';
 
+/// Compiled in.
+final String checkKey =
+    'k${Random.secure().nextInt(1 << 32)}${Random.secure().nextInt(1 << 32)}';
+
 typedef Edit = (String file, String from, String to);
 
 /// Copies this package to [to] and function_server beside it, sources only.
@@ -69,15 +73,13 @@ Future<String> compile(String name, {List<Edit> edits = const []}) async {
   final Directory to = Directory('${scratch.path}/$name/relay');
   copyPackages(to);
   File('pubspec.yaml').copySync('${to.path}/pubspec.yaml');
-  File(
-    '.dart_tool/package_config.json',
-  ).copySync('${to.path}/.dart_tool/package_config.json');
-  File(
-    '${to.path}/lib/src/google_endpoint.dart',
-  ).writeAsStringSync(_fakeEndpoint);
-  File(
-    '${to.path}/lib/src/build_id.dart',
-  ).writeAsStringSync("const String buildId = '$buildId';\n");
+  File('.dart_tool/package_config.json')
+      .copySync('${to.path}/.dart_tool/package_config.json');
+  File('${to.path}/lib/src/google_endpoint.dart')
+      .writeAsStringSync(_fakeEndpoint);
+  File('${to.path}/lib/src/build_id.dart').writeAsStringSync(
+    "const String buildId = '$buildId';\nconst String checkKey = '$checkKey';\n",
+  );
   for (final (String file, String from, String to_) in edits) {
     final File f = File('${to.path}/$file');
     final String text = f.readAsStringSync();

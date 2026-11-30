@@ -69,9 +69,8 @@ void main() {
 
   test('Google is one fixed https address, without a proxy', () {
     expect('$tokenEndpoint', 'https://oauth2.googleapis.com/token');
-    final String source = File(
-      'lib/src/google_endpoint.dart',
-    ).readAsStringSync();
+    final String source = File('lib/src/google_endpoint.dart')
+        .readAsStringSync();
     expect(source, contains("HttpClient()..findProxy = (_) => 'DIRECT';"));
     final String all = Directory('lib')
         .listSync(recursive: true)
@@ -178,6 +177,11 @@ void main() {
     test('a spoofed prefix changes nothing: the last entry counts', () {
       expect(admitted(100, (int i) => '198.51.100.$i, 192.0.2.1'), 60);
     });
+    test('the caller is one entry, the one the constant names', () {
+      expect(callerFromTheRight, 1);
+      expect(callerEntry(null), (entries: 0, used: ''));
+      expect(callerEntry(' a , b '), (entries: 2, used: 'b'));
+    });
     test('mapped IPv4 is the IPv4 address', () {
       expect(admitted(60, (_) => '192.0.2.1'), 60);
       expect(admitted(1, (_) => '::ffff:192.0.2.1'), 0);
@@ -188,16 +192,13 @@ void main() {
         60,
       );
     });
-    test(
-      '300 per /48: 400 distinct /64s stop at 300 and leave 300 keys (and the /48)',
-      () {
-        expect(
-          admitted(400, (int i) => '2001:db8:1:${i.toRadixString(16)}::1'),
-          300,
-        );
-        expect(limits.keys, 301);
-      },
-    );
+    test('300 per /48: 400 distinct /64s stop at 300 and leave 300 keys (and the /48)', () {
+      expect(
+        admitted(400, (int i) => '2001:db8:1:${i.toRadixString(16)}::1'),
+        300,
+      );
+      expect(limits.keys, 301);
+    });
     test('a refused request creates no key', () {
       expect(admitted(60, (_) => '192.0.2.1'), 60);
       final int keys = limits.keys;

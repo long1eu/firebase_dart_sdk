@@ -48,9 +48,8 @@ final RegExp declaration = RegExp(
 List<String> declarations(Directory root) => <String>[
   for (final File f in root.listSync(recursive: true).whereType<File>())
     if (f.path.endsWith('.dart') &&
-        !RegExp(
-          r'^/(\.dart_tool|build)/',
-        ).hasMatch(f.path.substring(root.path.length)))
+        !RegExp(r'^/(\.dart_tool|build)/')
+            .hasMatch(f.path.substring(root.path.length)))
       for (final _ in declaration.allMatches(f.readAsStringSync()))
         f.path.substring(root.path.length + 1),
 ];
@@ -58,6 +57,20 @@ List<String> declarations(Directory root) => <String>[
 void main() {
   test('one declaration in the package, and no options from elsewhere', () {
     expect(declarations(Directory.current), <String>['bin/server.dart']);
+  });
+
+  test('the server knows the timeout of the declaration', () {
+    final String source = File('bin/server.dart').readAsStringSync();
+    String of(String pattern) {
+      final List<RegExpMatch> all = RegExp(pattern).allMatches(source).toList();
+      expect(all, hasLength(1), reason: pattern);
+      return all.single[1]!;
+    }
+
+    expect(
+      of(r'serviceTimeout: const Duration\(seconds: (\d+)\)'),
+      of(r'timeoutSeconds: const TimeoutSeconds\((\d+)\)'),
+    );
   });
 
   test('a firebase deploy typed by hand is refused by the predeploy hook', () {
@@ -117,18 +130,15 @@ void main() {
     test('is, as a whole, the one decided', () async {
       expect(await generate(), manifest);
     });
-    test(
-      'control: a second declaration under test/ changes it, and the count sees it',
-      () async {
-        File('${dir.path}/test/fixture.dart').writeAsStringSync(
-          "import 'package:firebase_functions/firebase_functions.dart';\n"
-          'Future<void> main() => runFunctions((Firebase firebase) {\n'
-          '  firebase.https.${'on'}Request(name: \'googlesigninrelay\',\n'
-          '    (Request r) async => Response.ok(null));\n});\n',
-        );
-        expect(await generate(), isNot(manifest));
-        expect(declarations(dir), hasLength(2));
-      },
-    );
+    test('control: a second declaration under test/ changes it, and the count sees it', () async {
+      File('${dir.path}/test/fixture.dart').writeAsStringSync(
+        "import 'package:firebase_functions/firebase_functions.dart';\n"
+        'Future<void> main() => runFunctions((Firebase firebase) {\n'
+        '  firebase.https.${'on'}Request(name: \'googlesigninrelay\',\n'
+        '    (Request r) async => Response.ok(null));\n});\n',
+      );
+      expect(await generate(), isNot(manifest));
+      expect(declarations(dir), hasLength(2));
+    });
   });
 }

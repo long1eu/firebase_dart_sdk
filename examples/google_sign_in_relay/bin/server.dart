@@ -43,10 +43,19 @@ void main() => guardProcess(
       final RelayConfig config = await configure();
       final Stopwatch clock = Stopwatch()..start();
       final Limits limits = Limits(() => clock.elapsedMilliseconds);
-      final Relay relay = Relay(config, limits);
+      final Relay relay = Relay(config, limits, checkKey: checkKey);
       await serveForEver(
         relay.handle,
-        ServerOptions(buildId: buildId, mustEnd: () => relay.stuck),
+        ServerOptions(
+          buildId: buildId,
+          // The timeoutSeconds above: there it must be a literal, and a test compares the two.
+          serviceTimeout: const Duration(seconds: 20),
+          bodyCap: 8192,
+          bodyTime: const Duration(seconds: 2),
+          watchdog: const Duration(seconds: 12),
+          answerTime: const Duration(seconds: 2),
+          mustEnd: () => relay.stuck,
+        ),
       );
     }),
   ),

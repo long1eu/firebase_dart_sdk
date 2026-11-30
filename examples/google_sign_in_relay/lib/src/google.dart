@@ -59,7 +59,7 @@ final class Google {
       }
       over = true;
       timer.cancel();
-      x.onDead = null;
+      x.whenOver(null);
       try {
         client.close(force: true);
       } on Object {
@@ -69,7 +69,7 @@ final class Google {
     }
 
     timer = Timer(googleTimeout, () => finish(unavailable));
-    x.onDead = () => finish(unavailable);
+    x.whenOver(() => finish(unavailable));
     final Stopwatch age = Stopwatch()..start();
     _unfinished.add(age);
     unawaited(
@@ -166,6 +166,6 @@ final class Google {
     if (fields.values.any((Object v) => '$v'.contains(_secret))) {
       return null;
     }
-    return (200, utf8.encode(jsonEncode(fields)));
+    return Answer.json(200, fields);
   }
 }

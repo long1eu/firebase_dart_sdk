@@ -2,12 +2,29 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-/// Who calls, by the last entry of `X-Forwarded-For`, the one the front end adds.
+/// Which entry of `X-Forwarded-For` is the caller, counted from the right. 1 is the one the front end
+/// adds, if nothing stands between it and the function. An assumption: the deploy scripts test it from
+/// two networks before the relay is opened.
+const int callerFromTheRight = 1;
+
+/// The entries of a whole `X-Forwarded-For`, and the one the limits go by ('' if there is none).
+({int entries, String used}) callerEntry(String? forwardedFor) {
+  final List<String> all = forwardedFor?.split(',') ?? const <String>[];
+  return (
+    entries: all.length,
+    used: all.length < callerFromTheRight
+        ? ''
+        : all[all.length - callerFromTheRight].trim(),
+  );
+}
+
+/// Who calls, by [callerEntry].
 final class Caller {
   /// Of a whole `X-Forwarded-For`, or null when there is none.
   factory Caller(String? forwardedFor) {
-    final String last = forwardedFor?.split(',').last.trim() ?? '';
-    final Uint8List? raw = InternetAddress.tryParse(last)?.rawAddress;
+    final Uint8List? raw = InternetAddress.tryParse(
+      callerEntry(forwardedFor).used,
+    )?.rawAddress;
     if (raw == null) {
       return const Caller._('none', null, <int>[]);
     }

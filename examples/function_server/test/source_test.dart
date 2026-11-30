@@ -15,7 +15,11 @@ void main() {
     'shared: false',
     '_body.pause();',
     '_pause(); await response.close();',
-    '!_failed && (declared < 0 || _bytes.length == declared)',
+    '!_failed && !_upgrades && (declared < 0 || _bytes.length == declared)',
+    'if (!_paused && !_ended) { _paused = true; _body.pause(); }',
+    'Timer( drainTime + drainRest + const Duration(milliseconds: 500), () => exit(code), );',
+    '}).timeout(const Duration(milliseconds: 200));',
+    '..deadline = _options.answerTime ..statusCode',
     'await response.close(); // Of a connection that was gone before, '
         '`dart:io` would keep the timer, and all of this. response.deadline = null;',
     '} on Object catch (e) { fail(e); }',

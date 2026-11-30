@@ -61,7 +61,20 @@ void main() {
         expect(s.ours, isTrue, reason: '$s');
         expect(google.requests, hasLength(1));
         final List<String> parts = google.requests.single.split('\r\n\r\n');
-        expect(parts.first, startsWith('POST /token HTTP/1.1\r\n'));
+        expect(
+          parts.first
+              .split('\r\n')
+              .map((String l) => l.replaceFirst(RegExp(r':\d+$'), ':PORT'))
+              .toSet(),
+          <String>{
+            'POST /token HTTP/1.1',
+            'content-type: application/x-www-form-urlencoded',
+            'accept: application/json',
+            'connection: close',
+            'content-length: ${parts.last.length}',
+            'host: 127.0.0.1:PORT',
+          },
+        );
         expect(Uri.splitQueryString(parts.last), <String, String>{
           'grant_type': 'authorization_code',
           'code': body['code']! as String,
@@ -350,32 +363,29 @@ void main() {
         '{}',
       );
     });
-    test(
-      '403 for what only a browser sends, also empty; not counted against the address',
-      () async {
-        final String from = address();
-        for (int i = 0; i < 25; i++) {
-          for (final String h in <String>[
-            'Origin: https://x',
-            'Origin: null',
-            'Origin:',
-            'Sec-Fetch-Site: none',
-            'ORIGIN: x',
-            'Sec-Fetch-Site:',
-          ]) {
-            final Seen s = await post(
-              relay.port,
-              exchange(),
-              from: from,
-              more: <String>[h],
-            );
-            await refused(s, 403, '{}');
-            expect(s.text.toLowerCase(), isNot(contains('access-control')));
-          }
+    test('403 for what only a browser sends, also empty; not counted against the address', () async {
+      final String from = address();
+      for (int i = 0; i < 25; i++) {
+        for (final String h in <String>[
+          'Origin: https://x',
+          'Origin: null',
+          'Origin:',
+          'Sec-Fetch-Site: none',
+          'ORIGIN: x',
+          'Sec-Fetch-Site:',
+        ]) {
+          final Seen s = await post(
+            relay.port,
+            exchange(),
+            from: from,
+            more: <String>[h],
+          );
+          await refused(s, 403, '{}');
+          expect(s.text.toLowerCase(), isNot(contains('access-control')));
         }
-        expect((await post(relay.port, exchange(), from: from)).status, 200);
-      },
-    );
+      }
+      expect((await post(relay.port, exchange(), from: from)).status, 200);
+    });
     test('413 over 8192 bytes, declared or chunked; 8192 is read', () async {
       await refused(await post(relay.port, 'x' * 8193), 413, '{}');
       await refused(
@@ -593,25 +603,22 @@ void main() {
         502,
       );
     });
-    test(
-      'gzip, though not asked for: 502, however much it would unpack to',
-      () async {
-        for (final int n in <int>[10, 200000]) {
-          final List<int> packed = gzip.encode(
-            utf8.encode('{"access_token":"a","expires_in":1,"x":"${'y' * n}"}'),
-          );
-          google.answer = (Socket s) {
-            s
-              ..write(
-                'HTTP/1.1 200 X\r\ncontent-encoding: gzip\r\ncontent-length: ${packed.length}\r\n\r\n',
-              )
-              ..add(packed);
-            unawaited(s.close());
-          };
-          expect((await post(relay.port, exchange())).status, 502);
-        }
-      },
-    );
+    test('gzip, though not asked for: 502, however much it would unpack to', () async {
+      for (final int n in <int>[10, 200000]) {
+        final List<int> packed = gzip.encode(
+          utf8.encode('{"access_token":"a","expires_in":1,"x":"${'y' * n}"}'),
+        );
+        google.answer = (Socket s) {
+          s
+            ..write(
+              'HTTP/1.1 200 X\r\ncontent-encoding: gzip\r\ncontent-length: ${packed.length}\r\n\r\n',
+            )
+            ..add(packed);
+          unawaited(s.close());
+        };
+        expect((await post(relay.port, exchange())).status, 502);
+      }
+    });
     test('an endless answer is cut at the cap', () async {
       int sent = 0;
       google.answer = (Socket s) async {
@@ -773,58 +780,55 @@ void main() {
       await stalls(p);
       expect(google.connections, 0);
     });
-    test(
-      'in the TLS handshake: at most 20 unfinished, and the count comes back down',
-      () async {
-        final ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
-        addTearDown(server.close);
-        final List<Socket> held = <Socket>[];
-        int seen = 0;
-        int bytes = 0;
-        server.listen((Socket s) {
-          seen++;
-          held.add(s);
-          s.done.ignore();
-          s.listen((List<int> d) => bytes += d.length, onError: (_) {});
-        });
-        final Program p = await Program.start(
-          binary,
-          env: <String, String>{'FAKE_PORT': '${server.port}'},
-        );
-        addTearDown(p.stop);
-        final List<Future<Seen>> first = <Future<Seen>>[
-          for (int i = 0; i < 20; i++) post(p.port, exchange()),
-        ];
-        expect(await eventually(() => seen == 20), isTrue);
-        final Seen extra = await post(p.port, exchange());
-        expect(
-          (extra.status, extra.ms < 1000, seen),
-          (504, true, 20),
-          reason: '$extra',
-        );
-        for (final Seen s in await Future.wait(first)) {
-          expect((s.status, s.body), (504, '{}'), reason: '$s');
-          expect(s.ms, lessThan(9500));
-        }
-        expect(
-          (await post(p.port, exchange())).ms,
-          lessThan(1000),
-          reason: 'the handshakes still count',
-        );
-        expect(bytes, greaterThan(0));
-        for (final Socket s in held) {
-          s.destroy();
-        }
-        await pause(500);
-        final int before = seen;
-        unawaited(post(p.port, exchange()));
-        expect(
-          await eventually(() => seen == before + 1),
-          isTrue,
-          reason: 'the count is back',
-        );
-      },
-    );
+    test('in the TLS handshake: at most 20 unfinished, and the count comes back down', () async {
+      final ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(server.close);
+      final List<Socket> held = <Socket>[];
+      int seen = 0;
+      int bytes = 0;
+      server.listen((Socket s) {
+        seen++;
+        held.add(s);
+        s.done.ignore();
+        s.listen((List<int> d) => bytes += d.length, onError: (_) {});
+      });
+      final Program p = await Program.start(
+        binary,
+        env: <String, String>{'FAKE_PORT': '${server.port}'},
+      );
+      addTearDown(p.stop);
+      final List<Future<Seen>> first = <Future<Seen>>[
+        for (int i = 0; i < 20; i++) post(p.port, exchange()),
+      ];
+      expect(await eventually(() => seen == 20), isTrue);
+      final Seen extra = await post(p.port, exchange());
+      expect(
+        (extra.status, extra.ms < 1000, seen),
+        (504, true, 20),
+        reason: '$extra',
+      );
+      for (final Seen s in await Future.wait(first)) {
+        expect((s.status, s.body), (504, '{}'), reason: '$s');
+        expect(s.ms, lessThan(9500));
+      }
+      expect(
+        (await post(p.port, exchange())).ms,
+        lessThan(1000),
+        reason: 'the handshakes still count',
+      );
+      expect(bytes, greaterThan(0));
+      for (final Socket s in held) {
+        s.destroy();
+      }
+      await pause(500);
+      final int before = seen;
+      unawaited(post(p.port, exchange()));
+      expect(
+        await eventually(() => seen == before + 1),
+        isTrue,
+        reason: 'the count is back',
+      );
+    });
     test('a code is not sent after its 504: the handshake ends late', () async {
       // A proxy on TCP that holds the handshake back until after the answer.
       final ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
@@ -868,36 +872,53 @@ void main() {
   });
 
   group('limits', () {
-    test(
-      '60 a minute for an address, the last of X-Forwarded-For; others are served',
-      () async {
-        int ok = 0;
-        int limited = 0;
-        for (int i = 0; i < 130; i++) {
-          final Seen s = await post(
-            relay.port,
-            '{}',
-            from: '203.0.113.$i, 198.51.100.7',
-          );
-          s.status == 400 ? ok++ : limited++;
-          expect(s.status, anyOf(400, 429));
-          expect(s.ours, isTrue);
-        }
-        expect(limited, greaterThanOrEqualTo(10)); // 130 - 2 windows of 60
-        expect(ok, greaterThanOrEqualTo(60));
-        expect((await post(relay.port, refresh())).status, 200);
-        expect(
-          (await post(
-            relay.port,
-            '{}',
-            from: '1.1.1.1',
-            more: <String>['X-Forwarded-For: 198.51.100.7'],
-          )).status,
-          429,
-          reason: 'two header lines: the last entry of the last',
+    test('60 a minute for an address, the last of X-Forwarded-For; others are served', () async {
+      int ok = 0;
+      int limited = 0;
+      for (int i = 0; i < 130; i++) {
+        final Seen s = await post(
+          relay.port,
+          '{}',
+          from: '203.0.113.$i, 198.51.100.7',
         );
-      },
-    );
+        s.status == 400 ? ok++ : limited++;
+        expect(s.status, anyOf(400, 429));
+        expect(s.ours, isTrue);
+      }
+      expect(limited, greaterThanOrEqualTo(10)); // 130 - 2 windows of 60
+      expect(ok, greaterThanOrEqualTo(60));
+      expect((await post(relay.port, refresh())).status, 200);
+      expect(
+        (await post(
+          relay.port,
+          '{}',
+          from: '1.1.1.1',
+          more: <String>['X-Forwarded-For: 198.51.100.7'],
+        )).status,
+        429,
+        reason: 'two header lines: the last entry of the last',
+      );
+    });
+    test('who knows the check key is told its caller, nobody else', () async {
+      Future<Seen> check(List<String> more) =>
+          post(relay.port, '{}', from: '9.9.9.9, 198.51.100.8', more: more);
+      final Seen told = await check(<String>['X-Relay-Check: $checkKey']);
+      expect((told.status, told.ours), (200, true), reason: '$told');
+      expect(jsonDecode(told.body), <String, Object>{
+        'entries': 2,
+        'used': '198.51.100.8',
+      });
+      for (final List<String> more in <List<String>>[
+        <String>[],
+        <String>['X-Relay-Check: '],
+        <String>['X-Relay-Check: ${checkKey}x'],
+        <String>['X-Relay-Check: $checkKey', 'X-Relay-Check: $checkKey'],
+      ]) {
+        final Seen s = await check(more);
+        expect((s.status, s.body), (400, '{"error":"invalid_request"}'));
+      }
+      expect(google.requests, isEmpty);
+    });
     test('600 calls to Google a minute; refusals cost none', () async {
       for (int i = 0; i < 100; i++) {
         await post(relay.port, '{}');

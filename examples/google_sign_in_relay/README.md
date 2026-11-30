@@ -46,6 +46,11 @@ A code is sent to Google at most once, and only for a request that arrived whole
 Limits, per instance and lost with it (a speed bump): 60 requests a minute for an address (an IPv6 /64;
 300 for a /48), 600 calls to Google a minute, 4 bodies at a time for an address and 60 in all.
 
+Who the caller is, is an assumption: the entry of `X-Forwarded-For` that `callerFromTheRight` names. If it were a
+proxy's, everybody would share one limit; if a client could set it, there would be none. Before the relay is opened,
+send a request with the `x-relay-check` key of the build from two networks, each with an `X-Forwarded-For` of its own:
+the entry it answers with must be the address of each network. The deploy scripts refuse to open it otherwise.
+
 ## Configuration
 
 - `GOOGLE_OAUTH_CLIENT_ID`, in `.env` (not in git).

@@ -28,7 +28,7 @@ Future<Answer> Function(Exchange) faulty(Future<Answer> Function(Exchange) next)
     case '/hang': await Completer<void>().future;
     case '/late':
       final body = await Future<void>.delayed(const Duration(milliseconds: 400)).then((_) => x.read());
-      return (200, utf8.encode('{"status":${body.refusal},"bytes":${body.bytes.length}}'));
+      return Answer.json(200, {'status': body.refusal, 'bytes': body.refusal == null ? body.bytes.length : 0});
     case '/await':
       await Future<void>.delayed(const Duration(milliseconds: 400));
       return next(x);
@@ -37,11 +37,6 @@ Future<Answer> Function(Exchange) faulty(Future<Answer> Function(Exchange) next)
 };
 
 void main() => guardProcess(''',
-  ),
-  (
-    'bin/server.dart',
-    "import 'dart:async';",
-    "import 'dart:async';\nimport 'dart:convert';\n",
   ),
   (
     'lib/src/relay.dart',
@@ -427,33 +422,27 @@ void main() {
   });
 
   group('floods', () {
-    test(
-      '80 stalled bodies of one address: 4 are read, the rest 429 at once, and another is served',
-      () async {
-        final Program p = await start(binary);
-        final List<Future<Seen>> held = <Future<Seen>>[
-          for (int i = 0; i < 80; i++)
-            ask(p.port, head(from: '198.51.100.9'), wait: 6000),
-        ];
-        await pause(400);
-        final Seen good = await post(p.port, refresh());
-        expect((good.status, good.ms < 1000), (200, true), reason: '$good');
-        final Seen fifth = await ask(p.port, head(from: '198.51.100.9'));
-        expect(
-          (fifth.status, fifth.firstMs! < 300),
-          (429, true),
-          reason: '$fifth',
-        );
-        final List<Seen> all = await Future.wait(held);
-        expect(all.where((Seen s) => s.status == 408), hasLength(4));
-        expect(all.where((Seen s) => s.end == 'open'), isEmpty);
-        await pause(1200);
-        expect(
-          (await post(p.port, refresh(), from: '198.51.100.8')).status,
-          200,
-        );
-      },
-    );
+    test('80 stalled bodies of one address: 4 are read, the rest 429 at once, and another is served', () async {
+      final Program p = await start(binary);
+      final List<Future<Seen>> held = <Future<Seen>>[
+        for (int i = 0; i < 80; i++)
+          ask(p.port, head(from: '198.51.100.9'), wait: 6000),
+      ];
+      await pause(400);
+      final Seen good = await post(p.port, refresh());
+      expect((good.status, good.ms < 1000), (200, true), reason: '$good');
+      final Seen fifth = await ask(p.port, head(from: '198.51.100.9'));
+      expect(
+        (fifth.status, fifth.firstMs! < 300),
+        (429, true),
+        reason: '$fifth',
+      );
+      final List<Seen> all = await Future.wait(held);
+      expect(all.where((Seen s) => s.status == 408), hasLength(4));
+      expect(all.where((Seen s) => s.end == 'open'), isEmpty);
+      await pause(1200);
+      expect((await post(p.port, refresh(), from: '198.51.100.8')).status, 200);
+    });
     test('the reads of an address come back after their end', () async {
       final Program p = await start(binary);
       for (int round = 0; round < 2; round++) {
@@ -526,54 +515,51 @@ void main() {
         expect(got, greaterThanOrEqualTo(19));
       });
     }
-    test(
-      'memory: 300 connections that each send 4 MiB, declared or chunked, and tiny chunks',
-      () async {
-        final Program p = await start(binary);
-        int most = 0;
-        final Timer t = Timer.periodic(const Duration(milliseconds: 100), (
-          _,
-        ) async {
-          try {
-            final int now = await rss(p.process.pid);
-            most = now > most ? now : most;
-          } on Object {
-            /* ended */
-          }
-        });
-        final List<int> big = List<int>.filled(4 << 20, 97);
-        final List<int> chunk = <int>[...utf8.encode('400000\r\n'), ...big];
-        final List<int> tiny = utf8.encode('1\r\na\r\n' * 20000);
-        for (int r = 0; r < 3; r++) {
-          await Future.wait(<Future<Seen>>[
-            for (int i = 0; i < 34; i++)
-              ask(
-                p.port,
-                head(length: big.length, path: '/nope'),
-                parts: <(int, List<int>)>[(0, big)],
-                wait: 6000,
-              ),
-            for (int i = 0; i < 33; i++)
-              ask(
-                p.port,
-                head(length: null),
-                parts: <(int, List<int>)>[(0, chunk)],
-                wait: 6000,
-              ),
-            for (int i = 0; i < 33; i++)
-              ask(
-                p.port,
-                head(length: null),
-                parts: <(int, List<int>)>[(0, tiny)],
-                wait: 6000,
-              ),
-          ]);
+    test('memory: 300 connections that each send 4 MiB, declared or chunked, and tiny chunks', () async {
+      final Program p = await start(binary);
+      int most = 0;
+      final Timer t = Timer.periodic(const Duration(milliseconds: 100), (
+        _,
+      ) async {
+        try {
+          final int now = await rss(p.process.pid);
+          most = now > most ? now : most;
+        } on Object {
+          /* ended */
         }
-        t.cancel();
-        expect(most, inInclusiveRange(1, 400 * 1024), reason: 'KiB');
-        expect((await post(p.port, refresh())).status, 200);
-      },
-    );
+      });
+      final List<int> big = List<int>.filled(4 << 20, 97);
+      final List<int> chunk = <int>[...utf8.encode('400000\r\n'), ...big];
+      final List<int> tiny = utf8.encode('1\r\na\r\n' * 20000);
+      for (int r = 0; r < 3; r++) {
+        await Future.wait(<Future<Seen>>[
+          for (int i = 0; i < 34; i++)
+            ask(
+              p.port,
+              head(length: big.length, path: '/nope'),
+              parts: <(int, List<int>)>[(0, big)],
+              wait: 6000,
+            ),
+          for (int i = 0; i < 33; i++)
+            ask(
+              p.port,
+              head(length: null),
+              parts: <(int, List<int>)>[(0, chunk)],
+              wait: 6000,
+            ),
+          for (int i = 0; i < 33; i++)
+            ask(
+              p.port,
+              head(length: null),
+              parts: <(int, List<int>)>[(0, tiny)],
+              wait: 6000,
+            ),
+        ]);
+      }
+      t.cancel();
+      expect(most, inInclusiveRange(1, 400 * 1024), reason: 'KiB');
+      expect((await post(p.port, refresh())).status, 200);
+    });
     test(
       'memory: 20000 stalls that are refused leave nothing behind',
       () async {
@@ -659,44 +645,38 @@ void main() {
       expect('${p.output}', contains('StateError'));
       expect((await post(p.port, refresh())).status, 200);
     });
-    test(
-      'a handler that never answers: 504 by the watchdog at 12 s, body here or stalled',
-      () async {
-        final Program p = await start(faulty);
-        for (final Seen s in await Future.wait(<Future<Seen>>[
-          ask(p.port, head(path: '/hang', length: 0), wait: 17000),
-          ask(p.port, head(path: '/hang'), wait: 17000),
-          ask(p.port, head(path: '/hang'), drip: true, wait: 17000),
-        ])) {
-          expect((s.status, s.body, s.ours), (504, '{}', true), reason: '$s');
-          expect(s.firstMs, inInclusiveRange(11800, 12600));
-          expect(s.end, isNot('open'));
-        }
-      },
-    );
-    test(
-      'the watchdog ends a call to Google: 504, Google sees the close, nothing after',
-      () async {
-        final String b = await compile(
-          'slow',
-          edits: <Edit>[
-            (
-              'lib/src/google.dart',
-              'googleTimeout = Duration(seconds: 8)',
-              'googleTimeout = Duration(seconds: 60)',
-            ),
-          ],
-        );
-        final Program p = await start(b);
-        google.answer = (_) {};
-        final Seen s = await post(p.port, exchange(), wait: 17000);
-        expect((s.status, s.ours), (504, true), reason: '$s');
+    test('a handler that never answers: 504 by the watchdog at 12 s, body here or stalled', () async {
+      final Program p = await start(faulty);
+      for (final Seen s in await Future.wait(<Future<Seen>>[
+        ask(p.port, head(path: '/hang', length: 0), wait: 17000),
+        ask(p.port, head(path: '/hang'), wait: 17000),
+        ask(p.port, head(path: '/hang'), drip: true, wait: 17000),
+      ])) {
+        expect((s.status, s.body, s.ours), (504, '{}', true), reason: '$s');
         expect(s.firstMs, inInclusiveRange(11800, 12600));
-        expect(await eventually(() => google.closed == 1), isTrue);
-        await pause(500);
-        expect(google.requests, hasLength(1));
-      },
-    );
+        expect(s.end, isNot('open'));
+      }
+    });
+    test('the watchdog ends a call to Google: 504, Google sees the close, nothing after', () async {
+      final String b = await compile(
+        'slow',
+        edits: <Edit>[
+          (
+            'lib/src/google.dart',
+            'googleTimeout = Duration(seconds: 8)',
+            'googleTimeout = Duration(seconds: 60)',
+          ),
+        ],
+      );
+      final Program p = await start(b);
+      google.answer = (_) {};
+      final Seen s = await post(p.port, exchange(), wait: 17000);
+      expect((s.status, s.ours), (504, true), reason: '$s');
+      expect(s.firstMs, inInclusiveRange(11800, 12600));
+      expect(await eventually(() => google.closed == 1), isTrue);
+      await pause(500);
+      expect(google.requests, hasLength(1));
+    });
     test('without the watchdog, response.deadline cuts at 14 s', () async {
       final String b = await compile(
         'nodog',
@@ -714,94 +694,85 @@ void main() {
       expect((s.status, s.end != 'open'), (null, true), reason: '$s');
       expect(s.ms, inInclusiveRange(13500, 15000));
     });
-    test(
-      'the watchdog during an await before the call: the code is never sent',
-      () async {
-        final String b = await compile(
-          'dead',
-          edits: <Edit>[
-            (
-              'lib/src/relay.dart',
-              'final Answer answer = await _google.call(x, form);',
-              'await Future<void>.delayed(const Duration(milliseconds: 12500));\n'
-                  'final Answer answer = await _google.call(x, form);',
-            ),
-          ],
-        );
-        final Program p = await start(b);
-        final Seen s = await post(p.port, exchange(), wait: 17000);
-        expect(s.status, 504, reason: '$s');
-        await pause(2000);
-        expect(google.connections, 0);
-      },
-    );
+    test('the watchdog during an await before the call: the code is never sent', () async {
+      final String b = await compile(
+        'dead',
+        edits: <Edit>[
+          (
+            'lib/src/relay.dart',
+            'final Answer answer = await _google.call(x, form);',
+            'await Future<void>.delayed(const Duration(milliseconds: 12500));\n'
+                'final Answer answer = await _google.call(x, form);',
+          ),
+        ],
+      );
+      final Program p = await start(b);
+      final Seen s = await post(p.port, exchange(), wait: 17000);
+      expect(s.status, 504, reason: '$s');
+      await pause(2000);
+      expect(google.connections, 0);
+    });
   });
 
   group('handshakes that never end', () {
-    test(
-      'at the cap, the oldest too old: drains and exits 70, so that a new one serves',
-      () async {
-        final String b = await compile(
-          'stuck',
-          edits: <Edit>[
-            (
-              'lib/src/google.dart',
-              'stuckAfter = Duration(seconds: 60)',
-              'stuckAfter = Duration(seconds: 10)',
-            ),
-          ],
-        );
-        final ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
-        addTearDown(server.close);
-        server.listen((Socket s) => s.listen((_) {}, onError: (_) {}));
-        final Program p = await start(
-          b,
-          env: <String, String>{'FAKE_PORT': '${server.port}'},
-        );
-        await Future.wait(<Future<Seen>>[
-          for (int i = 0; i < 20; i++) post(p.port, exchange()),
-        ]);
-        expect((await post(p.port, exchange())).status, 504);
-        expect(p.ended, isNull, reason: 'not old enough yet');
-        await pause(2500);
-        final Seen last = await post(p.port, exchange());
-        expect((last.status, last.ours), (504, true));
-        expect(await p.exit.timeout(const Duration(seconds: 10)), 70);
-        expect('${p.output}', contains('"event":"stuck"'));
-        final Program again = await start(binary);
-        expect((await post(again.port, exchange())).status, 200);
-      },
-    );
+    test('at the cap, the oldest too old: drains and exits 70, so that a new one serves', () async {
+      final String b = await compile(
+        'stuck',
+        edits: <Edit>[
+          (
+            'lib/src/google.dart',
+            'stuckAfter = Duration(seconds: 60)',
+            'stuckAfter = Duration(seconds: 10)',
+          ),
+        ],
+      );
+      final ServerSocket server = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(server.close);
+      server.listen((Socket s) => s.listen((_) {}, onError: (_) {}));
+      final Program p = await start(
+        b,
+        env: <String, String>{'FAKE_PORT': '${server.port}'},
+      );
+      await Future.wait(<Future<Seen>>[
+        for (int i = 0; i < 20; i++) post(p.port, exchange()),
+      ]);
+      expect((await post(p.port, exchange())).status, 504);
+      expect(p.ended, isNull, reason: 'not old enough yet');
+      await pause(2500);
+      final Seen last = await post(p.port, exchange());
+      expect((last.status, last.ours), (504, true));
+      expect(await p.exit.timeout(const Duration(seconds: 10)), 70);
+      expect('${p.output}', contains('"event":"stuck"'));
+      final Program again = await start(binary);
+      expect((await post(again.port, exchange())).status, 200);
+    });
   });
 
   group('the end of the process', () {
-    test(
-      'SIGTERM with an exchange in flight: answered once, nothing new accepted, exit 0',
-      () async {
-        final Program p = await start(binary);
-        final Completer<void> here = Completer<void>();
-        google.answer = (Socket s) async {
-          here.complete();
-          await pause(2000);
-          FakeGoogle.ok(s);
-        };
-        final Future<Seen> open = post(p.port, exchange());
-        await here.future;
-        p.process.kill();
-        await pause(300);
-        bool accepted = false;
-        try {
-          accepted = (await post(p.port, refresh(), wait: 1000)).status != null;
-        } on SocketException {
-          // Not accepted.
-        }
-        final Seen s = await open;
-        expect((s.status, s.ours), (200, true), reason: '$s');
-        expect(await p.exit.timeout(const Duration(seconds: 3)), 0);
-        expect(accepted, isFalse);
-        expect(google.requests, hasLength(1));
-      },
-    );
+    test('SIGTERM with an exchange in flight: answered once, nothing new accepted, exit 0', () async {
+      final Program p = await start(binary);
+      final Completer<void> here = Completer<void>();
+      google.answer = (Socket s) async {
+        here.complete();
+        await pause(2000);
+        FakeGoogle.ok(s);
+      };
+      final Future<Seen> open = post(p.port, exchange());
+      await here.future;
+      p.process.kill();
+      await pause(300);
+      bool accepted = false;
+      try {
+        accepted = (await post(p.port, refresh(), wait: 1000)).status != null;
+      } on SocketException {
+        // Not accepted.
+      }
+      final Seen s = await open;
+      expect((s.status, s.ours), (200, true), reason: '$s');
+      expect(await p.exit.timeout(const Duration(seconds: 3)), 0);
+      expect(accepted, isFalse);
+      expect(google.requests, hasLength(1));
+    });
     test(
       'SIGTERM with a Google that stalls: ends by itself within 8.5 s',
       () async {
@@ -814,28 +785,23 @@ void main() {
         expect(w.elapsedMilliseconds, inInclusiveRange(7500, 8800));
       },
     );
-    test(
-      'SIGTERM, twice, after answers and aborts: nothing is held, exit 0 at once',
-      () async {
-        final Program p = await start(binary);
-        for (int i = 0; i < 10; i++) {
-          await post(p.port, refresh());
-          await ask(p.port, head(path: '/nope', length: 0));
-          for (final String how in <String>['close', 'rst', 'shutdown']) {
-            unawaited(sendAndEnd(p.port, '${head()}ab', how).then((_) {}));
-            unawaited(
-              sendAndEnd(p.port, head(path: '/nope'), how).then((_) {}),
-            );
-          }
+    test('SIGTERM, twice, after answers and aborts: nothing is held, exit 0 at once', () async {
+      final Program p = await start(binary);
+      for (int i = 0; i < 10; i++) {
+        await post(p.port, refresh());
+        await ask(p.port, head(path: '/nope', length: 0));
+        for (final String how in <String>['close', 'rst', 'shutdown']) {
+          unawaited(sendAndEnd(p.port, '${head()}ab', how).then((_) {}));
+          unawaited(sendAndEnd(p.port, head(path: '/nope'), how).then((_) {}));
         }
-        await pause(3500);
-        p.process.kill();
-        p.process.kill();
-        expect(await p.exit.timeout(const Duration(seconds: 2)), 0);
-        await pause(50);
-        expect('${p.output}', contains('"event":"exit","active":0'));
-      },
-    );
+      }
+      await pause(3500);
+      p.process.kill();
+      p.process.kill();
+      expect(await p.exit.timeout(const Duration(seconds: 2)), 0);
+      await pause(50);
+      expect('${p.output}', contains('"event":"exit","active":0'));
+    });
     test('the port is taken: 70', () async {
       final Program p = await start(binary);
       final Program q = await Program.start(
@@ -919,42 +885,39 @@ void main() {
         expect(await p.exit.timeout(const Duration(seconds: 5)), 70);
       });
     });
-    test(
-      'control: with every barrier removed the runtime does serve, its dead handler 500',
-      () async {
-        final String b = await compile(
-          'open',
-          edits: <Edit>[
-            (
-              '../function_server/lib/src/server.dart',
-              '  await Completer<void>().future;\n',
-              '  await Future<void>.delayed(const Duration(milliseconds: 400));\n',
-            ),
-            noThrow,
-            noDone,
-            openInner,
-            noInner,
-            noOuter,
-            (
-              '../function_server/lib/src/server.dart',
-              'Future<Never> serveForEver',
-              'Future<void> serveForEver',
-            ),
-          ],
-        );
-        final Program p = await Program.start(b, google: google);
-        addTearDown(p.stop);
-        await pause(1500);
-        expect(p.ended, isNull);
-        final Seen s = await post(p.port, refresh());
-        expect(
-          (s.status, s.body, s.header('x-build')),
-          (500, '{}', null),
-          reason: '$s',
-        );
-        expect(google.connections, 0);
-      },
-    );
+    test('control: with every barrier removed the runtime does serve, its dead handler 500', () async {
+      final String b = await compile(
+        'open',
+        edits: <Edit>[
+          (
+            '../function_server/lib/src/server.dart',
+            '  await Completer<void>().future;\n',
+            '  await Future<void>.delayed(const Duration(milliseconds: 400));\n',
+          ),
+          noThrow,
+          noDone,
+          openInner,
+          noInner,
+          noOuter,
+          (
+            '../function_server/lib/src/server.dart',
+            'Future<Never> serveForEver',
+            'Future<void> serveForEver',
+          ),
+        ],
+      );
+      final Program p = await Program.start(b, google: google);
+      addTearDown(p.stop);
+      await pause(1500);
+      expect(p.ended, isNull);
+      final Seen s = await post(p.port, refresh());
+      expect(
+        (s.status, s.body, s.header('x-build')),
+        (500, '{}', null),
+        reason: '$s',
+      );
+      expect(google.connections, 0);
+    });
     test('exactly one listening socket', () async {
       final Program p = await start(binary);
       final int pid = p.process.pid;
@@ -1097,30 +1060,24 @@ void main() {
     }
   });
 
-  test(
-    'a soak: after everything, what was printed has no secret, no code, no token',
-    () async {
-      final Program p = await start(binary);
-      for (final Object b in <Object>[
-        exchange(),
-        refresh(),
-        <String, Object?>{...exchange(), 'clientId': secret},
-        secret,
-        '{"$secret":1}',
-      ]) {
-        final Seen s = await post(p.port, b);
-        expect(s.text, isNot(contains('PLANTED')));
-      }
-      google.always(500, 'MARK $secret');
-      await post(p.port, exchange());
-      await pause(100);
-      expect('${p.output}', contains('listening'));
-      expect(
-        '${p.output}',
-        isNot(anyOf(contains('MARK'), contains('PLANTED'))),
-      );
-    },
-  );
+  test('a soak: after everything, what was printed has no secret, no code, no token', () async {
+    final Program p = await start(binary);
+    for (final Object b in <Object>[
+      exchange(),
+      refresh(),
+      <String, Object?>{...exchange(), 'clientId': secret},
+      secret,
+      '{"$secret":1}',
+    ]) {
+      final Seen s = await post(p.port, b);
+      expect(s.text, isNot(contains('PLANTED')));
+    }
+    google.always(500, 'MARK $secret');
+    await post(p.port, exchange());
+    await pause(100);
+    expect('${p.output}', contains('listening'));
+    expect('${p.output}', isNot(anyOf(contains('MARK'), contains('PLANTED'))));
+  });
 }
 
 Program? _one;
