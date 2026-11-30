@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show File;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -204,7 +205,200 @@ Map<String, String> hiddenFields(String html) => <String, String>{
         .replaceAll('&amp;', '&'),
 };
 
+/// The relay without a server: `answerApple` with the parts of a request, for whoever has a server of his own.
+Handler pure(
+  RelayConfig config, {
+  AppleKeys? keys,
+  http.Client? client,
+  DateTime Function()? now,
+}) {
+  final AppleKeys appleKeys = keys ?? AppleKeys(client!);
+  return (Request request) async {
+    final RelayPage page = await answerApple(
+      config,
+      keys: appleKeys,
+      now: now ?? DateTime.now,
+      method: request.method,
+      path: '/${request.url.path}',
+      headers: request.headersAll,
+      query: request.url.query,
+      body: Uint8List.fromList(
+        await request.read().expand((List<int> c) => c).toList(),
+      ),
+    );
+    return Response(
+      page.status,
+      body: page.html,
+      headers: <String, String>{
+        ...RelayPage.constantHeaders,
+        'content-security-policy': page.contentSecurityPolicy,
+        'referrer-policy': page.referrerPolicy,
+      },
+    );
+  };
+}
+
+typedef Make =
+    Handler Function(
+      RelayConfig config, {
+      AppleKeys? keys,
+      http.Client? client,
+      DateTime Function()? now,
+    });
+
 void main() {
+  group('the handler:', () => cases(relayHandler));
+  group('the function:', () => cases(pure));
+  group('the function alone:', alone);
+}
+
+/// What only a caller with a server of its own can get wrong.
+void alone() {
+  final RelayConfig config = RelayConfig(servicesId: servicesId);
+  final Uint8List form = utf8.encode('state=$state&error=e');
+  Future<RelayPage> ask({
+    String method = 'POST',
+    String path = '/apple',
+    List<String> type = const <String>['application/x-www-form-urlencoded'],
+    List<String> length = const <String>[],
+    String query = '',
+    Uint8List? body,
+  }) => answerApple(
+    config,
+    keys: AppleKeys(MockClient((_) async => fail('a fetch'))),
+    now: DateTime.now,
+    method: method,
+    path: path,
+    headers: <String, List<String>>{
+      'content-type': type,
+      'content-length': length,
+    },
+    query: query,
+    body: body ?? form,
+  );
+
+  test('the media type', () async {
+    for (final String type in <String>[
+      'application/x-www-form-urlencoded',
+      'Application/X-WWW-Form-URLEncoded',
+      ' application/x-www-form-urlencoded ; charset=utf-8',
+    ]) {
+      expect((await ask(type: <String>[type])).status, 200, reason: type);
+    }
+    for (final List<String> type in <List<String>>[
+      <String>[],
+      <String>['', 'application/x-www-form-urlencoded'],
+      <String>[
+        'application/x-www-form-urlencoded',
+        'application/x-www-form-urlencoded',
+      ],
+      <String>['application/x-www-form-urlencoded, text/plain'],
+      <String>['application/x-www-form-urlencodedx'],
+      <String>['text/plain; application/x-www-form-urlencoded'],
+      <String>['application/x-www-form-urlencoded;\r\nx'],
+      <String>[';;;'],
+    ]) {
+      expect((await ask(type: type)).status, 400, reason: '$type');
+    }
+  });
+
+  test(
+    'path, method and length; a body over the limit even when nothing was declared',
+    () async {
+      for (final String path in <String>[
+        '',
+        '/',
+        'apple',
+        '/apple/',
+        '/Apple',
+      ]) {
+        expect((await ask(path: path)).status, 404, reason: path);
+      }
+      for (final String method in <String>['GET', 'post', 'HEAD', '']) {
+        expect((await ask(method: method)).status, 405, reason: method);
+      }
+      expect((await ask(length: <String>['65536'])).status, 200);
+      for (final List<String> l in <List<String>>[
+        <String>['65537'],
+        <String>['1', '65537'],
+      ]) {
+        expect((await ask(length: l)).status, 413);
+      }
+      expect((await ask(body: Uint8List(maxBodyBytes + 1))).status, 413);
+      expect(
+        (await ask(
+          body: utf8.encode('state=$state&error='.padRight(maxBodyBytes, 'e')),
+        )).status,
+        200,
+      );
+    },
+  );
+
+  test('the query changes nothing, and is nowhere on the page', () async {
+    final RelayPage page = await ask(
+      query: 'state=1.a.b&code=MARK&error=MARK&id_token=MARK',
+    );
+    expect(page.status, 200);
+    expect(page.html, (await ask()).html);
+    expect(
+      (await ask(query: 'state=$state&error=e', body: Uint8List(0))).status,
+      400,
+    );
+  });
+
+  test(
+    'nothing is kept between requests: the same request, the same page',
+    () async {
+      final RelayPage first = await ask();
+      for (int i = 0; i < 3; i++) {
+        await ask(body: utf8.encode('state=$state&error=other&code=c'));
+        expect((await ask()).html, first.html);
+      }
+    },
+  );
+
+  test('every problem is a page that allows nothing', () {
+    for (final int status in <int>[400, 404, 405, 408, 413, 500, 504]) {
+      final RelayPage page = relayProblem(status);
+      expect(page.status, status);
+      expect(page.html, startsWith('<!doctype html>'));
+      expect(page.html, endsWith('</html>'));
+      expect(page.referrerPolicy, 'no-referrer');
+      expect(
+        page.contentSecurityPolicy,
+        "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      );
+    }
+    expect(RelayPage.constantHeaders, <String, String>{
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+    });
+  });
+
+  test('what it decides needs no server: no shelf, no dart:io', () {
+    final String source = File('lib/src/relay.dart').readAsStringSync();
+    expect(
+      RegExp(
+        r"^(?:import|export) '([^']+)'",
+        multiLine: true,
+      ).allMatches(source).map((Match m) => m[1]).toSet(),
+      <String>{
+        'dart:async',
+        'dart:convert',
+        'dart:typed_data',
+        'package:crypto/crypto.dart',
+        'package:http/http.dart',
+        'package:secure_flow/crypto.dart',
+      },
+    );
+    expect(source, isNot(contains('Timer')));
+    expect(RegExp(r'\.timeout\(').allMatches(source), hasLength(1));
+  });
+}
+
+void cases(Make relayHandler) {
   late FakeApple apple;
   late Handler handler;
   late DateTime keysClock;
