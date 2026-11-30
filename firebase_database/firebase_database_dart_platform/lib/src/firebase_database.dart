@@ -234,8 +234,9 @@ class DartFirebaseDatabase extends DatabasePlatform {
       _discardStale(app.name, app.getService<_DatabaseClients>());
       throw _recreatedWithOtherOptions(app.name);
     }
-    // After the check: a URL that _instanceKey cannot read throws, and the
-    // discard above must run first.
+    // After the check: the discard above must run first. _instanceKey does
+    // not throw (a URL it cannot read, or a `?ns=` that is not UTF-8, is keyed
+    // by its text); the client reports such a URL at its first use.
     final String key = _instanceKey(app, databaseURL);
     return _instances[key] ??= DartFirebaseDatabase._(app, databaseURL);
   }
