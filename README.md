@@ -20,13 +20,13 @@ yet released. Test depth is stated per row because it differs: a "fake" suite ru
 
 | Product | Linux Flutter adapter (keeps the official API) | Dart client | Status | Tested how |
 |---|---|---|---|---|
-| Auth | [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) 0.2.1 (main: 0.2.2) | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) 0.4.2 (main: 0.4.3) | email, anonymous, custom token, email link, provider sign-in through the system browser, phone, MFA; no popup or redirect sign-in ([parity](docs/auth_parity.md)) | unit, Auth emulator, one real project (phone sign-in with a test number); the adapter has not run in a Linux desktop build |
-| Cloud Firestore | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) 0.1.3 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) 0.3.3, [`_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) 0.1.3 | listeners, queries, transactions, offline cache on disk ([parity](docs/parity.md)) | unit, emulator over three transports, a 15-check production kit run once (13 passed, 2 skipped), example app built and run on Debian 13 |
+| Auth | [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) 0.2.1 (main: 0.2.2) | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) 0.4.3 | email, anonymous, custom token, email link, provider sign-in through the system browser, phone, MFA; no popup or redirect sign-in ([parity](docs/auth_parity.md)) | unit, Auth emulator, one real project (phone sign-in with a test number); the adapter has not run in a Linux desktop build |
+| Cloud Firestore | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) 0.1.3 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) 0.3.4, [`_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) 0.1.3 | listeners, queries, transactions, offline cache on disk ([parity](docs/parity.md)) | unit, emulator over three transports, a 15-check production kit run once (13 passed, 2 skipped), example app built and run on Debian 13 |
 | Realtime Database | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) 0.1.0 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) 0.1.1, [`_sqlite`](firebase_database/firebase_database_dart_sqlite/) 0.1.1 | first release ([parity](docs/database_parity.md)) | unit, emulator, FlutterFire's own `firebase_database` suite through the adapter, a 42-check production kit run once |
 | Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) 0.2.1 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) 0.2.1 | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
-| Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0 | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.0 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.0 | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
+| Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0 | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.1 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.1 | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
 | Analytics | `firebase_analytics_dart_platform` 0.1.0-dev.1, unreleased | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) 0.1.0-dev.1, unreleased | events to a GA4 web stream: apps with gtag (experimental: no secret, an undocumented endpoint; the size limits in the [protocol notes](docs/analytics_protocol.md) were measured on the Measurement Protocol's validation server, not on gtag), servers over the Measurement Protocol ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
-| Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) 0.1.0 | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
+| Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) 0.1.1 | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
 | A/B Testing | none | through Remote Config (below) | experiments handed to the analytics client on activate | unit |
 
 **Error reporting is not Crashlytics.** Crashlytics has no Linux or Windows support, and this repository does not
@@ -105,23 +105,23 @@ has the details.
   streams; and the products this repository does not port, such as Messaging.
 - **Remote Config personalization events**, which only the Android and iOS SDKs send.
 - **App Check attestation** (no reCAPTCHA or native provider); the debug and custom providers exist
-  ([`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/), unreleased).
+  ([`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/)).
 
 ## All packages
 
 | Package | pub.dev | Platforms | How complete, and tested how |
 |---|---|---|---|
-| [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.3 | every platform | `FirebaseApp` and the token-provider seam; unit, Chrome |
-| [`secure_flow`](secure_flow/secure_flow/) | 0.4.1 (main: 0.4.2) | VM, Chrome | OAuth, reCAPTCHA, typed-code flows through a loopback server; unit, Chrome |
+| [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.4 | every platform | `FirebaseApp` and the token-provider seam; unit, Chrome |
+| [`secure_flow`](secure_flow/secure_flow/) | 0.4.2 | VM, Chrome | OAuth, reCAPTCHA, typed-code flows through a loopback server; unit, Chrome |
 | [`secure_flow_store`](secure_flow/secure_flow_store/) | unreleased | VM (macOS, Linux, Windows) | the system's secret store (Keychain, libsecret, DPAPI) through `dart:ffi`, with an availability probe; unit, real stores in CI |
-| [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.3 | every platform | [parity](docs/parity.md); unit, emulator (gRPC and web transports), Enterprise emulator, Chrome |
+| [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.4 | every platform | [parity](docs/parity.md); unit, emulator (gRPC and web transports), Enterprise emulator, Chrome |
 | [`cloud_firestore_dart_flutterfire`](cloud_firestore/cloud_firestore_dart_flutterfire/) | 0.1.3 (main: 0.1.4) | Flutter, shares FlutterFire's `FirebaseAuth` user | for apps where `cloud_firestore` has a native plugin; unit |
 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) | 0.2.1 | every platform | [parity](docs/storage_parity.md); unit, Storage emulator |
 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) | 0.1.1 | VM, Chrome | [parity](docs/database_parity.md); unit, emulator, Chrome |
 | [`google_sign_in_dartio`](google_sign_in/google_sign_in_dartio/) | 0.3.1 (main: 0.3.2) | Flutter desktop | the `google_sign_in` API through the browser and a loopback redirect |
 | [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/) | unreleased 0.1.0 | VM, Chrome | callable functions, streaming included ([parity](docs/functions_parity.md)); unit, Functions emulator, Chrome |
-| [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | unreleased 0.1.0 | VM, Chrome | debug and custom providers ([parity](docs/app_check_parity.md)); unit, Chrome |
-| [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | unreleased 0.1.0 | VM, Chrome | Gemini through Firebase AI Logic ([parity](docs/ai_logic_parity.md)); unit, Chrome |
+| [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | 0.1.0 | VM, Chrome | debug and custom providers ([parity](docs/app_check_parity.md)); unit, Chrome |
+| [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | 0.1.0 | VM, Chrome | Gemini through Firebase AI Logic ([parity](docs/ai_logic_parity.md)); unit, Chrome |
 | [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | unreleased 0.1.0 | VM (gRPC), Chrome (REST) | queries and mutations ([parity](docs/data_connect_parity.md)); Data Connect emulator, not run against production |
 
 pub.dev scores (checked 2026-11-30): 160 of 160 for every package on pub.dev except `cloud_firestore_dart` (140),
@@ -151,12 +151,12 @@ pub.dev scores (checked 2026-11-30): 160 of 160 for every package on pub.dev exc
   - loopback OAuth with PKCE, per-run state, a one-time launch address instead of the flow URL on a command line,
     and, on Linux and macOS, a loopback server that accepts connections of its own account only (`secure_flow` 0.4.0
     and 0.4.1, released);
-  - token providers that fail closed once their app is deleted: no token, and no write of the session afterwards
-    (`firebase_auth_providers_dart` 0.4.3, on main, unreleased);
+  - token providers that fail closed once their app is deleted: no token, and no new write of the session afterwards
+    (`firebase_auth_providers_dart` 0.4.3);
   - transports that cap response size, refuse redirects and require deadlines (`_firebase_transport_dart`, internal,
     used by Remote Config and Installations);
   - constant-time comparison of state and nonce, stricter ID-token reading, and owner-only cache files on Linux and
-    macOS (`secure_flow` 0.4.2, on main, unreleased);
+    macOS (`secure_flow` 0.4.2);
   - an RS256 signer with blinding and a fault check for service-account keys, and a relay example whose token
     check accepts only `RS256`, `typ` `JWT` and a known `kid` ([`examples/cloud_functions`](examples/cloud_functions/)).
 
@@ -230,6 +230,7 @@ from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migratio
   [why this library](docs/why_this_library.md) (a dated Firestore note).
 - [Status details](docs/status_details.md): the long per-product status text, the Firestore feature list, how to run
   the test suites, regenerating protos and the upstream sync, which used to be in this file.
+- [API keys limited to your app](docs/guides/api_keys.md): the values to set, and which clients send them.
 - For AI coding agents: [for_ai_agents.md](docs/guides/for_ai_agents.md), [llms.txt](llms.txt),
   [Agent Skill](skills/README.md).
 - [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md).

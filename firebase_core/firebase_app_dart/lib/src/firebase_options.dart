@@ -4,6 +4,38 @@
 
 import 'package:firebase_app_dart/internal.dart';
 import 'package:firebase_app_dart/src/firebase_app.dart';
+import 'package:meta/meta.dart';
+
+final RegExp _packagePattern = RegExp(
+  r'^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$',
+);
+final RegExp _sha1Pattern = RegExp(r'^[0-9A-Fa-f]{2}(:?[0-9A-Fa-f]{2}){19}$');
+final RegExp _bundleIdPattern = RegExp(r'^[A-Za-z0-9._-]+$');
+
+/// Throws an [ArgumentError] naming the Android field of [options] that is malformed. Internal.
+void checkAndroidIdentity(FirebaseOptions options) => _checkAndroid(
+  options.androidPackageName,
+  options.androidCertSha1,
+  'androidPackageName',
+  'androidCertSha1',
+);
+
+void _checkAndroid(
+  String? package,
+  String? cert,
+  String packageField,
+  String certField,
+) {
+  if (package != null && !_packagePattern.hasMatch(package)) {
+    throw ArgumentError('is not an Android package name', packageField);
+  }
+  if (cert != null && !_sha1Pattern.hasMatch(cert)) {
+    throw ArgumentError(
+      'is not a SHA-1 (40 hex digits, colons allowed)',
+      certField,
+    );
+  }
+}
 
 /// The configuration of a [FirebaseApp]: the identifiers and keys of the Firebase project it talks
 /// to.
@@ -44,7 +76,9 @@ class FirebaseOptions {
   /// [projectId] are optional here.
   ///
   /// An empty [appId] fails an assert in debug mode; [FirebaseApp.withOptions] throws an
-  /// [ArgumentError] for it in every mode. An empty [apiKey] is allowed: Firestore does not send
+  /// [ArgumentError] for it in every mode. A malformed [androidPackageName] or [androidCertSha1]
+  /// throws an [ArgumentError] in [FirebaseOptions.fromJson], [copyWith] and
+  /// [FirebaseApp.withOptions]; this constructor is const and cannot check them. An empty [apiKey] is allowed: Firestore does not send
   /// it, which suits a server with a service account.
   const FirebaseOptions({
     required this.apiKey,
@@ -60,6 +94,8 @@ class FirebaseOptions {
     this.androidClientId,
     this.iosClientId,
     this.iosBundleId,
+    this.androidPackageName,
+    this.androidCertSha1,
     this.appGroupId,
     this.dataCollectionEnabled = true,
   }) : assert(appId != '', 'ApplicationId must be set.');
@@ -79,12 +115,12 @@ class FirebaseOptions {
   /// | `data_collection_enabled` | [dataCollectionEnabled] (a `bool`, default `true`) |
   ///
   /// The values that have no Android resource name have the keys `auth_domain`, `measurement_id`,
-  /// `deep_link_url_scheme`, `android_client_id`, `ios_client_id`, `ios_bundle_id` and
-  /// `app_group_id`. Other keys are ignored. This is not the format of `google-services.json` or of
+  /// `deep_link_url_scheme`, `android_client_id`, `ios_client_id`, `ios_bundle_id`,
+  /// `android_package_name`, `android_cert_sha1` and `app_group_id`. Other keys are ignored. This is not the format of `google-services.json` or of
   /// the web config object (`apiKey`, `appId`, ...): map those yourself.
   ///
-  /// Throws an [ArgumentError] if `google_api_key` or `google_app_id` is missing, and a
-  /// [TypeError] if a value has another type.
+  /// Throws an [ArgumentError] if `google_api_key` or `google_app_id` is missing or
+  /// [androidPackageName] or [androidCertSha1] is malformed, and a [TypeError] if a value has another type.
   factory FirebaseOptions.fromJson(Map<String, dynamic> json) {
     final String? appId = json[_appId] as String?;
     final String? apiKey = json[_apiKey] as String?;
@@ -93,7 +129,7 @@ class FirebaseOptions {
         'The json must contain the keys $_apiKey and $_appId.',
       );
     }
-    return FirebaseOptions(
+    final FirebaseOptions options = FirebaseOptions(
       appId: appId,
       apiKey: apiKey,
       databaseURL: json[_databaseUrl] as String?,
@@ -107,9 +143,13 @@ class FirebaseOptions {
       androidClientId: json[_androidClientId] as String?,
       iosClientId: json[_iosClientId] as String?,
       iosBundleId: json[_iosBundleId] as String?,
+      androidPackageName: json[_androidPackageName] as String?,
+      androidCertSha1: json[_androidCertSha1] as String?,
       appGroupId: json[_appGroupId] as String?,
       dataCollectionEnabled: json[_dataCollectionEnabled] as bool? ?? true,
     );
+    checkAndroidIdentity(options);
+    return options;
   }
 
   static const String _apiKey = 'google_api_key';
@@ -125,6 +165,8 @@ class FirebaseOptions {
   static const String _androidClientId = 'android_client_id';
   static const String _iosClientId = 'ios_client_id';
   static const String _iosBundleId = 'ios_bundle_id';
+  static const String _androidPackageName = 'android_package_name';
+  static const String _androidCertSha1 = 'android_cert_sha1';
   static const String _appGroupId = 'app_group_id';
   static const String _dataCollectionEnabled = 'data_collection_enabled';
 
@@ -169,8 +211,19 @@ class FirebaseOptions {
   /// The OAuth client id of an Apple app. Stored, not used.
   final String? iosClientId;
 
-  /// The bundle id of an Apple app. Stored, not used.
+  /// The bundle id of an Apple app, for example `com.example.app`. Sent with the API key, see
+  /// [apiKeyHeaders].
   final String? iosBundleId;
+
+  /// The package name of an Android app, for example `com.example.app` (`package_name` in
+  /// `google-services.json`). Set it on Android only, with [androidCertSha1]. Sent with the API key, so that
+  /// a key limited to the app works; see [apiKeyHeaders].
+  final String? androidPackageName;
+
+  /// The SHA-1 of the signing certificate of an Android app: 40 hex digits, with or without colons
+  /// (`certificate_hash` in `google-services.json`, or the Firebase console). One SHA-1 registered on
+  /// the key is enough. Sent with the API key, see [apiKeyHeaders].
+  final String? androidCertSha1;
 
   /// The app group of an Apple app. Stored, not used.
   final String? appGroupId;
@@ -180,7 +233,65 @@ class FirebaseOptions {
   /// that getter, not this field.
   final bool dataCollectionEnabled;
 
-  /// A copy of these options with the given values replaced.
+  /// Names the Android app this program is, for options whose [androidPackageName] and
+  /// [androidCertSha1] are both unset: their [apiKeyHeaders] then have [packageName] and [certSha1].
+  ///
+  /// For Flutter apps, whose options come from FlutterFire and have no Android fields. Call it on
+  /// Android only, at the start of `main()`, before the first Firebase call: some clients read the
+  /// values once, when they are created. One program is one Android app; calling it again replaces the
+  /// values. It holds for the isolate it is called in, so call it in a background isolate too.
+  /// It changes neither the equality nor the JSON of the options. On the web [apiKeyHeaders] stays
+  /// empty.
+  ///
+  /// [certSha1] is the `certificate_hash` of `google-services.json`, or one of the SHA-1s in the
+  /// Firebase console. Throws an [ArgumentError] for a malformed value and keeps the earlier ones.
+  static void setAndroidApp({
+    required String packageName,
+    required String certSha1,
+  }) {
+    _checkAndroid(packageName, certSha1, 'packageName', 'certSha1');
+    _androidApp = (packageName, certSha1);
+  }
+
+  /// Forgets what [setAndroidApp] was given.
+  @visibleForTesting
+  static void resetAndroidApp() => _androidApp = (null, null);
+
+  static (String?, String?) _androidApp = (null, null);
+
+  /// The headers that name the app when [apiKey] is limited to an Android or an Apple app in Google
+  /// Cloud, as the native SDKs send them: `X-Android-Package` and `X-Android-Cert` when both
+  /// [androidPackageName] and [androidCertSha1] are set (or both are unset and [setAndroidApp] was
+  /// called), and `X-Ios-Bundle-Identifier` when
+  /// [iosBundleId] is set and can be a bundle id. Empty on the web.
+  ///
+  /// The services send them with the API key to Google, and nowhere else. They are not a proof of
+  /// who calls: any program can send them. Limit the key only once the app
+  /// versions in users' hands send them. See the guide `docs/guides/api_keys.md` in the repository.
+  ///
+  /// Throws an [ArgumentError] when [androidPackageName] or [androidCertSha1] is malformed.
+  Map<String, String> get apiKeyHeaders {
+    checkAndroidIdentity(this);
+    if (const bool.fromEnvironment('dart.library.js_interop')) {
+      return const <String, String>{};
+    }
+    final (String?, String?) own = (androidPackageName, androidCertSha1);
+    final (String? package, String? cert) = own == (null, null)
+        ? _androidApp
+        : own;
+    final String? bundleId = iosBundleId;
+    return <String, String>{
+      if (package != null && cert != null) ...<String, String>{
+        'X-Android-Package': package,
+        'X-Android-Cert': cert.replaceAll(':', '').toUpperCase(),
+      },
+      if (bundleId != null && _bundleIdPattern.hasMatch(bundleId))
+        'X-Ios-Bundle-Identifier': bundleId,
+    };
+  }
+
+  /// A copy of these options with the given values replaced. Throws an [ArgumentError] when
+  /// [androidPackageName] or [androidCertSha1] is malformed.
   FirebaseOptions copyWith({
     String? apiKey,
     String? appId,
@@ -195,10 +306,12 @@ class FirebaseOptions {
     String? androidClientId,
     String? iosClientId,
     String? iosBundleId,
+    String? androidPackageName,
+    String? androidCertSha1,
     String? appGroupId,
     bool? dataCollectionEnabled,
   }) {
-    return FirebaseOptions(
+    final FirebaseOptions options = FirebaseOptions(
       apiKey: apiKey ?? this.apiKey,
       appId: appId ?? this.appId,
       messagingSenderId: messagingSenderId ?? this.messagingSenderId,
@@ -212,10 +325,14 @@ class FirebaseOptions {
       androidClientId: androidClientId ?? this.androidClientId,
       iosClientId: iosClientId ?? this.iosClientId,
       iosBundleId: iosBundleId ?? this.iosBundleId,
+      androidPackageName: androidPackageName ?? this.androidPackageName,
+      androidCertSha1: androidCertSha1 ?? this.androidCertSha1,
       appGroupId: appGroupId ?? this.appGroupId,
       dataCollectionEnabled:
           dataCollectionEnabled ?? this.dataCollectionEnabled,
     );
+    checkAndroidIdentity(options);
+    return options;
   }
 
   /// A map with these options, in the shape read by [FirebaseOptions.fromJson]. Values that are not
@@ -235,6 +352,8 @@ class FirebaseOptions {
       _androidClientId: androidClientId,
       _iosClientId: iosClientId,
       _iosBundleId: iosBundleId,
+      _androidPackageName: androidPackageName,
+      _androidCertSha1: androidCertSha1,
       _appGroupId: appGroupId,
       _dataCollectionEnabled: dataCollectionEnabled,
     };
@@ -258,6 +377,8 @@ class FirebaseOptions {
           androidClientId == other.androidClientId &&
           iosClientId == other.iosClientId &&
           iosBundleId == other.iosBundleId &&
+          androidPackageName == other.androidPackageName &&
+          androidCertSha1 == other.androidCertSha1 &&
           appGroupId == other.appGroupId &&
           dataCollectionEnabled == other.dataCollectionEnabled;
 
@@ -276,6 +397,8 @@ class FirebaseOptions {
     androidClientId,
     iosClientId,
     iosBundleId,
+    androidPackageName,
+    androidCertSha1,
     appGroupId,
     dataCollectionEnabled,
   );

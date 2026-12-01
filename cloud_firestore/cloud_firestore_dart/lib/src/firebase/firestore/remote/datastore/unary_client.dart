@@ -33,6 +33,7 @@ Datastore newUnaryDatastore(
     credentialsProvider: credentialsProvider,
     appCheckProvider: appCheckProvider,
     apiKey: databaseInfo.apiKey,
+    apiKeyHeaders: databaseInfo.apiKeyHeaders,
     appId: databaseInfo.appId,
   );
   return Datastore.test(

@@ -1,6 +1,7 @@
 # Analytics: a gtag transport
 
-A third, optional transport for `firebase_analytics_dart`, next to `relay` and `direct`. It sends events the
+The experimental transport of `firebase_analytics_dart` for apps in users' hands; `relay` is for who wants App Check
+or sign-in in front, and `direct` is for servers. The gtag transport sends events the
 way gtag.js does from a web page: to `/g/collect`, with the public measurement id and no API secret. An app
 can then report to Google Analytics without a relay and without shipping a secret.
 
@@ -12,7 +13,7 @@ documented; section 5 says what the transport sends, where it departs from gtag.
 
 - The Measurement Protocol needs an `api_secret` on every request. A secret in an app is not a secret:
   compiling it into a binary hides nothing, since it can be read from the binary or from the traffic. So the
-  client offers a relay ([analytics_spec.md](analytics_spec.md), section 5), which some users do not want to run.
+  client offers a relay ([analytics_spec.md](analytics_spec.md), section 5), which an app need not run.
 - gtag.js reports from every web page with only the measurement id, which is public. A Dart client that speaks
   the same protocol needs no secret and no relay.
 - The emulation of the Android SDK's own protocol was considered and rejected. It is binary and tied to the

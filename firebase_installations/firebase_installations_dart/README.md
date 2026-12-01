@@ -124,7 +124,8 @@ Deletes the installation on the server and removes the record; the next `getId` 
 
 ## Restricted API keys
 
-An API key restricted to Android or iOS apps refuses requests without the matching headers. Pass them:
+An API key restricted to Android or iOS apps refuses requests without the matching headers. They come from the
+app's `FirebaseOptions` ([guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)), or from the client's own parameters, which win:
 
 ```dart
 final FirebaseInstallations installations = FirebaseInstallations(

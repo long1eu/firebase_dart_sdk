@@ -82,6 +82,7 @@ class Datastore {
       credentialsProvider: credentialsProvider,
       appCheckProvider: appCheckProvider,
       apiKey: databaseInfo.apiKey,
+      apiKeyHeaders: databaseInfo.apiKeyHeaders,
       appId: databaseInfo.appId,
     );
     final FirestoreTransport transport = transportFactory != null

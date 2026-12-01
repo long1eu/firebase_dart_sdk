@@ -1,7 +1,32 @@
-## Unreleased
+## 0.1.1
 
+- The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
+  with every request, through the `headers` of the
+  `FirebaseInstallations`, whose own parameters win over them. Nothing is sent by a browser build.
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
   tested with.
+- Needs `firebase_installations_dart` 0.1.1.
+
+## 0.1.0
+
+- `FirebaseRemoteConfig` for a `FirebaseApp` and a `FirebaseInstallations`, with settings fixed at
+  construction (defaults, minimum fetch interval, fetch timeout, language, HTTP client, logger) and
+  `close()`.
+- `fetch()` returning `FetchResult` (`updated`, `unchanged`, `cached`), `activate()` and
+  `fetchAndActivate()`; concurrent fetches share one request; the ETag is sent as `If-None-Match`.
+- Typed reads (`getValue`, `getAll`, `getString`, `getBool`, `getInt`, `getDouble`) with Android's
+  conversions and fall-through to the defaults; reads answer from the defaults before initialization.
+- `info`: last fetch status, last successful fetch time, throttle end, active and fetched template
+  versions.
+- An empty template (`NO_TEMPLATE`, `EMPTY_CONFIG`) keeps the template version and ETag the server sends; `If-None-Match`
+  uses the fetched ETag, else the active one; `languageCode` is `en` when empty.
+- Throttling after 429, 502, 503 and 504, persisted and shared with realtime fetches.
+- Custom signals with the JS SDK's limits; a change makes the next fetch skip the cache.
+- Realtime updates on `onConfigUpdated` on every platform: automatic fetch of newer templates, updated
+  keys, backoff, `featureDisabled`, reconnection after an installation id change.
+- Fetched and active templates, fetch state, throttle and signals stored in the Installations store;
+  corrupt records are ignored.
+- Response size caps, refused redirects, bounded numbers and redacted messages.
 - Depends on the internal `_firebase_transport_dart` for bounded numbers, guarded JSON, server text, the
   one-time log and the capped send, in place of copies of them. The one-time log now remembers at most 256
   message ids.
@@ -71,24 +96,3 @@ The package has never been published, so these change the API of 0.1.0 before it
   `onDeleteApp` event, and a call made then throws the `StateError` and closes the instance.
 - `FetchResult` and `RemoteConfigFetchStatus` may gain values in a minor release: a `switch` over them needs a
   `default` (or wildcard) branch.
-
-## 0.1.0
-
-- `FirebaseRemoteConfig` for a `FirebaseApp` and a `FirebaseInstallations`, with settings fixed at
-  construction (defaults, minimum fetch interval, fetch timeout, language, HTTP client, logger) and
-  `close()`.
-- `fetch()` returning `FetchResult` (`updated`, `unchanged`, `cached`), `activate()` and
-  `fetchAndActivate()`; concurrent fetches share one request; the ETag is sent as `If-None-Match`.
-- Typed reads (`getValue`, `getAll`, `getString`, `getBool`, `getInt`, `getDouble`) with Android's
-  conversions and fall-through to the defaults; reads answer from the defaults before initialization.
-- `info`: last fetch status, last successful fetch time, throttle end, active and fetched template
-  versions.
-- An empty template (`NO_TEMPLATE`, `EMPTY_CONFIG`) keeps the template version and ETag the server sends; `If-None-Match`
-  uses the fetched ETag, else the active one; `languageCode` is `en` when empty.
-- Throttling after 429, 502, 503 and 504, persisted and shared with realtime fetches.
-- Custom signals with the JS SDK's limits; a change makes the next fetch skip the cache.
-- Realtime updates on `onConfigUpdated` on every platform: automatic fetch of newer templates, updated
-  keys, backoff, `featureDisabled`, reconnection after an installation id change.
-- Fetched and active templates, fetch state, throttle and signals stored in the Installations store;
-  corrupt records are ignored.
-- Response size caps, refused redirects, bounded numbers and redacted messages.

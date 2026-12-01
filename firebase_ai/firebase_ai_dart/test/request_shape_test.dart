@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
@@ -706,6 +707,34 @@ void main() {
         'x-goog-api-client',
       });
     });
+  });
+
+  test('the app identity goes to Google, not to another server', () async {
+    final FirebaseApp app = FirebaseApp.withOptions(
+      const FirebaseOptions(
+        apiKey: fakeApiKey,
+        appId: fakeAppId,
+        projectId: demoProjectId,
+        iosBundleId: 'com.example.app',
+      ),
+      name: 'ai-identity',
+    );
+    final AiTestEnv env = AiTestEnv(app: app, server: _okServer());
+    final Uri production = Uri.parse('https://firebasevertexai.googleapis.com');
+    for (final Uri? origin in <Uri?>[production, null]) {
+      final GenerativeModel model = env
+          .googleAI(serverOrigin: origin)
+          .generativeModel(model: 'ok');
+      await model.generateContent(_prompt);
+      await model.generateContentStream(_prompt).toList();
+      await model.countTokens(_prompt);
+    }
+    expect(
+      env.server.requests.map(
+        (RecordedRequest r) => r.header('X-Ios-Bundle-Identifier'),
+      ),
+      <String?>[for (int i = 0; i < 6; i++) i < 3 ? 'com.example.app' : null],
+    );
   });
 
   group('x-goog-api-client', () {

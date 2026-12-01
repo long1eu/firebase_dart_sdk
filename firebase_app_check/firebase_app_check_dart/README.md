@@ -5,7 +5,7 @@ expire, and hands them to the other Firebase clients of this repository through 
 programs the official SDKs do not cover: Linux and Windows desktop apps, command-line tools, Dart servers and web
 apps. It runs on the Dart VM and in the browser (dart2js and dart2wasm).
 
-**Status: in development, not released.** Depend on it from this repository. The
+**Status: 0.1.0, first release.** The
 [App Check guide](../../docs/guides/app_check.md) covers setup step by step, the comparison with the official SDKs is
 in [docs/app_check_parity.md](../../docs/app_check_parity.md), and the reasons for each choice are in
 [docs/app_check_decisions.md](../../docs/app_check_decisions.md).
@@ -21,40 +21,11 @@ macOS use FlutterFire's `firebase_app_check`. A FlutterFire adapter for Linux an
 
 ## Install
 
-The package is not on pub.dev yet. Depend on it by version and override it, and the packages it needs that are not
-on pub.dev yet either, with git entries from this repository (a `pubspec_overrides.yaml` of a dependency is not
-applied to a git dependency, so the overrides must be in your own pubspec):
-
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.3
   firebase_app_check_dart: ^0.1.0
-# Temporary: remove these entries once the four packages are on pub.dev.
-dependency_overrides:
-  firebase_app_check_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_app_check/firebase_app_check_dart
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
-  _firebase_transport_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/_firebase_transport_dart
-  firebase_installations_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_installations/firebase_installations_dart
+  firebase_app_dart: ^0.2.4
 ```
-
-The `ref: main` lines assume the packages have landed on `main`. In a checkout of this repository,
-`pubspec_overrides.yaml` resolves them from their sibling directories instead.
 
 ## Use
 
@@ -244,10 +215,8 @@ the session token.
 
 ## Restricted API keys
 
-A debug exchange sends the API key of the app in the `X-Goog-Api-Key` header and nothing that identifies a platform: no
-Android package, certificate or iOS bundle id, because a value typed by the app on another platform would be a false
-claim. A key restricted to an Android or iOS application, or to browser referrers, may therefore refuse the request
-from a desktop or a server. Use an unrestricted key for those programs, or a custom provider, which needs no API key.
+A debug exchange sends the API key of the app in the `X-Goog-Api-Key` header. An API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md).
+On Linux, Windows and servers use a key limited by API only, or a custom provider, which needs no API key.
 
 ## What is not here
 

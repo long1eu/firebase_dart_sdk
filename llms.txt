@@ -2,8 +2,8 @@
 
 > An unofficial pure-Dart Cloud Firestore client, ported from the Firebase Android SDK, for Dart
 > servers, command line tools, Flutter apps and the web (supported in Chrome). The core packages
-> on pub.dev: `cloud_firestore_dart` 0.3.2 (the client), `firebase_app_dart` 0.2.2 (the
-> `FirebaseApp`) and `firebase_auth_providers_dart` 0.3.0 (token providers); the repository README
+> on pub.dev: `cloud_firestore_dart` 0.3.4 (the client), `firebase_app_dart` 0.2.4 (the
+> `FirebaseApp`) and `firebase_auth_providers_dart` 0.4.3 (token providers); the repository README
 > lists the others (the SQLite cache, the FlutterFire platform and admin packages). It is not FlutterFire's
 > `cloud_firestore` and not the Firebase JS SDK: there is no `firebase_core`, no
 > `Firebase.initializeApp()` and no platform channel, and many names differ.
@@ -54,11 +54,11 @@ public API of the main library is the golden listing linked below.
 - [cloud_firestore_dart_platform README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/cloud_firestore/cloud_firestore_dart_platform/README.md): the official `cloud_firestore` API with `cloud_firestore_dart` underneath
 - [firebase_auth_dart_platform README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_auth/firebase_auth_dart_platform/README.md): the official `firebase_auth` API with `firebase_auth_providers_dart` underneath, for Linux desktop (0.1.0, unreleased)
 - [firebase_storage_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_storage/firebase_storage_dart/README.md): Cloud Storage for Firebase client for pure Dart (0.2.0)
-- [firebase_installations_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_installations/firebase_installations_dart/README.md): Firebase Installations client: installation id, auth token, the key-value store (0.1.0)
-- [firebase_remote_config_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_remote_config/firebase_remote_config_dart/README.md): Remote Config client with realtime updates (0.1.0)
+- [firebase_installations_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_installations/firebase_installations_dart/README.md): Firebase Installations client: installation id, auth token, the key-value store (0.1.1)
+- [firebase_remote_config_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_remote_config/firebase_remote_config_dart/README.md): Remote Config client with realtime updates (0.1.1)
 - [cloud_functions_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/cloud_functions/cloud_functions_dart/README.md): callable Cloud Functions client (0.1.0, unreleased)
-- [firebase_app_check_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_app_check/firebase_app_check_dart/README.md): App Check client with debug and custom providers (0.1.0, unreleased)
-- [firebase_ai_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_ai/firebase_ai_dart/README.md): Firebase AI Logic client (0.1.0, not released)
+- [firebase_app_check_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_app_check/firebase_app_check_dart/README.md): App Check client with debug and custom providers (0.1.0)
+- [firebase_ai_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_ai/firebase_ai_dart/README.md): Firebase AI Logic client (0.1.0)
 - [firebase_data_connect_dart README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/firebase_data_connect/firebase_data_connect_dart/README.md): Data Connect client: gRPC on the VM, REST on the web, compat library for generated code (0.1.0, unreleased)
 - [google_sign_in_dartio README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/google_sign_in/google_sign_in_dartio/README.md): the `google_sign_in` API implemented in Dart, for Flutter desktop apps (0.3.0)
 - [cloud_firestore_dart_flutterfire README](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/cloud_firestore/cloud_firestore_dart_flutterfire/README.md): the FlutterFire app options and `firebase_auth` user for `cloud_firestore_dart`

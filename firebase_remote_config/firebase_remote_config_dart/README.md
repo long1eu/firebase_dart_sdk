@@ -288,8 +288,8 @@ when the installation is not registered yet; neither starts a throttle window.
 
 ## Restricted API keys
 
-A key restricted to Android or iOS apps refuses a desktop program, which sends no package name or bundle id.
-Use a key without an application restriction, or give `FirebaseInstallations` the matching `androidPackage` and `androidCert`, or
+A key restricted to Android or iOS apps works when the app's `FirebaseOptions` name the app ([guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)).
+It refuses any other program: use a key without an application restriction, or give `FirebaseInstallations` the matching `androidPackage` and `androidCert`, or
 `iosBundleId` (sent as `X-Android-Package`, `X-Android-Cert` and `X-Ios-Bundle-Identifier`). Whatever
 the restriction, the key must allow the Firebase Installations API, the Firebase Remote Config API and the
 Firebase Remote Config Realtime API. A key restricted to HTTP referrers works on the web only. A page with a

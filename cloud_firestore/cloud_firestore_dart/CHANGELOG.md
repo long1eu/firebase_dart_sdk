@@ -1,5 +1,7 @@
-## 0.3.4 (unreleased)
+## 0.3.4
 
+- The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
+  over gRPC, to `firestore.googleapis.com` only. Nothing is sent by a browser build.
 - The gRPC channel limits each response message to 17 MiB, the limit of the Android and Node SDKs (the backend
   stores documents of up to 16 MiB). Before, there was no limit: `package:grpc` allocates the length a message
   announces, so a server could make the client allocate up to 4 GiB. A larger message ends its call with

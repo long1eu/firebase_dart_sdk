@@ -11,6 +11,7 @@ import 'dart:io'
         HttpHeaders,
         Platform;
 
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_dart_platform/src/convert.dart';
@@ -1054,6 +1055,41 @@ void main() {
       await auth.sendPasswordResetEmail(email: 'a@example.com');
       expect(backend.bodyOf('accounts:sendOobCode')['tenantId'], 'tenant-1');
       expect(backend.requests.last.headers['X-Firebase-Locale'], 'fr');
+    });
+
+    test('the app of setAndroidApp goes to Google', () async {
+      const String sha1 = '0123456789ABCDEF0123456789ABCDEF01234567';
+      addTearDown(dart_app.FirebaseOptions.resetAndroidApp);
+      dart_app.FirebaseOptions.setAndroidApp(
+        packageName: 'com.example.app',
+        certSha1: sha1,
+      );
+      await (await newAuth()).signInAnonymously();
+      expect(backend.requests, isNotEmpty);
+      for (final http.Request request in backend.requests) {
+        expect(request.headers['X-Android-Package'], 'com.example.app');
+        expect(request.headers['X-Android-Cert'], sha1);
+      }
+    });
+
+    test('the bundle id goes to Google, not to the emulator', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'app${_apps++}',
+        options: _options.copyWith(iosBundleId: 'com.example.app'),
+      );
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(app: app);
+      Iterable<String?> sent() => backend.requests.map(
+        (http.Request r) => r.headers['X-Ios-Bundle-Identifier'],
+      );
+      await auth.signInAnonymously();
+      expect(sent(), isNotEmpty);
+      expect(sent(), everyElement('com.example.app'));
+      backend.requests.clear();
+      await auth.useAuthEmulator('127.0.0.1', 9099);
+      await auth.signInAnonymously();
+      await (await newAuth()).signInAnonymously(); // no bundle id
+      expect(sent(), isNotEmpty);
+      expect(sent(), everyElement(isNull));
     });
 
     test('useAuthEmulator sends the requests to the emulator', () async {

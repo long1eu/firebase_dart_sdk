@@ -90,7 +90,7 @@ READMEs are short landing pages; the API reference is on pub.dev.
 34. [Analytics](analytics.md): `firebase_analytics_dart`, a Measurement Protocol client of a GA4 web stream (in
     development, not released): the gtag (experimental), relay and direct transports, the store, events and screen views, consent,
     delivery and retries, the errors it throws, and the Flutter adapter for Windows and Linux.
-35. [App Check](app_check.md): `firebase_app_check_dart` (in development, not released): the debug and custom
+35. [App Check](app_check.md): `firebase_app_check_dart`: the debug and custom
     providers, debug tokens step by step, limited-use tokens, how the token is cached and refreshed, `close()`,
     and the errors by code.
 36. [Cloud Functions](functions.md): callable and streaming functions with `cloud_functions_dart`: values, errors,
@@ -99,6 +99,8 @@ READMEs are short landing pages; the API reference is on pub.dev.
     calling, structured output.
 38. [Data Connect](data_connect.md): `firebase_data_connect_dart` (0.1.0, not released): untyped and typed calls,
     value rules, errors with partial data, tokens, the emulator, generated code and the compat library, and the web.
+39. [API keys limited to your app](api_keys.md): the package name, SHA-1 and bundle id, how to limit a key in the
+    Cloud console, and which clients send the headers.
 
 Every Dart snippet in these guides is compiled against the current API by
 `cloud_firestore/cloud_firestore_dart/test/unit/api/readme_snippets_test.dart`, except the Realtime Database

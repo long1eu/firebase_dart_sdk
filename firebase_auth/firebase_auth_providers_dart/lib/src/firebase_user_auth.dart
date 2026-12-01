@@ -163,6 +163,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///   `firebase_admin_dart`, so it stays an [ArgumentError]; an `ftp://` scheme is one.
   /// * [appId] (the `appId` of the app's options) is sent as `X-Firebase-gmpid`, and the token of [appCheck]
   ///   as `X-Firebase-AppCheck`, with every request, like the JS SDK does. [forApp] takes both from the app.
+  /// * [apiKeyHeaders] (the `apiKeyHeaders` of the app's options) name the app to an API key that is limited to an
+  ///   Android or an Apple app. They go to Google with the key, not to the emulator, and not in a browser. [forApp]
+  ///   takes them from the app. They are no proof of who calls, and their values are not checked here.
   /// * [httpClient] is used for all requests and is not closed by [dispose]; without it one is created and closed.
   /// * [requestTimeout] bounds every request: one that takes longer fails with `network-request-failed`.
   /// * [recaptchaEnterprise] makes the reCAPTCHA Enterprise tokens of the requests that the
@@ -173,6 +176,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     required this.apiKey,
     this.appId,
     this.recaptchaEnterprise,
+    Map<String, String>? apiKeyHeaders,
     AppCheckTokenProvider? appCheck,
     AuthStorage? storage,
     String? storageKey,
@@ -186,6 +190,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
        _emulatorConfig = emulatorHost == null
            ? null
            : _emulatorConfigOf(emulatorHost, emulatorOptions),
+       _apiKeyHeaders = apiKeyHeaders == null || _isWeb
+           ? const <String, String>{}
+           : Map<String, String>.unmodifiable(apiKeyHeaders),
        _appCheck = appCheck,
        _storage = storage ?? InMemoryAuthStorage(),
        _storageKey = storageKey ?? 'firebase_auth_providers_dart:$apiKey',
@@ -234,6 +241,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       apiKey: app.options.apiKey,
       appId: app.options.appId,
       recaptchaEnterprise: recaptchaEnterprise,
+      apiKeyHeaders: app.options.apiKeyHeaders,
       appCheck: app.appCheckProvider,
       storage: storage,
       storageKey:
@@ -468,6 +476,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   AuthStorage _storage;
   final String _storageKey;
+  static const bool _isWeb = bool.fromEnvironment('dart.library.js_interop');
+
+  /// The headers that let an API key limited to an app work; see the constructor.
+  final Map<String, String> _apiKeyHeaders;
+
   final http.Client _http;
   final bool _ownsHttp;
   final Duration _requestTimeout;
@@ -2910,32 +2923,27 @@ class FirebaseUserAuth implements AuthTokenProvider {
     }
     final http.Response response;
     try {
-      final Future<http.Response> request = get
-          ? _http.get(
-              url,
-              headers: <String, String>{
-                ...headers,
-                'Content-Type': 'application/json',
-              },
-            )
-          : json != null
-          ? _http.post(
-              url,
-              headers: <String, String>{
-                ...headers,
-                'Content-Type': 'application/json',
-              },
-              body: jsonEncode(json),
-            )
-          : _http.post(
-              url,
-              headers: <String, String>{
-                ...headers,
-                'Content-Type': 'application/x-www-form-urlencoded',
-              },
-              body: form,
-            );
-      response = await request.timeout(_requestTimeout);
+      final http.Request request = http.Request(get ? 'GET' : 'POST', url);
+      request.headers.addAll(headers);
+      if (_apiKeyHeaders.isNotEmpty && url.host.endsWith('.googleapis.com')) {
+        request
+          // So that an API key limited to the app works.
+          ..headers.addAll(_apiKeyHeaders)
+          // The headers must not follow a redirect to another host.
+          ..followRedirects = false;
+      }
+      request.headers['Content-Type'] = json != null || get
+          ? 'application/json'
+          : 'application/x-www-form-urlencoded';
+      if (json != null && !get) {
+        request.body = jsonEncode(json);
+      } else if (form != null && !get) {
+        request.bodyFields = form;
+      }
+      response = await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_requestTimeout);
     } on TimeoutException {
       throw FirebaseAuthException(
         code: 'network-request-failed',

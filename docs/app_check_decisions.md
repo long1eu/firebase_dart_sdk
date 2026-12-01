@@ -88,7 +88,7 @@ the package's own choices and may be overruled; the debug token sources are the 
 | Refresher retry | When the gate opens, not sooner than 30 s | Its own 30 s to 16 min ladder (JS, Android, iOS): a second backoff next to the gate's, with different numbers |
 | What the custom callback is told | `limitedUse` and `forceRefresh` | Neither (JS): a limited-use request would get a session token, and a forced request the token just rejected |
 | Expiry counted from | Before the request (iOS) | After the response (JS, Android): the token is believed to live longer by the request's duration |
-| Identity headers for restricted keys | None | Caller-supplied values: an unchecked claim. The README says a restricted key may refuse the request |
+| Identity headers for restricted keys | Owner's decision of 2026-12-01: the `apiKeyHeaders` of the app's `FirebaseOptions`, sent with the key to the production server; nothing on the web | None (the first decision), because the values are an unchecked claim. They are no proof of who calls; they let a key limited to an app work, as in the native SDKs |
 | Concurrent session calls | One exchange; forced calls join it | Forced calls starting their own (iOS): two services reacting to one revocation spend two exchanges |
 | Accepted status | Exactly 200 (JS) | Any 2xx (Android): a 204 or 202 has no token to read |
 | `close()` and a request in flight | Cancelled through `sendCapped`'s `cancel` future; pending calls answered at once; a late result dropped | Not cancelling: an owned client could be closed only after up to 7 s. Waiting for the request before answering callers: `close()` and app deletion would block on the network |

@@ -2,9 +2,8 @@
 
 `firebase_app_check_dart` is an unofficial pure-Dart client of Firebase App Check for programs the
 official SDKs do not cover: Linux and Windows desktop apps, command-line tools, Dart servers and web
-apps. It is **in development and not released**: depend on it from this repository (the install
-steps are in the [package
-README](../../firebase_app_check/firebase_app_check_dart/README.md#install)). It has two providers,
+apps. The install steps are in the [package
+README](../../firebase_app_check/firebase_app_check_dart/README.md#install). It has two providers,
 **debug** (exchanges a debug token that you register in the Firebase console) and **custom** (a
 token from your own server). It has no reCAPTCHA provider and no native attestation (Play Integrity,
 App Attest, DeviceCheck); on Android, iOS and macOS use FlutterFire's `firebase_app_check`. The

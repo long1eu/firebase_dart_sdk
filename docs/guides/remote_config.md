@@ -517,8 +517,8 @@ Future<void> safeFetch(FirebaseRemoteConfig remoteConfig) async {
 
 An API key can be restricted in the Google Cloud console by application (Android apps, iOS apps, or HTTP referrers)
 and by API. The Android and iOS SDKs send the package name and certificate, or the bundle id, so their requests
-pass. A desktop or server program has neither. Either use a key without an application restriction, or pass the
-headers the restriction expects: `X-Android-Package` and `X-Android-Cert` for an Android key, `X-Ios-Bundle-Identifier`
+pass. Here they come from the app's `FirebaseOptions` ([API keys](api_keys.md)) or the parameters below. A desktop
+or server program has neither: use a key limited by API only. The headers are `X-Android-Package` and `X-Android-Cert` for an Android key, `X-Ios-Bundle-Identifier`
 for an iOS key.
 
 Whatever the application restriction, the key must allow these three APIs, and the APIs must be enabled in the
@@ -545,7 +545,9 @@ FirebaseInstallations restricted(FirebaseApp app, KeyValueStore store) {
 ```
 
 `androidPackage`, `androidCert` and `iosBundleId` are sent as `X-Android-Package`, `X-Android-Cert` and
-`X-Ios-Bundle-Identifier`; a value with CR, LF or NUL throws an `ArgumentError`. Remote Config reads them from the `FirebaseInstallations` it is given and sends the same ones.
+`X-Ios-Bundle-Identifier`; a value with CR, LF or NUL throws an `ArgumentError`. Without them, the
+`androidPackageName` with `androidCertSha1` and the `iosBundleId` of the app's `FirebaseOptions` are sent (not on the
+web); an Android argument replaces both Android values of the options. Remote Config reads them from the `FirebaseInstallations` it is given and sends the same ones.
 
 On the web, a page with a Content-Security-Policy needs these three hosts in `connect-src`:
 `https://firebaseinstallations.googleapis.com`, `https://firebaseremoteconfig.googleapis.com` and

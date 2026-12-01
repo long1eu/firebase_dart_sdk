@@ -493,6 +493,55 @@ void main() {
       },
     );
 
+    test(
+      'the identity of the app is sent, and the own parameters win',
+      () async {
+        const String hex = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
+        final FirebaseApp app = FirebaseApp.withOptions(
+          FirebaseOptions(
+            apiKey: fisSecApiKey,
+            appId: '1:1:ios:abc',
+            projectId: 'demo',
+            androidPackageName: 'com.example.app',
+            androidCertSha1: hex,
+            iosBundleId: 'com.example.app',
+          ),
+          name: 'fis-identity',
+        );
+        addTearDown(app.delete);
+        final FisSecClient client = FisSecClient(fisSecHappyHandler());
+        FirebaseInstallations make({String? package, Uri? origin}) {
+          final FirebaseInstallations made = origin != null
+              ? fisSecInstallations(
+                  app,
+                  store: MemoryKeyValueStore(),
+                  client: client,
+                  serverOrigin: origin,
+                )
+              : FirebaseInstallations(
+                  app,
+                  store: MemoryKeyValueStore(),
+                  httpClient: client,
+                  androidPackage: package,
+                );
+          addTearDown(made.close);
+          return made;
+        }
+
+        await make().getToken();
+        final Map<String, String> sent = client.requests.single.headers;
+        expect(sent['X-Android-Package'], 'com.example.app');
+        expect(sent['X-Android-Cert'], hex);
+        expect(sent['X-Ios-Bundle-Identifier'], 'com.example.app');
+
+        expect(make(package: 'com.example.own').headers, <String, String>{
+          'X-Android-Package': 'com.example.own',
+          'X-Ios-Bundle-Identifier': 'com.example.app',
+        });
+        expect(make(origin: Uri.parse('http://127.0.0.1:1')).headers, isEmpty);
+      },
+    );
+
     test('5.11 rule 4: a header not given is not sent', () async {
       final FisSecClient client = FisSecClient(fisSecHappyHandler());
       final FirebaseInstallations installations = fisSecInstallations(

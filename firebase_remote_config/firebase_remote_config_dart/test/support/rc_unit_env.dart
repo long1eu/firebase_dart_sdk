@@ -92,6 +92,7 @@ final class RcUnitEnv {
   RcUnitEnv({
     this.appId = '1:1234567890:web:0123456789abcdef',
     this.messagingSenderId,
+    String? iosBundleId,
     Map<String, String> installationsHeaders = const <String, String>{},
   }) {
     app = FirebaseApp.withOptions(
@@ -100,6 +101,7 @@ final class RcUnitEnv {
         appId: appId,
         projectId: 'rc-unit-project',
         messagingSenderId: messagingSenderId,
+        iosBundleId: iosBundleId,
       ),
       name: 'rc-unit-${_counter++}',
     );

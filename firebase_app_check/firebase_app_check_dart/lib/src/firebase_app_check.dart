@@ -421,6 +421,9 @@ final class FirebaseAppCheck {
       projectId: options.projectId ?? '',
       appId: options.appId,
       apiKey: options.apiKey,
+      apiKeyHeaders: origin == _defaultOrigin
+          ? options.apiKeyHeaders
+          : const <String, String>{},
       clocks: clocks,
       closed: closed,
     );

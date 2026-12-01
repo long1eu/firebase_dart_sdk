@@ -66,6 +66,8 @@ because Error Reporting keeps at most 10,000 pairs of a version and an error gro
 for the store (from `path_provider` in Flutter), so reports that could not be sent survive a restart. In a
 browser use `ErrorReportingStore.localStorage()`.
 
+With the key of the app's options, an API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md).
+
 ## Report from a server or a tool: directly
 
 ```dart
