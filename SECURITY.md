@@ -35,7 +35,7 @@ The packages published from this repository (the list with their versions is in 
 `secure_flow`, `google_sign_in_dartio`, `firebase_storage_dart`, `firebase_storage_dart_platform`,
 `firebase_database_dart`, `firebase_database_dart_sqlite` and `firebase_database_dart_platform`, and the packages
 that are on `main` and not yet published (Remote Config, Installations, Analytics, Error Reporting, App Check,
-Functions, AI Logic, Data Connect). The example relays in `examples/` are in scope as reference code.
+Functions, AI Logic, Data Connect). The Sign in with Apple server in `examples/cloud_functions` is in scope as reference code.
 
 Problems in the Firebase backend, in the official Firebase SDKs or in the Firestore emulator belong to Google:
 <https://www.google.com/about/appsecurity/>.

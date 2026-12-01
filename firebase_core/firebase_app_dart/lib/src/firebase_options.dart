@@ -205,11 +205,13 @@ class FirebaseOptions {
   final String? iosBundleId;
 
   /// The package name of an Android app, for example `com.example.app` (`package_name` in
-  /// `google-services.json`). Sent with the API key, see [apiKeyHeaders].
+  /// `google-services.json`). Set it on Android only, with [androidCertSha1]. Sent with the API key, so that
+  /// a key limited to the app works; see [apiKeyHeaders].
   final String? androidPackageName;
 
   /// The SHA-1 of the signing certificate of an Android app: 40 hex digits, with or without colons
-  /// (`certificate_hash` in `google-services.json`). Sent with the API key, see [apiKeyHeaders].
+  /// (`certificate_hash` in `google-services.json`, or the Firebase console). One SHA-1 registered on
+  /// the key is enough. Sent with the API key, see [apiKeyHeaders].
   final String? androidCertSha1;
 
   /// The app group of an Apple app. Stored, not used.
@@ -226,7 +228,8 @@ class FirebaseOptions {
   /// [iosBundleId] is set and can be a bundle id. Empty on the web.
   ///
   /// The services send them with the API key to Google, and nowhere else. They are not a proof of
-  /// who calls: any program can send them.
+  /// who calls: any program can send them. Release the version of the app that sends them before
+  /// you limit the key. See the guide `docs/guides/api_keys.md` in the repository.
   ///
   /// Throws an [ArgumentError] when [androidPackageName] or [androidCertSha1] is malformed.
   Map<String, String> get apiKeyHeaders {

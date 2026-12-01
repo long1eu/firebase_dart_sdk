@@ -155,6 +155,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
         final dart_auth.FirebaseUserAuth userAuth = dart_auth.FirebaseUserAuth(
           apiKey: app.options.apiKey,
           appId: app.options.appId,
+          // So that an API key limited to the app works.
           // FlutterFire's options have no Android package or certificate.
           apiKeyHeaders: dart_app.FirebaseOptions(
             apiKey: app.options.apiKey,

@@ -244,10 +244,8 @@ the session token.
 
 ## Restricted API keys
 
-A debug exchange sends the API key of the app in the `X-Goog-Api-Key` header and nothing that identifies a platform: no
-Android package, certificate or iOS bundle id, because a value typed by the app on another platform would be a false
-claim. A key restricted to an Android or iOS application, or to browser referrers, may therefore refuse the request
-from a desktop or a server. Use an unrestricted key for those programs, or a custom provider, which needs no API key.
+A debug exchange sends the API key of the app in the `X-Goog-Api-Key` header. An API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md).
+On Linux, Windows and servers use a key limited by API only, or a custom provider, which needs no API key.
 
 ## What is not here
 

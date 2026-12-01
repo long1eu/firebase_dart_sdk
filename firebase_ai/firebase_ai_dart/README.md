@@ -143,10 +143,8 @@ call (`unauthenticated`, or `unavailable` when the provider does not answer in t
 
 ### Keys per platform
 
-An API key restricted to Android or iOS apps is refused for this client on every platform, Android and iOS (through
-Flutter) included: the client sends no `X-Android-Package`, `X-Android-Cert` or `X-Ios-Bundle-Identifier`, because a
-value typed into a build would be a false claim to the key restriction. Use a key restricted to the Firebase AI Logic
-API instead, with HTTP referrer restrictions on the web.
+An API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md). On Linux and Windows use a key limited to the
+Firebase AI Logic API, and on the web one with HTTP referrer restrictions.
 
 `X-Firebase-AppId` is sent only while `app.isAutomaticDataCollectionEnabled` is true, checked at each request.
 

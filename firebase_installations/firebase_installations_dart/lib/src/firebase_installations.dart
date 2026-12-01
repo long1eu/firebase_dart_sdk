@@ -1374,7 +1374,7 @@ class FirebaseInstallations {
     );
   }
 
-  /// The app's `apiKeyHeaders`, without those of a platform the client's own parameters name.
+  /// What lets an API key limited to the app work: the app's `apiKeyHeaders`, without those of a platform the client's own parameters name.
   static Map<String, String> _appHeaders(
     FirebaseApp app,
     String? androidPackage,

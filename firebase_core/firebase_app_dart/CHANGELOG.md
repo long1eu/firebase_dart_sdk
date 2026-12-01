@@ -1,4 +1,4 @@
-## 0.2.4 (unreleased)
+## 0.2.4
 
 - `FirebaseAppHost` (`bool get isCurrent`) and, on `FirebaseApp`, `host` and `outlivedHost`: a marker for host
   bindings, the packages that create a `FirebaseApp` for an app of another framework (for example a FlutterFire app)

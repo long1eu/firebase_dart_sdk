@@ -68,7 +68,8 @@ class ChannelOptionsProvider {
           final String? key = apiKey;
           if (key != null) {
             map[apiKeyHeader] = key;
-            // HTTP/2 names are lower case.
+            // So that an API key limited to the app works. HTTP/2 names
+            // are lower case.
             _apiKeyHeaders.forEach(
               (String name, String value) => map[name.toLowerCase()] = value,
             );

@@ -1,9 +1,8 @@
 /// Unofficial pure-Dart client of Google Analytics for Firebase over the GA4 Measurement Protocol.
 ///
-/// Start with [FirebaseAnalytics]. It sends to a GA4 web data stream through an [AnalyticsTransport]: a
-/// relay you run (recommended for apps, since the API secret cannot be kept private on a user's machine),
-/// Google directly with the secret (servers and internal tools), or, experimentally, the undocumented
-/// protocol of gtag.js without a secret. File storage of the state and the queue is
+/// Start with [FirebaseAnalytics]. It sends to a GA4 web data stream through an [AnalyticsTransport]: for
+/// apps in users' hands the undocumented protocol of gtag.js, without a secret (experimental); for servers
+/// Google directly, with the API secret; or a relay you run, for who wants App Check or sign-in in front. File storage of the state and the queue is
 /// in `package:firebase_analytics_dart/io.dart`.
 library;
 

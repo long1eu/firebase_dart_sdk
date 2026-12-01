@@ -165,7 +165,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///   as `X-Firebase-AppCheck`, with every request, like the JS SDK does. [forApp] takes both from the app.
   /// * [apiKeyHeaders] (the `apiKeyHeaders` of the app's options) name the app to an API key that is limited to an
   ///   Android or an Apple app. They go to Google with the key, not to the emulator, and not in a browser. [forApp]
-  ///   takes them from the app.
+  ///   takes them from the app. They are no proof of who calls, and their values are not checked here.
   /// * [httpClient] is used for all requests and is not closed by [dispose]; without it one is created and closed.
   /// * [requestTimeout] bounds every request: one that takes longer fails with `network-request-failed`.
   /// * [recaptchaEnterprise] makes the reCAPTCHA Enterprise tokens of the requests that the
@@ -478,7 +478,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   final String _storageKey;
   static const bool _isWeb = bool.fromEnvironment('dart.library.js_interop');
 
-  /// See the constructor.
+  /// The headers that let an API key limited to an app work; see the constructor.
   final Map<String, String> _apiKeyHeaders;
 
   final http.Client _http;
@@ -2927,6 +2927,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       request.headers.addAll(headers);
       if (_apiKeyHeaders.isNotEmpty && url.host.endsWith('.googleapis.com')) {
         request
+          // So that an API key limited to the app works.
           ..headers.addAll(_apiKeyHeaders)
           // The headers must not follow a redirect to another host.
           ..followRedirects = false;

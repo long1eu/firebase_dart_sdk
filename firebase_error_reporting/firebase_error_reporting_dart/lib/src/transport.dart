@@ -61,7 +61,8 @@ abstract interface class ErrorReportingTransport {
   /// query parameter. In an app in users' hands, pass the key of its Firebase options (`app.options.apiKey`), after
   /// adding the Error Reporting API to the key's allowed APIs. Whoever takes the key from the app can send reports
   /// into the project, and nothing else if the key is restricted to the APIs the app needs. They cannot read the
-  /// reports. Throws an [ArgumentError] for a value that cannot be an API key.
+  /// reports. With the key of the app's options, the headers that name the app to a key limited to it
+  /// (`FirebaseOptions.apiKeyHeaders`) are sent too. Throws an [ArgumentError] for a value that cannot be an API key.
   factory ErrorReportingTransport.directWithApiKey(String apiKey) {
     if (apiKey.isEmpty || apiKey.contains(RegExp(r'[^A-Za-z0-9_\-]'))) {
       // The key is not quoted: it is a credential.
@@ -435,7 +436,7 @@ final class DirectTransport extends BuiltInTransport {
       return _post(
         client,
         url,
-        // The app's identity goes with the app's own key only.
+        // So that an API key limited to the app works; the app's identity goes with its own key only.
         apiKey == app.options.apiKey
             ? app.options.apiKeyHeaders
             : const <String, String>{},

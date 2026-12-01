@@ -84,8 +84,9 @@ Both names were free on pub.dev on 2026-11-27. Dependencies of the client: `fire
 final analytics = FirebaseAnalytics(
   app,
   measurementId: 'G-XXXXXXX',                    // default: app.options.measurementId
-  transport: AnalyticsTransport.relay(Uri.parse('https://example.com/collect')),
-  // or AnalyticsTransport.direct(apiSecret: '...'): internal tools and servers only
+  transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXX'),  // apps; experimental
+  // or AnalyticsTransport.relay(url): App Check or sign-in in front
+  // or AnalyticsTransport.direct(apiSecret: '...'): servers
   store: FileAnalyticsStore(directory),          // from io.dart; AnalyticsStore.memory() by default
   options: const AnalyticsOptions(               // sessionTimeout, collectionEnabledByDefault, batchDelay, maxQueuedEvents
     sessionTimeout: Duration(minutes: 30),
@@ -243,7 +244,7 @@ registration follows `firebase_storage_dart_platform`.
    where design rule 5 allows; no redirects), and a web compile with `tool/check_web_imports.dart`.
 4. **The FlutterFire adapter** and its tests.
 5. **Docs and wiring:** README, `docs/guides/analytics.md`, CHANGELOGs, `tool/test_all.sh`, the
-   `others` leg of the CI unit jobs and the Flutter job, the example relay in `examples/`, and the
+   `others` leg of the CI unit jobs and the Flutter job, the example relay in `examples/` (removed on 2026-12-01), and the
    browser leg.
 6. **The production verification kit** under `tool/verify_production` style: it sends a few events to
    `/debug/mp/collect` and then to DebugView, and answers the open questions in

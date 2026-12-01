@@ -517,8 +517,8 @@ Future<void> safeFetch(FirebaseRemoteConfig remoteConfig) async {
 
 An API key can be restricted in the Google Cloud console by application (Android apps, iOS apps, or HTTP referrers)
 and by API. The Android and iOS SDKs send the package name and certificate, or the bundle id, so their requests
-pass. A desktop or server program has neither. Either use a key without an application restriction, or pass the
-headers the restriction expects: `X-Android-Package` and `X-Android-Cert` for an Android key, `X-Ios-Bundle-Identifier`
+pass. Here they come from the app's `FirebaseOptions` ([API keys](api_keys.md)) or the parameters below. A desktop
+or server program has neither: use a key limited by API only. The headers are `X-Android-Package` and `X-Android-Cert` for an Android key, `X-Ios-Bundle-Identifier`
 for an iOS key.
 
 Whatever the application restriction, the key must allow these three APIs, and the APIs must be enabled in the

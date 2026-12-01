@@ -49,6 +49,8 @@ A server uses `app.authProvider = OAuthTokenProvider.serviceAccount(keyJson)` or
 `app.authProvider = applicationDefaultCredentials()` (from `adc.dart`) instead, also before the
 Firestore instance is created.
 
+Options: an API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md). With the constructor of `FirebaseUserAuth`, pass `apiKeyHeaders`.
+
 ## What it offers
 
 | Provider | For | Security rules | Status |

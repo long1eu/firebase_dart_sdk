@@ -230,6 +230,7 @@ from 0.1? The 0.2 API took FlutterFire's names: [what changed](docs/api_migratio
   [why this library](docs/why_this_library.md) (a dated Firestore note).
 - [Status details](docs/status_details.md): the long per-product status text, the Firestore feature list, how to run
   the test suites, regenerating protos and the upstream sync, which used to be in this file.
+- [API keys limited to your app](docs/guides/api_keys.md): the values to set, and which clients send them.
 - For AI coding agents: [for_ai_agents.md](docs/guides/for_ai_agents.md), [llms.txt](llms.txt),
   [Agent Skill](skills/README.md).
 - [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md).

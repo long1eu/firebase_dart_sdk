@@ -73,6 +73,8 @@ developed and tested on macOS. The web: supported in Chrome with
 
 - **Guide**: [configuring the FirebaseApp](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/firebase_app.md)
   (where the options come from, application ids for desktop and servers, platform dependencies);
+  [API keys limited to your app](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)
+  (`androidPackageName`, `androidCertSha1`, `iosBundleId`);
   [all guides](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/README.md).
 - **API reference**: [pub.dev/documentation/firebase_app_dart](https://pub.dev/documentation/firebase_app_dart/latest/).
 

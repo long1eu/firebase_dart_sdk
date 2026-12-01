@@ -580,7 +580,7 @@ Realtime Database package into `_firebase_transport_dart`; there is no product c
 | No-candidate accessors | `text` throws only with a `blockReason`; the other accessors never throw | JS's "any `promptFeedback`": with every event emitted, a harmless chunk would throw in a plain loop (row 18) |
 | Data-collection header | follow `app.isAutomaticDataCollectionEnabled` per request | A per-instance flag: an app that turned data collection off would still send the app id |
 | Shared helpers | `_firebase_transport_dart` as a prerequisite | Local copies: a third copy of security-critical helpers |
-| Identity headers for restricted keys | none | A `headers` option with the three names (as Installations has): a value typed by a non-mobile build is a false claim to the key restriction; the App Check client made the same choice |
+| Identity headers for restricted keys | Owner's decision of 2026-12-01: the `apiKeyHeaders` of the app's `FirebaseOptions`, sent with the key to the production server; nothing on the web | None (the first decision): a value typed by a non-mobile build is a false claim to the key restriction. The values are no proof of who calls; they let a key limited to an app work, as in the native SDKs |
 | Tuned and custom models | Agent Platform only, two fixed shapes with each segment checked (row 6) | Passing `/` forms into the path unchecked as JS does: a name could then build another project's or location's path |
 | Caps | fixed | Caps an app may change: a setting apps can set badly; raising a cap is a patch release |
 

@@ -99,6 +99,8 @@ READMEs are short landing pages; the API reference is on pub.dev.
     calling, structured output.
 38. [Data Connect](data_connect.md): `firebase_data_connect_dart` (0.1.0, not released): untyped and typed calls,
     value rules, errors with partial data, tokens, the emulator, generated code and the compat library, and the web.
+39. [API keys limited to your app](api_keys.md): the package name, SHA-1 and bundle id, how to limit a key in the
+    Cloud console, and which clients send the headers.
 
 Every Dart snippet in these guides is compiled against the current API by
 `cloud_firestore/cloud_firestore_dart/test/unit/api/readme_snippets_test.dart`, except the Realtime Database

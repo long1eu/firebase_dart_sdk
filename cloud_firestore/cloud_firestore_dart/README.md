@@ -75,6 +75,8 @@ Future<void> main() async {
 }
 ```
 
+Options: an API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md).
+
 ## Documentation
 
 - **Guides** ([all guides](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/README.md)):

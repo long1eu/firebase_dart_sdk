@@ -195,6 +195,7 @@ final class ExchangeClient {
         _client,
         (Future<void> abort) =>
             http.AbortableRequest('POST', url, abortTrigger: abort)
+              // So that an API key limited to the app works.
               ..headers.addAll(_apiKeyHeaders)
               ..headers['Content-Type'] = 'application/json'
               ..headers[FirebaseHeaders.apiKey] = _apiKey

@@ -101,6 +101,7 @@ final class AiHeaders {
     final String apiKey = _apiKey();
     final String? appId = _appIdToSend();
     if (request.url.origin == productionOrigin.origin) {
+      // So that an API key limited to the app works.
       request.headers.addAll(_app.options.apiKeyHeaders);
     }
     request.headers[_contentTypeHeader] = _jsonContentType;
