@@ -24,7 +24,7 @@ typedef BeforeSend = ErrorEvent? Function(ErrorEvent event);
 ///   app,
 ///   service: 'notes-desktop',
 ///   version: '1.4.0',
-///   transport: ErrorReportingTransport.relay(Uri.parse('https://example.com/errors')),
+///   transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
 /// );
 /// await reporter.runGuarded(() async {
 ///   // The program. Errors that escape it are reported.

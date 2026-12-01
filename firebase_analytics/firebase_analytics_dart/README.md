@@ -1,13 +1,13 @@
 # firebase_analytics_dart
 
-An unofficial pure-Dart client of Google Analytics for Firebase, over the GA4 Measurement Protocol. It is
+An unofficial pure-Dart client of Google Analytics for Firebase, over the GA4 Measurement Protocol or, from an app
+in users' hands, the protocol of gtag.js. It is
 meant for programs the official SDKs do not cover: Windows and Linux desktop apps, command-line tools and Dart
 servers.
 
 **Status: in development, not published.** Google's documentation says a web event is valid only with a
-`client_id` that gtag.js has already used, and this client makes its own. Whether Google Analytics reports
-such events is being checked with `tool/analytics_probe.dart`. The package will not be released unless they
-are. The plan is in [docs/analytics_spec.md](../../docs/analytics_spec.md), the wire facts with their sources
+`client_id` that gtag.js has already used, and this client makes its own. Such events were seen in Realtime;
+whether they reach the standard reports is not checked yet, and the package will not be released unless they do. The plan is in [docs/analytics_spec.md](../../docs/analytics_spec.md), the wire facts with their sources
 in [docs/analytics_protocol.md](../../docs/analytics_protocol.md), and the comparison with the official SDKs in
 [docs/analytics_parity.md](../../docs/analytics_parity.md).
 
@@ -33,7 +33,7 @@ Future<void> main() async {
   );
   final FirebaseAnalytics analytics = FirebaseAnalytics(
     app,
-    transport: AnalyticsTransport.relay(Uri.parse('https://example.com/collect')),
+    transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
   );
   await analytics.logEvent(name: 'level_up', parameters: <String, Object>{'level': 3});
   await analytics.close();
@@ -42,10 +42,14 @@ Future<void> main() async {
 
 ## What to know first
 
-- **The API secret.** Each Measurement Protocol request needs an API secret of the GA4 data stream, and in a
-  program shipped to users anyone can extract it. Apps should use `AnalyticsTransport.relay`: events go to a
-  server you run, which checks the App Check and ID tokens, adds the secret and forwards the body to Google.
-  `AnalyticsTransport.direct(apiSecret: …)` is for servers and internal tools only.
+- **The transport.** An app in users' hands uses `AnalyticsTransport.gtag(measurementId: …)`, which is
+  **experimental** (below): an undocumented endpoint and a format taken from one capture, without a secret. The size
+  limits in [docs/analytics_protocol.md](../../docs/analytics_protocol.md) were measured on the Measurement Protocol's validation server, not on gtag.
+  Anyone with the
+  public measurement id can send events, as to any web site. `AnalyticsTransport.direct(apiSecret: …)` is for
+  servers: each Measurement Protocol request needs an API secret of the data stream, which anyone can extract from
+  a program shipped to users. `AnalyticsTransport.relay(url)` is for who wants App Check or sign-in in front:
+  events go to a server you run, which checks the tokens, adds the secret and forwards the body to Google.
 - **A web stream.** Events go to a GA4 web data stream and show as web traffic. App streams need an app
   instance id that only the native SDKs can produce.
 - **Invalid events throw** a `FirebaseAnalyticsException`, where the native SDKs drop them silently. The
@@ -66,7 +70,8 @@ Future<void> main() async {
 ## Experimental: the gtag transport
 
 `AnalyticsTransport.gtag` sends events the way gtag.js does from a web page: to `/g/collect`, with the public
-measurement id and no API secret, so an app needs neither a relay nor a secret.
+measurement id and no API secret, so an app needs neither a relay nor a secret. Tried on 2026-12-01 with client ids the client made: the events of three
+users, with `first_visit` and `session_start`, were seen in Realtime. The standard reports were not checked yet.
 
 ```dart
 final FirebaseAnalytics gtag = FirebaseAnalytics(
@@ -80,11 +85,13 @@ What it costs:
 
 - **Not documented.** Google can change `/g/collect` at any time and without notice. A change shows as missing
   data, not as an error: the endpoint answers 2xx to almost anything.
+- **Anyone can send.** The measurement id is public: whoever has it can send events, as to any web site.
 - **Web traffic.** As with the other transports, the events land in a web stream and show as web traffic.
 - **Terms.** Whether a program other than a browser may send this traffic under the Google Analytics terms is for
   you to judge.
 - **No validation server.** The client checks events against the Measurement Protocol's limits; nothing on
-  Google's side checks this encoding.
+  Google's side checks this encoding. The size limits in docs/analytics_protocol.md were measured on the Measurement
+  Protocol's validation server, not on gtag.
 - **The device talks to Google.** Each request goes from the device to Google, so Google sees its IP address
   and its `User-Agent`, as for a web page; a relay hides both. On the VM the `User-Agent` is the default of
   `dart:io` (`Dart/<version> (dart:io)`), which Google Analytics may filter out as a bot: whether it does is

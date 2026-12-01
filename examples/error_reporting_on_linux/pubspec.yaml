@@ -1,7 +1,7 @@
 name: error_reporting_on_linux
 description: >-
   A Flutter Linux desktop app that reports its Dart errors to Cloud Error
-  Reporting with firebase_error_reporting_dart, through a relay.
+  Reporting with firebase_error_reporting_dart.
 publish_to: none
 version: 1.0.0+1
 

@@ -2037,7 +2037,7 @@ jobs:
   # package: 5 of its tests skip without it), flutter analyze of examples/flutter_notes and of the
   # desktop examples (flutterfire_on_linux, flutterfire_on_windows, flutterfire_storage_on_linux,
   # flutterfire_database_on_linux, flutterfire_database_on_windows; analyze only, no build), flutter
-  # analyze and the widget tests of examples/error_reporting_on_linux (a MockClient relay), and
+  # analyze and the widget tests of examples/error_reporting_on_linux (a MockClient), and
   # flutter analyze and the web builds
   # (`flutter build web` and `flutter build web --wasm`) of examples/flutter_web_two_users. Through tool/test_all.sh, with
   # TEST_ALL_REQUIRE_FLUTTER=1 so that a missing Flutter fails the job instead of skipping. The

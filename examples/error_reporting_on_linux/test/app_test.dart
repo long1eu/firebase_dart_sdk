@@ -1,4 +1,4 @@
-// The app against a MockClient that answers as the relay does: which reports each button sends. Nothing leaves the
+// The app against a MockClient that answers as Error Reporting does: which reports each button sends. Nothing leaves the
 // process.
 
 import 'dart:async';
@@ -26,7 +26,9 @@ FirebaseApp _app() => FirebaseApp.withOptions(
   name: 'test-${_apps++}',
 );
 
-final Uri _relay = Uri.parse('http://127.0.0.1:8080/errors');
+final Uri _endpoint = Uri.parse(
+  'https://clouderrorreporting.googleapis.com/v1beta1/projects/demo-project/events:report?key=unused',
+);
 
 /// The app on a reporter whose requests go to [requests]. The reporter is made outside the fake clock of the
 /// widget test, so its timers and requests run on the real one.
@@ -37,7 +39,6 @@ Future<ErrorReporter> _start(
   final ErrorReporter reporter = (await tester.runAsync(
     () async => createReporter(
       app: _app(),
-      relay: _relay,
       version: '1.0.0',
       httpClient: MockClient((http.Request request) async {
         requests.add(request);
@@ -82,7 +83,7 @@ Map<String, Object?> _body(http.Request request) =>
     jsonDecode(request.body) as Map<String, Object?>;
 
 void main() {
-  testWidgets('a handled error goes to the relay, with its reason', (
+  testWidgets('a handled error goes to Error Reporting, with its reason', (
     WidgetTester tester,
   ) async {
     final List<http.Request> requests = <http.Request>[];
@@ -93,7 +94,7 @@ void main() {
 
     final http.Request sent = requests.single;
     expect(sent.method, 'POST');
-    expect(sent.url, _relay);
+    expect(sent.url, _endpoint);
     final Map<String, Object?> body = _body(sent);
     expect(body['serviceContext'], <String, Object?>{
       'service': reportingService,

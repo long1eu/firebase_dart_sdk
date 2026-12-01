@@ -47,8 +47,10 @@ console.
 Things to know before you choose it:
 
 - **Credentials.** The API takes an OAuth token with the Error Reporting Writer role, or an API key.
-  Never ship a service account key in an app. From an app, send errors to a small server you run, which
-  checks the request and forwards it with its own service account. From a server or a job, call the API
+  Never ship a service account key in an app. From an app, use the API key of its Firebase options, with the
+  Error Reporting API added to the key's allowed APIs. Whoever takes the key from the app can send reports into
+  your project, and nothing else if the key is restricted to the APIs the app needs; they can't read the reports.
+  From a server or a job, call the API
   directly with the service account or Application Default Credentials.
 - **Dart traces.** Error Reporting parses Java, Python, JavaScript (V8), Ruby, C#, PHP, Go and Rust stack
   traces, not Dart. Send a Dart trace rewritten into one of those formats, or the message with a
@@ -61,8 +63,8 @@ Things to know before you choose it:
 client for it in this repository: it captures errors (`runGuarded`, `recordError`, Flutter's
 hooks, other isolates), rewrites Dart frames into a format Error Reporting parses (without the library frames
 above the program's own code), queues reports on disk, and
-sends them through a relay (for apps; [`examples/cloud_functions`](../../examples/cloud_functions/)) or
-directly with a service account (for servers), or writes structured log lines that the logging agent of Cloud
+sends them directly with the app's Firebase API key (for apps) or
+with a service account (for servers), or writes structured log lines that the logging agent of Cloud
 Run, GKE or App Engine passes on (for servers on Google Cloud). Its README has the setup, and
 [`examples/error_reporting_on_linux`](../../examples/error_reporting_on_linux/) is a Flutter desktop app for Linux
 and Windows that uses it.
@@ -71,9 +73,11 @@ Which transport of `firebase_error_reporting_dart` to use:
 
 | Where the program runs | Transport | Credential in the program |
 | --- | --- | --- |
-| An app in users' hands (desktop, the web) | `relay`, to a relay of yours | none: the relay holds it |
+| An app in users' hands (desktop, the web) | `directWithApiKey(app.options.apiKey)` | the API key of its Firebase options |
 | A server or a job on Cloud Run, Cloud Run functions, GKE or App Engine | `structuredLog`, a JSON line on standard output that the platform's logging agent passes on | none |
 | Any other server, job or tool you run | `directWithCredentials`, with a service account or Application Default Credentials | the service account's |
+
+A relay of your own, with `ErrorReportingTransport.relay`, is for who wants App Check or sign-in in front.
 
 ### A Sentry-protocol tracker
 

@@ -15,12 +15,12 @@ import 'stdout_io.dart'
 
 /// How an `ErrorReporter` delivers events.
 ///
+/// * [ErrorReportingTransport.directWithApiKey]: straight to `projects.events.report`, with the API key of the
+///   Firebase options. For apps in users' hands.
 /// * [ErrorReportingTransport.relay]: to a server you run, which checks the request and forwards it to Error
-///   Reporting with its own service account. The recommended transport for apps in users' hands, because no
-///   credential of the project ships in the app.
-/// * [ErrorReportingTransport.directWithCredentials] and [ErrorReportingTransport.directWithApiKey]: straight to
-///   `projects.events.report`, with OAuth credentials (a service account, Application Default Credentials) or an
-///   API key. For servers, jobs and internal tools.
+///   Reporting with its own service account. For an app that wants App Check or sign-in in front of the reports.
+/// * [ErrorReportingTransport.directWithCredentials]: straight to `projects.events.report`, with OAuth credentials
+///   (a service account, Application Default Credentials). For servers, jobs and internal tools.
 /// * [ErrorReportingTransport.structuredLog]: one JSON line per event on standard output, for a program on Cloud
 ///   Run, Cloud Run functions, GKE or App Engine, whose logging agent passes the lines to Cloud Logging and Error
 ///   Reporting. No network and no credential.
@@ -38,7 +38,8 @@ abstract interface class ErrorReportingTransport {
   /// or http to a loopback host for development; anything else throws an [ArgumentError], because the events
   /// and tokens would travel in clear text.
   ///
-  /// The relay must check the tokens, cap the size, limit the rate per App Check token or user, set
+  /// For an app that wants App Check or sign-in in front of its reports; otherwise use
+  /// [ErrorReportingTransport.directWithApiKey]. The relay must check the tokens, cap the size, limit the rate per App Check token or user, set
   /// `serviceContext` from a list it trusts rather than from the body, and forward the event to
   /// `events:report` with a service account that has the Error Reporting Writer role and nothing else.
   factory ErrorReportingTransport.relay(Uri url) = RelayTransport;
@@ -57,9 +58,10 @@ abstract interface class ErrorReportingTransport {
   ) => DirectTransport(credentials: credentials);
 
   /// Calls the same endpoint as [ErrorReportingTransport.directWithCredentials] with [apiKey], sent as the `key`
-  /// query parameter. Restrict the key to the Error Reporting API. Anyone who extracts it from a program can post
-  /// errors into the project, so use it only for tools you run yourself. Throws an [ArgumentError] for a value
-  /// that cannot be an API key.
+  /// query parameter. In an app in users' hands, pass the key of its Firebase options (`app.options.apiKey`), after
+  /// adding the Error Reporting API to the key's allowed APIs. Whoever takes the key from the app can send reports
+  /// into the project, and nothing else if the key is restricted to the APIs the app needs. They cannot read the
+  /// reports. Throws an [ArgumentError] for a value that cannot be an API key.
   factory ErrorReportingTransport.directWithApiKey(String apiKey) {
     if (apiKey.isEmpty || apiKey.contains(RegExp(r'[^A-Za-z0-9_\-]'))) {
       // The key is not quoted: it is a credential.
