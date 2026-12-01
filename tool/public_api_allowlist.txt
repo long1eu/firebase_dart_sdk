@@ -55,6 +55,7 @@ firebase_analytics_dart|AnalyticsUserLocation.toRequest|internal-annotation
 firebase_analytics_dart|FirebaseAnalytics.queuedEventCount|visible-for-testing
 firebase_app_dart|FirebaseApp.clearInstancesForTest|visible-for-testing
 firebase_app_dart|FirebaseApp.isDefaultApp|visible-for-testing
+firebase_app_dart|FirebaseOptions.resetAndroidApp|visible-for-testing
 firebase_app_dart|InternalLogLevel.<=(other)|internal-type:InternalLogLevel
 firebase_app_dart|InternalLogLevel.>=(other)|internal-type:InternalLogLevel
 firebase_app_dart|InternalLogLevel.compareTo(other)|internal-type:InternalLogLevel
