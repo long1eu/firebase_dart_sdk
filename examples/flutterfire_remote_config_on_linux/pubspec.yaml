@@ -28,10 +28,9 @@ dev_dependencies:
   integration_test:
     sdk: flutter
 
-# firebase_remote_config_dart_platform and the two clients under it are not on
-# pub.dev yet; the overrides take them, and the packages they share, from this
-# repository. Outside the repository, use the git entries of the adapter's
-# README instead.
+# Inside the repository the overrides take the adapter, the clients under it and
+# the packages they share from the source tree, so that the example runs the code
+# at main. Outside the repository, drop them: the hosted packages above are enough.
 dependency_overrides:
   _firebase_transport_dart:
     path: ../../firebase_core/_firebase_transport_dart

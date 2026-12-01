@@ -58,10 +58,10 @@ Things to know before you choose it:
 - **No symbolication** of obfuscated builds, and no native crashes.
 
 [`firebase_error_reporting_dart`](../../firebase_error_reporting/firebase_error_reporting_dart/) is a Dart
-client for it in this repository, not published yet: it captures errors (`runGuarded`, `recordError`, Flutter's
+client for it in this repository: it captures errors (`runGuarded`, `recordError`, Flutter's
 hooks, other isolates), rewrites Dart frames into a format Error Reporting parses (without the library frames
 above the program's own code), queues reports on disk, and
-sends them through a relay (for apps; [`examples/error_reporting_relay`](../../examples/error_reporting_relay/)) or
+sends them through a relay (for apps; [`examples/cloud_functions`](../../examples/cloud_functions/)) or
 directly with a service account (for servers), or writes structured log lines that the logging agent of Cloud
 Run, GKE or App Engine passes on (for servers on Google Cloud). Its README has the setup, and
 [`examples/error_reporting_on_linux`](../../examples/error_reporting_on_linux/) is a Flutter desktop app for Linux

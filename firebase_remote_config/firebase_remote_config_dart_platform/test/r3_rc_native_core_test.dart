@@ -273,48 +273,30 @@ void main() {
   });
 
   test('A18 native-style re-create with other options when another package '
-      'set up the Dart app: it is still listed, reads give defaults and fetch '
-      'throws internal naming the remedy', () async {
+      'set up an app with the FlutterFire name: that app is not used, and the '
+      'app created again works', () async {
     final FirebaseApp app = await newApp();
-    // As the Realtime Database adapter does: an app this package did not
-    // create, so it is not deleted with the FlutterFire app.
-    final dart_app.FirebaseApp dartApp = dart_app.FirebaseApp.withOptions(
+    final dart_app.FirebaseApp other = dart_app.FirebaseApp.withOptions(
       dartOptionsOf(options),
       name: app.name,
     );
     final DartFirebaseRemoteConfig platform = platformOf(app);
-    await platform.setDefaults(<String, dynamic>{'greeting': 'default'});
-    backend.entries = <String, String>{'greeting': 'remote'};
     expect(await platform.fetchAndActivate(), isTrue);
-    expect(platform.client.app, same(dartApp));
+    expect(platform.client.app, isNot(same(other)));
     await app.delete();
+    expect(isListed(other), isTrue);
 
     final FirebaseApp again = await Firebase.initializeApp(
       name: app.name,
       options: otherOptions,
     );
-    expect(platformOf(again), same(platform));
-    expect(isListed(dartApp), isTrue);
-    expect(dartApp.options.appId, options.appId);
-    final int requests = backend.requests.length;
-
-    expect(platform.getString('greeting'), 'default');
-    expect(platform.getValue('greeting').source, ValueSource.valueDefault);
-    expect(platform.getAll().keys, <String>['greeting']);
-    expect(platform.lastFetchStatus, RemoteConfigFetchStatus.noFetchYet);
-    await expectLater(
-      platform.fetch(),
-      throwsA(
-        isRemoteConfigCode('internal').having(
-          (FirebaseException e) => e.message,
-          'message',
-          allOf(contains('other options'), contains('restart')),
-        ),
-      ),
-    );
-    expect(() => platform.client, throwsA(isRemoteConfigCode('internal')));
-    expect(isListed(dartApp), isTrue);
-    expect(backend.requests, hasLength(requests));
-    await dartApp.delete();
+    expect(platformOf(again).client.app.options.appId, otherOptions.appId);
+    backend.entries = <String, String>{'greeting': 'other'};
+    expect(await platform.fetchAndActivate(), isTrue);
+    expect(platform.getString('greeting'), 'other');
+    expect(other.options.appId, options.appId);
+    await again.delete();
+    expect(isListed(other), isTrue);
+    await other.delete();
   });
 }
