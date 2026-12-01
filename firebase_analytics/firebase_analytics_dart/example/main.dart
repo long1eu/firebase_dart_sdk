@@ -1,15 +1,14 @@
-// A command-line program that logs two events to a GA4 web stream through a relay.
+// A command-line program that logs two events to a GA4 web stream with the experimental gtag transport, which needs
+// no secret (see the README).
 //
-//   dart run example/main.dart https://example.com/collect G-XXXXXXXXXX
-//
-// The relay adds the API secret; see the README for what it must check.
+//   dart run example/main.dart G-XXXXXXXXXX
 
 import 'package:firebase_analytics_dart/firebase_analytics_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 Future<void> main(List<String> args) async {
-  if (args.length != 2) {
-    print('Usage: dart run example/main.dart <relay URL> <measurement id>');
+  if (args.length != 1) {
+    print('Usage: dart run example/main.dart <measurement id>');
     return;
   }
   final FirebaseApp app = await Firebase.initializeApp(
@@ -21,8 +20,8 @@ Future<void> main(List<String> args) async {
   );
   final FirebaseAnalytics analytics = FirebaseAnalytics(
     app,
-    measurementId: args[1],
-    transport: AnalyticsTransport.relay(Uri.parse(args[0])),
+    measurementId: args[0],
+    transport: AnalyticsTransport.gtag(measurementId: args[0]),
   );
   await analytics.setUserProperty(name: 'plan', value: 'free');
   await analytics.logEvent(name: 'tutorial_begin');

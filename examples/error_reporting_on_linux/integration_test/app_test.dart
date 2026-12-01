@@ -1,5 +1,5 @@
-// The app as it runs on Linux, against a stand-in relay on 127.0.0.1 that records what it receives and answers
-// 200. Nothing goes to Google.
+// The app as it runs on Linux, against a MockClient that records what it receives and answers 200. Nothing goes to
+// Google.
 //
 //   flutter test integration_test -d linux
 
@@ -13,36 +13,27 @@ import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart
 import 'package:firebase_error_reporting_dart/io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:integration_test/integration_test.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  late HttpServer relay;
   late List<Map<String, Object?>> received;
   late Directory queue;
 
   setUp(() async {
     received = <Map<String, Object?>>[];
-    relay = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    relay.listen((HttpRequest request) async {
-      final String body = await utf8.decodeStream(request);
-      if (request.method == 'POST' && request.uri.path == '/errors') {
-        received.add(jsonDecode(body) as Map<String, Object?>);
-      }
-      request.response.statusCode = 200;
-      await request.response.close();
-    });
     queue = await Directory.systemTemp.createTemp('error_reporting_on_linux');
   });
 
   tearDown(() async {
-    await relay.close(force: true);
     await queue.delete(recursive: true);
   });
 
   testWidgets(
-    'reports from each button reach the relay, and the queue is kept on disk',
+    'reports from each button reach the client, and the queue is kept on disk',
     (WidgetTester tester) async {
       final ErrorReporter reporter = createReporter(
         app: FirebaseApp.withOptions(
@@ -53,9 +44,12 @@ void main() {
           ),
           name: 'integration',
         ),
-        relay: Uri.parse('http://127.0.0.1:${relay.port}/errors'),
         version: '1.0.0',
         store: FileErrorReportingStore(queue),
+        httpClient: MockClient((http.Request request) async {
+          received.add(jsonDecode(request.body) as Map<String, Object?>);
+          return http.Response('{}', 200);
+        }),
       );
       final FlutterExceptionHandler? flutterOnError = FlutterError.onError;
       installErrorHooks(reporter);

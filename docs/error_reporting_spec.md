@@ -138,8 +138,9 @@ events in a Resolved group, a regression, by email, mobile and webhooks among ot
 1. **Credentials.** The API needs an OAuth token with the Error Reporting Writer permission, or an API
    key. A token-granting credential must never ship in an app. An API key can, but anyone who extracts it
    can post errors into the project, and a key with too wide an API restriction can be used for other
-   APIs. So the **relay** (section 6) is the recommended transport for apps in users' hands, and the
-   **direct** transport is for servers and tools the developer runs.
+   APIs. An app in users' hands reports **directly** with the API key of its Firebase options, restricted to the
+   APIs the app needs (owner's decision of 2026-12-01; until then the relay was recommended). The **relay**
+   (section 6) is for who wants App Check or sign-in in front.
 2. **Dart errors only.** No native crashes, no ANRs, no out-of-memory kills.
 3. **No symbolication of obfuscated builds.** Section 7.
 4. **No Dart stack trace format on the server.** The client rewrites Dart frames into a supported format
@@ -173,9 +174,9 @@ final reporter = ErrorReporter(
   app,
   service: 'notes-desktop',                         // serviceContext.service, required
   version: '1.4.0',                                 // serviceContext.version: the release, not the build
-  transport: ErrorReportingTransport.relay(Uri.parse('https://example.com/errors')),
+  transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),  // apps
+  // or ErrorReportingTransport.relay(Uri.parse('https://example.com/errors'))  // App Check or sign-in in front
   // or ErrorReportingTransport.directWithCredentials(oauthTokenProvider)  // servers, jobs
-  // or ErrorReportingTransport.directWithApiKey('...')                     // internal tools only
   store: FileErrorReportingStore(directory),        // from io.dart; ErrorReportingStore.memory() by default
   options: const ErrorReporterOptions(collectionEnabledByDefault: true),  // limits, format, send delay
   beforeSend: (ErrorEvent event) => event,          // return null to drop, or a scrubbed copy
@@ -221,22 +222,23 @@ Decisions behind the proposal:
 
 `ErrorReportingTransport` is a sealed class.
 
-- **Relay** (recommended for apps) posts the `ReportedErrorEvent` JSON to a URL of the developer's
+- **Relay** (for who wants App Check or sign-in in front) posts the `ReportedErrorEvent` JSON to a URL of the developer's
   server. It attaches the App Check token from `app.appCheckProvider` and, when a user is signed in, the
   ID token from `app.authProvider`, under design rule 5 (https, a loopback host, or nothing). The server
   checks the tokens, applies a size cap and a rate limit per App Check token or user, sets
   `serviceContext` from an allow-list rather than trusting the body, and forwards the event to
   `events:report` with its own service account, which holds `roles/errorreporting.writer` and nothing else.
-  The example relay is the `errorreporting` function of `examples/cloud_functions`, behind its `relayGuard`. It
+  This repository has no example of one any more. A relay
   answers 204, 400 or 422 (the event is refused; the client drops it), 401 (the tokens; the client pauses) or
   503 (the relay's or Error Reporting's problem; the client keeps the event).
 - **Direct with credentials** (servers and jobs) calls `events:report` with an OAuth access token from an
   `AuthTokenProvider`: `OAuthTokenProvider.serviceAccount(key, scopes: [cloudPlatformScope])` from
   `firebase_auth_providers_dart`, or Application Default Credentials on Google Cloud. On a 401 it asks for
   a new token once (`forceRefresh: true`) and retries.
-- **Direct with an API key** calls `events:report?key=…`. Documented as acceptable only for internal tools
-  and only with a key restricted to the Error Reporting API. The README states that anyone who extracts
-  the key can post errors into the project.
+- **Direct with an API key** calls `events:report?key=…`. For apps in users' hands, with the
+  key of their Firebase options, after adding the Error Reporting API to the key's allowed APIs. Tried against the
+  real API with the published 0.1.0 (2026-12-01). The README states that whoever takes the key can send reports
+  into the project, and nothing else if the key is restricted to the APIs the app needs, and cannot read them.
 
 - **Structured log** (servers on Cloud Run, Cloud Run functions, GKE and App Engine) writes each event as one
   JSON line on standard output, in Cloud Logging's structured-logging format with the `@type` of a
@@ -422,8 +424,8 @@ Every probe request was accepted with 200 except B3, S256 and T1, which got 400.
 The kit's run `ggeepw` passed `direct-token-v8`, `direct-token-dart`, `direct-token-fatal` and `relay`, and
 skipped `direct-api-key` and `refused-key` (no keys). Its console groups were not checked. The process
 did not exit after the results. The cause was the relay's server: `HttpServer.close` leaves open a socket
-given to `HttpServer.listenOn`, and the connection deadlines kept their timers. `serveGuarded` now closes both,
-and tests check that an isolate running the kit ends within seconds.
+given to `HttpServer.listenOn`, and the connection deadlines kept their timers. `serveGuarded` (removed with the
+example relay) closed both.
 
 **Decisions.**
 
@@ -472,9 +474,11 @@ own "Parsed" tab was not opened in the console. The note stays in the header.
    browser leg on dart2js and dart2wasm.
 4. **Docs and wiring:** README, CHANGELOG, `tool/test_all.sh`, the `others` leg of the CI unit jobs, the
    guide updated to the published API.
-5. **The example relay** in `examples/` on `shelf`, with its own tests (token checks, size cap, rate
+5. **The example relay** (removed on 2026-12-01) in `examples/` on `shelf`, with its own tests (token checks, size cap, rate
    limit, the service allow-list).
-6. **The production kit** in its final form, covering the transports of step 3: `examples/cloud_functions/tool/verify_production.dart`, which runs the real client directly (API key, access token, both message formats, a fatal report) and through the relay, and checks that a key for another API is refused.
+6. **The production kit** in its final form (removed with the example relay), which ran the real client directly
+   (API key, access token, both message formats, a fatal report) and through the relay, and checked that a key for
+   another API is refused.
 7. **Independent review** of the transport, the relay and the security tests, by a reviewer who did not
    write them.
 

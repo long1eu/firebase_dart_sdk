@@ -293,8 +293,8 @@ A documented, public REST API in the same Google Cloud project as the Firebase a
   Dart trace as text with `reportLocation` taken from the top frame. Both work within the documented API.
 - **Authentication:** OAuth scopes `cloud-platform` or `stackdriver-integration` [ER-REPORT]; the
   formatting page says API-key authentication is possible with this API [ER-FORMAT]. For an app in
-  users' hands the same rule as the Analytics relay applies: send reports to a small server the developer
-  runs, which holds the credential, checks App Check, and forwards them.
+  users' hands the API key of the app's Firebase options does, with the Error Reporting API among its
+  allowed APIs (decided on 2026-12-01; this pass had proposed a relay).
 - **Limits:** 6,000 reports per minute per project; data kept 30 days [ER-QUOTA]. The API is still
   `v1beta1`.
 - **Cost:** Error Reporting is not billed separately as far as this pass found; the pricing page was not
@@ -325,7 +325,7 @@ Compatible open-source servers exist that accept the same client SDKs.
 | Native (C/C++) crashes | no | no | yes, through the native SDKs |
 | Where errors appear | the Firebase console, mislabelled | the Google Cloud console | its own UI |
 | Cost | Crashlytics is free | low; no separate charge found | free tier, paid plans, or your own server |
-| Work for this repository | a reverse-engineered client that can break any day | a small reporter package and an example relay | none; document it |
+| Work for this repository | a reverse-engineered client that can break any day | a small reporter package | none; document it |
 
 ## 6. Recommendation
 
@@ -345,8 +345,7 @@ Instead:
    tracker for teams that want symbolicated, native and obfuscated crashes on every platform.
 3. **Optional, later, if the owner wants a product here:** a small `firebase_error_reporting_dart`
    package that captures Dart errors (zone, `FlutterError.onError`, `PlatformDispatcher.onError`, an
-   isolate error listener), queues them on disk, and sends them to Cloud Error Reporting through a relay
-   (the pattern of the Analytics relay), with an example relay on `shelf`. It would be built on a
+   isolate error listener), queues them on disk, and sends them to Cloud Error Reporting. It would be built on a
    documented API and could be tested on the emulator-free path with `MockClient` and a production kit
    the owner runs. It needs its own specification first.
 

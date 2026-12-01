@@ -4,6 +4,7 @@
   by `directWithApiKey` when its key is the app's. The answer
   of a refused event is not shown then: it may name the app. Nothing is sent by a browser build.
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`.
+- Docs: an app in users' hands reports with `directWithApiKey` and the API key of its Firebase options.
 
 ## 0.1.0
 

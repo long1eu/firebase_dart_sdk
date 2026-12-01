@@ -1,18 +1,17 @@
 # Analytics
 
 `firebase_analytics_dart` is an unofficial pure-Dart client of Google Analytics for Firebase, over the GA4
-Measurement Protocol. It is for programs the official SDKs do not cover: Windows and Linux desktop apps,
+Measurement Protocol or, from an app in users' hands, the protocol of gtag.js. It is for programs the official SDKs do not cover: Windows and Linux desktop apps,
 command-line tools and Dart servers. It is **in development and not released** (`publish_to: none`, version
-`0.1.0-dev.1`): depend on it from this repository. Whether Google Analytics reports events from a `client_id`
-that gtag.js never used is still being checked (see [Open questions](#open-questions)); the package will not be
+`0.1.0-dev.1`): depend on it from this repository. Whether events from a `client_id`
+that gtag.js never used reach the standard reports is still being checked (see [Open questions](#open-questions)); the package will not be
 released unless it does. The wire facts with their sources are in [analytics_protocol.md](../analytics_protocol.md),
 the plan in [analytics_spec.md](../analytics_spec.md) and the comparison with the official SDKs in
 [analytics_parity.md](../analytics_parity.md).
 
 ## What it is, and what it is not
 
-It is a Measurement Protocol client. It sends events, user properties and a user id as JSON to a GA4 **web** data
-stream. It is not a port of the native SDKs:
+It sends events, user properties and a user id to a GA4 **web** data stream. It is not a port of the native SDKs:
 
 - **No automatic events.** `first_open`, `session_start`, `user_engagement` and screen tracking are reserved by
   the protocol. You log every event yourself.
@@ -25,18 +24,16 @@ On Android, iOS, macOS and the web, use FlutterFire's `firebase_analytics`.
 
 ## Choose a transport
 
-Every Measurement Protocol request needs an API secret of the data stream, and in a program shipped to users
+An app in users' hands uses the gtag transport, which is experimental and speaks to an undocumented endpoint. Every Measurement Protocol request needs an API secret of the data stream, and in a program shipped to users
 anyone can extract it and send fake events into your property.
 
 | Transport | Use it for | The secret |
 |---|---|---|
-| `AnalyticsTransport.relay(Uri)` | Apps. Recommended. | Only on your server. The client sends the App Check token and, when someone is signed in, the ID token; the relay checks them, adds the secret and forwards the body. |
-| `AnalyticsTransport.direct(apiSecret: ...)` | Servers and internal tools. | In the program. |
-| `AnalyticsTransport.gtag(measurementId: ...)` | Experimental. Apps that cannot run a relay. | None. |
+| `AnalyticsTransport.gtag(measurementId: ...)` | Apps in users' hands. Experimental: an undocumented endpoint, and size limits not measured on it (below). | None. Anyone with the public measurement id can send events, as to any web site. |
+| `AnalyticsTransport.relay(Uri)` | Apps that want App Check or sign-in in front. | Only on your server. The client sends the App Check token and, when someone is signed in, the ID token; the relay checks them, adds the secret and forwards the body. |
+| `AnalyticsTransport.direct(apiSecret: ...)` | Servers. | In the program. |
 
-A relay is a small server. [`examples/cloud_functions`](../../examples/cloud_functions/README.md#analytics) has one on
-`package:shelf`, with the checks and the limits it applies. The relay URL must be `https`, or `http` to a loopback
-host for local development.
+A relay is a small server of yours. Its URL must be `https`, or `http` to a loopback host for local development.
 
 The gtag transport sends events the way gtag.js does from a web page, to `/g/collect` with the public measurement
 id and no secret. That protocol is not documented: Google can change it without notice, a change shows as missing
@@ -45,6 +42,11 @@ may send this traffic under the Google Analytics terms is for you to judge. A gt
 an event that waits in the queue (offline, or retried after a failure) is recorded when it arrives, under the
 session it was logged in, not at the time it was logged. Its format comes from one capture of gtag.js traffic;
 what it sends and where it departs from gtag.js are in [analytics_gtag.md](../analytics_gtag.md).
+The size limits in [analytics_protocol.md](../analytics_protocol.md) were measured on the Measurement Protocol's
+validation server, not on gtag.
+
+It was tried on 2026-12-01 with client ids the client made: the events of three users, with `first_visit` and
+`session_start`, were seen in Realtime. The standard reports were not checked yet.
 
 ## Set up
 
@@ -79,7 +81,7 @@ Future<FirebaseAnalytics> create() async {
   );
   return FirebaseAnalytics(
     app,
-    transport: AnalyticsTransport.relay(Uri.parse('https://relay.example.com/collect')),
+    transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
   );
 }
 ```
@@ -99,7 +101,7 @@ FirebaseAnalytics withFiles(FirebaseApp app) {
   final String home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
   return FirebaseAnalytics(
     app,
-    transport: AnalyticsTransport.relay(Uri.parse('https://relay.example.com/collect')),
+    transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
     store: FileAnalyticsStore(Directory('$home/.my_app/analytics')),
   );
 }
@@ -250,7 +252,8 @@ Linux, where that plugin has no implementation. Call `FirebaseAnalyticsDart.conf
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FirebaseAnalyticsDart.configure(
-    transport: AnalyticsTransport.relay(Uri.parse('https://relay.example.com/collect')),
+    // ignore: experimental_member_use
+    transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
   );
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await FirebaseAnalytics.instance.logLogin(loginMethod: 'password');
@@ -282,7 +285,7 @@ validation refused one without `model` and `browser`, and no location is guessed
 
 ## Open questions
 
-Whether such events reach the standard reports (not only DebugView and Realtime), whether geography is reported
+Whether such events, seen in Realtime, also reach the standard reports, whether geography is reported
 without `user_location`, and the exact limits the validation server applies are listed in
 [analytics_protocol.md, section 10](../analytics_protocol.md). Do not rely on the package for reporting you need
 yet.

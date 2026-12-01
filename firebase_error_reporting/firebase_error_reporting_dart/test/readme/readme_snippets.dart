@@ -16,19 +16,19 @@ import 'package:firebase_error_reporting_dart/io.dart';
 late FirebaseApp app;
 late ErrorReporter reporter;
 
-// README.md:47
-Future<void> readmeLine47() async {
+// README.md:49
+Future<void> readmeLine49() async {
   final ErrorReporter reporter = ErrorReporter(
     app,
     service: 'notes-desktop',
     version: '1.4.0',
-    transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+    transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
     store: FileErrorReportingStore(Directory.systemTemp),
   );
 }
 
-// README.md:69
-Future<void> readmeLine69() async {
+// README.md:71
+Future<void> readmeLine71() async {
   final OAuthTokenProvider credentials = OAuthTokenProvider.serviceAccount(
     jsonDecode(File(Platform.environment['SERVICE_ACCOUNT_KEY_FILE']!).readAsStringSync()),
     scopes: const <String>['https://www.googleapis.com/auth/cloud-platform'],
@@ -99,7 +99,7 @@ Future<void> readmeLine208() async {
   final ErrorReporter scrubbing = ErrorReporter(
     app,
     service: 'notes-desktop',
-    transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+    transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
     beforeSend: (ErrorEvent event) => event.copyWith(
       message: event.message.replaceAll(RegExp(r'[\w.+-]+@[\w-]+\.[\w.]+'), '<email>'),
     ),
@@ -111,7 +111,7 @@ Future<void> readmeLine231() async {
     final ErrorReporter reporter = ErrorReporter(
       app,
       service: 'notes-desktop',
-      transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+      transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
       options: const ErrorReporterOptions(
         libraryFramePrefixes: <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
         // or `<String>{}` to send every frame
