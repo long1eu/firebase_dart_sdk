@@ -191,8 +191,8 @@ Future<void> installationsReadmeLine119() async {
   await installations.delete();
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:129
-Future<void> installationsReadmeLine129() async {
+// ../../firebase_installations/firebase_installations_dart/README.md:130
+Future<void> installationsReadmeLine130() async {
   final FirebaseInstallations installations = FirebaseInstallations(
     app,
     store: store,
@@ -201,8 +201,8 @@ Future<void> installationsReadmeLine129() async {
   );
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:167
-Future<void> installationsReadmeLine167() async {
+// ../../firebase_installations/firebase_installations_dart/README.md:168
+Future<void> installationsReadmeLine168() async {
   try {
     await installations.getToken();
   } on InstallationsBackoffException catch (e) {
