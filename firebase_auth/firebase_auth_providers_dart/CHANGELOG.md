@@ -1,5 +1,8 @@
 ## 0.4.3 (unreleased)
 
+- The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
+  by `FirebaseUserAuth.forApp`, or the new `apiKeyHeaders` parameter of the constructor, to Google and not to the
+  emulator. Nothing is sent by a browser build.
 - **Security: a disposed `FirebaseUserAuth` gives no token.** After `dispose()`, `getAccessToken` throws a
   `FirebaseUserAuthDisposedError` at once (it kept answering, and refreshing, for the last session), also when
   the instance is disposed while the token is refreshed; `currentUser`, `uid` and `refreshToken` are null, and

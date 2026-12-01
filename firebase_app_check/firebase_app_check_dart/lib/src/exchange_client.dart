@@ -62,6 +62,7 @@ final class ExchangeClient {
   ///
   /// [origin] must pass `checkOrigin`. An empty [projectId], [appId] or [apiKey] is accepted here
   /// and refused by [exchange]; a malformed one is an [ArgumentError], as in [checkOptions].
+  /// [apiKeyHeaders] name the app to a restricted [apiKey].
   /// [client] is not closed by this class. Completing [closed] aborts a request in flight.
   ExchangeClient({
     required http.Client client,
@@ -69,6 +70,7 @@ final class ExchangeClient {
     required String projectId,
     required String appId,
     required String apiKey,
+    Map<String, String> apiKeyHeaders = const <String, String>{},
     required Clocks clocks,
     required Future<void> closed,
   }) : _client = client,
@@ -76,6 +78,7 @@ final class ExchangeClient {
        _projectId = projectId,
        _appId = appId,
        _apiKey = apiKey,
+       _apiKeyHeaders = apiKeyHeaders,
        _clocks = clocks,
        _closed = closed {
     _checkWellFormed(apiKey: apiKey, appId: appId, projectId: projectId);
@@ -87,6 +90,7 @@ final class ExchangeClient {
   final String _projectId;
   final String _appId;
   final String _apiKey;
+  final Map<String, String> _apiKeyHeaders;
   final Clocks _clocks;
   final Future<void> _closed;
   bool _isClosed = false;
@@ -191,6 +195,7 @@ final class ExchangeClient {
         _client,
         (Future<void> abort) =>
             http.AbortableRequest('POST', url, abortTrigger: abort)
+              ..headers.addAll(_apiKeyHeaders)
               ..headers['Content-Type'] = 'application/json'
               ..headers[FirebaseHeaders.apiKey] = _apiKey
               ..bodyBytes = body,

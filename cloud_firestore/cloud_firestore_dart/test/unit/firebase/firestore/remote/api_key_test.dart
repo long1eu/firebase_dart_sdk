@@ -79,6 +79,51 @@ void main() {
     });
   });
 
+  test(
+    'the app identity goes to Google with the key, and nowhere else',
+    () async {
+      Future<Map<String, String>> metadata(
+        String host, {
+        bool ssl = true,
+        int port = 443,
+        String? apiKey = 'k',
+      }) {
+        final DatabaseInfo target = DatabaseInfo(
+          databaseId,
+          'key',
+          host,
+          port: port,
+          sslEnabled: ssl,
+          apiKey: apiKey,
+          apiKeyHeaders: const <String, String>{
+            'X-Ios-Bundle-Identifier': 'com.example.app',
+          },
+        );
+        return metadataOf(
+          ChannelOptionsProvider(
+            databaseId: databaseId,
+            credentialsProvider: EmptyCredentialsProvider(),
+            apiKey: target.apiKey,
+            apiKeyHeaders: target.apiKeyHeaders,
+          ),
+        );
+      }
+
+      const String name = 'x-ios-bundle-identifier';
+      const String google = 'firestore.googleapis.com';
+      expect((await metadata(google))[name], 'com.example.app');
+      for (final Map<String, String> other in <Map<String, String>>[
+        await metadata('127.0.0.1', ssl: false, port: 8080),
+        await metadata('proxy.example.com'),
+        await metadata(google, ssl: false),
+        await metadata(google, port: 8443),
+        await metadata(google, apiKey: null),
+      ]) {
+        expect(other, isNot(contains(name)));
+      }
+    },
+  );
+
   group('REST', () {
     test('the key is a query parameter, not a header', () async {
       final FakeHttpClient http = FakeHttpClient();
@@ -166,6 +211,7 @@ void main() {
           apiKey: 'fake-api-key-x',
           appId: 'appId',
           projectId: 'test-project',
+          iosBundleId: 'com.example.app',
         ),
         name: name,
       );
@@ -183,6 +229,25 @@ void main() {
       addTearDown(firestore.terminate);
       expect(firestore.client.databaseInfo.apiKey, 'fake-api-key-x');
     });
+
+    test('the identity of the app reaches it, unless it is an emulator', () {
+      final FirebaseFirestore production = FirebaseFirestore.instanceFor(
+        app: newApp('api-key-identity'),
+        settings: Settings(cacheSettings: const MemoryCacheSettings()),
+      );
+      addTearDown(production.terminate);
+      expect(production.client.databaseInfo.apiKeyHeaders, <String, String>{
+        'X-Ios-Bundle-Identifier': 'com.example.app',
+      });
+      final FirebaseFirestore emulator = FirebaseFirestore.instanceFor(
+        app: newApp('api-key-identity-emulator'),
+        settings: Settings(
+          cacheSettings: const MemoryCacheSettings(),
+        ).withEmulator('127.0.0.1', 1),
+      );
+      addTearDown(emulator.terminate);
+      expect(emulator.client.databaseInfo.apiKeyHeaders, isEmpty);
+    }, testOn: 'vm');
 
     test('reaches the transport of Firestore Lite', () async {
       DatabaseInfo? seenInfo;

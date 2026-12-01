@@ -316,6 +316,7 @@ class FirebaseFirestore {
         longPollingOptions: firestoreSettings.webExperimentalLongPollingOptions,
         grpcFlowControlWindow: firestoreSettings.grpcFlowControlWindow,
         apiKey: app.options.apiKey,
+        apiKeyHeaders: app.options.apiKeyHeaders,
         appId: app.options.appId,
       );
       return FirestoreClient.start(

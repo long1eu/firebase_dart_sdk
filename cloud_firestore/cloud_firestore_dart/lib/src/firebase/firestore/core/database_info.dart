@@ -22,8 +22,9 @@ class DatabaseInfo {
     this.longPollingOptions = const WebExperimentalLongPollingOptions(),
     this.grpcFlowControlWindow = Settings.defaultGrpcFlowControlWindow,
     this.apiKey,
+    Map<String, String> apiKeyHeaders = const <String, String>{},
     this.appId,
-  });
+  }) : _apiKeyHeaders = apiKeyHeaders;
 
   /// The project and database that the requests are addressed to; also part of the identity of the on-disk cache.
   final DatabaseId databaseId;
@@ -79,6 +80,15 @@ class DatabaseInfo {
   /// request as the JS SDK does: in the `x-goog-api-key` header, and as the
   /// `key` query parameter of a REST call. Null (or empty) sends none.
   final String? apiKey;
+
+  final Map<String, String> _apiKeyHeaders;
+
+  /// The headers that name the app to a restricted API key (`FirebaseOptions.apiKeyHeaders`), sent with [apiKey]. Empty
+  /// for an emulator and for any other host than Google's.
+  Map<String, String> get apiKeyHeaders =>
+      sslEnabled && port == 443 && host == Settings.defaultHost
+      ? _apiKeyHeaders
+      : const <String, String>{};
 
   /// The app id of the app (`FirebaseOptions.applicationId`), sent with every
   /// request in the `x-firebase-gmpid` header, as the Android SDK

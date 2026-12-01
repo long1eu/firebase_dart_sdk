@@ -438,6 +438,7 @@ class FirebaseFirestore {
         sslEnabled: settings.sslEnabled,
         grpcFlowControlWindow: settings.grpcFlowControlWindow,
         apiKey: app.options.apiKey,
+        apiKeyHeaders: app.options.apiKeyHeaders,
         appId: app.options.appId,
       ),
       credentials,

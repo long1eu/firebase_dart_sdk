@@ -433,9 +433,13 @@ final class DirectTransport extends BuiltInTransport {
       return _post(
         client,
         url,
-        const <String, String>{},
+        // The app's identity goes with the app's own key only.
+        apiKey == app.options.apiKey
+            ? app.options.apiKeyHeaders
+            : const <String, String>{},
         body,
         secrets: <String>[apiKey!],
+        quoteAnswer: false,
       );
     }
     for (bool refresh = false; ; refresh = true) {
@@ -579,6 +583,7 @@ Future<SendResult> _post(
   Map<String, String> headers,
   Map<String, Object?> body, {
   List<String> secrets = const <String>[],
+  bool quoteAnswer = true,
 }) async {
   final List<int> bytes;
   try {
@@ -622,7 +627,10 @@ Future<SendResult> _post(
     }
     return Dropped(
       status,
-      _redact(text, <String>[...headers.values, ...secrets]),
+      // The answer may quote the app's identity, in a spelling [_redact] does not find.
+      !quoteAnswer && headers.isNotEmpty
+          ? 'the answer is not shown: it may name the app'
+          : _redact(text, <String>[...headers.values, ...secrets]),
     );
   } finally {
     deadline.cancel();

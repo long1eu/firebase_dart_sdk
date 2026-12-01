@@ -1,3 +1,10 @@
+## 0.1.1 (unreleased)
+
+- The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
+  by `directWithApiKey` when its key is the app's. The answer
+  of a refused event is not shown then: it may name the app. Nothing is sent by a browser build.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`.
+
 ## 0.1.0
 
 - First version: a pure-Dart reporter of Dart errors to Google Cloud Error Reporting, for the project of a Firebase

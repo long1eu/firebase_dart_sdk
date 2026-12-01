@@ -1,5 +1,8 @@
 ## Unreleased
 
+- The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
+  with every request, through the `headers` of the
+  `FirebaseInstallations`, whose own parameters win over them. Nothing is sent by a browser build.
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
   tested with.
 - Depends on the internal `_firebase_transport_dart` for bounded numbers, guarded JSON, server text, the

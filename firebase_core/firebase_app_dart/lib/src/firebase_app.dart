@@ -6,6 +6,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:firebase_app_dart/src/firebase_options.dart'
+    show checkAndroidIdentity;
 import 'package:firebase_app_dart/internal.dart';
 import 'package:firebase_app_dart/src/platform_dependencies.dart';
 import 'package:meta/meta.dart';
@@ -110,8 +112,9 @@ abstract final class Firebase {
 /// [FirebaseApp.installAppCheckProvider] for a provider it puts on an app it found), and every
 /// binding asks [FirebaseApp.outlivedHost] before it uses an app it found.
 abstract interface class FirebaseAppHost {
-  /// Whether the host app is still the one this object was made for: false once it was deleted,
-  /// also when another one was created under its name.
+  /// Whether the host app is still the one this object was made for: must be false once it was
+  /// deleted, also when another one was created under its name. A reader can trust it only as far as
+  /// its implementer.
   ///
   /// Once this is false it must stay false: a host never becomes current again, a host app
   /// created again under the name has a host object of its own. The answer can still change
@@ -205,7 +208,8 @@ class FirebaseApp with _PlatformDependenciesMixin {
   ///   app is made for. It can only be given here, so the app is never listed without it. It is
   ///   not asked anything during this call.
   ///
-  /// Throws an [ArgumentError] if `options.appId` is empty, and a [StateError] if an app
+  /// Throws an [ArgumentError] if `options.appId` is empty or an Android field of
+  /// `options` is malformed (see [FirebaseOptions.apiKeyHeaders]), and a [StateError] if an app
   /// with this name exists (and was not deleted).
   factory FirebaseApp.withOptions(
     FirebaseOptions options, {
@@ -224,6 +228,7 @@ class FirebaseApp with _PlatformDependenciesMixin {
         'appId must be set.',
       );
     }
+    checkAndroidIdentity(options);
     if (_instances.containsKey(normalizedName)) {
       throw DuplicateAppException(
         'FirebaseApp name $normalizedName already exists!',
@@ -287,8 +292,8 @@ class FirebaseApp with _PlatformDependenciesMixin {
   /// `==` on the apps says nothing about which host an app was made for.
   final FirebaseAppHost? host;
 
-  /// Whether this app was made for a [host] that is no longer current: the app outlived its host
-  /// app, and what is on it (providers, clients, cached data) belongs to that earlier app. A
+  /// Whether this app was made for a [host] and that host says it is no longer current: what is on
+  /// the app (providers, clients, cached data) then belongs to an earlier host app. A
   /// binding that finds such an app deletes it and creates a new one instead of using it.
   ///
   /// False for an app with no [host]. Asks [FirebaseAppHost.isCurrent] at each read and does not

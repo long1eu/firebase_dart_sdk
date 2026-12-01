@@ -66,7 +66,9 @@ class FirebaseInstallations {
   ///
   /// [androidPackage], [androidCert] and [iosBundleId] are sent as `X-Android-Package`,
   /// `X-Android-Cert` and `X-Ios-Bundle-Identifier` with every request (and by Remote Config). They let an
-  /// API key restricted to an Android or iOS app accept the requests. Throws [ArgumentError] for a value
+  /// API key restricted to an Android or iOS app accept the requests. Without them, the `apiKeyHeaders` of
+  /// the app's options are sent; the Android parameters replace its Android pair, [iosBundleId] its iOS
+  /// header. Throws [ArgumentError] for a value
   /// with CR, LF or NUL.
   ///
   /// [httpClient] is used for every request and not closed by [close]; by default the instance creates
@@ -83,7 +85,10 @@ class FirebaseInstallations {
   }) : this._(
          app,
          store,
-         _headersOf(androidPackage, androidCert, iosBundleId),
+         <String, String>{
+           ..._appHeaders(app, androidPackage, androidCert, iosBundleId),
+           ..._headersOf(androidPackage, androidCert, iosBundleId),
+         },
          httpClient,
          logger,
          null,
@@ -113,7 +118,11 @@ class FirebaseInstallations {
   }) : this._(
          app,
          store,
-         _headersOf(androidPackage, androidCert, iosBundleId),
+         <String, String>{
+           if (serverOrigin == null)
+             ..._appHeaders(app, androidPackage, androidCert, iosBundleId),
+           ..._headersOf(androidPackage, androidCert, iosBundleId),
+         },
          httpClient,
          logger,
          serverOrigin,
@@ -126,7 +135,7 @@ class FirebaseInstallations {
   FirebaseInstallations._(
     this.app,
     this.store,
-    this.headers,
+    Map<String, String> headers,
     http.Client? httpClient,
     InstallationsLogger? logger,
     Uri? serverOrigin,
@@ -134,7 +143,8 @@ class FirebaseInstallations {
     double Function()? random,
     Uint8List Function(int length)? randomBytes,
     Future<void> Function(Duration duration)? delay,
-  ) : _ownsClient = httpClient == null,
+  ) : headers = Map<String, String>.unmodifiable(headers),
+      _ownsClient = httpClient == null,
       _http = httpClient ?? http.Client(),
       _logger = logger,
       _clock = clock ?? DateTime.now,
@@ -184,8 +194,8 @@ class FirebaseInstallations {
   /// The store holding the installation record. Remote Config stores its records here too.
   final KeyValueStore store;
 
-  /// The headers built from `androidPackage`, `androidCert` and `iosBundleId` that every request carries
-  /// (unmodifiable, empty when none was given). Remote Config sends them too.
+  /// The headers built from `androidPackage`, `androidCert` and `iosBundleId`, or else from the app's
+  /// options, that every request carries (unmodifiable, empty when there are none). Remote Config sends them too.
   final Map<String, String> headers;
 
   final bool _ownsClient;
@@ -1363,6 +1373,19 @@ class FirebaseInstallations {
       List<int>.generate(length, (_) => random.nextInt(256)),
     );
   }
+
+  /// The app's `apiKeyHeaders`, without those of a platform the client's own parameters name.
+  static Map<String, String> _appHeaders(
+    FirebaseApp app,
+    String? androidPackage,
+    String? androidCert,
+    String? iosBundleId,
+  ) => <String, String>{...app.options.apiKeyHeaders}
+    ..removeWhere(
+      (String name, _) => name.startsWith('X-Android-')
+          ? androidPackage != null || androidCert != null
+          : iosBundleId != null,
+    );
 
   static Map<String, String> _headersOf(
     String? androidPackage,
