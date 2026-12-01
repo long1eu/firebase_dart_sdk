@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     as dart_auth;
@@ -154,6 +155,12 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
         final dart_auth.FirebaseUserAuth userAuth = dart_auth.FirebaseUserAuth(
           apiKey: app.options.apiKey,
           appId: app.options.appId,
+          // FlutterFire's options have no Android package or certificate.
+          apiKeyHeaders: dart_app.FirebaseOptions(
+            apiKey: app.options.apiKey,
+            appId: app.options.appId,
+            iosBundleId: app.options.iosBundleId,
+          ).apiKeyHeaders,
           storage: initialStorage(
             persistent: persistent,
             session: session,

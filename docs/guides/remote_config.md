@@ -545,7 +545,9 @@ FirebaseInstallations restricted(FirebaseApp app, KeyValueStore store) {
 ```
 
 `androidPackage`, `androidCert` and `iosBundleId` are sent as `X-Android-Package`, `X-Android-Cert` and
-`X-Ios-Bundle-Identifier`; a value with CR, LF or NUL throws an `ArgumentError`. Remote Config reads them from the `FirebaseInstallations` it is given and sends the same ones.
+`X-Ios-Bundle-Identifier`; a value with CR, LF or NUL throws an `ArgumentError`. Without them, the
+`androidPackageName` with `androidCertSha1` and the `iosBundleId` of the app's `FirebaseOptions` are sent (not on the
+web); an Android argument replaces both Android values of the options. Remote Config reads them from the `FirebaseInstallations` it is given and sends the same ones.
 
 On the web, a page with a Content-Security-Policy needs these three hosts in `connect-src`:
 `https://firebaseinstallations.googleapis.com`, `https://firebaseremoteconfig.googleapis.com` and

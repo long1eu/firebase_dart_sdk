@@ -1056,6 +1056,26 @@ void main() {
       expect(backend.requests.last.headers['X-Firebase-Locale'], 'fr');
     });
 
+    test('the bundle id goes to Google, not to the emulator', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'app${_apps++}',
+        options: _options.copyWith(iosBundleId: 'com.example.app'),
+      );
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(app: app);
+      Iterable<String?> sent() => backend.requests.map(
+        (http.Request r) => r.headers['X-Ios-Bundle-Identifier'],
+      );
+      await auth.signInAnonymously();
+      expect(sent(), isNotEmpty);
+      expect(sent(), everyElement('com.example.app'));
+      backend.requests.clear();
+      await auth.useAuthEmulator('127.0.0.1', 9099);
+      await auth.signInAnonymously();
+      await (await newAuth()).signInAnonymously(); // no bundle id
+      expect(sent(), isNotEmpty);
+      expect(sent(), everyElement(isNull));
+    });
+
     test('useAuthEmulator sends the requests to the emulator', () async {
       final FirebaseAuth auth = await newAuth();
       await auth.useAuthEmulator('localhost', 9099);

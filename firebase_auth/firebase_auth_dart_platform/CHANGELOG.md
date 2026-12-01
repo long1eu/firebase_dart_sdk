@@ -4,6 +4,10 @@
   `FirebaseAuthDart.userAuthFor(app)` returned has no user and throws from `getAccessToken` once `app` is
   deleted, so a token provider that outlives the app fails its requests instead of sending them for the old
   session. Ask `userAuthFor` again for the new app.
+- The `iosBundleId` of the app's options is sent as `X-Ios-Bundle-Identifier` with the API key to Google (an API key
+  limited to an Apple app then works), not to the emulator and not by a browser build. FlutterFire's options have
+  no Android package or certificate, so a key limited to an Android app does not work through this package.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`.
 
 ## 0.2.1
 
