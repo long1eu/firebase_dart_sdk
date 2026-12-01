@@ -120,7 +120,7 @@ The service account needs the role Firebase Authentication Admin (`roles/firebas
 
 ## Checking App Check tokens
 
-A backend of your own (an API, or the relay of an error reporter or of Analytics) can refuse requests that do
+A backend of your own (an API, or a relay of yours) can refuse requests that do
 not come from your app: `app.appCheck().verifyToken(token)` from `package:firebase_admin_sdk/app_check.dart`
 checks the `X-Firebase-AppCheck` header and returns the app id of the caller. It needs no credential: the keys
 are public, fetched from the App Check JWKS and kept for six hours. It throws a `FirebaseAppCheckException`
@@ -136,10 +136,6 @@ Two things to know about `firebase_admin_sdk` 0.5.6 before you put it in front o
 - The App Check keys are not fetched again when a token names a key that is not in the cached set. After
   Google rotates the keys, valid tokens signed with a key published within the last six hours may be refused
   until the cache runs out. It is to be reported upstream.
-
-`relayGuard` of [`examples/cloud_functions`](../../examples/cloud_functions/) wraps both checks for a `package:shelf` relay: it checks
-the shape of a token before the library sees it, and adds a time limit, one shared key fetch with a pause
-after a failure, a project number check and a refusal to start with `FIREBASE_AUTH_EMULATOR_HOST` set.
 
 ## Pitfalls
 

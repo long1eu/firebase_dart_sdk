@@ -88,7 +88,7 @@ READMEs are short landing pages; the API reference is on pub.dev.
 33. [Remote Config](remote_config.md): fetch, activate, values, custom signals and realtime updates with
     firebase_remote_config_dart
 34. [Analytics](analytics.md): `firebase_analytics_dart`, a Measurement Protocol client of a GA4 web stream (in
-    development, not released): the relay or direct transport, the store, events and screen views, consent,
+    development, not released): the gtag (experimental), relay and direct transports, the store, events and screen views, consent,
     delivery and retries, the errors it throws, and the Flutter adapter for Windows and Linux.
 35. [App Check](app_check.md): `firebase_app_check_dart` (in development, not released): the debug and custom
     providers, debug tokens step by step, limited-use tokens, how the token is cached and refreshed, `close()`,

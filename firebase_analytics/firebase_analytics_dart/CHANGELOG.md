@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Docs and example: an app in users' hands uses `AnalyticsTransport.gtag` (still experimental: an undocumented endpoint), a server `direct`, and
+  `relay` is for who wants App Check or sign-in in front.
 - Added `close(flush: false)`: closes without sending. The queued events are dropped, from the store too, so that
   the next instance on that store does not send them, and a request whose tokens are being read does not leave; the
   rest of the state is saved. For a caller that knows the events no longer belong to the user the app's providers

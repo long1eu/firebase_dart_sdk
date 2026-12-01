@@ -25,7 +25,7 @@ yet released. Test depth is stated per row because it differs: a "fake" suite ru
 | Realtime Database | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) 0.1.0 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) 0.1.1, [`_sqlite`](firebase_database/firebase_database_dart_sqlite/) 0.1.1 | first release ([parity](docs/database_parity.md)) | unit, emulator, FlutterFire's own `firebase_database` suite through the adapter, a 42-check production kit run once |
 | Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) 0.2.1 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) 0.2.1 | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
 | Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) 0.1.0 | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) 0.1.0 and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) 0.1.0 | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
-| Analytics | `firebase_analytics_dart_platform` 0.1.0-dev.1, unreleased | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) 0.1.0-dev.1, unreleased | events over the GA4 Measurement Protocol, through a relay you run ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
+| Analytics | `firebase_analytics_dart_platform` 0.1.0-dev.1, unreleased | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) 0.1.0-dev.1, unreleased | events to a GA4 web stream: apps with gtag (experimental: no secret, an undocumented endpoint; the size limits in the [protocol notes](docs/analytics_protocol.md) were measured on the Measurement Protocol's validation server, not on gtag), servers over the Measurement Protocol ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
 | Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) 0.1.0 | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
 | A/B Testing | none | through Remote Config (below) | experiments handed to the analytics client on activate | unit |
 
@@ -93,11 +93,12 @@ has the details.
 ### What Linux still cannot get, and why
 
 - **Crashlytics**: see above; Google's service accepts only Android and Apple apps through a private protocol.
-- **Analytics as the mobile SDK has it.** The client sends GA4 Measurement Protocol events to a *web* data stream.
+- **Analytics as the mobile SDK has it.** The client sends events to a GA4 *web* data stream.
   There are no automatic events (`first_open`, `session_start`, screen tracking), no install attribution and no
-  device data, because the protocol cannot carry them; app data streams need an app instance id that only the native
+  device data, because the Measurement Protocol cannot carry them; app data streams need an app instance id that only the native
   SDKs produce. Google's documentation says a web event is valid only with a `client_id` that gtag.js has used. A probe
-  on 2026-11-28 showed events with a client-made id in DebugView and Realtime; whether they reach the standard reports
+  on 2026-11-28 showed events with a client-made id in DebugView and Realtime, and on 2026-12-01 gtag events, with
+  `first_visit` and `session_start`, were seen in Realtime; whether they reach the standard reports
   after 24 to 48 hours is not checked, which is why the package is not released
   ([protocol notes](docs/analytics_protocol.md)).
 - **Whatever Google's service accepts only from the platforms it lists**, as with Crashlytics and Analytics app

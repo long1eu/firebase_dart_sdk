@@ -424,8 +424,8 @@ Every probe request was accepted with 200 except B3, S256 and T1, which got 400.
 The kit's run `ggeepw` passed `direct-token-v8`, `direct-token-dart`, `direct-token-fatal` and `relay`, and
 skipped `direct-api-key` and `refused-key` (no keys). Its console groups were not checked. The process
 did not exit after the results. The cause was the relay's server: `HttpServer.close` leaves open a socket
-given to `HttpServer.listenOn`, and the connection deadlines kept their timers. `serveGuarded` now closes both,
-and tests check that an isolate running the kit ends within seconds.
+given to `HttpServer.listenOn`, and the connection deadlines kept their timers. `serveGuarded` (removed with the
+example relay) closed both.
 
 **Decisions.**
 

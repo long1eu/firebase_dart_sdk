@@ -6,7 +6,7 @@ app and a browser app. Each directory is a package of its own with a `pubspec.ya
 | Directory | What it is |
 | --- | --- |
 | [`server_shelf/`](server_shelf/) | Two HTTP APIs on `package:shelf`: tasks in Firestore, with the changes of one real-time listener sent to every client as server-sent events; and files in Cloud Storage, with the request body streamed into a resumable upload and the object streamed to the response (ranges included). |
-| [`cloud_functions/`](cloud_functions/) | Three small HTTP functions on the experimental Dart runtime of Cloud Functions for Firebase: Sign in with Apple, GA4 events, and the Google token request with the client secret from Secret Manager. The first two also run as plain `package:shelf` servers on any `https` host. Tested with `MockClient`; needs no emulator. |
+| [`cloud_functions/`](cloud_functions/) | One small HTTP function on the experimental Dart runtime of Cloud Functions for Firebase: Sign in with Apple's relay. It also runs as a plain `package:shelf` server on any `https` host. Tested with `MockClient`; needs no emulator. |
 | [`cli/`](cli/) | A command-line tool on `package:args`: imports a JSON file with batched writes, exports a query to JSON, watches a query. |
 | [`storage_cli/`](storage_cli/) | A command-line tool on `package:args` and `firebase_storage_dart`: `ls`, `put` (resumable, with a progress line), `get` (streamed to a file), `cat`, `stat`, `rm`, `url`; optional email/password sign-in so rules with `request.auth` pass. Run against the Storage emulator. |
 | [`cloud_run_job/`](cloud_run_job/) | A one-shot job: an aggregation query, a transaction that writes once per execution, retries with backoff, and a `Dockerfile` for a native binary. |
