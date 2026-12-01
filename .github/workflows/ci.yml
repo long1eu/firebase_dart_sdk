@@ -45,6 +45,8 @@ jobs:
       contents: read
       # The file list of a pull request comes from the API.
       pull-requests: read
+      # The last green run on main (the base step).
+      actions: read
     outputs:
       # A run started by hand runs everything.
       code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true' }}
@@ -87,10 +89,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A push to main is compared with the commit of the last green run on main, not with the push before it: that
+      # run may have been cancelled by this one, or have failed, and its jobs would not run for its files.
+      - id: base
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          echo "compared with ${sha:-the push before}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: ${{ github.event_name != 'workflow_dispatch' }}
         with:
+          base: ${{ steps.base.outputs.sha }}
           # `code` is true unless every changed file is documentation.
           predicate-quantifier: every
           filters: |
@@ -104,6 +117,7 @@ jobs:
         id: browser
         if: ${{ github.event_name != 'workflow_dispatch' }}
         with:
+          base: ${{ steps.base.outputs.sha }}
           # `browser` is true when any changed file is one of these: the library, the SQLite
           # opener package (the web opener and OPFS worker the tests use), the browser tests, and
           # what runs them.
