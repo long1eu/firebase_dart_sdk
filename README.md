@@ -34,8 +34,8 @@ have a Crashlytics client and will not have one ([why](docs/crashlytics_feasibil
 that belongs to Google's SDK, and a service that accepts only Android and Apple apps). The error reporter sends
 Dart errors (the two Flutter hooks, handled errors, other isolates) to Cloud Error Reporting, where they are grouped
 with counts and notifications, 30 days kept. It has no native crashes, no ANRs, no symbolication, shows in the Google
-Cloud console and not the Firebase console, and its reports go through a small relay server of yours so the app holds
-no credential ([`examples/cloud_functions`](examples/cloud_functions/)).
+Cloud console and not the Firebase console, and its reports go straight to Google with the API key of
+the app's Firebase options.
 
 **A/B Testing** has no client of its own: experiments live in the Remote Config template. Conditions and variant
 assignment are evaluated by Google's server from what the fetch request carries (installation id, app id, language

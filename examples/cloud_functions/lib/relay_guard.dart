@@ -1,7 +1,7 @@
 /// The checks a relay makes before it forwards a request with its own credentials.
 ///
-/// A relay is a small server of yours that receives what an app in users' hands sends (error reports, analytics
-/// events) and forwards it to a Google API with a credential the app must not hold. Without checks, anyone could
+/// A relay is a small server of yours that receives what an app in users' hands sends (analytics events here) and
+/// forwards it to a Google API with a credential the app must not hold. Without checks, anyone could
 /// use it to write into your project. [relayGuard] is `package:shelf` middleware that refuses a request unless:
 ///
 /// * it is a `POST` with a JSON body no larger than `maxBodyBytes`;

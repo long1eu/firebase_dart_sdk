@@ -23,26 +23,28 @@ charge of its own; reports become Cloud Logging entries, which count toward Logg
 
 | Where the program runs | Transport | Credential in the program |
 | --- | --- | --- |
-| An app in users' hands (desktop, the web) | `ErrorReportingTransport.relay(url)`, to a relay of yours | none: the relay holds it |
+| An app in users' hands (desktop, the web) | `ErrorReportingTransport.directWithApiKey(app.options.apiKey)` | the API key of its Firebase options |
 | A server or a job on Cloud Run, Cloud Run functions, GKE or App Engine | `ErrorReportingTransport.structuredLog()`, a JSON line on standard output | none: the platform's logging agent writes |
 | Any other server, job or tool you run | `ErrorReportingTransport.directWithCredentials(...)` | a service account or Application Default Credentials |
 
-All three go through the same queue, rate limit and store.
+All of them go through the same queue, rate limit and store.
+
+**The key in the app.** Whoever takes the key from the app can send reports into your project, and nothing else if
+the key is restricted to the APIs the app needs. They can't read the reports.
+
+A relay of your own, with `ErrorReportingTransport.relay(url)`, is for who wants App Check or sign-in in front: the
+app sends each report there with its App Check token and the ID token of a signed-in user, and your server checks
+them and forwards the report.
 
 ## Set up a project
 
 1. Enable the Error Reporting API in the project of your Firebase app.
-2. For an app in users' hands, deploy a relay (below): a small server of yours that checks each report and
-   forwards it with its own service account. For a server or a tool you run, give its service account the role
-   Error Reporting Writer (`roles/errorreporting.writer`).
+2. For an app in users' hands, add the Error Reporting API to the allowed APIs of the API key of its Firebase
+   options (Google Cloud console, **APIs & Services**, **Credentials**, the key, **API restrictions**). For a
+   server or a tool you run, give its service account the role Error Reporting Writer
+   (`roles/errorreporting.writer`).
 
-## Report from an app: through a relay
-
-The app holds no credential of the project. It sends each report to your relay with its App Check token and,
-when a user is signed in, the user's ID token; the relay checks both, rebuilds the report from the fields it
-trusts, sets the user from the verified token, and forwards it.
-[`examples/cloud_functions`](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/cloud_functions)
-has a complete relay on `package:shelf`.
+## Report from an app: with its Firebase API key
 
 ```dart
 import 'dart:io';
@@ -54,7 +56,7 @@ final ErrorReporter reporter = ErrorReporter(
   app,
   service: 'notes-desktop',
   version: '1.4.0',
-  transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+  transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
   store: FileErrorReportingStore(Directory.systemTemp),
 );
 ```
@@ -85,9 +87,7 @@ final ErrorReporter reporter = ErrorReporter(
 ```
 
 On Google Cloud, `applicationDefaultCredentials(scopes: ...)` from `package:firebase_auth_providers_dart/adc.dart`
-gives the tokens of the service's own account. `ErrorReportingTransport.directWithApiKey(...)` takes an API key
-restricted to the Error Reporting API instead; anyone who extracts it can post errors into the project, so use it
-only for tools you run yourself. Never put a service account key in an app.
+gives the tokens of the service's own account. Never put a service account key in an app.
 
 ## Report from a server on Google Cloud: structured logs
 
@@ -193,7 +193,7 @@ await reporter.setCollectionEnabled(false);
 ```
 
 - No user is sent until `setUser`; the console shows it to everyone with access to the project, so send an
-  opaque id. Through a relay the user is the uid of the verified ID token.
+  opaque id. A relay of yours can set the user from the verified ID token instead.
 - The request's URL and referrer are sent without their query, fragment and user info, which often hold tokens,
   whatever set them (`recordError`, `beforeSend`, or a queue saved by an older version). A URL still longer than
   2,048 characters is left out, since a URL cannot be cut safely.
@@ -209,7 +209,7 @@ await reporter.setCollectionEnabled(false);
 final ErrorReporter scrubbing = ErrorReporter(
   app,
   service: 'notes-desktop',
-  transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+  transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
   beforeSend: (ErrorEvent event) => event.copyWith(
     message: event.message.replaceAll(RegExp(r'[\w.+-]+@[\w-]+\.[\w.]+'), '<email>'),
   ),
@@ -232,7 +232,7 @@ final ErrorReporter scrubbing = ErrorReporter(
   final ErrorReporter reporter = ErrorReporter(
     app,
     service: 'notes-desktop',
-    transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+    transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
     options: const ErrorReporterOptions(
       libraryFramePrefixes: <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
       // or `<String>{}` to send every frame
@@ -241,7 +241,7 @@ final ErrorReporter scrubbing = ErrorReporter(
   ```
 
 - Network errors, 408, 429 and 5xx are retried with backoff (never sooner than `Retry-After`); a report that
-  fails ten times in a row is dropped. Through the relay, 401 and 403 pause the queue for five minutes. Other
+  fails ten times in a row is dropped. Through a relay, 401 and 403 pause the queue for five minutes. Other
   refusals drop the report. Problems go to `onDiagnostic` as a `ReporterDiagnostic` (a kind and a line of text;
   by default `dart:developer`'s `log`); the reporter never throws into your code.
 - `ErrorReporterOptions` holds the limits above, the message format, the default of the collection switch and

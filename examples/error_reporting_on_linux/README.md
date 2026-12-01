@@ -3,8 +3,8 @@
 A Flutter desktop app for Linux and Windows that reports its Dart errors to Google Cloud Error Reporting with
 [`firebase_error_reporting_dart`](../../firebase_error_reporting/firebase_error_reporting_dart/). Crashlytics has
 no Linux or Windows support, and this is the replacement for the Dart side of it. The directory keeps its first
-name; the same code runs on both. The reports go through
-[`cloud_functions`](../cloud_functions/), so the app holds no credential of the project.
+name; the same code runs on both. The reports go
+straight to Google, with the API key of the app's Firebase options.
 
 What it shows:
 
@@ -34,24 +34,17 @@ The hooks do not mark these errors `fatal` (Crashlytics' guide does): the app ke
 Install the desktop toolchain of Flutter (`flutter doctor`): on Linux clang, CMake, Ninja, pkg-config and the GTK 3
 headers; on Windows Visual Studio (or its Build Tools) with the "Desktop development with C++" workload.
 
-**1. A relay on this machine**, for development: it forwards to the Error Reporting API of your project with your
-Application Default Credentials. Enable the Error Reporting API in the project, and use an account with the role
-Error Reporting Writer:
+**1. The project.** Enable the Error Reporting API, and add it to the allowed APIs of the API key of your Firebase
+app (Google Cloud console, **APIs & Services**, **Credentials**, the key, **API restrictions**).
 
-```sh
-gcloud auth application-default login      # once
-cd examples/cloud_functions
-PROJECT_ID=my-project SERVICES=error-reporting-on-linux HOST=127.0.0.1 REQUIRE_APP_CHECK=false \
-  dart run bin/error_reporting_relay.dart
-```
-
-`REQUIRE_APP_CHECK=false` is accepted only on a loopback host.
-
-**2. The app**, in another terminal:
+**2. The app**, with the options of that Firebase app:
 
 ```sh
 cd examples/error_reporting_on_linux
-flutter run -d linux      # or: flutter run -d windows
+flutter run -d linux \
+  --dart-define=FIREBASE_API_KEY=<key> \
+  --dart-define=FIREBASE_APP_ID=<app id> \
+  --dart-define=FIREBASE_PROJECT_ID=<project id>      # on Windows: flutter run -d windows
 ```
 
 Press the buttons, then **Send now**, and open Error Reporting in the Google Cloud console of the project. Filter by
@@ -60,58 +53,50 @@ and titled by the app's own code.
 
 | `--dart-define` | Meaning | Default |
 | --- | --- | --- |
-| `RELAY_URL` | where reports go: `https`, or `http` to a loopback host | `http://127.0.0.1:8080/errors` |
+| `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_PROJECT_ID` | the options of the Firebase app | placeholders: the API refuses the reports |
 | `APP_VERSION` | the `serviceContext.version`: the release, not a build number | `1.0.0` |
-| `FIREBASE_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY` | the options of the Firebase app | placeholders; the relay does not need them |
 
-## In production
-
-A relay that anyone can reach must require App Check (the default of `relayGuard`). App Check has no
-attestation for Linux. Give the app the custom provider of
-[`firebase_app_check_dart`](../../firebase_app_check/firebase_app_check_dart/), whose function asks your own server
-for a token, as the [App Check guide](../../docs/guides/app_check.md) shows. `FirebaseAppCheck(app, provider:
-CustomAppCheckProvider(getToken: ...))` installs itself on the app, and the reporter reads the token at each
-request, so the order does not matter.
-
-When a user is signed in, the reporter also sends the user's ID token, and the relay sets `context.user` from it.
-Deploy the relay as its README says: Cloud Run, a service account of its own with Error Reporting Writer, and
-`SERVICES=error-reporting-on-linux`. Then build the app with `--dart-define=RELAY_URL=https://<your relay>/errors`.
+What the key in the app means: see
+[the transports](../../firebase_error_reporting/firebase_error_reporting_dart/README.md#which-transport).
 
 ## Tests
 
 ```sh
-flutter test                                  # the widget tests: a MockClient answers as the relay
-flutter test integration_test -d linux        # the app on Linux, against a stand-in relay on 127.0.0.1
+flutter test                                  # the widget tests: a MockClient answers as Google
+flutter test integration_test -d linux        # the app on Linux, against a MockClient
 flutter test integration_test -d windows      # the same on Windows
 ```
 
 Neither sends anything to Google.
 
 - **Widget tests** (`test/app_test.dart`):
-  - a handled error reaches the relay with its reason, in the V8 format, starting at the app's own frame;
+  - a handled error goes to the API with its reason, in the V8 format, starting at the app's own frame;
   - a fatal error is sent at once, marked `[fatal]`;
   - the two hooks report an error in a button and a future nobody awaits;
   - with reporting off, nothing is recorded or sent.
-- **Integration test** (`integration_test/app_test.dart`): the app with a file store, against a local HTTP
-  server. Two reports, a handled error and an error in a button, are written to the queue file and then reach
-  the server on **Send now**.
+- **Integration test** (`integration_test/app_test.dart`): the app with a file store, against a MockClient.
+  Two reports, a handled error and an error in a button, are written to the queue file and then sent on
+  **Send now**.
 
 ## Status
+
+The Linux and Windows runs below were made when the app sent its reports through a relay; only the transport and
+the stand-in of the integration test changed since.
 
 - **Checked in Debian 13 containers on Linux arm64 and x86_64**, with Flutter 3.44.9 and a virtual display (`Xvfb`):
   - `flutter analyze` reports no issues;
   - the 4 widget tests pass;
   - `flutter build linux --debug` succeeds;
-  - `integration_test/app_test.dart` passes against the stand-in relay.
+  - `integration_test/app_test.dart` passes against a stand-in relay.
 - **Checked on Windows 11** (a virtual machine, Flutter 3.47.8, Visual Studio Build Tools 2022, from an SSH
   session):
   - `flutter analyze` reports no issues;
   - the 4 widget tests pass;
   - `flutter build windows --debug` succeeds;
-  - `integration_test/app_test.dart` passes against the stand-in relay.
-- **On macOS** (Flutter 3.44.9): `flutter analyze` and the widget tests pass.
+  - `integration_test/app_test.dart` passes against a stand-in relay.
+- **On macOS** (Flutter 3.47.8, with the current transport): `flutter analyze` and the widget tests pass.
 - **Not run:**
   - a release build;
   - a real display (Linux used a virtual one, and Windows ran from an SSH session);
-  - the app against a real relay and Error Reporting. The client's reports through the relay were checked against
-    the real API by the production kit (docs/error_reporting_spec.md, section 11.1).
+  - this app against Error Reporting. `directWithApiKey` with the key of a Firebase app was tried by hand against
+    the real API (2026-12-01).

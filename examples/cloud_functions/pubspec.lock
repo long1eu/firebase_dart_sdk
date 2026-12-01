@@ -225,26 +225,12 @@ packages:
     source: path
     version: "0.1.0-dev.1"
   firebase_app_dart:
-    dependency: "direct main"
+    dependency: "direct dev"
     description:
       path: "../../firebase_core/firebase_app_dart"
       relative: true
     source: path
     version: "0.2.4"
-  firebase_auth_providers_dart:
-    dependency: "direct main"
-    description:
-      path: "../../firebase_auth/firebase_auth_providers_dart"
-      relative: true
-    source: path
-    version: "0.4.3"
-  firebase_error_reporting_dart:
-    dependency: "direct main"
-    description:
-      path: "../../firebase_error_reporting/firebase_error_reporting_dart"
-      relative: true
-    source: path
-    version: "0.1.0-dev.2"
   firebase_functions:
     dependency: "direct main"
     description:

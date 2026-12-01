@@ -37,9 +37,6 @@
   `ER_PROJECT_ID`, with an access token (`ER_ACCESS_TOKEN`) or an API key (`ER_API_KEY`), so the console shows how it
   groups and displays Dart traces; without `--yes` it sends nothing. For the maintainer to run with their own project;
   see `tool/error_reporting_probe.md`.
-- The production verification kit of `firebase_error_reporting_dart` and its relay is
-  `examples/cloud_functions/tool/verify_production.dart` (see the README there): it runs the real client, directly
-  and through the relay, against Error Reporting of the maintainer's project.
 - `check_figures.dart`: `dart tool/check_figures.dart` from the repository root checks the SVG figures of `docs/images/`
   (shared light/dark palette, every colour mapped, contrast); see `docs/images/README.md`.
 - `check_xctest_log.sh <log> [Class=N ...]`: fails unless an `xcodebuild test` log has at least one passed test case, no

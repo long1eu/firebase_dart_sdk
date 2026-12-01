@@ -1,12 +1,10 @@
-// Four HTTP functions. Each is a handler of this repository behind one `onRequest`; `.env` has the settings
+// Three HTTP functions. Each is a handler of this repository behind one `onRequest`; `.env` has the settings
 // (README.md). A function whose settings are missing answers 503 and the others work.
 import 'dart:io';
 
 import 'package:cloud_functions/analytics_relay.dart';
 import 'package:cloud_functions/apple_relay.dart';
 import 'package:cloud_functions/google_token.dart';
-import 'package:cloud_functions/error_reporting_relay.dart';
-import 'package:firebase_auth_providers_dart/adc.dart';
 import 'package:firebase_functions/firebase_functions.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_functions/relay_guard.dart';
@@ -41,30 +39,7 @@ Future<Response> Function(Request) lazily(Handler Function() make) {
 
 Future<void> main() async {
   final http.Client client = http.Client();
-  final OAuthTokenProvider credentials = applicationDefaultCredentials(
-    scopes: const ['https://www.googleapis.com/auth/cloud-platform'],
-  );
   await runFunctions((Firebase firebase) {
-    // App Check and a signed-in user, in front of the two relays that forward what an app sends.
-    Handler guarded(
-      String path,
-      Handler relay, {
-      int maxBodyBytes = 64 * 1024,
-    }) => const Pipeline()
-        .addMiddleware(
-          relayGuard(
-            verifier: AdminCallerVerifier(
-              firebase.adminApp,
-              projectNumber: need('PROJECT_NUMBER'),
-            ),
-            path: path,
-            requireUser: true,
-            maxBodyBytes: maxBodyBytes,
-            log: stderr.writeln,
-          ),
-        )
-        .addHandler(relay);
-
     final apple = lazily(
       () => relayHandler(
         RelayConfig(servicesId: need('APPLE_SERVICES_ID'), path: '/apple'),
@@ -85,48 +60,30 @@ Future<void> main() async {
       (Request request) => apple(request),
     );
 
-    final errors = lazily(
-      () => guarded(
-        'errors',
-        errorReportingRelay(
-          projectId: need('GCLOUD_PROJECT'),
-          services: list('ERROR_SERVICES'),
-          accessToken: ({bool forceRefresh = false}) async =>
-              (await credentials.getAccessToken(
-                forceRefresh: forceRefresh,
-              )).token,
-          client: client,
-          log: stderr.writeln,
-        ),
-      ),
-    );
-    firebase.https.onRequest(
-      name: 'errorreporting',
-      options: const HttpsOptions(
-        invoker: Invoker.public(),
-        region: Region(SupportedRegion.europeWest1),
-        serviceAccount: ServiceAccount(
-          'dart-functions@flutter-sdk.iam.gserviceaccount.com',
-        ),
-        timeoutSeconds: TimeoutSeconds(10),
-        concurrency: Concurrency(80),
-        maxInstances: Instances(2),
-      ),
-      (Request request) => errors(request),
-    );
-
+    // App Check and a signed-in user, in front of the relay that forwards what an app sends.
     final analytics = lazily(
-      () => guarded(
-        'collect',
-        analyticsRelay(
-          measurementId: need('GA_MEASUREMENT_ID'),
-          apiSecret: gaApiSecret.value().trim(),
-          allowedAppIds: list('ALLOWED_APP_IDS'),
-          client: client,
-          log: stderr.writeln,
-        ),
-        maxBodyBytes: guardMaxBodyBytes,
-      ),
+      () => const Pipeline()
+          .addMiddleware(
+            relayGuard(
+              verifier: AdminCallerVerifier(
+                firebase.adminApp,
+                projectNumber: need('PROJECT_NUMBER'),
+              ),
+              path: 'collect',
+              requireUser: true,
+              maxBodyBytes: guardMaxBodyBytes,
+              log: stderr.writeln,
+            ),
+          )
+          .addHandler(
+            analyticsRelay(
+              measurementId: need('GA_MEASUREMENT_ID'),
+              apiSecret: gaApiSecret.value().trim(),
+              allowedAppIds: list('ALLOWED_APP_IDS'),
+              client: client,
+              log: stderr.writeln,
+            ),
+          ),
     );
     firebase.https.onRequest(
       name: 'analytics',

@@ -1,11 +1,10 @@
 # cloud_functions
 
-Four small HTTP functions on the **experimental** Dart runtime of Cloud Functions for Firebase (`bin/server.dart`):
+Three small HTTP functions on the **experimental** Dart runtime of Cloud Functions for Firebase (`bin/server.dart`):
 
 | Function | What it does | Settings in `.env` |
 | --- | --- | --- |
 | `applesignin` | Sign in with Apple's `form_post` relay, at `/apple` | `APPLE_SERVICES_ID` |
-| `errorreporting` | forwards error reports, at `/errors`; App Check and a signed-in user required | `PROJECT_NUMBER`, `ERROR_SERVICES` |
 | `analytics` | forwards GA4 events, at `/collect`; App Check and a signed-in user required | `PROJECT_NUMBER`, `GA_MEASUREMENT_ID`, `ALLOWED_APP_IDS` |
 | `googletoken` | adds the client secret to a Google token request (code with PKCE, or refresh) | `GOOGLE_CLIENT_ID` |
 
@@ -15,7 +14,7 @@ A function without its settings answers 503. Secrets stay in Secret Manager; `.e
 ## Deploy
 
 You need Dart 3.11, the Firebase CLI 15.15.0 or later and the Blaze plan. Change the service account in
-`bin/server.dart` to one of your project, with `roles/errorreporting.writer`. Then:
+`bin/server.dart` to one of your project. Then:
 
 ```sh
 firebase experiments:enable dartfunctions
@@ -33,19 +32,17 @@ host's.
 
 ```sh
 APPLE_SERVICES_ID=com.example.app.web dart run bin/apple_relay.dart
-PROJECT_ID=my-project PROJECT_NUMBER=123456789012 SERVICES=notes-desktop dart run bin/error_reporting_relay.dart
 # with GA_API_SECRET exported (read -rs GA_API_SECRET && export GA_API_SECRET keeps it out of the shell history):
 PROJECT_ID=my-project PROJECT_NUMBER=123456789012 GA_MEASUREMENT_ID=G-XXXXXXXXXX dart run bin/analytics_relay.dart
 ```
 
-`dart compile exe` makes a native binary of each. The comment at the top of the analytics and error reporting
-programs lists every variable; Apple's also reads `APPLE_RELAY_PATH` (`/apple`), `PORT` (8080) and
+`dart compile exe` makes a native binary of each. The comment at the top of `bin/analytics_relay.dart`
+lists every variable; Apple's also reads `APPLE_RELAY_PATH` (`/apple`), `PORT` (8080) and
 `APPLE_RELAY_VERIFY_TOKENS` (`false`, for debugging only, turns the token check off). On Cloud Run set
-`TRUSTED_PROXY_HOPS=1` for the two guarded relays, `--timeout=30`, `--concurrency` and `--max-instances`, and give
-each its own service account: the error reporting relay needs `roles/errorreporting.writer`, the analytics relay
-only access to its secret, Apple's none.
+`TRUSTED_PROXY_HOPS=1` for the analytics relay, `--timeout=30`, `--concurrency` and `--max-instances`, and give
+each its own service account: the analytics relay needs only access to its secret, Apple's nothing.
 
-For a local try, `HOST=127.0.0.1 REQUIRE_APP_CHECK=false` accepts requests without App Check on a loopback host.
+For a local try of the analytics relay, `HOST=127.0.0.1 REQUIRE_APP_CHECK=false` accepts requests without App Check on a loopback host.
 
 ## Sign in with Apple
 
@@ -74,29 +71,20 @@ to another account, so guard its deploy rights like those of the app.
 4. **Check it:** `curl -i -X POST https://apple-relay.example.com/apple` answers 400, and a `GET` 405.
    `tool/verify_production_secure_flow` (check `apple-web`) runs a real sign-in.
 
-## The checks in front of the other two relays
+## The checks in front of the analytics relay
 
 `relayGuard` ([`lib/relay_guard.dart`](lib/relay_guard.dart)) lets a request through only when:
 
-- it is a `POST` of `application/json` to the relay's path, at most 64 KiB (analytics: 128 KiB), within 10 seconds;
+- it is a `POST` of `application/json` to the relay's path, at most 128 KiB, within 10 seconds;
 - its App Check token (`X-Firebase-AppCheck`) is valid;
-- its Firebase ID token (`Authorization: Bearer`) is valid. The functions require one, the plain servers only check
-  one that is sent (`REQUIRE_USER=true` makes the analytics server require it);
+- its Firebase ID token (`Authorization: Bearer`) is valid. The function requires one, the plain server only checks
+  one that is sent (`REQUIRE_USER=true` makes it require one);
 - the rate limits have room: per App Check token and per user 60 a minute, with a limit per app and in all. They
   count per instance.
 
 Tokens are checked with `firebase_admin_sdk`, which needs no credential. `PROJECT_NUMBER` makes the App Check check
 exact. It keeps Google's App Check keys for six hours, so after a key rotation valid tokens may be refused until
 then. A disabled user's token passes until it expires, and App Check tokens can be replayed.
-
-## Error reporting
-
-For `ErrorReportingTransport.relay(url)` of
-[`firebase_error_reporting_dart`](../../firebase_error_reporting/firebase_error_reporting_dart/). Enable the Error
-Reporting API. A report's service must be in `ERROR_SERVICES` (`SERVICES` of the plain server, whose optional
-`APP_SERVICES` ties each service to an app) and its version must look like a release (`1.4.0`); otherwise 422. The
-relay rebuilds the report from the fields it trusts, cuts and cleans them, and takes the user from the verified ID
-token. It answers 204, 400 or 422 (the client drops the report) or 503 (the client keeps it).
 
 ## Analytics
 
@@ -108,22 +96,6 @@ body's `user_id` is not tied to the verified user. It answers 204, 400, 403, 413
 on 403 and 503 and drops them on 400 and 413. Where users are anonymous, a refreshed App Check token starts a new
 per-token budget, and the limit per app is what bounds one install. The plain server's `GA_REGION=eu` collects in the
 EU.
-
-## Production check
-
-`tool/verify_production.dart` runs the real client and the error reporting relay (on 127.0.0.1, with a made-up App
-Check token) against the Error Reporting API of a project of yours, and prints `PASS`, `FAIL`, `INCONCLUSIVE` or
-`SKIPPED` for each check. Reports have the service `verify-kit` and the run tag as their version; at the end it
-prints what to look for in the console.
-
-```sh
-export ER_PROJECT_ID=my-project
-export ER_ACCESS_TOKEN="$(gcloud auth print-access-token)"   # an account with Error Reporting Writer
-read -rs ER_API_KEY && export ER_API_KEY                      # optional: a key restricted to the API
-read -rs ER_OTHER_API_KEY && export ER_OTHER_API_KEY          # optional: a key of another API, to be refused
-dart run tool/verify_production.dart          # prints the plan, sends nothing
-dart run tool/verify_production.dart --yes    # at most six reports
-```
 
 ## Tests
 
