@@ -1,4 +1,4 @@
-## 0.3.4 (unreleased)
+## 0.3.4
 
 - The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
   over gRPC, to `firestore.googleapis.com` only. Nothing is sent by a browser build.

@@ -480,34 +480,15 @@ Future<void> apiKeysGuideLine23() async {
   print(limited.options.apiKeyHeaders.keys); // (X-Android-Package, X-Android-Cert)
 }
 
-// ../../docs/guides/api_keys.md:40
-Future<void> apiKeysGuideLine40() async {
-  FirebaseOptions optionsOfThisPlatform() {
-    if (Platform.isAndroid) {
-      return const FirebaseOptions(
-        apiKey: '<the Android key>',
-        appId: '1:1234567890:android:abc',
-        projectId: 'my-project',
-        androidPackageName: 'com.example.app',
-        androidCertSha1: '0123456789abcdef0123456789abcdef01234567',
-      );
-    }
-    if (Platform.isIOS || Platform.isMacOS) {
-      return const FirebaseOptions(
-        apiKey: '<the iOS key>',
-        appId: '1:1234567890:ios:abc',
-        projectId: 'my-project',
-        iosBundleId: 'com.example.app',
-      );
-    }
-    return const FirebaseOptions(
-      apiKey: '<a key limited by API only>',
-      appId: '1:1234567890:web:abc',
-      projectId: 'my-project',
+// ../../docs/guides/api_keys.md:41
+Future<void> apiKeysGuideLine41() async {
+  if (Platform.isAndroid) {
+    FirebaseOptions.setAndroidApp(
+      packageName: 'com.example.app',
+      certSha1: '0123456789abcdef0123456789abcdef01234567',
     );
   }
-
-  final FirebaseApp app = FirebaseApp.withOptions(optionsOfThisPlatform());
+  // then Firebase.initializeApp(...) and runApp(...)
 }
 
 // ../../docs/guides/authentication.md:52

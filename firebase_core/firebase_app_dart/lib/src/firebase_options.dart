@@ -4,6 +4,7 @@
 
 import 'package:firebase_app_dart/internal.dart';
 import 'package:firebase_app_dart/src/firebase_app.dart';
+import 'package:meta/meta.dart';
 
 final RegExp _packagePattern = RegExp(
   r'^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$',
@@ -12,16 +13,26 @@ final RegExp _sha1Pattern = RegExp(r'^[0-9A-Fa-f]{2}(:?[0-9A-Fa-f]{2}){19}$');
 final RegExp _bundleIdPattern = RegExp(r'^[A-Za-z0-9._-]+$');
 
 /// Throws an [ArgumentError] naming the Android field of [options] that is malformed. Internal.
-void checkAndroidIdentity(FirebaseOptions options) {
-  final String? package = options.androidPackageName;
+void checkAndroidIdentity(FirebaseOptions options) => _checkAndroid(
+  options.androidPackageName,
+  options.androidCertSha1,
+  'androidPackageName',
+  'androidCertSha1',
+);
+
+void _checkAndroid(
+  String? package,
+  String? cert,
+  String packageField,
+  String certField,
+) {
   if (package != null && !_packagePattern.hasMatch(package)) {
-    throw ArgumentError('is not an Android package name', 'androidPackageName');
+    throw ArgumentError('is not an Android package name', packageField);
   }
-  final String? cert = options.androidCertSha1;
   if (cert != null && !_sha1Pattern.hasMatch(cert)) {
     throw ArgumentError(
       'is not a SHA-1 (40 hex digits, colons allowed)',
-      'androidCertSha1',
+      certField,
     );
   }
 }
@@ -222,14 +233,41 @@ class FirebaseOptions {
   /// that getter, not this field.
   final bool dataCollectionEnabled;
 
+  /// Names the Android app this program is, for options whose [androidPackageName] and
+  /// [androidCertSha1] are both unset: their [apiKeyHeaders] then have [packageName] and [certSha1].
+  ///
+  /// For Flutter apps, whose options come from FlutterFire and have no Android fields. Call it on
+  /// Android only, at the start of `main()`, before the first Firebase call: some clients read the
+  /// values once, when they are created. One program is one Android app; calling it again replaces the
+  /// values. It holds for the isolate it is called in, so call it in a background isolate too.
+  /// It changes neither the equality nor the JSON of the options. On the web [apiKeyHeaders] stays
+  /// empty.
+  ///
+  /// [certSha1] is the `certificate_hash` of `google-services.json`, or one of the SHA-1s in the
+  /// Firebase console. Throws an [ArgumentError] for a malformed value and keeps the earlier ones.
+  static void setAndroidApp({
+    required String packageName,
+    required String certSha1,
+  }) {
+    _checkAndroid(packageName, certSha1, 'packageName', 'certSha1');
+    _androidApp = (packageName, certSha1);
+  }
+
+  /// Forgets what [setAndroidApp] was given.
+  @visibleForTesting
+  static void resetAndroidApp() => _androidApp = (null, null);
+
+  static (String?, String?) _androidApp = (null, null);
+
   /// The headers that name the app when [apiKey] is limited to an Android or an Apple app in Google
   /// Cloud, as the native SDKs send them: `X-Android-Package` and `X-Android-Cert` when both
-  /// [androidPackageName] and [androidCertSha1] are set, and `X-Ios-Bundle-Identifier` when
+  /// [androidPackageName] and [androidCertSha1] are set (or both are unset and [setAndroidApp] was
+  /// called), and `X-Ios-Bundle-Identifier` when
   /// [iosBundleId] is set and can be a bundle id. Empty on the web.
   ///
   /// The services send them with the API key to Google, and nowhere else. They are not a proof of
-  /// who calls: any program can send them. Release the version of the app that sends them before
-  /// you limit the key. See the guide `docs/guides/api_keys.md` in the repository.
+  /// who calls: any program can send them. Limit the key only once the app
+  /// versions in users' hands send them. See the guide `docs/guides/api_keys.md` in the repository.
   ///
   /// Throws an [ArgumentError] when [androidPackageName] or [androidCertSha1] is malformed.
   Map<String, String> get apiKeyHeaders {
@@ -237,8 +275,10 @@ class FirebaseOptions {
     if (const bool.fromEnvironment('dart.library.js_interop')) {
       return const <String, String>{};
     }
-    final String? package = androidPackageName;
-    final String? cert = androidCertSha1;
+    final (String?, String?) own = (androidPackageName, androidCertSha1);
+    final (String? package, String? cert) = own == (null, null)
+        ? _androidApp
+        : own;
     final String? bundleId = iosBundleId;
     return <String, String>{
       if (package != null && cert != null) ...<String, String>{

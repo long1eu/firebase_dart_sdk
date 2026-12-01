@@ -96,7 +96,7 @@ abstract final class FirebaseAnalyticsDart {
   ///
   /// * [transport] is required in practice: without it the first call of
   ///   `FirebaseAnalytics` throws a [StateError]. Use
-  ///   [fa.AnalyticsTransport.gtag] (experimental) in an app in users' hands,
+  ///   `AnalyticsTransport.gtag` (experimental) in an app in users' hands,
   ///   [fa.AnalyticsTransport.relay] for App Check or sign-in in front, and
   ///   [fa.AnalyticsTransport.direct] on servers, since an API secret in a
   ///   program can be extracted.

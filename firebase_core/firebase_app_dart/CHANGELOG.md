@@ -16,6 +16,8 @@
   A malformed Android value throws an `ArgumentError` in `fromJson`, `copyWith` and `FirebaseApp.withOptions`; an
   `iosBundleId` that cannot be a bundle id is not sent. An `iosBundleId` that was only stored before is now sent. A class
   that `implements FirebaseOptions` without `noSuchMethod` has to add the new members.
+- `FirebaseOptions.setAndroidApp` gives the Android values to options that have none of their own, such as those made
+  from FlutterFire's.
 - No change for an app that nobody gives a host. A class that `implements FirebaseApp` (a test double) without
   `noSuchMethod` has to add the new members.
 

@@ -117,6 +117,54 @@ void main() {
       );
     }, testOn: 'vm');
 
+    test('setAndroidApp fills the pair of options without one', () {
+      addTearDown(FirebaseOptions.resetAndroidApp);
+      final String json = '${_options.toJson()}';
+      FirebaseOptions.setAndroidApp(
+        packageName: 'com.example.first',
+        certSha1: hex,
+      );
+      FirebaseOptions.setAndroidApp(packageName: 'com.example', certSha1: sha1);
+      for (final (String package, String cert, String field)
+          in <(String, String, String)>[
+            ('app', hex, 'packageName'),
+            ('com.example.other', 'x', 'certSha1'),
+          ]) {
+        expect(
+          () => FirebaseOptions.setAndroidApp(
+            packageName: package,
+            certSha1: cert,
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.name,
+              'name',
+              field,
+            ),
+          ),
+        );
+      }
+      expect(_options.apiKeyHeaders, <String, String>{
+        'X-Android-Package': 'com.example',
+        'X-Android-Cert': hex,
+      });
+      expect('${_options.toJson()}', json);
+      expect(
+        _options.copyWith(androidPackageName: 'com.example.own').apiKeyHeaders,
+        isEmpty,
+        reason: 'a half pair is not mixed with the other one',
+      );
+      expect(
+        _options
+            .copyWith(
+              androidPackageName: 'com.example.own',
+              androidCertSha1: hex,
+            )
+            .apiKeyHeaders['X-Android-Package'],
+        'com.example.own',
+      );
+    }, testOn: 'vm');
+
     test('half of the Android pair, or a bad bundle id, sends nothing', () {
       expect(
         _options.copyWith(androidPackageName: 'com.example.app').apiKeyHeaders,

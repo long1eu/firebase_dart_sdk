@@ -175,7 +175,7 @@ the official `firebase_analytics` API. It sends to a web data stream with the ex
 endpoint; the size limits in [analytics_protocol.md](analytics_protocol.md) were measured on the Measurement Protocol's validation server, not on gtag), through a relay you run (for who wants App Check or sign-in in front) or directly with a secret (servers).
 Events were seen in Realtime; the standard reports were not checked yet. It has no automatic events or attribution, and is in development and not released
 ([guide](guides/analytics.md), [parity](analytics_parity.md)).
-`firebase_ai_dart` calls Gemini models through Firebase AI Logic (0.1.0, not released): generate, stream, chat,
+`firebase_ai_dart` calls Gemini models through Firebase AI Logic (0.1.0): generate, stream, chat,
 function calling and structured output, with App Check and Auth tokens, on the Dart VM and the web
 ([guide](guides/ai_logic.md), [parity](ai_logic_parity.md), [decisions](ai_logic_decisions.md)).
 `firebase_app_check/firebase_app_check_dart` is a Firebase App Check client with two providers, debug and custom,

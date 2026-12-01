@@ -1,4 +1,4 @@
-## 0.4.2 (unreleased)
+## 0.4.2
 
 - **New library `package:secure_flow/crypto.dart`**: `randomUnreservedString`, `constantTimeEquals` and
   `unverifiedJwtClaims`, the helpers the flows use for their secrets, for packages that build a sign-in on top of

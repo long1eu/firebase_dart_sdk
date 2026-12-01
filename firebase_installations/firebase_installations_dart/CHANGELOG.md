@@ -1,10 +1,31 @@
-## Unreleased
+## 0.1.1
 
 - The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
   with every request; `androidPackage`,
   `androidCert` and `iosBundleId` win over them. Nothing is sent by a browser build.
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
   tested with.
+
+## 0.1.0
+
+- `KeyValueStore`: the persistent key-value storage of the installation record, with an atomic `update`
+  and a `changes` stream.
+- `MemoryKeyValueStore`: a store in memory, for tests and short-lived tools.
+- `FileKeyValueStore` (`io.dart`): one file per key, atomic writes, one owning process per directory
+  (OS lock), a private directory on Linux and macOS.
+- `IndexedDbKeyValueStore` (`web.dart`): an IndexedDB database shared by the tabs of an origin, with
+  change announcements on a `BroadcastChannel`.
+- `FirebaseInstallations`: `getId`, `getToken`, `getIdAndToken`, `delete`, `onIdChange` and `close`;
+  registration in the background, token refresh with less than one hour left, recovery when the
+  server forgets the installation, markers shared between tabs, and an in-memory record when the store
+  cannot be written.
+- One retry after 1 s on a 5xx or a transport error; a 24 h block after 400 or 403; exponential backoff
+  after 429 and other failures.
+- A 409 on create starts a backoff window and recovers once per call with a new FID; a 3xx and a create answered 401
+  or 404 also feed the backoff; any other 4xx is `invalid-response`.
+- `FirebaseInstallationsException` with the codes listed in its documentation.
+- Response caps, refused redirects, a 10 s deadline per request and 60 s per call; no token, API key or
+  request body in a log line or an error message.
 - Depends on the internal `_firebase_transport_dart` for bounded numbers, server text, the one-time log and
   the capped send, in place of copies of them.
 - An answer from another origin (a client that followed a redirect) is `invalid-response` with its status,
@@ -54,24 +75,3 @@ The package has never been published, so these change the API of 0.1.0 before it
   the transform returns null.
 - `errorCode` is a new member of `FirebaseInstallationsException`; a class that implements it must add it
   (the class is sealed now, so nothing outside the package can).
-
-## 0.1.0
-
-- `KeyValueStore`: the persistent key-value storage of the installation record, with an atomic `update`
-  and a `changes` stream.
-- `MemoryKeyValueStore`: a store in memory, for tests and short-lived tools.
-- `FileKeyValueStore` (`io.dart`): one file per key, atomic writes, one owning process per directory
-  (OS lock), a private directory on Linux and macOS.
-- `IndexedDbKeyValueStore` (`web.dart`): an IndexedDB database shared by the tabs of an origin, with
-  change announcements on a `BroadcastChannel`.
-- `FirebaseInstallations`: `getId`, `getToken`, `getIdAndToken`, `delete`, `onIdChange` and `close`;
-  registration in the background, token refresh with less than one hour left, recovery when the
-  server forgets the installation, markers shared between tabs, and an in-memory record when the store
-  cannot be written.
-- One retry after 1 s on a 5xx or a transport error; a 24 h block after 400 or 403; exponential backoff
-  after 429 and other failures.
-- A 409 on create starts a backoff window and recovers once per call with a new FID; a 3xx and a create answered 401
-  or 404 also feed the backoff; any other 4xx is `invalid-response`.
-- `FirebaseInstallationsException` with the codes listed in its documentation.
-- Response caps, refused redirects, a 10 s deadline per request and 60 s per call; no token, API key or
-  request body in a log line or an error message.

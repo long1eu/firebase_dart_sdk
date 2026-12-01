@@ -35,50 +35,28 @@ print(limited.options.apiKeyHeaders.keys); // (X-Android-Package, X-Android-Cert
 
 ## Flutter
 
-Give each platform its own key and values, before `runApp`:
+Keep FlutterFire's options. They hold the bundle id; give the Android values at the start of `main()`, before the first
+Firebase call, with `package:firebase_app_dart`:
 
 ```dart
 import 'dart:io';
 
-FirebaseOptions optionsOfThisPlatform() {
-  if (Platform.isAndroid) {
-    return const FirebaseOptions(
-      apiKey: '<the Android key>',
-      appId: '1:1234567890:android:abc',
-      projectId: 'my-project',
-      androidPackageName: 'com.example.app',
-      androidCertSha1: '0123456789abcdef0123456789abcdef01234567',
-    );
-  }
-  if (Platform.isIOS || Platform.isMacOS) {
-    return const FirebaseOptions(
-      apiKey: '<the iOS key>',
-      appId: '1:1234567890:ios:abc',
-      projectId: 'my-project',
-      iosBundleId: 'com.example.app',
-    );
-  }
-  return const FirebaseOptions(
-    apiKey: '<a key limited by API only>',
-    appId: '1:1234567890:web:abc',
-    projectId: 'my-project',
+if (Platform.isAndroid) {
+  FirebaseOptions.setAndroidApp(
+    packageName: 'com.example.app',
+    certSha1: '0123456789abcdef0123456789abcdef01234567',
   );
 }
-
-final FirebaseApp app = FirebaseApp.withOptions(optionsOfThisPlatform());
+// then Firebase.initializeApp(...) and runApp(...)
 ```
 
-(`dart:io` is not there on the web; a web build has its own options.)
-
-**With the FlutterFire adapters** (`..._dart_platform`, `..._dart_flutterfire`), the options come from FlutterFire's
-`FirebaseOptions`. They hold `iosBundleId`, which is sent, and no Android values, so a key limited to an Android app
-does not work through the adapters. An app made by hand for an adapter must keep FlutterFire's options: an adapter
-throws a `StateError` when an app of that name has other ones.
+In an app that also has a web build, check `!kIsWeb` first. Call it in a background isolate too. Firestore, Auth, App
+Check, Installations and Remote Config read the values once, when they are created; AI Logic and Error Reporting read
+them at each request.
 
 ## Limit the key
 
-**Release the version of your app that sends the values first, and limit the key afterwards.** The key stops working at
-once for every installed version that does not send them.
+**Limit the key only once the app versions in users' hands send the headers:** others stop working.
 
 1. Open the Google Cloud console, *APIs & Services*, *Credentials*, and the key.
 2. Under *Application restrictions*, choose *Android apps* and add the package name with each SHA-1 you sign with
@@ -100,7 +78,7 @@ They go to Google, together with the key, and not to an emulator, a relay or ano
 | --- | --- |
 | `cloud_firestore_dart` (and Lite) | yes, to `firestore.googleapis.com` |
 | `firebase_auth_providers_dart` (`FirebaseUserAuth`) | yes; with the constructor instead of `forApp`, pass `apiKeyHeaders: app.options.apiKeyHeaders` |
-| `firebase_auth_dart_platform` | the bundle id |
+| The Flutter adapters | as the client below them; the Android values from `setAndroidApp` |
 | `firebase_app_check_dart` (debug provider) | yes |
 | `firebase_ai_dart` | yes |
 | `firebase_installations_dart`, `firebase_remote_config_dart` | yes; the `androidPackage`, `androidCert` and `iosBundleId` of `FirebaseInstallations` win |

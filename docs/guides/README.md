@@ -90,7 +90,7 @@ READMEs are short landing pages; the API reference is on pub.dev.
 34. [Analytics](analytics.md): `firebase_analytics_dart`, a Measurement Protocol client of a GA4 web stream (in
     development, not released): the gtag (experimental), relay and direct transports, the store, events and screen views, consent,
     delivery and retries, the errors it throws, and the Flutter adapter for Windows and Linux.
-35. [App Check](app_check.md): `firebase_app_check_dart` (in development, not released): the debug and custom
+35. [App Check](app_check.md): `firebase_app_check_dart`: the debug and custom
     providers, debug tokens step by step, limited-use tokens, how the token is cached and refreshed, `close()`,
     and the errors by code.
 36. [Cloud Functions](functions.md): callable and streaming functions with `cloud_functions_dart`: values, errors,

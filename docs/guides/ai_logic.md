@@ -3,7 +3,7 @@
 `firebase_ai_dart` is the Firebase AI Logic client of this repository: pure Dart, the REST and server-sent-event
 protocol of the Firebase JS SDK, no plugin and no native code, on the Dart VM (macOS, Windows, Linux) and the web
 (dart2js and dart2wasm). It calls Gemini models through Firebase, with the App Check and Firebase Auth tokens of a
-`FirebaseApp`. The package is at 0.1.0 and not published yet. This guide covers setting it up on each platform, App
+`FirebaseApp`. The package is at 0.1.0. This guide covers setting it up on each platform, App
 Check and Auth, generating, streaming, chat, multimodal input, function calling, structured output, safety, thinking
 and tools, timeouts and cancel, your own HTTP client, errors, limits, security, and moving from FlutterFire. How it
 compares with the official SDKs is in [ai_logic_parity.md](../ai_logic_parity.md); why it differs is in
@@ -16,38 +16,11 @@ not run against a production project yet; the production kit
 
 ## What you add
 
-Depend on the package from pub.dev. `firebase_ai_dart`, the `firebase_app_dart` release it needs
-and the internal `_firebase_transport_dart` are not on pub.dev yet, so until they are, take all three from this
-repository:
-
 ```yaml
 dependencies:
   firebase_ai_dart: ^0.1.0
-  firebase_app_dart: ^0.2.3
-# Temporary: remove these once the three packages are on pub.dev.
-dependency_overrides:
-  firebase_ai_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_ai/firebase_ai_dart
-  _firebase_transport_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/_firebase_transport_dart
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
+  firebase_app_dart: ^0.2.4
 ```
-
-If you use `firebase_app_check_dart` for App Check (see below), it is not on pub.dev either: add the same override
-for it with `path: firebase_app_check/firebase_app_check_dart`.
-
-The overrides go away once the packages are on pub.dev; `ref: main` has `firebase_ai_dart` only after the change
-that adds it lands on `main` (until then, use the branch that carries it).
 
 `firebase_ai_dart` also depends on `_firebase_transport_dart`, an internal package of this repository that it uses
 for the token rule, the capped send and the stream decoder it shares with the other products. Application code does
