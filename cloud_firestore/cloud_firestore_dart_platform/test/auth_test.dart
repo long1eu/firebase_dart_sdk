@@ -94,7 +94,7 @@ void main() {
             currentUser: () => bridgeUser,
             idTokenChanges: bridgeChanges.stream,
           ),
-          _ => null,
+          _ => throw StateError('no provider for the app ${app.name}'),
         };
       },
     );

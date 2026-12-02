@@ -78,6 +78,7 @@ void main() {
   void configure({
     fa.AnalyticsOptions options = const fa.AnalyticsOptions(),
     http.Client? httpClient,
+    bool withUser = true,
   }) {
     FirebaseAnalyticsDart.configure(
       transport: AnalyticsTransport.relay(relayUri),
@@ -85,10 +86,12 @@ void main() {
       httpClient: httpClient ?? relay.client,
       useDartCore: false,
       options: options,
-      tokenProviderFor: (FirebaseApp app) {
-        factoryAskedIn.add(incarnation);
-        return _Token('token-n$incarnation');
-      },
+      tokenProviderFor: withUser
+          ? (FirebaseApp app) {
+              factoryAskedIn.add(incarnation);
+              return _Token('token-n$incarnation');
+            }
+          : null,
     );
   }
 
@@ -377,7 +380,8 @@ void main() {
   });
 
   test('a provider that another package installs on the app for the same '
-      'FlutterFire app is used by the client made before', () async {
+      'FlutterFire app is not used: the events keep the token of this '
+      'package\'s own provider', () async {
     final dart_app.FirebaseApp outside = dart_app.FirebaseApp.withOptions(
       dartOptionsOf(options),
       name: 'same-app',
@@ -389,7 +393,34 @@ void main() {
       first,
       tokenProviderFor: (FirebaseApp app) => _Token('token-of-other-n1'),
     );
-    expect(await tokenSentFor(first), 'Bearer token-of-other-n1');
+    expect(await tokenSentFor(first), 'Bearer token-n1');
+  });
+
+  test('without tokenProviderFor the events carry no user, though the '
+      'firebase_app_dart app has the provider of another package; with '
+      'tokenProviderFor (the control) they carry its token', () async {
+    configure(withUser: false);
+    final FirebaseApp first = await create('no-user');
+    other.dartAppFor(
+      first,
+      tokenProviderFor: (FirebaseApp app) => _Token('token-of-other'),
+    );
+    final fa.FirebaseAnalytics client = await FirebaseAnalyticsDart.clientFor(
+      first,
+    );
+    expect((client.app.authProvider as _Token).token, 'token-of-other');
+    expect(await tokenSentFor(first), 'null', reason: 'no Authorization');
+    expect(relay.eventNames, contains('probe'), reason: 'the event was sent');
+
+    // The control: the same steps with a token factory.
+    await DartFirebaseAnalytics.debugReset();
+    configure();
+    final FirebaseApp second = await create('with-user');
+    other.dartAppFor(
+      second,
+      tokenProviderFor: (FirebaseApp app) => _Token('token-of-other'),
+    );
+    expect(await tokenSentFor(second), 'Bearer token-n2');
   });
 
   test('a firebase_app_dart app set up from outside, used by n#1: the '
