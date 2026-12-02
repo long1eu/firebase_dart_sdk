@@ -12,6 +12,8 @@ and start it again to see that nobody is. When in doubt, revoke the user's refre
   item is left and that nothing locked can hide one (the default collection, any locked collection that lists no
   items, a search of every collection, locked ones included); otherwise `signOut()` throws a
   `SecureAuthStorageException` for `delete`, and the session must be taken to be there still.
+  Tested on a real Secret Service (gnome-keyring in CI) with the default collection locked; an item in another
+  locked collection while the default one is unlocked is covered by unit tests only.
 - **Fixed, Linux: a read that finds no session while it may be in a locked collection throws** (`isUnavailable`
   true, as for a locked collection before) instead of returning null, which looked like a sign-out and let
   `migrateFrom` move an older session over it. This covers a locked default collection, a locked item in any

@@ -15,6 +15,8 @@
   whose new `outcome` (`SecretStoreOutcome`) says `stillThere`, `lockedItem`, `mayBeLocked` or `unverified`. A read
   that found nothing throws for a locked collection or item (`secret-error` 2, `locked`), and for a check that fails
   (`unverified`). See "Deletes and empty reads on Linux" in the README for how `unverified` is decided.
+  Tested on a real Secret Service (gnome-keyring in CI) with the default collection locked; an item in another
+  locked collection while the default one is unlocked is covered by unit tests only.
 - **Limits.** Where libsecret may keep the secrets in a file instead of the Secret Service (in a Flatpak or a snap, or
   with `SECRET_BACKEND` set) a delete cannot be checked: every delete throws `unverified`. Reads and writes work
   there as before, and a read that finds nothing stays null. An item in a KeePassXC database that is not open, or in

@@ -23,8 +23,9 @@ abstract interface class SecretStore {
   ///   `service` = [service] and `account` = the account name, in the default
   ///   collection of the Secret Service. A read of an item in a collection
   ///   that stays locked (no prompter, a dismissed prompt) fails with
-  ///   `secret-error` 2 (locked) instead of returning null; libsecret before
-  ///   0.19 cannot tell, and returns null.
+  ///   `secret-error` 2 (locked) instead of returning null; with a libsecret
+  ///   that lacks the functions these checks need, an empty read throws
+  ///   (unverified) instead of returning null.
   /// * Windows: one file per account, encrypted with DPAPI for the current
   ///   user, in `%LOCALAPPDATA%\<service>`.
   /// * Anywhere else: a store whose every call fails with a

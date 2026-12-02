@@ -7,7 +7,8 @@ import 'package:secure_flow_store/src/secret_store.dart';
 /// Whether a [SecretStore] can be used in this run, as [probeSecretStore]
 /// found it. This is what a caller branches on.
 ///
-/// Only [available] lets a caller read a missing secret as "no secret". Only
+/// [available] and [deletesUnverified] let a caller read a missing secret as
+/// "no secret" (a sandboxed store's reads are still checked). Only
 /// [unavailable] lets it keep its data elsewhere (in memory) for the run.
 /// [locked] and [unreachable] mean the store may hold a secret that cannot
 /// be read now: fail the operation, and do not delete or replace anything.
@@ -77,10 +78,12 @@ final class SecretStoreProbe {
   /// available.
   final Exception? error;
 
-  /// Whether the probe value was written, read back and deleted. False for
-  /// [SecretStoreAvailability.deletesUnverified], which is still the store to
-  /// use.
-  bool get isAvailable => availability == SecretStoreAvailability.available;
+  /// Whether this store is the one to use: the probe value was written and
+  /// read back. True also for [SecretStoreAvailability.deletesUnverified]
+  /// (a sandbox), whose deletes then throw instead of reporting success.
+  bool get isAvailable =>
+      availability == SecretStoreAvailability.available ||
+      availability == SecretStoreAvailability.deletesUnverified;
 }
 
 /// A step of [probeSecretStore] failed with an exception that

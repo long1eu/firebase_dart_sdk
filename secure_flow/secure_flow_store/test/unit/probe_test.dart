@@ -122,7 +122,11 @@ void main() {
     expect(result.availability, SecretStoreAvailability.deletesUnverified);
     expect(result.operation, 'delete');
     expect(result.error, same(_storeDown));
-    expect(result.isAvailable, isFalse);
+    expect(
+      result.isAvailable,
+      isTrue,
+      reason: 'a sandboxed store stays the store',
+    );
   });
 
   test('a sandbox: the delete cannot be verified, not unreachable', () async {
