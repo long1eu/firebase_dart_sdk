@@ -11,9 +11,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 
-// README.md:67
-Future<void> readmeLine67() async {
-  FirebaseDatabaseDart.use(
-    tokenProviderFor: (FirebaseApp app) => FirebaseAuthDart.userAuthFor(app),
+// README.md:87
+Future<void> readmeLine87() async {
+  FirebaseAuthDart.use(
+    shareUserWithAdapters: (FirebaseApp app) => app.name != 'public',
   );
 }

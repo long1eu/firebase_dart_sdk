@@ -77,7 +77,7 @@ arguments; it replaces the configuration of the automatic registration.
 | Argument | Default | What it does |
 | --- | --- | --- |
 | `openDatabase` | SQLite in the application support directory; memory on the web | Opens the SQLite database of the offline cache (`FirebaseFirestore.instanceFor(openDatabase:)` of `cloud_firestore_dart`), for example `sqliteOpener(directory: ...)` of `cloud_firestore_dart_sqlite`. `Settings(persistenceEnabled: false)` keeps an instance in memory. |
-| `tokenProviderFor` | none: requests without a user | Returns the token provider (`AuthTokenProvider` of `firebase_app_dart`) for the requests of a FlutterFire app. |
+| `tokenProviderFor` | the signed-in user of the registered auth implementation (below); no user when none is registered | Returns the token provider (`AuthTokenProvider` of `firebase_app_dart`) for the requests of a FlutterFire app in its place; must not return null. |
 | `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs `DartFirebaseCore`. Pass `true` to force it (tests), `false` to never do it. |
 
 ### An API key limited to the app
@@ -113,30 +113,49 @@ registration on Linux, Windows and macOS).
 
 ### Signed-in users
 
-The package does not depend on `firebase_auth`. It asks `tokenProviderFor` once per app, when the app's first
-Firestore instance starts. Without a provider, requests carry no user: enough for the emulator and for open rules.
+Requests carry the signed-in user of the app, with nothing to pass: the auth implementation is registered once as
+the source of the user, and the Firestore, Storage and Realtime Database platform packages of this repository ask
+it when they first work for an app.
 
-**Where the official `firebase_auth` works** (Android, iOS, macOS, Windows, web): take the user from it with
-`FlutterFireAuthTokenProvider` of `cloud_firestore_dart_flutterfire` (in this repository). Firestore then follows
-sign-in, sign-out and a switch of users, as with the official plugin:
+- With `firebase_auth_dart_platform`, `FirebaseAuthDart.use()` registers it, and so does its registration before
+  `main()` on Linux, Windows and macOS.
+- With the official `firebase_auth` (its native implementation), call `FlutterFireBridge.useAuthForAdapters()` of
+  `cloud_firestore_dart_flutterfire`:
 
 ```dart
-import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+// At the start of main(), before the first use of Firebase.
+FlutterFireBridge.useAuthForAdapters();
+CloudFirestoreDart.use();
+```
 
-CloudFirestoreDart.use(
-  tokenProviderFor: (FirebaseApp app) =>
-      FlutterFireAuthTokenProvider(FirebaseAuth.instanceFor(app: app)),
+Register before the first use of a product: the last registration before it is the one asked, and a registration
+after it throws a `StateError`. With nothing registered there is no user (one log line says so), which is enough
+for the emulator and for open rules. The first requests of a start wait until the stored session is read. A **write** (`set`, `add`, `update`,
+`delete`, a batch) issued before that is, however, queued for no user, and is not sent as the restored user: await
+`FirebaseAuth.instance.authStateChanges().first` before the first write of a start.
+
+To keep the user of an app away from these packages, pass `shareUserWithAdapters` to the registration. The unit is
+the app, not the product:
+
+```dart
+FirebaseAuthDart.use(
+  shareUserWithAdapters: (FirebaseApp app) => app.name != 'public',
 );
 ```
 
-The plugin reports a new user a moment after `signInWith...()` completes. When a write right after a sign-in
-must belong to the new user, keep a reference to the provider and `await provider.waitForCurrentUser()` first
-(see the bridge's README).
+`tokenProviderFor` replaces the default for this package: the provider it returns is used, and it must return one
+(null throws a `StateError`). The platform packages of one app share a `firebase_app_dart` app and its token
+provider, so pass the same `tokenProviderFor` to each of them, or to none: a package that was given one throws a
+`StateError` when another package already runs the app as the default user. A `firebase_app_dart` app that the
+application set up itself with its own token provider keeps it.
 
-**On Linux**, where `firebase_auth` has no implementation: sign in with `FirebaseUserAuth` of
-[`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart), a pure-Dart client of
-Firebase Auth, and return it:
+The official plugin reports a new user a moment after `signInWith...()` completes. With `useAuthForAdapters`, when
+a write right after a sign-in must belong to the new user, wait for `authStateChanges()` to report that user first.
+`firebase_auth_dart_platform` has no such gap.
+
+The package does not depend on `firebase_auth`. A provider written by hand, for example the pure-Dart
+`FirebaseUserAuth` of [`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart)
+without the `firebase_auth` API, goes in through `tokenProviderFor`:
 
 ```dart
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
@@ -149,10 +168,6 @@ CloudFirestoreDart.use(tokenProviderFor: (FirebaseApp app) => auth);
 // later
 await auth.signInWithEmailAndPassword(email: email, password: password);
 ```
-
-If a `firebase_app_dart` app with the same name as the FlutterFire app already exists (for example one that
-`FlutterFireBridge.firestore()` set up), it is used with its own token provider, and `tokenProviderFor` is called
-only when that app has none. Both packages map the FlutterFire options the same way, so they agree on that app.
 
 ## How to enforce it in a project
 
@@ -205,6 +220,7 @@ What `cloud_firestore` can ask of a platform implementation, and what this one d
 | Several databases (`instanceFor(databaseId:)`), several apps | implemented, untested (the emulator has one database) |
 | `FirebaseFirestore.setLoggingEnabled` | implemented (switches `cloud_firestore_dart` logging), untested |
 | Signed-in user through `tokenProviderFor`, with a hand-written provider and with `FlutterFireAuthTokenProvider` (fed by a fake user, not the plugin) | implemented, tested that the provider is asked for a token; the emulator runs open rules, so the backend's view of the user is not checked |
+| Signed-in user by default (the registered auth implementation) | implemented; tested without a server: the provider of the shared app is the auth client, and a write issued before the stored session is read stays a write of nobody (`test/default_user_test.dart`) |
 | `firebase_core` on Linux (`DartFirebaseCore`): `initializeApp`, `app`, `apps`, `delete` | implemented, unit-tested |
 | Pipelines (`FirebaseFirestore.pipeline()`) | **not implemented**: throws `UnimplementedError`. Use `package:cloud_firestore_dart/pipelines.dart` directly |
 | `TransactionPlatform.commands` | **not implemented** (`UnimplementedError`); `cloud_firestore` does not read it |

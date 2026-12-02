@@ -63,8 +63,14 @@ Future<void> main() async {
 ```
 
 `use()` takes three optional arguments: `openDatabase` for a disk cache (in memory without it), `tokenProviderFor`
-for the signed-in user (a provider per FlutterFire app; requests carry no user without it), and `useDartCore` to
-force or forbid the Dart `firebase_core`. Call it before the first Firestore operation.
+for a token provider of your own (a provider per FlutterFire app), and `useDartCore` to force or forbid the Dart
+`firebase_core`. Call it before the first Firestore operation.
+
+Requests carry the signed-in user without `tokenProviderFor`, once the auth implementation is registered at the
+start of `main()`: `FirebaseAuthDart.use()` of `firebase_auth_dart_platform`, or
+`FlutterFireBridge.useAuthForAdapters()` of `cloud_firestore_dart_flutterfire` for the official `firebase_auth`.
+With neither, requests carry no user. The adapter's README has the rules (the opt-out, and the first write of a
+start).
 
 ## What to read next
 

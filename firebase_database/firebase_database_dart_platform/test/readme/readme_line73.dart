@@ -7,20 +7,13 @@
 // ignore_for_file: unused_element
 
 import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
-import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 
-// README.md:100
-Future<void> readmeLine100() async {
-  FirebaseDatabaseDart.use(
-    appCheckProviderFor: (FirebaseApp app) {
-      final FirebaseAppCheck appCheck = FirebaseAppCheck.instanceFor(app: app);
-      return FlutterFireAppCheckProvider(
-        getToken: appCheck.getToken,
-        onTokenChange: appCheck.onTokenChange,
-      );
-    },
-  );
+// README.md:73
+Future<void> readmeLine73() async {
+  // At the start of main(), before the first use of Firebase.
+  FlutterFireBridge.useAuthForAdapters();
+  FirebaseDatabaseDart.use();
 }
