@@ -22,7 +22,7 @@ class DefaultFirebaseOptions {
 Future<void> guideLine57() async {
   Future<void> main() async {
     WidgetsFlutterBinding.ensureInitialized();
-    FirebaseDatabaseDart.use(); // not needed on Linux and Windows
+    FirebaseDatabaseDart.use(); // not needed on Linux, Windows and macOS
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     await FirebaseDatabase.instance.ref('notes/today').set('Hello');
   }

@@ -6,15 +6,11 @@ events to the client, and shut it down when the app quits. The samples come from
 [`examples/flutter_notes`](../../examples/flutter_notes/README.md), a small notes app that you
 can run against the emulator, as it was before it moved to `firebase_flutter_dart`.
 
-> **Shorter setup.** [`firebase_flutter_dart`](../../firebase_core/firebase_flutter_dart/) (not
-> published yet) does most of the setup below in one call: the app identity, `FirebaseUserAuth`
-> on the secure store (in memory when the store cannot be used), the SQLite cache in the
-> application support directory, and closing the instances when a desktop app quits. It does not
-> disconnect while the app is paused, and it gets connectivity events only when you pass them.
-> `examples/flutter_notes` now uses it, so the example carries `flutter_secure_storage`, a native
-> plugin: on Linux it needs `libsecret-1-dev` to build, and on macOS the Keychain needs the
-> `keychain-access-groups` entitlement and a signed build (without it the session is kept in
-> memory). This guide still shows the steps by hand, with the plain-Dart packages only.
+> **Shorter setup.** [Setup: Flutter on the pure-Dart clients](setup_flutter_dart.md) does the app identity,
+> `FirebaseUserAuth` on the secure store, the SQLite cache and the shutdown in one call, with
+> [`firebase_flutter_dart`](../../firebase_core/firebase_flutter_dart/) (not published yet). This guide shows
+> the steps by hand, with the plain-Dart packages only. `examples/flutter_notes` uses `firebase_flutter_dart`,
+> so it carries `flutter_secure_storage`, a native plugin; see the setup guide for the platform steps.
 
 The packages of this guide are plain Dart: there is no plugin to register and nothing to
 configure in the native projects except network access. It talks gRPC on Android, iOS, macOS, Linux and Windows,
@@ -63,8 +59,8 @@ Two changes to the projects that `flutter create` makes:
   <uses-permission android:name="android.permission.INTERNET"/>
   ```
 
-With `firebase_flutter_dart` (or `firebase_auth_secure_storage_flutter`), a Linux build also needs
-the libsecret headers: `sudo apt install libsecret-1-dev`.
+With `firebase_flutter_dart` or `firebase_auth_secure_storage_flutter`, the platform steps for the secure store
+(libsecret on Linux, the keychain entitlement on macOS) are in [the setup guide](setup_flutter_dart.md#3-platform-steps).
 
 ## Create the app and the instance before `runApp`
 

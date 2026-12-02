@@ -130,8 +130,8 @@ class City {
   Map<String, Object?> toMap() => {'name': name, 'population': population};
 }
 
-// ../../README.md:201
-Future<void> rootReadmeLine201() async {
+// ../../README.md:207
+Future<void> rootReadmeLine207() async {
   final FirebaseApp app = FirebaseApp.withOptions(
     const FirebaseOptions(apiKey: 'demo-key', appId: '1:1234567890:dart:demo', projectId: 'demo-my-app'),
   );
@@ -1259,8 +1259,8 @@ Future<void> forAiAgentsGuideLine372() async {
   }
 }
 
-// ../../docs/guides/getting_started.md:47
-Future<void> gettingStartedGuideLine47() async {
+// ../../docs/guides/getting_started.md:52
+Future<void> gettingStartedGuideLine52() async {
   final FirebaseApp app = FirebaseApp.withOptions(
     const FirebaseOptions(
       apiKey: '<the Web API key of the project>',
@@ -1274,8 +1274,8 @@ Future<void> gettingStartedGuideLine47() async {
   final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
 }
 
-// ../../docs/guides/getting_started.md:99
-Future<void> gettingStartedGuideLine99() async {
+// ../../docs/guides/getting_started.md:104
+Future<void> gettingStartedGuideLine104() async {
   final CollectionReference<Map<String, Object?>> cities = firestore.collection('cities');
 
   // Writes complete when the backend has acknowledged them.
@@ -1309,16 +1309,16 @@ Future<void> gettingStartedGuideLine99() async {
   await added.delete();
 }
 
-// ../../docs/guides/getting_started.md:143
-Future<void> gettingStartedGuideLine143() async {
+// ../../docs/guides/getting_started.md:148
+Future<void> gettingStartedGuideLine148() async {
   // Writes that the backend has not acknowledged yet are kept in a persistent
   // cache and sent by the next instance; with a memory cache they are lost.
   await firestore.waitForPendingWrites();
   await firestore.terminate();
 }
 
-// ../../docs/guides/getting_started.md:190
-Future<void> gettingStartedGuideLine190() async {
+// ../../docs/guides/getting_started.md:195
+Future<void> gettingStartedGuideLine195() async {
   final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(
     app: app,
     settings: Settings(webExperimentalForceLongPolling: true),
@@ -1851,6 +1851,28 @@ Future<void> serverGuideLine311() async {
     return true;
   });
   print(claimed ? 'mine' : 'taken');
+}
+
+// ../../docs/guides/setup_dart_server.md:27
+Future<void> setupDartServerGuideLine27() async {
+  Future<void> main() async {
+    final FirebaseApp app = FirebaseApp.withOptions(
+      const FirebaseOptions(
+        apiKey: '', // an empty key is not sent
+        appId: '1:1234567890:dart:server',
+        projectId: 'my-project',
+      ),
+    );
+    app.authProvider = applicationDefaultCredentials();
+    final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
+    try {
+      await firestore.doc('cities/SF').set(<String, Object?>{'name': 'San Francisco'});
+      final DocumentSnapshot<Map<String, Object?>> snapshot = await firestore.doc('cities/SF').get();
+      print(snapshot.data());
+    } finally {
+      await firestore.terminate(); // without it the process does not exit
+    }
+  }
 }
 
 // ../../docs/guides/storage.md:25
