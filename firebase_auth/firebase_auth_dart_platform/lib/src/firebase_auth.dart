@@ -5,6 +5,8 @@ import 'package:firebase_auth_platform_interface/firebase_auth_platform_interfac
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     as dart_auth;
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
+    show noAppExists;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:http/http.dart' as http;
@@ -12,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:firebase_auth_dart_platform/src/multi_factor.dart';
 import 'package:firebase_auth_dart_platform/src/phone.dart';
 
+import 'app_binding.dart';
 import 'convert.dart';
 import 'oauth_provider.dart';
 import 'storage.dart';
@@ -105,6 +108,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
       _session = null,
       _config = const DartAuthConfig(),
       _oauthProviders = const <String, dart_auth.OAuthLoopbackProvider>{},
+      _identity = AppIdentity.none(),
       super();
 
   DartFirebaseAuth._(
@@ -114,6 +118,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     this._session,
     this._config,
     this._oauthProviders,
+    this._identity,
   ) : super(appInstance: app);
 
   /// The configuration of the instances created from now on.
@@ -126,65 +131,116 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// changes anything for that app.
   static bool get anyStarted => _instances.isNotEmpty;
 
-  /// The instance of [app], created on first use (`firebase_auth` asks for it
-  /// at the first call on `FirebaseAuth.instanceFor(app: app)`). Its client
-  /// starts to restore the stored session at once, in the background:
-  /// [currentUser] is null until that has finished, and `authStateChanges()`
-  /// waits for it, so code that needs the restored user at start awaits
-  /// `authStateChanges().first`.
-  static DartFirebaseAuth forApp(FirebaseApp app) =>
-      _instances.putIfAbsent(app.name, () {
-        // Read first: a duplicate id throws before anything is created.
-        final Map<String, dart_auth.OAuthLoopbackProvider> providers =
-            <String, dart_auth.OAuthLoopbackProvider>{
-              ...config.oauthProviders,
-              ...providersById(
-                config.oauthProvidersFor?.call(app) ??
-                    const <dart_auth.OAuthLoopbackProvider>[],
-                'oauthProvidersFor',
-              ),
-            };
-        final dart_auth.AuthStorage storage =
-            config.storageFor?.call(app) ?? defaultStorage();
-        final FallbackStorage persistent = FallbackStorage(storage);
-        final FallbackStorage? session = sessionStorageFor(
-          web: kIsWeb,
-          customStorage: config.storageFor != null,
-        );
-        final String key = storageKeyOf(app);
-        final dart_auth.FirebaseUserAuth userAuth = dart_auth.FirebaseUserAuth(
-          apiKey: app.options.apiKey,
-          appId: app.options.appId,
-          // So that an API key limited to the app works.
-          // FlutterFire's options have no Android values: setAndroidApp does.
-          apiKeyHeaders: dart_app.FirebaseOptions(
-            apiKey: app.options.apiKey,
-            appId: app.options.appId,
-            iosBundleId: app.options.iosBundleId,
-          ).apiKeyHeaders,
-          storage: initialStorage(
-            persistent: persistent,
-            session: session,
-            key: key,
+  /// The instance of the app of [app]'s name, created on first use
+  /// (`firebase_auth` asks for it at the first call on
+  /// `FirebaseAuth.instanceFor(app: app)`). Its client starts to restore the
+  /// stored session at once, in the background: [currentUser] is null until
+  /// that has finished, and `authStateChanges()` waits for it, so code that
+  /// needs the restored user at start awaits `authStateChanges().first`.
+  ///
+  /// An instance serves one app only. It is built from the app that
+  /// `firebase_core` has under that name now (its options, its storage, its
+  /// providers), also when [app] is an object kept from an earlier app of the
+  /// name, and it remembers that app ([AppIdentity]). Once that app is
+  /// deleted, or deleted and made again, the instance is retired: it and its
+  /// client have no user, and the next call here makes a new instance for the
+  /// new app.
+  ///
+  /// Throws a [FirebaseException] with the code `no-app` when `firebase_core`
+  /// has no app of that name (it was deleted, or [app] is a fake that was
+  /// never initialized).
+  static DartFirebaseAuth forApp(FirebaseApp app) {
+    final String name = app.name;
+    FirebaseApp current = app;
+    // Whether firebase_core could be asked for the app of the name. A core
+    // that throws something else (a fake) gets the behaviour without an
+    // identity: the instance is built from [app] and lives until dispose().
+    bool asked = true;
+    try {
+      current = Firebase.app(name);
+    } on FirebaseException catch (e) {
+      if (e.code == 'no-app' || e.code == 'not-initialized') {
+        _instances[name]?._retireIfStale();
+        throw noAppExists(name);
+      }
+      asked = false;
+    } on Object {
+      asked = false;
+    }
+    final DartFirebaseAuth? existing = _instances[name];
+    if (existing != null) {
+      if (!existing._retireIfStale()) {
+        return existing;
+      }
+    }
+    // Before the client: the client asks it from its first read on.
+    final AppIdentity identity = asked
+        ? AppIdentity.of(name)
+        : AppIdentity.none();
+    // Read first: a duplicate id throws before anything is created.
+    final Map<String, dart_auth.OAuthLoopbackProvider> providers =
+        <String, dart_auth.OAuthLoopbackProvider>{
+          ...config.oauthProviders,
+          ...providersById(
+            config.oauthProvidersFor?.call(current) ??
+                const <dart_auth.OAuthLoopbackProvider>[],
+            'oauthProvidersFor',
           ),
-          storageKey: key,
-          httpClient: config.httpClient,
-          recaptchaEnterprise:
-              config.recaptchaEnterprise ??
-              (kIsWeb ? inPageRecaptchaEnterprise() : null),
-        );
-        // The error of a failed restore (an unreadable storage) reaches
-        // authStateReady(); the app starts signed out.
-        unawaited(userAuth.restore().catchError((Object _) {}));
-        return DartFirebaseAuth._(
-          app,
-          userAuth,
-          persistent,
-          session,
-          config,
-          Map<String, dart_auth.OAuthLoopbackProvider>.unmodifiable(providers),
-        );
-      });
+        };
+    final dart_auth.AuthStorage storage =
+        config.storageFor?.call(current) ?? defaultStorage();
+    final FallbackStorage persistent = FallbackStorage(storage);
+    final FallbackStorage? session = sessionStorageFor(
+      web: kIsWeb,
+      customStorage: config.storageFor != null,
+    );
+    final String key = storageKeyOf(current);
+    DartFirebaseAuth? made;
+    final dart_auth.FirebaseUserAuth userAuth = dart_auth.FirebaseUserAuth(
+      apiKey: current.options.apiKey,
+      appId: current.options.appId,
+      // So that an API key limited to the app works.
+      // FlutterFire's options have no Android values: setAndroidApp does.
+      apiKeyHeaders: dart_app.FirebaseOptions(
+        apiKey: current.options.apiKey,
+        appId: current.options.appId,
+        iosBundleId: current.options.iosBundleId,
+      ).apiKeyHeaders,
+      storage: initialStorage(
+        persistent: persistent,
+        session: session,
+        key: key,
+      ),
+      storageKey: key,
+      httpClient: config.httpClient,
+      recaptchaEnterprise:
+          config.recaptchaEnterprise ??
+          (kIsWeb ? inPageRecaptchaEnterprise() : null),
+      // The client asks at each read of its user and before each token and
+      // event; at the first false it disposes itself, so a client that
+      // something else holds (a token provider) never serves the next app of
+      // the name. The instance leaves the map first.
+      isCurrent: () {
+        if (identity.isCurrent) {
+          return true;
+        }
+        made?._unpublish();
+        return false;
+      },
+    );
+    // The error of a failed restore (an unreadable storage) reaches
+    // authStateReady(); the app starts signed out.
+    unawaited(userAuth.restore().catchError((Object _) {}));
+    return _instances[name] = made = DartFirebaseAuth._(
+      current,
+      userAuth,
+      persistent,
+      session,
+      config,
+      Map<String, dart_auth.OAuthLoopbackProvider>.unmodifiable(providers),
+      identity,
+    );
+  }
 
   /// The key of the session of [app] in its storage, the one `forApp` of
   /// `FirebaseUserAuth` uses: two apps keep two sessions in one file.
@@ -212,13 +268,59 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   final Map<String, dart_auth.OAuthLoopbackProvider> _oauthProviders;
   final Expando<DartUser> _users = Expando<DartUser>();
 
+  /// The platform app this instance was made for.
+  final AppIdentity _identity;
+
+  /// Takes this instance out of the instances by name, when it is the one
+  /// there.
+  void _unpublish() {
+    final String name = app.name;
+    if (identical(_instances[name], this)) {
+      _instances.remove(name);
+    }
+  }
+
+  /// Retires this instance when the app of its name is no longer the one it
+  /// was made for, and says whether it did: the instance leaves the map
+  /// first, then its client is disposed (it has no user from then on; what
+  /// the dispose throws is dropped).
+  bool _retireIfStale() {
+    if (_identity.isCurrent) {
+      return false;
+    }
+    _unpublish();
+    _client?.dispose().ignore();
+    return true;
+  }
+
   /// The client of this instance's app.
-  dart_auth.FirebaseUserAuth get client =>
-      _client ??
-      (throw StateError(
+  ///
+  /// Throws a [FirebaseException] with the code `no-app` once the app this
+  /// instance was made for is deleted, also when another app of the name
+  /// exists by then: the instance is retired.
+  dart_auth.FirebaseUserAuth get client {
+    final dart_auth.FirebaseUserAuth? userAuth = _client;
+    if (userAuth == null) {
+      throw StateError(
         'This is the registered instance of firebase_auth_dart_platform, '
         'which has no app: use FirebaseAuth.instanceFor(app: ...).',
-      ));
+      );
+    }
+    if (_retireIfStale()) {
+      throw FirebaseException(
+        plugin: 'firebase_auth',
+        code: 'no-app',
+        message:
+            "The Firebase app '${app.name}' that this FirebaseAuth was made "
+            'for has been deleted. Use FirebaseAuth.instanceFor(app: ...) '
+            'with the new app. When that throws this error too, the '
+            'FirebaseAuth of the name was first used while an app of the '
+            'name was being deleted, and firebase_auth keeps it: the name '
+            'has no FirebaseAuth until the program restarts.',
+      );
+    }
+    return userAuth;
+  }
 
   /// The [client] while [uid] is its signed-in user. Throws `no-current-user`
   /// once another user (or nobody) is signed in, like the native
@@ -380,7 +482,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   void sendAuthChangesEvent(String appName, UserPlatform? userPlatform) {}
 
   @override
-  String? get tenantId => _client?.tenantId;
+  String? get tenantId => _client == null ? null : client.tenantId;
 
   @override
   set tenantId(String? tenantId) => client.tenantId = tenantId;
