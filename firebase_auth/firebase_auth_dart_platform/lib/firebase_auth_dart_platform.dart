@@ -29,6 +29,7 @@
 /// @docImport 'src/storage.dart';
 library;
 
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
@@ -181,8 +182,37 @@ abstract final class FirebaseAuthDart {
   /// an API key limited to the app accepts the requests: call it before
   /// `Firebase.initializeApp`.
   ///
+  /// **The signed-in user of the other products.** This call also makes the
+  /// user of each app the default user of the Firestore, Storage and Realtime
+  /// Database platform packages of this repository
+  /// (`cloud_firestore_dart_platform`, `firebase_storage_dart_platform`,
+  /// `firebase_database_dart_platform`): a package that was given no
+  /// `tokenProviderFor` sends its requests as the user of
+  /// `FirebaseAuth.instanceFor(app: app)`, also when the product is used
+  /// before `FirebaseAuth` (the instance is created then, and its stored
+  /// session restored). [shareUserWithAdapters] is the opt-out: return false
+  /// for a FlutterFire app whose products send no user. The unit is the app,
+  /// not the product: for one product without a user next to one with, use a
+  /// second app (`Firebase.initializeApp(name: ...)`). Analytics is not part
+  /// of it: a relay request carries the ID token only with
+  /// `FirebaseAnalyticsDart.configure(tokenProviderFor: ...)`.
+  ///
+  /// Requests issued while the stored session is still read wait for it (a
+  /// storage read that does not return, such as a keyring prompt left open,
+  /// holds them). One case is not covered: a Firestore **write** (`set`,
+  /// `add`, `update`, `delete`, a batch) issued before the restore ends is
+  /// queued for no user and is not sent as the restored user. Await
+  /// `FirebaseAuth.instance.authStateChanges().first` before the first
+  /// Firestore write of a start.
+  ///
+  /// When `firebase_core` loses the app under a product (its delete started),
+  /// the product fails with `no-app` and does not start. After a delete of
+  /// the default app outside the web, which always fails, the products keep
+  /// the disposed client and send nothing as a user until the restart.
+  ///
   /// Throws a [StateError] when the instance of an app has already been
-  /// created: the configuration is read then.
+  /// created (the configuration is read then), or when one of those products
+  /// was already used: the source of its user is fixed at its first use.
   static void use({
     AuthStorageFactory? storageFor,
     http.Client? httpClient,
@@ -193,6 +223,7 @@ abstract final class FirebaseAuthDart {
     SecurePresenter? presenter,
     AppVerification? appVerification,
     RecaptchaEnterpriseVerification? recaptchaEnterprise,
+    bool Function(FirebaseApp app)? shareUserWithAdapters,
   }) {
     final Map<String, OAuthLoopbackProvider> byId = providersById(
       oauthProviders,
@@ -201,9 +232,13 @@ abstract final class FirebaseAuthDart {
     if (DartFirebaseAuth.anyStarted) {
       throw StateError(
         'FirebaseAuthDart.use must be called before the first use of '
-        'FirebaseAuth.',
+        'FirebaseAuth, Firestore, Storage and Realtime Database.',
       );
     }
+    // Before anything changes: it throws once a product read the resolver.
+    dart_app.HostAuth.register(
+      (Object hostApp) => _userOf(hostApp, shareUserWithAdapters),
+    );
     DartFirebaseAuth.config = DartAuthConfig(
       storageFor: storageFor,
       httpClient: httpClient,
@@ -224,6 +259,34 @@ abstract final class FirebaseAuthDart {
         DartPhoneMultiFactorGenerator();
     TotpMultiFactorGeneratorPlatform.instance = DartTotpMultiFactorGenerator();
     RecaptchaVerifierFactoryPlatform.instance = DartRecaptchaVerifierFactory();
+  }
+
+  /// The default user of the product adapters for [hostApp] (`HostAuth` of
+  /// `firebase_app_dart`): the client of the app, created now when
+  /// `FirebaseAuth` was not used yet; null for an app that [share] opted out.
+  static dart_app.AuthTokenProvider? _userOf(
+    Object hostApp,
+    bool Function(FirebaseApp app)? share,
+  ) {
+    if (hostApp is! FirebaseApp) {
+      throw StateError(
+        'firebase_auth_dart_platform was asked for the user of '
+        '${hostApp.runtimeType}, which is not a FirebaseApp of firebase_core.',
+      );
+    }
+    if (share != null && !share(hostApp)) {
+      return null;
+    }
+    if (!isRegistered) {
+      throw StateError(
+        'firebase_auth_dart_platform is no longer the FirebaseAuth '
+        'implementation (FirebaseAuthPlatform.instance was replaced after '
+        'FirebaseAuthDart.use): there is no user to send. Pass '
+        'tokenProviderFor to the product, or register one auth '
+        'implementation.',
+      );
+    }
+    return DartFirebaseAuth.forApp(hostApp).client;
   }
 
   /// The `FirebaseUserAuth` behind `FirebaseAuth.instanceFor(app: app)`, for
