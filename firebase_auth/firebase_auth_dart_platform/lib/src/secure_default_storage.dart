@@ -114,7 +114,11 @@ class SecureStoreMarker {
 /// The session file as the storage that `SecureAuthStorage` moves the
 /// sessions from: deleting a session from it (after it moved, or after a
 /// sign-out reached the store) marks it `secure` first, so that from then on
-/// the file is never read for it, even when the store cannot be opened.
+/// the file is never read for it, even when the store cannot be opened. A
+/// mark that cannot be written is printed, and the session is deleted from
+/// the file all the same: the store holds the copy that was read back, or the
+/// user signed out, and a session left in the file would move back into the
+/// store at the next start.
 class MarkingFileStorage implements AuthStorage {
   /// The session file [file], marked in [marker].
   MarkingFileStorage(this.file, this.marker);
@@ -131,7 +135,15 @@ class MarkingFileStorage implements AuthStorage {
   @override
   Future<void> write(String key, String? value) async {
     if (value == null) {
-      await marker.mark(key, SessionMark.secure);
+      try {
+        await marker.mark(key, SessionMark.secure);
+      } on Exception catch (e) {
+        debugPrint(
+          'firebase_auth_dart_platform: the marker of the secure store could '
+          'not be written (${storageErrorReason(e)}); the session is deleted '
+          'from the old session file all the same.',
+        );
+      }
     }
     await file.write(key, value);
   }
@@ -164,8 +176,9 @@ class MarkingFileStorage implements AuthStorage {
 ///
 /// [legacyFile] is the session file of earlier versions, which kept the
 /// sessions there in plaintext. With the store available, [secure] moves a
-/// session found in it into the store and deletes it from the file. Nothing
-/// else reads it, and nothing writes a session to it.
+/// session found in it into the store and deletes it from the file; when the
+/// store already holds a session, that one is returned and the file's is
+/// deleted. Nothing else reads it, and nothing writes a session to it.
 ///
 /// The [marker] (null where there is no session file) keeps, for each
 /// session key, whether its session lives in the secure store:
@@ -247,7 +260,13 @@ class SecureDefaultStorage implements AuthStorage {
     final SessionMark? mark = await marker?.markOf(key);
     switch (mark) {
       case null:
-        return secure.read(key);
+        final String? value = await secure.read(key);
+        if (value != null) {
+          // The store's session wins over a copy the file still holds (an
+          // install from before the marker): the copy is deleted now.
+          await _deleteFromFile(key);
+        }
+        return value;
       case SessionMark.signOut:
         await direct.write(key, null);
         await _deleteFromFile(key);

@@ -3,8 +3,11 @@
 // and SecureAuthStorage in front of it), with the old session file and the
 // marker as real files in a temporary directory. When the store is unavailable
 // the session is kept in memory and no file holds it: the tests named TB0 to
-// TB9 are those of the design note of 2026-12-02, section B (TB8, on a real
-// Secret Service, is not here: it needs a built Linux app).
+// TB9 are those of the design note of 2026-12-02, section B. TB8 (a real
+// locked keyring) is not here and not in CI: the secure-storage-linux job runs
+// the pure Dart packages on a Secret Service, and the Flutter plugin's native
+// Linux code needs a built Linux app, so the error shapes of a locked keyring
+// (KeyringLocked, secret_service_get_sync) are those of the plugin's source.
 //
 // On Android, iOS, macOS and Linux the plugin talks to native code over that
 // channel, so the fake stands where the native side is. The Windows
@@ -359,14 +362,53 @@ void main() {
       expect(File(sessionFile).existsSync(), isFalse);
     });
 
-    test('when both hold a session, the secure one wins and the file is left '
-        'alone', () async {
-      await seedFile(_key, _session);
+    test('when both hold a session, the secure one wins and the file loses '
+        'its copy', () async {
+      await seedFile(_key, _tokenSession);
       seedSecure(_key, _secureSession);
       final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
       expect(await storage.read(_key), _secureSession);
       expect(store.valueOf(_key), _secureSession);
-      expect(await fileValue(_key), _session);
+      expect(await fileValue(_key), isNull);
+      expect(_filesContaining(dir, _token), isEmpty);
+    });
+
+    test('a marker that cannot be written: the moved session is deleted from '
+        'the file all the same, and a sign-out is not undone at the next '
+        'start', () async {
+      await seedFile(_key, _tokenSession);
+      // A directory where the marker file should be: its write fails.
+      File('$sessionFile.secure/in-the-way').createSync(recursive: true);
+      final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
+
+      expect(await storage.read(_key), _tokenSession);
+      expect(store.valueOf(_key), _tokenSession);
+      expect(_filesContaining(dir, _token), isEmpty);
+      expect(printed.single, contains('marker of the secure store could not'));
+      expect(printed.single, isNot(contains(_key)));
+
+      await storage.write(_key, null);
+      expect(store.valueOf(_key), isNull);
+
+      expect(await restart().read(_key), isNull);
+      expect(store.valueOf(_key), isNull);
+      expect(_filesContaining(dir, _token), isEmpty);
+    });
+
+    test('a marker that cannot be written and a session in both: a sign-out '
+        'deletes the file\'s copy too', () async {
+      await seedFile(_key, _tokenSession);
+      seedSecure(_key, _secureSession);
+      File('$sessionFile.secure/in-the-way').createSync(recursive: true);
+      // The storage `SecureAuthStorage` deletes from at a sign-out.
+      final MarkingFileStorage old = MarkingFileStorage(
+        FileAuthStorage(sessionFile),
+        SecureStoreMarker(FileAuthStorage('$sessionFile.secure')),
+      );
+      await old.write(_key, null);
+      expect(await fileValue(_key), isNull);
+      expect(_filesContaining(dir, _token), isEmpty);
+      expect(printed.single, contains('marker of the secure store could not'));
     });
   });
 
