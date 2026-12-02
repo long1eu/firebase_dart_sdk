@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Cloud Storage platform
   interface: the official firebase_storage API on Linux, or on any platform you
   choose.
-version: 0.2.3
+version: 0.3.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_storage/firebase_storage_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

@@ -1,3 +1,10 @@
+## 0.3.0
+
+- **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct
+  dependency, it replaces the native implementation inside `firebase_storage`, which leaves the build, with no code in
+  `main()`; `firebase_core` stays native. As a transitive dependency the native one still wins, and the app calls
+  `use()` as before. Not run on macOS yet.
+
 ## 0.2.3
 
 - **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted

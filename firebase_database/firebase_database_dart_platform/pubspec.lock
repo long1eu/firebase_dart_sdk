@@ -175,6 +175,14 @@ packages:
       relative: true
     source: path
     version: "0.2.4"
+  firebase_app_identity:
+    dependency: transitive
+    description:
+      name: firebase_app_identity
+      sha256: "75afde890cb1bc511b58990352b9559f0913269428f0f11873db369a4cf55b36"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   firebase_auth:
     dependency: "direct dev"
     description:
@@ -189,7 +197,7 @@ packages:
       path: "../../firebase_auth/firebase_auth_dart_platform"
       relative: true
     source: path
-    version: "0.2.3"
+    version: "0.3.0"
   firebase_auth_platform_interface:
     dependency: transitive
     description:

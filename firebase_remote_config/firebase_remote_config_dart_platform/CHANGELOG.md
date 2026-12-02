@@ -1,3 +1,14 @@
+## 0.2.0
+
+- **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct
+  dependency, it replaces the native implementation inside `firebase_remote_config`, which leaves the build, with no code in
+  `main()`; `firebase_core` stays native. As a transitive dependency the native one still wins, and the app calls
+  `use()` as before. Not run on macOS yet.
+- On Android, `use()` has `Firebase.initializeApp` first read the app's package name and signing SHA-1 through
+  `firebase_app_identity` (new dependency) and pass them to `FirebaseOptions.setAndroidApp`, once, so that an API key
+  limited to the app accepts the requests. The app no longer calls `AppIdentity.setAndroidApp()` itself; it calls
+  `use()` before `Firebase.initializeApp`. Nothing changes on other platforms or under `flutter test`.
+
 ## 0.1.0
 
 - First version: an implementation of `FirebaseRemoteConfigPlatform` (the platform interface of the official

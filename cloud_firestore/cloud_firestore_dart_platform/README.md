@@ -11,7 +11,7 @@ implementation of their own: add it to `pubspec.yaml` and it registers itself. O
 dependency on it also registers itself, in place of FlutterFire's native plugin. On Android, iOS and the web it is
 an opt-in through `CloudFirestoreDart.use()`, for one Dart implementation everywhere. It is not affiliated with or endorsed by Google or Firebase.
 
-> **Status: 0.1.4; built against the 0.2 API of `cloud_firestore_dart`.** Tested with `flutter test` against the Firestore emulator through the
+> **Status: 0.2.0; built against the 0.2 API of `cloud_firestore_dart`.** Tested with `flutter test` against the Firestore emulator through the
 > classes of `cloud_firestore` 7.1.0. Tried on Debian 13 (trixie), x86_64, Flutter 3.44.9, on 2026-11-16: the Linux
 > desktop app [`examples/flutterfire_on_linux`](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/flutterfire_on_linux)
 > built in debug, registered this package automatically and passed its integration tests (live list, writes, batch,
@@ -36,7 +36,7 @@ Add it next to the official packages:
 dependencies:
   cloud_firestore: ^7.1.0
   firebase_core: ^5.1.0
-  cloud_firestore_dart_platform: ^0.1.4
+  cloud_firestore_dart_platform: ^0.2.0
 ```
 
 **On Linux** nothing else is needed: Flutter calls `CloudFirestoreDart.registerWith()` before `main()`. Pass the

@@ -1,5 +1,14 @@
-## Unreleased
+## 0.3.0
 
+- **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct
+  dependency, it replaces the native implementation inside `firebase_auth`, which leaves the build, with no code in
+  `main()`; `firebase_core` stays native. As a transitive dependency the native one still wins, and the app calls
+  `use()` as before. Not run on macOS yet.
+- On Android, `use()` has `Firebase.initializeApp` first read the app's package name and signing SHA-1 through
+  `firebase_app_identity` (new dependency) and pass them to `FirebaseOptions.setAndroidApp`, once, so that an API key
+  limited to the app accepts the requests. The app no longer calls `AppIdentity.setAndroidApp()` itself; it calls
+  `use()` before `Firebase.initializeApp`. Nothing changes on other platforms or under `flutter test`.
+- Needs Flutter 3.38 (that of `firebase_app_identity`).
 - **Security, breaking:** the default storage never writes a session to a file. When the probe finds the secure
   store unavailable (no plugin, no Secret Service, a locked keyring, a macOS build without the keychain entitlement,
   Windows without an interactive logon, no services binding), the session is kept in memory until the program ends

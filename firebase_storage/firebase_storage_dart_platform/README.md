@@ -12,7 +12,7 @@ of their own: add it to `pubspec.yaml` and it registers itself. On Windows and m
 registers itself, in place of FlutterFire's native plugin. On Android and iOS it is an opt-in through
 `FirebaseStorageDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
 
-> **Status: 0.1.2.** Unit-tested with `flutter test` through the classes of `firebase_storage` 14.1.0
+> **Status: 0.3.0.** Unit-tested with `flutter test` through the classes of `firebase_storage` 14.1.0
 > (`firebase_storage_platform_interface` 6.1.0), against a fake backend. The client underneath is tested against the
 > Storage emulator in its own package. This package has not yet run in a Linux desktop build, against the emulator,
 > or against a production project.
@@ -23,7 +23,7 @@ registers itself, in place of FlutterFire's native plugin. On Android and iOS it
 dependencies:
   firebase_core: ^5.1.0
   firebase_storage: ^14.1.0
-  firebase_storage_dart_platform: ^0.2.3
+  firebase_storage_dart_platform: ^0.3.0
 ```
 
 **On Linux** nothing else is needed for open rules or the emulator: Flutter calls `FirebaseStorageDart.registerWith()`
