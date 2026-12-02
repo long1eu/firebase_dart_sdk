@@ -41,7 +41,7 @@ flutter:
 dependencies:
   # Local development resolves firebase_database_dart and firebase_app_dart
   # from the sibling packages through pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.4
+  firebase_app_dart: ^0.2.5
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
   firebase_database_dart: ^0.2.0

@@ -117,7 +117,7 @@ packages:
       path: "../../firebase_core/firebase_app_dart"
       relative: true
     source: path
-    version: "0.2.4"
+    version: "0.2.5"
   firebase_app_identity:
     dependency: transitive
     description:

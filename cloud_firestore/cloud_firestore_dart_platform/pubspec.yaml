@@ -48,7 +48,7 @@ dependencies:
   cloud_firestore_dart_sqlite: ^0.1.5
   cloud_firestore_platform_interface: ^8.1.0
   collection: ^1.18.0
-  firebase_app_dart: ^0.2.4
+  firebase_app_dart: ^0.2.5
   # Reads the app's package name and signing SHA-1 on Android for an API key
   # limited to the app (src/app_identity.dart). Resolved from the sibling
   # directory through pubspec_overrides.yaml.
