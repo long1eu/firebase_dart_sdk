@@ -735,8 +735,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<void> _restore() async {
     // A sign-in or sign-out that starts while the storage is read wins: the read session is dropped.
     final int attempt = _signInAttempt;
-    // A sign-out that failed to delete the stored session: delete it, never load it.
-    await _retryOwedDeletes();
+    // A sign-out that failed to delete the stored session: delete it, never load it. Only awaited when one is owed,
+    // so that the read below starts in the same microtask as restore(), as before.
+    if (_owedDeletes.isNotEmpty) {
+      await _retryOwedDeletes();
+    }
     if (_disposed) {
       return;
     }
@@ -4027,6 +4030,9 @@ class _Lane {
 
   Future<void> _tail = Future<void>.value();
 
+  /// The calls issued and not yet finished.
+  int _pending = 0;
+
   /// The item whose content is known, or null when it is not known.
   Object? _item;
 
@@ -4035,9 +4041,18 @@ class _Lane {
 
   /// Runs [call] after the calls issued before it have finished (successfully or not). A call that never finishes
   /// holds up the key for good.
+  ///
+  /// With none pending, [call] starts at once, in the same microtask: the storage is called as early as without the
+  /// lane (a storage may hand out a future made before the call, whose error would otherwise be reported as
+  /// unhandled before anybody listens to it).
   Future<T> run<T>(Future<T> Function() call) {
-    final Future<T> result = _tail.then((_) => call());
-    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    final Future<T> result = _pending == 0
+        ? Future<T>.sync(call)
+        : _tail.then((_) => call());
+    _pending++;
+    _tail = result
+        .then<void>((_) {}, onError: (Object _) {})
+        .whenComplete(() => _pending--);
     return result;
   }
 
