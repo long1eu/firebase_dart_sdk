@@ -827,8 +827,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
       _checkNotDisposed();
     } while (!identical(moved, _session));
     _storage = storage;
-    // The session is stored now, also when an earlier write to the old storage had failed.
+    // The session is stored now, also when an earlier write to the old storage had failed. A failed restore read
+    // was of the old storage, not of this one.
     _unsaved = false;
+    _restoreFailed = false;
     _followStorage();
     await _write(previous, null, owner: true, ownerUid: moved?.user.uid);
     await _retryOwedDeletes();
@@ -922,8 +924,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
     }
     final int attempt = _signInAttempt;
     await _runBeforeStateCallbacks(null);
-    if (attempt != _signInAttempt || _session == null || _disposed) {
-      // Another sign-in or sign-out started while the callbacks ran.
+    if (attempt != _signInAttempt || _session == null || _closed) {
+      // Another sign-in or sign-out started while the callbacks ran, or the client was closed (a stale client
+      // throws below instead of reporting a sign-out that deleted nothing).
+      _checkNotDisposed();
       return;
     }
     // A sign-in that started before and is still in flight is overtaken.
@@ -3436,7 +3440,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
         }
         _unsaved = true;
         // A write dropped at its turn leaves _unsaved as it is: set by the newer call that won, else still true.
-        if (await _writeStored(session, update: update)) {
+        if (await _writeStored(session, update: update) &&
+            identical(session, _session)) {
           _unsaved = false;
           // What the storage holds is known again.
           _restoreFailed = false;
