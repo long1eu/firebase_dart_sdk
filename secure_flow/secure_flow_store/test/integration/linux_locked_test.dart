@@ -13,7 +13,7 @@ import 'store_contract.dart';
 /// gnome-keyring-daemon and gdbus (libglib2.0-bin).
 void main() {
   test(
-    'a locked collection reads as locked, not as no secret, and keeps the item',
+    'a locked collection reads and deletes as locked, and keeps the item',
     skip: integrationSkip(),
     () async {
       final Directory home = await Directory.systemTemp.createTemp('sfs_home');
@@ -56,6 +56,7 @@ void main() {
       expect(locked, contains('read=locked'));
       expect(locked, contains('probe=locked'));
       expect(locked, contains('write=locked'));
+      expect(locked, contains('delete=locked'));
 
       // A run that does not unlock the keyring sees it locked too.
       final String stillLocked = await session('check', unlock: false);

@@ -15,6 +15,7 @@
 /// );
 /// switch (probe.availability) {
 ///   case SecretStoreAvailability.available:
+///   case SecretStoreAvailability.deletesUnverified: // deletes will fail
 ///     print(await store.read('token')); // null: there is no token
 ///   case SecretStoreAvailability.unavailable:
 ///     // No store this run: keep a new token in memory. The store may still
@@ -41,4 +42,5 @@ export 'src/probe.dart'
         SecretStoreProbe,
         SecretStoreProbeException,
         probeSecretStore;
-export 'src/secret_store.dart' show SecretStore, SecretStoreError;
+export 'src/secret_store.dart'
+    show SecretStore, SecretStoreError, SecretStoreOutcome;

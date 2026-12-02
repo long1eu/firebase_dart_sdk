@@ -20,6 +20,10 @@ Future<void> main() async {
   switch (probe.availability) {
     case SecretStoreAvailability.available:
       break;
+    case SecretStoreAvailability.deletesUnverified:
+      // The store works, but a delete cannot be shown to have happened (on
+      // Linux in a Flatpak or a snap, for example): the delete below throws.
+      stderr.writeln('Deletes cannot be verified here: ${probe.error}');
     case SecretStoreAvailability.unavailable:
       // No store this run. It may still hold a secret from another run:
       // keep a new one in memory, and delete or replace nothing elsewhere.
@@ -34,5 +38,6 @@ Future<void> main() async {
   await store.write('refresh-token', 'a secret value');
   final String? back = await store.read('refresh-token');
   stdout.writeln(back == null ? 'Nothing stored.' : 'Stored and read back.');
+  // A delete that throws may have left the secret in the store.
   await store.delete('refresh-token');
 }

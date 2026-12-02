@@ -116,11 +116,36 @@ void main() {
     expect(store.secrets, isEmpty);
   });
 
-  test('a failed delete is reported as the delete', () async {
+  test('a failed delete does not decide: deletesUnverified', () async {
     store.failures['delete'] = _storeDown;
     final SecretStoreProbe result = await probe();
-    expect(result.availability, SecretStoreAvailability.unavailable);
+    expect(result.availability, SecretStoreAvailability.deletesUnverified);
     expect(result.operation, 'delete');
+    expect(result.error, same(_storeDown));
+    expect(result.isAvailable, isFalse);
+  });
+
+  test('a sandbox: the delete cannot be verified, not unreachable', () async {
+    // What the Linux store throws for every delete where libsecret may use
+    // its file backend: before, the probe said unreachable, and a caller
+    // that fell back on that kept its secrets in a plain file.
+    const SecretStoreError unverified = SecretStoreError(
+      function: 'secret_password_clear_sync',
+      domain: 'g-io-error-quark',
+      status: 15,
+      message: 'the delete could not be checked',
+      outcome: SecretStoreOutcome.unverified,
+    );
+    store.failures['delete'] = unverified;
+    final SecretStoreProbe result = await probe();
+    expect(result.availability, SecretStoreAvailability.deletesUnverified);
+    expect(result.error, same(unverified));
+  });
+
+  test('a delete failing as other is deletesUnverified, not thrown', () async {
+    store.failures['delete'] = _perValue;
+    final SecretStoreProbe result = await probe();
+    expect(result.availability, SecretStoreAvailability.deletesUnverified);
   });
 
   test('a probe that reads back different is thrown', () async {

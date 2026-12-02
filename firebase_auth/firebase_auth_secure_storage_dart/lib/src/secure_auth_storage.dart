@@ -27,7 +27,9 @@ typedef MigrationIssueHandler =
 /// The constructor does no I/O: the namespace is worked out, and the store
 /// loaded and first used, at the first [read] or [write]. A store that is
 /// missing or locked fails that call with a [SecureAuthStorageException];
-/// [isAvailable] asks the store before the first session is read.
+/// [isAvailable] asks the store before the first session is read. When it is
+/// false, stop: do not keep the session in a file for this run instead (see
+/// the README).
 ///
 /// With [migrateFrom], a read of a key that the secure store does not have
 /// moves the session from that storage: it is read there, written to the
@@ -41,6 +43,11 @@ typedef MigrationIssueHandler =
 /// * Every exception of the store becomes a [SecureAuthStorageException]
 ///   that names the platform and the remedy. The value is never written
 ///   anywhere else instead.
+/// * The store fails a delete (a sign-out; on Linux also a delete that
+///   libsecret reported as done but whose check found the session still
+///   there, locked, or could not be made): the exception is thrown after the
+///   key was deleted from [migrateFrom], and the store must be taken to hold
+///   the session still.
 /// * The store fails while a session is moved: the exception is thrown, and
 ///   [migrateFrom] is left as it was.
 /// * The value read back differs: the copy in the store is deleted,
@@ -156,11 +163,19 @@ class SecureAuthStorage implements AuthStorage {
   /// same program that probe at the same time do not read each other's
   /// value.
   ///
-  /// Returns false when a step fails with a [SecureAuthStorageException]
-  /// whose `isUnavailable` is true (nothing is left behind then, unless the
-  /// delete itself failed). Any other failure is thrown, as is a value that
-  /// reads back different (a [SecureAuthStorageException] for `read`): the
-  /// store is there but misbehaves, and a fallback would hide that.
+  /// Returns false when the write or the read fails with a
+  /// [SecureAuthStorageException] whose `isUnavailable` is true. Any other
+  /// failure of them is thrown, as is a value that reads back different (a
+  /// [SecureAuthStorageException] for `read`): the store is there but
+  /// misbehaves, and a fallback would hide that.
+  ///
+  /// The delete of the probe entry does not decide: when the write and the
+  /// read work and only the delete fails (on Linux, a delete that could not
+  /// be verified, as in every Flatpak or snap), it returns true. The store is
+  /// then the one to use, and a sign-out on it throws.
+  ///
+  /// False is not a reason to keep the session in a file instead: a session,
+  /// or a sign-out not done yet, may be in the store from another run.
   Future<bool> isAvailable() => _serial(() async {
     final SecretStoreProbe probe;
     try {
@@ -181,7 +196,8 @@ class SecureAuthStorage implements AuthStorage {
             : e.cause,
       );
     }
-    if (probe.isAvailable) {
+    if (probe.isAvailable ||
+        probe.availability == SecretStoreAvailability.deletesUnverified) {
       return true;
     }
     final SecureAuthStorageException failure = SecureAuthStorageException(
@@ -215,14 +231,19 @@ class SecureAuthStorage implements AuthStorage {
 
   Future<void> _write(String key, String? value) async {
     final String account = storageKeyFor(key);
-    if (value == null) {
-      await _secure('delete', () => store.delete(account));
-    } else {
+    if (value != null) {
       await _secure('write', () => store.write(account, value));
+      return;
     }
-    final AuthStorage? old = migrateFrom;
-    if (value == null && old != null) {
-      await _deleteOld(old, key);
+    try {
+      await _secure('delete', () => store.delete(account));
+    } finally {
+      // Also when the store failed to delete: a copy in the old storage
+      // must not be moved back as the session at a later read.
+      final AuthStorage? old = migrateFrom;
+      if (old != null) {
+        await _deleteOld(old, key);
+      }
     }
   }
 

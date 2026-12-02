@@ -5,14 +5,17 @@ Flutter: generic passwords of the login keychain on macOS, the Secret Service (l
 with DPAPI on Windows, all called through `dart:ffi`. It depends on no Firebase package.
 
 It is the store of [`firebase_auth_secure_storage_dart`](../../firebase_auth/firebase_auth_secure_storage_dart), lifted
-out of it unchanged so that other packages of the `secure_flow` family can keep tokens in it. A Flutter app that needs
+out of it (with the checks of Linux deletes and empty reads added) so that other packages of the `secure_flow` family can keep tokens in it. A Flutter app that needs
 Android, iOS or the data-protection keychain of signed macOS apps uses a plugin such as `flutter_secure_storage`
 instead.
 
 > **Status: 0.1.0, not published yet.** Unit-tested with fakes on any system. The integration tests run against the
 > real store of each system in CI, on GitHub-hosted runners: libsecret with gnome-keyring on Ubuntu (a locked
 > collection included) and DPAPI on Windows, both required; the login keychain and a locked throwaway keychain on
-> macOS, in a job that is allowed to fail. See [Integration tests](#integration-tests).
+> macOS, in a job that is allowed to fail. See [Integration tests](#integration-tests). The checks of
+> [Linux deletes and empty reads](#deletes-and-empty-reads-on-linux) run in those tests only on gnome-keyring
+> (unlocked, and a locked login collection); KeePassXC, KWallet and a sandbox are covered by unit tests with fakes
+> only.
 
 ## Use
 
@@ -34,6 +37,7 @@ Future<String?> loadToken() async {
   );
   switch (probe.availability) {
     case SecretStoreAvailability.available:
+    case SecretStoreAvailability.deletesUnverified: // its deletes will throw
       return store.read('refresh-token'); // null: there is no token
     case SecretStoreAvailability.unavailable:
       // No store in this run. It may still hold a token from another run or
@@ -48,15 +52,18 @@ Future<String?> loadToken() async {
 }
 ```
 
-**Branch on the probe.** Read a missing secret as "no secret" only after a probe of this run said `available`, and
-keep data elsewhere (in memory) only when it said `unavailable`. `locked` and `unreachable` mean the store may hold a
+**Branch on the probe.** Read a missing secret as "no secret" only after a probe of this run said `available` or
+`deletesUnverified`, and keep data elsewhere (in memory) only when it said `unavailable`. `deletesUnverified` is a
+store that reads and writes but whose delete of the probe failed (on Linux: see [Deletes](#deletes-and-empty-reads-on-linux)):
+it is still the store to use, and its deletes throw. `locked` and `unreachable` mean the store may hold a
 secret that cannot be read now. Do not branch on `isUnavailable` of `firebase_auth_secure_storage_dart`: for its own
 compatibility it also counts a locked Linux collection, an unreachable Secret Service and a file DPAPI refuses to
 decrypt as unavailable. A `switch` over `SecretStoreAvailability` or `SecretStoreFailure` should list every value, so
 that a value added later fails to compile instead of falling into a default.
 
 `SecretStore` has three calls: `read(account)` (null when there is none), `write(account, secret)` (replaces the one
-it had) and `delete(account)` (nothing happens when there is none). Secrets are UTF-8 strings. Creating the store does
+it had) and `delete(account)` (nothing happens when there is none; when it throws, take the secret to be there
+still). Secrets are UTF-8 strings. Creating the store does
 no I/O: the native library is loaded at the first call. The calls are synchronous inside the library and block the
 isolate while the store answers. Implement `SecretStore` to use another store, or a fake in tests.
 
@@ -100,9 +107,10 @@ ever put in an exception. `classifySecretStoreFailure(error)` says what the fail
 | | Linux | no session bus: `g-io-error-quark` 1 (the socket does not exist) or 39 (refused), or 0 with "Cannot autolaunch" (no address and no display) |
 | | Windows | `CryptProtectData` with `ERROR_ACCESS_DENIED` (5): no interactive logon; `LOCALAPPDATA` not set |
 | `locked` | macOS | `errSecInteractionNotAllowed` (-25308): a locked keychain that cannot prompt |
-| | Linux | `secret-error` 2: a locked collection, for a write, and for a read that finds nothing while the default collection is locked |
+| | Linux | `secret-error` 2: a locked collection, for a write; a delete or a read that finds nothing whose check found a locked item or collection (`outcome` `lockedItem` or `mayBeLocked`) |
 | | Windows | `CryptUnprotectData` with `ERROR_ACCESS_DENIED` (5): a file written in the user's desktop session, read from a service or a scheduled task |
-| `unreachable` | Linux | any other `g-io-error-quark` (a timeout, a cancelled call, a closed connection) or `g-dbus-error-quark` error (no Secret Service on the bus yet, no reply, access denied, gnome-keyring without a login collection) |
+| `unreachable` | any | an `outcome` of `stillThere` or `unverified` (the checks of the Linux store) |
+| | Linux | any other `g-io-error-quark` (a timeout, a cancelled call, a closed connection) or `g-dbus-error-quark` error (no Secret Service on the bus yet, no reply, access denied, gnome-keyring without a login collection) |
 | `other` | any | everything else, which may concern one stored value: a value that does not decrypt or is not UTF-8, a file that cannot be read, a denied or cancelled prompt on macOS |
 
 Only `unavailable` means that nothing stored can be read in this run, and even then the store may hold secrets from
@@ -118,16 +126,54 @@ Two cases read as "no secret" without an error, which only a probe catches:
 
 - **macOS outside the user's session.** Under `sudo` or in a LaunchDaemon the login keychain is not searched, so a
   stored item reads as absent (`errSecItemNotFound`, -25300); the probe's write goes to another keychain or fails.
-- **Linux before libsecret 0.19**, or a Secret Service that does not say whether its default collection is locked: a
-  locked collection reads as null there.
+- **Linux, KeePassXC:** an item in a database that is not open, or in a group that is not exposed to the Secret
+  Service, is invisible to every call and to the checks below.
+- **Linux in a sandbox** (a Flatpak, a snap, `SECRET_BACKEND` set): a read that finds nothing and whose checks fail
+  is "no secret", as libsecret's file backend has nothing locked to hide; see below.
+
+## Deletes and empty reads on Linux
+
+libsecret reports no error for an item it cannot reach: `secret_password_lookup_sync` returns no secret for an item in
+a collection it cannot unlock, and `secret_password_clear_sync` skips a locked item and returns FALSE, as it does for
+no item at all (and TRUE when it deleted one copy and skipped a locked one, so its answer proves nothing). So the
+store asks the Secret Service, without a prompt and over a connection of its own, after every delete and after every
+read that found nothing:
+
+1. the state of the default collection (locked, unlocked, or none);
+2. whether a locked collection lists no items, as KeePassXC's locked databases do;
+3. a search for the item's `service` and `account` in every collection, locked ones included;
+4. for a delete, 2 and 1 again, in case a collection was locked meanwhile.
+
+A failure carries an `outcome` (`SecretStoreOutcome`), which says what was found:
+
+| `outcome` | Found | Delete | Read that found nothing | Class |
+| --- | --- | --- | --- | --- |
+| `stillThere` | an unlocked item still matches | fails | (another schema's item: no secret) | `unreachable` |
+| `lockedItem` | a locked item matches | fails | fails | `locked` |
+| `mayBeLocked` | the default collection is locked, or a locked collection lists no items | fails | fails | `locked` |
+| `unverified` | no default collection (delete); a question failed; libsecret lacks the functions; libsecret may use its file backend (delete) | fails | fails, except in a sandbox: no secret | `unreachable` |
+
+**`unverified`** is decided by the store, not reported by libsecret: a delete is `unverified` when libsecret may keep
+the secrets in a file instead of the Secret Service (the file `/.flatpak-info` exists, or `SNAP_NAME` or
+`SECRET_BACKEND` is set, whatever its value: the questions would ask the host's Secret Service, not that file), when
+the Secret Service names no default collection, when a question throws, and when libsecret lacks one of the
+functions to ask. A read that found nothing is `unverified` when a question throws or cannot be asked, except in the
+sandbox case, where it stays "no secret". No outcome is ever classified `unavailable`.
+
+So in a Flatpak or a snap, every delete throws, and the probe says `deletesUnverified`, not `unavailable`: the store
+still reads and writes. An empty locked collection, or an empty KeePassXC database that is locked, makes deletes and
+empty reads fail until it is unlocked. Nothing is unlocked and no prompt is raised by the checks; `clear` itself may
+raise KeePassXC's unlock or confirmation dialog. KeePassXC also moves a deleted entry to its recycle bin by default,
+and KWallet may keep the value under other attributes: a completed delete means that the item can no longer be found,
+not that its bytes are gone.
 
 ## The probe
 
 `probeSecretStore(store, accountPrefix: ...)` writes a probe value under `<accountPrefix>-<pid>-<random>`, reads it
 back and deletes it, so that processes of one program that probe at the same time do not collide. The prefix must not
 be empty, and no real account may start with it: a write replaces an item of the same name. It returns a
-`SecretStoreProbe` that is `available`, `unavailable`, `locked` or `unreachable` (with the failed step and its
-exception), and throws a `SecretStoreProbeException` for any other failure or for a value that reads back different:
+`SecretStoreProbe` that is `available`, `deletesUnverified` (the write and the read worked, the delete failed: the
+store to use, whose deletes fail), `unavailable`, `locked` or `unreachable` (with the failed step and its exception), and throws a `SecretStoreProbeException` for any other failure or for a value that reads back different:
 the store is there but misbehaves, and a fallback would hide that.
 
 Once the write has started, the probe entry is deleted at the end whatever happens (a write that failed or timed out

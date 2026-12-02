@@ -1,6 +1,9 @@
 import 'dart:ffi';
+import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:secure_flow_store/src/linux/check_rules.dart';
+import 'package:secure_flow_store/src/linux/libsecret_checks.dart';
 import 'package:secure_flow_store/src/secret_store.dart';
 import 'package:secure_flow_store/src/secret_text.dart';
 
@@ -12,13 +15,6 @@ const int _attributeString = 0;
 
 /// `SECRET_SCHEMA_NONE`: the `xdg:schema` attribute is matched too.
 const int _schemaNone = 0;
-
-/// `SECRET_SERVICE_NONE` and `SECRET_COLLECTION_NONE`: open without loading
-/// collections or items, and without asking to unlock anything.
-const int _flagsNone = 0;
-
-/// `SECRET_ERROR_IS_LOCKED`.
-const int _secretErrorIsLocked = 2;
 
 /// `SecretSchemaAttribute`.
 final class SecretSchemaAttribute extends Struct {
@@ -147,16 +143,6 @@ typedef _ClearDart =
       _Str,
       Pointer<Void>,
     );
-typedef _ServiceGetC = Pointer<Void> Function(Int32, Pointer<Void>, _Err);
-typedef _ServiceGetDart = Pointer<Void> Function(int, Pointer<Void>, _Err);
-typedef _ForAliasC =
-    Pointer<Void> Function(Pointer<Void>, _Str, Int32, Pointer<Void>, _Err);
-typedef _ForAliasDart =
-    Pointer<Void> Function(Pointer<Void>, _Str, int, Pointer<Void>, _Err);
-typedef _GetLockedC = Int32 Function(Pointer<Void>);
-typedef _GetLockedDart = int Function(Pointer<Void>);
-typedef _UnrefC = Void Function(Pointer<Void>);
-typedef _UnrefDart = void Function(Pointer<Void>);
 typedef _FreeStringC = Void Function(_Str);
 typedef _FreeStringDart = void Function(_Str);
 typedef _ErrorFreeC = Void Function(Pointer<GError>);
@@ -172,7 +158,8 @@ typedef _QuarkToStringDart = _Str Function(int);
 /// per store), as libsecret expects of a schema.
 class LibsecretBindings {
   LibsecretBindings._(DynamicLibrary library, this.schemaName)
-    : _store = library.lookupFunction<_StoreC, _StoreDart>(
+    : _library = library,
+      _store = library.lookupFunction<_StoreC, _StoreDart>(
         'secret_password_store_sync',
       ),
       _lookup = library.lookupFunction<_LookupC, _LookupDart>(
@@ -191,18 +178,6 @@ class LibsecretBindings {
           .lookupFunction<_QuarkToStringC, _QuarkToStringDart>(
             'g_quark_to_string',
           ),
-      _serviceGet = library.lookupFunction<_ServiceGetC, _ServiceGetDart>(
-        'secret_service_get_sync',
-      ),
-      _forAlias = library.lookupFunction<_ForAliasC, _ForAliasDart>(
-        'secret_collection_for_alias_sync',
-      ),
-      _getLocked = library.lookupFunction<_GetLockedC, _GetLockedDart>(
-        'secret_collection_get_locked',
-      ),
-      _objectUnref = library.lookupFunction<_UnrefC, _UnrefDart>(
-        'g_object_unref',
-      ),
       schema = _newSchema(schemaName);
 
   /// Loads libsecret ([libsecretName]) and looks up every symbol.
@@ -229,13 +204,23 @@ class LibsecretBindings {
   /// The schema, never freed.
   final Pointer<SecretSchema> schema;
 
+  final DynamicLibrary _library;
+
+  /// The checks after a delete and after a read that found nothing; null
+  /// when this libsecret lacks one of their functions (the checks then
+  /// count as failed: see [deleteVerified] and [checkEmptyRead]).
+  late final SecretServiceQuestions _questions =
+      LibsecretChecks.load(_library, _check) ?? const _NoQuestions();
+
+  /// Whether libsecret may use its file backend in this process.
+  late final bool _fileBackendPossible = mayUseFileBackend(
+    environment: Platform.environment,
+    flatpakInfoExists: File('/.flatpak-info').existsSync(),
+  );
+
   final _StoreDart _store;
   final _LookupDart _lookup;
   final _ClearDart _clear;
-  final _ServiceGetDart _serviceGet;
-  final _ForAliasDart _forAlias;
-  final _GetLockedDart _getLocked;
-  final _UnrefDart _objectUnref;
   final _FreeStringDart _passwordFree;
   final _ErrorFreeDart _errorFree;
   final _QuarkToStringDart _quarkToString;
@@ -284,20 +269,14 @@ class LibsecretBindings {
       );
       _check(error, 'secret_password_lookup_sync');
       if (password == nullptr) {
-        if (_defaultCollectionLocked(arena)) {
-          // libsecret returns no secret and no error when the collection
-          // stays locked (no prompter, a dismissed prompt), and a locked
-          // collection loaded from disk shows none of its items: that is
-          // not "no secret".
-          throw const SecretStoreError(
-            function: 'secret_password_lookup_sync',
-            domain: 'secret-error',
-            status: _secretErrorIsLocked,
-            message:
-                'no secret was found and the default collection is locked: '
-                'it may hold one',
-          );
-        }
+        // libsecret returns no secret and no error for an item it cannot
+        // unlock (no prompter, a dismissed prompt, a locked collection loaded
+        // from disk): that is not "no secret" until checked.
+        checkEmptyRead(
+          fileBackendPossible: _fileBackendPossible,
+          questions: _questions,
+          attributes: _attributes(service, account),
+        );
         return null;
       }
       try {
@@ -313,50 +292,23 @@ class LibsecretBindings {
     });
   }
 
-  /// Whether the default collection of the Secret Service exists and is
-  /// locked, asked without loading items or prompting. False when there is
-  /// no default collection, or when the question itself fails: the lookup
-  /// before it found no secret without an error, and stays the answer then.
-  bool _defaultCollectionLocked(Arena arena) {
-    final _Err error = _newError(arena);
-    final Pointer<Void> service = _serviceGet(_flagsNone, nullptr, error);
-    if (_discard(error) || service == nullptr) {
-      return false;
-    }
-    try {
-      final Pointer<Void> collection = _forAlias(
-        service,
-        'default'.toNativeUtf8(allocator: arena),
-        _flagsNone,
-        nullptr,
-        error,
-      );
-      if (_discard(error) || collection == nullptr) {
-        return false;
-      }
-      try {
-        return _getLocked(collection) != 0;
-      } finally {
-        _objectUnref(collection);
-      }
-    } finally {
-      _objectUnref(service);
-    }
-  }
-
-  /// Frees the `GError` in [error], if any; whether there was one.
-  bool _discard(_Err error) {
-    final Pointer<GError> value = error.value;
-    if (value == nullptr) {
-      return false;
-    }
-    _errorFree(value);
-    error.value = nullptr;
-    return true;
-  }
-
-  /// Deletes the secret of [service] and [account], if any.
+  /// Deletes the secret of [service] and [account], if any, and completes
+  /// only when a check found none left and nothing locked that could hide one
+  /// ([deleteVerified]). Otherwise it throws a [SecretStoreError] with an
+  /// outcome.
   void clear(String service, String account) {
+    deleteVerified(
+      clear: () => _clearOnce(service, account),
+      fileBackendPossible: _fileBackendPossible,
+      questions: _questions,
+      attributes: _attributes(service, account),
+    );
+  }
+
+  /// `secret_password_clear_sync`. Its gboolean is not returned: FALSE comes
+  /// both for no item and for a locked one it skipped, TRUE also when it
+  /// deleted one copy and skipped a locked one, so it proves nothing.
+  void _clearOnce(String service, String account) {
     using((Arena arena) {
       final _Err error = _newError(arena);
       _clear(
@@ -372,6 +324,11 @@ class LibsecretBindings {
       _check(error, 'secret_password_clear_sync');
     });
   }
+
+  /// The attributes of the item, without `xdg:schema`: gnome-keyring does
+  /// not find a locked item by it.
+  static Map<String, String> _attributes(String service, String account) =>
+      <String, String>{'service': service, 'account': account};
 
   static _Err _newError(Arena arena) {
     final _Err error = arena<Pointer<GError>>();
@@ -427,4 +384,19 @@ class LibsecretBindings {
       ..type = _attributeString;
     return schema;
   }
+}
+
+/// The questions of a libsecret that lacks the functions to ask them: every
+/// answer is null.
+class _NoQuestions implements SecretServiceQuestions {
+  const _NoQuestions();
+
+  @override
+  DefaultCollection? defaultCollection() => null;
+
+  @override
+  ItemSearch? search(Map<String, String> attributes) => null;
+
+  @override
+  bool? lockedCollectionHidesItems() => null;
 }

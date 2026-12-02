@@ -1,4 +1,6 @@
 import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
+import 'package:secure_flow_store/secure_flow_store.dart'
+    show SecretStoreOutcome;
 import 'package:test/test.dart';
 
 SecureAuthStorageException _on(
@@ -239,6 +241,111 @@ void main() {
         _on('fuchsia', 'SecretStore.platform').remedy,
         contains('FileAuthStorage'),
       );
+    });
+  });
+
+  group('a failed delete (a sign-out)', () {
+    /// Every cause of the grid of 0.1.1, and every outcome of the Linux
+    /// checks.
+    Iterable<SecretStoreError> causes() sync* {
+      for (final String function in <String>[
+        'dlopen',
+        'SecretStore.platform',
+        'SecItemDelete',
+        'secret_password_clear_sync',
+        'CryptProtectData',
+        'LOCALAPPDATA',
+        'File.delete',
+      ]) {
+        for (final String? domain in <String?>[
+          null,
+          'g-dbus-error-quark',
+          'g-io-error-quark',
+          'secret-error',
+        ]) {
+          for (final int? status in <int?>[null, 1, 2, 5, 15, 39, -25291]) {
+            yield SecretStoreError(
+              function: function,
+              status: status,
+              domain: domain,
+              message: 'system message',
+            );
+          }
+        }
+      }
+      for (final SecretStoreOutcome outcome in SecretStoreOutcome.values) {
+        yield SecretStoreError(
+          function: 'secret_password_clear_sync',
+          status: 15,
+          domain: 'g-io-error-quark',
+          message: 'check',
+          outcome: outcome,
+        );
+      }
+    }
+
+    test('is never unavailable, and never points at another storage', () {
+      for (final String platform in <String>[
+        'macOS',
+        'linux',
+        'windows',
+        'fuchsia',
+      ]) {
+        for (final SecretStoreError cause in causes()) {
+          final SecureAuthStorageException e = SecureAuthStorageException(
+            platform: platform,
+            operation: 'delete',
+            cause: cause,
+          );
+          expect(e.isUnavailable, isFalse, reason: '$platform $cause');
+          expect(
+            e.remedy,
+            allOf(
+              isNot(contains('FileAuthStorage')),
+              contains('may still be in the secure store'),
+              contains('revoke'),
+            ),
+            reason: '$platform $cause',
+          );
+        }
+      }
+    });
+
+    test('the same cause on a read is unavailable (control)', () {
+      expect(_on('linux', 'dlopen').isUnavailable, isTrue);
+    });
+
+    test('says what the Linux check found', () {
+      String remedy(SecretStoreOutcome outcome) => SecureAuthStorageException(
+        platform: 'linux',
+        operation: 'delete',
+        cause: SecretStoreError(
+          function: 'secret_password_clear_sync',
+          message: 'check',
+          outcome: outcome,
+        ),
+      ).remedy;
+      expect(remedy(SecretStoreOutcome.mayBeLocked), contains('locked'));
+      expect(remedy(SecretStoreOutcome.lockedItem), contains('locked'));
+      expect(remedy(SecretStoreOutcome.stillThere), contains('still has it'));
+      expect(remedy(SecretStoreOutcome.unverified), contains('Flatpak'));
+    });
+
+    test('a read whose check found a locked collection names no file', () {
+      for (final SecretStoreOutcome outcome in SecretStoreOutcome.values) {
+        final String remedy = SecureAuthStorageException(
+          platform: 'linux',
+          operation: 'read',
+          cause: SecretStoreError(
+            function: 'secret_password_lookup_sync',
+            domain: 'secret-error',
+            status: 2,
+            message: 'check',
+            outcome: outcome,
+          ),
+        ).remedy;
+        expect(remedy, isNot(contains('FileAuthStorage')), reason: '$outcome');
+      }
     });
   });
 
