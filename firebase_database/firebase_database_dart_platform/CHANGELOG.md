@@ -1,3 +1,50 @@
+## 0.1.3 (unreleased)
+
+- **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted
+  before it.** A `firebase_app_dart` app, its token and App Check providers and the Realtime Database clients on it now
+  serve only the FlutterFire app they were made for, as in the Firestore, Storage, Remote Config and Analytics platform
+  packages (`dartAppFor` is now the same block in the five). Before, a first use of the Realtime Database while
+  `FirebaseApp.delete()` of its app ran (or a use by another platform package of this repository in that time) could
+  leave a `firebase_app_dart` app, or a provider on an app set up from outside, that the connection of the next app of
+  the name authenticated with: it could run with the rights of the earlier app's user. Now the app this package creates
+  carries the FlutterFire app as its `host`, and so does a provider it installs on an app it finds (`firebase_app_dart`
+  0.2.4). The first call for an app created again deletes an app that outlived its host, which closes the clients on
+  it, and creates a new one; it removes a provider that outlived its host; and it asks `tokenProviderFor` and
+  `appCheckProviderFor` for the new app. When a factory throws, the app created for that call is deleted and the next
+  call asks the factories again. This closes what 0.1.2 left open until this fix.
+- The token provider of `tokenProviderFor` is still installed as a `TokenOnChangeProvider` around it, and a provider
+  that another package installed stays as it is. The provider taken back when the FlutterFire app is deleted is that
+  `TokenOnChangeProvider`.
+- A `FirebaseDatabase` object uses its client only for the FlutterFire app it was made for. When that app was deleted,
+  also when the object was first used while the delete ran, the next use of any object of the name closes every client
+  made for the earlier app, which ends its connection, before it creates a new one for the app that holds the name now,
+  or throws `no-app` or the other-options `StateError`. A client reads the providers of its `firebase_app_dart` app
+  when it is made, so a connection of an earlier app never authenticates with the providers installed for the app
+  created again, and never goes on with the earlier app's token for it. Deleting the FlutterFire app closes every
+  client this package made for it, also one on a `firebase_app_dart` app set up from outside, which is kept, and takes
+  back the providers this package installed on such an app. The `firebase_app_dart` app of a client closed this way is
+  deleted when it was made for a FlutterFire app that is gone (by this package or by another one), and kept otherwise.
+- The default FlutterFire app outside the web, whose `delete()` always fails, keeps its `firebase_app_dart` app, which
+  has no host, and the providers on it. Its Realtime Database clients are still closed when that delete starts, as in
+  0.1.2 (a connection keeps the rights of the token it sent until it reconnects), and the next use makes a new client
+  on the same app; a provider that the delete disposed (that of `firebase_auth`) gives no token from then on, so that
+  connection goes without a user instead of as another one.
+- Limits of the above. A client made while the delete of its app ran stays open, with the connection and the token of
+  that app, until the first use of any `FirebaseDatabase` object of the name after the delete: nothing runs at the end
+  of a delete for a service that `firebase_core` has forgotten. Code that reads the `firebase_app_dart` app directly
+  (not through a platform package of this repository) in that time still gets the earlier app, or the provider
+  installed while the delete ran. A `firebase_app_dart` app set up from outside (without a host) is not deleted: the
+  first call for the app created again removes the provider installed while the delete ran and installs one made for
+  the new app. `FirebaseApp.delete()` awaits the closing of the clients made for the app, so a close that hangs delays
+  it. `tokenProviderFor` and `appCheckProviderFor` must return a live provider made for the app they are given, not one
+  kept from an earlier app of the name.
+- Unchanged from 0.1.2: with persistence on, a client that replaces one closed without awaiting the close opens its
+  cache file after that close (`DatabasePersistence.openedAfter`); a `DatabaseReference` or `Query` reaches the client
+  through its `FirebaseDatabase` object at each call; when the persistence or client factory throws, the
+  `firebase_app_dart` app created for that use is deleted.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
+
 ## 0.1.2
 
 - Raised the dependency on `firebase_database_dart` from `^0.1.2` to `^0.2.0`, which removes the members it

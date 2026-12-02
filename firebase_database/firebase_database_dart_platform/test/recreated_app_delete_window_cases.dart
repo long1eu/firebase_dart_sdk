@@ -12,6 +12,11 @@ import 'package:firebase_database_dart_platform/src/app.dart';
 import 'package:firebase_database_dart_platform/src/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+// The copy of dartAppFor of another platform package of this repository.
+// ignore: avoid_relative_lib_imports
+import '../../../cloud_firestore/cloud_firestore_dart_platform/lib/src/app.dart'
+    as other;
+
 import 'harness.dart';
 import 'recreated_app_other_options_cases.dart';
 import 'recreated_app_pinned_cases.dart';
@@ -433,17 +438,17 @@ Future<String> windowClientOnForeignDartApp(String name) async {
   }
 }
 
-/// S19 (open, needs the shared fix of `dartAppFor`): another package's
-/// first call came while the delete ran and created the firebase_app_dart
-/// app D1 of the name, with a provider minted then; this package's window
-/// client found D1. After the create again the window client is closed and
-/// never reused, but this package cannot tell D1 from an app another package
-/// set up before the delete (S18), so it does not delete it, and the
-/// unchanged `dartAppFor` hands D1 back: the new client sits on D1 and sends
-/// D1's window token. Pinned so the shared fix shows up here. A window
-/// client of a second database ([otherUrl]) is closed at that same first
-/// use, before its own object is used.
-Future<String> windowClientOnOtherPackagesWindowApp(String name) async {
+/// S19: another package's first call (its copy of `dartAppFor`) came while
+/// the delete ran and created the firebase_app_dart app D1 of the name, with
+/// a provider minted then; this package's window clients found D1. D1
+/// carries the app being deleted as its host: after the create again it
+/// outlived it, so the first use closes the window clients, deletes D1 and
+/// makes the new client on a new app with the providers minted for the app
+/// created again. A window client of a second database ([otherUrl]) is
+/// closed at that same first use, before its own object is used.
+Future<String> windowClientOnOtherPackagesWindowApp(
+  String name,
+) => _withTaggedFactories((_Minted minted) async {
   final FirebaseApp app = await Firebase.initializeApp(
     name: name,
     options: options,
@@ -454,8 +459,10 @@ Future<String> windowClientOnOtherPackagesWindowApp(String name) async {
     if (deleting != name) {
       return;
     }
-    d1 = dart_app.FirebaseApp.withOptions(dartOptionsOf(options), name: name)
-      ..authProvider = TokenOnChangeProvider(FixedToken('d1-window'));
+    d1 = other.dartAppFor(
+      app,
+      tokenProviderFor: (FirebaseApp app) => FixedToken('d1-window'),
+    );
     window
       ..add(FirebaseDatabaseDart.clientFor(app))
       ..add(FirebaseDatabaseDart.clientFor(app, databaseURL: otherUrl));
@@ -483,14 +490,15 @@ Future<String> windowClientOnOtherPackagesWindowApp(String name) async {
         'again goOnline $used; window clients closed '
         '${await allClosed(window)}, reused ${window.contains(client)}; D1 live '
         '${dart_app.Firebase.apps.any((dart_app.FirebaseApp a) => identical(a, d1))}, '
-        'new client on D1 ${identical(client.app, d1)}; tokens sent after the '
-        'create again ${server.receivedAuthTokens.sublist(sentBefore)}';
+        'new client on D1 ${identical(client.app, d1)}; client token provider '
+        '${minted.tokenOf(client)}; tokens sent after the create again '
+        '${server.receivedAuthTokens.sublist(sentBefore)}';
     await again.delete();
     return result;
   } finally {
     await d1?.delete();
   }
-}
+});
 
 /// A token provider tagged with the call of the factory that made it.
 class _TaggedToken extends FixedToken {
@@ -752,10 +760,12 @@ Future<String> windowClientThenUnreadableUrl(String name) async {
   return result;
 }
 
-/// S18b (open, needs the shared fix of `dartAppFor`): S18 with tagged
-/// factories. The other package's app had no token or App Check provider,
-/// so `dartAppFor` gave it the ones minted in the window; it keeps them, and
-/// the new client after the create again sends the window token.
+/// S18b: S18 with tagged factories. The other package's app had no token or
+/// App Check provider, so `dartAppFor` gave it the ones minted in the window,
+/// for the app being deleted (`installAuthProvider` with that app as the
+/// host). After the create again those providers outlived their host:
+/// `dartAppFor` removes them and installs the ones minted for the app
+/// created again, which the new client sends.
 Future<String> foreignDartAppGetsWindowProviders(String name) =>
     _withTaggedFactories((_Minted minted) async {
       final FirebaseApp app = await Firebase.initializeApp(
@@ -985,25 +995,28 @@ void defineDeleteWindowTests({bool windowReached = true}) {
 
     // Only where a use comes in the window (see S18).
     if (windowReached) {
-      test('S19 open (needs the shared fix): another package created the '
-          'firebase_app_dart app in the window; the window client is closed, '
-          'the new client still sits on that app', () async {
+      test('S19 another package created the firebase_app_dart app in the '
+          'window; the window clients are closed, that app is deleted, and '
+          'the new client gets a new app with providers minted for the app '
+          'created again', () async {
         expect(
           await windowClientOnOtherPackagesWindowApp('w9'),
           'window clients on D1 true; again goOnline ok; window clients '
-          'closed true, reused false; D1 live true, new client on D1 true; '
-          'tokens sent after the create again [d1-window]',
+          'closed true, reused false; D1 live false, new client on D1 false; '
+          'client token provider 0; tokens sent after the create again '
+          '[token-0]',
         );
       });
 
-      test('S18b open (needs the shared fix): the other package\'s app keeps '
-          'the providers minted in the window', () async {
+      test('S18b the other package\'s app is kept, and the providers minted '
+          'in the window are replaced by ones minted for the app created '
+          'again', () async {
         expect(
           await foreignDartAppGetsWindowProviders('w12'),
           'during delete ok; window client closed true; new client on the '
-          "other package's app true; minted 1 token providers; client token "
-          'provider 0, App Check provider 0; tokens sent after the create '
-          'again [token-0]',
+          "other package's app true; minted 2 token providers; client token "
+          'provider 1, App Check provider 1; tokens sent after the create '
+          'again [token-1]',
         );
       });
     }
