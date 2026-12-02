@@ -27,7 +27,7 @@ registers before `main()` on Linux. The app code does not import it; the only si
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.1   # registers itself on Linux
+  firebase_database_dart_platform: ^0.1.3   # registers itself on Linux
 ```
 
 `firebase_database_dart_platform` is on pub.dev; `pubspec.yaml` still has a `dependency_overrides` section

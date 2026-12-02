@@ -5,7 +5,7 @@ of the Firebase Realtime Database. It is for the Dart VM and Flutter (Android, i
 `package:sqlite3`. It keeps your pending writes across a restart and serves listeners and `get()` from disk while the
 app is offline. It is not affiliated with or endorsed by Google or Firebase.
 
-> **Status: 0.1.1.** The first version was 0.1.0; this one adds an example and no code change. The known limits are
+> **Status: 0.2.0.** The first version was 0.1.0; 0.1.1 added an example and no code change. The known limits are
 > under [Limits](#limits). What has run (the counts are from the maintainer's runs on the merged trunk):
 >
 > - The package has 288 tests, which pass on Dart 3.12.2 (2026-11-28; 247 passed on Dart 3.11.5 and on Dart 3.8.0 at
@@ -41,7 +41,7 @@ dart pub add firebase_database_dart firebase_database_dart_sqlite
 ```
 
 Dart 3.8 or later. SQLite is loaded by `package:sqlite3` as in `cloud_firestore_dart_sqlite` (see "Which `sqlite3`" in
-its README); this package does not override the lookup. The command writes the constraint `^0.1.1` for both packages.
+its README); this package does not override the lookup. The command writes the constraint `^0.2.0` for both packages.
 
 ## Use
 

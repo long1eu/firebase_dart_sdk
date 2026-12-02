@@ -18,7 +18,7 @@ dependencies:
   # Implements firebase_database. As a direct dependency it replaces the
   # native Windows plugin, and Flutter registers it before main() through its
   # dartPluginClass. firebase_core stays native.
-  firebase_database_dart_platform: ^0.1.0
+  firebase_database_dart_platform: ^0.1.3
   # The SQLite cache of the optional disk cache (--dart-define=DISK_CACHE=true).
   firebase_database_dart_sqlite: ^0.2.0
   flutter:
