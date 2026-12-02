@@ -1,8 +1,16 @@
-# Local development only: use the sibling cloud_firestore_dart and
-# firebase_app_dart checkouts instead of the hosted packages. Excluded from the
+# Local development only: use the sibling cloud_firestore_dart, firebase_app_dart
+# and Auth checkouts instead of the hosted packages. Excluded from the
 # published archive by .pubignore.
 dependency_overrides:
   cloud_firestore_dart:
     path: ../cloud_firestore_dart
   firebase_app_dart:
     path: ../../firebase_core/firebase_app_dart
+  firebase_auth_dart_platform:
+    path: ../../firebase_auth/firebase_auth_dart_platform
+  firebase_auth_providers_dart:
+    path: ../../firebase_auth/firebase_auth_providers_dart
+  firebase_auth_secure_storage_flutter:
+    path: ../../firebase_auth/firebase_auth_secure_storage_flutter
+  secure_flow:
+    path: ../../secure_flow/secure_flow
