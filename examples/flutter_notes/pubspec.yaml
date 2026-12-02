@@ -15,6 +15,9 @@ dependencies:
   cloud_firestore_dart_sqlite: ^0.1.4
   connectivity_plus: ^7.3.2
   firebase_app_dart: ^0.2.4
+  # Names the app to an API key limited to it (package and SHA-1, or bundle ID).
+  firebase_app_identity:
+    path: ../../firebase_core/firebase_app_identity
   flutter:
     sdk: flutter
   path_provider: ^2.1.6

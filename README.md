@@ -112,6 +112,7 @@ has the details.
 | Package | pub.dev | Platforms | How complete, and tested how |
 |---|---|---|---|
 | [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.4 | every platform | `FirebaseApp` and the token-provider seam; unit, Chrome |
+| [`firebase_app_identity`](firebase_core/firebase_app_identity/) | not published | Flutter (Android, iOS, macOS) | reads the running app's package and signing SHA-1, or bundle ID, for an API key limited to the app; unit, tried on an Android emulator |
 | [`secure_flow`](secure_flow/secure_flow/) | 0.4.2 | VM, Chrome | OAuth, reCAPTCHA, typed-code flows through a loopback server; unit, Chrome |
 | [`secure_flow_store`](secure_flow/secure_flow_store/) | 0.1.0 | VM (macOS, Linux, Windows) | the system's secret store (Keychain, libsecret, DPAPI) through `dart:ffi`, with an availability probe; unit, real stores in CI |
 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.4 | every platform | [parity](docs/parity.md); unit, emulator (gRPC and web transports), Enterprise emulator, Chrome |

@@ -50,6 +50,12 @@ if (Platform.isAndroid) {
 // then Firebase.initializeApp(...) and runApp(...)
 ```
 
+Or let the app read its own values, as the native SDKs do: the Flutter plugin
+[`firebase_app_identity`](../../firebase_core/firebase_app_identity/) (in this repository, not on pub.dev yet) reads the
+package name and the SHA-1 of the certificate that signed the installed app, or the bundle id, on the device.
+`await AppIdentity.setAndroidApp()` replaces the call above; `AppIdentity.apply(options)` fills options you build
+yourself. The examples `flutter_notes` and `secure_flow_flutter/example` use it.
+
 In an app that also has a web build, check `!kIsWeb` first. Call it in a background isolate too. Firestore, Auth, App
 Check, Installations and Remote Config read the values once, when they are created; AI Logic and Error Reporting read
 them at each request.

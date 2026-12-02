@@ -63,14 +63,21 @@ packages:
       path: "../../../firebase_core/firebase_app_dart"
       relative: true
     source: path
-    version: "0.2.3"
+    version: "0.2.4"
+  firebase_app_identity:
+    dependency: "direct main"
+    description:
+      path: "../../../firebase_core/firebase_app_identity"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
   firebase_auth_providers_dart:
     dependency: "direct main"
     description:
       path: "../../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.4.1"
+    version: "0.4.4"
   flutter:
     dependency: "direct main"
     description: flutter
@@ -207,7 +214,7 @@ packages:
       path: "../../secure_flow"
       relative: true
     source: path
-    version: "0.4.1"
+    version: "0.4.2"
   secure_flow_flutter:
     dependency: "direct main"
     description:
