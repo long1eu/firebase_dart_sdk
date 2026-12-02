@@ -86,6 +86,26 @@ Future<String> tokenOf(FlutterFireAuthTokenProvider provider) async {
   }
 }
 
+/// Expects a sign-in on [auth] to be refused with `no-app`, with no request sent: [auth] is a FirebaseAuth that
+/// firebase_auth kept for the name from an earlier app, and its Auth client serves only the app it was made for
+/// (firebase_auth_dart_platform 0.2.4). Nobody can be signed in on it, so no provider can get a user from it.
+Future<void> expectNoAuth(FirebaseAuth auth, String who) async {
+  await expectLater(
+    auth.createUserWithEmailAndPassword(
+      email: '$who@e.com',
+      password: 'password',
+    ),
+    throwsA(
+      isA<FirebaseException>().having(
+        (FirebaseException e) => e.code,
+        'code',
+        'no-app',
+      ),
+    ),
+  );
+  await pump();
+}
+
 /// Expects [provider] to serve [who]: its uid and the `sub` of its token.
 Future<void> expectServes(
   FlutterFireAuthTokenProvider provider,
@@ -113,10 +133,33 @@ Future<void> expectClosed(
 bool isOwnAuthOf(FirebaseApp app, FirebaseAuth auth) =>
     identical(app.getService<FirebaseAuth>(), auth);
 
+/// The Auth instances seen for each name, each with the app object it was seen for.
+final Map<String, Map<DartFirebaseAuth, FirebaseApp>> _clientsSeen =
+    <String, Map<DartFirebaseAuth, FirebaseApp>>{};
+
+/// Records the Auth instance of [app], an app that is current and whose FirebaseAuth was made, for a later
+/// [expectClientOf] of another app of the name.
+void noteClientOf(FirebaseApp app) {
+  (_clientsSeen[app.name] ??=
+          Map<
+            DartFirebaseAuth,
+            FirebaseApp
+          >.identity())[DartFirebaseAuth.forApp(app)] =
+      app;
+}
+
 /// Expects the pure-Dart Auth client behind [app]'s FirebaseAuth to be made for [app] (its options), not one made
 /// for an earlier app of the name and inherited, as a FirebaseAuth asked in the window of n#1 makes it.
+///
+/// The adapter builds an instance from the app that firebase_core has under the name (`Firebase.app(name)`, a new
+/// FirebaseApp object at each call), so the instance's app is equal to [app] (name and options), not the same
+/// object. An inherited instance is told apart by being one that was seen for another app object of the name
+/// ([noteClientOf] for n#1, this check for the later ones), and by its options where they differ.
 void expectClientOf(FirebaseApp app, {required String reason}) {
   final DartFirebaseAuth client = DartFirebaseAuth.forApp(app);
-  expect(identical(client.app, app), isTrue, reason: reason);
+  expect(client.app, app, reason: reason);
   expect(client.app.options.apiKey, app.options.apiKey, reason: reason);
+  final FirebaseApp? seenFor = _clientsSeen[app.name]?[client];
+  expect(seenFor == null || identical(seenFor, app), isTrue, reason: reason);
+  noteClientOf(app);
 }

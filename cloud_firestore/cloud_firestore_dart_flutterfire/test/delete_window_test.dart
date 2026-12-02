@@ -49,6 +49,13 @@ class _Wrapper extends FirebaseAppPlatform {
   Future<void> delete() => _inner.delete();
 }
 
+/// Installs [c] as firebase_core. `Firebase` keeps the core it used first, so both are set: the apps are then made
+/// on the core that `FirebasePlatform.instance` is asked about.
+void useCore(FirebasePlatform c) {
+  FirebasePlatform.instance = c;
+  Firebase.delegatePackingProperty = c;
+}
+
 enum Phase { dispose, platform }
 
 class _Hold implements FirebaseService {}
@@ -135,7 +142,13 @@ Future<void> nextApps(
   final FirebaseApp a3 = await make(name);
   final FirebaseAuth fa3 = FirebaseAuth.instanceFor(app: a3);
   if (u3) {
-    await signIn(fa3, 'u3');
+    if (own) {
+      await signIn(fa3, 'u3');
+    } else {
+      // The kept FirebaseAuth followed the name to n#2 and serves that app only.
+      expect(identical(fa3, kept), isTrue);
+      await expectNoAuth(fa3, 'u3');
+    }
   }
   await expectClosed(p2, reason: 'p2 in n#3');
   for (final FlutterFireAuthTokenProvider p in held) {
@@ -166,13 +179,14 @@ Future<(String, FirebaseApp, FirebaseAuth)> firstApp(String tag) async {
   final FirebaseApp a1 = await make(name);
   final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
   await signIn(fa1, 'u1');
+  noteClientOf(a1);
   return (name, a1, fa1);
 }
 
 void main() {
   setUpAll(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    FirebasePlatform.instance = core;
+    useCore(core);
     FirebaseAuthDart.use(
       httpClient: backend.client,
       useDartCore: false,
@@ -182,7 +196,7 @@ void main() {
   tearDownAll(() => debugDefaultTargetPlatformOverride = null);
   tearDown(() {
     core.removeFirst = false;
-    FirebasePlatform.instance = core;
+    useCore(core);
     expect(backend.unhandled, isEmpty);
   });
 
@@ -197,7 +211,7 @@ void main() {
       for (final Rules rules in Rules.values) {
         test('$kind, ${rules.name} rules', () async {
           final WindowCore c = coreOf()..removeFirst = removeFirst;
-          FirebasePlatform.instance = c;
+          useCore(c);
           final (_, FirebaseApp a1, FirebaseAuth fa1) = await firstApp(
             'positive',
           );
@@ -511,7 +525,15 @@ void main() {
           await a2.delete();
           await pump();
           final FirebaseApp a3 = await make(name);
-          await signIn(FirebaseAuth.instanceFor(app: a3), 'u3');
+          final FirebaseAuth fa3 = FirebaseAuth.instanceFor(app: a3);
+          if (reject) {
+            await signIn(fa3, 'u3');
+          } else {
+            // The end of n#1's delete made firebase_core forget the disposer of fa2, so firebase_auth keeps fa2
+            // for the name; its client serves n#2 only.
+            expect(identical(fa3, fa2), isTrue);
+            await expectNoAuth(fa3, 'u3');
+          }
           await expectClosed(p2, reason: 'p2 in n#3');
           await expectClosed(p1, reason: 'p1 in n#3');
           await a3.delete();

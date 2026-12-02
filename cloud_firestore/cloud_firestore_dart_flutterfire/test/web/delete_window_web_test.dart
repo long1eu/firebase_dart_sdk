@@ -162,6 +162,9 @@ void main() {
     final FirebaseApp a1 = await make(name);
     final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
     await signInWeb(fa1, 'u1');
+    if (!official) {
+      noteClientOf(a1);
+    }
     final FlutterFireAuthTokenProvider p1 = providerFor(fa1, Rules.platform);
     await pump();
     await expectServes(p1, 'u1');
@@ -178,6 +181,9 @@ void main() {
     final FirebaseApp a1 = await make(name);
     final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
     await signInWeb(fa1, 'u1');
+    if (!official) {
+      noteClientOf(a1);
+    }
     final Future<void> Function() close = await openDisposeWindow(a1);
     final FlutterFireAuthTokenProvider pw = providerFor(fa1, Rules.platform);
     await pump();
