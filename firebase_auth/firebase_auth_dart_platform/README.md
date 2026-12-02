@@ -35,8 +35,8 @@ await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: p
 ```
 
 **On Windows and macOS** nothing else is needed either, as long as the app lists this package as a direct
-dependency (as above): the Flutter tool then prefers it over the native implementation inside `firebase_auth`, leaves
-that native plugin out of the build, and calls `FirebaseAuthDart.registerWith()` before `main()`. `firebase_core`
+dependency (as above): the Flutter tool then prefers it over the native implementation inside `firebase_auth` (which
+should then leave the build) and calls `FirebaseAuthDart.registerWith()` before `main()`. `firebase_core`
 stays native. (Proven on Windows 11 with the Realtime Database package of this repository, which declares Windows
 the same way; not run on macOS yet.) Call `use()` there too when you want to pass arguments; it replaces the
 configuration of the automatic registration.
@@ -388,7 +388,7 @@ FirebaseAuthDart.use(
 | Platform | Selected by | Notes |
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first; the session is in libsecret (`libsecret-1-dev` to build) |
-| Windows, macOS | automatic when a direct dependency (`dartPluginClass`) | replaces the native plugin, which leaves the build; `firebase_core` stays native; the session is in DPAPI (Windows) or the keychain (macOS; memory for the run when the build lacks the keychain entitlement); the automatic registration is not run yet |
+| Windows, macOS | automatic when a direct dependency (`dartPluginClass`) | replaces the native plugin, which should leave the build (proven on Windows only; not yet run on macOS); `firebase_core` stays native; the session is in DPAPI (Windows) or the keychain (macOS; memory for the run when the build lacks the keychain entitlement); the automatic registration is not run yet |
 | Android, iOS | `FirebaseAuthDart.use()` | the session is in the Keystore or the Keychain |
 | Web | `FirebaseAuthDart.use()` | not run in a Flutter web app: the official plugin is the tested choice. Sessions in `BestWebAuthStorage`; `RecaptchaVerifier` and reCAPTCHA Enterprise in the page; no popup or redirect |
 

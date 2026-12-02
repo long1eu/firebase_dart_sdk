@@ -50,8 +50,7 @@ print(remoteConfig.getString('welcome_message'));
 
 **On Windows and macOS** nothing else is needed either, as long as the app lists this package as a direct
 dependency (as above): the Flutter tool then prefers it over the native implementation inside
-`firebase_remote_config`, leaves that native plugin out of the build, and calls
-`FirebaseRemoteConfigDart.registerWith()` before `main()`. `firebase_core` stays native. (Proven on Windows 11 with
+`firebase_remote_config` (which should then leave the build) and calls `FirebaseRemoteConfigDart.registerWith()` before `main()`. `firebase_core` stays native. (Proven on Windows 11 with
 the Realtime Database package of this repository, which declares Windows the same way; not run on macOS yet.) Call
 `use()` there too when you want to pass arguments; it replaces the configuration of the automatic registration.
 

@@ -20,7 +20,7 @@ environment:
 # here. On Linux neither firebase_remote_config nor firebase_core has an
 # implementation of its own. On Windows and macOS an app that lists this
 # package as a direct dependency gets it in place of FlutterFire's native
-# firebase_remote_config plugin, which then leaves the build: Flutter prefers a direct
+# firebase_remote_config plugin, which should then leave the build: Flutter prefers a direct
 # dependency that implements the app-facing package over that package's own
 # implementation (run for firebase_database on Windows 11 x64, Flutter 3.47.8;
 # not run on macOS yet). firebase_core stays native there. On Android, iOS and

@@ -1,7 +1,7 @@
 ## 0.2.0
 
 - **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct
-  dependency, it replaces the native implementation inside `cloud_firestore`, which leaves the build, with no code in
+  dependency, it replaces the native implementation inside `cloud_firestore`, which should leave the build (proven on Windows only; not yet run on macOS), with no code in
   `main()`; `firebase_core` stays native. As a transitive dependency the native one still wins, and the app calls
   `use()` as before. Not run on macOS yet.
 - **Breaking:** the offline cache is on disk by default: without `openDatabase`, SQLite files of

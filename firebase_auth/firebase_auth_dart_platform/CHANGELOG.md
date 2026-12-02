@@ -1,7 +1,7 @@
 ## 0.3.0
 
 - **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct
-  dependency, it replaces the native implementation inside `firebase_auth`, which leaves the build, with no code in
+  dependency, it replaces the native implementation inside `firebase_auth`, which should leave the build (proven on Windows only; not yet run on macOS), with no code in
   `main()`; `firebase_core` stays native. As a transitive dependency the native one still wins, and the app calls
   `use()` as before. Not run on macOS yet.
 - On Android, `use()` has `Firebase.initializeApp` first read the app's package name and signing SHA-1 through

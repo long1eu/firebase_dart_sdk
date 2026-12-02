@@ -10,7 +10,8 @@
 ///   [CloudFirestoreDart.registerWith] before `main`.
 /// * On Windows and macOS, the same when the app lists this package as a
 ///   direct dependency: it replaces FlutterFire's native `cloud_firestore`
-///   plugin, which leaves the build. `firebase_core` stays native.
+///   plugin, which should leave the build (proven on Windows only; not
+///   yet run on macOS). `firebase_core` stays native.
 /// * On Android, iOS and the web, call [CloudFirestoreDart.use] at the start of
 ///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.

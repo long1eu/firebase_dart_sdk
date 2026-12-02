@@ -15,7 +15,8 @@
 ///   settings before the first use.
 /// * On Windows and macOS, the same when the app lists this package as a
 ///   direct dependency: it replaces FlutterFire's native `firebase_database`
-///   plugin, which leaves the build. `firebase_core` stays native.
+///   plugin, which should leave the build (proven on Windows only; not
+///   yet run on macOS). `firebase_core` stays native.
 /// * On Android, iOS and the web, call [FirebaseDatabaseDart.use] at the start of
 ///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.
