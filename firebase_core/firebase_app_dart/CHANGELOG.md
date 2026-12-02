@@ -5,7 +5,9 @@
   bindings ask for it when they were given no token provider (`HostAuth.resolve`). One resolver per isolate: the
   last registration before the first `resolve` wins, and `register` throws a `StateError` afterwards. With no
   resolver `resolve` answers null (no user) and logs one line. `markDefault` and `isDefault` tell a binding whether
-  the provider on an app came from the resolver. `HostAuth.reset()` is for tests.
+  the provider on an app came from the resolver. The opt-out of the application (`share` of `register`) is not
+  replaced with the resolver: the opt-outs of all registrations add up, and `resolve` answers null for an app that
+  any of them refused.
 
 ## 0.2.4
 

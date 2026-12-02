@@ -32,7 +32,7 @@ library;
 export 'src/firebase_app.dart';
 export 'src/firebase_error.dart';
 export 'src/firebase_options.dart' show FirebaseOptions;
-export 'src/host_auth.dart';
+export 'src/host_auth.dart' hide resetHostAuth;
 export 'src/internal/app_check.dart'
     show
         AppCheckTokenResult,

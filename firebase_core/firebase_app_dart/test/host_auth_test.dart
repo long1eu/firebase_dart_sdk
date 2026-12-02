@@ -1,4 +1,5 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:firebase_app_dart/src/host_auth.dart' show resetHostAuth;
 import 'package:test/test.dart';
 
 const FirebaseOptions _options = FirebaseOptions(apiKey: 'k', appId: 'app');
@@ -19,8 +20,8 @@ class _Provider implements AuthTokenProvider {
 }
 
 void main() {
-  setUp(HostAuth.reset);
-  tearDown(HostAuth.reset);
+  setUp(resetHostAuth);
+  tearDown(resetHostAuth);
 
   test('nobody registered: null, and a later register throws', () {
     expect(HostAuth.resolve(Object()), isNull);
@@ -74,7 +75,58 @@ void main() {
     expect(HostAuth.isDefault(app), isFalse);
     app.authProvider = byDefault;
     expect(HostAuth.isDefault(app), isTrue);
-    HostAuth.reset();
+    resetHostAuth();
     expect(HostAuth.isDefault(app), isFalse);
+  });
+
+  group('the opt-outs add up while the resolver is replaced', () {
+    final Object public = Object();
+    final Object private = Object();
+    bool notPublic(Object hostApp) => !identical(hostApp, public);
+
+    test('share on the first registration, none on the second', () {
+      final _Provider second = _Provider();
+      final List<Object> asked = <Object>[];
+      HostAuth.register((Object _) => _Provider(), share: notPublic);
+      HostAuth.register((Object hostApp) {
+        asked.add(hostApp);
+        return second;
+      });
+      expect(HostAuth.resolve(public), isNull);
+      // The resolver is not asked for an app that opted out.
+      expect(asked, isEmpty);
+      // Control: the second resolver won, and answers for another app.
+      expect(HostAuth.resolve(private), same(second));
+      expect(asked, <Object>[private]);
+    });
+
+    test('none on the first registration, share on the second', () {
+      final _Provider second = _Provider();
+      HostAuth.register((Object _) => _Provider());
+      HostAuth.register((Object _) => second, share: notPublic);
+      expect(HostAuth.resolve(public), isNull);
+      expect(HostAuth.resolve(private), same(second));
+    });
+
+    test('each registration with its own: an app refused by one has no user', () {
+      final Object other = Object();
+      final _Provider second = _Provider();
+      HostAuth.register((Object _) => _Provider(), share: notPublic);
+      HostAuth.register(
+        (Object _) => second,
+        share: (Object hostApp) => !identical(hostApp, other),
+      );
+      expect(HostAuth.resolve(public), isNull);
+      expect(HostAuth.resolve(other), isNull);
+      expect(HostAuth.resolve(private), same(second));
+    });
+
+    test('reset forgets them', () {
+      final _Provider provider = _Provider();
+      HostAuth.register((Object _) => provider, share: notPublic);
+      resetHostAuth();
+      HostAuth.register((Object _) => provider);
+      expect(HostAuth.resolve(public), same(provider));
+    });
   });
 }

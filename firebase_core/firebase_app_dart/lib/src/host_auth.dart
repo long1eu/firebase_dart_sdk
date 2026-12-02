@@ -1,5 +1,6 @@
 import 'package:firebase_app_dart/internal.dart' show AuthTokenProvider, Log;
 import 'package:firebase_app_dart/src/firebase_app.dart';
+import 'package:meta/meta.dart';
 
 /// Answers the token provider of the signed-in user of a host app (for example a FlutterFire
 /// `FirebaseApp`), or null when the requests of that app carry no user by default.
@@ -15,10 +16,14 @@ typedef HostAuthResolver = AuthTokenProvider? Function(Object hostApp);
 ///
 /// There is one resolver for the process (an isolate). The last [register] before the first
 /// [resolve] wins; from the first [resolve] on the resolver is fixed and [register] throws, so a
-/// client that started without a user is never joined by one that has the user. Nothing else is
-/// kept: no provider and no app, only the function.
+/// client that started without a user is never joined by one that has the user. The opt-outs
+/// (`share` of [register]) are not replaced: they add up, so a later registration never gives the
+/// user to an app that an earlier one kept without. Nothing else is kept: no provider and no app,
+/// only the functions.
 abstract final class HostAuth {
   static HostAuthResolver? _resolver;
+  static final List<bool Function(Object hostApp)> _shares =
+      <bool Function(Object hostApp)>[];
   static bool _resolved = false;
   static bool _saidNobody = false;
   static Expando<AuthTokenProvider> _defaults = Expando<AuthTokenProvider>();
@@ -26,8 +31,15 @@ abstract final class HostAuth {
   /// Makes [resolver] the source of the signed-in user. Call it at the start of the program,
   /// before the first client of a product is made.
   ///
+  /// [share] is the opt-out of the application: false for a host app whose requests carry no
+  /// user. It stays when a later [register] replaces the resolver: [resolve] answers null for an
+  /// app that the `share` of any registration refused.
+  ///
   /// Throws a [StateError] once [resolve] was called: a product client already took its answer.
-  static void register(HostAuthResolver resolver) {
+  static void register(
+    HostAuthResolver resolver, {
+    bool Function(Object hostApp)? share,
+  }) {
     if (_resolved) {
       throw StateError(
         'The source of the signed-in user was already read by a Firebase product (Firestore, '
@@ -37,11 +49,15 @@ abstract final class HostAuth {
       );
     }
     _resolver = resolver;
+    if (share != null) {
+      _shares.add(share);
+    }
   }
 
   /// The provider of the signed-in user of [hostApp]: what the registered resolver answers, or
-  /// null when nobody registered (then the requests carry no user, and one line says so, once).
-  /// What the resolver throws goes on. Fixes the resolver: see [register].
+  /// null when nobody registered (then the requests carry no user, and one line says so, once),
+  /// or when the `share` of a registration refused the app (the resolver is not asked then).
+  /// What the resolver or a `share` throws goes on. Fixes the resolver: see [register].
   static AuthTokenProvider? resolve(Object hostApp) {
     _resolved = true;
     final HostAuthResolver? resolver = _resolver;
@@ -57,6 +73,11 @@ abstract final class HostAuth {
         );
       }
       return null;
+    }
+    for (final bool Function(Object hostApp) share in _shares) {
+      if (!share(hostApp)) {
+        return null;
+      }
     }
     return resolver(hostApp);
   }
@@ -75,12 +96,15 @@ abstract final class HostAuth {
     return marked != null && identical(marked, app.authProvider);
   }
 
-  /// For tests: forgets the resolver, that it was read, and the marks. A test that registers an
-  /// auth implementation calls it in `setUp`.
-  static void reset() {
-    _resolver = null;
-    _resolved = false;
-    _saidNobody = false;
-    _defaults = Expando<AuthTokenProvider>();
-  }
+}
+
+/// For the tests of this package (not exported): forgets the resolver, the opt-outs, that the
+/// resolver was read, and the marks.
+@visibleForTesting
+void resetHostAuth() {
+  HostAuth._resolver = null;
+  HostAuth._shares.clear();
+  HostAuth._resolved = false;
+  HostAuth._saidNobody = false;
+  HostAuth._defaults = Expando<AuthTokenProvider>();
 }
