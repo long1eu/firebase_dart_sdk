@@ -8,8 +8,9 @@ Firebase Auth REST API. Your app keeps the official API (`FirebaseAuth.instance.
 Firebase SDKs.
 
 You need it for a Flutter app on Linux desktop, where `firebase_auth` and `firebase_core` have no implementation of
-their own: add it to `pubspec.yaml` and it registers itself. On other platforms it is an opt-in. It is not affiliated
-with or endorsed by Google or Firebase.
+their own: add it to `pubspec.yaml` and it registers itself. On Windows and macOS a direct dependency on it also
+registers itself, in place of FlutterFire's native plugin. On Android, iOS and the web it is an opt-in through
+`FirebaseAuthDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
 
 > **Status: 0.2.3.** Unit-tested with `flutter test` through the classes of `firebase_auth` 7.1.0
 > (`firebase_auth_platform_interface` 9.2.0), against a fake backend. The client underneath is tested against the
@@ -33,7 +34,14 @@ await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: password);
 ```
 
-**On any other platform**, call `FirebaseAuthDart.use()` at the start of `main()`, before the first use of
+**On Windows and macOS** nothing else is needed either, as long as the app lists this package as a direct
+dependency (as above): the Flutter tool then prefers it over the native implementation inside `firebase_auth`, leaves
+that native plugin out of the build, and calls `FirebaseAuthDart.registerWith()` before `main()`. `firebase_core`
+stays native. (Proven on Windows 11 with the Realtime Database package of this repository, which declares Windows
+the same way; not run on macOS yet.) Call `use()` there too when you want to pass arguments; it replaces the
+configuration of the automatic registration.
+
+**On Android, iOS and the web**, call `FirebaseAuthDart.use()` at the start of `main()`, before the first use of
 `Firebase` or `FirebaseAuth`. There `firebase_core` keeps its native implementation, and the native Auth SDK is still
 built into the app, unused.
 
@@ -374,7 +382,7 @@ FirebaseAuthDart.use(
 | Platform | Selected by | Notes |
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first; the session is in libsecret (`libsecret-1-dev` to build) |
-| Windows, macOS | `FirebaseAuthDart.use()` | `firebase_core` stays native; the session is in DPAPI (Windows) or the keychain (macOS; memory for the run when the build lacks the keychain entitlement) |
+| Windows, macOS | automatic when a direct dependency (`dartPluginClass`) | replaces the native plugin, which leaves the build; `firebase_core` stays native; the session is in DPAPI (Windows) or the keychain (macOS; memory for the run when the build lacks the keychain entitlement); the automatic registration is not run yet |
 | Android, iOS | `FirebaseAuthDart.use()` | the session is in the Keystore or the Keychain |
 | Web | `FirebaseAuthDart.use()` | not run in a Flutter web app: the official plugin is the tested choice. Sessions in `BestWebAuthStorage`; `RecaptchaVerifier` and reCAPTCHA Enterprise in the page; no popup or redirect |
 

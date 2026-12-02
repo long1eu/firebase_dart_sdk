@@ -12,9 +12,10 @@
 ///   has no token provider and no persistence: the connection carries no
 ///   user and keeps its data in memory, unless `main` calls
 ///   [FirebaseDatabaseDart.use] with them before the first use.
-/// * On Windows, the same when the app lists this package as a direct
-///   dependency: it replaces the native `firebase_database` plugin.
-/// * On any other platform, call [FirebaseDatabaseDart.use] at the start of
+/// * On Windows and macOS, the same when the app lists this package as a
+///   direct dependency: it replaces FlutterFire's native `firebase_database`
+///   plugin, which leaves the build. `firebase_core` stays native.
+/// * On Android, iOS and the web, call [FirebaseDatabaseDart.use] at the start of
 ///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.
 ///
@@ -61,7 +62,8 @@ abstract final class FirebaseDatabaseDart {
   }
 
   /// Called by Flutter's plugin registrant on the platforms this package
-  /// declares in its pubspec (Linux and Windows), before `main` runs. Same as
+  /// declares in its pubspec (Linux, macOS and Windows), before `main`
+  /// runs. Same as
   /// [use] without arguments, except under `flutter test` (`FLUTTER_TEST` is
   /// set), where it leaves `firebase_core` alone so that
   /// `setupFirebaseCoreMocks` keeps working; a test that wants the Dart core

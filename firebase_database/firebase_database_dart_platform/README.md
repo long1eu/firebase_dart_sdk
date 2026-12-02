@@ -9,9 +9,9 @@ client does the work underneath, without the native Firebase SDKs.
 
 It is for a Flutter app on Linux desktop, where `firebase_database` and `firebase_core` have no implementation of
 their own: FlutterFire has no Linux plugin for `firebase_database`, so this package is the only implementation there,
-and adding the dependency registers it. On Windows FlutterFire has its own plugin (built on the Firebase C++ SDK); an
-app that lists this package as a direct dependency gets this package in its place. On the other platforms it is an
-opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
+and adding the dependency registers it. On Windows and macOS FlutterFire has its own plugin (built on the Firebase C++
+SDK on Windows); an app that lists this package as a direct dependency gets this package in its place. On Android,
+iOS and the web it is an opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
 
 > **Status: 0.1.3** (first version 0.1.0; the counts below are from the first-version runs) ([differences](#how-it-differs-from-the-official-plugin)). What ran and what did not:
 >
@@ -50,11 +50,12 @@ await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 await FirebaseDatabase.instance.ref('notes/today').set('Hello');
 ```
 
-**On Windows**, list the package as a direct dependency (as above): it then replaces FlutterFire's native
-`firebase_database` plugin (the C++ SDK), which leaves the build, and registers before `main()` as on Linux: the
-generated plugin registrant calls `FirebaseDatabaseDart.registerWith()`. `firebase_core` stays native.
+**On Windows and macOS**, list the package as a direct dependency (as above): it then replaces FlutterFire's native
+`firebase_database` plugin (the C++ SDK on Windows), which leaves the build, and registers before `main()` as on
+Linux: the generated plugin registrant calls `FirebaseDatabaseDart.registerWith()`. `firebase_core` stays native.
+Run on Windows 11; macOS declares it the same way and has not run yet.
 
-**On any other platform**, call `FirebaseDatabaseDart.use()` at the start of `main()`, before the first use of
+**On Android, iOS and the web**, call `FirebaseDatabaseDart.use()` at the start of `main()`, before the first use of
 `Firebase` or `FirebaseDatabase`. There `firebase_core` keeps its native implementation, and the native Realtime
 Database SDK is still built into the app, unused.
 
@@ -314,7 +315,8 @@ that same object. With `applyLocally: false`, listeners see no local event befor
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first. FlutterFire has no Linux plugin for `firebase_database`. Run on Linux x64 (Debian 13 container): the example app builds and passes its 4 integration tests under a virtual display |
 | Windows | automatic when a direct dependency (`dartPluginClass`) | replaces FlutterFire's native plugin (C++ SDK); `firebase_core` stays native. Run on Windows 11 x64, Flutter 3.47.8, debug: the example app passes its 4 integration tests against the emulator |
-| macOS, Android, iOS | `FirebaseDatabaseDart.use()` | `firebase_core` and the native SDK stay in the build |
+| macOS | automatic when a direct dependency (`dartPluginClass`) | replaces FlutterFire's native plugin, which leaves the build; `firebase_core` stays native; not run yet |
+| Android, iOS | `FirebaseDatabaseDart.use()` | `firebase_core` and the native SDK stay in the build |
 | Web | not supported | use the official plugin |
 
 Under `flutter test`, the registration on Linux leaves `firebase_core` alone, so that `setupFirebaseCoreMocks` keeps

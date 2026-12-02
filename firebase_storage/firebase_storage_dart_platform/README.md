@@ -8,8 +8,9 @@ for Firebase REST API. Your app keeps the official API (`FirebaseStorage.instanc
 SDKs.
 
 You need it for a Flutter app on Linux desktop, where `firebase_storage` and `firebase_core` have no implementation
-of their own: add it to `pubspec.yaml` and it registers itself. On other platforms it is an opt-in. It is not
-affiliated with or endorsed by Google or Firebase.
+of their own: add it to `pubspec.yaml` and it registers itself. On Windows and macOS a direct dependency on it also
+registers itself, in place of FlutterFire's native plugin. On Android and iOS it is an opt-in through
+`FirebaseStorageDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
 
 > **Status: 0.1.2.** Unit-tested with `flutter test` through the classes of `firebase_storage` 14.1.0
 > (`firebase_storage_platform_interface` 6.1.0), against a fake backend. The client underneath is tested against the
@@ -34,7 +35,14 @@ await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 await FirebaseStorage.instance.ref('notes/today.txt').putString('Hello');
 ```
 
-**On any other platform**, call `FirebaseStorageDart.use()` at the start of `main()`, before the first use of
+**On Windows and macOS** nothing else is needed either, as long as the app lists this package as a direct
+dependency (as above): the Flutter tool then prefers it over the native implementation inside `firebase_storage`,
+leaves that native plugin out of the build, and calls `FirebaseStorageDart.registerWith()` before `main()`.
+`firebase_core` stays native. (Proven on Windows 11 with the Realtime Database package of this repository, which
+declares Windows the same way; not run on macOS yet.) Call `use()` there too when you want to pass arguments; it
+replaces the configuration of the automatic registration.
+
+**On Android and iOS**, call `FirebaseStorageDart.use()` at the start of `main()`, before the first use of
 `Firebase` or `FirebaseStorage`. There `firebase_core` keeps its native implementation, and the native Storage SDK
 is still built into the app, unused.
 
@@ -156,5 +164,6 @@ its `FirebaseStorageException`s.
 | Platform | Selected by | Notes |
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first |
-| Windows, macOS, Android, iOS | `FirebaseStorageDart.use()` | `firebase_core` stays native |
+| Windows, macOS | automatic when a direct dependency (`dartPluginClass`) | replaces the native plugin, which leaves the build; `firebase_core` stays native; the automatic registration is not run yet |
+| Android, iOS | `FirebaseStorageDart.use()` | `firebase_core` stays native |
 | Web | not supported | use the official plugin |

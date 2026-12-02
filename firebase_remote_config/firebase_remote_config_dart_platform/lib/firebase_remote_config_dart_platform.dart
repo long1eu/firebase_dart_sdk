@@ -7,11 +7,14 @@
 /// `onConfigUpdated`), and the Dart clients do the work underneath, over the
 /// Remote Config and Installations REST APIs:
 ///
-/// * On Linux, where neither `firebase_remote_config` nor `firebase_core` has
-///   an implementation, adding this package is enough: Flutter calls
+/// * On Linux, where neither `firebase_remote_config` nor `firebase_core` has an
+///   implementation, adding this package is enough: Flutter calls
 ///   [FirebaseRemoteConfigDart.registerWith] before `main`.
-/// * On any other platform, call [FirebaseRemoteConfigDart.use] at the start
-///   of `main`, before the first use of Firebase, to replace the official
+/// * On Windows and macOS, the same when the app lists this package as a
+///   direct dependency: it replaces FlutterFire's native `firebase_remote_config`
+///   plugin, which leaves the build. `firebase_core` stays native.
+/// * On Android, iOS and the web, call [FirebaseRemoteConfigDart.use] at the start of
+///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.
 ///
 /// ```dart
@@ -50,7 +53,8 @@ abstract final class FirebaseRemoteConfigDart {
   }
 
   /// Called by Flutter's plugin registrant on the platforms this package
-  /// declares in its pubspec (Linux only), before `main` runs. Same as [use]
+  /// declares in its pubspec (Linux, macOS and Windows), before `main`
+  /// runs. Same as [use]
   /// without arguments, except under `flutter test` (`FLUTTER_TEST` is set),
   /// where it leaves `firebase_core` alone so that `setupFirebaseCoreMocks`
   /// keeps working; a test that wants the Dart core calls [use].

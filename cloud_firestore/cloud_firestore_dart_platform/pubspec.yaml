@@ -17,15 +17,24 @@ environment:
   sdk: ^3.8.0
   flutter: '>=3.32.0'
 
-# Flutter registers the plugin class before main() only on the platforms listed
-# here. Linux is the only platform where neither cloud_firestore nor
-# firebase_core has an implementation of its own; elsewhere the app calls
-# CloudFirestoreDart.use() (see the README).
+# Flutter registers the plugin class before main() on the platforms listed
+# here. On Linux neither cloud_firestore nor firebase_core has an
+# implementation of its own. On Windows and macOS an app that lists this
+# package as a direct dependency gets it in place of FlutterFire's native
+# cloud_firestore plugin, which then leaves the build: Flutter prefers a direct
+# dependency that implements the app-facing package over that package's own
+# implementation (run for firebase_database on Windows 11 x64, Flutter 3.47.8;
+# not run on macOS yet). firebase_core stays native there. On Android, iOS and
+# the web the app calls CloudFirestoreDart.use() (see the README).
 flutter:
   plugin:
     implements: cloud_firestore
     platforms:
       linux:
+        dartPluginClass: CloudFirestoreDart
+      macos:
+        dartPluginClass: CloudFirestoreDart
+      windows:
         dartPluginClass: CloudFirestoreDart
 
 dependencies:

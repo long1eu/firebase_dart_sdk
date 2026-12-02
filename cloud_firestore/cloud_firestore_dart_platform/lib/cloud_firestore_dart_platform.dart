@@ -8,7 +8,10 @@
 /// * On Linux, where neither `cloud_firestore` nor `firebase_core` has an
 ///   implementation, adding this package is enough: Flutter calls
 ///   [CloudFirestoreDart.registerWith] before `main`.
-/// * On any other platform, call [CloudFirestoreDart.use] at the start of
+/// * On Windows and macOS, the same when the app lists this package as a
+///   direct dependency: it replaces FlutterFire's native `cloud_firestore`
+///   plugin, which leaves the build. `firebase_core` stays native.
+/// * On Android, iOS and the web, call [CloudFirestoreDart.use] at the start of
 ///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.
 ///
@@ -54,7 +57,8 @@ abstract final class CloudFirestoreDart {
   }
 
   /// Called by Flutter's plugin registrant on the platforms this package
-  /// declares in its pubspec (Linux only), before `main` runs. Same as [use]
+  /// declares in its pubspec (Linux, macOS and Windows), before `main`
+  /// runs. Same as [use]
   /// without arguments.
   static void registerWith() => use();
 
