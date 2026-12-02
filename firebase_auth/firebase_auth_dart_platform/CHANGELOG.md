@@ -1,4 +1,4 @@
-## 0.2.3 (unreleased)
+## 0.2.3
 
 - Needs `firebase_auth_providers_dart` 0.4.4, which runs the storage calls of every client on one storage key in
   the order they were issued: a write of a client that was in flight when its app was deleted lands before the

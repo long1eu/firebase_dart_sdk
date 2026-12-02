@@ -1,4 +1,4 @@
-## 0.1.0 (unreleased)
+## 0.1.0
 
 - First version: the secret store of the operating system in pure Dart, lifted out of
   `firebase_auth_secure_storage_dart` 0.1.1, so that packages outside Firebase can use it. `SecretStore.platform`
