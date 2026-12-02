@@ -137,6 +137,43 @@ void main() {
       await provider.dispose();
     });
 
+    test('a token asked before the plugin reported its user waits for the '
+        'first event, and is the token of that user', () async {
+      final FakeAuth auth = FakeAuth();
+      final FlutterFireAuthTokenProvider provider = auth.provider();
+
+      final Future<GetTokenResult> request = provider.getAccessToken(
+        forceRefresh: false,
+      );
+      // The stored session is restored: currentUser, then the first event.
+      auth.switchTo(FakeUser('alice'));
+
+      expect((await request).token, 'alice-token-0');
+      await provider.dispose();
+    });
+
+    test('a token asked before the first event answers "no user" when the '
+        'plugin reports nobody, or nothing within the timeout', () async {
+      final FakeAuth auth = FakeAuth();
+      final FlutterFireAuthTokenProvider provider = auth.provider();
+      final Future<GetTokenResult> request = provider.getAccessToken(
+        forceRefresh: false,
+      );
+      auth.changes.add(null);
+      await expectLater(
+        request,
+        throwsA(isA<FirebaseNoSignedInUserException>()),
+      );
+      await provider.dispose();
+
+      final FlutterFireAuthTokenProvider silent = FakeAuth().provider();
+      await expectLater(
+        silent.getAccessToken(forceRefresh: false),
+        throwsA(isA<FirebaseNoSignedInUserException>()),
+      );
+      await silent.dispose();
+    });
+
     test('passes on an error of the plugin', () async {
       final FakeUser alice = FakeUser('alice')
         ..error = StateError('network-request-failed');
