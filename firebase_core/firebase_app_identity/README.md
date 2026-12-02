@@ -29,4 +29,4 @@ final FirebaseUserAuth auth = FirebaseUserAuth(
 await AppIdentity.setAndroidApp();
 ```
 
-Status: 0.1.0-dev.1, not on pub.dev.
+Status: 0.1.0, on pub.dev.
