@@ -617,6 +617,7 @@ void main() {
             error as SecureAuthStorageMigrationException;
         expect(e.cleanupError, isA<SecureAuthStorageException>());
         expect(e.toString(), contains('could not be deleted'));
+        expect(e.toString(), isNot(contains(_key)));
         expect(old.peek(_key), _session);
       },
     );
@@ -645,6 +646,7 @@ void main() {
       expect(issues.single.step, MigrationStep.readOld);
       expect(issues.single.key, _key);
       expect(issues.single.toString(), contains('permission denied'));
+      expect(issues.single.toString(), isNot(contains(_key)));
     });
 
     test('the old delete fails: value returned, reported', () async {
@@ -655,6 +657,7 @@ void main() {
       expect(old.peek(_key), _session);
       expect(issues.single.step, MigrationStep.deleteOld);
       expect(issues.single.toString(), contains('a copy of it remains'));
+      expect(issues.single.toString(), isNot(contains(_key)));
     });
 
     test('sign-out deletes the key from the old storage too', () async {
