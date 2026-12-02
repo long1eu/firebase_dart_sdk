@@ -2108,7 +2108,7 @@ jobs:
             firebase_database_dart_platform firebase_remote_config_dart_platform \
             firebase_analytics_dart_platform firebase_auth_secure_storage_flutter \
             secure_flow_flutter secure_flow_flutter_facebook google_sign_in_dartio \
-            firebase_app_identity \
+            firebase_app_identity firebase_flutter_dart \
             examples/flutter_notes examples/flutter_web_two_users \
             examples/flutterfire_on_linux \
             examples/flutterfire_on_windows \
