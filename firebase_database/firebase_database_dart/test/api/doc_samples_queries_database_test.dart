@@ -105,14 +105,18 @@ void main() {
     expect(printed, <String>['{theme: dark}']);
   });
 
-  // Query.keepSynced, lib/src/api/query.dart.
-  _sample('Query.keepSynced: the top scores', (
+  // Query.startKeepingSynced, lib/src/api/query.dart.
+  _sample('Query.startKeepingSynced: the top scores', (
     Harness h,
     FirebaseDatabase db,
     List<String> printed,
   ) {
     final bool Function() done = _start(() async {
-      await db.ref('scores').orderByValue().limitToLast(10).keepSynced(true);
+      await db
+          .ref('scores')
+          .orderByValue()
+          .limitToLast(10)
+          .startKeepingSynced();
     });
     h.settle();
     expect(done(), isTrue);
@@ -218,15 +222,14 @@ void main() {
     });
   });
 
-  // FirebaseDatabase.emulatorHostFromEnvironment, lib/src/api/firebase_database.dart. No
+  // FirebaseDatabase.emulatorFromEnvironment, lib/src/api/firebase_database.dart. No
   // operation runs, so no connection is opened; the URL it gives depends on the environment.
-  test('FirebaseDatabase.emulatorHostFromEnvironment: the constructor', () {
+  test('FirebaseDatabase.emulatorFromEnvironment: the fallback', () {
     fakeTime((FakeTime time) {
       final FirebaseApp app = newTestApp();
-      final FirebaseDatabase db = FirebaseDatabase(
-        app,
-        emulatorHost: FirebaseDatabase.emulatorHostFromEnvironment,
-      );
+      final FirebaseDatabase db =
+          FirebaseDatabase.emulatorFromEnvironment(app) ??
+          FirebaseDatabase(app);
       expect(
         db.databaseUrl.queryParameters['ns'] ?? db.databaseUrl.host,
         isNotEmpty,
@@ -241,9 +244,10 @@ void main() {
   test('mockUserTokenFor: the constructor', () {
     fakeTime((FakeTime time) {
       final FirebaseApp app = newTestApp();
-      final FirebaseDatabase db = FirebaseDatabase(
+      final FirebaseDatabase db = FirebaseDatabase.emulator(
         app,
-        emulatorHost: '127.0.0.1:9000',
+        host: '127.0.0.1',
+        port: 9000,
         mockUserToken: mockUserTokenFor('ada', projectId: 'demo-example'),
       );
       expect(

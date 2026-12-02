@@ -271,7 +271,10 @@ print(result.user?.uid);
 
 The client token is a public identifier: "Because client tokens are embedded in apps, they are not secret"
 ([Facebook's access token guide](https://developers.facebook.com/docs/facebook-login/guides/access-tokens)). The app secret is secret, and goes only into the Firebase console. The Meta app needs "Login from Devices" set to Yes, and in live mode `email` and
-other permissions beyond `public_profile` may need App Review. See the
+other permissions beyond `public_profile` may need App Review. A device code can be phished (someone else starts a
+sign-in for your Meta app and sends its code with Facebook's real page), so turn the setting on only for a Meta app
+that needs it, show your app's name and "only enter a code you asked for" next to the code, and show which account
+signed in. See the
 [package README](../../firebase_auth/firebase_auth_providers_dart/README.md#facebook-on-desktop-and-command-line-login-for-devices).
 
 ### Sign in with Apple on desktops
@@ -294,8 +297,8 @@ print(result.user?.uid);
 ```
 
 The relay receives Apple's answer and hands it, in a form POST, to the app's one-shot listener on `127.0.0.1`. The
-repository's [`examples/apple_relay`](../../examples/apple_relay/README.md) is a reference relay (a plain Dart server for any
-`https` host, with an optional Cloud Functions for Firebase wrapper), with the Apple and Firebase setup. The rules a relay
+repository's [`examples/cloud_functions`](../../examples/cloud_functions/README.md#sign-in-with-apple) has a reference relay (a Cloud Functions
+for Firebase function, or a plain Dart server for any `https` host), with the Apple and Firebase setup. The rules a relay
 must follow and what it sees are in the
 [`secure_flow` README](../../secure_flow/secure_flow/README.md#sign-in-with-apple-through-a-relay): it sees the
 person's ID token, code, name and email, never the raw nonce, so it cannot sign in as them.
@@ -304,10 +307,24 @@ person's ID token, code, name and email, never the raw nonce, so it cannot sign 
 Before deleting an account, reauthenticate and pass the fresh code to `revokeToken(code, redirectUri:
 result.redirectUri)`; never store the code.
 
-On a machine shared with other people, whoever can read the authorization URL (on Linux, another local user, through
-`/proc`) can deliver a token of their own Apple account, and the app signs in to their account. Mount `/proc` with
-`hidepid=invisible`, or start the browser before the sign-in, and show the person which account they signed in to
-(see "What it does not protect against" in the `secure_flow` README).
+On a machine shared with other people, the browser flows (`signInWithOAuthLoopback`, `signInWithApple` with a relay, and
+their link and reauthenticate forms) keep other accounts out as follows. The browser is opened with a one-time launch
+address on the loopback server, not with the authorization URL, so nothing of the flow is in a process's arguments. On
+Linux and macOS the loopback server accepts connections of the app's own user id (or of root) only, and on every system
+only connections from 127.0.0.1 or ::1; an answer is taken no sooner than 3 seconds after the launch address was
+fetched. Windows relies on per-user process protection; an administrator can see everything. Android and iOS have no
+check and hold nothing: the browser is opened through the system, not by a process with the address in its arguments,
+and apps are sandboxed from each other. On any other system, or where the check fails (a macOS app with the App Sandbox,
+where `lsof` is not permitted; a sandbox without `/proc/net`), the answer is held for 15 seconds after the launch and a
+second fetch of the launch address ends the flow; there a sign-in still runs, and `linkWithOAuthLoopback` and
+`linkWithApple` are refused with `operation-not-supported-in-this-environment` before the browser opens, because a link
+that another account wins would add its identity to the user for good. A link in two steps of your own
+(`authorizeWithOAuthLoopback` or `authorizeWithApple`, then `linkWithCredential`) gets the same guard with
+`requireAccountCheck: true` on the first step. A reauthentication is not refused: a credential of another user ends in
+`user-mismatch` ([Firebase
+reference](https://firebase.google.com/docs/reference/js/v8/firebase.User#reauthenticatewithcredential)), so it cannot
+be used to take the account over. A program that runs as the same account is not kept out. Show the person which account
+they signed in to (see "What it does not protect against" in the `secure_flow` README).
 
 ### Tenants, language and the password policy
 

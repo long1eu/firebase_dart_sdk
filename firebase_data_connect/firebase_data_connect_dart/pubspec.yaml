@@ -27,7 +27,7 @@ dependencies:
   # directories through pubspec_overrides.yaml (not published yet).
   _firebase_transport_dart: ^0.1.0
   _firebase_transport_grpc_dart: ^0.1.0
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart: ^0.2.4
   # GrpcError types. Imported only behind dart.library.io; the web import check forbids
   # package:grpc/. Held to 5.2.x, as in _firebase_transport_grpc_dart: isFromServer
   # (lib/src/transport/grpc/response_parser.dart) reads grpc 5.2.0's trailer maps.

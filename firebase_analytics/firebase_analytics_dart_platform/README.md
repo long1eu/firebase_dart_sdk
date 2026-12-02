@@ -2,8 +2,7 @@
 
 An unofficial implementation of the platform interface of the official
 [`firebase_analytics`](https://pub.dev/packages/firebase_analytics) Flutter plugin, on top of
-[`firebase_analytics_dart`](../firebase_analytics_dart), a pure-Dart client of the Google Analytics 4
-Measurement Protocol. Your app keeps the official API (`logEvent(...)`, `logLogin()`, `setUserId(...)`, ...), and
+[`firebase_analytics_dart`](../firebase_analytics_dart), a pure-Dart client of Google Analytics 4. Your app keeps the official API (`logEvent(...)`, `logLogin()`, `setUserId(...)`, ...), and
 the client sends the events to a GA4 web data stream, without the native Firebase SDKs.
 
 It is meant for Flutter apps on Windows and Linux, where `firebase_analytics` has no implementation. On Android,
@@ -12,13 +11,13 @@ and device data that the Measurement Protocol cannot produce. It is not affiliat
 Firebase.
 
 > **Status: in development, not released.** The package has `publish_to: none`. Google's documentation says a web
-> event is valid only with a `client_id` that gtag.js has already used, and the client makes its own. Whether
-> Google Analytics reports such events in every report is still being checked (see
+> event is valid only with a `client_id` that gtag.js has already used, and the client makes its own. Such
+> events were seen in Realtime; whether they reach the standard reports is not checked yet (see
 > [docs/analytics_spec.md](../../docs/analytics_spec.md), section 10). Do not rely on it yet.
 
 The [Analytics guide](../../docs/guides/analytics.md) covers the client and this adapter.
 
-Read [the client's README](../firebase_analytics_dart/README.md) first: the API secret, the web stream, the
+Read [the client's README](../firebase_analytics_dart/README.md) first: the transports, the web stream, the
 throwing validation and the missing automatic events apply here unchanged.
 
 ## How to enable it
@@ -51,7 +50,8 @@ the first `FirebaseAnalytics` call without one throws a `StateError` that says s
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FirebaseAnalyticsDart.configure(
-    transport: AnalyticsTransport.relay(Uri.parse('https://example.com/collect')),
+    // ignore: experimental_member_use
+    transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
   );
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await FirebaseAnalytics.instance.logLogin(loginMethod: 'password');
@@ -69,11 +69,11 @@ On another platform, the same `configure()` call also replaces FlutterFire's imp
 
 | Argument | Default | What it does |
 | --- | --- | --- |
-| `transport` | none; required | `AnalyticsTransport.relay(uri)` posts to a server you run, which checks the request and adds the API secret. `AnalyticsTransport.direct(apiSecret:)` posts to Google Analytics with the secret, which anyone can extract from a shipped app: internal tools only. |
+| `transport` | none; required | `AnalyticsTransport.gtag(measurementId:)` for an app in users' hands: experimental: an undocumented endpoint, a format from one capture, and size limits (docs/analytics_protocol.md) that were measured on the Measurement Protocol's validation server, not on gtag. It needs no secret, and anyone with the public measurement id can send events, as to any web site. `AnalyticsTransport.relay(uri)` for who wants App Check or sign-in in front: a server you run checks the request and adds the API secret. `AnalyticsTransport.direct(apiSecret:)` carries the secret, which anyone can extract from a shipped app: servers only. |
 | `measurementId` | `FirebaseOptions.measurementId` | The GA4 web data stream. |
 | `store` | one store per isolate (below) | Keeps the client id, the user id, user properties, default parameters, consent, the collection switch and unsent events. |
 | `httpClient` | each client creates its own | The `http.Client` of the requests (tests, proxies). |
-| `tokenProviderFor`, `appCheckProviderFor` | none | Per FlutterFire app, the providers of the ID token and the App Check token a relay request carries, so the relay can check them. An existing `firebase_app_dart` app of the same name (created by another platform package of this repository) keeps its own user provider. |
+| `tokenProviderFor`, `appCheckProviderFor` | none | Per FlutterFire app, the providers of the ID token and the App Check token a relay request carries, so the relay can check them. An existing `firebase_app_dart` app of the same name (created by another platform package of this repository) keeps its own user provider; it gets the one of `tokenProviderFor` only when it has none. |
 | `options` | `AnalyticsOptions()` | The sessions, batching and queue: `sessionTimeout` (30 minutes: a new session starts after this long without events), `collectionEnabledByDefault` (`true`: whether events are collected before `setAnalyticsCollectionEnabled` is first called), `batchDelay` (5 s: how long a batch waits for more events) and `maxQueuedEvents` (1,000: the most events kept unsent). The EU endpoint of a direct transport is `AnalyticsTransport.direct(apiSecret:, region: AnalyticsRegion.eu)`. |
 | `device`, `userLocation` | none | Sent with every request when set. |
 | `onWarning` | `dart:developer` log | Receives what the client cannot throw (a store that fails, a refused request) as an `AnalyticsWarning`, a sealed type. |
@@ -116,11 +116,13 @@ alone, so that `setupFirebaseCoreMocks` keeps working; call `configure()` to cho
 | `setSessionTimeoutDuration` | below |
 | `logTransaction`, `initiateOnDeviceConversionMeasurementWith…` | throw `UnimplementedError` |
 
-**Consent.** `adUserDataConsentGranted` and `adPersonalizationSignalsConsentGranted` are sent as the `consent` of
-later requests (`GRANTED` or `DENIED`); until one of them is set, no `consent` is sent. While
-`analyticsStorageConsentGranted` is false nothing is queued or sent, and `appInstanceId` and `getSessionId()` are
-null. `adStorageConsentGranted` is kept and changes nothing: the client collects no advertising identifier. The
-three web storage flags (`functionality…`, `personalization…`, `security…`) are accepted and ignored.
+**Consent.** Over the relay and direct transports, `adUserDataConsentGranted` and
+`adPersonalizationSignalsConsentGranted` are sent as the `consent` of later requests (`GRANTED` or `DENIED`);
+until one of them is set, no `consent` is sent. `adStorageConsentGranted` is kept and changes nothing there, since
+the Measurement Protocol has no field for it. Over the experimental gtag transport, the consents go in `gcs`,
+`gcd`, `npa` and `dma_cps`, as gtag.js sends them. While `analyticsStorageConsentGranted` is false nothing is
+queued or sent, and `appInstanceId` and `getSessionId()` are null. The client collects no advertising identifier.
+The three web storage flags (`functionality…`, `personalization…`, `security…`) are accepted and ignored.
 
 **App lifecycle.** The package listens to Flutter's `AppLifecycleListener` and tells the client when the app is in
 use (`resumed`) or not (any other state): engagement time counts only while it is, and leaving it sends the queue.

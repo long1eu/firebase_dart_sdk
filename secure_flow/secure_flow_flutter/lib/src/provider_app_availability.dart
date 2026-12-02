@@ -14,7 +14,7 @@ enum ProviderAppAvailability {
   unsupportedPlatform,
 
   /// The platform is supported, but its version is older than the provider's SDK needs (for Apple,
-  /// iOS 13 or macOS 10.15).
+  /// iOS 15 or macOS 10.15).
   unsupportedVersion,
 
   /// The native side did not answer as expected: the app was not rebuilt after the package was

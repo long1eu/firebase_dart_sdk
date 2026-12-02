@@ -1,0 +1,54 @@
+name: google_sign_in_dartio
+description: Flutter package for Google Sign-In built in dart and support both Mobile and Desktop environments.
+version: 0.3.2
+homepage: https://github.com/long1eu/firebase_dart_sdk
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dartio
+issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  crypto: ^3.0.3
+  flutter:
+    sdk: flutter
+  google_sign_in: ^6.2.0
+  google_sign_in_platform_interface: ^2.4.3
+  html_unescape: ^2.0.0
+  http: ^1.1.2
+  # unverifiedJwtClaims and constantTimeEquals (package:secure_flow/crypto.dart, from 0.4.2) for
+  # the ID token checks. Local development resolves it from ../../secure_flow/secure_flow through
+  # pubspec_overrides.yaml.
+  secure_flow: ^0.4.2
+  shared_preferences: ^2.2.2
+  shared_preferences_foundation: ^2.3.4
+  shared_preferences_linux: ^2.3.2
+  url_launcher: ^6.2.1
+  url_launcher_macos: ^3.1.0
+
+# A Dart-only plugin, so that pub.dev lists the platforms it runs on and
+# Flutter calls `GoogleSignInDart.registerWith` there. Not web: the sign-in
+# uses a dart:io loopback server.
+flutter:
+  plugin:
+    platforms:
+      android:
+        dartPluginClass: GoogleSignInDart
+      ios:
+        dartPluginClass: GoogleSignInDart
+      linux:
+        dartPluginClass: GoogleSignInDart
+      macos:
+        dartPluginClass: GoogleSignInDart
+      windows:
+        dartPluginClass: GoogleSignInDart
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0
+
+false_secrets:
+  - /example/lib/main.dart
+  - /example/web/index.html

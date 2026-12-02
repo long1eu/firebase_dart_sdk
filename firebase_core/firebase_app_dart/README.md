@@ -7,7 +7,7 @@ configuration of a Firebase project and connects the services to the platform (s
 App Check tokens). A Flutter app that keeps the official `firebase_core` API does not add it by hand. It is not
 affiliated with or endorsed by Google or Firebase.
 
-> **Status: 0.2.1.** Unit tests, plus `cloud_firestore_dart`'s integration
+> **Status: 0.2.3.** Unit tests, plus `cloud_firestore_dart`'s integration
 > suite against the Firestore emulator. Against production it was only used by the short
 > verification kit of `cloud_firestore_dart`, on one Firestore database.
 
@@ -73,6 +73,8 @@ developed and tested on macOS. The web: supported in Chrome with
 
 - **Guide**: [configuring the FirebaseApp](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/firebase_app.md)
   (where the options come from, application ids for desktop and servers, platform dependencies);
+  [API keys limited to your app](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)
+  (`androidPackageName`, `androidCertSha1`, `iosBundleId`);
   [all guides](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/README.md).
 - **API reference**: [pub.dev/documentation/firebase_app_dart](https://pub.dev/documentation/firebase_app_dart/latest/).
 

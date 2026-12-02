@@ -110,8 +110,8 @@ Changes to the generated platform projects:
 
 ## Notes
 
-- `pubspec.yaml` depends on the versions on pub.dev (`cloud_firestore_dart` and
-  `firebase_app_dart` `^0.2.0`, `cloud_firestore_dart_sqlite` `^0.1.0`). `pubspec.lock` records
+- `pubspec.yaml` depends on the versions on pub.dev (`cloud_firestore_dart` `^0.3.4`,
+  `firebase_app_dart` `^0.2.4`, `cloud_firestore_dart_sqlite` `^0.1.4`). `pubspec.lock` records
   the versions it was run with.
 - The app has no `sqlite3` dependency of its own and no `sqlite3_flutter_libs`: with Flutter 3.44
   pub picks `sqlite3` 3.x for `cloud_firestore_dart_sqlite` (3.5.2 here: 3.6.0 and later need

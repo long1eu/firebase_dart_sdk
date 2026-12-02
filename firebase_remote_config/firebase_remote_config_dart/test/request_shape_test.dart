@@ -387,4 +387,24 @@ void main() {
       },
     );
   });
+
+  test(
+    'the app identity is sent, unless Installations names another',
+    () async {
+      for (final String? own in <String?>[null, 'com.example.own']) {
+        final RcUnitEnv env = RcUnitEnv(
+          iosBundleId: 'com.example.app',
+          installationsHeaders: <String, String>{
+            'X-Ios-Bundle-Identifier': ?own,
+          },
+        );
+        addTearDown(env.dispose);
+        await env.newRemoteConfig().fetch();
+        expect(
+          sentHeaders(env.fetches.single)['x-ios-bundle-identifier'],
+          own ?? 'com.example.app',
+        );
+      }
+    },
+  );
 }

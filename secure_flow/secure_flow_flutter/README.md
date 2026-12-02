@@ -19,7 +19,7 @@ can, and returns an ID token that Firebase accepts with the raw nonce.
 
 | Platform | Sign in with Apple |
 |---|---|
-| iOS 13 or later | yes, native sheet |
+| iOS 15 or later | yes, native sheet |
 | macOS 10.15 or later | yes, native sheet |
 | iPadOS, and iPad apps on Apple silicon Macs | yes (they report iOS) |
 | Android, web | no: `canSignIn` is false. Use Firebase's web flow, or a Services ID with a return URL you host |
@@ -34,7 +34,7 @@ missing on. With the Xcode used to test this package, apps themselves need iOS 1
 dependencies:
   crypto: ^3.0.3                       # the SHA-256 of the raw nonce
   firebase_auth_providers_dart: ^0.4.1 # the Firebase sign-in
-  secure_flow: ^0.4.0                  # OAuthFlow (0.4.0 is not published yet)
+  secure_flow: ^0.4.0                  # OAuthFlow
   secure_flow_flutter: ^0.1.0-dev.1
 ```
 
@@ -50,7 +50,7 @@ import 'package:secure_flow_flutter/secure_flow_flutter.dart';
 Future<void> signInWithApple(FirebaseUserAuth auth) async {
   final AppleSignInPresenter apple = await AppleSignInPresenter.create();
   if (!apple.canSignIn(AppleSignInPresenter.providerId)) {
-    return; // not iOS 13+ or macOS 10.15+
+    return; // not iOS 15+ or macOS 10.15+
   }
   // The raw nonce goes to Firebase only; Apple gets its SHA-256 hash.
   final String rawNonce = base64Url.encode(

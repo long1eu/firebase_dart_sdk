@@ -16,19 +16,19 @@ import 'package:firebase_error_reporting_dart/io.dart';
 late FirebaseApp app;
 late ErrorReporter reporter;
 
-// README.md:47
-Future<void> readmeLine47() async {
+// README.md:49
+Future<void> readmeLine49() async {
   final ErrorReporter reporter = ErrorReporter(
     app,
     service: 'notes-desktop',
     version: '1.4.0',
-    transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+    transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
     store: FileErrorReportingStore(Directory.systemTemp),
   );
 }
 
-// README.md:69
-Future<void> readmeLine69() async {
+// README.md:73
+Future<void> readmeLine73() async {
   final OAuthTokenProvider credentials = OAuthTokenProvider.serviceAccount(
     jsonDecode(File(Platform.environment['SERVICE_ACCOUNT_KEY_FILE']!).readAsStringSync()),
     scopes: const <String>['https://www.googleapis.com/auth/cloud-platform'],
@@ -41,8 +41,8 @@ Future<void> readmeLine69() async {
   );
 }
 
-// README.md:98
-Future<void> readmeLine98() async {
+// README.md:100
+Future<void> readmeLine100() async {
   final ErrorReporter reporter = ErrorReporter(
     app,
     service: 'billing-api',
@@ -67,15 +67,15 @@ Future<void> readmeLine98() async {
   }
 }
 
-// README.md:152
-Future<void> readmeLine152() async {
+// README.md:154
+Future<void> readmeLine154() async {
   await reporter.runGuarded(() async {
     // The program: errors that escape it, and errors of work it starts and nobody awaits, are reported.
   });
 }
 
-// README.md:158
-Future<void> readmeLine158() async {
+// README.md:160
+Future<void> readmeLine160() async {
   try {
     await File('notes.json').readAsString();
   } on FileSystemException catch (error, stack) {
@@ -83,8 +83,8 @@ Future<void> readmeLine158() async {
   }
 }
 
-// README.md:185
-Future<void> readmeLine185() async {
+// README.md:187
+Future<void> readmeLine187() async {
   await reporter.setUser('user-7f3a');
   await reporter.recordError(
     StateError('order not found'),
@@ -94,24 +94,24 @@ Future<void> readmeLine185() async {
   await reporter.setCollectionEnabled(false);
 }
 
-// README.md:208
-Future<void> readmeLine208() async {
+// README.md:210
+Future<void> readmeLine210() async {
   final ErrorReporter scrubbing = ErrorReporter(
     app,
     service: 'notes-desktop',
-    transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+    transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
     beforeSend: (ErrorEvent event) => event.copyWith(
       message: event.message.replaceAll(RegExp(r'[\w.+-]+@[\w-]+\.[\w.]+'), '<email>'),
     ),
   );
 }
 
-// README.md:231
-Future<void> readmeLine231() async {
+// README.md:233
+Future<void> readmeLine233() async {
     final ErrorReporter reporter = ErrorReporter(
       app,
       service: 'notes-desktop',
-      transport: ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/errors')),
+      transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
       options: const ErrorReporterOptions(
         libraryFramePrefixes: <String>{...defaultLibraryFramePrefixes, 'package:bloc/'},
         // or `<String>{}` to send every frame

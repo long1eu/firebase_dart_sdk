@@ -6,6 +6,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
+import 'loopback.dart';
 import 'model.dart';
 import 'wire.dart';
 import 'stdout_io.dart'
@@ -14,12 +15,12 @@ import 'stdout_io.dart'
 
 /// How an `ErrorReporter` delivers events.
 ///
+/// * [ErrorReportingTransport.directWithApiKey]: straight to `projects.events.report`, with the API key of the
+///   Firebase options. For apps in users' hands.
 /// * [ErrorReportingTransport.relay]: to a server you run, which checks the request and forwards it to Error
-///   Reporting with its own service account. The recommended transport for apps in users' hands, because no
-///   credential of the project ships in the app.
-/// * [ErrorReportingTransport.directWithCredentials] and [ErrorReportingTransport.directWithApiKey]: straight to
-///   `projects.events.report`, with OAuth credentials (a service account, Application Default Credentials) or an
-///   API key. For servers, jobs and internal tools.
+///   Reporting with its own service account. For an app that wants App Check or sign-in in front of the reports.
+/// * [ErrorReportingTransport.directWithCredentials]: straight to `projects.events.report`, with OAuth credentials
+///   (a service account, Application Default Credentials). For servers, jobs and internal tools.
 /// * [ErrorReportingTransport.structuredLog]: one JSON line per event on standard output, for a program on Cloud
 ///   Run, Cloud Run functions, GKE or App Engine, whose logging agent passes the lines to Cloud Logging and Error
 ///   Reporting. No network and no credential.
@@ -37,7 +38,8 @@ abstract interface class ErrorReportingTransport {
   /// or http to a loopback host for development; anything else throws an [ArgumentError], because the events
   /// and tokens would travel in clear text.
   ///
-  /// The relay must check the tokens, cap the size, limit the rate per App Check token or user, set
+  /// For an app that wants App Check or sign-in in front of its reports; otherwise use
+  /// [ErrorReportingTransport.directWithApiKey]. The relay must check the tokens, cap the size, limit the rate per App Check token or user, set
   /// `serviceContext` from a list it trusts rather than from the body, and forward the event to
   /// `events:report` with a service account that has the Error Reporting Writer role and nothing else.
   factory ErrorReportingTransport.relay(Uri url) = RelayTransport;
@@ -56,9 +58,11 @@ abstract interface class ErrorReportingTransport {
   ) => DirectTransport(credentials: credentials);
 
   /// Calls the same endpoint as [ErrorReportingTransport.directWithCredentials] with [apiKey], sent as the `key`
-  /// query parameter. Restrict the key to the Error Reporting API. Anyone who extracts it from a program can post
-  /// errors into the project, so use it only for tools you run yourself. Throws an [ArgumentError] for a value
-  /// that cannot be an API key.
+  /// query parameter. In an app in users' hands, pass the key of its Firebase options (`app.options.apiKey`), after
+  /// adding the Error Reporting API to the key's allowed APIs. Whoever takes the key from the app can send reports
+  /// into the project, and nothing else if the key is restricted to the APIs the app needs. They cannot read the
+  /// reports. With the key of the app's options, the headers that name the app to a key limited to it
+  /// (`FirebaseOptions.apiKeyHeaders`) are sent too. Throws an [ArgumentError] for a value that cannot be an API key.
   factory ErrorReportingTransport.directWithApiKey(String apiKey) {
     if (apiKey.isEmpty || apiKey.contains(RegExp(r'[^A-Za-z0-9_\-]'))) {
       // The key is not quoted: it is a credential.
@@ -271,19 +275,7 @@ bool mayCarryTokens(Uri url) {
   if (url.scheme != 'http') {
     return false;
   }
-  final String host = url.host.toLowerCase();
-  if (host == 'localhost' || host == '::1') {
-    return true;
-  }
-  final RegExpMatch? match = RegExp(
-    r'^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$',
-  ).firstMatch(host);
-  return match != null &&
-      <String?>[
-        match.group(1),
-        match.group(2),
-        match.group(3),
-      ].every((String? octet) => int.parse(octet!) <= 255);
+  return isLoopbackHost(url.host);
 }
 
 /// Whether [value] may go into a header: printable ASCII without spaces (tokens and keys have none).
@@ -444,9 +436,13 @@ final class DirectTransport extends BuiltInTransport {
       return _post(
         client,
         url,
-        const <String, String>{},
+        // So that an API key limited to the app works; the app's identity goes with its own key only.
+        apiKey == app.options.apiKey
+            ? app.options.apiKeyHeaders
+            : const <String, String>{},
         body,
         secrets: <String>[apiKey!],
+        quoteAnswer: false,
       );
     }
     for (bool refresh = false; ; refresh = true) {
@@ -590,6 +586,7 @@ Future<SendResult> _post(
   Map<String, String> headers,
   Map<String, Object?> body, {
   List<String> secrets = const <String>[],
+  bool quoteAnswer = true,
 }) async {
   final List<int> bytes;
   try {
@@ -633,27 +630,85 @@ Future<SendResult> _post(
     }
     return Dropped(
       status,
-      _redact(text, <String>[...headers.values, ...secrets]),
+      // The answer may quote the app's identity, in a spelling [_redact] does not find.
+      !quoteAnswer && headers.isNotEmpty
+          ? 'the answer is not shown: it may name the app'
+          : _redact(text, <String>[...headers.values, ...secrets]),
     );
   } finally {
     deadline.cancel();
   }
 }
 
+/// [text] without control characters, with each run covered by an occurrence of a secret replaced by one
+/// `<redacted>`.
+///
+/// The secrets are each of [secrets] and each whitespace-separated part of one (the bare token of
+/// `Bearer <token>`), as written and percent-decoded, of eight characters or more. Every occurrence of every
+/// secret is covered, also where occurrences overlap: the covered ranges are marked first and replaced after.
+/// Control characters are removed from the text and the secrets before matching, so they cannot split a secret so
+/// that it escapes the match.
+///
+/// The algorithm of `_redact` in `firebase_core/_firebase_transport_dart/lib/src/http_rules.dart`, which this
+/// package does not depend on; a fix to one copy must be made in the other.
 String _redact(String text, List<String> secrets) {
-  String out = text;
+  final Set<String> forms = <String>{};
   for (final String secret in secrets) {
-    for (final String value in <String>{
-      secret,
-      if (secret.startsWith('Bearer ')) secret.substring(7),
-    }) {
-      if (value.length >= 8) {
-        out = out.replaceAll(value, '<redacted>');
-      }
+    _addForms(forms, secret);
+    for (final String part in secret.split(_whitespace)) {
+      _addForms(forms, part);
     }
   }
-  return out;
+  final String plain = _withoutControls(text);
+  final List<bool> covered = List<bool>.filled(plain.length, false);
+  for (final String secret in forms) {
+    int start = plain.indexOf(secret);
+    while (start >= 0) {
+      covered.fillRange(start, start + secret.length, true);
+      start = plain.indexOf(secret, start + 1);
+    }
+  }
+  final StringBuffer buffer = StringBuffer();
+  for (int index = 0; index < plain.length; index++) {
+    if (!covered[index]) {
+      buffer.writeCharCode(plain.codeUnitAt(index));
+    } else if (index == 0 || !covered[index - 1]) {
+      buffer.write('<redacted>');
+    }
+  }
+  return buffer.toString();
 }
+
+/// The shortest secret [_redact] removes: shorter text is too likely to be ordinary words of the answer.
+const int _minSecretLength = 8;
+
+final RegExp _whitespace = RegExp(r'\s+');
+
+/// Adds [text] as written and percent-decoded, without control characters, to [forms]; each form only when it has
+/// at least [_minSecretLength] characters.
+void _addForms(Set<String> forms, String text) {
+  final List<String> decoded = <String>[text];
+  try {
+    decoded
+      ..add(Uri.decodeFull(text))
+      ..add(Uri.decodeQueryComponent(text));
+  } on ArgumentError {
+    // Malformed percent-encoding: only the forms decoded so far can appear.
+  } on FormatException {
+    // Percent-encoding of bytes that are not UTF-8: only the forms decoded so far can appear.
+  }
+  for (final String form in decoded) {
+    final String plain = _withoutControls(form);
+    if (plain.length >= _minSecretLength) {
+      forms.add(plain);
+    }
+  }
+}
+
+bool _isControl(int rune) => rune < 0x20 || (rune >= 0x7f && rune <= 0x9f);
+
+String _withoutControls(String text) =>
+    String.fromCharCodes(text.runes.where((int rune) => !_isControl(rune)));
 
 Future<String> _read(http.StreamedResponse response, Future<void> abort) async {
   final BytesBuilder builder = BytesBuilder(copy: false);

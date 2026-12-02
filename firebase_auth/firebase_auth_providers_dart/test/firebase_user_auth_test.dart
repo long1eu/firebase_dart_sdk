@@ -249,6 +249,41 @@ void main() {
       ]);
     });
 
+    test('the app identity goes to Google, not to the emulator', () async {
+      final FirebaseApp app = FirebaseApp.withOptions(
+        const FirebaseOptions(
+          apiKey: apiKey,
+          appId: 'app',
+          iosBundleId: 'com.example.app',
+        ),
+        name: 'identity',
+      );
+      addTearDown(app.delete);
+      final FirebaseUserAuth ofApp = await FirebaseUserAuth.forApp(
+        app,
+        httpClient: MockClient((http.Request request) {
+          requests.add(request);
+          return backend(request);
+        }),
+      );
+      addTearDown(ofApp.dispose);
+      await ofApp.signInAnonymously();
+      await ofApp.getAccessToken(forceRefresh: true);
+      expect(requests, hasLength(3));
+      for (final http.Request request in requests) {
+        expect(request.headers['X-Ios-Bundle-Identifier'], 'com.example.app');
+        expect(request.followRedirects, isFalse);
+      }
+      requests.clear();
+      ofApp.useEmulator('127.0.0.1:9099');
+      await ofApp.signInAnonymously();
+      await auth.signInAnonymously(); // without apiKeyHeaders
+      expect(requests, hasLength(4));
+      for (final http.Request request in requests) {
+        expect(request.headers, isNot(contains('X-Ios-Bundle-Identifier')));
+      }
+    }, testOn: 'vm');
+
     test('useEmulator sends the later requests to the emulator', () async {
       expect(() => auth.useEmulator('user@host:9099'), throwsArgumentError);
       expect(auth.emulatorHost, isNull);
@@ -1894,7 +1929,7 @@ void main() {
       for (final http.Request request in requests) {
         expect(
           request.headers['X-Client-Version'],
-          'Dart/DartCore/0.4.1/FirebaseCore-dart',
+          FirebaseUserAuth.clientVersion,
         );
         expect(request.headers['X-Firebase-gmpid'], '1:2:web:3');
         expect(request.headers.containsKey('X-Firebase-AppCheck'), isFalse);

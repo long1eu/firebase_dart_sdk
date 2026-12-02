@@ -24,6 +24,7 @@ import 'app_verification.dart';
 import 'auth_credential.dart';
 import 'auth_emulator_config.dart';
 import 'auth_exception.dart';
+import 'loopback.dart';
 import 'auth_storage.dart';
 import 'auth_user.dart';
 import 'multi_factor.dart';
@@ -162,6 +163,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///   `firebase_admin_dart`, so it stays an [ArgumentError]; an `ftp://` scheme is one.
   /// * [appId] (the `appId` of the app's options) is sent as `X-Firebase-gmpid`, and the token of [appCheck]
   ///   as `X-Firebase-AppCheck`, with every request, like the JS SDK does. [forApp] takes both from the app.
+  /// * [apiKeyHeaders] (the `apiKeyHeaders` of the app's options) name the app to an API key that is limited to an
+  ///   Android or an Apple app. They go to Google with the key, not to the emulator, and not in a browser. [forApp]
+  ///   takes them from the app. They are no proof of who calls, and their values are not checked here.
   /// * [httpClient] is used for all requests and is not closed by [dispose]; without it one is created and closed.
   /// * [requestTimeout] bounds every request: one that takes longer fails with `network-request-failed`.
   /// * [recaptchaEnterprise] makes the reCAPTCHA Enterprise tokens of the requests that the
@@ -172,6 +176,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     required this.apiKey,
     this.appId,
     this.recaptchaEnterprise,
+    Map<String, String>? apiKeyHeaders,
     AppCheckTokenProvider? appCheck,
     AuthStorage? storage,
     String? storageKey,
@@ -185,6 +190,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
        _emulatorConfig = emulatorHost == null
            ? null
            : _emulatorConfigOf(emulatorHost, emulatorOptions),
+       _apiKeyHeaders = apiKeyHeaders == null || _isWeb
+           ? const <String, String>{}
+           : Map<String, String>.unmodifiable(apiKeyHeaders),
        _appCheck = appCheck,
        _storage = storage ?? InMemoryAuthStorage(),
        _storageKey = storageKey ?? 'firebase_auth_providers_dart:$apiKey',
@@ -233,6 +241,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       apiKey: app.options.apiKey,
       appId: app.options.appId,
       recaptchaEnterprise: recaptchaEnterprise,
+      apiKeyHeaders: app.options.apiKeyHeaders,
       appCheck: app.appCheckProvider,
       storage: storage,
       storageKey:
@@ -359,7 +368,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// The value of `X-Client-Version`, in the format of the JS SDK (`Chrome/JsCore/<version>/FirebaseCore-web`):
   /// platform, implementation, version of the package, framework.
-  static const String clientVersion = 'Dart/DartCore/0.4.1/FirebaseCore-dart';
+  static const String clientVersion = 'Dart/DartCore/0.4.3/FirebaseCore-dart';
 
   /// `http://host:port` (or `https://...`) of the Auth emulator; null for the real service.
   String? get _emulatorOrigin {
@@ -450,7 +459,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         'protection of the real service',
       );
     }
-    if (!_isLoopback(normalized) && !options.disableWarnings) {
+    if (!isLoopbackHost(normalized) && !options.disableWarnings) {
       Log.w(
         'FirebaseUserAuth',
         'WARNING: You are using the Auth Emulator at $scheme://$authority, which is intended for local testing '
@@ -465,24 +474,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
     );
   }
 
-  static bool _isLoopback(String host) {
-    if (host == 'localhost' || host.endsWith('.localhost')) {
-      return true;
-    }
-    if (host == '[::1]') {
-      return true;
-    }
-    final List<String> octets = host.split('.');
-    return octets.length == 4 &&
-        octets[0] == '127' &&
-        octets.every((String o) {
-          final int? n = int.tryParse(o);
-          return n != null && n >= 0 && n <= 255;
-        });
-  }
-
   AuthStorage _storage;
   final String _storageKey;
+  static const bool _isWeb = bool.fromEnvironment('dart.library.js_interop');
+
+  /// The headers that let an API key limited to an app work; see the constructor.
+  final Map<String, String> _apiKeyHeaders;
+
   final http.Client _http;
   final bool _ownsHttp;
   final Duration _requestTimeout;
@@ -559,17 +557,19 @@ class FirebaseUserAuth implements AuthTokenProvider {
   int _signInAttempt = 0;
 
   /// The signed-in user, or null. After [restore] it is the user of the stored session, as it was when it was
-  /// stored; [reload] reads it from the backend again.
-  AuthUser? get currentUser => _session?.user;
+  /// stored; [reload] reads it from the backend again. Null after [dispose].
+  AuthUser? get currentUser => _disposed ? null : _session?.user;
 
-  /// The id of the signed-in user, or null.
+  /// The id of the signed-in user, or null. Null after [dispose].
   @override
-  String? get uid => _session?.user.uid;
+  String? get uid => _disposed ? null : _session?.user.uid;
 
   /// The refresh token of the signed-in user's session, or null when signed out. It changes when the server
   /// rotates it, and outlives the ID tokens it mints: treat it as a credential and never log it. Unlike the JS SDK,
   /// it is not a field of [AuthUser], so a user that is printed or serialized never carries it.
-  String? get refreshToken => _session?.refreshToken;
+  ///
+  /// Null after [dispose].
+  String? get refreshToken => _disposed ? null : _session?.refreshToken;
 
   /// Emits the user after every sign-in and sign-out (null when signed out), and after a change of the data of the
   /// signed-in user ([updateProfile], [updateEmail], [reload], ...). It does not emit the current user when it is
@@ -1469,6 +1469,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The parameters are those of [signInWithOAuthLoopback]. It throws `null-user` before the browser opens when
   /// nobody is signed in, then what both steps throw: `timeout`, `user-cancelled`, `provider-already-linked`,
   /// `credential-already-in-use`, ...
+  ///
+  /// A link runs only where the loopback server can check that a connection comes from this program's own
+  /// account: on macOS (with `/usr/sbin/lsof`) and Linux (with a readable `/proc/net`) it accepts the browser's
+  /// connections of that account only, and on Windows another account cannot read the address the browser is
+  /// opened with. On Android and iOS it runs without a check: the browser is opened through the system, and apps
+  /// are sandboxed from each other. Anywhere else, and where that check does not work (a sandbox without `lsof`
+  /// or `/proc/net`), it
+  /// throws `operation-not-supported-in-this-environment` before the browser opens: another account of the
+  /// computer could complete the flow and link its identity to the signed-in user. Sign in with the provider
+  /// instead ([signInWithOAuthLoopback] goes on there, holding the answer for a time), or link from a session
+  /// where the check works. If you run the two steps yourself, pass `requireAccountCheck: true` to
+  /// [authorizeWithOAuthLoopback] to get the same guard.
   Future<UserCredential> linkWithOAuthLoopback(
     OAuthLoopbackProvider provider, {
     SecurePresenter? presenter,
@@ -1484,6 +1496,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
       environment: environment,
       timeout: timeout,
       httpClient: httpClient ?? _http,
+      // Another account of the computer must not be able to complete a link.
+      requireAccountCheck: true,
     );
     return linkWithCredential(result.credential);
   }
@@ -1495,6 +1509,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The parameters are those of [signInWithOAuthLoopback]. It throws `null-user` before the browser opens when
   /// nobody is signed in, then what both steps throw: `timeout`, `user-cancelled`, `user-mismatch` (the user signed
   /// in to the provider with another account), ...
+  ///
+  /// Unlike a link, it also runs where the loopback server cannot check the account of a connection (the answer
+  /// is then held for a time): a credential of another user ends in `user-mismatch`, so another account of the
+  /// computer that completes the flow gains nothing.
   Future<UserCredential> reauthenticateWithOAuthLoopback(
     OAuthLoopbackProvider provider, {
     SecurePresenter? presenter,
@@ -1527,6 +1545,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// The project's Facebook provider must be enabled with the same Meta app (its app id and app secret go into the
   /// Firebase console, never into the app), and the Meta app needs "Login from Devices" set to Yes.
+  ///
+  /// **Device-code phishing.** The client token is public, so anyone can start a device sign-in for your Meta app,
+  /// send its code to one of your users with Facebook's real device page ("enter this code to verify your account"),
+  /// and, once the user approves it there, sign in to this Firebase project as that user. This is inherent to the
+  /// device grant (RFC 8628, section 5.4); neither this method nor the flow can prevent it:
+  ///
+  /// * set "Login from Devices" to Yes only for a Meta app that needs it: the setting exposes every Facebook user of
+  ///   that Meta app and Firebase project, not only the people who use this sign-in;
+  /// * show your app's name next to the code, and tell the person to enter only a code they asked for themselves
+  ///   (the text of a `DeviceCode` of `secure_flow` 0.4.1 always ends with that caution, and
+  ///   `FacebookDeviceFlow(appName:)` puts the name in it);
+  /// * after the sign-in, show which account signed in (the `displayName` and `email` of [UserCredential.user]).
   ///
   /// Throws a [FirebaseAuthException]: `timeout` (the code expired, or [timeout] passed), `user-cancelled` ([cancel]
   /// completed), `network-request-failed` (Facebook could not be reached), `invalid-oauth-response` (Facebook
@@ -1609,6 +1639,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// Links Apple to the signed-in user: [authorizeWithApple], then [linkWithCredential]. Throws `null-user` before
   /// anything is shown when nobody is signed in; otherwise as [signInWithApple].
+  ///
+  /// Through a [relay] (the browser and the loopback server), a link runs only where the server can check that a
+  /// connection comes from this program's own account (macOS with `/usr/sbin/lsof`, Linux with a readable
+  /// `/proc/net`) and on Windows, Android and iOS, as for [linkWithOAuthLoopback]; elsewhere it throws
+  /// `operation-not-supported-in-this-environment` before the browser opens, while [signInWithApple] goes on.
+  /// The native sheet is not affected. If you run the two steps yourself, pass `requireAccountCheck: true` to
+  /// [authorizeWithApple] to get the same guard.
   Future<UserCredential> linkWithApple({
     AppleRelay? relay,
     List<String> scopes = const <String>['name', 'email'],
@@ -1626,6 +1663,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
       environment: environment,
       timeout: timeout,
       cancel: cancel,
+      // Another account of the computer must not be able to complete a link.
+      requireAccountCheck: true,
     );
     return linkWithCredential(result.credential);
   }
@@ -2484,8 +2523,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// session is no longer valid (the account was deleted or disabled, the refresh token revoked), the user is
   /// signed out. Throws whatever the `write` of the storage throws when a new refresh token cannot be stored; the
   /// new token is in use all the same, and the write is tried again at the next refresh.
+  ///
+  /// Throws a [FirebaseUserAuthDisposedError] after [dispose], also when the instance is disposed while the token
+  /// is refreshed: a disposed instance gives no token, so a service that still holds it as its token provider
+  /// fails its requests instead of sending them for a session nobody follows any more.
   @override
   Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+    _checkNotDisposed();
     final _Session? session = _session;
     if (session == null) {
       throw FirebaseNoSignedInUserException('No user is signed in.');
@@ -2495,6 +2539,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return GetTokenResult(idToken);
     }
     final String? refreshed = await _refresh();
+    _checkNotDisposed();
     if (refreshed == null) {
       // The user changed while the token was refreshed: answer for the current session.
       return getAccessToken(forceRefresh: false);
@@ -2505,10 +2550,17 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Stops the timers and closes the streams. The session stays in the storage, so a new instance can [restore]
   /// it. The HTTP client is closed unless it was passed to the constructor.
   ///
-  /// Afterwards the sign-in and account operations throw a [StateError]. The instance stays the token provider of
-  /// its app, and the Firestore instances that use it keep calling [getAccessToken]: terminate them (or delete the
-  /// app) first.
+  /// Afterwards the instance has no user and gives no token: [currentUser], [uid] and [refreshToken] are null,
+  /// and [getAccessToken], the sign-in and the account operations throw a [FirebaseUserAuthDisposedError] (a
+  /// [StateError]). [onTokenChanged] emits a sign-out (an empty token) when a user was signed in, then ends. The
+  /// instance stays the token provider of its app, and the Firestore instances that use it keep calling
+  /// [getAccessToken], which fails their requests: terminate them (or delete the app) first.
   Future<void> dispose() async {
+    if (!_disposed && _session != null && !_tokenChanges.isClosed) {
+      _disposed = true;
+      // The listeners read uid in the event: it is null already.
+      _tokenChanges.add(const AuthTokenChange(''));
+    }
     _disposed = true;
     final StreamSubscription<void>? storageChanges = _storageChanges;
     _storageChanges = null;
@@ -2871,32 +2923,27 @@ class FirebaseUserAuth implements AuthTokenProvider {
     }
     final http.Response response;
     try {
-      final Future<http.Response> request = get
-          ? _http.get(
-              url,
-              headers: <String, String>{
-                ...headers,
-                'Content-Type': 'application/json',
-              },
-            )
-          : json != null
-          ? _http.post(
-              url,
-              headers: <String, String>{
-                ...headers,
-                'Content-Type': 'application/json',
-              },
-              body: jsonEncode(json),
-            )
-          : _http.post(
-              url,
-              headers: <String, String>{
-                ...headers,
-                'Content-Type': 'application/x-www-form-urlencoded',
-              },
-              body: form,
-            );
-      response = await request.timeout(_requestTimeout);
+      final http.Request request = http.Request(get ? 'GET' : 'POST', url);
+      request.headers.addAll(headers);
+      if (_apiKeyHeaders.isNotEmpty && url.host.endsWith('.googleapis.com')) {
+        request
+          // So that an API key limited to the app works.
+          ..headers.addAll(_apiKeyHeaders)
+          // The headers must not follow a redirect to another host.
+          ..followRedirects = false;
+      }
+      request.headers['Content-Type'] = json != null || get
+          ? 'application/json'
+          : 'application/x-www-form-urlencoded';
+      if (json != null && !get) {
+        request.body = jsonEncode(json);
+      } else if (form != null && !get) {
+        request.bodyFields = form;
+      }
+      response = await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_requestTimeout);
     } on TimeoutException {
       throw FirebaseAuthException(
         code: 'network-request-failed',
@@ -3268,7 +3315,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// An [update] of the signed-in user's session in an [ObservableAuthStorage] reads the storage
   /// first, and is not written when another tab replaced the stored session (see
   /// [_replacedElsewhere]). That read lets other code run before the write: a [signOut], a sign-in
-  /// of another user or [dispose] may come in between. When [session] is no longer the current one
+  /// of another user or [dispose] may come in between. After [dispose] nothing is set or written at all, with
+  /// any storage. When [session] is no longer the current one
   /// or the instance is disposed by then, the newer operation owns the storage and [session] is not
   /// written; otherwise the old session would land after the sign-out's deletion (or over the new
   /// user) and the next [restore] would bring it back. A read that fails or finds a value this class
@@ -3278,6 +3326,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
     required bool persist,
     bool update = false,
   }) async {
+    if (_disposed) {
+      // A call that was under way at dispose (a refresh that rotated the refresh token, for example). The
+      // stored session may belong to a new instance by now, with another user: nothing is written.
+      return;
+    }
     _session = session;
     _sessionOfUser[session.user] = (apiKey, session);
     try {
@@ -3531,6 +3584,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Tells the token listeners (Firestore) and [idTokenChanges] about a new ID token of the current session, or an
   /// empty one after a sign-out.
   void _emitToken(String idToken) {
+    if (_disposed) {
+      // dispose has sent the sign-out; nothing follows it, also while it still closes the streams.
+      return;
+    }
     if (!_tokenChanges.isClosed) {
       _tokenChanges.add(AuthTokenChange(idToken));
     }

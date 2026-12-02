@@ -163,9 +163,10 @@ Future<void> clientReadmeLine415() async {
 
 // ../firebase_database_dart/README.md:434
 Future<void> clientReadmeLine434() async {
-  final FirebaseDatabase asAda = FirebaseDatabase(
+  final FirebaseDatabase asAda = FirebaseDatabase.emulator(
     app,
-    emulatorHost: '127.0.0.1:9100',
+    host: '127.0.0.1',
+    port: 9100,
     mockUserToken: mockUserTokenFor(
       'ada',
       projectId: 'demo-test',
@@ -175,8 +176,8 @@ Future<void> clientReadmeLine434() async {
   await asAda.close();
 }
 
-// ../firebase_database_dart/README.md:462
-Future<void> clientReadmeLine462() async {
+// ../firebase_database_dart/README.md:463
+Future<void> clientReadmeLine463() async {
   const String supportDirectory = '/path/to/app/support';
   final FirebaseDatabase cached = FirebaseDatabase(
     app,
@@ -202,8 +203,8 @@ Future<void> clientReadmeLine462() async {
   );
 }
 
-// ../firebase_database_dart/README.md:504
-Future<void> clientReadmeLine504() async {
+// ../firebase_database_dart/README.md:508
+Future<void> clientReadmeLine508() async {
   try {
     await ref.get();
   } on FirebaseDatabaseException catch (e) {
@@ -218,8 +219,8 @@ Future<void> clientReadmeLine504() async {
   }
 }
 
-// ../firebase_database_dart/README.md:543
-Future<void> clientReadmeLine543() async {
+// ../firebase_database_dart/README.md:547
+Future<void> clientReadmeLine547() async {
   final FirebaseDatabase logged = FirebaseDatabase(
     app,
     logger: (DatabaseLogLevel level, String message) {
@@ -250,8 +251,8 @@ Future<void> sqliteReadmeLine76() async {
   );
 }
 
-// ../../docs/guides/database.md:89
-Future<void> databaseGuideLine89() async {
+// ../../docs/guides/database.md:90
+Future<void> databaseGuideLine90() async {
   ref.child('private').onValue.listen(
     (DatabaseEvent event) => print(event.snapshot.value),
     onError: (Object error) {
@@ -267,8 +268,8 @@ Future<void> databaseGuideLine89() async {
   }
 }
 
-// ../../docs/guides/database.md:190
-Future<void> databaseGuideLine190() async {
+// ../../docs/guides/database.md:191
+Future<void> databaseGuideLine191() async {
   final FirebaseDatabase cached = FirebaseDatabase(
     app,
     persistence: sqlitePersistence('/var/lib/my-app/rtdb', cacheSizeBytes: 50 * 1024 * 1024),
@@ -279,8 +280,8 @@ Future<void> databaseGuideLine190() async {
   await cached.close();
 }
 
-// ../../docs/guides/database.md:247
-Future<void> databaseGuideLine247() async {
+// ../../docs/guides/database.md:248
+Future<void> databaseGuideLine248() async {
   database.onConnected.listen((bool connected) => print('connected: $connected'));
   ProcessSignal.sigterm.watch().first.then((ProcessSignal _) async {
     await database.close();
@@ -288,11 +289,12 @@ Future<void> databaseGuideLine247() async {
   });
 }
 
-// ../../docs/guides/database.md:278
-Future<void> databaseGuideLine278() async {
-  final FirebaseDatabase asAda = FirebaseDatabase(
+// ../../docs/guides/database.md:280
+Future<void> databaseGuideLine280() async {
+  final FirebaseDatabase asAda = FirebaseDatabase.emulator(
     app,
-    emulatorHost: '127.0.0.1:9100',
+    host: '127.0.0.1',
+    port: 9100,
     mockUserToken: mockUserTokenFor('ada', projectId: 'demo-test', claims: <String, Object?>{'role': 'editor'}),
   );
   await asAda.ref('private/ada').set('hello');

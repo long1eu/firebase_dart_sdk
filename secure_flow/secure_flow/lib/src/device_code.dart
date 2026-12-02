@@ -11,7 +11,14 @@ final class DeviceCode {
     required this.userCode,
     required this.verificationUri,
     required this.expiresIn,
+    this.appName,
   });
+
+  /// What to tell the person next to a code. A device code can be phished: someone else starts a
+  /// sign-in and sends its code with the provider's real page (RFC 8628, section 5.4). Whoever
+  /// approves that code signs the sender in to their account.
+  static const String caution =
+      'Enter a code only if you asked for it yourself, just now.';
 
   /// The short code the person types on [verificationUri].
   final String userCode;
@@ -21,6 +28,11 @@ final class DeviceCode {
 
   /// How long the code stays valid after it was issued.
   final Duration expiresIn;
+
+  /// The name of the app the person signs in to, as the app gave it to the flow
+  /// (`FacebookDeviceFlow(appName:)`), or null. Show it next to the code: the provider's page
+  /// names the app too, and the person can compare the two.
+  final String? appName;
 
   /// [verificationUri] with the code in its `user_code` query parameter, for a QR code or a link:
   /// the person then only confirms. Facebook documents this form for its device page
@@ -32,10 +44,16 @@ final class DeviceCode {
     },
   );
 
-  /// The person's instruction: the page and the code.
+  /// The person's instruction: the page, the code, the app when there is an [appName], and
+  /// always the [caution].
   @override
-  String toString() =>
-      'Open $verificationUri on any device and enter the code $userCode.';
+  String toString() => switch (appName) {
+    null =>
+      'Open $verificationUri on any device and enter the code $userCode. $caution',
+    final String appName =>
+      'Open $verificationUri on any device and enter the code $userCode to sign in to '
+          '$appName. $caution',
+  };
 }
 
 /// A presenter that shows a [DeviceCode] to the person; the flow polls the provider until the

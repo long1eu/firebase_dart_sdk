@@ -18,7 +18,7 @@ directory. It is modelled on the Remote Config kit (`tool/verify_production_remo
    (Vertex AI), or both (Firebase console, AI Logic).
 2. Register a web app in the project (project settings, "Your apps"). It gives you the **app id** and the
    **API key**. Use a key without application restrictions, or one whose API restrictions allow the Firebase AI Logic
-   API. The client sends no package name, certificate or bundle id, so a key restricted to Android or iOS apps is
+   API. The kit's options hold no package name, certificate or bundle id, so a key restricted to Android or iOS apps is
    refused.
 3. Choose a **model** that the backend serves, for example a current Gemini Flash model. There is no default.
 4. The project must not enforce App Check for AI Logic, except for the K9 run (below).

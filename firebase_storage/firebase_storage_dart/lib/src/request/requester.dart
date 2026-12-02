@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import '../errors.dart';
+import '../loopback.dart';
 import '../version.dart';
 
 /// The most of an error response's body that is kept in `FirebaseStorageException.serverResponse`.
@@ -215,17 +216,17 @@ class Requester {
     if (url.scheme == 'https') {
       return true;
     }
-    final String host = url.host.toLowerCase();
     return url.authority.toLowerCase() == _emulatorHost ||
-        host == 'localhost' ||
-        host == '::1' ||
-        RegExp(r'^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$').hasMatch(host);
+        isLoopbackHost(url.host);
   }
 
   /// Whether [close] was called.
   bool get isClosed => _closed;
 
   /// Closes the client when it is owned; later requests throw a [StateError].
+  ///
+  /// Once [app] is deleted that error is an [AppDeletedException], which is a [StateError] too, so a request
+  /// in flight reports why it stopped.
   void close() {
     if (_closed) {
       return;
@@ -550,6 +551,12 @@ class Requester {
 
   void _checkOpen() {
     if (_closed) {
+      try {
+        // Throws once the app is deleted.
+        app.name;
+      } on AppDeletedException {
+        throw const AppDeletedException('This FirebaseStorage was closed.');
+      }
       throw StateError('This FirebaseStorage was closed.');
     }
   }

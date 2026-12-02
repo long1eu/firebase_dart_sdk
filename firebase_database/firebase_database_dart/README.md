@@ -94,10 +94,9 @@ Future<void> main() async {
       projectId: 'demo-test',
     ),
   );
-  final FirebaseDatabase database = FirebaseDatabase(
-    app,
-    emulatorHost: FirebaseDatabase.emulatorHostFromEnvironment ?? '127.0.0.1:9100',
-  );
+  final FirebaseDatabase database =
+      FirebaseDatabase.emulatorFromEnvironment(app) ??
+      FirebaseDatabase.emulator(app, host: '127.0.0.1', port: 9100);
   try {
     await database.ref('greetings/first').set('hello');
     final DataSnapshot snapshot = await database.ref('greetings').get();
@@ -108,8 +107,9 @@ Future<void> main() async {
 }
 ```
 
-`emulatorHost` is `host:port`, reached over plain WebSocket. `emulatorHostFromEnvironment` reads
-`FIREBASE_DATABASE_EMULATOR_HOST` and is `null` on the web; nothing reads that variable unless you ask for it. With an
+`FirebaseDatabase.emulator` reaches the emulator at `host` and `port` over plain WebSocket. `emulatorFromEnvironment`
+reads `FIREBASE_DATABASE_EMULATOR_HOST` (`host:port`) and is `null` when it is not set and on the web; nothing reads
+that variable unless you ask for it. With an
 emulator, a `databaseUrl` is not needed when neither the argument nor the app's `databaseURL` is set: the database is
 `<projectId>-default-rtdb`, and the rules file given to the emulator applies to that namespace by default (it applies
 to the databases `firebase.json` names; every other namespace has open rules). A `databaseUrl`
@@ -144,7 +144,7 @@ await db.close();
 
 A `FirebaseDatabase` is immutable: every setting is a constructor argument, there is no global instance and no
 instance cache, and two instances on one URL are two connections. A `databaseUrl` must be `https://`: plain text is
-refused outside the emulator, and the message says to use an https URL or the `emulatorHost` argument. The constructor
+refused outside the emulator, and the message says to use an https URL or `FirebaseDatabase.emulator`. The constructor
 also refuses, with an `ArgumentError` before any connection, a URL with a path, a custom domain without `?ns=`, a port
 other than 443 on a host that is not loopback, and an invalid project id; a start that fails fails every pending and
 later call instead of hanging. `close()` is idempotent; afterwards every asynchronous call fails with the code
@@ -389,7 +389,7 @@ operation the server has registered is not undone by it, and neither is a transa
 that one completes as committed with the server's value.
 
 A new instance does not connect: the first read, listener (also on `.info`), write, transaction, `get`, onDisconnect
-call, `keepSynced(true)` or `goOnline()` does. `goOffline()` before that is kept, so the first operation stays offline.
+call, `startKeepingSynced()` or `goOnline()` does. `goOffline()` before that is kept: the first operation is offline.
 A database that is created and closed without use opens no socket; persistence, when given, opens at construction.
 A message from the server that the client cannot accept (malformed, a non-finite number, an invalid key in an answer it
 must check, or an `ok` answer whose data is refused) closes the connection, logs once, and reconnects with the delay
@@ -423,7 +423,7 @@ final FirebaseDatabase signedIn = FirebaseDatabase(app);
 await signedIn.close();
 ```
 
-Tokens go only over TLS or to the exact `host:port` you gave as `emulatorHost`. The App Check token
+Tokens go only over TLS or to the exact host and port you gave to `FirebaseDatabase.emulator`. The App Check token
 is sent in an upgrade header on the VM and in the WebSocket URL on the web, where a socket has no headers; the ID token
 never goes in a URL. The
 [authentication guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/authentication.md) describes
@@ -434,9 +434,10 @@ the providers.
 ```dart
 import 'package:firebase_database_dart/firebase_database_dart.dart';
 
-final FirebaseDatabase asAda = FirebaseDatabase(
+final FirebaseDatabase asAda = FirebaseDatabase.emulator(
   app,
-  emulatorHost: '127.0.0.1:9100',
+  host: '127.0.0.1',
+  port: 9100,
   mockUserToken: mockUserTokenFor(
     'ada',
     projectId: 'demo-test',
@@ -448,8 +449,8 @@ await asAda.close();
 
 `mockUserTokenFor` builds an unsigned token that the emulator reads as the signed-in user `ada`, so the rules run for
 that user. **Do not pass a plain string as `mockUserToken`.** The emulator treats a string that is not a JWT, the
-literal `'owner'` included, as an admin credential, and the rules are then bypassed. `mockUserToken` without an
-emulator is refused.
+literal `'owner'` included, as an admin credential, and the rules are then bypassed. Only
+`FirebaseDatabase.emulator` takes a `mockUserToken`.
 
 More: [auth_and_rules.dart](https://github.com/long1eu/firebase_dart_sdk/blob/main/firebase_database/firebase_database_dart/example/auth_and_rules.dart), which needs the rules in its header.
 
@@ -493,7 +494,10 @@ Pending writes survive a restart and are sent again; cached server data answers 
 `package:firebase_database_dart/storage_engine.dart` is the library for writing a persistence engine of your own
 (`databasePersistence`, the engine interface and `InMemoryPersistenceStorageEngine`).
 The cache is kept per app and normalised database URL (two `?ns=` values on one host are two caches), not per signed-in
-user: on a shared machine call `clearSqlitePersistence` at sign-out. One process or isolate owns a cache file at a time;
+user: pending writes of a user who signed out (or whose app was deleted) are sent by the next client of the same app
+name and database URL with that client's token, so the rules judge them as the new user. The official Android and iOS
+SDKs behave the same (their caches are keyed by database and app name, or host and namespace). Either give each user
+their own directory (the uid) or call `clearSqlitePersistence` at sign-out, which drops that user's unsent writes. One process or isolate owns a cache file at a time;
 see [Limits](#limits).
 
 ## Errors
@@ -679,7 +683,7 @@ An app can keep the official API and let this client do the work underneath, by 
 ```yaml
 dependencies:
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.0
+  firebase_database_dart_platform: ^0.1.1
 ```
 
 On Linux it registers itself; on Windows when it is a direct dependency; elsewhere with

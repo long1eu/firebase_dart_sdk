@@ -46,14 +46,15 @@ class ChildrenNode implements Node {
     IndexMap indexMap,
     SortedMap<ChildKey, Node>? hidden,
   ) {
-    if (priorityNode != null) {
+    if (priorityNode != null && !identical(priorityNode, _empty)) {
       validatePriorityNode(priorityNode);
     }
-    return ChildrenNode._(
+    return ChildrenNode._make(
       children,
       priorityNode,
       indexMap,
       hidden == null || hidden.isEmpty ? null : hidden,
+      null,
     );
   }
 
@@ -61,29 +62,68 @@ class ChildrenNode implements Node {
     this._children,
     this._priorityNode,
     this._indexMap, [
-    this._hidden,
-    this._hiddenOrder,
+    this._hiddenState,
   ]);
+
+  /// A node of [children] with [priorityNode] (kept when there are no children), [indexMap] and
+  /// the [hidden] children with their [hiddenOrder]. The priority of a node without children
+  /// and the hidden children go in [_hiddenState], so that [priority] reads one field.
+  static ChildrenNode _make(
+    SortedMap<ChildKey, Node> children,
+    Node? priorityNode,
+    IndexMap indexMap,
+    SortedMap<ChildKey, Node>? hidden,
+    SortedMap<NamedNode, Node>? hiddenOrder,
+  ) {
+    if (!children.isEmpty) {
+      return ChildrenNode._(
+        children,
+        priorityNode,
+        indexMap,
+        hidden == null ? null : _HiddenState(null, hidden, hiddenOrder),
+      );
+    }
+    final Node? kept = priorityNode == null || priorityNode.isEmpty
+        ? null
+        : priorityNode;
+    return ChildrenNode._(
+      children,
+      null,
+      indexMap,
+      kept == null && hidden == null
+          ? null
+          : _HiddenState(kept, hidden, hiddenOrder),
+    );
+  }
 
   final SortedMap<ChildKey, Node> _children;
 
-  /// Null for the empty node (which cannot be its own priority) and the max node; kept when the
-  /// last child goes.
+  /// The priority while the node has children; null without one, for a node without children
+  /// (see [_HiddenState.keptPriority]) and for the max node.
   final Node? _priorityNode;
 
   final IndexMap _indexMap;
 
-  /// The hidden children by key; null when there are none.
-  final SortedMap<ChildKey, Node>? _hidden;
+  /// The hidden state; null for a node that holds none, as for any node of ordinary data.
+  final _HiddenState? _hiddenState;
 
-  /// The hidden children in [hash] order (kept priority, then key), built on the first [hash]
-  /// and then carried to the versions this node makes; null when not built.
-  SortedMap<NamedNode, Node>? _hiddenOrder;
+  /// The priority the node holds: the kept one while it has no children.
+  Node? get _rawPriority => _priorityNode ?? _hiddenState?.keptPriority;
+
+  /// The hidden children by key; null when there are none.
+  SortedMap<ChildKey, Node>? get _hidden => _hiddenState?.hidden;
+
+  /// The hidden children in [hash] order; null when not built.
+  SortedMap<NamedNode, Node>? get _hiddenOrder => _hiddenState?.order;
 
   String? _lazyHash;
-  Object? _lazyValue;
-  bool _valueBuilt = false;
+
+  /// [value] once built; [_valueNotBuilt] before (no flag field, so the node stays small).
+  Object? _lazyValue = _valueNotBuilt;
+
   int? _lazyHashCode;
+
+  static const Object _valueNotBuilt = Object();
 
   /// The empty node (no value, no children, no priority).
   static ChildrenNode get empty => _empty;
@@ -105,11 +145,11 @@ class ChildrenNode implements Node {
 
   /// The priority; empty while the node has no children (see [keptPriority]).
   @override
-  Node get priority => _children.isEmpty ? _empty : (_priorityNode ?? _empty);
+  Node get priority => _priorityNode ?? _empty;
 
   /// The priority the server holds for this node: [priority], or for a node emptied by a write
   /// below it the priority it kept.
-  Node get keptPriority => _priorityNode ?? _empty;
+  Node get keptPriority => _rawPriority ?? _empty;
 
   /// The keys of the hidden children, in key order.
   Iterable<ChildKey> get hiddenKeys =>
@@ -119,7 +159,7 @@ class ChildrenNode implements Node {
   /// Whether this is an empty node that holds hidden state: a kept priority or hidden children.
   bool get holdsHiddenState =>
       _children.isEmpty &&
-      (_hidden != null || !(_priorityNode?.isEmpty ?? true));
+      (_hidden != null || !(_rawPriority?.isEmpty ?? true));
 
   /// The node at [path] below [node] as the server holds it: as [Node.getChild], except that a
   /// path ending in `.priority` gives the [keptPriority] of an empty node. For reading data back
@@ -139,7 +179,7 @@ class ChildrenNode implements Node {
   static bool keepsPriority(Node node) =>
       node is ChildrenNode &&
       node._children.isEmpty &&
-      !(node._priorityNode?.isEmpty ?? true);
+      !(node._rawPriority?.isEmpty ?? true);
 
   /// Whether a priority written on [node] lands: it has a value, or it is an empty node that
   /// holds hidden state (a kept priority, or emptied children: production check 39 Q2).
@@ -156,7 +196,7 @@ class ChildrenNode implements Node {
         return this;
       }
       if (newPriority.isEmpty) {
-        return ChildrenNode._(
+        return ChildrenNode._make(
           _children,
           null,
           _indexMap,
@@ -166,7 +206,7 @@ class ChildrenNode implements Node {
       }
     }
     validatePriorityNode(newPriority);
-    return ChildrenNode._(
+    return ChildrenNode._make(
       _children,
       newPriority,
       _indexMap,
@@ -227,9 +267,9 @@ class ChildrenNode implements Node {
       newHidden = _withoutHidden(key);
     }
     // The priority stays when the last child goes: the server keeps it.
-    return ChildrenNode._(
+    return ChildrenNode._make(
       newChildren,
-      _priorityNode,
+      _rawPriority,
       newIndexMap,
       newHidden,
       _hiddenOrderAfter(key, newHidden?[key]),
@@ -330,12 +370,11 @@ class ChildrenNode implements Node {
 
   @override
   Object? get value {
-    if (_valueBuilt) {
-      return _lazyValue;
+    final Object? built = _lazyValue;
+    if (!identical(built, _valueNotBuilt)) {
+      return built;
     }
-    _lazyValue = _buildValue();
-    _valueBuilt = true;
-    return _lazyValue;
+    return _lazyValue = _buildValue();
   }
 
   Object? _buildValue() {
@@ -436,7 +475,7 @@ class ChildrenNode implements Node {
   /// The visible and the hidden children in the server's priority order: by priority (kept
   /// priority for a hidden child), then by key.
   List<NamedNode> _childrenWithHidden() {
-    final List<NamedNode> hidden = (_hiddenOrder ??= _buildHiddenOrder())
+    final List<NamedNode> hidden = (_hiddenState!.order ??= _buildHiddenOrder())
         .entries
         .map((MapEntry<NamedNode, Node> e) => e.key)
         .toList();
@@ -647,9 +686,9 @@ class ChildrenNode implements Node {
     if (index is KeyIndex || _indexMap.hasIndex(index)) {
       return this;
     }
-    return ChildrenNode._(
+    return ChildrenNode._make(
       _children,
-      _priorityNode,
+      _rawPriority,
       _indexMap.addIndex(index, _children),
       _hidden,
       _hiddenOrder,
@@ -669,25 +708,30 @@ class ChildrenNode implements Node {
     if (other is! ChildrenNode || other is MaxNode) {
       return false;
     }
-    if (_children.length != other._children.length) {
+    return priority == other.priority && sameChildren(this, other);
+  }
+
+  /// Whether [a] and [b] have the same children with `==` nodes, whatever their priorities and
+  /// hidden state.
+  static bool sameChildren(ChildrenNode a, ChildrenNode b) {
+    if (identical(a._children, b._children)) {
+      return true;
+    }
+    if (a._children.length != b._children.length) {
       return false;
     }
-    if (priority != other.priority) {
-      return false;
-    }
-    final Iterator<MapEntry<ChildKey, Node>> a = _children.entries.iterator;
-    final Iterator<MapEntry<ChildKey, Node>> b =
-        other._children.entries.iterator;
-    while (a.moveNext()) {
-      if (!b.moveNext()) {
+    final Iterator<MapEntry<ChildKey, Node>> ai = a._children.entries.iterator;
+    final Iterator<MapEntry<ChildKey, Node>> bi = b._children.entries.iterator;
+    while (ai.moveNext()) {
+      if (!bi.moveNext()) {
         return false;
       }
-      if (a.current.key != b.current.key ||
-          a.current.value != b.current.value) {
+      if (ai.current.key != bi.current.key ||
+          ai.current.value != bi.current.value) {
         return false;
       }
     }
-    return !b.moveNext();
+    return !bi.moveNext();
   }
 
   @override
@@ -785,4 +829,20 @@ final class MaxNode extends ChildrenNode {
 
   @override
   String toString() => 'MaxNode';
+}
+
+/// The hidden state of a node (see [ChildrenNode]): the priority it keeps without children, its
+/// hidden children and their [ChildrenNode.hash] order. Rare, so it lives apart from the node.
+final class _HiddenState {
+  _HiddenState(this.keptPriority, this.hidden, this.order);
+
+  /// The priority of a node without children; null for a node with children.
+  final Node? keptPriority;
+
+  /// The hidden children by key; null when there are none.
+  final SortedMap<ChildKey, Node>? hidden;
+
+  /// The hidden children in hash order (kept priority, then key), built on the first hash and
+  /// then carried to the versions the node makes; null when not built.
+  SortedMap<NamedNode, Node>? order;
 }

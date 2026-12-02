@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Cloud Storage platform
   interface: the official firebase_storage API on Linux, or on any platform you
   choose.
-version: 0.2.0
+version: 0.2.3
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_storage/firebase_storage_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -31,10 +31,10 @@ flutter:
 dependencies:
   # Local development resolves firebase_storage_dart and firebase_app_dart from
   # the sibling packages through pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.0
+  firebase_app_dart: ^0.2.4
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
-  firebase_storage_dart: ^0.2.0
+  firebase_storage_dart: ^0.2.1
   firebase_storage_platform_interface: ^6.1.0
   flutter:
     sdk: flutter
@@ -48,6 +48,13 @@ dev_dependencies:
   # test/unit_test.dart passes requests through it. Resolved from the sibling
   # directory through pubspec_overrides.yaml.
   cloud_firestore_dart_flutterfire: ^0.1.3
+  # test/adoption_real_auth_test.dart gives Storage the signed-in user of the
+  # real client (FirebaseAuthDart.userAuthFor) across apps deleted and created
+  # again. Resolved from the sibling directories through
+  # pubspec_overrides.yaml.
+  firebase_auth: ^7.0.1
+  firebase_auth_dart_platform: ^0.2.2
+  firebase_auth_providers_dart: ^0.4.3
   # The app-facing package the tests drive, as an app would.
   firebase_storage: ^14.1.0
   flutter_test:

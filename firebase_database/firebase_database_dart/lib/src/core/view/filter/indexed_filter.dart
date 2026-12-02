@@ -5,7 +5,6 @@ import 'package:firebase_database_dart/src/core/path.dart';
 import 'package:firebase_database_dart/src/core/snap/child_key.dart';
 import 'package:firebase_database_dart/src/core/snap/children_node.dart';
 import 'package:firebase_database_dart/src/core/snap/indexes/index.dart';
-import 'package:firebase_database_dart/src/core/snap/indexes/priority_index.dart';
 import 'package:firebase_database_dart/src/core/snap/node.dart';
 import 'package:firebase_database_dart/src/core/view/change.dart';
 import 'package:firebase_database_dart/src/core/view/complete_child_source.dart';
@@ -88,31 +87,7 @@ final class IndexedFilter implements NodeFilter {
     Node newSnap,
     ChildChangeAccumulator? accumulator,
   ) {
-    if (accumulator != null) {
-      if (!oldSnap.isLeafNode) {
-        oldSnap.forEachChild(priorityIndex, (ChildKey key, Node childNode) {
-          if (!newSnap.hasChild(key)) {
-            accumulator.trackChildChange(Change.childRemoved(key, childNode));
-          }
-          return false;
-        });
-      }
-      if (!newSnap.isLeafNode) {
-        newSnap.forEachChild(priorityIndex, (ChildKey key, Node childNode) {
-          if (oldSnap.hasChild(key)) {
-            final Node oldChild = oldSnap.getImmediateChild(key);
-            if (oldChild != childNode) {
-              accumulator.trackChildChange(
-                Change.childChanged(key, childNode, oldChild),
-              );
-            }
-          } else {
-            accumulator.trackChildChange(Change.childAdded(key, childNode));
-          }
-          return false;
-        });
-      }
-    }
+    accumulator?.trackFullNodeChange(oldSnap, newSnap);
     return newSnap.withIndex(_index);
   }
 

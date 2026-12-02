@@ -6,8 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import 'client_identity.dart';
+import 'consent.dart';
 import 'device.dart';
 import 'gtag_encoder.dart';
+import 'loopback.dart';
 import 'state.dart';
 import 'warning.dart';
 
@@ -35,15 +37,13 @@ enum AnalyticsRegion {
 ///
 /// Every Measurement Protocol request needs an API secret of the GA4 data stream, which Google says to keep
 /// private. A program that runs on the user's machine cannot keep it: anyone can extract it from the binary
-/// and send fake events into the property. So there are two transports:
+/// and send fake events into the property. So there are three transports:
 ///
-/// - [AnalyticsTransport.relay] (recommended for apps): events go to a server you run, which checks the
-///   request, adds the secret and forwards the body to Google.
-/// - [AnalyticsTransport.direct]: events go to Google with the secret. Use it only where the secret stays
-///   private: a server, or an internal tool whose users you trust.
-///
-/// A third, [AnalyticsTransport.gtag], is experimental: it speaks the undocumented protocol of gtag.js, which
-/// needs no secret.
+/// - [AnalyticsTransport.gtag] (apps in users' hands; experimental): events go to Google over the undocumented
+///   protocol of gtag.js, which needs no secret.
+/// - [AnalyticsTransport.relay] (for who wants App Check or sign-in in front): events go to a server you run,
+///   which checks the request, adds the secret and forwards the body to Google.
+/// - [AnalyticsTransport.direct] (servers): events go to Google with the secret.
 ///
 /// Adding a subtype is a breaking change and ships only in a major release.
 sealed class AnalyticsTransport {
@@ -68,8 +68,8 @@ sealed class AnalyticsTransport {
   /// stream (Admin > Data streams > the stream > Measurement Protocol API secrets), to the collection
   /// endpoint of [region].
   ///
-  /// The secret ends up in the program. Use this only on a server or in an internal tool; in an app shipped
-  /// to users, use [AnalyticsTransport.relay]. The secret never appears in exceptions, warnings or
+  /// The secret ends up in the program. Use this only on a server; in an app in users' hands,
+  /// use [AnalyticsTransport.gtag] (experimental). The secret never appears in exceptions, warnings or
   /// [toString]. No auth or App Check token is sent to Google.
   factory AnalyticsTransport.direct({
     required String apiSecret,
@@ -188,13 +188,3 @@ final class GtagTransport extends AnalyticsTransport {
 /// The form of a Measurement ID of a GA4 web data stream.
 @internal
 final RegExp measurementIdPattern = RegExp(r'^G-[A-Z0-9]{4,20}$');
-
-/// Whether [host] names this machine.
-@internal
-bool isLoopbackHost(String host) {
-  final String lower = host.toLowerCase();
-  return lower == 'localhost' ||
-      lower == '::1' ||
-      lower == '[::1]' ||
-      RegExp(r'^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$').hasMatch(lower);
-}

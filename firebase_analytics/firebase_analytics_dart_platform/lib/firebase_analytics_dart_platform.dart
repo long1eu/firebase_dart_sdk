@@ -16,9 +16,8 @@
 /// Future<void> main() async {
 ///   WidgetsFlutterBinding.ensureInitialized();
 ///   FirebaseAnalyticsDart.configure(
-///     transport: AnalyticsTransport.relay(
-///       Uri.parse('https://example.com/collect'),
-///     ),
+///     // ignore: experimental_member_use
+///     transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
 ///   );
 ///   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 ///   await FirebaseAnalytics.instance.logEvent(name: 'level_up');
@@ -50,6 +49,7 @@ export 'package:firebase_analytics_dart/firebase_analytics_dart.dart'
         DeviceCategory,
         EndpointRefused,
         EndpointUnavailable,
+        EventNotEncoded,
         EventsExpired,
         IdTokenUnavailable,
         QueueOverflow,
@@ -96,9 +96,10 @@ abstract final class FirebaseAnalyticsDart {
   ///
   /// * [transport] is required in practice: without it the first call of
   ///   `FirebaseAnalytics` throws a [StateError]. Use
-  ///   [fa.AnalyticsTransport.relay] in an app shipped to users, since an API
-  ///   secret in a program can be extracted; [fa.AnalyticsTransport.direct]
-  ///   is for internal tools.
+  ///   `AnalyticsTransport.gtag` (experimental) in an app in users' hands,
+  ///   [fa.AnalyticsTransport.relay] for App Check or sign-in in front, and
+  ///   [fa.AnalyticsTransport.direct] on servers, since an API secret in a
+  ///   program can be extracted.
   /// * [measurementId] is the `G-…` id of a GA4 web data stream; by default
   ///   the app's `FirebaseOptions.measurementId`.
   /// * [store] keeps the client id, the user id, user properties, default

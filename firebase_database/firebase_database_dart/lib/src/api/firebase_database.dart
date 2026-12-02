@@ -39,8 +39,28 @@ import 'package:firebase_database_dart/src/realtime/database_url.dart';
 import 'package:firebase_database_dart/src/realtime/server_actions_factories.dart';
 import 'package:meta/meta.dart';
 
-/// The environment variable [FirebaseDatabase.emulatorHostFromEnvironment] reads.
+/// The environment variable [FirebaseDatabase.emulatorFromEnvironment] reads.
 const String _emulatorHostVariable = 'FIREBASE_DATABASE_EMULATOR_HOST';
+
+/// The `host:port` of [FirebaseDatabase.emulator] (an IPv6 [host] in brackets), checked: throws an
+/// [ArgumentError] for a [port] outside 1 to 65535 and for an empty or invalid [host].
+String _emulatorAddress(String host, int port) {
+  if (port < 1 || port > 65535) {
+    throw ArgumentError.value(port, 'port', 'Must be 1 to 65535.');
+  }
+  if (host.isEmpty) {
+    throw ArgumentError.value(host, 'host', 'Must not be empty.');
+  }
+  final String address = host.contains(':') && !host.startsWith('[')
+      ? '[$host]:$port'
+      : '$host:$port';
+  try {
+    parseEmulatorHost(address);
+  } on FormatException catch (e) {
+    throw ArgumentError(e.message, 'host');
+  }
+  return address;
+}
 
 /// A connection to one Realtime Database of a [FirebaseApp].
 ///
@@ -48,7 +68,7 @@ const String _emulatorHostVariable = 'FIREBASE_DATABASE_EMULATOR_HOST';
 /// instances on one URL are two connections. Settings (emulator, persistence, logging) are constructor
 /// parameters; there are no setters. Construction opens no connection: the first operation that
 /// needs the server (a read, a listen, `.info` included, a write, a transaction, an onDisconnect
-/// request, `keepSynced(true)`) or [goOnline] starts it. While connected or waiting to reconnect,
+/// request, `Query.startKeepingSynced`) or [goOnline] starts it. While connected or waiting to reconnect,
 /// its timers keep a CLI or server program alive until [close]. Auth and App Check tokens come
 /// from [app].
 ///
@@ -64,20 +84,56 @@ final class FirebaseDatabase {
   /// [databaseUrl] defaults to the app's `databaseURL`, then to
   /// `https://<projectId>-default-rtdb.firebaseio.com`; with neither and no project id it throws an
   /// [ArgumentError]. An empty [databaseUrl] also selects that default, even when the app has a
-  /// `databaseURL`. Without [emulatorHost], the URL must be the root of a database over TLS
-  /// (`https://` or `wss://`): a plain `http://` URL (the message points to [emulatorHost]), a
-  /// path, user info, a port other than 443 on a host that is not loopback, a custom domain
-  /// without `?ns=` and an invalid namespace each throw an [ArgumentError] here, with or without
-  /// [persistence]. The message does not quote the URL. A namespace given as `?ns=` is
-  /// lowercased and valid when it is 1 to 63 letters, digits or `-`, in any position: `?ns=-x-` is
-  /// accepted as the namespace `-x-`. The client does not check that the server has it.
+  /// `databaseURL`. The URL must be the root of a database over TLS (`https://` or `wss://`): a
+  /// plain `http://` URL (the message points to [FirebaseDatabase.emulator]), a path, user info, a
+  /// port other than 443 on a host that is not loopback, a custom domain without `?ns=` and an
+  /// invalid namespace each throw an [ArgumentError] here, with or without [persistence]. The
+  /// message does not quote the URL. A namespace given as `?ns=` is lowercased and valid when it is
+  /// 1 to 63 letters, digits or `-`, in any position: `?ns=-x-` is accepted as the namespace `-x-`.
+  /// The client does not check that the server has it.
   ///
-  /// [emulatorHost] (`'host:port'` or `'[ipv6]:port'`) connects to the Database emulator over plain
-  /// WebSocket (over TLS for a `*.cloudworkstations.dev` host). The database URL (the argument,
-  /// else the app's `databaseURL`) then gives only the namespace: its scheme (`http`, `https`,
-  /// `ws` or `wss`), host and port are not used to connect, and the client always sends the
-  /// namespace as `ns`. `http://10.0.2.2:9000?ns=demo` and `http://my-mac.local:9000?ns=demo` both
-  /// mean namespace `demo`.
+  /// [persistence] turns on disk persistence (memory only when null). If the store cannot be
+  /// opened (its opener throws), nothing is thrown: the instance runs memory only, the client logs
+  /// one warning, and [persistenceEnabled] turns false, so writes made then are not kept for a
+  /// restart. [logger] receives log messages (silent when null).
+  ///
+  /// The constructor is synchronous, also with persistence: opening the store and restoring writes
+  /// happen in the background, and calls made meanwhile wait for it, and their local effects apply
+  /// in call order. The order in which their requests then leave is not the call order across
+  /// kinds: a listen or a get may leave before an earlier set. If the start fails after the store
+  /// opened, every waiting and later call fails with that error.
+  ///
+  /// The persisted cache is keyed by the app name and [databaseUrl], which is normalised: every
+  /// spelling of one URL with a host name shares one cache, and two namespaces on one host never
+  /// do. A loopback host is kept as written (lowercased), so `localhost`, `127.0.0.1` and
+  /// `[::1]` give three caches for one server, production or emulator.
+  ///
+  /// [FirebaseDatabase.emulator] connects to the emulator; [FirebaseDatabase.test] replaces the
+  /// clock and the random source.
+  FirebaseDatabase(
+    FirebaseApp app, {
+    String? databaseUrl,
+    DatabasePersistence? persistence,
+    DatabaseLogger? logger,
+  }) : this.test(
+         app,
+         databaseUrl: databaseUrl,
+         persistence: persistence,
+         logger: logger,
+       );
+
+  /// Creates the database of [app] on the Database emulator at [host] and [port].
+  ///
+  /// [host] is a host name or an IP address; an IPv6 address is given without brackets
+  /// (`::1`); `[::1]` is accepted too.
+  /// [port] is 1 to 65535. Throws an [ArgumentError] for an empty or invalid [host] and a [port]
+  /// out of range.
+  ///
+  /// The client connects over plain WebSocket (over TLS for a `*.cloudworkstations.dev` host). The
+  /// database URL ([databaseUrl], else the app's `databaseURL`) then gives only the namespace: its
+  /// scheme (`http`, `https`, `ws` or `wss`), host and port are not used to connect, and the client
+  /// always sends the namespace as `ns`. `http://10.0.2.2:9000?ns=demo` and
+  /// `http://my-mac.local:9000?ns=demo` both mean namespace `demo`.
   ///
   /// Without `?ns=`, the scheme, host and port choose the namespace by the rule the emulator
   /// applies to a Host header that names none: take the URL's `host:port`, without the port when
@@ -103,53 +159,43 @@ final class FirebaseDatabase {
   /// `firebase.json`, so it also warns when it does. A logger that throws does not stop the
   /// connection. A URL with `?ns=`, or a null or empty one as above, logs nothing. User info, a
   /// path, a fragment, a query key other than `ns` and an invalid namespace still throw an
-  /// [ArgumentError] whose message does not quote the URL. See
-  /// [emulatorHostFromEnvironment]. [mockUserToken] is sent to the emulator as it is: build a
-  /// user's token with `mockUserTokenFor`. A string that is not such a token (the literal `'owner'`
-  /// included) is an admin credential for the emulator and bypasses the rules. Passing it without
-  /// [emulatorHost], or empty, throws an [ArgumentError].
+  /// [ArgumentError] whose message does not quote the URL. See [emulatorFromEnvironment].
+  /// [mockUserToken] is sent to the emulator as it is: build a user's token with
+  /// `mockUserTokenFor`. A string that is not such a token (the literal `'owner'` included) is an
+  /// admin credential for the emulator and bypasses the rules. An empty one throws an
+  /// [ArgumentError].
   ///
-  /// [persistence] turns on disk persistence (memory only when null). If the store cannot be
-  /// opened (its opener throws), nothing is thrown: the instance runs memory only, the client logs
-  /// one warning, and [persistenceEnabled] turns false, so writes made then are not kept for a
-  /// restart. [logger] receives log messages (silent when null).
+  /// [persistence] and [logger] are those of the main constructor.
   ///
-  /// The constructor is synchronous, also with persistence: opening the store and restoring writes
-  /// happen in the background, and calls made meanwhile wait for it, and their local effects apply
-  /// in call order. The order in which their requests then leave is not the call order across
-  /// kinds: a listen or a get may leave before an earlier set. If the start fails after the store
-  /// opened, every waiting and later call fails with that error.
-  ///
-  /// The persisted cache is keyed by the app name and [databaseUrl], which is normalised: every
-  /// spelling of one URL with a host name shares one cache, and two namespaces on one host never
-  /// do. A loopback host is kept as written (lowercased), so `localhost`, `127.0.0.1` and
-  /// `[::1]` give three caches for one server, production or emulator.
-  ///
-  /// [clock] and [random] replace the wall clock and the random source (push ids, backoff), for tests; use
-  /// [FirebaseDatabase.test] for them.
-  FirebaseDatabase(
+  /// ```dart
+  /// final FirebaseDatabase db = FirebaseDatabase.emulator(
+  ///   app,
+  ///   port: 9000,
+  ///   databaseUrl: 'http://localhost:9000?ns=demo-example-default-rtdb',
+  /// );
+  /// ```
+  FirebaseDatabase.emulator(
     FirebaseApp app, {
+    String host = 'localhost',
+    required int port,
     String? databaseUrl,
-    String? emulatorHost,
     String? mockUserToken,
     DatabasePersistence? persistence,
     DatabaseLogger? logger,
-    @Deprecated('Use FirebaseDatabase.test') DateTime Function()? clock,
-    @Deprecated('Use FirebaseDatabase.test') double Function()? random,
   }) : this.test(
          app,
          databaseUrl: databaseUrl,
-         emulatorHost: emulatorHost,
+         emulatorHost: _emulatorAddress(host, port),
          mockUserToken: mockUserToken,
          persistence: persistence,
          logger: logger,
-         clock: clock,
-         random: random,
        );
 
   /// Creates a database like the main constructor, with the [clock] (the wall clock) and the [random]
   /// source (a value in [0, 1), used for push ids and the reconnect backoff) replaced, so a test is
-  /// deterministic. The other parameters are those of the main constructor.
+  /// deterministic. [emulatorHost] (`'host:port'` or `'[ipv6]:port'`) selects the emulator as the
+  /// `host` and `port` of [FirebaseDatabase.emulator] do, and [mockUserToken] needs it. The other
+  /// parameters are those of the main constructor.
   @visibleForTesting
   FirebaseDatabase.test(
     this.app, {
@@ -207,16 +253,48 @@ final class FirebaseDatabase {
     );
   }
 
-  /// The `FIREBASE_DATABASE_EMULATOR_HOST` environment variable, or null when it is not set or on the web.
+  /// A [FirebaseDatabase.emulator] for the `host:port` in the `FIREBASE_DATABASE_EMULATOR_HOST`
+  /// environment variable (an IPv6 host in brackets), or null when it is not set, is blank or the
+  /// program runs on the web. Blanks around the value are dropped.
+  ///
+  /// The other constructors never read the variable. The parameters are those of
+  /// [FirebaseDatabase.emulator]. Throws an [ArgumentError] when the variable is set to something
+  /// that is not an emulator's `host:port`.
   ///
   /// ```dart
-  /// final FirebaseDatabase db = FirebaseDatabase(
-  ///   app,
-  ///   emulatorHost: FirebaseDatabase.emulatorHostFromEnvironment,
-  /// );
+  /// final FirebaseDatabase db =
+  ///     FirebaseDatabase.emulatorFromEnvironment(app) ?? FirebaseDatabase(app);
   /// ```
-  static String? get emulatorHostFromEnvironment =>
-      environmentVariable(_emulatorHostVariable);
+  static FirebaseDatabase? emulatorFromEnvironment(
+    FirebaseApp app, {
+    String? databaseUrl,
+    String? mockUserToken,
+    DatabasePersistence? persistence,
+    DatabaseLogger? logger,
+  }) {
+    final String? value = environmentVariable(_emulatorHostVariable);
+    if (value == null) {
+      return null;
+    }
+    final ({String host, int port}) address;
+    try {
+      address = parseEmulatorHost(value);
+    } on FormatException catch (e) {
+      throw ArgumentError(
+        '${e.message} (in $_emulatorHostVariable)',
+        _emulatorHostVariable,
+      );
+    }
+    return FirebaseDatabase.emulator(
+      app,
+      host: address.host,
+      port: address.port,
+      databaseUrl: databaseUrl,
+      mockUserToken: mockUserToken,
+      persistence: persistence,
+      logger: logger,
+    );
+  }
 
   /// The app whose options, Auth and App Check this database uses. When the app is deleted, the database
   /// closes itself.
@@ -226,6 +304,10 @@ final class FirebaseDatabase {
 
   /// The name of [app], read at construction: [FirebaseApp.name] throws once the app is deleted.
   late final String _appName;
+
+  /// Whether [app] was in the `Firebase` registry at construction. Only such an app counts as
+  /// deleted when the registry no longer holds it; an app outside it (a test double) never does.
+  late final bool _appRegistered;
   late final ServerActionsFactory _connectionFactory;
   late final PushIdGenerator _pushIds;
   DatabasePersistence? _persistence;
@@ -258,6 +340,7 @@ final class FirebaseDatabase {
   }) {
     _target = target;
     _appName = app.name;
+    _appRegistered = _registryHolds(app);
     final String? warning = target.namespaceWarning;
     _connectionFactory = warning == null
         ? connectionFactory
@@ -376,7 +459,7 @@ final class FirebaseDatabase {
       exceptionFromDatabaseError(DatabaseError.closed());
 
   Future<T> _request<T>(void Function(Repo repo, _Pending<T> pending) start) {
-    if (_closed) {
+    if (isClosed) {
       return Future<T>.error(_closedError());
     }
     final Object? startError = _startError;
@@ -405,7 +488,7 @@ final class FirebaseDatabase {
     Set<EventType> types,
   ) => Stream<DatabaseEvent>.multi((MultiStreamController<DatabaseEvent> c) {
     // After close the stream ends at once with done, as an open stream does at close.
-    if (_closed) {
+    if (isClosed) {
       c.close();
       return;
     }
@@ -497,9 +580,10 @@ final class FirebaseDatabase {
   /// The URL of the database, normalised: `https://<host>` with the host in lowercase and without
   /// the default port, followed by `?ns=<namespace>` when the host does not name the namespace (a
   /// custom domain, or a `?ns=` that differs from the first host label). With an emulator it is
-  /// `http://<emulatorHost>?ns=<namespace>` (`https` for `*.cloudworkstations.dev`), whatever host
-  /// the constructor's `databaseUrl` argument names: with `emulatorHost: '10.0.2.2:9000'`,
-  /// `databaseUrl: 'http://localhost:9000?ns=demo'` gives `http://10.0.2.2:9000?ns=demo`. Every
+  /// `http://<host>:<port>?ns=<namespace>` (`https` for `*.cloudworkstations.dev`), whatever host
+  /// the constructor's `databaseUrl` argument names: [FirebaseDatabase.emulator] with
+  /// `host: '10.0.2.2', port: 9000` and `databaseUrl: 'http://localhost:9000?ns=demo'` gives
+  /// `http://10.0.2.2:9000?ns=demo`. Every
   /// spelling of one production URL with a host name gives the same value. A loopback host and an
   /// emulator host are kept as written (lowercased), so `localhost`, `127.0.0.1`, `[::1]` and
   /// `[0:0:0:0:0:0:0:1]` give four values for one server. Two databases can share one value on a
@@ -564,14 +648,23 @@ final class FirebaseDatabase {
 
   /// Disconnects from the server and stays offline until [goOnline]. Writes stay queued and listeners
   /// keep their data. Synchronous and idempotent, valid before the first operation (that operation
-  /// then does not connect); a no-op after [close] or after a failed start.
-  void goOffline() => _withRepo((Repo repo) => repo.interrupt());
+  /// then does not connect); a no-op after [close], after `app.delete()` is called, or after a
+  /// failed start.
+  void goOffline() {
+    if (!isClosed) {
+      _withRepo((Repo repo) => repo.interrupt());
+    }
+  }
 
   /// Reconnects after [goOffline]. On an instance that has not connected yet it starts the
-  /// connection, as a first read or write would. Synchronous and idempotent; a no-op after [close]
-  /// or after a failed start. It does not undo a server kill: once the server has killed the
-  /// connection the instance stays offline until it is recreated.
-  void goOnline() => _withRepo((Repo repo) => repo.resume());
+  /// connection, as a first read or write would. Synchronous and idempotent; a no-op after [close],
+  /// after `app.delete()` is called, or after a failed start. It does not undo a server kill: once
+  /// the server has killed the connection the instance stays offline until it is recreated.
+  void goOnline() {
+    if (!isClosed) {
+      _withRepo((Repo repo) => repo.resume());
+    }
+  }
 
   /// Cancels every write the server has not acknowledged, and every running transaction.
   ///
@@ -607,11 +700,13 @@ final class FirebaseDatabase {
 
   /// Whether [app] was deleted; its close runs one event later, through `onDeleteApp`. One map
   /// lookup while the app lives; an app made again with the same name is another object.
-  bool get _appDeleted {
+  bool get _appDeleted => _appRegistered && !_registryHolds(app);
+
+  bool _registryHolds(FirebaseApp app) {
     try {
-      return !identical(Firebase.app(_appName), app);
+      return identical(Firebase.app(_appName), app);
     } on FirebaseException {
-      return true;
+      return false;
     }
   }
 
@@ -641,7 +736,7 @@ final class FirebaseDatabase {
     return _engine?.isDurable ?? true;
   }
 
-  /// Closes the instance. Idempotent.
+  /// Closes the instance. Idempotent: a second call returns the same Future.
   ///
   /// Every open stream ends with done and no error event (a close is not a failure): the events
   /// still queued for it are dropped inside this call, and done comes in a microtask (after
@@ -654,6 +749,10 @@ final class FirebaseDatabase {
   /// with done and no error, [ref] still works (it makes no request), and [goOnline] and
   /// [goOffline] do nothing.
   Future<void> close() => _closeFuture ??= _close();
+
+  /// Whether [close] was called or [app] was deleted (from the moment `app.delete()` is called,
+  /// before the close it starts has run).
+  bool get isClosed => _closed || _appDeleted;
 
   Future<void> _close() async {
     _closed = true;
@@ -685,9 +784,6 @@ final class FirebaseDatabase {
 /// testing factories. Not exported.
 @internal
 extension FirebaseDatabaseInternal on FirebaseDatabase {
-  /// Whether [FirebaseDatabase.close] was called.
-  bool get isClosed => _closed;
-
   /// The `database-closed` exception that Futures fail with after [FirebaseDatabase.close].
   FirebaseDatabaseException closedError() => _closedError();
 

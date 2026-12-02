@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show LogOnce, TransportException, TransportFailure, checkOrigin;
 import 'package:collection/collection.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
@@ -8,8 +10,6 @@ import 'package:firebase_remote_config_dart/src/custom_signals.dart';
 import 'package:firebase_remote_config_dart/src/exception.dart';
 import 'package:firebase_remote_config_dart/src/experiments.dart';
 import 'package:firebase_remote_config_dart/src/fetch_client.dart';
-import 'package:firebase_remote_config_dart/src/http_rules.dart';
-import 'package:firebase_remote_config_dart/src/log_once.dart';
 import 'package:firebase_remote_config_dart/src/logger.dart';
 import 'package:firebase_remote_config_dart/src/platform.dart';
 import 'package:firebase_remote_config_dart/src/realtime/realtime_client.dart';
@@ -995,6 +995,7 @@ class FirebaseRemoteConfig {
     FirebaseRemoteConfigException error,
   ) async {
     if (error is! RemoteConfigServerException ||
+        _isRefusedAnswer(error) ||
         !Throttle.isThrottlingStatus(error.httpStatus)) {
       return error;
     }
@@ -1005,6 +1006,15 @@ class FirebaseRemoteConfig {
     );
     return withThrottle(error, _throttle.until ?? now);
   }
+
+  /// Whether [error] reports an answer the transport refused (a 3xx, or a response from another
+  /// origin): its status is kept for the caller but is not the server's, so it opens no throttle
+  /// window whatever it is.
+  static bool _isRefusedAnswer(RemoteConfigServerException error) =>
+      switch (error.cause) {
+        TransportException(failure: TransportFailure.redirected) => true,
+        _ => false,
+      };
 
   Future<void> _setStatus(RemoteConfigFetchStatus status) =>
       _updateMeta((MetaRecord meta) => meta.copyWith(lastFetchStatus: status));

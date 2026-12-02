@@ -4,8 +4,9 @@
   firebase_auth_providers_dart, cloud_firestore_dart, firebase_storage_dart, firebase_auth_secure_storage_dart and
   others): `dart pub get`, `dart analyze lib` (errors and warnings fail it, infos are counted) and `dart test` (only
   `test/unit` for cloud_firestore_dart; all of `test/` for firebase_storage_dart, whose emulator, kit and browser tests
-  skip themselves without their environment, for firebase_auth_secure_storage_dart, whose integration tests against the
-  real secret store skip themselves without `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, for firebase_database_dart,
+  skip themselves without their environment, for secure_flow_store and firebase_auth_secure_storage_dart, whose
+  integration tests against the real secret store skip themselves without `SECURE_FLOW_STORE_INTEGRATION=1` and
+  `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, for firebase_database_dart,
   whose emulator tests skip themselves without `FIREBASE_DATABASE_EMULATOR_HOST` and whose browser tests run only in a
   browser, and for firebase_database_dart_sqlite, whose `test/readme_snippets_test.dart` compiles the snippets of its
   README into the generated `test/readme`, resolved with `firebase_auth_providers_dart`, `cloud_firestore_dart` and
@@ -29,15 +30,13 @@
   self-generated `client_id` to a GA4 web stream named by `GA_MEASUREMENT_ID` and `GA_API_SECRET` (validation server
   first, then `/mp/collect`), to check that Google Analytics reports them, and asks the validation server the open
   questions of `docs/analytics_protocol.md` §10 (the production kit of the Analytics spec); without `--yes` it sends
-  nothing. For the maintainer to run with their own property; see `tool/analytics_probe.md`.
+  nothing. For the maintainer to run with their own property; see `tool/analytics_probe.md`. Its unit tests, with a
+  fake validation server and no network, are in `analytics_probe_test/` (`dart pub get && dart test` there).
 - `error_reporting_probe.dart`: `dart tool/error_reporting_probe.dart [--yes]` from the repository root sends a set of
   Dart error events, in the two candidate message formats, to Cloud Error Reporting `events:report` of the project in
   `ER_PROJECT_ID`, with an access token (`ER_ACCESS_TOKEN`) or an API key (`ER_API_KEY`), so the console shows how it
   groups and displays Dart traces; without `--yes` it sends nothing. For the maintainer to run with their own project;
   see `tool/error_reporting_probe.md`.
-- The production verification kit of `firebase_error_reporting_dart` and its relay is
-  `examples/error_reporting_relay/tool/verify_production.dart` (see the README there): it runs the real client, directly
-  and through the relay, against Error Reporting of the maintainer's project.
 - `check_figures.dart`: `dart tool/check_figures.dart` from the repository root checks the SVG figures of `docs/images/`
   (shared light/dark palette, every colour mapped, contrast); see `docs/images/README.md`.
 - `check_xctest_log.sh <log> [Class=N ...]`: fails unless an `xcodebuild test` log has at least one passed test case, no
@@ -82,6 +81,100 @@
   two packages that need each other before either is on pub.dev (`firebase_database_dart` has a dev dependency on
   `firebase_database_dart_sqlite`): the script then exports the whole repository and keeps only the named packages by
   path; it publishes that way only when each named package is a dev dependency, and otherwise only does the dry run.
+- `release_plan/`: which published packages changed since their release, so that only those get a tag. From the
+  repository root, `dart tool/release_plan/bin/release_plan.dart [--ref <ref>] [--json]` (no `pub get`: it uses
+  `dart:io` and `dart:convert` only; default ref `HEAD`, `--ref origin/main` after a `git fetch --tags`) reads every
+  `<folder>/<package>/pubspec.yaml` at the ref that has a version and no `publish_to: none` (not `examples/`, `dev/`,
+  `tool/`, nor the names listed in `notReleasedFromHere`, which belong to another publisher on pub.dev) and prints one row per package: the latest version on pub.dev
+  (`https://pub.dev/api/packages/<name>`, a 404 is "not on pub.dev"), the pubspec version, the published files changed
+  since that release (with how many are under `lib/`), the suggested next version and the base commit. The base is the
+  `<package>-v<version>` tag of the pub.dev version, else the commit that last set `version: <that>` in the pubspec.
+  The compared files are what pub publishes: `lib/`, `bin/`, `example/`, `pubspec.yaml`, `README.md`, `CHANGELOG.md`,
+  `LICENSE` and `NOTICE`, minus what the package's `.pubignore` leaves out (such as `example/README.md`; only the
+  `.pubignore` at the package root is read). `CHANGELOG.md`, and a `pubspec.yaml` whose only changes are the `version:`
+  and `resolution:` lines, are listed in the JSON as bookkeeping but do not count as a change (`resolution: workspace`
+  only matters inside this repository). The suggestion comes from the unreleased
+  section of the CHANGELOG (`## Unreleased`, `## (unreleased)`, `## x.y.z (unreleased)`, or, once the pubspec is
+  ahead of pub.dev, `## <pubspec version>`): a line that starts with `Breaking` (`- **Breaking:**`, `### Breaking
+  changes`; not `### Breaking (unreleased API)`) is breaking, one that mentions a deprecation is a deprecation, and an
+  `### Added` heading or an entry that starts with `New`/`Add` or says a type `gains` a member is new API; anything
+  else is a fix. Versions follow `docs/support_policy.md`: before 1.0 a breaking change gives `0.(y+1).0` and
+  everything else `0.y.(z+1)`; from 1.0 on major, minor (deprecation, new API) and patch. The notes under the table name
+  the line that decided, a package that changed but has no unreleased section, and one with an unreleased section but
+  no change. `--check-tag <package>-v<version>` exits 1 when the version is not the pubspec version at the ref or when
+  nothing to release changed since the version on pub.dev (a package not on pub.dev passes); `publish.yml` runs it
+  before every publish. Exit codes: 0 done, 1 the tag failed, 2 an error (git, pub.dev, an unknown package). The tests
+  (`cd tool/release_plan && dart pub get && dart test`) use fakes for git and pub.dev; the CI job `release-plan` runs
+  them.
+- `release_plan/bin/release_round.dart`: a release round with one confirmation. From the repository root,
+  `dart tool/release_plan/bin/release_round.dart [--dry-run] [--yes] [--from <package>] [--skip <package>]...
+  [--ref <ref>]` (no `pub get`; it needs `git` and an authenticated `gh`, and reads no secret). It fetches the tags, then:
+  - **What is released.** Every package of release_plan's list whose pubspec version at the target commit is not on
+    pub.dev (`https://pub.dev/api/packages/<name>`, all versions). A package already on pub.dev at that version is
+    left out, which is what makes a stopped round resumable. A package not on pub.dev at all is left out with a note
+    (its first version goes out by `publish_first_version.sh`), and a package with changes but an unchanged pubspec
+    version is named in a note.
+  - **One commit.** Every tag of the round points at the same commit, `origin/main` unless `--ref` says otherwise. The
+    round refuses a commit that is not on `origin/main`, or whose latest `ci.yml` run for a push to main has not
+    succeeded.
+  - **Order.** From the pubspecs at that commit: a package comes after every package of the round in its
+    `dependencies` and `dev_dependencies` (pub resolves dev dependencies when it publishes, so a dev dependency on an
+    unpublished version blocks too, as `firebase_storage_dart_platform` needing `cloud_firestore_dart_flutterfire`
+    0.1.3 did). Ties go by name. A cycle fails the round and names it. A package that needs one not on pub.dev at all
+    fails too.
+  - **Checks before any tag**, all listed together, for each package: its folder is in the `for candidate in` list of
+    `publish.yml` (or the publish job fails with "No publishable package is named ..."); release_plan's
+    `--check-tag <package>-v<version>` passes (the pubspec version, and changes to release); `CHANGELOG.md` has a
+    `## <version>` heading; every `packageVersion`, `sdkVersion` or `clientVersion` constant of `lib/` (such as
+    `lib/src/version.dart`, cloud_firestore_dart's `core/version.dart`, firebase_auth_providers_dart's
+    `firebase_user_auth.dart`) holds the pubspec version; no string literal in `lib/` still holds the previous version
+    (the latest on pub.dev) as a whole version (`'0.3.3'`, `'Dart/DartCore/0.3.3/...'`; not comments, not `0.3.31`
+    or `0.3.3-dev.1`), with its file and line; a line that must keep it says `// release-round: ignore`; and the tag is
+    not on the remote at another commit. A tag already on the remote at this commit (a round that stopped) is not
+    pushed again.
+  - **Confirmation.** It prints the commit, the CI run, the tags in order (with what each waits for), the notes and the
+    checks, then asks once: type `yes` (or pass `--yes`). `--dry-run` stops after the plan and pushes nothing; exit
+    code 1 when a check fails.
+  - **The round.** For each package in order: push the tag `<package>-v<version>` at the commit (`git push origin
+    <commit>:refs/tags/<tag>`, no local tag), wait for that tag's "Publish to pub.dev" run on that commit (`gh run list
+    --workflow publish.yml`, then `gh run view` every 15 s; up to 5 minutes for it to start and 45 to complete), then
+    wait until pub.dev lists the version (up to 10 minutes, the delay pub.dev warns of). Only then the next tag.
+  - **When it stops.** At the first run that fails or times out, or a version pub.dev does not list in time, it prints
+    the package, the run URL and how to resume: when the cause is outside the commit, fix it, `gh run rerun <id>
+    --failed`, then run the same command with `--from <package>` (the script finds the tag on the commit and waits for
+    its run); when the fix needs a commit, an admin deletes the tag, the fix is merged, CI passes on main, and the same
+    command runs on the new main. Packages already on pub.dev are skipped either way. `--from` refuses to leave out a
+    package that a later one needs and that is not on pub.dev yet.
+  - **Skipping a package.** `--skip <package>` (repeatable) leaves that package out of the round, wherever it is in the
+    order; the plan lists the skipped packages under "Skipped (--skip)", and the resume command of a stopped round
+    keeps the `--skip` options. Like `--from`, it is refused when a package left in the round needs the skipped one and
+    its pubspec version is not on pub.dev yet, and when the name is not a package of the repository or not in this
+    round.
+  - Exit codes: 0 done (or a dry run that passed, or nothing to release), 1 a check, the confirmation or a publish
+    failed, 2 an error (git, gh, pub.dev). The tests (`test/release_round_test.dart`, with the release_plan tests) use
+    fakes for git, gh, pub.dev and the clock: no network, no tags.
+  - **Owner setup, once.** The gate is the tag push, not an approval per package. The script cannot check these
+    settings: they are on GitHub and on pub.dev, not in the repository.
+    1. The `pub.dev` environment. On GitHub, the repository's **Settings** > **Environments** > **pub.dev**:
+       - under **Deployment protection rules**, clear **Required reviewers**, then **Save protection rules**;
+       - under **Deployment branches and tags**, choose **Selected branches and tags**, then **Add deployment branch or
+         tag rule**: **Ref type** `Tag`, **Name pattern** `*-v*`, **Add rule**. Remove any branch rule from the list, so
+         that only those tags can use the environment.
+    2. A tag ruleset, so that only admins create or delete release tags. **Settings** > **Rules** > **Rulesets** >
+       **New ruleset** > **New tag ruleset**:
+       - **Ruleset name** `release tags`, **Enforcement status** `Active`;
+       - **Bypass list**: **Add bypass** > **Repository admin**, set to **Always allow**;
+       - **Target tags**: **Add target** > **Include by pattern** > `*-v*`;
+       - **Rules**: check **Restrict creations**, **Restrict updates** and **Restrict deletions** (keep **Block force
+         pushes**);
+       - **Create**.
+    3. Every package of a round has pub.dev's automated publishing on, with its own tag pattern. On pub.dev, the
+       package's **Admin** tab > **Automated publishing** > **Enable publishing from GitHub Actions**: **Repository**
+       `long1eu/firebase_dart_sdk`, **Tag pattern** `<package>-v{{version}}` (for example
+       `cloud_firestore_dart-v{{version}}`), **Require GitHub Actions environment** checked with **Environment**
+       `pub.dev`; **Update**. pub.dev offers this only once the package exists, so a new package gets it after its first
+       version by hand. A package without it fails its publish run (pub.dev refuses the token); the round then stops
+       there and the earlier packages stay published.
 - `print_test_failures.sh <log>`: the failed tests of a `dart test --reporter expanded` log with the first lines of each
   error; the test scripts call it on failure. The scripts name the expanded reporter because `dart test` switches to its
   `github` reporter under GitHub Actions.
@@ -442,55 +535,45 @@
   hand sets every filter. "Required" means the job has no `continue-on-error`, so its failure fails the run; `main` has
   no branch protection, so no check is enforced by GitHub itself. A skipped job counts as passed.
 
-  | Job | What it runs | Filter | Required | |---|---|---|---| | `changes` | The two path filters; their outputs gate
-  the jobs below. | none (always) | yes | | `unit-legs` | `test_all.sh` on Dart 3.8.0 in two legs
-  (`cloud_firestore_dart`; every other package and `examples`), the formatting checks, `dart analyze --fatal-infos` of
-  some `example`/`tool`/`bin` folders, and `firebase_auth_providers_dart` on its lowest dependencies. | none (always) |
-  yes, through `unit` | | `unit-stable-legs` | `test_all.sh` on Dart stable in the same two legs, plus the connectivity
-  test that adds a network interface as root (that step is allowed to fail). | none (always) | yes, through
-  `unit-stable` | | `unit` | Fails unless every leg of `unit-legs` passed (the check name of the 3.8.0 unit job). | none
-  (always) | yes | | `unit-stable` | Fails unless every leg of `unit-stable-legs` passed. | none (always) | yes | |
-  `public-api` | The scanner's own analyze, format and tests, then `dart tool/public_api/bin/check_public_api.dart`. |
-  `code` and `publicapi` | yes | | `integration` | `test_integration.sh standard` against the Firestore emulator on
-  8080, with the JS interop harness. | `code` | yes | | `integration-webchannel` | The same suite with
-  `--transport=webchannel`, on a private emulator (8090). | `code` | yes | | `integration-webchannel-longpolling` | The
-  same suite with `--transport=webchannel-longpolling`, on a private emulator. | `code` | yes | | `enterprise` |
-  `test/integration_enterprise` against the Enterprise edition emulator. | `code` | yes | |
-  `standard-suite-on-enterprise` | `test_integration.sh enterprise test/integration`: the standard suite on the
-  Enterprise emulator. | `code` | no, allowed to fail | | `browser` | `test_browser.sh dart2wasm`: Firestore's
-  `test/browser` in Chrome. | `code` and `browser` | yes | | `error-reporting-browser` | `firebase_error_reporting_dart`
-  tests in Chrome, dart2js and dart2wasm. | `code` and `errorreporting` | yes | | `analytics-browser` | The web import
-  check and the `firebase_analytics_dart` tests in Chrome, both compilers. | `code` and `analytics` | yes | |
-  `functions-browser` | The web import check and `test_browser_functions.sh` on dart2js and dart2wasm, with the
-  Functions emulator. | `code` and `functions` | yes | | `app-check-browser` | The web import check and the
-  `firebase_app_check_dart` tests in Chrome, both compilers. | `code` and `appcheck` | yes | | `transport-browser` | The
-  web import check, the `_firebase_transport_dart` tests and the seam test of `firebase_app_dart` in Chrome. | `code`
-  and `transport` | yes | | `secure-flow-browser` | `secure_flow`'s `test/browser` in Chrome, both compilers. | `code`
-  and `secureflow` | yes | | `secure-flow-flutter-apple` | On `macos-26`: analyze the example, build it for macOS and
-  the iOS simulator (also with CocoaPods), and run the plugin's XCTests. | `code` and `secureflow` | yes | |
-  `secure-flow-flutter-android` | The example APK, `check_facebook_manifest.sh` on its merged manifest, and the JVM
-  tests of `secure_flow_flutter_facebook`. | `code` and `secureflow` | yes | | `indexeddb-interop` |
-  `tool/bench/web_idb/js_import/interop_check.sh`: the IndexedDB cache against the JS SDK in Chrome, on a private
-  emulator. | `code` and `indexeddb` | yes | | `storage` | `firebase_storage_dart`'s `test/integration` and
-  `test/production` against the Storage and Auth emulators. | `code` | yes | | `functions` | `cloud_functions_dart`'s
-  emulator tests and its verification kit against the Functions emulator. | `code` and `functions` | yes | | `database`
-  | `firebase_database_dart`'s emulator tests (`-t emulator`) against the Database emulator. | `code` | yes | |
-  `database-browser` | `firebase_database_dart`'s whole test tree in Chrome; one job per compiler. | `code` and
-  `database` | yes | | `remote-config-browser` | The web import checks and `test_browser_remote_config.sh`
-  (Installations and Remote Config); one job per compiler. | `code` and `remoteconfig` | yes | | `ai-browser` | The web
-  import check and `test_browser_ai.sh`; one job per compiler. | `code` and `ai` | yes | | `data-connect` |
-  `firebase_data_connect_dart`'s `test/integration` against the Data Connect emulator. | `code` and `dataconnect` | yes
-  | | `data-connect-browser` | The web import check (no gRPC on the web) and `test_browser_data_connect.sh`; one job per
-  compiler. | `code` and `dataconnect` | yes | | `database-flutterfire-gate` | `test_flutterfire_database_gate.sh`:
-  FlutterFire's `firebase_database` tests on the shim. | `code` and `database` | no, allowed to fail | | `gallery` |
-  `build_gallery.sh`, `check_gallery.sh`, the tests of two examples, and the smoke test of the Realtime Database
-  examples. | `code` and (`database` or `gallery`) | yes | | `secure-storage-linux` |
-  `firebase_auth_secure_storage_dart` against libsecret (Secret Service). | `code` and `securestorage` | yes | |
-  `secure-storage-windows` | The same against DPAPI, on `windows-2025`. | `code` and `securestorage` | yes | |
-  `secure-storage-macos` | The same against the login keychain, on `macos-26`. | `code` and `securestorage` | no,
-  allowed to fail | | `flutter` | `test_all.sh` over the Flutter packages and examples, with the Firestore, Auth and
-  Database emulators. | `code` | yes | | `size` | `check_size.sh`: the lite and full web builds against their budgets. |
-  `code` | no, allowed to fail |
+  | Job | What it runs | Filter | Required |
+  |---|---|---|---|
+  | `changes` | The two path filters; their outputs gate the jobs below. | none (always) | yes |
+  | `unit-legs` | `test_all.sh` on Dart 3.8.0 in two legs (`cloud_firestore_dart`; every other package and `examples`), the formatting checks, `dart analyze --fatal-infos` of some `example`/`tool`/`bin` folders, and `firebase_auth_providers_dart` on its lowest dependencies. | none (always) | yes, through `unit` |
+  | `unit-stable-legs` | `test_all.sh` on Dart stable in the same two legs, plus the connectivity test that adds a network interface as root (that step is allowed to fail). | none (always) | yes, through `unit-stable` |
+  | `unit` | Fails unless every leg of `unit-legs` passed (the check name of the 3.8.0 unit job). | none (always) | yes |
+  | `unit-stable` | Fails unless every leg of `unit-stable-legs` passed. | none (always) | yes |
+  | `public-api` | The scanner's own analyze, format and tests, then `dart tool/public_api/bin/check_public_api.dart`. | `code` and `publicapi` | yes |
+  | `release-plan` | The analyze, format and tests of `tool/release_plan` (fakes for git and pub.dev, no network). | `code` and `releaseplan` | yes |
+  | `integration` | `test_integration.sh standard` against the Firestore emulator on 8080, with the JS interop harness. | `code` | yes |
+  | `integration-webchannel` | The same suite with `--transport=webchannel`, on a private emulator (8090). | `code` | yes |
+  | `integration-webchannel-longpolling` | The same suite with `--transport=webchannel-longpolling`, on a private emulator. | `code` | yes |
+  | `enterprise` | `test/integration_enterprise` against the Enterprise edition emulator. | `code` | yes |
+  | `standard-suite-on-enterprise` | `test_integration.sh enterprise test/integration`: the standard suite on the Enterprise emulator. | `code` | no, allowed to fail |
+  | `browser` | `test_browser.sh dart2wasm`: Firestore's `test/browser` in Chrome. | `code` and `browser` | yes |
+  | `error-reporting-browser` | `firebase_error_reporting_dart` tests in Chrome, dart2js and dart2wasm. | `code` and `errorreporting` | yes |
+  | `analytics-browser` | The web import check and the `firebase_analytics_dart` tests in Chrome, both compilers. | `code` and `analytics` | yes |
+  | `functions-browser` | The web import check and `test_browser_functions.sh` on dart2js and dart2wasm, with the Functions emulator. | `code` and `functions` | yes |
+  | `app-check-browser` | The web import check and the `firebase_app_check_dart` tests in Chrome, both compilers. | `code` and `appcheck` | yes |
+  | `transport-browser` | The web import check, the `_firebase_transport_dart` tests and the seam test of `firebase_app_dart` in Chrome. | `code` and `transport` | yes |
+  | `secure-flow-browser` | `secure_flow`'s `test/browser` in Chrome, both compilers. | `code` and `secureflow` | yes |
+  | `secure-flow-flutter-apple` | On `macos-26`: analyze the example, build it for macOS and the iOS simulator (also with CocoaPods), and run the plugin's XCTests. | `code` and `secureflow` | yes |
+  | `secure-flow-flutter-android` | The example APK, `check_facebook_manifest.sh` on its merged manifest, and the JVM tests of `secure_flow_flutter_facebook`. | `code` and `secureflow` | yes |
+  | `indexeddb-interop` | `tool/bench/web_idb/js_import/interop_check.sh`: the IndexedDB cache against the JS SDK in Chrome, on a private emulator. | `code` and `indexeddb` | yes |
+  | `storage` | `firebase_storage_dart`'s `test/integration` and `test/production` against the Storage and Auth emulators. | `code` | yes |
+  | `functions` | `cloud_functions_dart`'s emulator tests and its verification kit against the Functions emulator. | `code` and `functions` | yes |
+  | `database` | `firebase_database_dart`'s emulator tests (`-t emulator`) against the Database emulator. | `code` | yes |
+  | `database-browser` | `firebase_database_dart`'s whole test tree in Chrome; one job per compiler. | `code` and `database` | yes |
+  | `remote-config-browser` | The web import checks and `test_browser_remote_config.sh` (Installations and Remote Config); one job per compiler. | `code` and `remoteconfig` | yes |
+  | `ai-browser` | The web import check and `test_browser_ai.sh`; one job per compiler. | `code` and `ai` | yes |
+  | `data-connect` | `firebase_data_connect_dart`'s `test/integration` against the Data Connect emulator. | `code` and `dataconnect` | yes |
+  | `data-connect-browser` | The web import check (no gRPC on the web) and `test_browser_data_connect.sh`; one job per compiler. | `code` and `dataconnect` | yes |
+  | `database-flutterfire-gate` | `test_flutterfire_database_gate.sh`: FlutterFire's `firebase_database` tests on the shim. | `code` and `database` | no, allowed to fail |
+  | `gallery` | `build_gallery.sh`, `check_gallery.sh`, the tests of two examples, and the smoke test of the Realtime Database examples. | `code` and (`database` or `gallery`) | yes |
+  | `secure-storage-linux` | `secure_flow_store`, then `SecureAuthStorage` of `firebase_auth_secure_storage_dart`, against libsecret (Secret Service). | `code` and `securestorage` | yes |
+  | `secure-storage-windows` | The same against DPAPI, on `windows-2025`. | `code` and `securestorage` | yes |
+  | `secure-storage-macos` | The same against the login keychain, on `macos-26`. | `code` and `securestorage` | no, allowed to fail |
+  | `flutter` | `test_all.sh` over the Flutter packages and examples, with the Firestore, Auth and Database emulators. | `code` | yes |
+  | `size` | `check_size.sh`: the lite and full web builds against their budgets. | `code` | no, allowed to fail |
 
   **Which jobs will my change start?** Every change starts `changes`, the unit jobs and their
   `unit`/`unit-stable` aggregates. A change to documentation only (Markdown, `docs/`, `LICENSE`,
@@ -501,9 +584,10 @@
   change to `firebase_core/firebase_app_dart/lib` or its pubspec matches most product filters, and
   one to `ci.yml` or `.github/actions/` starts every job (`gallery` through the `database` filter).
 
-  - `workflows/ci.yml`, on every pull request, every push to main and by hand. A newer push cancels the run it
-    supersedes, on a pull request and on main alike: when several pull requests merge close together, only the run of
-    the newest commit of main finishes. The unit jobs start at once: `test_all.sh` on the lowest supported Dart (3.8.0,
+  - `workflows/ci.yml`, on every push to main and by hand (`gh workflow run ci.yml --ref <branch>` runs it on a branch
+    before a merge). Pull requests run no CI. A newer push cancels the run it supersedes, on a branch run by hand and on
+    main alike: when several pull requests merge close together, only the run of the newest commit of main finishes.
+    The unit jobs start at once: `test_all.sh` on the lowest supported Dart (3.8.0,
     with the formatting check of `lib` and `example` and a run of `firebase_auth_providers_dart` on its lowest
     dependencies; a skipped test of `secure_flow` fails the leg on both SDKs) and on stable (plus the connectivity test
     that adds a network interface, as root, allowed to fail). Each SDK runs in two parallel legs (`unit-legs`,
@@ -586,7 +670,8 @@
     `check_web_imports.dart`, `ci.yml` or `.github/actions/`. `firebase_ai_dart` also joins the `others` leg of both
     unit jobs (in the Dart 3.8.0 job only, the format check of `lib`, `test`, `example` and `tool`, without the
     generated `test/readme`). The secure_flow browser job (`secure-flow-browser`) runs `test/browser` of `secure_flow`
-    in Chrome with dart2js and dart2wasm; it runs when a change touches `secure_flow/`, `ci.yml` or `.github/actions/`.
+    in Chrome with dart2js and dart2wasm; it runs when a change touches a package of `secure_flow/` other than
+    `secure_flow_store`, `ci.yml` or `.github/actions/`.
     The secure_flow_flutter job (`secure-flow-flutter-apple`, on `macos-26` with Flutter 3.44.9) runs on the same
     filter: `flutter analyze` of `secure_flow/secure_flow_flutter/example`, `flutter build macos` (ad-hoc signed,
     without the Sign in with Apple entitlement), `flutter build ios --simulator --no-codesign`, and the XCTests of the
@@ -616,8 +701,8 @@
     both unit jobs (in the Dart 3.8.0 job only, the format check of `lib`, `test` and `example`, or `lib`, `test` and
     `tool` for the SQLite package, without its generated `test/readme`, which the formatter does not leave unchanged).
     `firebase_storage_dart` also joins the `others` leg of both unit jobs (its tests and the format check of `lib` and
-    `test`), and so does `firebase_auth_secure_storage_dart` (its unit tests; its integration tests skip there, and the
-    format check of `lib` and `test`). The size check (`check_size.sh`, on Dart 3.12.2) only waits for the path filter.
+    `test`), and so do `secure_flow_store` and `firebase_auth_secure_storage_dart` (their unit tests; their integration
+    tests skip there, and the format check of `lib` and `test`, plus `example` for `secure_flow_store`). The size check (`check_size.sh`, on Dart 3.12.2) only waits for the path filter.
     The Flutter job (`flutter`, Flutter stable via `subosito/flutter-action`) waits only for the path filter like the
     emulator suites and runs
     `test_all.sh cloud_firestore_dart_flutterfire cloud_firestore_dart_platform firebase_auth_dart_platform
@@ -629,9 +714,11 @@
     against a private emulator on 8090, the Auth emulator and a Database emulator on 9100; `test_all.sh` also builds a
     Flutter example that has a `web/index.html` with `flutter build web` and `flutter build web --wasm`. The secure
     storage jobs (`secure-storage-linux`, `secure-storage-windows`, `secure-storage-macos`) wait only for the path
-    filter and run only when a change touches `firebase_auth_secure_storage_dart`, `ci.yml` or `.github/actions/`: the
-    integration tests of that package against the real store, with `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, as its
-    README describes them: on Ubuntu with libsecret and gnome-keyring in `dbus-run-session` (the no-bus case runs inside
+    filter and run only when a change touches `secure_flow_store`, `firebase_auth_secure_storage_dart`, `ci.yml` or
+    `.github/actions/`: the integration tests of `secure_flow_store` against the real store, with
+    `SECURE_FLOW_STORE_INTEGRATION=1` (on Linux a collection locked with `gdbus`, on macOS a locked throwaway keychain
+    with `SECURE_FLOW_STORE_LOCKED_KEYCHAIN=1`), then the one of `SecureAuthStorage` on it, with
+    `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, as their READMEs describe them: on Ubuntu with libsecret and gnome-keyring in `dbus-run-session` (the no-bus case runs inside
     that test), on Windows with DPAPI (setup-dart directly, Bash), on macOS with the login keychain; each fails when no
     test passed or one was skipped. Required (no `continue-on-error`): both unit jobs, the Flutter job, the
     secure_flow_flutter job, the Android job of secure_flow_flutter_facebook, the Storage job, the Functions emulator
@@ -646,13 +733,20 @@
     (unit, standard emulator, and Enterprise with both emulators), the browser tests on dart2wasm and dart2js
     (`test_browser.sh both`, then `test_unit_browser.sh`), the unit suite in a Linux amd64 container
     (`linux/run_in_container.sh unit linux/amd64`) and the Firebase Auth emulator tests (`start_auth_emulators.sh`, the
-    VM and browser tests of `firebase_auth_providers_dart`, `test/auth_emulator_test.dart` of `firebase_admin_dart`, and
+    VM and browser tests of `firebase_auth_providers_dart`, and
     `test/integration_auth`). Each job uploads its logs when it fails.
+  - `workflows/publish.yml`, on a tag `<package>-v<version>`: publishes that one package to pub.dev. The job `check`
+    (whole history and tags, no environment, no token) runs `dart tool/release_plan/bin/release_plan.dart --check-tag
+    <tag>` and fails a tag whose version is not the pubspec version or whose package has nothing to release since its
+    version on pub.dev. Only then does the job `publish` start: in the `pub.dev` environment, which only `*-v*` tags
+    can use and which asks for no approval (pushing the tag is the gate: only admins may, see "Owner setup, once" under
+    `release_round.dart`), it checks the version and the `## <version>` heading again, runs the dry run and publishes
+    with the OpenID Connect token that pub.dev trusts (no stored secret).
   - `workflows/release.yml`, on a tag `v<version>` (all three packages) or `<package>-v<version>` (one), or by hand with
     a tag: for each package, in dependency order (`secure_flow` for its own tag, then `firebase_app_dart`,
     `firebase_auth_providers_dart`, `cloud_firestore_dart`), the pubspec version matches the tag, `CHANGELOG.md` has a
     `## <version>` heading, and `dart pub publish --dry-run` passes. It never publishes: publishing to pub.dev is a
-    manual step the maintainer runs and approves, and the workflow has no pub.dev credentials.
+    manual step the maintainer starts (`release_round.dart`), and the workflow has no pub.dev credentials.
   - `workflows/secure_storage_signed_macos.yml`, on a push to main that touches `firebase_auth_secure_storage_flutter`
     (with its `example/`) or the workflow, and by hand; never on a pull request. The integration tests of
     `firebase_auth_secure_storage_flutter/example` (`flutter test integration_test -d macos`) against the real

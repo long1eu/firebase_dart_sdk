@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show LogOnce, TransportException, TransportFailure, checkOrigin;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/src/backoff.dart';
 import 'package:firebase_installations_dart/src/exception.dart';
 import 'package:firebase_installations_dart/src/fid.dart';
-import 'package:firebase_installations_dart/src/http_rules.dart';
-import 'package:firebase_installations_dart/src/log_once.dart';
 import 'package:firebase_installations_dart/src/logger.dart';
 import 'package:firebase_installations_dart/src/record.dart';
 import 'package:firebase_installations_dart/src/rest_client.dart';
@@ -66,7 +66,9 @@ class FirebaseInstallations {
   ///
   /// [androidPackage], [androidCert] and [iosBundleId] are sent as `X-Android-Package`,
   /// `X-Android-Cert` and `X-Ios-Bundle-Identifier` with every request (and by Remote Config). They let an
-  /// API key restricted to an Android or iOS app accept the requests. Throws [ArgumentError] for a value
+  /// API key restricted to an Android or iOS app accept the requests. Without them, the `apiKeyHeaders` of
+  /// the app's options are sent; the Android parameters replace its Android pair, [iosBundleId] its iOS
+  /// header. Throws [ArgumentError] for a value
   /// with CR, LF or NUL.
   ///
   /// [httpClient] is used for every request and not closed by [close]; by default the instance creates
@@ -83,7 +85,10 @@ class FirebaseInstallations {
   }) : this._(
          app,
          store,
-         _headersOf(androidPackage, androidCert, iosBundleId),
+         <String, String>{
+           ..._appHeaders(app, androidPackage, androidCert, iosBundleId),
+           ..._headersOf(androidPackage, androidCert, iosBundleId),
+         },
          httpClient,
          logger,
          null,
@@ -113,7 +118,11 @@ class FirebaseInstallations {
   }) : this._(
          app,
          store,
-         _headersOf(androidPackage, androidCert, iosBundleId),
+         <String, String>{
+           if (serverOrigin == null)
+             ..._appHeaders(app, androidPackage, androidCert, iosBundleId),
+           ..._headersOf(androidPackage, androidCert, iosBundleId),
+         },
          httpClient,
          logger,
          serverOrigin,
@@ -126,7 +135,7 @@ class FirebaseInstallations {
   FirebaseInstallations._(
     this.app,
     this.store,
-    this.headers,
+    Map<String, String> headers,
     http.Client? httpClient,
     InstallationsLogger? logger,
     Uri? serverOrigin,
@@ -134,7 +143,8 @@ class FirebaseInstallations {
     double Function()? random,
     Uint8List Function(int length)? randomBytes,
     Future<void> Function(Duration duration)? delay,
-  ) : _ownsClient = httpClient == null,
+  ) : headers = Map<String, String>.unmodifiable(headers),
+      _ownsClient = httpClient == null,
       _http = httpClient ?? http.Client(),
       _logger = logger,
       _clock = clock ?? DateTime.now,
@@ -184,8 +194,8 @@ class FirebaseInstallations {
   /// The store holding the installation record. Remote Config stores its records here too.
   final KeyValueStore store;
 
-  /// The headers built from `androidPackage`, `androidCert` and `iosBundleId` that every request carries
-  /// (unmodifiable, empty when none was given). Remote Config sends them too.
+  /// The headers built from `androidPackage`, `androidCert` and `iosBundleId`, or else from the app's
+  /// options, that every request carries (unmodifiable, empty when there are none). Remote Config sends them too.
   final Map<String, String> headers;
 
   final bool _ownsClient;
@@ -512,7 +522,7 @@ class FirebaseInstallations {
     } on _Superseded {
       return null;
     } on FirebaseInstallationsException catch (error) {
-      if (_statusOf(error) == 409) {
+      if (_answeredStatusOf(error) == 409) {
         return _afterConflict(error, owns);
       }
       final FirebaseInstallationsException reported = _afterFailure(
@@ -852,7 +862,7 @@ class FirebaseInstallations {
     required bool create,
   }) {
     final DateTime now = _clock();
-    switch (_effectOf(_statusOf(error), create: create)) {
+    switch (_effectOf(error, create: create)) {
       case _Effect.none:
         return error;
       case _Effect.reset:
@@ -877,19 +887,41 @@ class FirebaseInstallations {
     return reported;
   }
 
-  static int? _statusOf(FirebaseInstallationsException error) =>
+  /// The status of the server's own answer that caused [error]: null for a failure on this side, and
+  /// for an answer the transport refused (a redirect, or a response from another origin), which keeps
+  /// its status in `httpStatus` for the caller but must not act as one.
+  static int? _answeredStatusOf(FirebaseInstallationsException error) =>
       switch (error) {
-        InstallationsServerException(:final httpStatus) => httpStatus,
+        InstallationsServerException(:final httpStatus)
+            when !_isRefusedAnswer(error) =>
+          httpStatus,
+        InstallationsServerException() ||
         InstallationsClientException() => null,
       };
 
-  /// What a failed create or generate with [status] does to the backoff. 400 and 403 block for 24 h on
-  /// both. 401 and 404 mean a wrong project or key on create (a recoverable failure: nothing is reset)
-  /// and a forgotten installation on generate (a reset, the recovery follows). Every other status from
-  /// 300 up is a recoverable failure: a 3xx (a refused redirect), and a 409 on create (the FID conflict,
-  /// reported by [_afterConflict] when it removes the record). A transport error (null) and a 2xx with
-  /// a bad body change nothing.
-  static _Effect _effectOf(int? status, {required bool create}) {
+  /// Whether [error] reports an answer the transport refused: a 3xx, or a response of any status from
+  /// another origin.
+  static bool _isRefusedAnswer(FirebaseInstallationsException error) =>
+      switch (error.cause) {
+        TransportException(failure: TransportFailure.redirected) => true,
+        _ => false,
+      };
+
+  /// What a failed create or generate ([error]) does to the backoff. A refused answer (a 3xx, or a
+  /// response from another origin, whatever its status) is a recoverable failure. Otherwise by the
+  /// status of the answer: 400 and 403 block for 24 h on both. 401 and 404 mean a wrong project or key
+  /// on create (a recoverable failure: nothing is reset) and a forgotten installation on generate (a
+  /// reset, the recovery follows). Every other status from 300 up is a recoverable failure, a 409 on
+  /// create among them (the FID conflict, reported by [_afterConflict] when it removes the record). A
+  /// transport error and a 2xx with a bad body (no status) change nothing.
+  static _Effect _effectOf(
+    FirebaseInstallationsException error, {
+    required bool create,
+  }) {
+    if (_isRefusedAnswer(error)) {
+      return _Effect.slow;
+    }
+    final int? status = _answeredStatusOf(error);
     if (status == null || status < 300) {
       return _Effect.none;
     }
@@ -1341,6 +1373,19 @@ class FirebaseInstallations {
       List<int>.generate(length, (_) => random.nextInt(256)),
     );
   }
+
+  /// What lets an API key limited to the app work: the app's `apiKeyHeaders`, without those of a platform the client's own parameters name.
+  static Map<String, String> _appHeaders(
+    FirebaseApp app,
+    String? androidPackage,
+    String? androidCert,
+    String? iosBundleId,
+  ) => <String, String>{...app.options.apiKeyHeaders}
+    ..removeWhere(
+      (String name, _) => name.startsWith('X-Android-')
+          ? androidPackage != null || androidCert != null
+          : iosBundleId != null,
+    );
 
   static Map<String, String> _headersOf(
     String? androidPackage,

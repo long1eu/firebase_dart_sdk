@@ -6,6 +6,10 @@ the Secret Service (libsecret) on Linux and files encrypted with DPAPI on Window
 `SecureAuthStorage` is an `AuthStorage`, so `FirebaseUserAuth` takes it as its `storage`. It is not affiliated with or
 endorsed by Google or Firebase.
 
+The store itself (`SecretStore`, `SecretStoreError` and the calls into the system) lives in
+[`secure_flow_store`](../../secure_flow/secure_flow_store), a package without Firebase; this package re-exports those
+two types, so code written for 0.1.1 is unchanged.
+
 A Flutter app uses [`firebase_auth_secure_storage_flutter`](../firebase_auth_secure_storage_flutter) instead (it also
 covers Android, iOS and the data-protection keychain of signed macOS apps). Both use the same key scheme and the same
 `migrateFrom` rules.
@@ -116,7 +120,10 @@ sessions, CI and containers usually have none.
 Every failure of the store becomes a `SecureAuthStorageException` with the `platform`, the `operation` (`read`,
 `write` or `delete`), the `cause` (a `SecretStoreError` with the native `function` and `status`), and a `remedy`.
 
-`isUnavailable` is true when the store as a whole cannot be used in this run:
+`isUnavailable` is true when the store as a whole cannot be used in this run. It gives the answers of 0.1.1:
+`classifySecretStoreFailure` of `secure_flow_store` says `unavailable`, or `locked` or `unreachable` on Linux, or
+`locked` on Windows. A package other than this one branches on that finer split, or on the probe of
+`secure_flow_store`, not on `isUnavailable`: a locked or unreachable store may still hold a session.
 
 | System | Cause |
 | --- | --- |
@@ -150,27 +157,20 @@ started.
 
 ## Integration tests
 
-They use the real store of the system, with a random service name per test
-(`firebase_auth_secure_storage_test_<random>`), and delete what they wrote even when a test fails. They are skipped
-unless `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, and each runs only on its own system. From this directory:
-
-macOS, in a desktop session (not over SSH):
-
-```sh
-FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1 dart test test/integration/macos_keychain_test.dart
-```
-
-Linux (Debian or Ubuntu with `libsecret-1-0`, `gnome-keyring` and `dbus`; `libsecret-tools` adds a check of the item's
-attributes), headless:
+The tests of the store against the real system are in [`secure_flow_store`](../../secure_flow/secure_flow_store#integration-tests).
+This package has one more: `SecureAuthStorage` on the real store (the probe, then a session moved from a file), with
+a random service name (`firebase_auth_secure_storage_test_<random>`) whose items it deletes even when it fails. It is
+skipped unless `FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1`, and needs what the store needs on that system (a desktop
+session on macOS and Windows; on Linux libsecret, a session bus and an unlocked keyring). From this directory:
 
 ```sh
-FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1 dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dart test test/integration/linux_libsecret_test.dart'
+FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1 dart test test/integration/secure_auth_storage_integration_test.dart
 ```
 
-Windows, in the user's desktop session (DPAPI refuses access over SSH), in PowerShell:
+On Linux, headless:
 
-```powershell
-$env:FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION = '1'; dart test test/integration/windows_dpapi_test.dart
+```sh
+FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1 dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null && dart test test/integration/secure_auth_storage_integration_test.dart'
 ```
 
 The unit tests (`dart test test/unit`) run anywhere and touch no store.

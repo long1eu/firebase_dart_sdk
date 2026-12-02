@@ -1,14 +1,16 @@
 name: CI
 
-# The checks of every pull request and of every push to main. The slow and opt-in suites (the
-# browser tests on both compilers, the Auth emulator tests, the soak and the long property runs,
-# the unit suite in a Linux amd64 container) run every night in nightly.yml, and on demand from
-# its "Run workflow" button. The browser tests also run here, on dart2wasm only, when a change
+# The checks of every push to main. Pull requests run no CI: while the SDK has no users, changes
+# are checked locally before a merge and here once on main. To run everything on a branch before
+# merging, start this workflow by hand on it (`gh workflow run ci.yml --ref <branch>`).
+#
+# The slow and opt-in suites (the browser tests on both compilers, the Auth emulator tests, the
+# soak and the long property runs, the unit suite in a Linux amd64 container) run every night in
+# nightly.yml, and on demand from its "Run workflow" button. The browser tests also run here, on dart2wasm only, when a change
 # touches what they cover. tool/README.md ("CI") describes the jobs.
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -43,6 +45,8 @@ jobs:
       contents: read
       # The file list of a pull request comes from the API.
       pull-requests: read
+      # The last green run on main (the base step).
+      actions: read
     outputs:
       # A run started by hand runs everything.
       code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true' }}
@@ -50,7 +54,8 @@ jobs:
       browser: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.browser == 'true' }}
       # Whether the change touches the IndexedDB cache engine or its check against the JS SDK.
       indexeddb: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.indexeddb == 'true' }}
-      # Whether the change touches firebase_auth_secure_storage_dart or what runs its tests on the real stores.
+      # Whether the change touches secure_flow_store, firebase_auth_secure_storage_dart or what runs their tests on the
+      # real stores.
       securestorage: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.securestorage == 'true' }}
       # Whether the change touches the Realtime Database packages or their scripts.
       database: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.database == 'true' }}
@@ -76,14 +81,29 @@ jobs:
       dataconnect: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.dataconnect == 'true' }}
       # Whether the change touches the code or the pubspec of a package, or the public API scanner.
       publicapi: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.publicapi == 'true' }}
+      # Whether the change touches the release planning tool or the workflow that runs it.
+      releaseplan: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.releaseplan == 'true' }}
+      # Whether the change touches the Analytics probe or its tests.
+      analyticsprobe: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.analyticsprobe == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A push to main is compared with the commit of the last green run on main, not with the push before it: that
+      # run may have been cancelled by this one, or have failed, and its jobs would not run for its files.
+      - id: base
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          echo "compared with ${sha:-the push before}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: ${{ github.event_name != 'workflow_dispatch' }}
         with:
+          base: ${{ steps.base.outputs.sha }}
           # `code` is true unless every changed file is documentation.
           predicate-quantifier: every
           filters: |
@@ -97,6 +117,7 @@ jobs:
         id: browser
         if: ${{ github.event_name != 'workflow_dispatch' }}
         with:
+          base: ${{ steps.base.outputs.sha }}
           # `browser` is true when any changed file is one of these: the library, the SQLite
           # opener package (the web opener and OPFS worker the tests use), the browser tests, and
           # what runs them.
@@ -134,6 +155,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             securestorage:
+              - 'secure_flow/secure_flow_store/**'
               - 'firebase_auth/firebase_auth_secure_storage_dart/**'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
@@ -152,6 +174,8 @@ jobs:
               - 'firebase_remote_config/**'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              - 'firebase_core/_firebase_transport_dart/lib/**'
+              - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
               - 'tool/test_browser_remote_config.sh'
               - 'tool/remote_config_fake_server.dart'
               - '.github/workflows/ci.yml'
@@ -240,7 +264,10 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             secureflow:
-              - 'secure_flow/**'
+              # The packages of secure_flow/ but secure_flow_store, whose tests are the `securestorage` jobs.
+              - 'secure_flow/secure_flow/**'
+              - 'secure_flow/secure_flow_flutter/**'
+              - 'secure_flow/secure_flow_flutter_facebook/**'
               - 'tool/check_xctest_log.sh'
               - 'tool/check_facebook_manifest.sh'
               - '.github/workflows/ci.yml'
@@ -265,6 +292,14 @@ jobs:
               - 'tool/public_api_allowlist.txt'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
+            releaseplan:
+              - 'tool/release_plan/**'
+              - '.github/workflows/publish.yml'
+              - '.github/workflows/ci.yml'
+            analyticsprobe:
+              - 'tool/analytics_probe.dart'
+              - 'tool/analytics_probe_test/**'
+              - '.github/workflows/ci.yml'
 
   # The unit suite (tool/test_all.sh) runs in two parallel legs per SDK: cloud_firestore_dart
   # alone (its tests take about 9 of the 11 minutes) and every other package with the examples.
@@ -288,9 +323,9 @@ jobs:
             packages: cloud_firestore_dart
           - leg: others
             packages: >-
-              secure_flow firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
+              secure_flow secure_flow_store firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
               cloud_firestore_dart_sqlite
-              firebase_admin_dart firebase_storage_dart firebase_auth_secure_storage_dart
+              firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
@@ -370,6 +405,10 @@ jobs:
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_storage/firebase_storage_dart
         run: dart format --output=none --set-exit-if-changed lib test
+      - name: Check formatting (secure_flow_store)
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: secure_flow/secure_flow_store
+        run: dart format --output=none --set-exit-if-changed lib test example
       - name: Check formatting (firebase_auth_secure_storage_dart)
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_auth/firebase_auth_secure_storage_dart
@@ -465,9 +504,9 @@ jobs:
             packages: cloud_firestore_dart
           - leg: others
             packages: >-
-              secure_flow firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
+              secure_flow secure_flow_store firebase_app_dart _firebase_transport_dart firebase_auth_providers_dart
               cloud_firestore_dart_sqlite
-              firebase_admin_dart firebase_storage_dart firebase_auth_secure_storage_dart
+              firebase_storage_dart firebase_auth_secure_storage_dart
               firebase_database_dart firebase_database_dart_sqlite firebase_installations_dart
               firebase_remote_config_dart firebase_error_reporting_dart firebase_analytics_dart
               cloud_functions_dart
@@ -571,6 +610,53 @@ jobs:
           dart test
       - name: Scan the exported API
         run: dart tool/public_api/bin/check_public_api.dart
+
+  # The release planning tool (tool/release_plan) that publish.yml runs on every package tag: its
+  # analysis, format and unit tests (fakes for git and pub.dev, no network). Waits only for the
+  # path filter.
+  release-plan:
+    name: Release planning tool (Dart stable)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.releaseplan == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Test the tool
+        working-directory: tool/release_plan
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test
+
+  # The Analytics probe (tool/analytics_probe.dart): its analysis, format and unit tests against a
+  # fake validation server (tool/analytics_probe_test, no network). Waits only for the path filter.
+  analytics-probe:
+    name: Analytics probe (Dart stable)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.analyticsprobe == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dart
+        with:
+          sdk: stable
+      - name: Test the probe
+        working-directory: tool/analytics_probe_test
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed .
+          dart test
 
   # Required: the suite passed on Linux in Debian containers (arm64, and x64 under emulation;
   # tool/linux/run_in_container.sh) and in five stress runs on macOS, where one test failed once
@@ -1026,9 +1112,15 @@ jobs:
     name: secure_flow_flutter on macOS and the iOS simulator (build and XCTest)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
-    runs-on: macos-26
+    # A self-hosted Mac for pushes and for pull requests from branches of this repository; a pull request
+    # from a fork runs on GitHub's macOS runner, so no code from outside reaches the self-hosted machine.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "macOS", "ARM64", "mac-mini"]') || 'macos-26' }}
     timeout-minutes: 55
     steps:
+      # The self-hosted runner keeps its home between jobs: Flutter's settings (the CocoaPods step below
+      # turns Swift Package Manager off) go to this job's temporary directory instead.
+      - name: Keep Flutter's settings in the job
+        run: echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -1707,20 +1799,23 @@ jobs:
           name: gallery-log
           path: ${{ runner.temp }}/emulator/*.log
 
-  # firebase_auth_secure_storage_dart against the real secret store of each system
-  # (test/integration, skipped without FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1; the unit legs run
-  # the rest of its tests). Only when a change touches the package, ci.yml or .github/actions/. Each
-  # job runs the command of the package README ("Integration tests") and fails when no test passed
-  # or one was skipped: a test that skips has not touched the store. The expanded reporter ends with
-  # "+<passed>: All tests passed!" only when nothing was skipped ("+<passed> ~<skipped>: ..."
-  # otherwise).
+  # secure_flow_store and firebase_auth_secure_storage_dart against the real secret store of each
+  # system (test/integration, skipped without SECURE_FLOW_STORE_INTEGRATION=1 and
+  # FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION=1; the unit legs run the rest of their tests). Only when
+  # a change touches either package, ci.yml or .github/actions/. Each job runs the commands of the
+  # package READMEs ("Integration tests"): the store's test of the system, then SecureAuthStorage on
+  # it. It fails when no test passed or one was skipped in either: a test that skips has not touched
+  # the store. The expanded reporter ends with "+<passed>: All tests passed!" only when nothing was
+  # skipped ("+<passed> ~<skipped>: ..." otherwise).
   #
   # Linux: libsecret over the Secret Service of gnome-keyring, in a session bus of its own
   # (dbus-run-session) with the login keyring created and unlocked with a throwaway password (with an empty one
   # gnome-keyring-daemon creates no login keyring, and every write then needs a prompt).
   # secret-tool (libsecret-tools) lets the test check the attributes of the stored item. The test
-  # also runs test/integration/linux_no_bus.dart in a child process with a bus that does not exist,
-  # so that program needs no step of its own. Required.
+  # of secure_flow_store also runs test/integration/linux_no_bus.dart in child processes with a bus
+  # that does not exist and with no bus address, and linux_locked_test.dart starts session buses and
+  # gnome-keyrings of its own (a temporary HOME) to lock a collection with gdbus (libglib2.0-bin).
+  # The test of firebase_auth_secure_storage_dart runs its own no-bus case too. Required.
   secure-storage-linux:
     name: Secure storage on the Secret Service (Linux, libsecret)
     needs: changes
@@ -1737,9 +1832,24 @@ jobs:
       - name: Install libsecret, gnome-keyring and D-Bus
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libsecret-1-0 libsecret-tools gnome-keyring dbus
-          command -v dbus-run-session gnome-keyring-daemon secret-tool
-      - name: Run the integration tests
+          sudo apt-get install -y --no-install-recommends libsecret-1-0 libsecret-tools gnome-keyring dbus libglib2.0-bin
+          command -v dbus-run-session gnome-keyring-daemon secret-tool gdbus
+      - name: Run the integration tests (secure_flow_store)
+        working-directory: secure_flow/secure_flow_store
+        env:
+          SECURE_FLOW_STORE_INTEGRATION: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
+            dart test --reporter expanded --no-color test/integration/linux_libsecret_test.dart test/integration/linux_locked_test.dart' 2>&1 \
+            | tee "$RUNNER_TEMP/secure_storage_linux.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_linux.log"; then
+            echo "::error::No integration test of the Secret Service passed, or one was skipped."
+            exit 1
+          fi
+      - name: Run the integration tests (firebase_auth_secure_storage_dart)
+        if: ${{ !cancelled() }}
         working-directory: firebase_auth/firebase_auth_secure_storage_dart
         env:
           FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
@@ -1747,10 +1857,10 @@ jobs:
           set -o pipefail
           dart pub get
           dbus-run-session -- sh -c 'printf "test\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
-            dart test --reporter expanded --no-color test/integration/linux_libsecret_test.dart' 2>&1 \
-            | tee "$RUNNER_TEMP/secure_storage_linux.log"
-          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_linux.log"; then
-            echo "::error::No integration test of the Secret Service passed, or one was skipped."
+            dart test --reporter expanded --no-color test/integration' 2>&1 \
+            | tee "$RUNNER_TEMP/secure_auth_storage_linux.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_auth_storage_linux.log"; then
+            echo "::error::The integration test of SecureAuthStorage on the Secret Service did not pass, or was skipped."
             exit 1
           fi
 
@@ -1775,10 +1885,10 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: stable
-      - name: Run the integration tests
-        working-directory: firebase_auth/firebase_auth_secure_storage_dart
+      - name: Run the integration tests (secure_flow_store)
+        working-directory: secure_flow/secure_flow_store
         env:
-          FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
+          SECURE_FLOW_STORE_INTEGRATION: '1'
         run: |
           set -o pipefail
           echo "LOCALAPPDATA=$LOCALAPPDATA"
@@ -1787,6 +1897,77 @@ jobs:
             | tee "$RUNNER_TEMP/secure_storage_windows.log"
           if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_storage_windows.log"; then
             echo "::error::No integration test of DPAPI passed, or one was skipped."
+            exit 1
+          fi
+      - name: Run the integration tests (firebase_auth_secure_storage_dart)
+        if: ${{ !cancelled() }}
+        working-directory: firebase_auth/firebase_auth_secure_storage_dart
+        env:
+          FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/integration 2>&1 \
+            | tee "$RUNNER_TEMP/secure_auth_storage_windows.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_auth_storage_windows.log"; then
+            echo "::error::The integration test of SecureAuthStorage on DPAPI did not pass, or was skipped."
+            exit 1
+          fi
+
+  # secure_flow on Windows: the loopback listener must hold its port alone, or a second process
+  # could bind the same port and take the answer of a sign-in. Windows refuses an SO_REUSEADDR bind
+  # over another listener; the test checks that the port cannot be taken by a second process. It
+  # starts Windows PowerShell, which tries to bind the listener's port with SO_REUSEADDR set and
+  # exclusive use off, and expects a refusal, next to three controls: a port whose holder shares it
+  # (the probe must get it), one whose holder set no option (refused on this runner) and one whose
+  # holder asked for exclusive use (refused). Since the listener with no option is refused too, the
+  # test does not show that Dart sets SO_EXCLUSIVEADDRUSE, only that the port cannot be taken over.
+  # The step also reads those lines from the log, so a run that skipped the test or whose probe
+  # proved nothing fails. Same setup as secure-storage-windows.
+  secure-flow-windows:
+    name: secure_flow on Windows (loopback bind, cache)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - name: Run the bind test
+        working-directory: secure_flow/secure_flow
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/launch_test.dart --name 'holds its port alone' 2>&1 \
+            | tee "$RUNNER_TEMP/secure_flow_windows.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_flow_windows.log"; then
+            echo "::error::The bind test of secure_flow did not run or did not pass."
+            exit 1
+          fi
+          for line in 'control-shared=bound' 'control-default=refused:' 'control-exclusive=refused:' 'target-ipv4=refused:'; do
+            if ! grep -Fq "$line" "$RUNNER_TEMP/secure_flow_windows.log"; then
+              echo "::error::The second process did not report $line."
+              exit 1
+            fi
+          done
+      # The cache write on Windows: a rename over a file another handle holds open is tried again for
+      # a bounded time, and a reader never sees part of a file. The Windows-only tests are testOn:
+      # 'windows', so a summary with no skip marker means they ran.
+      - name: Run the cache tests
+        working-directory: secure_flow/secure_flow
+        run: |
+          set -o pipefail
+          dart test --reporter expanded --no-color test/replace_file_test.dart test/discovery_test.dart 2>&1 \
+            | tee "$RUNNER_TEMP/secure_flow_cache.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!' "$RUNNER_TEMP/secure_flow_cache.log"; then
+            echo "::error::The cache tests of secure_flow did not run, skipped a test, or did not pass."
             exit 1
           fi
 
@@ -1812,10 +1993,10 @@ jobs:
         run: |
           security default-keychain
           security list-keychains
-      - name: Run the integration tests
-        working-directory: firebase_auth/firebase_auth_secure_storage_dart
+      - name: Run the integration tests (secure_flow_store)
+        working-directory: secure_flow/secure_flow_store
         env:
-          FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
+          SECURE_FLOW_STORE_INTEGRATION: '1'
         run: |
           set -o pipefail
           dart pub get
@@ -1823,6 +2004,37 @@ jobs:
             | tee "$RUNNER_TEMP/secure_storage_macos.log"
           if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_macos.log"; then
             echo "::error::No integration test of the login keychain passed, or one was skipped."
+            exit 1
+          fi
+      # A throwaway keychain, made the default and only keychain of the runner's user for the test and
+      # locked, read by a process without user interaction: errSecInteractionNotAllowed must come back
+      # as locked, not as no secret.
+      - name: Run the locked keychain test (secure_flow_store)
+        if: ${{ !cancelled() }}
+        working-directory: secure_flow/secure_flow_store
+        env:
+          SECURE_FLOW_STORE_LOCKED_KEYCHAIN: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/integration/macos_locked_keychain_test.dart 2>&1 \
+            | tee "$RUNNER_TEMP/secure_storage_macos_locked.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_storage_macos_locked.log"; then
+            echo "::error::The locked keychain test did not pass, or was skipped."
+            exit 1
+          fi
+      - name: Run the integration tests (firebase_auth_secure_storage_dart)
+        if: ${{ !cancelled() }}
+        working-directory: firebase_auth/firebase_auth_secure_storage_dart
+        env:
+          FIREBASE_AUTH_SECURE_STORAGE_INTEGRATION: '1'
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test --reporter expanded --no-color test/integration 2>&1 \
+            | tee "$RUNNER_TEMP/secure_auth_storage_macos.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/secure_auth_storage_macos.log"; then
+            echo "::error::The integration test of SecureAuthStorage on the login keychain did not pass, or was skipped."
             exit 1
           fi
 
@@ -1839,7 +2051,7 @@ jobs:
   # package: 5 of its tests skip without it), flutter analyze of examples/flutter_notes and of the
   # desktop examples (flutterfire_on_linux, flutterfire_on_windows, flutterfire_storage_on_linux,
   # flutterfire_database_on_linux, flutterfire_database_on_windows; analyze only, no build), flutter
-  # analyze and the widget tests of examples/error_reporting_on_linux (a MockClient relay), and
+  # analyze and the widget tests of examples/error_reporting_on_linux (a MockClient), and
   # flutter analyze and the web builds
   # (`flutter build web` and `flutter build web --wasm`) of examples/flutter_web_two_users. Through tool/test_all.sh, with
   # TEST_ALL_REQUIRE_FLUTTER=1 so that a missing Flutter fails the job instead of skipping. The
@@ -1893,7 +2105,7 @@ jobs:
             firebase_auth_dart_platform firebase_storage_dart_platform \
             firebase_database_dart_platform firebase_remote_config_dart_platform \
             firebase_analytics_dart_platform firebase_auth_secure_storage_flutter \
-            secure_flow_flutter secure_flow_flutter_facebook \
+            secure_flow_flutter secure_flow_flutter_facebook google_sign_in_dartio \
             examples/flutter_notes examples/flutter_web_two_users \
             examples/flutterfire_on_linux \
             examples/flutterfire_on_windows \
@@ -1927,8 +2139,17 @@ jobs:
             echo "::error::Tests of secure_flow_flutter_facebook were skipped."
             exit 1
           fi
-          if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
+          if ! grep -Eq '^google_sign_in_dartio: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
             "$RUNNER_TEMP/flutter_summary.txt"; then
+            echo "::error::Tests of google_sign_in_dartio were skipped."
+            exit 1
+          fi
+          # Its web-only app test is a skip on the VM, so "0 skipped" cannot hold here: the gate
+          # looks for the skip reason of the emulator tests in the test log instead.
+          if ! grep -Eq '^firebase_database_dart_platform: .*test PASS \([1-9][0-9]* passed' \
+            "$RUNNER_TEMP/flutter_summary.txt" \
+            || grep -q 'Skip: Set FIREBASE_DATABASE_EMULATOR_HOST' \
+              "$TEST_LOG_DIR/firebase_database_dart_platform.test"; then
             echo "::error::Tests of firebase_database_dart_platform were skipped: FIREBASE_DATABASE_EMULATOR_HOST did not reach them."
             exit 1
           fi

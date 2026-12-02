@@ -251,7 +251,7 @@ final class DatabaseReference extends Query {
           validateUserPriority(fnName, priority);
         }
         final Object? value = normalizeUserValue(result.value);
-        return TransactionSuccess(
+        return CommitOutcome(
           priority == null
               ? value
               : <String, Object?>{

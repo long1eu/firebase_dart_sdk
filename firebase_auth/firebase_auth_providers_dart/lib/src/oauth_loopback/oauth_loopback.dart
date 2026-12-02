@@ -68,6 +68,13 @@ class OAuthAuthorizationCode {
 ///
 /// Only the code is exchanged: once signed in, Firebase keeps its own refresh token, so the provider's refresh token
 /// (if any) is not used by this package.
+///
+/// Do not extend or implement this class. It is not `final` only because it was published without the modifier
+/// (adding it now would break a subclass), and it becomes `final` in the next breaking release. The checks of the
+/// constructors (the `facebook.com` and `apple.com` refusals, the endpoints) hold for the values the constructor
+/// saw: a subclass that overrides a getter such as [providerId] or [exchangeCode] answers something else afterwards
+/// and gives those checks up. The sign-in keeps its own backstop for [OAuthLoopbackProvider.facebook], which does
+/// not depend on a getter.
 class OAuthLoopbackProvider {
   /// A provider from explicit endpoints. Prefer the named constructors.
   ///
@@ -87,7 +94,7 @@ class OAuthLoopbackProvider {
   ///   `http://127.0.0.1:<port>`, without a path). [port] is the port of the loopback server, 0 (any free port) by
   ///   default: set it only for a provider that cannot accept any port on 127.0.0.1.
   ///
-  /// A provider for `facebook.com` (exactly [ProviderId.facebook], compared case-sensitively) needs
+  /// A provider for `facebook.com` ([ProviderId.facebook], whatever the case of its letters) needs
   /// [exchangeCode], whatever [clientSecret] is: Facebook's code exchange needs the app secret, which must not ship
   /// with an app, so without a server of yours the constructor throws an [ArgumentError]. Use
   /// [OAuthLoopbackProvider.facebook] with Facebook's SDK as a provider app, or `signInWithFacebookDevice` on desktop
@@ -143,7 +150,7 @@ class OAuthLoopbackProvider {
     required this.port,
     required bool providerAppOnly,
   }) : _providerAppOnly = providerAppOnly {
-    if (providerId == ProviderId.facebook &&
+    if (providerId.toLowerCase() == ProviderId.facebook &&
         exchangeCode == null &&
         !providerAppOnly) {
       throw ArgumentError.value(

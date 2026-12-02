@@ -1,5 +1,36 @@
-## (unreleased)
+## 0.3.4
 
+- The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
+  over gRPC, to `firestore.googleapis.com` only. Nothing is sent by a browser build.
+- The gRPC channel limits each response message to 17 MiB, the limit of the Android and Node SDKs (the backend
+  stores documents of up to 16 MiB). Before, there was no limit: `package:grpc` allocates the length a message
+  announces, so a server could make the client allocate up to 4 GiB. A larger message ends its call with
+  `resource-exhausted`; the channel serves the next call. The limit is the `InboundLimitStream` of
+  `_firebase_transport_grpc_dart`, copied.
+- The `mockUserToken` claims of the emulator: an `iat` must be a whole number of seconds; `1.0` is sent as `1` on
+  the VM and the web alike (it was `1.0` on the VM), and `1.5` throws an `ArgumentError` instead of giving
+  `exp: 3601.5`. A claim JSON cannot encode throws an `ArgumentError` that does not quote it, instead of a
+  `JsonUnsupportedObjectError`.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.0`, the version this package is developed and
+  tested with.
+
+## 0.3.3
+
+- `Settings` also refuses a host with NUL or another control character (U+0000 to U+001F, U+007F to U+009F), with the
+  same `ArgumentError` that does not repeat the host. Such a host was not the production host for the `sslEnabled`
+  rule, so `Settings(host: 'firestore.googleapis.com\x00x', sslEnabled: false)` was accepted.
+- Web: the text of a failed request (`unavailable`, "Request failed with error: ..." of a REST call and "The stream
+  request failed: ..." of a stream) no longer repeats a token that the error of the browser quotes. It goes through
+  the same redaction as the errors of the Auth and App Check providers.
+- That redaction also removes a UUID standing by itself, which is what an App Check debug token looks like (36
+  characters, below the length of the rule for opaque tokens). A UUID that is a segment of a path, such as a
+  document id, is kept. The redaction is only applied to the errors of the token providers and of the HTTP layer of
+  the web transport, never to the messages of the backend or to document data.
+- The instance of an app and database is found by a key that no other pair of names can produce. Before, the app `a`
+  with the database `b/c` and the app `a/b` with the database `c` shared one, and `instanceFor` for the second
+  terminated the running instance of the first (also in `lite.dart`). No valid database id contains a `/`.
+- Tests only: the browser tests pin `credentials: 'omit'` and `redirect: 'error'` of the web transport's `fetch`,
+  on the request it builds and against a server that answers 307 and reads cookies.
 - The web and Lite (REST) transports put an IPv6 host in brackets in the URL: the emulator at `::1` port 8080 is
   `http://[::1]:8080`, no longer `http://::1:8080`. The gRPC transport already did. They refuse a zone id
   (`fe80::1%en0`) with an `ArgumentError`: browsers cannot use one in a URL. The gRPC transport keeps it.

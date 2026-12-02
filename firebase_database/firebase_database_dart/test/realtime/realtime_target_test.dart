@@ -281,7 +281,7 @@ void main() {
               contains('http://x.firebaseio.com is plain text'),
               contains('only the Realtime Database emulator accepts'),
               contains('https://'),
-              contains('emulatorHost'),
+              contains('FirebaseDatabase.emulator'),
             ),
           ),
         ),

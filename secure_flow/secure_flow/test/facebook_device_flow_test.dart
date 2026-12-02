@@ -8,7 +8,8 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:mirrors';
+import 'dart:io';
+import 'dart:isolate';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:secure_flow/secure_flow.dart';
@@ -34,6 +35,122 @@ final class _Request {
 
   bool get isStatus => url.path.endsWith('/device/login_status');
 }
+
+/// The identifiers in the Dart [source], without those in comments and string literals (the code
+/// of an interpolation, `${...}`, is scanned).
+List<String> _identifiers(String source) {
+  final List<String> names = <String>[];
+  _scanCode(source, 0, names, interpolation: false);
+  return names;
+}
+
+bool _startsIdentifier(int c) =>
+    (c >= 0x61 && c <= 0x7a) ||
+    (c >= 0x41 && c <= 0x5a) ||
+    c == 0x5f ||
+    c == 0x24;
+
+bool _continuesIdentifier(int c) =>
+    _startsIdentifier(c) || (c >= 0x30 && c <= 0x39);
+
+bool _isQuote(String source, int i) =>
+    i < source.length &&
+    (source.codeUnitAt(i) == 0x27 || source.codeUnitAt(i) == 0x22);
+
+/// Scans code from [i] and returns the index after it: the end of [source], or after the `}` that
+/// closes the [interpolation].
+int _scanCode(
+  String source,
+  int i,
+  List<String> names, {
+  required bool interpolation,
+}) {
+  int depth = 0;
+  while (i < source.length) {
+    final int c = source.codeUnitAt(i);
+    if (source.startsWith('//', i)) {
+      final int newline = source.indexOf('\n', i);
+      i = newline < 0 ? source.length : newline + 1;
+    } else if (source.startsWith('/*', i)) {
+      i = _skipBlockComment(source, i);
+    } else if (_isQuote(source, i)) {
+      i = _skipString(source, i, names, raw: false);
+    } else if (_startsIdentifier(c)) {
+      final int start = i;
+      while (i < source.length && _continuesIdentifier(source.codeUnitAt(i))) {
+        i++;
+      }
+      if (i - start == 1 && c == 0x72 && _isQuote(source, i)) {
+        i = _skipString(source, i, names, raw: true);
+      } else {
+        names.add(source.substring(start, i));
+      }
+    } else if (c == 0x7d && depth == 0) {
+      if (!interpolation) {
+        throw StateError('an unbalanced } at $i');
+      }
+      return i + 1;
+    } else {
+      depth += c == 0x7b ? 1 : (c == 0x7d ? -1 : 0);
+      i++;
+    }
+  }
+  if (interpolation) {
+    throw StateError('an unterminated interpolation');
+  }
+  return i;
+}
+
+int _skipBlockComment(String source, int i) {
+  int depth = 0;
+  while (i < source.length) {
+    if (source.startsWith('/*', i)) {
+      depth++;
+      i += 2;
+    } else if (source.startsWith('*/', i)) {
+      depth--;
+      i += 2;
+      if (depth == 0) {
+        return i;
+      }
+    } else {
+      i++;
+    }
+  }
+  throw StateError('an unterminated comment');
+}
+
+/// Skips the string literal whose quote is at [i], and scans the code of its interpolations.
+int _skipString(String source, int i, List<String> names, {required bool raw}) {
+  final String quote = source[i];
+  final String delimiter = source.startsWith(quote * 3, i) ? quote * 3 : quote;
+  i += delimiter.length;
+  while (i < source.length) {
+    if (source.startsWith(delimiter, i)) {
+      return i + delimiter.length;
+    }
+    if (!raw && source.codeUnitAt(i) == 0x5c) {
+      i += 2;
+    } else if (!raw && source.startsWith(r'${', i)) {
+      i = _scanCode(source, i + 2, names, interpolation: true);
+    } else {
+      i++;
+    }
+  }
+  throw StateError('an unterminated string');
+}
+
+/// Whether [_FlowConstructor] is a subtype of the static type of [value].
+bool _isSupertypeOf<T>(T value) => <_FlowConstructor>[] is List<T>;
+
+/// The type of [FacebookDeviceFlow.new].
+typedef _FlowConstructor =
+    FacebookDeviceFlow Function({
+      required String clientAccessToken,
+      List<String> scopes,
+      String? appName,
+      DeviceHttpPost? post,
+    });
 
 typedef _Responder = FutureOr<DeviceHttpResponse> Function(_Request request);
 
@@ -165,9 +282,11 @@ _Outcome _start(
 FacebookDeviceFlow _flow(
   _FakeGraph graph, {
   List<String> scopes = const <String>['public_profile'],
+  String? appName,
 }) => FacebookDeviceFlow(
   clientAccessToken: _clientAccessToken,
   scopes: scopes,
+  appName: appName,
   post: graph.post,
 );
 
@@ -258,7 +377,8 @@ void main() {
           );
           expect(
             code.toString(),
-            'Open https://www.facebook.com/device on any device and enter the code $_userCode.',
+            'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+            '${DeviceCode.caution}',
           );
         });
       },
@@ -899,41 +1019,165 @@ void main() {
       });
     });
 
-    test(
-      'a device/login answer the flow cannot trust: response, nothing shown',
-      () {
-        final List<_Responder> answers = <_Responder>[
-          _login(verificationUri: 'http://www.facebook.com/device'),
-          _login(verificationUri: 'javascript:alert(1)'),
-          _login(verificationUri: 'https://user@www.facebook.com/device'),
-          _login(userCode: 'A1\u001b[2JNWZ9'),
-          _login(userCode: ''),
-          _login(expiresIn: 0),
-          _login(interval: '5'),
-          _login(interval: 61),
-          _login(expiresIn: 3601),
-          (_Request _) => _json(200, <String, Object?>{
-            'user_code': _userCode,
-            'verification_uri': 'https://www.facebook.com/device',
-            'expires_in': 420,
-          }),
-        ];
-        for (final _Responder answer in answers) {
-          fakeAsync((FakeAsync async) {
-            final _FakeGraph graph = _FakeGraph(async, login: answer);
-            final _Presenter presenter = _Presenter();
-            final _Outcome outcome = _start(_flow(graph), presenter);
-            async.elapse(const Duration(minutes: 1));
-            expect(
-              outcome.error,
-              _failure(FacebookDeviceFailureReason.response),
-            );
-            expect(presenter.shown, isEmpty);
-            expect(graph.polls, isEmpty);
-          });
-        }
-      },
-    );
+    test('a device/login answer the flow cannot trust: response, nothing shown', () {
+      final List<_Responder> answers = <_Responder>[
+        _login(verificationUri: 'http://www.facebook.com/device'),
+        _login(verificationUri: 'javascript:alert(1)'),
+        _login(verificationUri: 'https://user@www.facebook.com/device'),
+        // A page that is not Facebook's: the person would type the code, and sign in, there.
+        _login(verificationUri: 'https://evil.example/device'),
+        _login(verificationUri: 'https://www.facebook.com.evil.example/device'),
+        _login(verificationUri: 'https://evilfacebook.com/device'),
+        // A host with a percent-encoded character stays as it is in a parsed Uri and ends with
+        // .facebook.com; whatever decodes it opens evil.example.
+        _login(verificationUri: 'https://evil.example%2F.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%2f.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%23.facebook.com/device'),
+        _login(verificationUri: 'https://evil.example%3F@facebook.com/'),
+        _login(verificationUri: 'https://www_x.facebook.com/device'),
+        _login(verificationUri: 'https://[::1].facebook.com/device'),
+        _login(verificationUri: r'https://evil.example\.facebook.com/device'),
+        _login(verificationUri: 'https://facebook.com.:443@evil.example/'),
+        _login(verificationUri: 'https://www.facebook.com:8443/device'),
+        _login(verificationUri: 'https:///device'),
+        // Control characters, a space or a letter outside ASCII: nothing of it is shown.
+        _login(verificationUri: 'https://www.facebook.com/device\u001b[2J'),
+        _login(verificationUri: 'https://www.facebook.com/device\r\nOpen x'),
+        _login(verificationUri: 'https://www.facebook.com/\u0000device'),
+        _login(verificationUri: 'https://www.facebook.com/device now'),
+        _login(verificationUri: 'https://www.f\u0430cebook.com/device'),
+        _login(verificationUri: 'https://www.facebook.com/\u202edevice'),
+        _login(userCode: 'A1\u001b[2JNWZ9'),
+        _login(userCode: ''),
+        _login(expiresIn: 0),
+        _login(interval: '5'),
+        _login(interval: 61),
+        _login(expiresIn: 3601),
+        (_Request _) => _json(200, <String, Object?>{
+          'user_code': _userCode,
+          'verification_uri': 'https://www.facebook.com/device',
+          'expires_in': 420,
+        }),
+      ];
+      for (final _Responder answer in answers) {
+        fakeAsync((FakeAsync async) {
+          final _FakeGraph graph = _FakeGraph(async, login: answer);
+          final _Presenter presenter = _Presenter();
+          final _Outcome outcome = _start(_flow(graph), presenter);
+          async.elapse(const Duration(minutes: 1));
+          expect(outcome.error, _failure(FacebookDeviceFailureReason.response));
+          expect(presenter.shown, isEmpty);
+          expect(graph.polls, isEmpty);
+        });
+      }
+    });
+  });
+
+  test('a verification URL on facebook.com or a subdomain of it is shown', () {
+    for (final (String answered, String shown) in <(String, String)>[
+      ('https://facebook.com/device', 'https://facebook.com/device'),
+      ('https://m.facebook.com/device', 'https://m.facebook.com/device'),
+      ('HTTPS://WWW.FACEBOOK.COM/device', 'https://www.facebook.com/device'),
+      (
+        'https://www.facebook.com:443/device?x=1',
+        'https://www.facebook.com/device?x=1',
+      ),
+    ]) {
+      fakeAsync((FakeAsync async) {
+        final _FakeGraph graph = _FakeGraph(
+          async,
+          login: _login(verificationUri: answered),
+        );
+        final _Presenter presenter = _Presenter();
+        final _Outcome outcome = _start(_flow(graph), presenter);
+        async.elapse(const Duration(seconds: 6));
+        expect(outcome.token, isNotNull, reason: answered);
+        expect('${presenter.shown.single.verificationUri}', shown);
+      });
+    }
+  });
+
+  group('the app name', () {
+    test('is on the code and in its text, with the caution', () {
+      fakeAsync((FakeAsync async) {
+        final _FakeGraph graph = _FakeGraph(async);
+        final _Presenter presenter = _Presenter();
+        final StringBuffer sink = StringBuffer();
+        _start(_flow(graph, appName: 'Example Notes'), presenter);
+        _start(
+          _flow(graph, appName: 'Example Notes'),
+          ConsolePresenter(sink: sink),
+        );
+        async.elapse(const Duration(seconds: 6));
+        expect(presenter.shown.single.appName, 'Example Notes');
+        expect(
+          sink.toString(),
+          'Open https://www.facebook.com/device on any device and enter the code $_userCode '
+          'to sign in to Example Notes. ${DeviceCode.caution}\n',
+        );
+        expect(DeviceCode.caution, contains('only if you asked for it'));
+      });
+    });
+
+    test('without one the code has none, and its text still has the caution', () {
+      fakeAsync((FakeAsync async) {
+        final _FakeGraph graph = _FakeGraph(async);
+        final _Presenter presenter = _Presenter();
+        _start(_flow(graph), presenter);
+        async.elapse(const Duration(seconds: 6));
+        expect(presenter.shown.single.appName, isNull);
+        expect(
+          '${presenter.shown.single}',
+          'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+              '${DeviceCode.caution}',
+        );
+      });
+    });
+
+    test('a name that could not be shown safely is refused, not echoed', () {
+      for (final String name in <String>[
+        '',
+        '   ',
+        'Example\u001b[2JNotes',
+        'Example\nNotes',
+        'Example\u0085Notes',
+        'Example\u2028Notes',
+        'Example\u202eNotes',
+        'N' * 65,
+      ]) {
+        expect(
+          () => FacebookDeviceFlow(
+            clientAccessToken: _clientAccessToken,
+            appName: name,
+          ),
+          throwsA(
+            isA<ArgumentError>()
+                .having((ArgumentError e) => e.name, 'name', 'appName')
+                .having(
+                  (ArgumentError e) =>
+                      name.trim().isEmpty || !'$e'.contains(name),
+                  'does not echo the value',
+                  isTrue,
+                ),
+          ),
+          reason: name.runes.toList().toString(),
+        );
+      }
+      expect(
+        FacebookDeviceFlow(
+          clientAccessToken: _clientAccessToken,
+          appName: 'N' * 64,
+        ).appName,
+        'N' * 64,
+      );
+      expect(
+        FacebookDeviceFlow(
+          clientAccessToken: _clientAccessToken,
+          appName: 'Caf\u00e9 \u65e5\u672c',
+        ).appName,
+        'Caf\u00e9 \u65e5\u672c',
+      );
+    });
   });
 
   group('presenters', () {
@@ -949,7 +1193,8 @@ void main() {
         expect(outcome.token, isNotNull);
         expect(
           sink.toString(),
-          'Open https://www.facebook.com/device on any device and enter the code $_userCode.\n',
+          'Open https://www.facebook.com/device on any device and enter the code $_userCode. '
+          '${DeviceCode.caution}\n',
         );
       });
     });
@@ -1063,52 +1308,88 @@ void main() {
       }
     });
 
+    test('a bad scope is not echoed (a token pasted there by mistake)', () {
+      for (final String pasted in <String>[_accessToken, _clientAccessToken]) {
+        expect(
+          () => FacebookDeviceFlow(
+            clientAccessToken: _clientAccessToken,
+            scopes: <String>['public_profile', pasted],
+          ),
+          throwsA(
+            isA<ArgumentError>()
+                .having((ArgumentError e) => e.name, 'name', 'scopes')
+                .having((ArgumentError e) => e.invalidValue, 'value', isNull)
+                .having(
+                  (ArgumentError e) => '$e',
+                  'text',
+                  allOf(isNot(contains(pasted)), isNot(contains(_clientToken))),
+                ),
+          ),
+        );
+      }
+    });
+
+    test(
+      'the identifier scan leaves out comments and strings, not interpolations',
+      () {
+        const String source = r"""
+        // lineSecret
+        /* block /* nestedSecret */ still */ int a;
+        final String b = 'q$c ${d + 'e${f}'} \' g';
+        final String h = r'raw $i ${j}';
+        final String k = '''multi " l
+        ${m}''';
+        void n({required String o}) => {p: 1};
+      """;
+        expect(_identifiers(source), <String>[
+          'int',
+          'a',
+          'final',
+          'String',
+          'b',
+          'd',
+          'f',
+          'final',
+          'String',
+          'h', //
+          'final',
+          'String',
+          'k',
+          'm',
+          'void',
+          'n',
+          'required',
+          'String',
+          'o',
+          'p',
+        ]);
+        expect(() => _identifiers('a }'), throwsStateError);
+        expect(() => _identifiers("'open"), throwsStateError);
+        expect(() => _identifiers('/* open'), throwsStateError);
+      },
+    );
+
     test(
       'no API of secure_flow takes a secret, and the flow takes one token string',
-      () {
-        // Every declaration of every library of the package, with the parameters of its methods,
-        // constructors and function types, so that a secret parameter added anywhere fails here.
-        final List<String> names = <String>[];
-        void addParameters(List<ParameterMirror> parameters) {
-          for (final ParameterMirror p in parameters) {
-            names.add(MirrorSystem.getName(p.simpleName));
-            if (p.type case final FunctionTypeMirror type) {
-              addParameters(type.parameters);
-            }
-          }
-        }
-
-        void addMember(DeclarationMirror member) {
-          names.add(MirrorSystem.getName(member.simpleName));
-          if (member is MethodMirror) {
-            addParameters(member.parameters);
-          }
-          if (member is TypedefMirror) {
-            addParameters(member.referent.parameters);
-          }
-          if (member is VariableMirror && member.type is FunctionTypeMirror) {
-            addParameters((member.type as FunctionTypeMirror).parameters);
-          }
-        }
-
-        final Iterable<LibraryMirror> libraries = currentMirrorSystem()
-            .libraries
-            .values
-            .where(
-              (LibraryMirror l) =>
-                  l.uri.toString().startsWith('package:secure_flow/'),
-            );
-        expect(libraries.length, greaterThan(10));
-        for (final LibraryMirror library in libraries) {
-          for (final DeclarationMirror declaration
-              in library.declarations.values) {
-            addMember(declaration);
-            if (declaration is ClassMirror) {
-              declaration.declarations.values.forEach(addMember);
-            }
-          }
-        }
-        // The walk reaches constructors, methods and the parameters of a typedef.
+      () async {
+        // Every identifier in the code of lib/ (comments and string literals left out): the names
+        // of declarations, parameters and function types, public or private, so that a secret
+        // parameter added anywhere fails here.
+        final Uri library = (await Isolate.resolvePackageUri(
+          Uri.parse('package:secure_flow/secure_flow.dart'),
+        ))!;
+        final List<File> files = <File>[
+          for (final FileSystemEntity entity in Directory.fromUri(
+            library.resolve('.'),
+          ).listSync(recursive: true))
+            if (entity is File && entity.path.endsWith('.dart')) entity,
+        ];
+        expect(files.length, greaterThan(10));
+        final List<String> names = <String>[
+          for (final File file in files)
+            ..._identifiers(file.readAsStringSync()),
+        ];
+        // The scan reaches constructors, methods and the parameters of a typedef.
         expect(
           names,
           containsAll(<String>[
@@ -1125,18 +1406,12 @@ void main() {
           isEmpty,
         );
 
-        // The constructor of the flow takes exactly one string: the client access token.
-        final MethodMirror constructor =
-            reflectClass(FacebookDeviceFlow).declarations[#FacebookDeviceFlow]!
-                as MethodMirror;
-        expect(
-          <String>[
-            for (final ParameterMirror p in constructor.parameters)
-              if (p.type.reflectedType == String)
-                MirrorSystem.getName(p.simpleName),
-          ],
-          <String>['clientAccessToken'],
-        );
+        // The constructor of the flow is exactly this: two strings, the client access token and
+        // the app's name for the person (shown next to the code, not a credential). A parameter
+        // added, removed or retyped changes the type of the tear-off and fails here: the two
+        // function types are each a subtype of the other.
+        expect(FacebookDeviceFlow.new, isA<_FlowConstructor>());
+        expect(_isSupertypeOf(FacebookDeviceFlow.new), isTrue);
       },
     );
 

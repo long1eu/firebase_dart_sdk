@@ -75,6 +75,25 @@ abstract class SortedMap<K, V> {
     );
   }
 
+  /// Creates a map of [keys] with their [values] by position, of the same length, the keys
+  /// already sorted by [comparator] and distinct. Below the threshold the map keeps both lists
+  /// as they are: the caller must not change them afterwards.
+  factory SortedMap.fromSortedLists(
+    List<K> keys,
+    List<V> values,
+    Comparator<K> comparator,
+  ) {
+    if (keys.length > sortedMapArrayThreshold) {
+      return SortedMap<K, V>.fromSorted(
+        keys.length,
+        (int i) => keys[i],
+        (int i) => values[i],
+        comparator,
+      );
+    }
+    return _ArraySortedMap<K, V>(comparator, keys, values);
+  }
+
   /// The order of the keys.
   Comparator<K> get comparator;
 

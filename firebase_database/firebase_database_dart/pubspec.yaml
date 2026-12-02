@@ -2,7 +2,7 @@ name: firebase_database_dart
 description: >-
   Unofficial pure-Dart client of the Firebase Realtime Database for the Dart
   VM and the web: listeners, queries, transactions, onDisconnect.
-version: 0.1.1
+version: 0.2.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_database/firebase_database_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -28,7 +28,7 @@ dependencies:
   crypto: ^3.0.3
   # Local development resolves this from ../../firebase_core/firebase_app_dart
   # through pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.0
+  firebase_app_dart: ^0.2.3
   meta: ^1.11.0
   web: ^1.1.0
 
@@ -43,7 +43,7 @@ dev_dependencies:
   # The production verification kit restarts a client on the SQLite cache (check 38). Resolved
   # from ../firebase_database_dart_sqlite through pubspec_overrides.yaml; it depends on this
   # package, which pub allows for a dev dependency.
-  firebase_database_dart_sqlite: ^0.1.0
+  firebase_database_dart_sqlite: ^0.2.0
   # The emulator tests' owner writes and reads over REST (test/integration/emulator_rig.dart);
   # 1.5.0 is the version firebase_storage_dart uses.
   http: ^1.5.0

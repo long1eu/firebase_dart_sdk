@@ -125,6 +125,31 @@ void main() {
     }
   });
 
+  test('the app identity goes to Google, not to another server', () async {
+    for (final Uri? origin in <Uri?>[
+      null,
+      Uri.parse('http://127.0.0.1:9399'),
+    ]) {
+      final AppCheckRig rig = AppCheckRig.debug(
+        script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+        useStore: false,
+        serverOrigin: origin,
+        options: FirebaseOptions(
+          apiKey: fakeApiKey,
+          appId: fakeAppId,
+          projectId: fakeProjectId,
+          iosBundleId: 'com.example.app',
+        ),
+      );
+      addTearDown(rig.tearDown);
+      await rig.appCheck.getToken();
+      expect(
+        rig.client.requests.single.headers['X-Ios-Bundle-Identifier'],
+        origin == null ? 'com.example.app' : isNull,
+      );
+    }
+  }, testOn: 'vm');
+
   group('body', () {
     test('a session request: exactly {"debug_token": <uuid>}', () async {
       final AppCheckRig rig = _rig(<ScriptStep>[

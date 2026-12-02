@@ -76,6 +76,6 @@ What to send back: the whole report, to the maintainer who asked you to run the 
 
 ## Not verified
 
-- A restricted API key (an Android or iOS application restriction): the client sends none of the identity headers.
+- A restricted API key (an Android or iOS application restriction): the kit's options name no app.
 - A browser: the exchange from a web page, including the preflight, is not part of this kit.
 - Quota or price of the endpoint, and the metrics the console shows for tokens and refused requests.

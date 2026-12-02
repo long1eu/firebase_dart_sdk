@@ -39,10 +39,7 @@ void main() {
     h.listen('S', 'a');
     h.answer('a', <String, Object?>{'c': 0});
     await settle();
-    h.transaction(
-      'a/c',
-      (Object? value) => TransactionSuccess((value! as int) + 1),
-    );
+    h.transaction('a/c', (Object? value) => CommitOutcome((value! as int) + 1));
     await settle();
     h.repo.updateChildren(
       Path('a'),

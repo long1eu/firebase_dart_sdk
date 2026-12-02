@@ -42,8 +42,9 @@ The README says this in its first section.
    stream. Google's guidance is to keep it private. In a desktop app it ends up in the binary, and
    anyone who extracts it can send fake events into the property. The client therefore has two
    transports (section 5): a **relay** that sends events to a server the developer runs, which adds
-   the secret (the recommended path), and a **direct** transport that carries the secret, documented as
-   suitable for internal tools and servers only.
+   the secret, for who wants App Check or sign-in in front, and a **direct** transport that carries the
+   secret, for servers. Apps in users' hands use the experimental **gtag** transport, which needs no secret,
+   speaks to an undocumented endpoint, and was not what the size limits of analytics_protocol.md were measured on (owner's decision of 2026-12-01; until then the relay was recommended).
 2. **Reserved events.** The Measurement Protocol refuses or ignores some event names that the native
    SDKs collect automatically, among them `first_open`, `first_visit`, `session_start`,
    `user_engagement`; `screen_view`, `ad_impression` and `in_app_purchase` are allowed for app streams
@@ -83,8 +84,9 @@ Both names were free on pub.dev on 2026-11-27. Dependencies of the client: `fire
 final analytics = FirebaseAnalytics(
   app,
   measurementId: 'G-XXXXXXX',                    // default: app.options.measurementId
-  transport: AnalyticsTransport.relay(Uri.parse('https://example.com/collect')),
-  // or AnalyticsTransport.direct(apiSecret: '...'): internal tools and servers only
+  transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXX'),  // apps; experimental
+  // or AnalyticsTransport.relay(url): App Check or sign-in in front
+  // or AnalyticsTransport.direct(apiSecret: '...'): servers
   store: FileAnalyticsStore(directory),          // from io.dart; AnalyticsStore.memory() by default
   options: const AnalyticsOptions(               // sessionTimeout, collectionEnabledByDefault, batchDelay, maxQueuedEvents
     sessionTimeout: Duration(minutes: 30),
@@ -146,8 +148,7 @@ this section is about the two Measurement Protocol transports.
   It attaches the App Check token from `app.appCheckProvider` and, when a user is signed in, the ID token
   from `app.authProvider`, under the same rules as the other packages (design rule 5: https, a
   loopback host, or nothing). The server checks those tokens, adds `api_secret` and forwards the body.
-  The package ships an example relay in `examples/` (a few dozen lines on `shelf`) and documents the
-  checks a relay must do: rate limits per user or App Check token, a size cap, and passing the body on
+  This repository has no example of one any more (removed on 2026-12-01). The checks a relay must do: rate limits per user or App Check token, a size cap, and passing the body on
   without rewriting `client_id`.
 - **Direct** posts to `https://www.google-analytics.com/mp/collect?measurement_id=…&api_secret=…`, or
   to `region1.google-analytics.com` for the EU. The secret never appears in exceptions, logs or
@@ -165,7 +166,7 @@ Both transports:
   or ID token, say), and retry them the same way; drop a batch refused with any other 4xx (400, 413,
   422 and the rest), as the documentation says not to retry it
   ([protocol §1](analytics_protocol.md#1-endpoints)); do not follow redirects. These are the status
-  rules every client of the example relays follows;
+  rules every client of a relay follows;
 - never send while collection is disabled.
 
 ## 6. What every request carries
@@ -243,7 +244,7 @@ registration follows `firebase_storage_dart_platform`.
    where design rule 5 allows; no redirects), and a web compile with `tool/check_web_imports.dart`.
 4. **The FlutterFire adapter** and its tests.
 5. **Docs and wiring:** README, `docs/guides/analytics.md`, CHANGELOGs, `tool/test_all.sh`, the
-   `others` leg of the CI unit jobs and the Flutter job, the example relay in `examples/`, and the
+   `others` leg of the CI unit jobs and the Flutter job, the example relay in `examples/` (removed on 2026-12-01), and the
    browser leg.
 6. **The production verification kit** under `tool/verify_production` style: it sends a few events to
    `/debug/mp/collect` and then to DebugView, and answers the open questions in

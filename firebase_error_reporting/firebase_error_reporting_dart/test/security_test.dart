@@ -1,5 +1,8 @@
 import 'package:fake_async/fake_async.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_error_reporting_dart/firebase_error_reporting_dart.dart';
+import 'package:firebase_error_reporting_dart/src/transport.dart'
+    show BuiltInTransport;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -93,5 +96,49 @@ void main() {
         expect(context.containsKey('user'), isFalse);
       });
     },
+  );
+
+  test(
+    "the app identity goes with the app's own key only, and is not shown",
+    () async {
+      final FirebaseApp app = FirebaseApp.withOptions(
+        const FirebaseOptions(
+          apiKey: 'app-key',
+          appId: '1:123:dart:abc',
+          projectId: 'demo-test',
+          iosBundleId: 'a.b',
+        ),
+        name: 'error-reporting-identity',
+      );
+      addTearDown(app.delete);
+      Future<(Received, SendResult)> send(
+        ErrorReportingTransport transport,
+      ) async {
+        final Server server = Server(<int>[403])
+          ..responseBody = 'Requests from A.B (a.b) are blocked.';
+        final SendResult result = await (transport as BuiltInTransport)
+            .sendBody(server.client, app, <String, Object?>{});
+        return (server.requests.single, result);
+      }
+
+      final (Received own, SendResult refused) = await send(
+        ErrorReportingTransport.directWithApiKey('app-key'),
+      );
+      expect(own.headers['X-Ios-Bundle-Identifier'], 'a.b');
+      expect((refused as Dropped).body.toLowerCase(), isNot(contains('a.b')));
+      for (final ErrorReportingTransport other in <ErrorReportingTransport>[
+        ErrorReportingTransport.directWithApiKey('other-key'),
+        ErrorReportingTransport.directWithCredentials(
+          FakeAuth(<String?>['token-0123456789']),
+        ),
+        ErrorReportingTransport.relay(Uri.parse('https://relay.example.com/')),
+      ]) {
+        expect(
+          (await send(other)).$1.headers,
+          isNot(contains('X-Ios-Bundle-Identifier')),
+        );
+      }
+    },
+    testOn: 'vm',
   );
 }

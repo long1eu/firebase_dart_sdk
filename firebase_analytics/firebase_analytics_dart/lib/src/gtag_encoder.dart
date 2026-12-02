@@ -18,9 +18,10 @@ import 'transport.dart' show OutgoingRequest;
 /// the class to change; nothing else in the package knows the format.
 ///
 /// A request names the stream, the client, the session and the consent in its query. One event goes
-/// whole in the query, with an empty body. Several events share the query, without `en`, and the body holds
-/// one URL-encoded line per event, joined by `\r\n`. Events go in one request only when everything in the
-/// query is the same for them.
+/// whole in the query, with an empty body, unless the query would then pass [maxQueryBytes]. Several events
+/// share the query, without `en`, and the body holds one URL-encoded line per event, joined by `\r\n`; an
+/// event too long for the query goes the same way, as a body of one line. Events go in one request only
+/// when everything in the query is the same for them.
 // Source: docs/analytics_gtag.md, section 3.
 @internal
 class GtagEncoder {
@@ -43,6 +44,14 @@ class GtagEncoder {
   /// What separates the events of a body.
   static const String lineSeparator = '\r\n';
 
+  /// The longest query, in bytes, of a request whose one event goes in the URL; a longer one goes in the
+  /// body instead. The longest URL `/g/collect` accepts is not known: 8,000 bytes is below what common
+  /// servers and proxies take (8 KiB).
+  static const int maxQueryBytes = 8000;
+
+  /// Room kept in the query for `_s`, which [url] adds: `&_s=` and up to ten digits.
+  static const int _requestNumberBytes = 14;
+
   /// The `tid` of every request.
   final String measurementId;
 
@@ -51,6 +60,11 @@ class GtagEncoder {
 
   final String? _language;
   final String? _screen;
+
+  /// Called with each event before [encode] encodes it; a hook for tests, which make it throw to stand
+  /// for an event the encoder cannot encode. Null outside tests.
+  @visibleForTesting
+  static void Function(QueuedEvent event)? debugBeforeEvent;
 
   /// Requests built by [url] so far; the next one is `_s=${_sent + 1}`.
   int _sent = 0;
@@ -66,7 +80,21 @@ class GtagEncoder {
   /// order. A request holds a run of consecutive events whose query is the same, at most
   /// [ProtocolLimits.maxEventsPerRequest] of them and a body shorter than [ProtocolLimits.maxBodyBytes]:
   /// the Measurement Protocol's limits, kept since those of `/g/collect` are not known.
-  List<OutgoingRequest> encode(String clientId, List<QueuedEvent> events) {
+  ///
+  /// The size limit is on the body as sent, after percent-encoding, which can make a line of non-ASCII
+  /// text nine times its length in characters: a run of events is split into as many requests as that
+  /// takes. An event whose line alone (with the user properties of the first line) reaches the limit can go
+  /// in no request; it is left out of every request and passed to [onTooLarge], whose caller drops it.
+  ///
+  /// [consent] is the consent in force now. It stands for what an event did not record: its
+  /// `analytics_storage` (never denied while events are sent), and its `ad_storage` when the event did not
+  /// record it (see [EventContext.knowsAdStorage]).
+  List<OutgoingRequest> encode(
+    String clientId,
+    List<QueuedEvent> events, {
+    ConsentState consent = const ConsentState(),
+    void Function(QueuedEvent event)? onTooLarge,
+  }) {
     final List<OutgoingRequest> requests = <OutgoingRequest>[];
     Map<String, String>? shared;
     final List<QueuedEvent> group = <QueuedEvent>[];
@@ -84,7 +112,12 @@ class GtagEncoder {
     }
 
     for (final QueuedEvent event in events) {
-      final Map<String, String> query = requestParameters(clientId, event);
+      debugBeforeEvent?.call(event);
+      final Map<String, String> query = requestParameters(
+        clientId,
+        event,
+        consent,
+      );
       if (group.isNotEmpty && !_mapEquals(query, shared!)) {
         close();
       }
@@ -102,6 +135,10 @@ class GtagEncoder {
         line = eventParameters(event, withUserProperties: true);
         lineBytes = _encode(line).length;
       }
+      if (group.isEmpty && lineBytes >= ProtocolLimits.maxBodyBytes) {
+        onTooLarge?.call(event);
+        continue;
+      }
       shared = query;
       bodyBytes += (group.isEmpty ? 0 : lineSeparator.length) + lineBytes;
       group.add(event);
@@ -117,11 +154,19 @@ class GtagEncoder {
     List<Map<String, String>> lines,
   ) {
     if (events.length == 1) {
-      return OutgoingRequest(
-        events: events,
-        body: const <int>[],
-        query: <String, String>{...shared, ...lines.single},
-      );
+      final Map<String, String> query = <String, String>{
+        ...shared,
+        ...lines.single,
+      };
+      if (_encode(query).length + _requestNumberBytes <= maxQueryBytes) {
+        return OutgoingRequest(
+          events: events,
+          body: const <int>[],
+          query: query,
+        );
+      }
+      // Too long for the URL: the batch form, with a body of one line. The capture shows that form for
+      // several events only; one line is that format applied to one event.
     }
     return OutgoingRequest(
       events: events,
@@ -149,29 +194,44 @@ class GtagEncoder {
   ///
   /// Not sent, though gtag.js sends them: the build `gtm`, the experiments `tag_exp`, the counters `rcb`
   /// and `tfd`, the frame `frm`, Google signals `ngs`, `pscdl`, the client hints `uaa` to `uaw`, the page
-  /// `dl`, `dt` and `dr`, and the consent flags `gcd`, `dma`, `dma_cps` and `_eu`, whose encoding is not
-  /// derived from the capture.
+  /// `dl`, `dt` and `dr`, and the consent flags `dma` and `_eu`, which say whether the user is in the EEA:
+  /// the client does not know.
   @visibleForTesting
-  Map<String, String> requestParameters(String clientId, QueuedEvent event) {
+  Map<String, String> requestParameters(
+    String clientId,
+    QueuedEvent event, [
+    ConsentState consent = const ConsentState(),
+  ]) {
     final EventContext context = event.context;
     final Object? sessionId = event.parameters['session_id'];
     final Object? currency = event.parameters['currency'];
     final int? sessionNumber = event.session.number;
+    final bool? engaged = event.session.engaged;
     return <String, String>{
       'v': '2',
       'tid': measurementId,
       '_p': pageLoadId,
-      'gcs': gcs(context),
+      'gcs': gcs(context, consent),
+      'gcd': gcd(context, consent),
       'npa': npa(context),
+      'dma_cps': dmaCps(context),
       'cid': clientId,
       'ul': ?_language,
       'sr': ?_screen,
       if (currency is String) 'cu': currency,
       if (sessionId is int) 'sid': '$sessionId',
       if (sessionNumber != null) 'sct': '$sessionNumber',
-      // The client has no rule for an engaged session: a session counts as engaged from its second event.
-      'seg': event.session.sessionStart ? '0' : '1',
+      // An event that does not know whether its session was engaged (queued by an earlier version, or of a
+      // session whose stored progress was lost) goes as before the client had a rule: engaged unless it
+      // starts the session.
+      'seg': switch (engaged) {
+        true => '1',
+        false => '0',
+        null => event.session.sessionStart ? '0' : '1',
+      },
       'uid': ?context.userId,
+      // gtag.js sent `_c=1` on `purchase`, and only there; its meaning is not known.
+      if (event.name == 'purchase') '_c': '1',
     };
   }
 
@@ -230,18 +290,75 @@ class GtagEncoder {
   }
 
   /// `gcs`: `G1`, then `1` or `0` for `ad_storage` and for `analytics_storage`. A consent never set counts
-  /// as granted, as gtag.js does without a default. `analytics_storage` is always `1`: while it is denied,
+  /// as granted: what gtag.js sends without a default is not captured (see [gcd]). `analytics_storage` is always `1`: while it is denied,
   /// the client queues and sends nothing.
   @visibleForTesting
-  static String gcs(EventContext context) =>
-      'G1${context.adStorage == ConsentStatus.denied ? '0' : '1'}1';
+  static String gcs(
+    EventContext context, [
+    ConsentState consent = const ConsentState(),
+  ]) =>
+      'G1${_adStorage(context, consent) == ConsentStatus.denied ? '0' : '1'}1';
+
+  /// `gcd`: `13<ad_storage>3<analytics_storage>3<ad_user_data>2<ad_personalization>5l1`, one letter per
+  /// consent type, from two captures. gtag.js wrote `t` for a type granted by default, `p` denied by
+  /// default, `v` updated to granted and `u` updated to denied. The client has no default distinct from an
+  /// update (`setConsent` is the only way to set one), so granted is `v` and denied is `u`.
+  ///
+  /// A type never set is `t`, and that is an inference, not something a capture shows: both captures set a
+  /// default for every type, so `t` was only seen as "granted by default", and no capture shows what gtag.js
+  /// writes for a type without a default, or for an update without one. The `l` of the fixed tail `5l1` may
+  /// be gtag.js's letter for a type not set. Until a capture of a page without a default
+  /// (`tool/gtag_capture.html?consent=none`) settles it, `t` stays: an unset type counts as granted
+  /// everywhere else in the client.
+  ///
+  /// `ad_user_data` and `ad_personalization` are those of the event; `ad_storage` too, unless the event did
+  /// not record it; `analytics_storage` is [consent], the one in force now.
+  @visibleForTesting
+  static String gcd(
+    EventContext context, [
+    ConsentState consent = const ConsentState(),
+  ]) {
+    String letter(ConsentStatus? status) => switch (status) {
+      ConsentStatus.granted => 'v',
+      ConsentStatus.denied => 'u',
+      null => 't',
+    };
+    return '13${letter(_adStorage(context, consent))}'
+        '3${letter(consent.analyticsStorage)}'
+        '3${letter(_eventConsent(context, 'ad_user_data'))}'
+        '2${letter(_eventConsent(context, 'ad_personalization'))}'
+        '5l1';
+  }
+
+  /// `dma_cps`: `a` while `ad_user_data` and `ad_personalization` are both granted or never set, `-`
+  /// otherwise, as both captures showed.
+  @visibleForTesting
+  static String dmaCps(EventContext context) =>
+      _eventConsent(context, 'ad_user_data') == ConsentStatus.denied ||
+          _eventConsent(context, 'ad_personalization') == ConsentStatus.denied
+      ? '-'
+      : 'a';
 
   /// `npa`: `1` while `ad_personalization` is denied, `0` otherwise.
   @visibleForTesting
   static String npa(EventContext context) =>
-      context.consent?['ad_personalization'] == ConsentStatus.denied.wire
+      _eventConsent(context, 'ad_personalization') == ConsentStatus.denied
       ? '1'
       : '0';
+
+  /// The `ad_storage` of [context], or the one of [consent] when the event did not record it.
+  static ConsentStatus? _adStorage(
+    EventContext context,
+    ConsentState consent,
+  ) => context.knowsAdStorage ? context.adStorage : consent.adStorage;
+
+  /// The consent [type] of the Measurement Protocol `consent` field of [context]; null when never set.
+  static ConsentStatus? _eventConsent(EventContext context, String type) =>
+      switch (context.consent?[type]) {
+        'GRANTED' => ConsentStatus.granted,
+        'DENIED' => ConsentStatus.denied,
+        _ => null,
+      };
 
   /// One item: `id`, `nm`, `pr` and `qt` for the four fields the capture shows, then every other field as
   /// a pair `k<i><key>~v<i><value>`, `i` counting from 0 within the item. The capture showed the pair for a

@@ -5,32 +5,33 @@ packages, read [docs/guides/for_ai_agents.md](docs/guides/for_ai_agents.md) inst
 
 ## Layout
 
-Maintained, tested and published (`cloud_firestore_dart` 0.3.2, Dart `^3.8.0`):
+Maintained, tested and published (`cloud_firestore_dart` 0.3.4, Dart `^3.8.0`):
 
 | Package | Path |
 |---|---|
 | `cloud_firestore_dart` | `cloud_firestore/cloud_firestore_dart` |
-| `firebase_app_dart` | `firebase_core/firebase_app_dart` |
-| `_firebase_transport_dart` (0.1.0; internal request helpers; not on pub.dev yet) | `firebase_core/_firebase_transport_dart` |
+| `firebase_app_dart` (0.2.4) | `firebase_core/firebase_app_dart` |
+| `_firebase_transport_dart` (0.1.0; internal request helpers) | `firebase_core/_firebase_transport_dart` |
 | `_firebase_transport_grpc_dart` (0.1.0; internal gRPC transport for Data Connect; not on pub.dev yet) | `firebase_core/_firebase_transport_grpc_dart` |
-| `firebase_auth_providers_dart` | `firebase_auth/firebase_auth_providers_dart` |
-| `secure_flow` (0.2.0; the browser flows of the Auth client) | `secure_flow/secure_flow` |
-| `cloud_firestore_dart_sqlite` (0.1.3) | `cloud_firestore/cloud_firestore_dart_sqlite` |
-| `cloud_firestore_dart_flutterfire` (0.1.3, Flutter) | `cloud_firestore/cloud_firestore_dart_flutterfire` |
-| `cloud_firestore_dart_platform` (0.1.2, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
-| `firebase_auth_dart_platform` (0.2.0, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
-| `firebase_storage_dart` (0.2.0) | `firebase_storage/firebase_storage_dart` |
-| `firebase_storage_dart_platform` (0.2.0, Flutter) | `firebase_storage/firebase_storage_dart_platform` |
-| `firebase_admin_dart` (0.1.2; trusted code only, never ship a service account key) | `firebase_admin/firebase_admin_dart` |
+| `firebase_auth_providers_dart` (0.4.3) | `firebase_auth/firebase_auth_providers_dart` |
+| `secure_flow` (0.4.2; the browser flows of the Auth client) | `secure_flow/secure_flow` |
+| `google_sign_in_dartio` (0.3.1, Flutter; the `google_sign_in` API in Dart, for desktop) | `google_sign_in/google_sign_in_dartio` |
+| `cloud_firestore_dart_sqlite` (0.1.4) | `cloud_firestore/cloud_firestore_dart_sqlite` |
+| `cloud_firestore_dart_flutterfire` (0.1.4, Flutter) | `cloud_firestore/cloud_firestore_dart_flutterfire` |
+| `cloud_firestore_dart_platform` (0.1.4, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
+| `firebase_auth_dart_platform` (0.2.1, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
+| `firebase_storage_dart` (0.2.1) | `firebase_storage/firebase_storage_dart` |
+| `firebase_storage_dart_platform` (0.2.2, Flutter) | `firebase_storage/firebase_storage_dart_platform` |
 | `firebase_database_dart` (0.1.1) | `firebase_database/firebase_database_dart` |
 | `firebase_database_dart_sqlite` (0.1.1) | `firebase_database/firebase_database_dart_sqlite` |
-| `firebase_database_dart_platform` (0.1.0, Flutter) | `firebase_database/firebase_database_dart_platform` |
-| `firebase_installations_dart` (0.1.0; not on pub.dev yet) | `firebase_installations/firebase_installations_dart` |
-| `firebase_remote_config_dart` (0.1.0; not on pub.dev yet) | `firebase_remote_config/firebase_remote_config_dart` |
-| `firebase_remote_config_dart_platform` (0.1.0, Flutter; not on pub.dev yet) | `firebase_remote_config/firebase_remote_config_dart_platform` |
+| `firebase_database_dart_platform` (0.1.1, Flutter) | `firebase_database/firebase_database_dart_platform` |
+| `firebase_installations_dart` (0.1.1) | `firebase_installations/firebase_installations_dart` |
+| `firebase_remote_config_dart` (0.1.1) | `firebase_remote_config/firebase_remote_config_dart` |
+| `firebase_remote_config_dart_platform` (0.1.0, Flutter) | `firebase_remote_config/firebase_remote_config_dart_platform` |
 | `cloud_functions_dart` (0.1.0; Cloud Functions callable client; not on pub.dev yet) | `cloud_functions/cloud_functions_dart` |
-| `firebase_app_check_dart` (0.1.0; App Check client: debug and custom providers; not on pub.dev yet) | `firebase_app_check/firebase_app_check_dart` |
-| `firebase_ai_dart` (0.1.0; not on pub.dev yet) | `firebase_ai/firebase_ai_dart` |
+| `firebase_app_check_dart` (0.1.0; App Check client: debug and custom providers) | `firebase_app_check/firebase_app_check_dart` |
+| `firebase_error_reporting_dart` (0.1.1) | `firebase_error_reporting/firebase_error_reporting_dart` |
+| `firebase_ai_dart` (0.1.0) | `firebase_ai/firebase_ai_dart` |
 | `firebase_data_connect_dart` (0.1.0; Data Connect client, gRPC on the VM and REST on the web; not on pub.dev yet) | `firebase_data_connect/firebase_data_connect_dart` |
 
 - `examples/`: complete example packages (`server_shelf`, `cli`, `storage_cli`, `cloud_run_job`).
@@ -42,10 +43,9 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.2, Dart `^3.8.0`):
   The SVG figures in `docs/images/` follow the palette and light/dark rules of
   `docs/images/README.md`; check them with `dart tool/check_figures.dart`.
 - `tool/`: test, emulator and size scripts; `tool/README.md` describes each one.
-- Legacy code from the original project, not maintained and not part of the tested set:
-  `firebase_auth/firebase_auth_dart`, `firebase_auth/firebase_auth_vm`,
-  `firebase_core/firebase_core_dart`, `google_sign_in_dart`, and `dev/`
-  (unchanged since 2021). Leave them alone unless the task names them.
+- Legacy code from the original project, not maintained and not part of the tested set: `dev/`
+  (unchanged since 2021). Leave it alone unless the task names it. The old `firebase_auth_dart`,
+  `firebase_auth_vm` and `firebase_core_dart` packages were removed on 2026-11-30.
 - Inside the repository, `pubspec_overrides.yaml` makes the packages resolve each other from
   their sibling directories.
 
@@ -96,7 +96,11 @@ In `cloud_firestore/cloud_firestore_dart`:
 - **No credentials in the repository.** Do not commit key files; samples use placeholders such
   as `my-project` and `demo-` project ids.
 - **Publishing is the maintainer's manual step.** `release.yml` validates a tag and never
-  publishes; CI has no pub.dev credentials.
+  publishes; CI has no pub.dev credentials. To see which packages have changes to release, run
+  `dart tool/release_plan/bin/release_plan.dart --ref origin/main`; `publish.yml` refuses a tag
+  whose package has none (`--check-tag`). The maintainer publishes a round with
+  `dart tool/release_plan/bin/release_round.dart`. An agent may run it with `--dry-run` only: never
+  without it, never with `--yes`, and never push a `*-v*` or `v*` tag itself.
 - Do not weaken or remove assertions to make a test pass; report flaky tests instead.
 - Where the port deliberately differs from upstream, `docs/ARCHITECTURE.md` (Firestore) or the
   product's decisions document (`docs/<product>_decisions.md`) lists the deviation and the test

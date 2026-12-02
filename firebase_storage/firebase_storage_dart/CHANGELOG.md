@@ -1,5 +1,19 @@
-## Unreleased
+## 0.2.2
 
+- A `FirebaseStorage` closes itself when its `firebase_app_dart` app is deleted (`FirebaseApp.onDeleteApp`), as the
+  other clients of this repository do: it no longer goes on for an app that is gone, with the token providers that app
+  still holds. A request made, or retried, on a closed instance whose app is deleted throws an `AppDeletedException`
+  (`core/app-deleted`, also a `StateError`); after `close()` on a live app it is the plain `StateError`, as before.
+- Tokens go over plain HTTP only to a loopback host by the rule of the other packages: `127.x.y.z` with each part
+  at most 255 and without a leading zero, `localhost`, and `::1` in any spelling (`[0:0:0:0:0:0:0:1]` was
+  refused). `127.999.1.1` and `127.0.0.01` no longer count as loopback. The emulator host still may carry tokens.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.0`, the version this package is developed and
+  tested with.
+
+## 0.2.1
+
+- New: `example/main.dart`, a short upload and download that points to the other examples, so that pub.dev shows an
+  example.
 - `errorCode` is a new member on `FirebaseStorageException`; a class that implements it must add it.
 - New: `StorageErrorCode` and `FirebaseStorageException.errorCode`, a typed view of `code` to `switch` on. A code this
   version does not know maps to `StorageErrorCode.unknown`; `code` is unchanged.

@@ -5,6 +5,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 import 'package:firebase_storage_dart/src/errors.dart';
 import 'package:firebase_storage_dart/src/request/requester.dart';
+import 'package:firebase_storage_dart/src/version.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -66,7 +67,7 @@ void main() {
       () async {
         await storageOf(statuses(<int>[200])).ref('o').metadata();
         final Map<String, String> headers = requests.single.headers;
-        expect(headers['X-Firebase-Storage-Version'], 'dart/0.2.0');
+        expect(headers['X-Firebase-Storage-Version'], 'dart/$packageVersion');
         expect(headers['X-Firebase-GMPID'], '1:123:dart:abc');
         expect(headers.containsKey('Authorization'), isFalse);
         expect(headers.containsKey('X-Firebase-AppCheck'), isFalse);
@@ -185,7 +186,7 @@ void main() {
       expect(requests.single.headers['X-Goog-Upload-Protocol'], 'multipart');
       expect(
         requests.single.headers['X-Firebase-Storage-Version'],
-        'dart/0.2.0',
+        'dart/$packageVersion',
       );
     });
   });

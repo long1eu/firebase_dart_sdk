@@ -142,11 +142,18 @@ abstract class _DbCommand extends Command<void> {
       ),
       name: 'rtdb_cli',
     );
-    final FirebaseDatabase db = FirebaseDatabase(
-      app,
-      emulatorHost: target.emulatorHost,
-      databaseUrl: target.databaseUrl,
-    );
+    final String? emulator = target.emulatorHost;
+    final ({String host, int port})? address = emulator == null
+        ? null
+        : parseHostPort(emulator);
+    final FirebaseDatabase db = address == null
+        ? FirebaseDatabase(app, databaseUrl: target.databaseUrl)
+        : FirebaseDatabase.emulator(
+            app,
+            host: address.host,
+            port: address.port,
+            databaseUrl: target.databaseUrl,
+          );
     try {
       await body(db);
     } finally {

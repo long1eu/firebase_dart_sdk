@@ -219,6 +219,11 @@ abstract final class FirebaseAuthDart {
   /// a token provider for `cloud_firestore_dart`, and for
   /// `signInWithOAuthLoopback`, the provider sign-in of a desktop app. Only
   /// for an app whose `FirebaseAuth` this package implements.
+  ///
+  /// The client lives as long as [app]: when the app is deleted it is disposed,
+  /// has no user and its `getAccessToken` throws, so a service that still
+  /// holds it as its token provider fails its requests. Ask again for the new
+  /// app of that name.
   static FirebaseUserAuth userAuthFor(FirebaseApp app) =>
       DartFirebaseAuth.forApp(app).client;
 

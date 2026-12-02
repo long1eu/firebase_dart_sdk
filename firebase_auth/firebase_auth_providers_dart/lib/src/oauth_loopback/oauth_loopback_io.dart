@@ -4,11 +4,11 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/crypto.dart';
 import 'package:secure_flow/secure_flow.dart';
 
 import '../auth_exception.dart';
 import '../secure_flow_errors.dart';
-import '../secure_random.dart';
 import 'oauth_loopback.dart';
 
 /// Signs the user in to [provider] in the system browser and returns the provider's tokens with a
@@ -28,9 +28,10 @@ import 'oauth_loopback.dart';
 ///    hash that was sent; an access token without an ID token is accepted only with
 ///    [OAuthLoopbackProvider.acceptAccessTokenOnly]. The credential carries the raw nonce when
 ///    [OAuthLoopbackProvider.sendNonceToFirebase] is set. The other presenters
-///    show the authorization URL; the redirect comes back to a one-shot HTTP server bound to
-///    127.0.0.1 (never to another interface), on [OAuthLoopbackProvider.port] (any free port by
-///    default).
+///    are shown a one-time launch address on a one-shot HTTP server bound to 127.0.0.1 (never to
+///    another interface), on [OAuthLoopbackProvider.port] (any free port by default); the server
+///    redirects the browser from it to the authorization URL, and the provider's redirect comes
+///    back to the same server.
 /// 2. The first GET on the redirect path whose `Host` header is `127.0.0.1:<port>` and whose
 ///    `state` is the one sent (compared in constant time) ends the wait. A request with another
 ///    host, a missing or wrong state, or a query that does not parse gets a 400 and does not end
@@ -65,9 +66,25 @@ import 'oauth_loopback.dart';
 /// The ID token is not verified here: its signature, issuer and audience are checked by Firebase
 /// when the credential signs in. Do not trust its claims before that.
 ///
-/// On a machine shared with other users, another local user can read the authorization URL from the
-/// list of processes while the browser opens. This is inherent to loopback flows (RFC 8252); PKCE
-/// keeps the code useless to them.
+/// On a machine shared with other accounts (sign-in, link and reauthentication alike): the browser
+/// is opened with the launch address, so the state, the PKCE challenge and the nonce are in no
+/// process's arguments. On Linux (with a readable `/proc/net`) and macOS (with `/usr/sbin/lsof`)
+/// the server accepts connections of this program's own user id (or of root) only, and one of
+/// another account, or from an address that is not 127.0.0.1 or ::1, ends the flow. An answer is
+/// taken no sooner than 3 seconds after the launch address was fetched. Windows relies on per-user process protection; an administrator can see
+/// everything. Android and iOS have no check: the browser is opened through the system and apps
+/// are sandboxed from each other. Anywhere else, or when that lookup fails, the answer is held until 15 seconds after
+/// the launch and a second fetch of the launch address ends the flow. A flow that is ended this way
+/// throws `argument-error` (the `cause` is the `SecureFlowRefused`). A program that runs as the same
+/// account is not kept out; see "What it does not protect against" in the `secure_flow` README.
+///
+///
+/// With [requireAccountCheck] (`SecureFlowAccountCheck.runWithAccountCheck` of `secure_flow`) the flow runs on the loopback
+/// server only where the system tells which account of the computer a connection belongs to, and
+/// throws `operation-not-supported-in-this-environment` before anything is shown where it cannot
+/// (the `cause` is the `SecureFlowRefused`, whose `accountCheckUnavailable` is true). Pass true
+/// when you link the result to the signed-in user yourself (`linkWithCredential`); the `link...`
+/// methods of `FirebaseUserAuth` always do. It changes nothing for a provider app.
 ///
 /// ```dart
 /// final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
@@ -81,6 +98,7 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
   SecureEnvironment? environment,
   Duration timeout = const Duration(minutes: 5),
   http.Client? httpClient,
+  bool requireAccountCheck = false,
 }) async {
   if (isProviderAppOnly(provider)) {
     presenter = _providerApp(provider, presenter, environment);
@@ -151,6 +169,7 @@ Future<OAuthLoopbackResult> authorizeWithOAuthLoopback(
     presenter: presenter,
     environment: environment,
     timeout: timeout,
+    requireAccountCheck: requireAccountCheck,
     timeoutMessage:
         'The sign-in did not complete within ${timeout.inSeconds} seconds: no sign-in '
         'redirect came back, or the code exchange did not finish in time.',
@@ -315,10 +334,12 @@ OAuthLoopbackResult _fromTokens(
   );
 }
 
-/// Throws `missing-or-invalid-nonce` when [idToken] has a `nonce` claim that is not
-/// [hashedNonce], or, when [required], none. Without [required] (a token from the code exchange,
-/// which PKCE ties to this request) a token without the claim passes: Firebase checks the raw
-/// nonce of the credential (as the JS SDK leaves the check to the backend).
+/// Throws `missing-or-invalid-nonce` when [idToken] cannot be read as a JWT, when it has a `nonce`
+/// claim that is not [hashedNonce], or, when [required], none. Without [required] (a token from
+/// the code exchange, which PKCE ties to this request) a readable token without the claim passes:
+/// Firebase checks the raw nonce of the credential (as the JS SDK leaves the check to the
+/// backend). A token that cannot be read never passes: nothing here could tell whether it carries
+/// another nonce.
 void _checkNonce(
   String? idToken,
   String? hashedNonce, {
@@ -327,7 +348,15 @@ void _checkNonce(
   if (idToken == null || hashedNonce == null) {
     return;
   }
-  final Object? nonce = _claimsOf(idToken)?['nonce'];
+  final Map<String, Object?>? claims = unverifiedJwtClaims(idToken);
+  if (claims == null) {
+    throw const FirebaseAuthException(
+      code: 'missing-or-invalid-nonce',
+      message:
+          'The ID token is not a JWT, so its nonce cannot be compared with the one sent.',
+    );
+  }
+  final Object? nonce = claims['nonce'];
   if (nonce == null && required) {
     throw const FirebaseAuthException(
       code: 'missing-or-invalid-nonce',
@@ -373,9 +402,13 @@ Future<Map<String, Object?>> _exchange(
         message: 'The code exchange did not answer in time.',
       );
     } on Object catch (e) {
+      // The text of the error is the app's own (it can name a URL, a secret or an answer of its
+      // server), so only its type is in the message; the error itself is the cause.
       throw FirebaseAuthException(
         code: 'invalid-credential',
-        message: 'The code exchange failed: $e',
+        message:
+            'The code exchange failed: exchangeCode threw a ${e.runtimeType}.',
+        cause: e,
       );
     }
   }
@@ -448,25 +481,9 @@ Future<Map<String, Object?>> _exchange(
   return body;
 }
 
-/// The S256 code challenge of RFC 7636: the unpadded base64url of the SHA-256 of the verifier.
+/// The SHA-256 of [value] as lowercase hex: the hashed nonce sent to the provider.
 String _sha256Hex(String value) =>
     sha256.convert(utf8.encode(value)).toString();
-
-/// The claims of a JWT, without checking its signature (the Firebase backend checks it), or null if it is not one.
-Map<String, Object?>? _claimsOf(String jwt) {
-  final List<String> parts = jwt.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
-}
 
 /// How long a request of the code exchange may take before it fails with `network-request-failed`.
 const Duration _networkTimeout = Duration(seconds: 30);

@@ -146,6 +146,7 @@ class FirebaseAnalytics {
       random: _random,
     );
     _activeSince = _clock();
+    _resumedAt = _activeSince!;
     // A deleted app's name throws, so a deleted app is refused here: its onDeleteApp would never fire.
     final String _ = app.name;
     _appDeleted = app.onDeleteApp.listen((String _) => _closeQuietly());
@@ -243,6 +244,12 @@ class FirebaseAnalytics {
   DateTime? _activeSince;
   int _engagedMicros = 0;
 
+  /// When the client was created or the app last became active.
+  late DateTime _resumedAt;
+
+  /// While the app is inactive, how long it was active from [_resumedAt] until it went inactive.
+  int _lastStretchMicros = 0;
+
   String get _stateKey => '${app.name}/$measurementId/state';
   String get _queueKey => '${app.name}/$measurementId/queue';
 
@@ -298,12 +305,22 @@ class FirebaseAnalytics {
       final int sessionCount = newSession
           ? min(previousCount + 1, maxSessionCount)
           : max(previousCount, 1);
+      final int engagementMs = _engagementMs(now, peek: true);
+      // A new session counts, of the engagement of its first event, only the part since the app last
+      // started or resumed, when that came after the previous event: the rest was spent in the session
+      // that ended. A session whose progress is not known stays so.
+      final SessionEngagement? engagement = newSession
+          ? const SessionEngagement().after(
+              name,
+              min(_engagementSinceResume(now, last), engagementMs),
+            )
+          : _state.engagement?.after(name, engagementMs);
       final QueuedEvent event = QueuedEvent(
         name: name,
         parameters: <String, Object>{
           ...merged,
           'session_id': sessionId,
-          'engagement_time_msec': _engagementMs(now, peek: true),
+          'engagement_time_msec': engagementMs,
         },
         timestampMicros: nowMicros,
         context: _context(),
@@ -311,6 +328,7 @@ class FirebaseAnalytics {
           number: sessionCount,
           sessionStart: newSession,
           firstVisit: newSession && previousCount == 0,
+          engaged: engagement?.engaged,
         ),
       );
       final String clientId = await _clientId();
@@ -325,7 +343,8 @@ class FirebaseAnalytics {
       _state
         ..sessionId = sessionId
         ..lastEventMicros = nowMicros
-        ..sessionCount = sessionCount;
+        ..sessionCount = sessionCount
+        ..engagement = engagement;
       _enqueue(event);
       await _saveState();
       _scheduleSend();
@@ -477,12 +496,21 @@ class FirebaseAnalytics {
   /// Sets consent; a null argument leaves that consent as it is. Kept in the store. [getConsent] reads it
   /// back.
   ///
-  /// - [adUserData] and [adPersonalization] are sent as the `consent` of each request logged afterwards.
-  ///   Until one of them is set, no `consent` is sent and Google Analytics keeps what it has for the client.
+  /// Each event keeps the advertising consents in force when it was logged, and is sent with them, also when
+  /// they change before the event leaves. How they are sent depends on the transport:
+  ///
+  /// - [adUserData] and [adPersonalization]: over [AnalyticsTransport.relay] and
+  ///   [AnalyticsTransport.direct], the `consent` field of the request. Until one of them is set, no
+  ///   `consent` is sent and Google Analytics keeps what it has for the client. Over
+  ///   [AnalyticsTransport.gtag], `gcd`, `npa` (from [adPersonalization]) and `dma_cps`, as gtag.js sends
+  ///   them.
   /// - [analyticsStorage]: while [ConsentStatus.denied], nothing is queued or sent, the queue is dropped, and
-  ///   [appInstanceId] and [sessionId] are null. The protocol has no field for it, and gtag's cookieless
-  ///   pings have no equivalent here.
-  /// - [adStorage] is kept but changes nothing: the client collects no advertising identifier.
+  ///   [appInstanceId] and [sessionId] are null, whatever the transport. The Measurement Protocol has no
+  ///   field for it, and gtag's cookieless pings have no equivalent here. Over [AnalyticsTransport.gtag],
+  ///   whether it was granted or never set goes in `gcd`.
+  /// - [adStorage]: the Measurement Protocol has no field for it, so over [AnalyticsTransport.relay] and
+  ///   [AnalyticsTransport.direct] it is kept and changes nothing. Over [AnalyticsTransport.gtag] it goes in
+  ///   `gcs` and `gcd`. The client collects no advertising identifier either way.
   Future<void> setConsent({
     ConsentStatus? adUserData,
     ConsentStatus? adPersonalization,
@@ -535,7 +563,8 @@ class FirebaseAnalytics {
         ..userProperties = <String, String>{}
         ..sessionId = null
         ..lastEventMicros = null
-        ..sessionCount = 0;
+        ..sessionCount = 0
+        ..engagement = null;
       _stateUnreadable = false;
       // The queue first: after a crash between the two writes, the old user's events must not go out
       // under the new client id.
@@ -582,12 +611,14 @@ class FirebaseAnalytics {
     final DateTime now = _clock();
     if (active) {
       _activeSince = now;
+      _resumedAt = now;
     } else {
       final DateTime? since = _activeSince;
       if (since != null) {
         _engagedMicros += max(0, now.difference(since).inMicroseconds);
       }
       _activeSince = null;
+      _lastStretchMicros = max(0, now.difference(_resumedAt).inMicroseconds);
       unawaited(flush().catchError((Object _) {}));
     }
     _active = active;
@@ -618,16 +649,32 @@ class FirebaseAnalytics {
 
   /// Sends what is queued, as [flush] does, saves the state and releases the HTTP client. Calls made before
   /// it complete. Calls made once it is called, also while it is still sending, throw a [StateError]; [flush]
-  /// and [setAppActive] do nothing then. Idempotent: calling it again returns the same future. It runs by
-  /// itself when the app is deleted.
-  Future<void> close() => _closing ??= _close();
+  /// and [setAppActive] do nothing then. Idempotent: calling it again returns the same future, whatever
+  /// [flush] says. It runs by itself when the app is deleted, with [flush].
+  ///
+  /// With [flush] false nothing more is sent: the queued events are dropped, from the store too (kept there,
+  /// the next instance on the store would send them), and a request whose tokens are being read does not
+  /// leave. A request already on its way is not called back. The rest of the state is saved. For a caller
+  /// that knows the events no longer belong to the user the app's providers now answer for.
+  ///
+  /// With [keepUnsent] false the queue is sent as with [flush], and what the sending did not deliver (a
+  /// request that failed) is dropped the same way instead of being kept for the next instance on the store.
+  /// For a caller whose next instance may serve another user.
+  Future<void> close({bool flush = true, bool keepUnsent = true}) =>
+      _closing ??= _close(flush: flush, keepUnsent: keepUnsent);
 
-  Future<void> _close() async {
+  Future<void> _close({required bool flush, required bool keepUnsent}) async {
     // Not awaited: cancelling a broadcast subscription takes effect at once.
     unawaited(_appDeleted.cancel());
-    await _flush();
+    if (flush) {
+      await _flush();
+    }
     await _locked(() async {
       _closed = true;
+      if (!flush || !keepUnsent) {
+        // A request between its tokens and the wire asks stillWanted, which sees the new generation.
+        _dropQueue();
+      }
       _batchTimer?.cancel();
       _retryTimer?.cancel();
       _queueSaveTimer?.cancel();
@@ -785,6 +832,20 @@ class FirebaseAnalytics {
     return min(max(micros ~/ 1000, 1), options.sessionTimeout.inMilliseconds);
   }
 
+  /// The engagement, in milliseconds, since the client was created or the app last became active, when
+  /// that was after [lastEventMicros] (the previous event, null when there was none); 0 otherwise. While the
+  /// app is inactive it is the time from then until the app went inactive.
+  int _engagementSinceResume(DateTime now, int? lastEventMicros) {
+    if (lastEventMicros != null &&
+        _resumedAt.microsecondsSinceEpoch <= lastEventMicros) {
+      return 0;
+    }
+    final int micros = _active
+        ? max(0, now.difference(_resumedAt).inMicroseconds)
+        : _lastStretchMicros;
+    return micros ~/ 1000;
+  }
+
   void _enqueue(QueuedEvent event) {
     _queue.add(event);
     if (_queue.length > options.maxQueuedEvents) {
@@ -898,9 +959,23 @@ class FirebaseAnalytics {
         }
         // The transport may need more than one request for a batch; each request's events leave the queue
         // once it is delivered, and the first that fails stops the rest.
-        for (final OutgoingRequest request in _sender.requests(
-          batch.outgoing,
-        )) {
+        final EncodedBatch encoded = _sender.requests(batch.outgoing);
+        if (encoded.dropped.isNotEmpty) {
+          // Events that no request can carry (too large, or an encoding that throws) leave the queue now,
+          // so they cannot hold back the events behind them.
+          await _locked(() async {
+            if (batch.generation != _queueGeneration) {
+              return;
+            }
+            for (final DroppedEvent dropped in encoded.dropped) {
+              if (_queue.remove(dropped.event)) {
+                _warn(dropped.warning);
+              }
+            }
+            _markQueueDirty();
+          }, allowClosed: true);
+        }
+        for (final OutgoingRequest request in encoded.requests) {
           final SendOutcome outcome = await _sender.send(
             request,
             // Asked just before the request leaves, after the tokens were read: a switch turned off, a
@@ -1009,7 +1084,12 @@ class FirebaseAnalytics {
       jsonEncode(_requestBody(clientId, events, context)),
     );
     return _Batch(
-      OutgoingBatch(clientId: clientId, events: events, json: body),
+      OutgoingBatch(
+        clientId: clientId,
+        events: events,
+        json: body,
+        consent: _state.consent,
+      ),
       _queueGeneration,
     );
   }

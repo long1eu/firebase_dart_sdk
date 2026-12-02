@@ -37,7 +37,7 @@ opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endors
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.0
+  firebase_database_dart_platform: ^0.1.1
 ```
 
 **On Linux** nothing else is needed for the emulator or open rules: Flutter calls `FirebaseDatabaseDart.registerWith()`
@@ -124,9 +124,12 @@ Called again before that, it replaces the whole configuration: `tokenProviderFor
 `persistenceFor` left out of the later call are unset, not kept from the earlier one (a Dart core already installed
 stays). The provider factories are called when a client is created and the `firebase_app_dart` app of the FlutterFire
 app has no provider of that kind yet: while a factory returns null, for every client created (each database, each new
-client after a delete); once it returned a provider, not again for that app. The Dart core of Linux deletes the
-`firebase_app_dart` app with the FlutterFire app, so a delete and create calls the factories again; the native and web
-cores keep that app and its providers.
+client after a delete); once it returned a provider, not again for that app. A `firebase_app_dart` app, its providers
+and the clients on it serve only the FlutterFire app they were made for: one that this package created is deleted with
+the FlutterFire app on every core, so a delete and create calls the factories again; one that somebody else set up is
+kept with its providers, and a provider this package installed on it is taken back with the FlutterFire app; that of
+the default app outside the web is kept with its providers. The factories must return a live provider made for the app
+they are given, not one kept from an earlier app of the name.
 `FirebaseDatabaseDart.clientFor(app)` returns the client behind an instance, for what the official API does not
 have: `onConnected`, `isConnected`, `serverTimeOffset`, `onChildEvents`, `close`.
 
@@ -152,17 +155,52 @@ none. The client keys the cache by app name and database URL, so one directory s
 - The client's warnings and errors (for example that persistence could not be opened and the client runs in memory)
   are printed with `debugPrint` always; its debug and info lines only after `setLoggingEnabled(true)`.
 - `FirebaseApp.delete()` closes the clients of that app on every platform (through `firebase_core`'s
-  `registerService`), except a client created while a delete ran (below).
+  `registerService`).
 - Created again under the same name with the same options, the app's `FirebaseDatabase` objects keep working: the next
   call creates a new client with the settings the object had, also after a second delete and create.
-  `useDatabaseEmulator` called after the delete and before that call takes effect (after a use while the delete ran it
-  throws, as after any first use). `instanceFor(app: newApp)` returns
+  `useDatabaseEmulator` called after the delete and before that call takes effect. `instanceFor(app: newApp)` returns
   the same object, and `clientFor` with the new or the old app object returns the client that object uses.
 - A use while `FirebaseApp.delete()` runs (after `firebase_core` disposed the services, before the core removed the app)
-  creates a client with the object's settings that the delete does not close on the native and web cores (shown on test
-  cores that behave like them): the object keeps using it after the app is created again, and a later delete
-  does not close it either. On the Dart core of Linux the delete closes it, and the next call creates a new one with the
-  same settings.
+  throws `firebase_core`'s `no-app` exception and creates no client, on every core; the object works again once the app
+  is created again. After a delete of a named app that failed, its uses throw `no-app` until a delete succeeds. When this
+  package's first use of the app comes while the delete runs, it cannot tell, and makes clients (one per database used
+  then) that this delete does not close: until then they keep their connection and the token of the deleted app. The
+  first use of any of the app's objects after the delete, or an `instanceFor` that throws the `StateError` below,
+  closes all of them and deletes their `firebase_app_dart` app when it was made for the deleted app (by this package
+  or another one), then goes on as after any delete: a new client, on a new `firebase_app_dart` app with providers the
+  factories return for the app created again (same options), in whichever order the databases are used; `no-app`
+  without an app of the name; the `StateError` below with other options. Deleting that `firebase_app_dart` app also
+  closes, once, the clients another package made on it after finding it. An app set up from outside is kept: the
+  providers installed on it while the delete ran are replaced by ones made for the app created again. With persistence on, the new client opens
+  its cache file only after the closed client released it (`DatabasePersistence.openedAfter`, at most 5 s later), so it
+  is durable as soon as the old client's `close()` finishes, which is normally at once; when that close hangs, the
+  worst case is that 5 s wait plus the 7.5 s the store itself waits for a held file. Without that wait the file was still held: with a new `sqlitePersistence` per call the first
+  calls waited about 7.5 s, or the client kept its data in memory for the session when the file stayed held longer;
+  with one persistence object for every call it always kept its data in memory. A close that takes longer than 5 s
+  leaves those outcomes to the store again.
+- The cache keeps pending writes across a delete and create again, as across a restart: once a new client of the same
+  app name and database owns the cache file, it sends again the writes the closed client had not had acknowledged,
+  with the token of the app created again, although their callers got `database-closed`. `openedAfter` changes only
+  when that happens (at the new client's open, instead of after the 7.5 s wait or, with memory only, at a later
+  start), not which writes are sent.
+- The cache is not scoped to a user. If user A writes offline, the app signs A out (or deletes the app) and user B
+  signs in, B's client sends A's pending writes with B's token, and the security rules judge them as B. The same
+  happens after a restart and when the adapter discards a client. The official Android SDK (cache named by database
+  and app name), the iOS SDK (cache directory named by host and namespace) and the JS SDK (no disk cache; its queued
+  writes live in the connection) do not scope the cache per user either; the Android and iOS SDKs also restore and
+  resend persisted writes on startup, with whatever token the new session has (sources in the
+  `firebase_database_dart` changelog entry). Two ways out: (1) have `persistenceFor` return a persistence for a
+  directory chosen per uid (it is called at every client creation but only receives the cache size, so read the
+  current uid from your own state, e.g. a variable your sign-in code sets before it creates the app again), so
+  that each user's writes stay in that user's file; (2) call `clearSqlitePersistence` (from
+  `firebase_database_dart_sqlite`) for the old user's directory, app name and database URL after the old client's
+  `close()` finished and before the next client is created, which drops that user's unsent offline writes.
+- When the persistence or client factory throws, the `firebase_app_dart` app that this package created for that use
+  is deleted, so an app created while the delete ran is not left for the app created again.
+- A `DatabaseReference` or `Query` made before a delete reaches the client through its `FirebaseDatabase` object at
+  each call: after the delete its `get`, `set`, `onValue` and transactions throw `no-app` (a listen started then gets
+  it as an error event; one started before the delete ends, without an error, when the delete closes its client), and
+  after the app is created again they use the new client.
 - When the `firebase_app_dart` app of the name is deleted directly and the FlutterFire app is kept, the next call
   creates a new client with the object's settings.
 - Created again under the same name with other options (any field that `FirebaseOptions ==` compares; `recaptchaSiteKey`
@@ -170,11 +208,9 @@ none. The client keys the cache by app name and database URL, so one directory s
   Firebase app ... was deleted and created again with other options"), for the database the earlier app used and for any
   other: `instanceFor(app: newApp, databaseURL: anyUrl)`, `clientFor` with the new or the old app object, with or
   without a URL, and the old object's `get`, `set`, `goOnline`, `goOffline` and `purgeOutstandingWrites` (a listen of
-  `onValue` gets it as an error event). An old object used while the delete ran is the exception on the native and web
-  cores: it keeps the client made then, with the earlier app's options and its settings, and its calls work. No client
-  without the settings made before the delete is created. `ref`, `useDatabaseEmulator` and `setPersistenceEnabled` need
-  no client and do not throw. The tests show this on the Dart core and on test cores that behave like the native ones
-  and like the web one.
+  `onValue` gets it as an error event). No client without the settings made before the delete is created. `ref`,
+  `useDatabaseEmulator` and `setPersistenceEnabled` need no client and do not throw. The tests show this on the Dart
+  core and on test cores that behave like the native ones and like the web one.
 - Instances are never released, so after such a recreate the name throws for the rest of the process; creating the app
   again with the earlier options makes it work again. To use other options, give the app another name, or restart the
   app. A test suite that, in one process, uses a database of an app name and later creates that name again with other

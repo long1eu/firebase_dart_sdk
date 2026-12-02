@@ -51,7 +51,8 @@ FirebaseApp exampleApp([String name = defaultFirebaseAppName]) {
 /// added when the value has none. The program stops with a message when the
 /// variable is not set.
 String emulatorHost() {
-  final String? host = FirebaseDatabase.emulatorHostFromEnvironment;
+  final String? host = Platform.environment['FIREBASE_DATABASE_EMULATOR_HOST']
+      ?.trim();
   if (host == null || host.isEmpty) {
     stderr.writeln(
       'Set FIREBASE_DATABASE_EMULATOR_HOST=host:port (see example/common.dart).',
@@ -109,9 +110,12 @@ FirebaseDatabase emulatorDatabase({
   String? mockUserToken,
   String appName = defaultFirebaseAppName,
 }) {
-  return FirebaseDatabase(
+  // `host:port`, an IPv6 host in brackets; Uri gives the host without them.
+  final Uri emulator = Uri.parse('http://${emulatorHost()}');
+  return FirebaseDatabase.emulator(
     exampleApp(appName),
-    emulatorHost: emulatorHost(),
+    host: emulator.host,
+    port: emulator.port,
     mockUserToken: mockUserToken,
   );
 }

@@ -24,13 +24,19 @@ The project has one maintainer.
 
 ## Which versions get fixes
 
-The latest release of each package on pub.dev. Older versions are not patched; the fix is in the next release.
+The latest release of each package on pub.dev, and `main`. Older versions are not patched; the fix is in the next release.
 
 ## What is in scope
 
-The packages published from this repository: `cloud_firestore_dart`, `cloud_firestore_dart_sqlite`,
-`cloud_firestore_dart_platform`, `cloud_firestore_dart_flutterfire`, `firebase_auth_dart_platform`,
-`firebase_app_dart`, `firebase_auth_providers_dart` and `firebase_admin_dart`.
+The packages published from this repository (the list with their versions is in the [README](README.md)):
+`cloud_firestore_dart`, `cloud_firestore_dart_sqlite`, `cloud_firestore_dart_platform`,
+`cloud_firestore_dart_flutterfire`, `firebase_app_dart`, `firebase_auth_providers_dart`,
+`firebase_auth_dart_platform`, `firebase_auth_secure_storage_dart`, `firebase_auth_secure_storage_flutter`,
+`secure_flow`, `google_sign_in_dartio`, `firebase_storage_dart`, `firebase_storage_dart_platform`,
+`firebase_database_dart`, `firebase_database_dart_sqlite`, `firebase_database_dart_platform`,
+`firebase_remote_config_dart`, `firebase_remote_config_dart_platform`, `firebase_installations_dart`,
+`firebase_error_reporting_dart`, `firebase_app_check_dart`, `firebase_ai_dart` and `_firebase_transport_dart`, and the
+packages that are on `main` and not yet published (Analytics, Functions, Data Connect). The Sign in with Apple server in `examples/cloud_functions` is in scope as reference code.
 
 Problems in the Firebase backend, in the official Firebase SDKs or in the Firestore emulator belong to Google:
 <https://www.google.com/about/appsecurity/>.

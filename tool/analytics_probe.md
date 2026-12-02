@@ -32,10 +32,11 @@ dates them in the past.
 
 ## The validation-only checks (production kit)
 
-Steps 1b to 1j are step 6 of [analytics_spec.md](../docs/analytics_spec.md): one body each, to the validation
-server only and in strict mode, for an open question of [analytics_protocol.md](../docs/analytics_protocol.md),
-section 10. The validation server records nothing. Each step prints "Accepted" or the messages of the refusal,
-and none of them stops the run.
+Steps 1b to 1r are step 6 of [analytics_spec.md](../docs/analytics_spec.md): one body each (1r a few), to the
+validation server only and in strict mode, for an open question of
+[analytics_protocol.md](../docs/analytics_protocol.md), section 10. The validation server records nothing. Each
+step prints "Accepted" or the messages of the refusal, with the maximum a message states, and none of them
+stops the run. Steps 1k to 1r follow up the run of 2026-11-29 (run tag 6txypr); section 10 has its answers.
 
 | Step | Question | Body |
 |---|---|---|
@@ -45,9 +46,18 @@ and none of them stops the run.
 | 1g | 4, control | a text value of 101 ASCII characters: if this is not refused, strict mode does not check value lengths and 1h tells nothing |
 | 1h | 4 | a text value of 100 characters `ă`: 200 bytes of UTF-8, 600 characters percent-encoded. Accepted means code points are counted |
 | 1i, 1j | 5 | bodies of exactly 130,000 and 133,120 bytes, padded with the items of `view_item_list` events |
+| 1k, 1l, 1m | 3 | a `page_location` of 300, 420 and 999 characters, to locate the maximum between 101 and 1000 |
+| 1n, 1o, 1p | 4 | 50, 34 and 33 characters `ă`: 100, 68 and 66 bytes of UTF-8; 300, 204 and 198 percent-encoded. 50 accepted means bytes are counted; all refused fits the encoded length; 33 accepted and 34 refused means about three units a character, neither |
+| 1q | 5 | a body of exactly 129,999 bytes, the largest the client sends |
+| 1r | 5 | only if 1q is refused for its size: a bisection between 60,000 and 129,999 bytes, to within 512 bytes and in at most 10 requests, built like 1i |
 
-`--print` lists these steps with the size of each body. Question 2 (the country) is read in the reports; see the
-checklist.
+After step 1r the probe prints a summary for section 10: for question 3 the largest length accepted, the
+smallest refused and the stated maximum; for question 4 how many units an `ă` counts, against the limit the
+control 1g states, and which reading fits (code points, UTF-8 bytes or the percent-encoded length); for
+question 5 the bracket of the largest accepted body.
+
+`--print` lists these steps with the size of each body; the bodies of 1r are built during the run. Question 2
+(the country) is read in the reports; see the checklist.
 
 ## The control
 
@@ -71,7 +81,8 @@ negative result as inconclusive.
 - It creates nothing: no property, stream, secret or custom dimension.
 - The API secret comes from `GA_API_SECRET` and is never printed or stored. The probe prints only the status
   and content type of a refused request. Validation messages are printed with the secret (in its plain,
-  URL-encoded and HTML-escaped forms) and control characters removed. An error prints only its type, since its
+  URL-encoded and HTML-escaped forms) and control characters removed, and cut to 300 characters: a longer one
+  loses its middle and keeps its last 80, where the server states the maximum. An error prints only its type, since its
   message could quote the URL. An unknown argument prints only the option's name.
 - Requests go only to `www.google-analytics.com`, or to `region1.google-analytics.com` with `--region=eu`.
   Redirects are not followed. A refused request is not retried, and at most 64 KiB of an answer is read.
@@ -104,10 +115,12 @@ Options:
 
 - `--control-client-id=ID` sends the reporting events under a client id from gtag.js too (see The control).
 - `--region=eu` sends to `region1.google-analytics.com`.
+- `--validate-only` (with `--yes`) stops before `/mp/collect`: only the validation server is asked, and nothing is
+  recorded.
 - `--print` prints the three request bodies and exits. It needs no secret.
 - `--help` prints the usage.
 
-Exit codes: 0 when all three requests were accepted, 2 when it sent nothing for lack of `--yes`, 64 for a bad
+Exit codes: 0 when all three requests were accepted (or, with `--validate-only`, when step 1 was), 2 when it sent nothing for lack of `--yes`, 64 for a bad
 argument or a missing variable, and 1 when a request failed or was refused.
 
 ## Recording the result
@@ -118,7 +131,7 @@ The probe ends with a checklist. Write the answers into
 1. Did the events of the generated `client_id` appear in DebugView? In Realtime? In the standard reports after
    24 to 48 hours? And those of the control?
 2. Which country was reported, if any? The probe sends no location and no device block.
-3. What steps 1b to 1j printed, each under its question (see the table above).
+3. What steps 1b to 1r printed, each under its question (see the table above), and the summary after them.
 
 A 2xx answer from `/mp/collect` proves only that the request arrived. The endpoint answers 2xx even for data it
 does not process.
@@ -129,7 +142,14 @@ server, using a copy of the script pointed at that server, in six cases: valid a
 validation messages that echo the secret and a terminal escape, a 302 whose body echoes the secret, a 400, a
 500 from the validation server, and an answer that never comes. The secret did not appear in any output. An
 independent review of its secret handling and of how misleading its results could be found the missing
-control and the unredacted server text, both fixed here. It has not been run against Google Analytics.
-The validation-only checks were run the same way against a local fake server, which refused some of them and
-echoed the secret in a message: every check ran, none stopped the run, the two size bodies arrived at exactly
-130,000 and 133,120 bytes, and the secret did not appear in the output.
+control and the unredacted server text, both fixed here. The validation-only checks 1b to 1j were run the same way against a local fake server, which refused some of
+them and echoed the secret in a message: every check ran, none stopped the run, the two size bodies arrived at
+exactly 130,000 and 133,120 bytes, and the secret did not appear in the output. The maintainer ran it against
+Google Analytics on 2026-11-28 (run tag 22tjj8) and 2026-11-29 (6txypr), and with
+`--validate-only` on 2026-11-30 (um4u3n); the results are in
+[analytics_protocol.md](../docs/analytics_protocol.md), sections 5 and 10.
+
+Steps 1k to 1r, the summary and the longer message tail ran against Google Analytics in um4u3n only. Unit tests in `tool/analytics_probe_test` check them with a fake validation server and no
+network: the bodies of every step, the message tail and its redaction, the bisection (within 512 bytes in at
+most 10 requests, and when it is skipped or stops), and the readings of the summary. Run them with
+`cd tool/analytics_probe_test && dart pub get && dart test`.

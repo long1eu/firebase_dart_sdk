@@ -1,5 +1,17 @@
 ## Unreleased
 
+- Docs and example: an app in users' hands uses `AnalyticsTransport.gtag` (still experimental: an undocumented endpoint), a server `direct`, and
+  `relay` is for who wants App Check or sign-in in front.
+- Added `close(flush: false)`: closes without sending. The queued events are dropped, from the store too, so that
+  the next instance on that store does not send them, and a request whose tokens are being read does not leave; the
+  rest of the state is saved. For a caller that knows the events no longer belong to the user the app's providers
+  now answer for. `close()` still sends the queue first.
+- Added `close(keepUnsent: false)`: sends the queue as `close()` does, then drops what a failed request did not
+  deliver, from the store too, instead of keeping it for the next instance on that store.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
+  tested with.
+- The loopback rule of a relay over http and of the tokens is the transport's: `127.x.y.z` with each part at most
+  255 and without a leading zero, `localhost`, and `::1` in any spelling. `127.999.1.1` is no longer loopback.
 - Added `AnalyticsErrorCode` and `FirebaseAnalyticsException.errorCode`, the typed form of `code`.
 - `errorCode` and `kind` are new members of `FirebaseAnalyticsException`; a class that implements it must add them.
 - Added `FirebaseAnalytics.test` for the clock and random hooks (and the HTTP client). `httpClient` stays supported on the main constructor (a proxy or custom TLS).
@@ -8,6 +20,19 @@
   gtag.js's undocumented `/g/collect` without an API secret (docs/analytics_gtag.md). `AnalyticsTransport` is
   sealed, so a `switch` over it needs a `GtagTransport` case. The state now counts sessions, and a queued event
   keeps where it stands in its session; both are read back from stores written by earlier versions.
+- The gtag transport sends `gcd` and `dma_cps`, so a denied `ad_user_data` reaches Google; an event queued before
+  `ad_storage` was kept is sent with the `ad_storage` in force now; `seg` follows an approximation of the
+  engaged-session rule of Google Analytics 4, kept across runs; `purchase` carries `_c=1`; an event whose query
+  would pass 8,000 bytes goes in the body. A stored event whose session facts or `ad_storage` cannot be read is
+  sent with them unknown instead of being dropped.
+- Added the warning `EventNotEncoded`. Over the gtag transport, an event the encoder cannot encode is dropped with
+  it (its name and the error type only), and the rest of its batch is sent, instead of the batch being retried
+  until it expired and holding back every later event. The 130,000-byte cap of a gtag request is checked on the
+  body as sent, after percent-encoding, which can split a batch into more requests; an event too large for a
+  request of its own once encoded is dropped with `StoredEventTooLarge`. The first event of a new session counts
+  towards `seg` the engagement since the app last started or became active, when that came after the previous
+  event, so a resumed session is no longer undercounted. `AnalyticsWarning` is sealed: a `switch` over it needs
+  an `EventNotEncoded` case.
 
 ### Breaking (unreleased API)
 

@@ -53,7 +53,7 @@ final class FacebookLoginManagerRunner: FacebookLoginRunning {
 /// login it reads the ID token and logs out of the SDK, so the SDK keeps no session of its own.
 ///
 /// One sign-in at a time per engine (one plugin instance each). A `cancel` answers the pending
-/// sign-in with `canceled` at once. The SDK cannot close its login screen, so the plugin stays
+/// sign-in with `appCanceled` at once (the code of a cancel by the app). The SDK cannot close its login screen, so the plugin stays
 /// busy until the SDK calls back for that login (when the person closes the screen or comes back
 /// to the app; the SDK reports both as a cancel), then drops that late answer and is free: no
 /// second login starts while the first may still be on screen.
@@ -107,7 +107,7 @@ public class SecureFlowFlutterFacebookPlugin: NSObject, FlutterPlugin,
       if let args = call.arguments as? [String: Any], let generation = args["generation"] as? Int,
         let request = active, request.generation == generation
       {
-        request.finish(.failure(FacebookSignInFailure("canceled")))
+        request.finish(.failure(FacebookSignInFailure("appCanceled")))
       }
       result(nil)
     default:

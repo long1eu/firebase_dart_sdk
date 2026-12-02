@@ -1,11 +1,5 @@
 ## Unreleased
 
-- `defaultStoragePrefix` and `defaultSqlite3Wasm` name the defaults of `sqliteOpener`; `setupWebOpfsWorker` is the
-  file name of the OPFS worker that `setup_web` writes.
-- `SqliteWebSetupException.toString` names the problem and the cause; `SqliteOpfsException.toString` shows the result
-  code.
-- `sqliteOpener()` on the Dart VM without a `directory` throws an `ArgumentError` that says what to pass.
-- Docs: who owns the opened database and the order of terminate and clear.
 - `SqliteWebOptions` groups the browser settings: `sqliteOpener(web: SqliteWebOptions(opfsWorker: ...))`. The flat
   `sqlite3Wasm`, `opfsWorker`, `storagePrefix`, `lockTimeout` and `acceptIndexedDbWriteLoss` arguments keep working;
   passing `web` together with one of them is an `ArgumentError`. Migration: move the flat arguments into
@@ -21,6 +15,17 @@
 - `openWithMemoryFallback` falls back on a `SqliteCacheLockedException` cause. A `failed-precondition` whose cause is
   another `SqliteCacheException` is now rethrown; one without such a cause (another opener's lock) still falls back
   until the next breaking release.
+
+## 0.1.4
+
+- `defaultStoragePrefix` and `defaultSqlite3Wasm` name the defaults of `sqliteOpener`; `setupWebOpfsWorker` is the
+  file name of the OPFS worker that `setup_web` writes.
+- `SqliteWebSetupException.toString` names the problem and the cause; `SqliteOpfsException.toString` shows the result
+  code.
+- `sqliteOpener()` on the Dart VM without a `directory` throws an `ArgumentError` that says what to pass.
+- Docs: who owns the opened database and the order of terminate and clear.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.0`, the version this package is developed and
+  tested with.
 
 ## 0.1.3
 

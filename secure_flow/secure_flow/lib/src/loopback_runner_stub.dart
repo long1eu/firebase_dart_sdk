@@ -8,6 +8,11 @@ Future<T> runOnLoopback<T>(
   required Duration timeout,
   Duration? reportedTimeout,
   Future<void>? cancel,
-}) async => throw UnsupportedError(
-  'The loopback server of secure_flow needs dart:io (desktop and command line).',
-);
+  Duration? hold,
+}) async => throw UnsupportedError(_needsIo);
+
+/// The check of the account needs `dart:io` too.
+Future<void> ensureAccountCheck() async => throw UnsupportedError(_needsIo);
+
+const String _needsIo =
+    'The loopback server of secure_flow needs dart:io (desktop and command line).';

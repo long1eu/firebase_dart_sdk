@@ -1,4 +1,27 @@
-## Unreleased
+## 0.2.4
+
+- `FirebaseAppHost` (`bool get isCurrent`) and, on `FirebaseApp`, `host` and `outlivedHost`: a marker for host
+  bindings, the packages that create a `FirebaseApp` for an app of another framework (for example a FlutterFire app)
+  and delete it with that app. The binding passes `host` to `FirebaseApp.withOptions` (it cannot be set later, so an
+  app is never listed without it); `outlivedHost` is true when that host is no longer current (its `isCurrent` is false, or throws), which tells any binding that finds the app that
+  its host says it is no longer current. Nothing in this package acts on the marker, and `delete()` keeps it.
+- `FirebaseApp.installAuthProvider(provider, {host})` and `installAppCheckProvider(provider, {host})` set a provider
+  together with the host it was made for; `authProviderHost`, `appCheckProviderHost`, `authProviderOutlivedHost` and
+  `appCheckProviderOutlivedHost` read that back. The `authProvider` and `appCheckProvider` setters work as before
+  and clear the host of their slot; code that wraps the provider it read installs the wrapper with
+  `installAuthProvider(wrapper, host: app.authProviderHost)` (and the same for App Check) to keep it.
+- `FirebaseOptions.androidPackageName` and `androidCertSha1` (with `iosBundleId`, which existed) name the app to an
+  API key limited to it in Google Cloud. `FirebaseOptions.apiKeyHeaders` gives the headers (`X-Android-Package`,
+  `X-Android-Cert`, `X-Ios-Bundle-Identifier`; none on the web), which the services send with the key to Google.
+  A malformed Android value throws an `ArgumentError` in `fromJson`, `copyWith` and `FirebaseApp.withOptions`; an
+  `iosBundleId` that cannot be a bundle id is not sent. An `iosBundleId` that was only stored before is now sent. A class
+  that `implements FirebaseOptions` without `noSuchMethod` has to add the new members.
+- `FirebaseOptions.setAndroidApp` gives the Android values to options that have none of their own, such as those made
+  from FlutterFire's.
+- No change for an app that nobody gives a host. A class that `implements FirebaseApp` (a test double) without
+  `noSuchMethod` has to add the new members.
+
+## 0.2.3
 
 - `DuplicateAppException`, `NoAppException` and `AppDeletedException`: `FirebaseException` subtypes (codes
   `duplicate-app`, `no-app`, `app-deleted`, plugin `core`) that `Firebase.app`, `Firebase.initializeApp`,
@@ -18,9 +41,6 @@
 - `AppCheckTokenResult` has `==` and `hashCode` (token and error).
 - Documentation: stream semantics of `onDeleteApp` and `onDataCollectionChange` (broadcast, no replay, closed on
   delete). The library comments use `@docImport` instead of imports that only the documentation needs.
-
-## 0.2.3
-
 - Doc comments of `isAutomaticDataCollectionEnabled` name its reader.
 - Documentation: point S8 of the provider contract: a `getToken(forceRefresh: true)` that cannot run answers with
   the cached token when it is still valid, with no error; callers never throttle forced refreshes themselves. S2

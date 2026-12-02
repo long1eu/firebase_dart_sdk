@@ -6,10 +6,12 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show checkOrigin;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
-import 'package:firebase_installations_dart/src/http_rules.dart';
 import 'package:firebase_installations_dart/src/record.dart';
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../support/fis_sec_io.dart';
@@ -29,6 +31,10 @@ void main() {
       'http://127.0.0.1:8080': 'http://127.0.0.1:8080',
       'http://127.255.10.3:1': 'http://127.255.10.3:1',
       'http://[::1]:9000': 'http://[::1]:9000',
+      // Wider than the earlier copy (only the literal `::1`): every spelling of ::1, canonical.
+      'http://[0:0:0:0:0:0:0:1]:9000': 'http://[::1]:9000',
+      'http://[::0001]': 'http://[::1]',
+      'http://[0::1]:1': 'http://[::1]:1',
     };
     for (final MapEntry<String, String> entry in accepted.entries) {
       test('5.11 rule 1: ${entry.key} is accepted as ${entry.value}', () {
@@ -46,6 +52,11 @@ void main() {
       'http://127.0.0.1.evil.example',
       'http://localhost.evil.example',
       'http://[::2]',
+      // Stricter than the earlier copy: an octet with a leading zero (read as octal by some resolvers).
+      'http://127.0.0.01',
+      'http://127.00.0.1',
+      'http://a.localhost',
+      'http://[::ffff:127.0.0.1]',
       'ws://localhost',
       'ftp://example.com',
       'file:///tmp/x',
@@ -482,6 +493,55 @@ void main() {
       },
     );
 
+    test(
+      'the identity of the app is sent, and the own parameters win',
+      () async {
+        const String hex = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
+        final FirebaseApp app = FirebaseApp.withOptions(
+          FirebaseOptions(
+            apiKey: fisSecApiKey,
+            appId: '1:1:ios:abc',
+            projectId: 'demo',
+            androidPackageName: 'com.example.app',
+            androidCertSha1: hex,
+            iosBundleId: 'com.example.app',
+          ),
+          name: 'fis-identity',
+        );
+        addTearDown(app.delete);
+        final FisSecClient client = FisSecClient(fisSecHappyHandler());
+        FirebaseInstallations make({String? package, Uri? origin}) {
+          final FirebaseInstallations made = origin != null
+              ? fisSecInstallations(
+                  app,
+                  store: MemoryKeyValueStore(),
+                  client: client,
+                  serverOrigin: origin,
+                )
+              : FirebaseInstallations(
+                  app,
+                  store: MemoryKeyValueStore(),
+                  httpClient: client,
+                  androidPackage: package,
+                );
+          addTearDown(made.close);
+          return made;
+        }
+
+        await make().getToken();
+        final Map<String, String> sent = client.requests.single.headers;
+        expect(sent['X-Android-Package'], 'com.example.app');
+        expect(sent['X-Android-Cert'], hex);
+        expect(sent['X-Ios-Bundle-Identifier'], 'com.example.app');
+
+        expect(make(package: 'com.example.own').headers, <String, String>{
+          'X-Android-Package': 'com.example.own',
+          'X-Ios-Bundle-Identifier': 'com.example.app',
+        });
+        expect(make(origin: Uri.parse('http://127.0.0.1:1')).headers, isEmpty);
+      },
+    );
+
     test('5.11 rule 4: a header not given is not sent', () async {
       final FisSecClient client = FisSecClient(fisSecHappyHandler());
       final FirebaseInstallations installations = fisSecInstallations(
@@ -629,6 +689,28 @@ void main() {
     }
 
     test(
+      '5.11 rule 5: a create answer from another origin (a followed redirect) is invalid-response '
+      'with its status and is not retried',
+      () async {
+        final FisSecClient client = FisSecClient(
+          (FisSecRequest r) =>
+              _FromElsewhere(Stream<List<int>>.value(utf8.encode('{}')), 503),
+        );
+        final FirebaseInstallations installations = fisSecInstallations(
+          fisSecApp(),
+          store: MemoryKeyValueStore(),
+          client: client,
+        );
+        final InstallationsServerException error = await fisSecFailure(
+          installations.getToken,
+        );
+        expect(error, isFisCode('invalid-response'));
+        expect(error.httpStatus, 503);
+        expect(client.requests, hasLength(1), reason: 'no retry');
+      },
+    );
+
+    test(
       '5.11 rule 5: generate answered 302 is invalid-response, not followed',
       () async {
         final FisSecClient client = FisSecClient(
@@ -733,4 +815,13 @@ void main() {
       },
     );
   });
+}
+
+/// A response that says it came from another origin, as a client that followed a redirect gives.
+final class _FromElsewhere extends http.StreamedResponse
+    implements http.BaseResponseWithUrl {
+  _FromElsewhere(super.stream, super.statusCode);
+
+  @override
+  Uri get url => Uri.parse('https://evil.example/v1/projects/x/installations');
 }

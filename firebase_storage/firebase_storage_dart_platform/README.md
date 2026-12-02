@@ -22,7 +22,7 @@ affiliated with or endorsed by Google or Firebase.
 dependencies:
   firebase_core: ^5.1.0
   firebase_storage: ^14.1.0
-  firebase_storage_dart_platform: ^0.1.0
+  firebase_storage_dart_platform: ^0.2.2
 ```
 
 **On Linux** nothing else is needed for open rules or the emulator: Flutter calls `FirebaseStorageDart.registerWith()`
@@ -58,9 +58,9 @@ FirebaseStorageDart.use(
 );
 ```
 
-Without it, requests carry no user, which is enough for the emulator and for open rules. When the Firestore platform
-package already set up the app (it keeps a `firebase_app_dart` app per FlutterFire app), Storage uses that app and its
-token provider, and `tokenProviderFor` is not called.
+Without it, requests carry no user, which is enough for the emulator and for open rules. When another platform
+package of this repository already set up the app (each keeps a `firebase_app_dart` app per FlutterFire app), Storage
+uses that app and its token provider, and `tokenProviderFor` is called only when that app has no token provider.
 
 ### App Check
 

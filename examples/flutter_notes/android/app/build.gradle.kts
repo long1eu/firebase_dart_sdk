@@ -25,10 +25,20 @@ android {
         versionName = flutter.versionName
     }
 
+    // Every Android example is signed with the shared demo keystore of the repository (password "android"), so a
+    // build from any machine has the SHA-1 registered for the examples in the flutter-sdk project.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../../../../tool/android/demo.keystore")
+            storePassword = "android"
+            keyAlias = "demo"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // The demo keystore as well: these apps are never published.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

@@ -1,3 +1,22 @@
+## 0.1.2 (unreleased)
+
+- The secret store moved, unchanged, to the new package `secure_flow_store`, which has no Firebase dependency:
+  `SecretStore` and `SecretStoreError` are re-exported from there (the same types, so code written for 0.1.1 is
+  unchanged), and `isAvailable()` and `isUnavailable` use its probe and failure split with the same results as before.
+  The integration tests of the store moved with it; this package keeps one of `SecureAuthStorage` on the real store
+  and the one without a session bus. `ffi` is no longer a direct dependency.
+- Linux: a read that finds no session while the default collection is locked (no prompter, a dismissed prompt)
+  throws a `SecureAuthStorageException` whose `isUnavailable` is true, instead of returning null, which looked like a
+  sign-out (and let `migrateFrom` move an older session over it).
+
+- The constraint on `firebase_auth_providers_dart` is `^0.4.2` instead of `^0.4.0`, the version this package is
+  developed and tested with.
+
+## 0.1.1
+
+- The package description is shorter (180 characters at most), as pub.dev scores it.
+- New: `example/main.dart`, the typical use of `SecureAuthStorage` with a fallback file.
+
 ## 0.1.0
 
 - First version: `SecureAuthStorage`, an `AuthStorage` of `firebase_auth_providers_dart` for command line tools and

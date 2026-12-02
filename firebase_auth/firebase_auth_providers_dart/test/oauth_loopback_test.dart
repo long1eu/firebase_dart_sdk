@@ -13,15 +13,42 @@ import 'package:firebase_app_dart/firebase_app_dart.dart' show GetTokenResult;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:test/test.dart';
+import 'package:secure_flow/src/loopback_settings.dart';
+import 'package:secure_flow/src/peer_owner.dart';
+import 'package:test/test.dart' hide test;
 
+import 'at_once.dart';
 import 'harness.dart';
+import 'launch.dart';
 
 /// An unsigned JWT with [claims].
 String _jwt(Map<String, Object?> claims) {
   String part(Object json) =>
       base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
   return '${part(<String, Object?>{'alg': 'none'})}.${part(claims)}.sig';
+}
+
+/// [token] with its payload padded with `=`, as base64 (not base64url of a JWT) writes it. The
+/// claims are the same ones; a `pad` claim makes the length need padding.
+String _padded(String token) {
+  final List<String> parts = token.split('.');
+  final Map<String, Object?> claims =
+      jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))))
+          as Map<String, Object?>;
+  for (int i = 0; ; i++) {
+    final String payload = base64Url.encode(
+      utf8.encode(jsonEncode(<String, Object?>{...claims, 'pad': 'x' * i})),
+    );
+    if (payload.endsWith('=')) {
+      return '${parts[0]}.$payload.${parts[2]}';
+    }
+  }
+}
+
+/// [token] with a header that is JSON but not an object.
+String _withStringHeader(String token) {
+  final List<String> parts = token.split('.');
+  return '${base64Url.encode(utf8.encode(jsonEncode('RS256'))).replaceAll('=', '')}.${parts[1]}.${parts[2]}';
 }
 
 /// The identity provider: `/authorize` redirects to the redirect URL with a code (or what the test sets), `/token`
@@ -48,6 +75,9 @@ class FakeIdentityProvider {
   String? Function(Map<String, String> authorization) nonceClaim =
       (Map<String, String> a) => a['nonce'];
 
+  /// What the token endpoint does to the ID token before it returns it; by default nothing.
+  String Function(String idToken) spoil = (String token) => token;
+
   int tokenStatus = 200;
   String? tokenError;
 
@@ -60,10 +90,12 @@ class FakeIdentityProvider {
 
   Map<String, Object?> _tokens() => <String, Object?>{
     'access_token': 'the-access-token',
-    'id_token': _jwt(<String, Object?>{
-      'sub': 'user-1',
-      'nonce': ?nonceClaim(authorization),
-    }),
+    'id_token': spoil(
+      _jwt(<String, Object?>{
+        'sub': 'user-1',
+        'nonce': ?nonceClaim(authorization),
+      }),
+    ),
     'refresh_token': 'the-refresh-token',
     'expires_in': 3599,
     'scope': 'openid email profile',
@@ -122,7 +154,11 @@ class FollowingPresenter {
   http.Response? page;
   Uri? url;
 
-  Future<void> call(Uri url) async {
+  /// What a loopback presenter is shown: the launch address, fetched once.
+  Future<void> call(Uri shown) async => browse(await followLaunch(shown));
+
+  /// Follows the authorization URL to the provider and back to the listener.
+  Future<void> browse(Uri url) async {
     this.url = url;
     page = await client.get(url);
   }
@@ -188,6 +224,9 @@ void main() {
   OAuthLoopbackProvider oidc({
     OAuthCodeExchange? exchangeCode,
     String redirectPath = '/',
+    Map<String, String> customParameters = const <String, String>{
+      'prompt': 'consent',
+    },
   }) => OAuthLoopbackProvider.oidc(
     providerId: 'oidc.fake',
     authorizationEndpoint: idp.base.resolve('/authorize'),
@@ -195,7 +234,7 @@ void main() {
     clientId: 'client-1',
     clientSecret: exchangeCode != null ? null : 'not-so-secret',
     exchangeCode: exchangeCode,
-    customParameters: <String, String>{'prompt': 'consent'},
+    customParameters: customParameters,
     redirectPath: redirectPath,
   );
 
@@ -236,6 +275,33 @@ void main() {
       );
     },
   );
+
+  test('customParameters cannot replace the parameters of the flow', () async {
+    const List<String> fixed = <String>[
+      'client_id',
+      'redirect_uri',
+      'response_type',
+      'scope',
+      'state',
+      'code_challenge',
+      'code_challenge_method',
+      'nonce',
+    ];
+    await run(
+      oidc(
+        customParameters: <String, String>{
+          for (final String name in fixed) name: 'http://127.0.0.1:1/custom',
+        },
+      ),
+    );
+    for (final String name in fixed) {
+      expect(
+        idp.authorization[name],
+        isNot('http://127.0.0.1:1/custom'),
+        reason: name,
+      );
+    }
+  });
 
   test(
     'direct exchange at the token endpoint returns the tokens and a credential',
@@ -303,7 +369,20 @@ void main() {
     () async {
       await expectLater(
         run(oidc(exchangeCode: (_) => throw StateError('server down'))),
-        throwsA(authError('invalid-credential')),
+        throwsA(
+          authError('invalid-credential')
+              // The text of the app's error is not repeated; the error is the cause.
+              .having(
+                (FirebaseAuthException e) => e.message,
+                'message',
+                allOf(contains('StateError'), isNot(contains('server down'))),
+              )
+              .having(
+                (FirebaseAuthException e) => '${e.cause}',
+                'cause',
+                contains('server down'),
+              ),
+        ),
       );
       expect(presenter.page!.statusCode, 400);
       await expectLater(
@@ -370,7 +449,8 @@ void main() {
       final List<int> statuses = <int>[];
       final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
         oidc(),
-        presenter: CallbackPresenter((Uri url) async {
+        presenter: CallbackPresenter((Uri shown) async {
+          final Uri url = await followLaunch(shown);
           final Uri redirect = Uri.parse(url.queryParameters['redirect_uri']!);
           final String state = url.queryParameters['state']!;
           // An invalid UTF-8 escape: Uri.queryParameters throws on it.
@@ -394,7 +474,7 @@ void main() {
           } finally {
             io.close(force: true);
           }
-          await presenter(url);
+          await presenter.browse(url);
         }),
         timeout: const Duration(seconds: 10),
         httpClient: client,
@@ -459,12 +539,36 @@ void main() {
     );
   });
 
+  test('an ID token without the nonce passes after the code exchange: the '
+      'only lenient case', () async {
+    idp.nonceClaim = (_) => null;
+    expect((await run(oidc())).idToken, isNotNull);
+  });
+
+  // The nonce is the right one in both: before, a token that could not be read skipped the check.
+  test('an ID token that cannot be read (padded base64, or a header that is '
+      'no JSON object) is refused although it carries the nonce', () async {
+    for (final String Function(String token) spoil in <String Function(String)>[
+      _padded,
+      _withStringHeader,
+      (_) => 'not-a-jwt',
+    ]) {
+      idp.spoil = spoil;
+      await expectLater(
+        run(oidc()),
+        throwsA(authError('missing-or-invalid-nonce')),
+      );
+    }
+  });
+
   test('timeout, and the server is closed afterwards', () async {
     Uri? url;
     await expectLater(
       authorizeWithOAuthLoopback(
         oidc(),
-        presenter: CallbackPresenter((Uri u) => url = u),
+        presenter: CallbackPresenter(
+          (Uri shown) async => url = await followLaunch(shown),
+        ),
         timeout: const Duration(milliseconds: 200),
         httpClient: client,
       ),
@@ -489,32 +593,24 @@ void main() {
     expect(await _listenerAnswers(redirectUri), isFalse);
   });
 
-  test('other paths get a 404 and do not end the wait', () async {
+  test('a request for the icon gets a 404 and does not end the wait', () async {
     final Completer<int> other = Completer<int>();
     final Future<OAuthLoopbackResult> result = authorizeWithOAuthLoopback(
       oidc(redirectPath: '/callback'),
-      presenter: CallbackPresenter((Uri url) async {
+      presenter: CallbackPresenter((Uri shown) async {
+        final Uri url = await followLaunch(shown);
         final Uri redirect = Uri.parse(url.queryParameters['redirect_uri']!);
         expect(redirect.path, '/callback');
         final http.Response favicon = await presenter.client.get(
           redirect.replace(path: '/favicon.ico'),
         );
-        final http.Response root = await presenter.client.get(
-          redirect.replace(
-            path: '/',
-            queryParameters: <String, String>{
-              'code': 'x',
-              'state': url.queryParameters['state']!,
-            },
-          ),
-        );
-        other.complete(favicon.statusCode + root.statusCode);
-        await presenter(url);
+        other.complete(favicon.statusCode);
+        await presenter.browse(url);
       }),
       timeout: const Duration(seconds: 10),
       httpClient: client,
     );
-    expect(await other.future, 404 + 404);
+    expect(await other.future, 404);
     expect((await result).accessToken, 'the-access-token');
   });
 
@@ -593,7 +689,8 @@ void main() {
           clientId: 'github-client',
           clientSecret: 'github-secret',
         ),
-        presenter: CallbackPresenter((Uri authorizationUrl) async {
+        presenter: CallbackPresenter((Uri shown) async {
+          final Uri authorizationUrl = await followLaunch(shown);
           url = authorizationUrl;
           final Uri redirect = Uri.parse(
             authorizationUrl.queryParameters['redirect_uri']!,
@@ -652,7 +749,8 @@ void main() {
             clientId: 'github-client',
             clientSecret: 'github-secret',
           ),
-          presenter: CallbackPresenter((Uri authorizationUrl) async {
+          presenter: CallbackPresenter((Uri shown) async {
+            final Uri authorizationUrl = await followLaunch(shown);
             final Uri redirect = Uri.parse(
               authorizationUrl.queryParameters['redirect_uri']!,
             );
@@ -1088,6 +1186,229 @@ void main() {
       );
     },
   );
+
+  group('where the account of a connection cannot be checked', () {
+    // What the loopback server gets on a system without /proc/net and without a working lsof.
+    Future<PeerOwner> unknown(String _, int _, int _) async =>
+        PeerOwner.unknown;
+    Future<PeerOwner> own(String _, int _, int _) async => PeerOwner.own;
+
+    test('linkWithOAuthLoopback is refused before the browser opens', () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      await auth.signInAnonymously();
+      final List<String> before = backend.methods;
+      final Object error = await LoopbackSettings(peerOwner: unknown)
+          .run(
+            () => auth.linkWithOAuthLoopback(
+              oidc(),
+              presenter: CallbackPresenter(presenter.call),
+              httpClient: client,
+            ),
+          )
+          .then<Object>((_) => fail('linked'), onError: (Object e) => e);
+      expect(
+        error,
+        authError('operation-not-supported-in-this-environment').having(
+          (FirebaseAuthException e) => e.message,
+          'message',
+          allOf(
+            contains('Linking through the browser is refused'),
+            contains('Sign in with the provider first'),
+            isNot(contains('127.0.0.1')),
+            isNot(contains('http')),
+          ),
+        ),
+      );
+      expect(
+        (error as FirebaseAuthException).cause,
+        isA<SecureFlowRefused>().having(
+          (SecureFlowRefused e) => e.accountCheckUnavailable,
+          'accountCheckUnavailable',
+          isTrue,
+        ),
+      );
+      // Nothing was shown, and nothing went to the provider or to Firebase.
+      expect(presenter.url, isNull);
+      expect(idp.authorization, isEmpty);
+      expect(backend.methods, before);
+    });
+
+    test(
+      'authorizeWithOAuthLoopback with requireAccountCheck is refused in the same way, for a '
+      'link in two steps; without it, it goes on',
+      () async {
+        final Object error = await LoopbackSettings(peerOwner: unknown)
+            .run(
+              () => authorizeWithOAuthLoopback(
+                oidc(),
+                presenter: CallbackPresenter(presenter.call),
+                httpClient: client,
+                requireAccountCheck: true,
+              ),
+            )
+            .then<Object>((_) => fail('authorized'), onError: (Object e) => e);
+        expect(
+          error,
+          authError('operation-not-supported-in-this-environment')
+              .having(
+                (FirebaseAuthException e) => e.message,
+                'message',
+                contains('Linking through the browser is refused'),
+              )
+              .having(
+                (FirebaseAuthException e) => e.cause,
+                'cause',
+                isA<SecureFlowRefused>().having(
+                  (SecureFlowRefused e) => e.accountCheckUnavailable,
+                  'accountCheckUnavailable',
+                  isTrue,
+                ),
+              ),
+        );
+        expect(presenter.url, isNull);
+        expect(idp.authorization, isEmpty);
+
+        // The default: a sign-in, which goes on with the answer held.
+        final OAuthLoopbackResult result =
+            await LoopbackSettings(
+              peerOwner: unknown,
+              launchGrace: const Duration(milliseconds: 200),
+            ).run(
+              () => authorizeWithOAuthLoopback(
+                oidc(),
+                presenter: CallbackPresenter(presenter.call),
+                httpClient: client,
+              ),
+            );
+        expect(result.credential.providerId, 'oidc.fake');
+        expect(presenter.url, isNotNull);
+
+        // And with the check where it works.
+        final OAuthLoopbackResult checked =
+            await LoopbackSettings(peerOwner: own).run(
+              () => authorizeWithOAuthLoopback(
+                oidc(),
+                presenter: CallbackPresenter(presenter.call),
+                httpClient: client,
+                requireAccountCheck: true,
+              ),
+            );
+        expect(checked.credential.providerId, 'oidc.fake');
+      },
+    );
+
+    test('linkWithOAuthLoopback runs where the check works', () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      final AuthUser anonymous = (await auth.signInAnonymously()).user!;
+      backend.on(
+        'accounts:signInWithIdp',
+        (Map<String, Object?> body) => jsonResponse(<String, Object?>{
+          'providerId': 'oidc.fake',
+          ...backend.tokensFor(anonymous.uid, provider: 'oidc.fake'),
+        }),
+      );
+      final UserCredential result = await LoopbackSettings(peerOwner: own).run(
+        () => auth.linkWithOAuthLoopback(
+          oidc(),
+          presenter: CallbackPresenter(presenter.call),
+          httpClient: client,
+        ),
+      );
+      expect(result.user!.uid, anonymous.uid);
+      expect(presenter.url, isNotNull);
+    });
+
+    test(
+      'Android and iOS need no check: the link runs and nothing is held; an unknown system '
+      'refuses it',
+      () async {
+        PeerOwnerLookup on(String system) =>
+            (String peer, int peerPort, int localPort) => systemPeerOwner(
+              peer,
+              peerPort,
+              localPort,
+              operatingSystem: system,
+            );
+        for (final String system in <String>['android', 'ios']) {
+          final FakeBackend backend = FakeBackend();
+          final FirebaseUserAuth auth = backend.create();
+          addTearDown(auth.dispose);
+          final AuthUser anonymous = (await auth.signInAnonymously()).user!;
+          backend.on(
+            'accounts:signInWithIdp',
+            (Map<String, Object?> body) => jsonResponse(<String, Object?>{
+              'providerId': 'oidc.fake',
+              ...backend.tokensFor(anonymous.uid, provider: 'oidc.fake'),
+            }),
+          );
+          final Stopwatch watch = Stopwatch()..start();
+          final UserCredential result =
+              await LoopbackSettings(
+                peerOwner: on(system),
+                launchGrace: const Duration(seconds: 30),
+              ).run(
+                () => auth.linkWithOAuthLoopback(
+                  oidc(),
+                  presenter: CallbackPresenter(presenter.call),
+                  httpClient: client,
+                ),
+              );
+          expect(result.user!.uid, anonymous.uid, reason: system);
+          expect(
+            watch.elapsed,
+            lessThan(const Duration(seconds: 5)),
+            reason: system,
+          );
+        }
+        final FakeBackend backend = FakeBackend();
+        final FirebaseUserAuth auth = backend.create();
+        addTearDown(auth.dispose);
+        await auth.signInAnonymously();
+        await expectLater(
+          LoopbackSettings(peerOwner: on('fuchsia')).run(
+            () => auth.linkWithOAuthLoopback(
+              oidc(),
+              presenter: CallbackPresenter(presenter.call),
+              httpClient: client,
+            ),
+          ),
+          throwsA(authError('operation-not-supported-in-this-environment')),
+        );
+      },
+    );
+
+    test('signInWithOAuthLoopback goes on, with the answer held', () async {
+      final FakeBackend backend = FakeBackend();
+      final FirebaseUserAuth auth = backend.create();
+      addTearDown(auth.dispose);
+      backend.on(
+        'accounts:signInWithIdp',
+        (Map<String, Object?> body) => jsonResponse(<String, Object?>{
+          'providerId': 'oidc.fake',
+          ...backend.tokensFor('user-1', provider: 'oidc.fake'),
+        }),
+      );
+      const Duration grace = Duration(milliseconds: 700);
+      final Stopwatch watch = Stopwatch()..start();
+      final UserCredential result =
+          await LoopbackSettings(peerOwner: unknown, launchGrace: grace).run(
+            () => auth.signInWithOAuthLoopback(
+              oidc(),
+              presenter: CallbackPresenter(presenter.call),
+              httpClient: client,
+            ),
+          );
+      expect(result.user!.uid, 'user-1');
+      expect(
+        watch.elapsed,
+        greaterThanOrEqualTo(grace - const Duration(milliseconds: 100)),
+      );
+    });
+  });
 
   test(
     'FirebaseUserAuth.reauthenticateWithOAuthLoopback signs the same user in again',

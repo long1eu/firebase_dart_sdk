@@ -1,3 +1,14 @@
+## 0.2.2
+
+- **Security:** needs `firebase_auth_providers_dart` 0.4.3, whose disposed client gives no token. The client that
+  `FirebaseAuthDart.userAuthFor(app)` returned has no user and throws from `getAccessToken` once `app` is
+  deleted, so a token provider that outlives the app fails its requests instead of sending them for the old
+  session. Ask `userAuthFor` again for the new app.
+- The `iosBundleId` of the app's options is sent as `X-Ios-Bundle-Identifier` with the API key to Google (an API key
+  limited to an Apple app then works), not to the emulator and not by a browser build. For a key limited to an
+  Android app, call `FirebaseOptions.setAndroidApp` of `firebase_app_dart` first.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`.
+
 ## 0.2.1
 
 - Needs `firebase_auth_providers_dart` 0.4.1 and `secure_flow` 0.4.0, the version that adds `ProviderAppException`.

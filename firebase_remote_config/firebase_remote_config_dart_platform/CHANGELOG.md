@@ -1,35 +1,29 @@
-## Unreleased
-
-- After its FlutterFire app was deleted, a call that needs the clients throws `firebase_core`'s `no-app`, as
-  `Firebase.app` does and as the Analytics and Realtime Database adapters do, instead of `internal`; nothing is
-  created. A `firebase_app_dart` app deleted alone (by another package) still gets new clients on a new one.
-- Follows the breaking changes of the unreleased `firebase_remote_config_dart` and `firebase_installations_dart`
-  (the sealed exceptions, `fetchTimeout`, the renamed `ValueSource`, `KeyValueStore.remove`). The adapter keeps its
-  API and behaviour: the warnings the Dart client reports on `onRealtimeWarning` are delivered as error events of
-  `onConfigUpdated`, as before, and a fatal realtime error (a refused request, an Installations refusal) is delivered
-  as an error event after which `onConfigUpdated` stays open, as before, although the Dart client's own stream now
-  ends there. Only `realtime-unavailable` ends it, as before, and the client's close (also when the app is deleted)
-  ends it and the adapter's subscription to the warnings.
-- Follows the lifecycle change of `firebase_remote_config_dart` and `firebase_installations_dart` (a call after
-  `close()` throws a `StateError`; `remote-config-closed` is now only a call in flight when the client closed). The
-  adapter's behaviour is unchanged: it never calls a closed client, since it creates new clients after the app is
-  deleted, and a call in flight at the deletion still reports `remote-config-closed` on the web and `internal` on the
-  VM. `lastFetchStatus` maps a fetch status added in a later `firebase_remote_config_dart` to `failure`.
-
 ## 0.1.0
 
 - First version: an implementation of `FirebaseRemoteConfigPlatform` (the platform interface of the official
   `firebase_remote_config` plugin) on top of `firebase_remote_config_dart` and `firebase_installations_dart`, so that
-  an app keeps the official API.
+  an app keeps the official API: `fetch`, `activate`, `fetchAndActivate`, `ensureInitialized`, the getters, `getAll`,
+  `setConfigSettings`, `setDefaults`, `setCustomSignals`, `lastFetchTime`, `lastFetchStatus` and `onConfigUpdated`
+  (realtime, on every platform).
 - Registers itself on Linux; `FirebaseRemoteConfigDart.use()` selects it on any other platform. Under `flutter test`
   the registration leaves `firebase_core` alone.
 - A small pure-Dart `firebase_core` implementation, installed on Linux only while `firebase_core` has no other one.
 - One Installations and one Remote Config client per app, sharing one store per isolate by default (a file store
-  under the application support directory on the VM, IndexedDB on the web); `use(store:)` replaces it.
+  under the application support directory on the VM, IndexedDB on the web); `use(store:)` replaces it, and
+  `use(httpClient:)` serves both clients.
+- The clients are on a `firebase_app_dart` app of the package's own, without a token or App Check provider (Remote
+  Config sends neither). The app with the FlutterFire app's name, which the Firestore, Storage and Realtime Database
+  platform packages use, is never created, used or changed by the Remote Config calls, so the order in which an app
+  first uses the products does not matter. (The `firebase_core` implementation above deletes it with the FlutterFire
+  app, as that of the other packages does.)
+- Deleting the FlutterFire app closes the clients and ends `onConfigUpdated`, on every platform. While the delete
+  runs, calls that need the clients throw `internal`, except `setDefaults` and `setConfigSettings`, and except on an
+  instance first created in that window; after it, `firebase_core`'s `no-app`. An app created again under
+  the name, also with other options, gets new clients. With the same options it keeps the stored config, custom
+  signals and installation id.
+- `setDefaults` and `setConfigSettings` complete once the state stored by an earlier run is loaded, so the getters
+  after them answer with the activated values. They wait at most two seconds in all, and a store that fails or hangs
+  does not make them fail. A read before any await answers from the defaults.
 - Every error that leaves the adapter is a `FirebaseException` of the plugin `firebase_remote_config` with an
-  interface code; anything unclassified is `internal`. `onConfigUpdated` reports errors through its stream. An app
-  re-created under the same name with other options is not supported on the native and web cores until restart.
-- `use(httpClient:)` serves both Installations and Remote Config.
-- `fetch`, `activate`, `fetchAndActivate`, `ensureInitialized`, the getters, `getAll`, `setConfigSettings`,
-  `setDefaults`, `setCustomSignals`, `lastFetchTime`, `lastFetchStatus` and `onConfigUpdated` (realtime, on every
-  platform).
+  interface code (anything unclassified is `internal`), except `no-app` of `firebase_core`. `onConfigUpdated` reports
+  errors through its stream, which stays open after them; only `realtime-unavailable` and the client's close end it.

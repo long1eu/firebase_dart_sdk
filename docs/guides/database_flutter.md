@@ -34,7 +34,7 @@ code, for apps that already leave FlutterFire, and for the web.
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.0
+  firebase_database_dart_platform: ^0.1.1
 ```
 
 The adapter lists `implements: firebase_database` with the plugin class `FirebaseDatabaseDart` for `linux` and
@@ -163,7 +163,7 @@ final FirebaseApp app = FirebaseApp.withOptions(
     projectId: '<the projectId>',
   ),
 );
-final FirebaseDatabase database = FirebaseDatabase(app, emulatorHost: '127.0.0.1:9100');
+final FirebaseDatabase database = FirebaseDatabase.emulator(app, host: '127.0.0.1', port: 9100);
 ```
 
 `FirebaseApp` and `FirebaseOptions` here are `firebase_app_dart`'s own classes, not those of `firebase_core`
@@ -187,7 +187,7 @@ final FirebaseDatabase database = FirebaseDatabase(app, emulatorHost: '127.0.0.1
 | FlutterFire (`package:firebase_database`) | `firebase_database_dart` |
 |---|---|
 | `FirebaseDatabase.instance`, `instanceFor(app:, databaseURL:)` | `FirebaseDatabase(app, databaseUrl: ...)`, kept by you |
-| `useDatabaseEmulator('127.0.0.1', 9100)` | `emulatorHost: '127.0.0.1:9100'` (no Android `10.0.2.2` mapping: pass it yourself) |
+| `useDatabaseEmulator('127.0.0.1', 9100)` | `FirebaseDatabase.emulator(app, host: '127.0.0.1', port: 9100)` (no Android `10.0.2.2` mapping: pass it yourself) |
 | `setPersistenceEnabled`, `setPersistenceCacheSizeBytes` | `persistence: sqlitePersistence(directory, cacheSizeBytes: ...)` |
 | `setLoggingEnabled(true)` | `logger:` (a `DatabaseLogger`; silent without one) |
 | `goOnline()`, `goOffline()`, `purgeOutstandingWrites()` | the same names |
@@ -199,7 +199,7 @@ final FirebaseDatabase database = FirebaseDatabase(app, emulatorHost: '127.0.0.1
 | `runTransaction(handler, applyLocally: true)` | the same; `Transaction.success(value)` and `const Transaction.abort()` |
 | `onValue`, `onChildAdded`, `onChildChanged`, `onChildMoved`, `onChildRemoved` | the same, plus `onChildEvents` |
 | `once([type])`, `get()` | the same |
-| `orderByChild`, `orderByKey`, `orderByValue`, `orderByPriority`, `startAt`, `startAfter`, `endAt`, `endBefore`, `equalTo`, `limitToFirst`, `limitToLast`, `keepSynced` | the same names; modifiers are checked when you build the query, so a bad combination throws at the call |
+| `orderByChild`, `orderByKey`, `orderByValue`, `orderByPriority`, `startAt`, `startAfter`, `endAt`, `endBefore`, `equalTo`, `limitToFirst`, `limitToLast`, `keepSynced` | the same names, except `keepSynced(true)` and `keepSynced(false)`: `startKeepingSynced()` and `stopKeepingSynced()`; modifiers are checked when you build the query, so a bad combination throws at the call |
 | `DataSnapshot`: `key`, `value`, `priority`, `exists`, `child`, `hasChild`, `children`, `ref` | the same; `value` is unmodifiable |
 | `ServerValue.timestamp`, `ServerValue.increment(n)` | the same |
 | `FirebaseException` of `firebase_core` | `FirebaseDatabaseException` (extends `FirebaseException` of `firebase_app_dart`), with `serverStatus` |

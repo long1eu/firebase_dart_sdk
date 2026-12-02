@@ -11,43 +11,16 @@ and [installations_parity.md](../installations_parity.md); why they differ is in
 
 There is no Remote Config emulator and no Installations emulator in the Firebase CLI. The wire format (requests,
 headers, answers) was measured with probe requests against a test project on 2026-11-27;
-the client itself has not run against a production project yet. The
+the client has run against a real project inside the Flutter Linux
+[example app](../../examples/flutterfire_remote_config_on_linux/) (an arm64 Debian 13 container). The
 [production kit](../../tool/verify_production_remote_config/README.md) runs checks against your own project. It does
 not cover web, throttling, custom signals, restricted keys or long-running realtime streams.
 
 ## What you add
 
-Only `firebase_app_dart` is on pub.dev. Depend on the other two from this repository:
-
-```yaml
-dependencies:
-  firebase_app_dart: ^0.2.0
-  firebase_installations_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_installations/firebase_installations_dart
-  firebase_remote_config_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_remote_config/firebase_remote_config_dart
-dependency_overrides:
-  firebase_installations_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_installations/firebase_installations_dart
+```shell
+dart pub add firebase_remote_config_dart firebase_installations_dart firebase_app_dart
 ```
-
-The `ref: main` lines assume the packages have landed on `main` with this change (until then, use the branch
-that carries them).
-
-The `dependency_overrides` entry is needed because `firebase_remote_config_dart` asks pub.dev for
-`firebase_installations_dart ^0.1.0`, which does not exist there yet; pub refuses one package from two sources.
-
-Once both are published, `dart pub add firebase_remote_config_dart firebase_installations_dart firebase_app_dart`
-does the same, and the override goes away.
 
 The lifecycle sample under [Realtime updates](#realtime-updates) also imports `package:rxdart/rxdart.dart`; add
 `rxdart` if you use it.
@@ -544,8 +517,8 @@ Future<void> safeFetch(FirebaseRemoteConfig remoteConfig) async {
 
 An API key can be restricted in the Google Cloud console by application (Android apps, iOS apps, or HTTP referrers)
 and by API. The Android and iOS SDKs send the package name and certificate, or the bundle id, so their requests
-pass. A desktop or server program has neither. Either use a key without an application restriction, or pass the
-headers the restriction expects: `X-Android-Package` and `X-Android-Cert` for an Android key, `X-Ios-Bundle-Identifier`
+pass. Here they come from the app's `FirebaseOptions` ([API keys](api_keys.md)) or the parameters below. A desktop
+or server program has neither: use a key limited by API only. The headers are `X-Android-Package` and `X-Android-Cert` for an Android key, `X-Ios-Bundle-Identifier`
 for an iOS key.
 
 Whatever the application restriction, the key must allow these three APIs, and the APIs must be enabled in the
@@ -572,7 +545,9 @@ FirebaseInstallations restricted(FirebaseApp app, KeyValueStore store) {
 ```
 
 `androidPackage`, `androidCert` and `iosBundleId` are sent as `X-Android-Package`, `X-Android-Cert` and
-`X-Ios-Bundle-Identifier`; a value with CR, LF or NUL throws an `ArgumentError`. Remote Config reads them from the `FirebaseInstallations` it is given and sends the same ones.
+`X-Ios-Bundle-Identifier`; a value with CR, LF or NUL throws an `ArgumentError`. Without them, the
+`androidPackageName` with `androidCertSha1` and the `iosBundleId` of the app's `FirebaseOptions` are sent (not on the
+web); an Android argument replaces both Android values of the options. Remote Config reads them from the `FirebaseInstallations` it is given and sends the same ones.
 
 On the web, a page with a Content-Security-Policy needs these three hosts in `connect-src`:
 `https://firebaseinstallations.googleapis.com`, `https://firebaseremoteconfig.googleapis.com` and

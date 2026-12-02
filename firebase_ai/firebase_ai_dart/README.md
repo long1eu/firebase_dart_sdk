@@ -10,7 +10,7 @@ a location).
 
 ## Status
 
-0.1.0, first release, not published yet. There is no emulator for AI Logic; the tests use a fake server and
+0.1.0, first release. There is no emulator for AI Logic; the tests use a fake server and
 `MockClient`. The client has not run against a production project yet: the production verification kit
 (`tool/verify_production_ai/`) runs it against one, and every check costs money.
 
@@ -20,38 +20,11 @@ automatic function calling are planned for 0.2.0.
 
 ## Install
 
-Depend on the package from pub.dev. `firebase_ai_dart`, the `firebase_app_dart` release it needs
-and the internal `_firebase_transport_dart` are not on pub.dev yet, so until they are, take all three from this
-repository:
-
 ```yaml
 dependencies:
   firebase_ai_dart: ^0.1.0
-  firebase_app_dart: ^0.2.3
-# Temporary: remove these once the three packages are on pub.dev.
-dependency_overrides:
-  firebase_ai_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_ai/firebase_ai_dart
-  _firebase_transport_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/_firebase_transport_dart
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
+  firebase_app_dart: ^0.2.4
 ```
-
-If you use `firebase_app_check_dart` for App Check (see "App Check and Auth"), it is not on pub.dev either: add the
-same override for it with `path: firebase_app_check/firebase_app_check_dart`.
-
-The overrides go away once the packages are on pub.dev; `ref: main` has `firebase_ai_dart` only after the change
-that adds it lands on `main` (until then, use the branch that carries it).
 
 `firebase_ai_dart` also depends on `_firebase_transport_dart`, an internal package of this repository (the token
 rule, the capped send and the stream decoder shared by the products); application code does not import it.
@@ -143,10 +116,8 @@ call (`unauthenticated`, or `unavailable` when the provider does not answer in t
 
 ### Keys per platform
 
-An API key restricted to Android or iOS apps is refused for this client on every platform, Android and iOS (through
-Flutter) included: the client sends no `X-Android-Package`, `X-Android-Cert` or `X-Ios-Bundle-Identifier`, because a
-value typed into a build would be a false claim to the key restriction. Use a key restricted to the Firebase AI Logic
-API instead, with HTTP referrer restrictions on the web.
+An API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md). On Linux and Windows use a key limited to the
+Firebase AI Logic API, and on the web one with HTTP referrer restrictions.
 
 `X-Firebase-AppId` is sent only while `app.isAutomaticDataCollectionEnabled` is true, checked at each request.
 

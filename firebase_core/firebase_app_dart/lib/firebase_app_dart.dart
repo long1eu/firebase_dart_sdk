@@ -31,7 +31,7 @@ library;
 
 export 'src/firebase_app.dart';
 export 'src/firebase_error.dart';
-export 'src/firebase_options.dart';
+export 'src/firebase_options.dart' show FirebaseOptions;
 export 'src/internal/app_check.dart'
     show
         AppCheckTokenResult,

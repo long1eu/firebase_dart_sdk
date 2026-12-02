@@ -1,13 +1,56 @@
-## Unreleased
+## 0.2.0
 
+- **Breaking:** removed the members below; each replacement is new in this release:
+  - the `emulatorHost` and `mockUserToken` parameters of `FirebaseDatabase(...)`: use `FirebaseDatabase.emulator`.
+    Migrate `FirebaseDatabase(app, emulatorHost: '127.0.0.1:9000', mockUserToken: t)` to
+    `FirebaseDatabase.emulator(app, host: '127.0.0.1', port: 9000, mockUserToken: t)`.
+  - the `clock` and `random` parameters of `FirebaseDatabase(...)`: use `FirebaseDatabase.test` (`@visibleForTesting`).
+  - the static `FirebaseDatabase.emulatorHostFromEnvironment`: use `FirebaseDatabase.emulatorFromEnvironment`.
+    Migrate `FirebaseDatabase(app, emulatorHost: FirebaseDatabase.emulatorHostFromEnvironment)` to
+    `FirebaseDatabase.emulatorFromEnvironment(app) ?? FirebaseDatabase(app)`.
+  - `Query.keepSynced(bool)`: use `Query.startKeepingSynced()` for `keepSynced(true)` and `Query.stopKeepingSynced()`
+    for `keepSynced(false)`. Its `.info` message, "keepSynced() can't be called on .info paths.", goes with it.
+  - `firebaseDatabaseExceptionCodes`, an `@internal` list that no library of the package exported: use
+    `DatabaseErrorCode` and `FirebaseDatabaseException.errorCode`.
+- Raised the dev dependency on `firebase_database_dart_sqlite` to `^0.2.0`, the version on this release.
+- Docs: the offline cache is keyed by app name and database URL, not by user, so pending writes of a user who signed out are sent with the next user's token; the official Android and iOS SDKs do the same (Android `AndroidPlatform.createPersistenceManager` cache id = database id + app name, `Repo.restoreWrites`; iOS `FLevelDBStorageEngine` directory `firebase/<host>_<namespace>`). Ways out: a directory per uid, or `clearSqlitePersistence`. Also: the worst-case wait of `openedAfter` is 5 s + 7.5 s.
+- New: `DatabasePersistence.openedAfter(previous, {timeout})` returns the persistence with its store opened only after
+  `previous` completes (at most `timeout`, 5 s, later; an error of `previous` is ignored). Pass the `close()` of a
+  client that the new one replaces on the same app name and database URL: the new client then opens the store after
+  the old one released it, instead of finding it in use (`sqlitePersistence` then waited about 7.5 s for the file, or
+  kept the data in memory when the same persistence object had opened it).
+- A token fetch that fails on every reconnect attempt is logged at warning once per run of failures; later failures
+  in the run are logged at debug. A successful fetch starts a new run.
+- Raised the floor of `firebase_app_dart` from `^0.2.0` to `^0.2.3` (the tests use `AppDeletedException`, added in 0.2.3).
+
+- The `ArgumentError` for a `.info` path names the member called: `startKeepingSynced` and `stopKeepingSynced` say
+  "startKeepingSynced() can't be called on .info paths." and the same with their own name.
 - `errorCode` is a new member on `FirebaseDatabaseException`; a class that implements it must add it.
 - New: `DatabaseErrorCode` is exported, and `FirebaseDatabaseException.errorCode` returns it: a typed view of `code` to
   `switch` on. A code this version does not know maps to `DatabaseErrorCode.unknown`; `code` is unchanged.
-- New: `FirebaseDatabase.test(...)` (`@visibleForTesting`) takes the `clock` and `random` of the client. The same
-  parameters of the `FirebaseDatabase(...)` constructor are deprecated ("Use FirebaseDatabase.test") and still work.
+- New: `FirebaseDatabase.test(...)` (`@visibleForTesting`) takes the `clock` and `random` of the client, which
+  the `FirebaseDatabase(...)` constructor no longer takes (see Breaking).
 - Docs: the query streams (`onValue`, `onChildAdded`, ...) and `onConnected` say that each access returns a new
   multi-listener stream and what a new listener gets first. Implementation citations are out of the public doc comments.
 - Lint: the libraries use `library;`, and the barrels no longer import files only for their doc references.
+- New: `FirebaseDatabase.emulator(app, {host = 'localhost', required port, databaseUrl, mockUserToken, persistence,
+  logger})` connects to the Database emulator, and `FirebaseDatabase.emulatorFromEnvironment(app, ...)` returns one for
+  `FIREBASE_DATABASE_EMULATOR_HOST`, or null when the variable is not set. An IPv6 host is given without brackets (`::1`); `[::1]` is accepted too.
+- New: `Query.startKeepingSynced()` and `Query.stopKeepingSynced()`, in place of `Query.keepSynced(bool)` (see
+  Breaking).
+- New: `FirebaseDatabase.isClosed`, true once `close()` was called or the app was deleted. Only an app that was in
+  the `Firebase` registry when the database was created counts as deleted; an app outside it, such as a test double
+  that implements `FirebaseApp`, works as before.
+- A call made after `app.delete()` is called, before the close that the deletion starts has run, finds the instance
+  closed: a Future fails with `database-closed` and sends nothing, a stream ends with done, and `goOnline` and
+  `goOffline` do nothing. Before, such a call was sent and failed only at the close.
+- New: `Transaction` is sealed, with the subtypes `TransactionSuccess` (`value`, `priority`) and `TransactionAbort`,
+  so a test can `switch` over a handler's answer. `Transaction.success` and `Transaction.abort` are unchanged; no
+  migration is needed.
+- New: public const constructors `DatabaseEvent({type, snapshot, previousChildKey})` and
+  `TransactionResult({committed, snapshot})`, for fakes and tests.
+- The `ArgumentError` for a plain-text `http://` database URL now points to `FirebaseDatabase.emulator`.
+- Docs: the doc of `DatabaseErrorCode` has the growth line of the conventions verbatim.
 
 ## 0.1.1
 

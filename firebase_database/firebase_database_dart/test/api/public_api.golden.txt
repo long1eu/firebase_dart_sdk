@@ -36,6 +36,7 @@ class DatabaseEvent
   final previousChildKey: String
   final snapshot: DataSnapshot
   final type: DatabaseEventType
+  new DatabaseEvent({DatabaseEventType type, DataSnapshot snapshot, String previousChildKey})
   new DatabaseEvent.internal(DatabaseEventType type, DataSnapshot snapshot, {String previousChildKey}) @internal
 enum DatabaseEventType
   new DatabaseEventType(int #index, String #name)
@@ -54,6 +55,7 @@ enum DatabaseLogLevel
   static final warning: DatabaseLogLevel
 typedef DatabaseLogger = void Function(DatabaseLogLevel level, String message)
 class DatabasePersistence
+  openedAfter(Future<void> previous, {Duration timeout}): DatabasePersistence
 class DatabaseReference extends Query
   child(String path): DatabaseReference
   get key: String
@@ -72,18 +74,20 @@ class FirebaseDatabase
   final app: FirebaseApp
   get databaseUrl: Uri
   get estimatedServerTime: DateTime
+  get isClosed: bool
   get isConnected: bool
   get onConnected: Stream<bool>
   get persistenceEnabled: bool
   get serverTimeOffset: Duration
   goOffline(): void
   goOnline(): void
-  new FirebaseDatabase(FirebaseApp app, {String databaseUrl, String emulatorHost, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger, () -> dart.core.DateTime clock, () -> dart.core.double random})
+  new FirebaseDatabase(FirebaseApp app, {String databaseUrl, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger})
+  new FirebaseDatabase.emulator(FirebaseApp app, {String host, int port, String databaseUrl, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger})
   new FirebaseDatabase.test(FirebaseApp app, {String databaseUrl, String emulatorHost, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger, () -> dart.core.DateTime clock, () -> dart.core.double random})
   purgeOutstandingWrites(): Future<void>
   ref([String path]): DatabaseReference
   refFromUrl(String url): DatabaseReference
-  static get emulatorHostFromEnvironment: String
+  static emulatorFromEnvironment(FirebaseApp app, {String databaseUrl, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger}): FirebaseDatabase
 class FirebaseDatabaseException extends FirebaseException
   final cause: Object
   final serverStatus: String
@@ -115,7 +119,6 @@ class Query
   get ref: DatabaseReference
   get url: Uri
   get(): Future<DataSnapshot>
-  keepSynced(bool value): Future<void>
   limitToFirst(int limit): Query
   limitToLast(int limit): Query
   new Query.internal(FirebaseDatabase database, QuerySpec spec) @internal
@@ -126,16 +129,25 @@ class Query
   orderByValue(): Query
   startAfter(Object value, {String key}): Query
   startAt(Object value, {String key}): Query
+  startKeepingSynced(): Future<void>
+  stopKeepingSynced(): Future<void>
 abstract class ServerValue
   new ServerValue()
   static final timestamp: Object
   static increment(num delta): Object
-class Transaction
+abstract class Transaction
   new Transaction.abort()
   new Transaction.success(Object value, {Object priority})
+class TransactionAbort extends Transaction
+  new TransactionAbort()
 typedef TransactionHandler = Transaction Function(Object? currentValue)
 class TransactionResult
   final committed: bool
   final snapshot: DataSnapshot
+  new TransactionResult({bool committed, DataSnapshot snapshot})
   new TransactionResult.internal({bool committed, DataSnapshot snapshot}) @internal
+class TransactionSuccess extends Transaction
+  final priority: Object
+  final value: Object
+  new TransactionSuccess(Object value, {Object priority})
 mockUserTokenFor(String uid, {String projectId, Map<String, Object> claims}): String

@@ -532,7 +532,7 @@ void main() {
 
     timed('an empty emulatorHost throws', (FakeTime time) {
       expect(
-        () => FirebaseDatabase(newTestApp(), emulatorHost: ''),
+        () => FirebaseDatabase.test(newTestApp(), emulatorHost: ''),
         throwsArgumentError,
       );
     });
@@ -733,7 +733,7 @@ void main() {
         keyOf(
           time,
           app,
-          (DatabasePersistence p) => FirebaseDatabase(
+          (DatabasePersistence p) => FirebaseDatabase.test(
             app,
             databaseUrl: url,
             emulatorHost: '127.0.0.1:9000',
@@ -875,7 +875,7 @@ void main() {
   group('refFromUrl', () {
     timed('on the emulator, any host is accepted; the path is used and a '
         'namespace in the URL must be this one (m10)', (FakeTime time) {
-      final FirebaseDatabase db = FirebaseDatabase(
+      final FirebaseDatabase db = FirebaseDatabase.test(
         newTestApp(),
         emulatorHost: '127.0.0.1:9000',
       );
@@ -900,7 +900,7 @@ void main() {
     ) {
       for (final String host in <String>['localhost', '127.0.0.1', '[::1]']) {
         expect(
-          () => FirebaseDatabase(newTestApp(), emulatorHost: host),
+          () => FirebaseDatabase.test(newTestApp(), emulatorHost: host),
           throwsArgumentError,
           reason: host,
         );
@@ -934,7 +934,7 @@ void main() {
     timed('the databaseUrl of an emulator instance goes through the same '
         'parser', (FakeTime time) {
       expect(
-        () => FirebaseDatabase(
+        () => FirebaseDatabase.test(
           newTestApp(),
           databaseUrl: 'https://user@x.firebaseio.com',
           emulatorHost: '127.0.0.1:9000',
@@ -942,7 +942,7 @@ void main() {
         throwsArgumentError,
       );
       expect(
-        FirebaseDatabase(
+        FirebaseDatabase.test(
           newTestApp(),
           databaseUrl: 'http://localhost:9000?ns=Ns-1',
           emulatorHost: '127.0.0.1:9000',

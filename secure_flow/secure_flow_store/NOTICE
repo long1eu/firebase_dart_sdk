@@ -1,0 +1,12 @@
+secure_flow_store
+Copyright 2026 Razvan Lung (long1eu) and contributors.
+
+This package calls the secret stores of the operating system (the macOS
+Keychain through Security.framework, libsecret on Linux, DPAPI on Windows)
+through dart:ffi. It copies no code of another project. It was first part of
+firebase_auth_secure_storage_dart, in the same repository.
+
+This package is not affiliated with, endorsed by or supported by Apple, GNOME,
+Microsoft, Google LLC or Firebase.
+
+Licensed under the Apache License, Version 2.0; see the LICENSE file.

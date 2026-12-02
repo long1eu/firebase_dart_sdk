@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 /// The name the window and the page show. The app runs on Linux and Windows.
 const String appTitle = 'Error Reporting on the desktop';
 
-/// The `serviceContext.service` of the reports: the relay must list it in `SERVICES`.
+/// The `serviceContext.service` of the reports.
 const String reportingService = 'error-reporting-on-linux';
 
 /// What the reporter said, newest last, for the page to show. It never holds a credential.
@@ -14,12 +14,12 @@ final ValueNotifier<List<String>> diagnostics = ValueNotifier<List<String>>(
   const <String>[],
 );
 
-/// Creates the reporter of the app: reports go to [relay], the queue is kept in [store].
+/// Creates the reporter of the app: reports go to Error Reporting with the API key of [app]'s options, the queue
+/// is kept in [store].
 ///
 /// [httpClient] is for tests.
 ErrorReporter createReporter({
   required FirebaseApp app,
-  required Uri relay,
   required String version,
   ErrorReportingStore? store,
   http.Client? httpClient,
@@ -28,7 +28,7 @@ ErrorReporter createReporter({
   service: reportingService,
   // The release, not a build number: Error Reporting keeps at most 10,000 pairs of a version and a group.
   version: version,
-  transport: ErrorReportingTransport.relay(relay),
+  transport: ErrorReportingTransport.directWithApiKey(app.options.apiKey),
   store: store,
   httpClient: httpClient,
   onDiagnostic: (ReporterDiagnostic diagnostic) {

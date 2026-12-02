@@ -42,11 +42,20 @@ class DartQuery extends QueryPlatform {
   @override
   DartFirebaseDatabase get database => super.database as DartFirebaseDatabase;
 
-  /// The client reference of this location, `database.client.ref(...)`.
-  /// Creates the client on first use; throws the client's [ArgumentError] for
-  /// an invalid key.
-  fs.DatabaseReference get clientRef =>
-      _clientRef ??= database.client.ref(segments.join('/'));
+  /// The client reference of this location, `database.client.ref(...)`,
+  /// kept while `database.client` is the client it belongs to: a reference
+  /// made before a delete of the app throws as `database.client` does after
+  /// it, and uses the new client once the app is created again. Creates the
+  /// client on first use; throws the client's [ArgumentError] for an invalid
+  /// key.
+  fs.DatabaseReference get clientRef {
+    final fs.FirebaseDatabase client = database.client;
+    final fs.DatabaseReference? kept = _clientRef;
+    if (kept != null && identical(kept.database, client)) {
+      return kept;
+    }
+    return _clientRef = client.ref(segments.join('/'));
+  }
 
   /// The client query of [modifiers] at this location. The modifiers are
   /// applied in one order whatever the call order: orderBy, then start
@@ -143,11 +152,15 @@ class DartQuery extends QueryPlatform {
             DartDataSnapshot(database, await clientQuery(modifiers).get()),
       );
 
-  /// `QueryPlatform.keepSynced`: client `Query.keepSynced(value)` of
-  /// [clientQuery] through [guard]; a flag per query, not a counter.
+  /// `QueryPlatform.keepSynced`: client `Query.startKeepingSynced` (or
+  /// `stopKeepingSynced` when [value] is false) of [clientQuery] through
+  /// [guard]; a flag per query, not a counter.
   @override
   Future<void> keepSynced(QueryModifiers modifiers, bool value) =>
-      guard<void>(() async => clientQuery(modifiers).keepSynced(value));
+      guard<void>(() async {
+        final fs.Query query = clientQuery(modifiers);
+        return value ? query.startKeepingSynced() : query.stopKeepingSynced();
+      });
 }
 
 fs.Query _applyOrder(fs.Query query, OrderModifier order) =>

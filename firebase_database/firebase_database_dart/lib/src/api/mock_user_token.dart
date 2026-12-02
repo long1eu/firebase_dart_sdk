@@ -13,9 +13,10 @@ import 'package:firebase_database_dart/src/realtime/emulator_token.dart';
 /// cannot encode.
 ///
 /// ```dart
-/// final FirebaseDatabase db = FirebaseDatabase(
+/// final FirebaseDatabase db = FirebaseDatabase.emulator(
 ///   app,
-///   emulatorHost: '127.0.0.1:9000',
+///   host: '127.0.0.1',
+///   port: 9000,
 ///   mockUserToken: mockUserTokenFor('ada', projectId: 'demo-example'),
 /// );
 /// ```

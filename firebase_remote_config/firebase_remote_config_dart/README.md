@@ -6,43 +6,22 @@ rollouts state stream, on the Dart VM (macOS, Windows, Linux, servers, command-l
 (dart2js and dart2wasm). It talks to the Remote Config REST API and gets its installation id and token
 from [`firebase_installations_dart`](../../firebase_installations/firebase_installations_dart).
 
-Status: 0.1.0, first release, not published yet. There is no emulator for Remote Config; the tests use a fake
-server. The wire format was measured with probe requests against a test project on 2026-11-27; the client itself has not run against production yet. The production verification kit
+Status: 0.1.0, on [pub.dev](https://pub.dev/packages/firebase_remote_config_dart). There is no emulator for Remote Config;
+the unit tests use a fake server. The wire format was measured with probe requests against a test project on
+2026-11-27, and the client has run against a real project inside the Flutter Linux
+[example app](../../examples/flutterfire_remote_config_on_linux/) (an arm64 Debian 13 container: fetch, typed values,
+a percentile condition and a realtime update). The production verification kit
 (`tool/verify_production_remote_config/`) checks a real project.
 
 ## Install
 
-Only `firebase_app_dart` is on pub.dev. Depend on the other two from this repository:
-
-```yaml
-dependencies:
-  firebase_app_dart: ^0.2.0
-  firebase_installations_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_installations/firebase_installations_dart
-  firebase_remote_config_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_remote_config/firebase_remote_config_dart
-dependency_overrides:
-  firebase_installations_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_installations/firebase_installations_dart
+```shell
+dart pub add firebase_remote_config_dart firebase_installations_dart firebase_app_dart
 ```
 
-The `ref: main` lines assume the packages have landed on `main` with this change (until then, use the branch
-that carries them).
-
-The `dependency_overrides` entry is needed because `firebase_remote_config_dart` asks pub.dev for
-`firebase_installations_dart ^0.1.0`, which does not exist there yet; pub refuses one package from two sources.
-
-Once both are published, `dart pub add firebase_remote_config_dart firebase_installations_dart firebase_app_dart`
-does the same, and the override goes away.
+For a Flutter app on Linux that uses the official `firebase_remote_config` API, you do not use this package
+directly: add [`firebase_remote_config_dart_platform`](../firebase_remote_config_dart_platform/) instead (see its
+README for how to depend on it).
 
 The app options come from a web app (or any app) registered in your Firebase project; the console has no desktop
 app type, so desktop and server programs use the same options.
@@ -309,8 +288,8 @@ when the installation is not registered yet; neither starts a throttle window.
 
 ## Restricted API keys
 
-A key restricted to Android or iOS apps refuses a desktop program, which sends no package name or bundle id.
-Use a key without an application restriction, or give `FirebaseInstallations` the matching `androidPackage` and `androidCert`, or
+A key restricted to Android or iOS apps works when the app's `FirebaseOptions` name the app ([guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)).
+It refuses any other program: use a key without an application restriction, or give `FirebaseInstallations` the matching `androidPackage` and `androidCert`, or
 `iosBundleId` (sent as `X-Android-Package`, `X-Android-Cert` and `X-Ios-Bundle-Identifier`). Whatever
 the restriction, the key must allow the Firebase Installations API, the Firebase Remote Config API and the
 Firebase Remote Config Realtime API. A key restricted to HTTP referrers works on the web only. A page with a

@@ -11,6 +11,7 @@ import 'dart:io'
         HttpHeaders,
         Platform;
 
+import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_dart_platform/src/convert.dart';
@@ -26,6 +27,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
         AppVerification,
         AuthStorage,
+        FirebaseUserAuth,
         FirebaseUserAuthDisposedError,
         OAuthCredential,
         OAuthLoopbackProvider,
@@ -40,7 +42,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
     show FirebasePlatform, FirebaseAppPlatform, MethodChannelFirebase;
 import 'package:flutter/foundation.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide test;
 import 'package:http/http.dart' as http;
 import 'package:secure_flow/secure_flow.dart'
     show
@@ -52,6 +54,8 @@ import 'package:secure_flow/secure_flow.dart'
         RecaptchaTheme,
         SecurePresenterKind;
 
+import 'at_once.dart';
+import '../../firebase_auth_providers_dart/test/launch.dart';
 import '../../firebase_auth_providers_dart/test/phone_platform.dart';
 import '../../firebase_auth_providers_dart/test/totp_platform.dart';
 import 'fake_backend.dart';
@@ -105,7 +109,9 @@ final List<dart_auth.OAuthLoopbackProvider> oauthProviders =
 
 /// Plays the browser of a provider flow: the provider redirects to the
 /// loopback server of the flow at once, with a code and the state it was sent.
-Future<void> followRedirect(Uri url) async {
+Future<void> followRedirect(Uri shown) async {
+  // The presenter is shown the launch address; its one GET redirects to the provider.
+  final Uri url = await followLaunch(shown);
   presented.add(url);
   final Map<String, String> query = url.queryParameters;
   final Uri redirect = Uri.parse(query['redirect_uri']!).replace(
@@ -1051,6 +1057,41 @@ void main() {
       expect(backend.requests.last.headers['X-Firebase-Locale'], 'fr');
     });
 
+    test('the app of setAndroidApp goes to Google', () async {
+      const String sha1 = '0123456789ABCDEF0123456789ABCDEF01234567';
+      addTearDown(dart_app.FirebaseOptions.resetAndroidApp);
+      dart_app.FirebaseOptions.setAndroidApp(
+        packageName: 'com.example.app',
+        certSha1: sha1,
+      );
+      await (await newAuth()).signInAnonymously();
+      expect(backend.requests, isNotEmpty);
+      for (final http.Request request in backend.requests) {
+        expect(request.headers['X-Android-Package'], 'com.example.app');
+        expect(request.headers['X-Android-Cert'], sha1);
+      }
+    });
+
+    test('the bundle id goes to Google, not to the emulator', () async {
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'app${_apps++}',
+        options: _options.copyWith(iosBundleId: 'com.example.app'),
+      );
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(app: app);
+      Iterable<String?> sent() => backend.requests.map(
+        (http.Request r) => r.headers['X-Ios-Bundle-Identifier'],
+      );
+      await auth.signInAnonymously();
+      expect(sent(), isNotEmpty);
+      expect(sent(), everyElement('com.example.app'));
+      backend.requests.clear();
+      await auth.useAuthEmulator('127.0.0.1', 9099);
+      await auth.signInAnonymously();
+      await (await newAuth()).signInAnonymously(); // no bundle id
+      expect(sent(), isNotEmpty);
+      expect(sent(), everyElement(isNull));
+    });
+
     test('useAuthEmulator sends the requests to the emulator', () async {
       final FirebaseAuth auth = await newAuth();
       await auth.useAuthEmulator('localhost', 9099);
@@ -1121,6 +1162,41 @@ void main() {
       final FirebaseAuth second = FirebaseAuth.instanceFor(app: app);
       final User? restored = await second.authStateChanges().first;
       expect(restored?.uid, 'anon-user');
+    });
+
+    test('the client of a deleted app gives no token, and idTokenChanges() '
+        'ends', () async {
+      final FirebaseAuth first = await newAuth();
+      await first.signInAnonymously();
+      final String name = first.app.name;
+      // What a token provider made before the delete holds on to.
+      final dart_auth.FirebaseUserAuth client = FirebaseAuthDart.userAuthFor(
+        first.app,
+      );
+      expect(
+        (await client.getAccessToken(forceRefresh: false)).token,
+        isNotEmpty,
+      );
+      final Completer<void> ended = Completer<void>();
+      first.idTokenChanges().listen(null, onDone: ended.complete);
+
+      await first.app.delete();
+      // The next app of that name restores the session; the old client must not follow it.
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: name,
+        options: _options,
+      );
+      final FirebaseAuth second = FirebaseAuth.instanceFor(app: app);
+      expect((await second.authStateChanges().first)?.uid, 'anon-user');
+
+      await ended.future.timeout(const Duration(seconds: 1));
+      expect(client.uid, isNull);
+      expect(client.currentUser, isNull);
+      await expectLater(
+        client.getAccessToken(forceRefresh: false),
+        throwsA(isA<dart_auth.FirebaseUserAuthDisposedError>()),
+      );
+      expect(FirebaseAuthDart.userAuthFor(app), isNot(same(client)));
     });
   });
 
@@ -1479,7 +1555,8 @@ void main() {
           DartAuthConfig(
             httpClient: backend.client,
             storageFor: (FirebaseApp app) => InMemoryAuthStorage(),
-            presenter: CallbackPresenter((Uri url) async {
+            presenter: CallbackPresenter((Uri launch) async {
+              final Uri url = await followLaunch(launch);
               shown.add(url);
               await postPageForm(url, <String, String>{'token': 'page-token'});
             }),

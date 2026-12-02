@@ -2,7 +2,7 @@ name: cloud_firestore_dart
 description: >-
   Unofficial pure-Dart Cloud Firestore client ported from the Firebase Android
   SDK: offline cache in SQLite, real-time listeners, queries and transactions.
-version: 0.3.2
+version: 0.3.4
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_firestore/cloud_firestore_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -33,7 +33,7 @@ dependencies:
   crypto: ^3.0.3
   # Local development resolves this from ../../firebase_core/firebase_app_dart
   # through pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.0
+  firebase_app_dart: ^0.2.4
   fixnum: ^1.1.0
   # Held to 5.2.x: the channel of grpc_channel.dart overrides createCall with a copy of grpc 5.2.0's
   # (without the TimelineTask that records the tokens). Re-check that copy before widening.
@@ -53,15 +53,15 @@ dev_dependencies:
   # (test/readme, the browser tests, their workers) and of the benchmarks. Local
   # development resolves it from ../cloud_firestore_dart_sqlite through
   # pubspec_overrides.yaml.
-  cloud_firestore_dart_sqlite: ^0.1.0
+  cloud_firestore_dart_sqlite: ^0.1.3
   # Virtual time for the tests of timers and backoffs.
   fake_async: ^1.3.0
   # Only for test/integration_auth. Local development resolves it from
   # ../../firebase_auth/firebase_auth_providers_dart through pubspec_overrides.yaml.
-  firebase_auth_providers_dart: ^0.2.0
+  firebase_auth_providers_dart: ^0.4.2
   # Only for the Storage snippets of the READMEs and guides (test/readme). Local development
   # resolves it from ../../firebase_storage/firebase_storage_dart through pubspec_overrides.yaml.
-  firebase_storage_dart: ^0.1.0
+  firebase_storage_dart: ^0.2.1
   lints: ^6.1.0
   mockito: ^5.4.0
   # The tests use SQLite directly too (package:sqlite3/sqlite3.dart and wasm.dart). The same range as

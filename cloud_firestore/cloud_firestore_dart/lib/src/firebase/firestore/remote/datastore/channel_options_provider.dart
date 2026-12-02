@@ -22,11 +22,13 @@ class ChannelOptionsProvider {
     required CredentialsProvider credentialsProvider,
     FirebaseAppCheckTokenProvider? appCheckProvider,
     String? apiKey,
+    Map<String, String> apiKeyHeaders = const <String, String>{},
     String? appId,
   }) : _databaseId = databaseId,
        _credentialsProvider = credentialsProvider,
        _appCheckProvider = appCheckProvider,
        _apiKey = apiKey,
+       _apiKeyHeaders = apiKeyHeaders,
        _appId = appId;
 
   /// The header of the API key of the app, see [DatabaseInfo.apiKey].
@@ -39,6 +41,7 @@ class ChannelOptionsProvider {
   final CredentialsProvider _credentialsProvider;
   final FirebaseAppCheckTokenProvider? _appCheckProvider;
   final String? _apiKey;
+  final Map<String, String> _apiKeyHeaders;
   final String? _appId;
 
   /// The API key sent with the requests, or null.
@@ -65,6 +68,11 @@ class ChannelOptionsProvider {
           final String? key = apiKey;
           if (key != null) {
             map[apiKeyHeader] = key;
+            // So that an API key limited to the app works. HTTP/2 names
+            // are lower case.
+            _apiKeyHeaders.forEach(
+              (String name, String value) => map[name.toLowerCase()] = value,
+            );
           }
           final String? appId = _appId;
           if (appId != null && appId.isNotEmpty) {

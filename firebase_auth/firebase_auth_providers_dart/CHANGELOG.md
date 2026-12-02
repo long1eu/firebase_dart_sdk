@@ -1,3 +1,80 @@
+## 0.4.3
+
+- The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key
+  by `FirebaseUserAuth.forApp`, or the new `apiKeyHeaders` parameter of the constructor, to Google and not to the
+  emulator. Nothing is sent by a browser build.
+- **Security: a disposed `FirebaseUserAuth` gives no token.** After `dispose()`, `getAccessToken` throws a
+  `FirebaseUserAuthDisposedError` at once (it kept answering, and refreshing, for the last session), also when
+  the instance is disposed while the token is refreshed; `currentUser`, `uid` and `refreshToken` are null, and
+  `onTokenChanged` emits a sign-out before it ends when a user was signed in. A service that still holds the
+  instance as its token provider (for example after the FlutterFire app of `firebase_auth_dart_platform` was
+  deleted) now fails its requests instead of sending them for a session nobody follows. The session stays in
+  the storage, as before.
+- **Security: a call that finishes after `dispose()` starts no write of the session.** A token refresh that was
+  under way at `dispose()` and came back with a new refresh token wrote its session to the storage (with a
+  storage that is not an `ObservableAuthStorage`), over the session of a new instance that may be of another
+  user. A write that was already in flight at `dispose()` can still land. No token
+  event follows the sign-out event.
+- Needs `secure_flow` 0.4.2: the random values (state, raw nonce), the comparison of the nonce and the reading of
+  an ID token's claims in Sign in with Apple, the OAuth loopback sign-in and the provider-app sign-in now come from
+  `package:secure_flow/crypto.dart`, not from copies in this package.
+- **The `nonce` claim of an ID token is read more strictly, and a token that cannot be read is always refused.** A
+  token whose header or payload is not base64url without padding, or whose header is not a JSON object, is not
+  read as a JWT, and every sign-in that sent a nonce then fails with `missing-or-invalid-nonce`: Sign in with
+  Apple, a provider-app sign-in, and now also the code exchange of the OAuth loopback sign-in. Before, the code
+  exchange let an ID token that was no JWT pass to the Firebase backend without the nonce check; the only token it
+  still lets pass is a JWT without a `nonce` claim, so an encrypted (JWE) ID token is refused there too when
+  a nonce was sent. The tokens of Apple, Google and Microsoft are not affected.
+- The nonce comparison no longer returns early when the lengths differ. Results are unchanged.
+- The emulator warning of `useEmulator` uses the loopback rule of the other packages: `a.localhost`, `127.0x0.0.1`,
+  `127.+1.0.1` and parts with a leading zero are not loopback (the warning is printed); `::1` in any spelling is.
+- The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.0`, the version this package is developed and
+  tested with.
+- Documentation: the example relay is in `examples/cloud_functions` (it was `examples/apple_relay`).
+
+## 0.4.2
+
+- Needs `secure_flow` 0.4.1.
+- **Security: browser flows on a machine shared with other accounts.** With `secure_flow` 0.4.1 the browser is
+  opened with a one-time launch address on the loopback server, not with the authorization URL, so the state, the
+  PKCE challenge and the nonce are no longer readable from the process list; and on Linux and macOS the loopback
+  server accepts connections of the app's own user id only. Before, another account of the machine could read the
+  URL and finish a `linkWithOAuthLoopback` or `linkWithApple` with its own identity, which linked that identity to
+  the signed-in user. This covers sign-in, link and reauthentication on every desktop system, not only sign-in on
+  Linux as the docs said. A presenter of your own now gets the launch address; open it as it is.
+- `linkWithOAuthLoopback` and `linkWithApple` (through a relay) run only where the connection can be checked (Linux
+  with a readable `/proc/net`, macOS with `/usr/sbin/lsof`) and on Windows, Android and iOS. Anywhere else, or where the lookup fails
+  (a macOS app with the App Sandbox), they throw `operation-not-supported-in-this-environment` before the browser opens: sign in with the
+  provider first, then link from a session where the check works. Sign-in and reauthentication still run there; the
+  answer is held until 15 seconds after the launch. `linkWithApple` with the native sheet is not affected.
+- `authorizeWithOAuthLoopback` and `authorizeWithApple` take `requireAccountCheck` (default false): with true the
+  flow runs with `runWithAccountCheck` of `secure_flow` 0.4.1. Pass true when you link the result yourself with
+  `linkWithCredential`: the flow is then refused like `linkWithOAuthLoopback` where the connection cannot be
+  checked. The two link methods set it through this public parameter; the package no longer imports a private
+  library of `secure_flow` for it. The refusal's `cause` is the `SecureFlowRefused` (`accountCheckUnavailable`).
+- A browser flow that something else took part in (a second fetch of the launch address, a request from another
+  account or from an address that is not 127.0.0.1 or ::1) ends with `argument-error`, whose `cause` is the
+  `SecureFlowRefused`. A request to another path of the loopback server gets a 404 and the flow goes on, as before.
+- A browser flow takes the answer no sooner than 3 seconds after the launch address was fetched, so a sign-in that
+  the provider completes at once returns up to 3 seconds later.
+- `authorizeWithOAuthLoopback`: the message of the `invalid-credential` for an `exchangeCode` that throws names the
+  type of the error only (its text can hold a URL or an answer of your server); the error itself is the `cause`.
+- Docs: `AppleSignInResult.idToken` says what was checked on each path. Through the relay: the issuer, the audience,
+  the expiry and the nonce. Through a provider app (the native sheet): only the `nonce` claim. The signature, and
+  with it the issuer, the audience and the expiry, is for whoever accepts the token to verify. No change in
+  behaviour.
+- Tests: `authorizeWithApple` through a provider app refuses an ID token with the nonce of another sign-in, or with a
+  nonce that is not a string (`missing-or-invalid-nonce`). The check was there; only a missing nonce was tested.
+- Security, docs: `signInWithFacebookDevice` and the README document device-code phishing (RFC 8628, section 5.4):
+  the client token is public, so anyone can start a device sign-in for the Meta app and send its code to a user with
+  Facebook's real page. Turn on "Login from Devices" only for a Meta app that needs it, show the app's name and a
+  caution next to the code (`FacebookDeviceFlow(appName:)` of `secure_flow` 0.4.1; the caution is in the text of
+  every `DeviceCode`, with or without a name), and show which account signed in.
+- `OAuthLoopbackProvider` refuses a `facebook.com` provider without `exchangeCode` whatever the case of the provider
+  id (`Facebook.com` passed before).
+- Docs: `OAuthLoopbackProvider` is not to be extended or implemented. It is not `final` yet because it was published
+  without the modifier; it becomes `final` in the next breaking release.
+
 ## 0.4.1
 
 - Needs `secure_flow` 0.4.0.

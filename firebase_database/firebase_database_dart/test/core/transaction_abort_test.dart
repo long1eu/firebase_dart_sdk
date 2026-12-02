@@ -18,7 +18,7 @@ Future<RepoHarness> _withCounter([Object? value = 0]) async {
 }
 
 TransactionOutcome _increment(Object? value) =>
-    TransactionSuccess((value! as int) + 1);
+    CommitOutcome((value! as int) + 1);
 
 /// Pushes [value] at [path] as the server stores it, then acknowledges [call].
 void _ackWith(RepoHarness h, ServerCall call, String path, Object? value) {

@@ -3,7 +3,9 @@ import 'dart:math';
 
 import 'package:secure_flow/src/errors.dart';
 import 'package:secure_flow/src/flow.dart';
+import 'package:secure_flow/src/jwt_claims.dart';
 import 'package:secure_flow/src/presenter.dart';
+import 'package:secure_flow/src/run_once.dart';
 import 'package:secure_flow/src/secrets.dart';
 
 /// Apple's authorization endpoint for Sign in with Apple on the web.
@@ -30,7 +32,7 @@ const int maxAppleUserFieldLength = 256;
 /// The relay receives Apple's `form_post` at [returnUrl] and answers with a page whose form posts
 /// the same fields, unchanged, to `http://127.0.0.1:<port>/<path>` (the port and the path come in
 /// the `state`). See the README of this package for its rules and for what it sees, and
-/// `examples/apple_relay` of the repository for a reference relay.
+/// `examples/cloud_functions` of the repository for a reference relay.
 final class AppleRelay {
   /// A relay for the Services ID [servicesId] (the `client_id` of the request, and the audience of
   /// the ID token) whose return URL, registered with that Services ID, is [returnUrl].
@@ -38,6 +40,8 @@ final class AppleRelay {
   /// Throws an [ArgumentError] unless [servicesId] is a non-empty identifier (letters, digits,
   /// dots and hyphens, as Apple's identifiers are) and [returnUrl] is an `https` URL whose host is
   /// a domain name (not an IP address and not `localhost`), with no user info, query or fragment.
+  /// A name with letters outside ASCII must be given in its `xn--` form, the one a browser sends as
+  /// the `Origin` of the relay's page; in any other form no answer would ever match it.
   AppleRelay({required this.servicesId, required this.returnUrl}) {
     if (!_identifier.hasMatch(servicesId)) {
       throw ArgumentError.value(
@@ -54,14 +58,16 @@ final class AppleRelay {
         _ipv4.hasMatch(host) ||
         host == 'localhost' ||
         host.endsWith('.localhost') ||
+        !_asciiHost.hasMatch(host) ||
         returnUrl.userInfo.isNotEmpty ||
         returnUrl.hasQuery ||
         returnUrl.hasFragment) {
       throw ArgumentError.value(
         returnUrl.toString(),
         'returnUrl',
-        'must be an https URL on a domain name (not an IP address or localhost), without user '
-            'info, query or fragment',
+        'must be an https URL on a domain name (not an IP address or localhost; an '
+            'internationalized name in its xn-- form; an underscore only in a subdomain), '
+            'without user info, query or fragment',
       );
     }
   }
@@ -70,6 +76,15 @@ final class AppleRelay {
     r'^[A-Za-z0-9][A-Za-z0-9.\-]{0,254}$',
   );
   static final RegExp _ipv4 = RegExp(r'^[0-9.]+$');
+
+  /// A host name in ASCII. An underscore is not a host name character (RFC 1123), but DNS and
+  /// browsers take it, and a wildcard certificate covers such a name in its first label, so real
+  /// sites have one in a subdomain (`my_app.pages.example`). It is taken in the labels before
+  /// the last two only: no registry registers a domain with one, and no top-level domain has
+  /// one, so in the last two labels it is a mistake.
+  static final RegExp _asciiHost = RegExp(
+    r'^([a-z0-9_\-]*\.)*[a-z0-9\-]*\.[a-z0-9\-]+\.?$',
+  );
 
   /// The Services ID: the `client_id` of the authorization request and the `aud` of the ID token.
   final String servicesId;
@@ -210,13 +225,19 @@ final class AppleWebResult {
 /// 3. The listener takes that POST only on its path, with `Host: 127.0.0.1:<port>`, with an
 ///    `Origin` that is exactly the relay's origin (or none), and with the secret, compared in
 ///    constant time. The first such POST decides the run, whatever it holds; every later request
-///    gets a 404, and the listener closes when the run ends.
+///    gets a 404, and the listener closes when the run ends with an answer. A run that ends
+///    without one (its timeout, or the app's cancel) takes no answer either, but keeps the port
+///    bound for [SecureFlow.abandonedPortHold]: Apple's page may still be open, and with the port
+///    free another program on the machine could bind it and receive the ID token and the code
+///    when the person finishes there. A request in that time gets the failed page, unread.
 /// 4. Then the flow reads the answer: `error=user_cancelled_authorize` is a [SecureFlowCancelled],
 ///    another error an [AppleWebFailure]. The ID token must name Apple as its issuer, the Services
 ///    ID as its audience, not have expired (with [appleClockSkew]), and carry [hashedNonce] as its
 ///    `nonce` claim (constant time). Its signature is not checked here.
 ///
-/// A flow runs once: a second [run] throws a [StateError]. Presenters: the system browser and the
+/// A flow runs once: when a browser was sent to Apple's page, a second [run] throws a
+/// [StateError]. A run that ended before that (its port was taken, its presenter failed, nobody
+/// fetched its launch address) leaves the flow usable. Presenters: the system browser and the
 /// console (which prints the URL; over SSH forward the port), never a web view.
 ///
 /// [hashedNonce] is the SHA-256 of a raw nonce, as 64 lowercase hex digits. The caller keeps the
@@ -224,9 +245,13 @@ final class AppleWebResult {
 /// without it the token cannot sign in to Firebase, so the relay, which sees the token, cannot
 /// either.
 ///
-/// What it does not protect against is in the README of this package: whoever can read the
-/// authorization URL (on Linux, another local user, through `/proc`) holds everything that binds
-/// the answer to this run, and can deliver an ID token of their own Apple account.
+/// What it does not protect against is in the README of this package. Whoever has the
+/// authorization URL holds everything that binds the answer to this run, and can deliver an ID
+/// token of their own Apple account: a sign-in then signs in to that account, and a link adds it
+/// to the person's. The URL is not in the arguments of any process (the presenter is shown a
+/// one-time launch address that redirects to it), and on Linux and macOS the listener accepts
+/// connections of this program's own account only; elsewhere the README says what is left. The
+/// relay is trusted for integrity: one that is compromised can swap the answer in the same way.
 final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   /// A sign-in through [relay] for a token bound to [hashedNonce] (64 lowercase hex digits: the
   /// SHA-256 of a raw nonce the caller keeps).
@@ -279,7 +304,9 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   final String _state;
   final SecurePage? _donePage;
   late final SecureAnswer _answer;
-  bool _ran = false;
+  final RunOnce _once = RunOnce(
+    'This AppleWebFlow has run already: make a new one for each sign-in.',
+  );
 
   /// 32 random bytes, base64url without padding: 43 characters of `[A-Za-z0-9_-]`.
   static String _randomToken() {
@@ -302,17 +329,12 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   @override
   bool canDrive(SecurePresenter presenter) => presenter is LoopbackPresenter;
 
-  /// Marks the flow as run: a second run throws a [StateError] before anything is bound.
+  /// Throws a [StateError] for a flow that was used, before anything is bound.
   @override
   Future<SecureFlow<AppleWebResult>> prepare({
     required Future<void> cancel,
   }) async {
-    if (_ran) {
-      throw StateError(
-        'This AppleWebFlow has run already: make a new one for each sign-in.',
-      );
-    }
-    _ran = true;
+    _once.check();
     return this;
   }
 
@@ -326,7 +348,9 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   String get state => _state;
 
   /// Apple's authorization URL for [session]. Throws a [StateError] for a port below 1024, which
-  /// the relay refuses.
+  /// the relay refuses, and for a flow that was used. From this call on a new run of the flow is
+  /// refused; the loopback server marks the flow as used when it gives this URL to a browser, and
+  /// makes it usable again when its run ends before that.
   @override
   Uri start(SecureFlowSession session) {
     if (session.port < 1024 || session.port > 65535) {
@@ -341,7 +365,7 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
       'state=${session.port}.${session.path.substring(1)}.${session.state}',
       'nonce=$hashedNonce',
     ].join('&');
-    return appleAuthorizationEndpoint.replace(query: query);
+    return _once.pending(appleAuthorizationEndpoint.replace(query: query));
   }
 
   /// Apple's answer, once the listener checked its state. Never rejects an answer for a retry:
@@ -383,7 +407,7 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   }
 
   void _checkClaims(String idToken) {
-    final Map<String, Object?>? claims = _claimsOf(idToken);
+    final Map<String, Object?>? claims = unverifiedJwtClaims(idToken);
     if (claims == null) {
       throw const AppleWebFailure(
         AppleWebFailureReason.response,
@@ -451,22 +475,6 @@ final class AppleWebFlow extends SecureFlow<AppleWebResult> {
   @override
   String toString() =>
       'AppleWebFlow(servicesId: ${relay.servicesId}, returnUrl: ${relay.returnUrl})';
-}
-
-/// The claims of a JWT, without checking its signature, or null if it is not one.
-Map<String, Object?>? _claimsOf(String jwt) {
-  final List<String> parts = jwt.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
 }
 
 /// The `user` JSON of Apple's first answer (`{"name": {"firstName", "lastName"}, "email"}`), or

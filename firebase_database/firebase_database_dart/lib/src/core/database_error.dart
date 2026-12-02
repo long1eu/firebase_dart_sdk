@@ -13,8 +13,8 @@ import 'package:meta/meta.dart';
 /// `FirebaseDatabaseException.errorCode` returns one. [userCodeException] is internal: a throwing
 /// transaction handler fails with its own error object, so it does not reach a caller as an exception.
 ///
-/// New values may be added in any minor release: a switch over this enum needs a default (or wildcard)
-/// branch.
+/// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
+/// wildcard) branch.
 enum DatabaseErrorCode {
   /// The transaction needs to be run again with current data.
   dataStale('data-stale', 'datastale'),

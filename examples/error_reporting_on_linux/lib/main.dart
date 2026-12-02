@@ -9,12 +9,6 @@ import 'package:path_provider/path_provider.dart';
 import 'home_page.dart';
 import 'reporting.dart';
 
-/// Where the reports go: your relay (examples/error_reporting_relay). The default is a relay on this machine.
-const String _relayUrl = String.fromEnvironment(
-  'RELAY_URL',
-  defaultValue: 'http://127.0.0.1:8080/errors',
-);
-
 /// The release of the app.
 const String _version = String.fromEnvironment(
   'APP_VERSION',
@@ -23,8 +17,8 @@ const String _version = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // The relay holds the credentials, so the app needs no key of the project. The options name the app; App Check
-  // tokens, when the app has a provider, are taken from it.
+  // The options of your Firebase app. Reports go to the project of `projectId` with `apiKey`, which must allow the
+  // Error Reporting API; with the placeholders they are refused and dropped.
   final FirebaseApp app = FirebaseApp.withOptions(
     const FirebaseOptions(
       apiKey: String.fromEnvironment(
@@ -47,7 +41,6 @@ Future<void> main() async {
   await directory.create(recursive: true);
   final ErrorReporter reporter = createReporter(
     app: app,
-    relay: Uri.parse(_relayUrl),
     version: _version,
     store: FileErrorReportingStore(directory),
   );

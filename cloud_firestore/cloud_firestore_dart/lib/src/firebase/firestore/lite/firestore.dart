@@ -129,8 +129,9 @@ class FirebaseFirestore {
   static final Map<String, FirebaseFirestore> _instances =
       <String, FirebaseFirestore>{};
 
+  // With the length of the app name, so that no two pairs of names share a key ('a' with 'b/c', 'a/b' with 'c').
   static String _keyFor(String appName, String database) =>
-      '$appName/$database';
+      '${appName.length}:$appName/$database';
 
   /// The instance of the default [FirebaseApp] for its default database.
   // ignore: prefer_constructors_over_static_methods
@@ -437,6 +438,8 @@ class FirebaseFirestore {
         sslEnabled: settings.sslEnabled,
         grpcFlowControlWindow: settings.grpcFlowControlWindow,
         apiKey: app.options.apiKey,
+        // So that an API key limited to the app works.
+        apiKeyHeaders: app.options.apiKeyHeaders,
         appId: app.options.appId,
       ),
       credentials,

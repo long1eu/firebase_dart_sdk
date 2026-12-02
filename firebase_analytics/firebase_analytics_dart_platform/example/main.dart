@@ -1,12 +1,12 @@
 // A Flutter program that uses the official firebase_analytics API, with
-// firebase_analytics_dart sending the events over the Measurement Protocol.
+// firebase_analytics_dart sending the events.
 //
 // On Windows and Linux Flutter registers the package before main() runs; the
 // FirebaseAnalyticsDart.configure() call says where the events go, and on the
-// other platforms it also replaces the official implementation. Events go to a
-// relay you run, which checks the request, adds the API secret of your GA4 web
-// data stream and forwards it to Google Analytics (see the README of
-// firebase_analytics_dart).
+// other platforms it also replaces the official implementation. Events go
+// straight to Google Analytics with the public measurement id of your GA4 web
+// data stream and no secret: the experimental gtag transport (see the README
+// of firebase_analytics_dart).
 
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_analytics_dart_platform/firebase_analytics_dart_platform.dart';
@@ -16,9 +16,8 @@ import 'package:flutter/widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FirebaseAnalyticsDart.configure(
-    transport: AnalyticsTransport.relay(
-      Uri.parse('https://example.com/collect'),
-    ),
+    // ignore: experimental_member_use
+    transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
   );
   await Firebase.initializeApp(
     // Use your own options (flutterfire configure) for a real project, with

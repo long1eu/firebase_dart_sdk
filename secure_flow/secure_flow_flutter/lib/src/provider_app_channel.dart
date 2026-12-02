@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+import 'package:secure_flow/crypto.dart';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow_flutter/src/provider_app_exception.dart';
 import 'package:secure_flow_flutter/src/provider_app_messages.dart';
@@ -48,8 +49,10 @@ final class ProviderAppChannel {
   /// The messages of the errors this channel makes.
   final ProviderAppMessages messages;
 
-  /// The native answer to the last cancel, until it came.
-  Future<void>? _cancelling;
+  /// The cancels whose native answer has not come yet: every one of them, not only the last. A
+  /// cancel of a sign-in that never reached the native side is answered at once, and must not hide
+  /// an earlier cancel whose sheet is still closing.
+  final Set<Future<void>> _cancelling = <Future<void>>{};
 
   /// The sign-in the native side is answering, or null.
   _Attempt? _pending;
@@ -74,11 +77,12 @@ final class ProviderAppChannel {
     _pending = attempt;
     unawaited(request.abandoned?.then((_) => _cancel(attempt)));
     try {
-      final Future<void>? cancelling = _cancelling;
-      if (cancelling != null) {
-        // The previous sign-in is being cancelled: wait until its sheet is gone (iOS 16+), so that
-        // the native side does not answer busy.
-        await cancelling.timeout(cancelWait, onTimeout: () {});
+      if (_cancelling.isNotEmpty) {
+        // Earlier sign-ins are being cancelled: wait until their sheets are gone (iOS 16+), so
+        // that the native side does not answer busy. Each cancel is bounded by cancelWait.
+        await Future.wait<void>(
+          _cancelling.toList(),
+        ).timeout(cancelWait, onTimeout: () => const <void>[]);
         if (!identical(_pending, attempt)) {
           throw SecureFlowCancelled(messages.appCancelled);
         }
@@ -116,13 +120,11 @@ final class ProviderAppChannel {
     }
     _pending = null;
     final Future<void> cancelling = _cancelNative(attempt.generation);
-    _cancelling = cancelling;
+    _cancelling.add(cancelling);
     try {
       await cancelling;
     } finally {
-      if (identical(_cancelling, cancelling)) {
-        _cancelling = null;
-      }
+      _cancelling.remove(cancelling);
     }
   }
 
@@ -204,27 +206,36 @@ final class ProviderAppChannel {
   /// [ProviderAppSignInException] with [ProviderAppFailureReason.invalidResponse] when it is not a
   /// non-empty JWT, and with [ProviderAppFailureReason.nonceMismatch] when the claim differs. The
   /// signature is Firebase's to check.
-  String checkedIdToken(Object? idToken, String hashedNonce) {
+  String checkedIdToken(Object? idToken, String hashedNonce) =>
+      checkedIdTokenAndClaims(idToken, hashedNonce).idToken;
+
+  /// [checkedIdToken] with the unverified claims it read, for a presenter that compares other
+  /// values of the native answer with them: the token is parsed once.
+  ({String idToken, Map<String, Object?> claims}) checkedIdTokenAndClaims(
+    Object? idToken,
+    String hashedNonce,
+  ) {
     if (idToken is! String || idToken.isEmpty) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.invalidResponse,
       );
     }
-    final Map<String, Object?>? claims = _claimsOf(idToken);
+    final Map<String, Object?>? claims = unverifiedJwtClaims(idToken);
     if (claims == null) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.invalidResponse,
       );
     }
-    if (claims['nonce'] != hashedNonce) {
+    final Object? nonce = claims['nonce'];
+    if (nonce is! String || !constantTimeEquals(nonce, hashedNonce)) {
       throw ProviderAppSignInException(
         providerId,
         ProviderAppFailureReason.nonceMismatch,
       );
     }
-    return idToken;
+    return (idToken: idToken, claims: claims);
   }
 }
 
@@ -237,19 +248,3 @@ final class _Attempt {
 }
 
 final RegExp _sha256Hex = RegExp(r'^[0-9a-f]{64}$');
-
-/// The claims of the JWT [token], unverified, or null when it is not a JWT.
-Map<String, Object?>? _claimsOf(String token) {
-  final List<String> parts = token.split('.');
-  if (parts.length != 3) {
-    return null;
-  }
-  try {
-    final Object? claims = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-    );
-    return claims is Map<String, Object?> ? claims : null;
-  } on FormatException {
-    return null;
-  }
-}

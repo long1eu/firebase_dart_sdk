@@ -49,8 +49,11 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   /// The configuration read when an instance starts.
   static DartFirestoreConfig config = const DartFirestoreConfig();
 
-  static final Map<String, DartFirebaseFirestore> _instances =
-      <String, DartFirebaseFirestore>{};
+  // By app name and database id, as a pair: the two joined into one string
+  // would be the same for the app `a` with the database `b|c` and the app
+  // `a|b` with the database `c`.
+  static final Map<(String, String), DartFirebaseFirestore> _instances =
+      <(String, String), DartFirebaseFirestore>{};
   static final Map<fs.FirebaseFirestore, DartFirebaseFirestore> _byDelegate =
       <fs.FirebaseFirestore, DartFirebaseFirestore>{};
 
@@ -65,40 +68,84 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   fs.FirebaseFirestore? _delegate;
   fs.FirebaseFirestore? _terminated;
 
-  /// The `cloud_firestore_dart` instance, created on the first call.
+  /// What `incarnationOf` answered for the FlutterFire app that [_delegate]
+  /// was started for.
+  Object? _incarnation;
+
+  /// The `cloud_firestore_dart` instance, created on the first call, for the
+  /// FlutterFire app that has the name of [app] now.
   ///
-  /// When its `firebase_app_dart` app was deleted (by another package that
-  /// shares it), which shut it down, a new instance is started on a new
-  /// `firebase_app_dart` app while the FlutterFire app exists; when the
-  /// FlutterFire app was deleted too, this throws `firebase_core`'s `no-app`
-  /// exception and starts nothing.
+  /// An instance serves only the FlutterFire app it was started for. When
+  /// that app was deleted and created again under the name with the same
+  /// options (also when the instance was started while the delete ran), or
+  /// the `firebase_app_dart` app of the instance was deleted, the instance is
+  /// terminated and a new one is started for the app as it is now, with the
+  /// token provider made for it. `cloud_firestore_dart` has one instance for
+  /// each `firebase_app_dart` app and database, so this also ends what other
+  /// code does on that instance. Throws `firebase_core`'s `no-app` exception
+  /// when the FlutterFire app no longer exists, and a [StateError] when it
+  /// was created again with other options; nothing is started then.
   fs.FirebaseFirestore get delegate => _live ?? (_delegate = _start());
 
   /// The running `cloud_firestore_dart` instance, or null when none was
   /// started or it was terminated. Every member that reaches the instance
   /// goes through here (or [delegate]), so that none uses one that the
-  /// deletion of its `firebase_app_dart` app shut down: such an instance is
-  /// set aside as terminated, as [terminate] does, and the next operation
-  /// starts a new one with the [settings] set by then.
+  /// deletion of its `firebase_app_dart` app shut down, or that was started
+  /// for an earlier FlutterFire app of the name: such an instance is set
+  /// aside as terminated, as [terminate] does, and the next operation starts
+  /// a new one with the [settings] set by then. Never throws.
   fs.FirebaseFirestore? get _live {
     final fs.FirebaseFirestore? running = _delegate;
-    if (running != null && !_isListed(running.app)) {
-      _delegate = null;
-      _terminated = running;
-      _byDelegate.remove(running);
+    if (running != null && !servesStill(app, _incarnation, running.app)) {
+      unawaited(_end());
       return null;
     }
     return running;
   }
 
-  /// Whether [app] is still a live `firebase_app_dart` app.
-  static bool _isListed(dart_app.FirebaseApp app) => dart_app.Firebase.apps.any(
-    (dart_app.FirebaseApp candidate) => identical(candidate, app),
-  );
+  /// Sets the running instance aside and terminates it; an instance whose
+  /// `firebase_app_dart` app was deleted is terminated already. Also called
+  /// when the delete of the FlutterFire app starts. Never fails.
+  Future<void> _end() async {
+    final fs.FirebaseFirestore? running = _delegate;
+    if (running == null) {
+      return;
+    }
+    _delegate = null;
+    _terminated = running;
+    _byDelegate.remove(running);
+    for (final void Function() end in _streamEnders.toList()) {
+      end();
+    }
+    _streamEnders.clear();
+    try {
+      // Its app may be one that is kept (set up from outside): only this
+      // ends the listeners, writes and transactions on the instance, and
+      // makes cloud_firestore_dart hand out another one for that app.
+      await running.terminate();
+    } on Object {
+      // Terminated, or its app was deleted.
+    }
+  }
 
   fs.FirebaseFirestore _start() {
+    // FlutterFire's Firebase.app throws no-app when the app was deleted.
+    final FirebaseApp current = Firebase.app(app.name);
+    if (current != app) {
+      // Before anything is made for it: its tokens must not go to the host
+      // of the settings of the earlier app.
+      throw StateError(
+        'The Firebase app "${app.name}" was deleted and created again with '
+        'other options. The instances of the earlier app are not replaced: '
+        'use another app name for the new options, or restart the app.',
+      );
+    }
+    final dart_app.FirebaseApp dartApp = dartAppFor(
+      current,
+      tokenProviderFor: config.tokenProviderFor,
+    );
     final fs.FirebaseFirestore firestore = fs.FirebaseFirestore.instanceFor(
-      app: dartAppFor(app, config.tokenProviderFor),
+      app: dartApp,
       databaseId: databaseId,
       openDatabase: _settings.persistenceEnabled == false
           ? null
@@ -110,6 +157,8 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
       // instance already with other settings.
       guardSync(() => firestore.settings = settings);
     }
+    _incarnation = incarnationOf(current);
+    closeWithApp(current, this, _end);
     _byDelegate[firestore] = this;
     return firestore;
   }
@@ -156,8 +205,9 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   ///
   /// Throws an [ArgumentError] for a port that is not 1 to 65535, a host with
   /// a port inside it (`localhost:8080:8080`, `[::1]:8080` given as the host
-  /// of `useFirestoreEmulator`), whitespace, `/`, `@`, `?`, `#`, `\` or a
-  /// leading `+` (the rule of `Settings` in `cloud_firestore_dart`), and
+  /// of `useFirestoreEmulator`), whitespace, a control character (NUL
+  /// included), `/`, `@`, `?`, `#`, `\` or a leading `+` (the rule of
+  /// `Settings` in `cloud_firestore_dart`), and
   /// anything else that is not one of the forms above. Its message does not
   /// repeat the text, which may hold a password.
   @visibleForTesting
@@ -235,9 +285,14 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   static const String _badHost =
       'Firestore host: expected a host name, an IPv4 address or an IPv6 '
       'address (in brackets or not), with an optional :port of 1 to 65535, '
-      'and without whitespace, /, @, ?, #, \\, a leading + or a second port';
+      'and without whitespace, control characters, /, @, ?, #, \\, a leading + '
+      'or a second port';
 
-  static final RegExp _notHostCharacters = RegExp(r'[/@?#\\\s]');
+  // The class of `Settings._checkHost` in cloud_firestore_dart: with NUL and
+  // the other control characters (C0, DEL, C1).
+  static final RegExp _notHostCharacters = RegExp(
+    r'[/@?#\\\s\x00-\x1f\x7f-\x9f]',
+  );
   static final RegExp _ipv6Text = RegExp(r'^[0-9A-Fa-f:.]+$');
   static final RegExp _zoneText = RegExp(r'^[A-Za-z0-9._~-]+$');
   static final RegExp _encodedZone = RegExp(r'^25[^0-9]');
@@ -274,12 +329,38 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
     return port >= 1 && port <= 65535 ? port : null;
   }
 
+  /// Ends each stream of [lazyStream] that listens to the running instance.
+  final Set<void Function()> _streamEnders = <void Function()>{};
+
   /// Runs [create] when the returned broadcast stream gets its first listener,
   /// and cancels the subscription when the last listener leaves, like the
   /// method channel implementation.
+  ///
+  /// When the instance it listens to is ended because it no longer serves
+  /// the FlutterFire app (see [delegate]), the stream ends with a `cancelled`
+  /// [FirebaseException]: `cloud_firestore_dart` leaves the listeners of a
+  /// terminated instance open without events.
   Stream<T> lazyStream<T>(Stream<T> Function() create) {
     late final StreamController<T> controller;
     StreamSubscription<T>? subscription;
+    void end() {
+      subscription?.cancel().ignore();
+      subscription = null;
+      if (!controller.isClosed) {
+        controller.addError(
+          FirebaseException(
+            plugin: firestorePlugin,
+            code: 'cancelled',
+            message:
+                'The Firebase app "${app.name}" was deleted, or its Firestore '
+                'instance was replaced: the listener ended. Listen again.',
+          ),
+          StackTrace.current,
+        );
+        unawaited(controller.close());
+      }
+    }
+
     controller = StreamController<T>.broadcast(
       onListen: () {
         try {
@@ -288,11 +369,13 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
             onError: controller.addError,
             onDone: controller.close,
           );
+          _streamEnders.add(end);
         } catch (error, stackTrace) {
           controller.addError(convertError(error, stackTrace), stackTrace);
         }
       },
       onCancel: () {
+        _streamEnders.remove(end);
         subscription?.cancel();
         subscription = null;
       },
@@ -305,8 +388,9 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
     required FirebaseApp app,
     required String databaseId,
   }) {
+    final (String, String) key = (app.name, databaseId);
     return _instances.putIfAbsent(
-      '${app.name}|$databaseId',
+      key,
       () => DartFirebaseFirestore(app: app, databaseId: databaseId),
     );
   }

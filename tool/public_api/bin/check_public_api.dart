@@ -22,6 +22,7 @@ import 'package:path/path.dart' as p;
 /// packages are not scanned: `dart pub get` cannot resolve them.
 const List<String> defaultPackages = <String>[
   'secure_flow/secure_flow',
+  'secure_flow/secure_flow_store',
   'firebase_core/firebase_app_dart',
   'firebase_core/_firebase_transport_dart',
   'firebase_core/_firebase_transport_grpc_dart',
@@ -29,7 +30,6 @@ const List<String> defaultPackages = <String>[
   'firebase_auth/firebase_auth_secure_storage_dart',
   'cloud_firestore/cloud_firestore_dart',
   'cloud_firestore/cloud_firestore_dart_sqlite',
-  'firebase_admin/firebase_admin_dart',
   'firebase_storage/firebase_storage_dart',
   'firebase_database/firebase_database_dart',
   'firebase_database/firebase_database_dart_sqlite',
@@ -91,8 +91,7 @@ Future<void> main(List<String> args) async {
       multiLine: true,
     ).firstMatch(pubspec.readAsStringSync());
     final String pkg = name!.group(1)!;
-    if (pubGet &&
-        !File(p.join(dir, '.dart_tool', 'package_config.json')).existsSync()) {
+    if (pubGet && !_hasPackageConfig(dir)) {
       final ProcessResult r = await Process.run('dart', <String>[
         'pub',
         'get',
@@ -185,3 +184,21 @@ Iterable<String> _readAllowlist(File f) => f
     .readAsLinesSync()
     .map((String l) => l.trim())
     .where((String l) => l.isNotEmpty && !l.startsWith('#'));
+
+/// Whether [dir] has a package config: its own, or the one at the root of the
+/// pub workspace it is in (the closest parent that has one).
+bool _hasPackageConfig(String dir) {
+  String current = p.absolute(dir);
+  while (true) {
+    if (File(
+      p.join(current, '.dart_tool', 'package_config.json'),
+    ).existsSync()) {
+      return true;
+    }
+    final String parent = p.dirname(current);
+    if (parent == current) {
+      return false;
+    }
+    current = parent;
+  }
+}

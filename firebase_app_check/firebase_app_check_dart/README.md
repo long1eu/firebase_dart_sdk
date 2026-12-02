@@ -5,7 +5,7 @@ expire, and hands them to the other Firebase clients of this repository through 
 programs the official SDKs do not cover: Linux and Windows desktop apps, command-line tools, Dart servers and web
 apps. It runs on the Dart VM and in the browser (dart2js and dart2wasm).
 
-**Status: in development, not released.** Depend on it from this repository. The
+**Status: 0.1.0, first release.** The
 [App Check guide](../../docs/guides/app_check.md) covers setup step by step, the comparison with the official SDKs is
 in [docs/app_check_parity.md](../../docs/app_check_parity.md), and the reasons for each choice are in
 [docs/app_check_decisions.md](../../docs/app_check_decisions.md).
@@ -21,40 +21,11 @@ macOS use FlutterFire's `firebase_app_check`. A FlutterFire adapter for Linux an
 
 ## Install
 
-The package is not on pub.dev yet. Depend on it by version and override it, and the packages it needs that are not
-on pub.dev yet either, with git entries from this repository (a `pubspec_overrides.yaml` of a dependency is not
-applied to a git dependency, so the overrides must be in your own pubspec):
-
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.3
   firebase_app_check_dart: ^0.1.0
-# Temporary: remove these entries once the four packages are on pub.dev.
-dependency_overrides:
-  firebase_app_check_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_app_check/firebase_app_check_dart
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
-  _firebase_transport_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/_firebase_transport_dart
-  firebase_installations_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_installations/firebase_installations_dart
+  firebase_app_dart: ^0.2.4
 ```
-
-The `ref: main` lines assume the packages have landed on `main`. In a checkout of this repository,
-`pubspec_overrides.yaml` resolves them from their sibling directories instead.
 
 ## Use
 
@@ -147,7 +118,9 @@ final FirebaseAppCheck appCheck = FirebaseAppCheck(
 - The callback gets an `AppCheckTokenRequest` for every exchange. `request.limitedUse` is true for
   `getLimitedUseToken()`: mint a token for one use. `request.forceRefresh` is true when a service says the backend
   refused the previous token: return a different one. A callback that returns the token it was asked to replace gets a
-  `provider-error`. New request fields can be added later without breaking a callback.
+  `provider-error`, and so does one that answers a limited-use request with the session token, or a session request
+  with a limited-use token it gave before (one of the last 16 that have not expired). New request fields can be
+  added later without breaking a callback.
 - It is not called while a gate window is open (after a failure, calls fail with `throttled` until the window ends).
 - It has 7 seconds. After that the call fails with `provider-timeout`, but a **late answer to a session request is
   kept**: a valid token becomes the session token and is announced. A late answer to a limited-use request is dropped.
@@ -237,14 +210,13 @@ The Firebase CLI has no App Check emulator. A program that talks only to the emu
 `FirebaseAppCheck`, or use a `CustomAppCheckProvider` that returns a fixed string: a debug provider calls the real
 exchange endpoint. A fixed-string callback answers a forced refresh with the same token, which is a `provider-error`:
 a direct `getToken(forceRefresh: true)` throws it, while a service that reads the token through the app's provider keeps
-using the cached token as long as it is usable.
+using the cached token as long as it is usable. `getLimitedUseToken()` is a `provider-error` too once that string is
+the session token.
 
 ## Restricted API keys
 
-A debug exchange sends the API key of the app in the `X-Goog-Api-Key` header and nothing that identifies a platform: no
-Android package, certificate or iOS bundle id, because a value typed by the app on another platform would be a false
-claim. A key restricted to an Android or iOS application, or to browser referrers, may therefore refuse the request
-from a desktop or a server. Use an unrestricted key for those programs, or a custom provider, which needs no API key.
+A debug exchange sends the API key of the app in the `X-Goog-Api-Key` header. An API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md).
+On Linux, Windows and servers use a key limited by API only, or a custom provider, which needs no API key.
 
 ## What is not here
 

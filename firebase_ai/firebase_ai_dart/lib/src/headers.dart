@@ -1,4 +1,5 @@
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:firebase_ai_dart/src/backend.dart' show productionOrigin;
 import 'package:firebase_ai_dart/src/logger.dart';
 import 'package:firebase_ai_dart/src/version.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -87,8 +88,8 @@ final class AiHeaders {
     );
   }
 
-  /// Sets every header of a request on [request]: the content type, the API key, the client
-  /// description, the app id while the app allows data collection, and the headers of [tokens].
+  /// Sets every header of a request on [request]: the content type, the API key (with the app's
+  /// `apiKeyHeaders`, when [request] goes to the production server), the client description, the app id while the app allows data collection, and the headers of [tokens].
   ///
   /// [tokens] can be applied once; each attempt fetches its own.
   ///
@@ -99,6 +100,10 @@ final class AiHeaders {
   void apply(http.BaseRequest request, RequestTokens tokens) {
     final String apiKey = _apiKey();
     final String? appId = _appIdToSend();
+    if (request.url.origin == productionOrigin.origin) {
+      // So that an API key limited to the app works.
+      request.headers.addAll(_app.options.apiKeyHeaders);
+    }
     request.headers[_contentTypeHeader] = _jsonContentType;
     request.headers[FirebaseHeaders.apiKey] = apiKey;
     request.headers[FirebaseHeaders.apiClient] = _apiClient;

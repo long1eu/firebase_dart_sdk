@@ -543,15 +543,6 @@ void main() {
         });
       });
     }
-
-    test('keepSynced on .info throws', () {
-      withDb((FirebaseDatabase db, FakeTime _) {
-        expect(
-          () => db.ref('.info/connected').keepSynced(true),
-          throwsArgumentError,
-        );
-      });
-    });
   });
 
   group('paths and keys', () {
@@ -617,7 +608,7 @@ void main() {
   group('constructor', () {
     test('mockUserToken without emulatorHost throws', () {
       expect(
-        () => FirebaseDatabase(newTestApp(), mockUserToken: 'token'),
+        () => FirebaseDatabase.test(newTestApp(), mockUserToken: 'token'),
         throwsArgumentError,
       );
     });

@@ -21,5 +21,5 @@ void main() {
   });
 
   defineRecreatedAppTests();
-  defineDeleteWindowTests(dartCore: true);
+  defineDeleteWindowTests(windowReached: false);
 }

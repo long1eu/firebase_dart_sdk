@@ -195,7 +195,9 @@ void main() {
         '_p': encoder.pageLoadId,
         '_s': '1',
         'gcs': 'G111',
+        'gcd': '13t3t3t2t5l1',
         'npa': '0',
+        'dma_cps': 'a',
         'cid': _clientId,
         'ul': 'en-us',
         'sr': '2560x1440',
@@ -448,6 +450,42 @@ void main() {
       expect(requests.expand((OutgoingRequest r) => r.events).length, 10);
     });
 
+    test('an event whose line alone reaches 130,000 bytes once encoded goes in '
+        'no request and is reported', () {
+      // 50 items of 500 characters of €: about 75 kB of UTF-8, about 225 kB percent-encoded.
+      final QueuedEvent huge = _event(
+        'huge',
+        parameters: <String, Object>{
+          'items': <Map<String, Object>>[
+            for (int i = 0; i < 50; i++)
+              <String, Object>{
+                for (final String key in <String>[
+                  'item_id',
+                  'item_name',
+                  'item_brand',
+                  'item_category',
+                  'item_variant',
+                ])
+                  key: '€' * 100,
+              },
+          ],
+        },
+      );
+      final List<QueuedEvent> tooLarge = <QueuedEvent>[];
+      final List<OutgoingRequest> requests = _encoder().encode(
+        _clientId,
+        <QueuedEvent>[_event('a'), huge, _event('b')],
+        onTooLarge: tooLarge.add,
+      );
+      expect(tooLarge, <QueuedEvent>[huge]);
+      expect(
+        requests
+            .expand((OutgoingRequest r) => r.events)
+            .map((QueuedEvent e) => e.name),
+        <String>['a', 'b'],
+      );
+    });
+
     test('user properties go on the first event of every request', () {
       const EventContext context = EventContext(
         userId: 'capture-user-1',
@@ -497,8 +535,188 @@ void main() {
       );
       expect(granted['gcs'], 'G111');
       expect(granted['npa'], '0');
-      for (final String key in <String>['gcd', 'dma', 'dma_cps', '_eu']) {
+      for (final String key in <String>['dma', '_eu']) {
         expect(denied.containsKey(key), isFalse, reason: key);
+      }
+    });
+
+    test('consent: gcd has a letter per type, t never set, v granted, u '
+        'denied, and dma_cps is - once an advertising consent is denied', () {
+      Map<String, String> query(
+        EventContext context, [
+        ConsentState consent = const ConsentState(),
+      ]) => _encoder()
+          .encode(_clientId, <QueuedEvent>[
+            _event('e', context: context),
+          ], consent: consent)
+          .single
+          .query;
+
+      // The capture: defaults all granted, then both advertising consents denied, then granted again.
+      expect(query(const EventContext())['gcd'], '13t3t3t2t5l1');
+      expect(query(const EventContext())['dma_cps'], 'a');
+      final Map<String, String> denied = query(
+        const EventContext(
+          consent: <String, String>{
+            'ad_user_data': 'DENIED',
+            'ad_personalization': 'DENIED',
+          },
+        ),
+      );
+      expect(denied['gcd'], '13t3t3u2u5l1');
+      expect(denied['dma_cps'], '-');
+      final Map<String, String> granted = query(
+        const EventContext(
+          consent: <String, String>{
+            'ad_user_data': 'GRANTED',
+            'ad_personalization': 'GRANTED',
+          },
+        ),
+      );
+      expect(granted['gcd'], '13t3t3v2v5l1');
+      expect(granted['dma_cps'], 'a');
+
+      // Each type has its own place.
+      expect(
+        query(const EventContext(adStorage: ConsentStatus.denied))['gcd'],
+        '13u3t3t2t5l1',
+      );
+      expect(
+        query(
+          const EventContext(),
+          const ConsentState(analyticsStorage: ConsentStatus.granted),
+        )['gcd'],
+        '13t3v3t2t5l1',
+      );
+      final Map<String, String> userData = query(
+        const EventContext(consent: <String, String>{'ad_user_data': 'DENIED'}),
+      );
+      expect(userData['gcd'], '13t3t3u2t5l1');
+      expect(userData['dma_cps'], '-');
+      expect(userData['npa'], '0');
+      final Map<String, String> personalization = query(
+        const EventContext(
+          consent: <String, String>{
+            'ad_user_data': 'GRANTED',
+            'ad_personalization': 'DENIED',
+          },
+        ),
+      );
+      expect(personalization['gcd'], '13t3t3v2u5l1');
+      expect(personalization['dma_cps'], '-');
+      expect(personalization['npa'], '1');
+    });
+
+    test('an event that did not record ad_storage takes the consent in force '
+        'when the batch is built', () {
+      const EventContext unknown = EventContext(knowsAdStorage: false);
+      Map<String, String> query(EventContext context, ConsentState consent) =>
+          _encoder()
+              .encode(_clientId, <QueuedEvent>[
+                _event('e', context: context),
+              ], consent: consent)
+              .single
+              .query;
+
+      const ConsentState denied = ConsentState(adStorage: ConsentStatus.denied);
+      expect(query(unknown, denied)['gcs'], 'G101');
+      expect(query(unknown, denied)['gcd'], '13u3t3t2t5l1');
+      expect(query(unknown, const ConsentState())['gcs'], 'G111');
+      // An event that recorded it keeps its own, whatever holds now.
+      expect(query(const EventContext(), denied)['gcs'], 'G111');
+      expect(
+        query(
+          const EventContext(adStorage: ConsentStatus.granted),
+          denied,
+        )['gcs'],
+        'G111',
+      );
+    });
+
+    test('_c=1 goes on purchase only', () {
+      Map<String, String> query(String name) => _encoder()
+          .encode(_clientId, <QueuedEvent>[_event(name)])
+          .single
+          .query;
+      expect(query('purchase'), containsPair('_c', '1'));
+      expect(query('refund').containsKey('_c'), isFalse);
+      expect(query('e').containsKey('_c'), isFalse);
+    });
+
+    test('seg follows the event\'s engagement, and an event that does not '
+        'know goes as before', () {
+      String seg(SessionFacts session) => _encoder()
+          .encode(_clientId, <QueuedEvent>[_event('e', session: session)])
+          .single
+          .query['seg']!;
+      expect(seg(const SessionFacts(number: 1, engaged: false)), '0');
+      expect(seg(const SessionFacts(number: 1, engaged: true)), '1');
+      expect(
+        seg(const SessionFacts(number: 1, sessionStart: true, engaged: true)),
+        '1',
+      );
+      expect(seg(const SessionFacts(number: 1)), '1');
+      expect(seg(const SessionFacts(number: 1, sessionStart: true)), '0');
+      expect(seg(const SessionFacts()), '1');
+    });
+
+    test('one event whose query would pass 8,000 bytes goes as a body of '
+        'one line', () {
+      QueuedEvent purchase(int count) => _event(
+        'purchase',
+        parameters: <String, Object>{
+          'transaction_id': 't-1',
+          'currency': 'EUR',
+          'value': 10 * count,
+          'items': <Map<String, Object>>[
+            for (int i = 0; i < count; i++)
+              <String, Object>{
+                'item_id': 'sku-$i',
+                'item_name': 'An item with a long name, number $i',
+                'item_category': 'Category',
+                'price': 10,
+                'quantity': 1,
+              },
+          ],
+        },
+      );
+      final GtagEncoder encoder = _encoder();
+
+      final OutgoingRequest small = encoder.encode(_clientId, <QueuedEvent>[
+        purchase(2),
+      ]).single;
+      expect(small.body, isEmpty);
+      expect(small.query['en'], 'purchase');
+
+      final OutgoingRequest big = encoder.encode(_clientId, <QueuedEvent>[
+        purchase(100),
+      ]).single;
+      expect(big.contentType, 'text/plain;charset=UTF-8');
+      expect(big.query.containsKey('en'), isFalse);
+      expect(big.query.containsKey('pr1'), isFalse);
+      // The request-level parameters stay in the query.
+      expect(big.query, containsPair('cu', 'EUR'));
+      expect(big.query, containsPair('_c', '1'));
+      final List<String> lines = _lines(big);
+      expect(lines, hasLength(1));
+      final Map<String, String> line = Uri.splitQueryString(lines.single);
+      expect(line['en'], 'purchase');
+      expect(line['pr1'], startsWith('idsku-0~'));
+      expect(line['pr100'], startsWith('idsku-99~'));
+      expect(line['ep.transaction_id'], 't-1');
+      final Uri url = encoder.url('www.google-analytics.com', big);
+      expect(url.query.length, lessThan(GtagEncoder.maxQueryBytes));
+
+      // The query of one event in the URL never passes the cap.
+      for (int count = 1; count < 100; count++) {
+        final OutgoingRequest request = encoder.encode(_clientId, <QueuedEvent>[
+          purchase(count),
+        ]).single;
+        final Uri sent = encoder.url('www.google-analytics.com', request);
+        expect(sent.query.length, lessThanOrEqualTo(GtagEncoder.maxQueryBytes));
+        if (request.body.isNotEmpty) {
+          expect(_lines(request), hasLength(1));
+        }
       }
     });
 
@@ -605,28 +823,25 @@ void main() {
       env.wait(first.logEvent(name: 'b'));
       env.wait(first.logEvent(name: 'c'));
       env.wait(first.flush());
-      expect(env.sent, hasLength(2));
-      final _Sent opening = env.sent[0];
-      expect(opening.names, <String>['a']);
-      expect(opening.query, containsPair('_fv', '1'));
-      expect(opening.query, containsPair('_ss', '1'));
-      expect(opening.query, containsPair('_nsi', '1'));
+      // The session is not engaged yet, so the three events share their query and go together.
+      final _Sent opening = env.sent.single;
+      expect(opening.names, <String>['a', 'b', 'c']);
+      expect(
+        opening.request.headers['content-type'],
+        'text/plain;charset=UTF-8',
+      );
+      expect(opening.lines.first, containsPair('_fv', '1'));
+      expect(opening.lines.first, containsPair('_ss', '1'));
+      expect(opening.lines.first, containsPair('_nsi', '1'));
+      expect(opening.lines.first, containsPair('up.plan', 'pro'));
       expect(opening.query, containsPair('seg', '0'));
       expect(opening.query, containsPair('sct', '1'));
       expect(opening.query, containsPair('sid', '$_startSeconds'));
       expect(opening.query, containsPair('_s', '1'));
-      expect(opening.query, containsPair('up.plan', 'pro'));
-      final _Sent rest = env.sent[1];
-      expect(rest.names, <String>['b', 'c']);
-      expect(rest.request.headers['content-type'], 'text/plain;charset=UTF-8');
-      expect(rest.query, containsPair('seg', '1'));
-      expect(rest.query, containsPair('_s', '2'));
-      expect(rest.query['_p'], opening.query['_p']);
-      for (final Map<String, String> line in rest.lines) {
+      for (final Map<String, String> line in opening.lines.skip(1)) {
         expect(line.keys, isNot(contains('_fv')));
         expect(line.keys, isNot(contains('_ss')));
       }
-      expect(rest.lines.first, containsPair('up.plan', 'pro'));
 
       // A new session, after the timeout.
       env.fa.elapse(const Duration(minutes: 31));
@@ -651,7 +866,7 @@ void main() {
       expect(after.query['_p'], isNot(opening.query['_p']));
       expect(after.query, containsPair('sid', sessionId));
       expect(after.query, containsPair('sct', '2'));
-      expect(after.query, containsPair('seg', '1'));
+      expect(after.query, containsPair('seg', '0'));
       expect(after.query.containsKey('_ss'), isFalse);
       expect(after.query.containsKey('_fv'), isFalse);
       expect(after.query['cid'], opening.query['cid']);
@@ -815,9 +1030,16 @@ void main() {
         clock: env.now,
         random: Random(3),
       );
+      // b and c have a currency, which a's query has not.
       env.wait(analytics.logEvent(name: 'a'));
-      env.wait(analytics.logEvent(name: 'b'));
-      env.wait(analytics.logEvent(name: 'c'));
+      for (final String name in <String>['b', 'c']) {
+        env.wait(
+          analytics.logEvent(
+            name: name,
+            parameters: <String, Object>{'currency': 'EUR'},
+          ),
+        );
+      }
       env.wait(analytics.flush());
       expect(answered, 2);
       expect(env.sent[0].names, <String>['a']);
@@ -827,6 +1049,325 @@ void main() {
       env.wait(analytics.close());
       expect(env.sent.last.names, <String>['b', 'c']);
       expect(answered, 3);
+    });
+
+    fakeTest('a session is engaged once it has 10 s of engagement', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      env.fa.elapse(const Duration(seconds: 6));
+      env.wait(analytics.logEvent(name: 'b'));
+      env.fa.elapse(const Duration(seconds: 3));
+      env.wait(analytics.logEvent(name: 'c'));
+      env.fa.elapse(const Duration(seconds: 1));
+      env.wait(analytics.logEvent(name: 'd'));
+      env.wait(analytics.logEvent(name: 'e'));
+      env.wait(analytics.close());
+      final Map<String, String> seg = <String, String>{
+        for (final _Sent sent in env.sent)
+          for (final String name in sent.names) name: sent.query['seg']!,
+      };
+      expect(seg, <String, String>{
+        'a': '0',
+        'b': '0',
+        'c': '0',
+        'd': '1',
+        'e': '1',
+      });
+    });
+
+    fakeTest('a session is engaged at its second page view, or at a key '
+        'event', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logScreenView(screenName: 'home'));
+      env.wait(analytics.logEvent(name: 'a'));
+      env.wait(analytics.logScreenView(screenName: 'cart'));
+      env.wait(analytics.logEvent(name: 'b'));
+      // A new session, then a purchase.
+      env.fa.elapse(const Duration(minutes: 31));
+      env.wait(analytics.logEvent(name: 'c'));
+      env.wait(
+        analytics.logEvent(
+          name: 'purchase',
+          parameters: <String, Object>{'transaction_id': 't'},
+        ),
+      );
+      env.wait(analytics.logEvent(name: 'd'));
+      env.wait(analytics.close());
+      final List<String> seg = <String>[
+        for (final _Sent sent in env.sent)
+          for (final String name in sent.names) '$name=${sent.query['seg']}',
+      ];
+      expect(seg, <String>[
+        'page_view=0',
+        'a=0',
+        'page_view=1',
+        'b=1',
+        'c=0',
+        'purchase=1',
+        'd=1',
+      ]);
+      final _Sent purchase = env.sent.firstWhere(
+        (_Sent s) => s.names.contains('purchase'),
+      );
+      expect(purchase.query['_c'], '1');
+    });
+
+    fakeTest('how far a session came towards engaged survives a restart', (
+      _Env env,
+    ) {
+      final AnalyticsStore store = AnalyticsStore.memory();
+      final FirebaseAnalytics first = env.create(store: store);
+      env.wait(first.logEvent(name: 'a'));
+      env.fa.elapse(const Duration(seconds: 6));
+      env.wait(first.logEvent(name: 'b'));
+      env.wait(first.close());
+
+      // 6 s so far; 5 more in the next run make the session engaged.
+      final FirebaseAnalytics second = env.create(store: store, seed: 8);
+      env.fa.elapse(const Duration(seconds: 5));
+      env.wait(second.logEvent(name: 'c'));
+      env.wait(second.close());
+      expect(env.sent.last.names, <String>['c']);
+      expect(env.sent.last.query['seg'], '1');
+
+      // An engaged session stays engaged in the next run.
+      final FirebaseAnalytics third = env.create(store: store, seed: 9);
+      env.wait(third.logEvent(name: 'd'));
+      env.wait(third.close());
+      expect(env.sent.last.query['seg'], '1');
+      expect(env.sent.last.query.containsKey('_ss'), isFalse);
+    });
+
+    fakeTest('consent goes in gcd and dma_cps', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      env.wait(analytics.flush());
+      env.wait(
+        analytics.setConsent(
+          analyticsStorage: ConsentStatus.granted,
+          adUserData: ConsentStatus.denied,
+        ),
+      );
+      env.wait(analytics.logEvent(name: 'b'));
+      env.wait(analytics.flush());
+      env.wait(
+        analytics.setConsent(
+          adStorage: ConsentStatus.granted,
+          adUserData: ConsentStatus.granted,
+          adPersonalization: ConsentStatus.granted,
+        ),
+      );
+      env.wait(analytics.logEvent(name: 'c'));
+      env.wait(analytics.close());
+      expect(
+        env.sent.map((_Sent s) => '${s.query['gcd']} ${s.query['dma_cps']}'),
+        <String>['13t3t3t2t5l1 a', '13t3v3u2t5l1 -', '13v3v3v2v5l1 a'],
+      );
+      for (final _Sent sent in env.sent) {
+        expect(sent.query.containsKey('dma'), isFalse);
+        expect(sent.query.containsKey('_eu'), isFalse);
+      }
+    });
+
+    fakeTest('a purchase too long for the URL goes in the body', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(
+        analytics.logEvent(
+          name: 'purchase',
+          parameters: <String, Object>{
+            'transaction_id': 't-1',
+            'currency': 'EUR',
+            'value': 1000,
+            'items': <Map<String, Object>>[
+              for (int i = 0; i < 150; i++)
+                <String, Object>{
+                  'item_id': 'sku-$i',
+                  'item_name': 'Item number $i of the order',
+                  'price': 10,
+                  'quantity': 1,
+                },
+            ],
+          },
+        ),
+      );
+      env.wait(analytics.close());
+      final _Sent sent = env.sent.single;
+      expect(
+        sent.request.url.query.length,
+        lessThan(GtagEncoder.maxQueryBytes),
+      );
+      expect(sent.request.headers['content-type'], 'text/plain;charset=UTF-8');
+      expect(sent.query.containsKey('en'), isFalse);
+      expect(sent.query['cu'], 'EUR');
+      expect(sent.lines, hasLength(1));
+      expect(sent.names, <String>['purchase']);
+      expect(
+        sent.lines.single['pr150'],
+        'idsku-149~nmItem number 149 of the order~pr10~qt1',
+      );
+    });
+
+    group('an event the encoder cannot encode', () {
+      setUp(() {
+        GtagEncoder.debugBeforeEvent = (QueuedEvent event) {
+          if (event.name == 'bad') {
+            throw StateError('cannot encode');
+          }
+        };
+      });
+      tearDown(() => GtagEncoder.debugBeforeEvent = null);
+
+      fakeTest('is dropped with its own warning, and the rest of its batch is '
+          'sent', (_Env env) {
+        final FirebaseAnalytics analytics = env.create();
+        for (final String name in <String>['a', 'bad', 'c']) {
+          env.wait(analytics.logEvent(name: name));
+        }
+        env.wait(analytics.flush());
+        expect(env.delivered.expand((_Sent s) => s.names), <String>['a', 'c']);
+        expect(env.wait(analytics.queuedEventCount), 0);
+        final EventNotEncoded warning = env.warnings
+            .whereType<EventNotEncoded>()
+            .single;
+        expect(warning.eventName, 'bad');
+        expect(warning.errorType, StateError);
+        expect(warning.message, isNot(contains('cannot encode')));
+        expect(env.warnings.whereType<RequestFailed>(), isEmpty);
+        env.wait(analytics.close());
+      });
+
+      fakeTest('at the head of the queue, does not hold back later events', (
+        _Env env,
+      ) {
+        final FirebaseAnalytics analytics = env.create();
+        env.wait(analytics.logEvent(name: 'bad'));
+        env.wait(analytics.flush());
+        expect(env.sent, isEmpty);
+        expect(env.wait(analytics.queuedEventCount), 0);
+        env.wait(analytics.logEvent(name: 'later'));
+        env.wait(analytics.flush());
+        expect(env.delivered.single.names, <String>['later']);
+        expect(env.warnings.whereType<EventNotEncoded>(), hasLength(1));
+        env.wait(analytics.close());
+      });
+    });
+
+    fakeTest('non-ASCII text is split by its encoded size, and an event too '
+        'large once encoded is dropped', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      // The longest value the client takes: 11 €, 33 bytes of UTF-8, 99 once percent-encoded.
+      final String euros = '€' * 11;
+      List<Map<String, Object>> items(int count) => <Map<String, Object>>[
+        for (int i = 0; i < count; i++)
+          <String, Object>{
+            for (final String key in <String>[
+              'item_id',
+              'item_name',
+              'item_brand',
+              'item_category',
+              'item_variant',
+            ])
+              key: euros,
+          },
+      ];
+      // About 10 kB of JSON an event, so a Measurement Protocol batch holds a dozen of them, but about
+      // 22 kB once percent-encoded, so a gtag request holds five.
+      for (int i = 0; i < 20; i++) {
+        env.wait(
+          analytics.logEvent(
+            name: 'e$i',
+            parameters: <String, Object>{'items': items(40)},
+          ),
+        );
+      }
+      // About 75 kB of JSON, under the limit, but over 160 kB once encoded: no request can carry it.
+      env.wait(
+        analytics.logEvent(
+          name: 'huge',
+          parameters: <String, Object>{'items': items(300)},
+        ),
+      );
+      env.wait(analytics.logEvent(name: 'after'));
+      env.wait(analytics.flush());
+      expect(env.wait(analytics.queuedEventCount), 0);
+      env.wait(analytics.close());
+      expect(env.delivered.length, greaterThan(4));
+      for (final _Sent sent in env.delivered) {
+        expect(sent.request.bodyBytes.length, lessThan(130000));
+      }
+      expect(env.delivered.expand((_Sent s) => s.names), <String>[
+        for (int i = 0; i < 20; i++) 'e$i',
+        'after',
+      ]);
+      expect(env.warnings.whereType<StoredEventTooLarge>(), hasLength(1));
+    });
+
+    fakeTest('a session started on a resume counts the engagement since the '
+        'resume', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      // 8 s in the old session, then away past the timeout, then 4 s in the new one.
+      env.fa.elapse(const Duration(seconds: 8));
+      analytics.setAppActive(false);
+      env.fa.elapse(const Duration(minutes: 31));
+      analytics.setAppActive(true);
+      env.fa.elapse(const Duration(seconds: 4));
+      env.wait(analytics.logEvent(name: 'b'));
+      env.fa.elapse(const Duration(seconds: 7));
+      env.wait(analytics.logEvent(name: 'c'));
+      env.wait(analytics.close());
+      final Map<String, Map<String, String>> byName =
+          <String, Map<String, String>>{
+            for (final _Sent sent in env.sent)
+              for (final Map<String, String> e in sent.events)
+                e['en']!: <String, String>{...sent.query, ...e},
+          };
+      // b carries all 12 s since a, but only the 4 s after the resume count towards its session.
+      expect(byName['b']!['_ss'], '1');
+      expect(byName['b']!['_et'], '12000');
+      expect(byName['b']!['seg'], '0');
+      // 4 + 7 s: engaged.
+      expect(byName['c']!['seg'], '1');
+    });
+
+    fakeTest('a session started in a new run counts the engagement since the '
+        'run started, and one started while active does not', (_Env env) {
+      final AnalyticsStore store = AnalyticsStore.memory();
+      final FirebaseAnalytics first = env.create(store: store);
+      env.wait(first.logEvent(name: 'a'));
+      // Active all along: the gap ends the session, and none of it counts.
+      env.fa.elapse(const Duration(minutes: 31));
+      env.wait(first.logEvent(name: 'b'));
+      env.wait(first.close());
+      expect(env.sent.last.names, <String>['b']);
+      expect(env.sent.last.query['_ss'], '1');
+      expect(env.sent.last.query['seg'], '0');
+
+      env.fa.elapse(const Duration(minutes: 31));
+      final FirebaseAnalytics second = env.create(store: store, seed: 8);
+      env.fa.elapse(const Duration(seconds: 11));
+      env.wait(second.logEvent(name: 'c'));
+      env.wait(second.close());
+      expect(env.sent.last.names, <String>['c']);
+      expect(env.sent.last.query['_ss'], '1');
+      expect(env.sent.last.query['seg'], '1');
+    });
+
+    fakeTest('a session started while inactive counts the last active '
+        'stretch', (_Env env) {
+      final FirebaseAnalytics analytics = env.create();
+      env.wait(analytics.logEvent(name: 'a'));
+      analytics.setAppActive(false);
+      env.fa.elapse(const Duration(minutes: 31));
+      analytics.setAppActive(true);
+      env.fa.elapse(const Duration(seconds: 11));
+      analytics.setAppActive(false);
+      env.fa.elapse(const Duration(seconds: 30));
+      env.wait(analytics.logEvent(name: 'b'));
+      env.wait(analytics.close());
+      expect(env.sent.last.names, <String>['b']);
+      expect(env.sent.last.query['_ss'], '1');
+      expect(env.sent.last.query['seg'], '1');
     });
 
     test('the transport checks its measurement id, and the client checks it '

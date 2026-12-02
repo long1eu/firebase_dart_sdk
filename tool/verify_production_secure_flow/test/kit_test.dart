@@ -8,6 +8,7 @@ import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/src/loopback_settings.dart';
 import 'package:test/test.dart';
 import 'package:verify_production_secure_flow/verify_production_secure_flow.dart';
 
@@ -32,22 +33,26 @@ final class Harness {
     'secure_flow_kit_test_',
   );
 
+  /// The loopback servers of the run take an answer at once, not 3 seconds after the launch:
+  /// the setting is in the zone of this run only.
   Future<List<CheckResult>> run({
     Set<String>? only,
     Future<void>? cancel,
     Duration flowTimeout = const Duration(seconds: 20),
-  }) => runKit(
-    KitConfig.fromEnvironment(environment),
-    only: only,
-    client: services.client,
-    discoveryGet: discovery.get,
-    oauthPresenter: browser.presenter,
-    recaptchaPresenter: recaptcha,
-    facebookPost: graph.post,
-    flowTimeout: flowTimeout,
-    temporaryRoot: root,
-    cancel: cancel,
-    out: lines.add,
+  }) => const LoopbackSettings(launchHold: Duration.zero).run(
+    () => runKit(
+      KitConfig.fromEnvironment(environment),
+      only: only,
+      client: services.client,
+      discoveryGet: discovery.get,
+      oauthPresenter: browser.presenter,
+      recaptchaPresenter: recaptcha,
+      facebookPost: graph.post,
+      flowTimeout: flowTimeout,
+      temporaryRoot: root,
+      cancel: cancel,
+      out: lines.add,
+    ),
   );
 
   String get output => lines.join('\n');
@@ -144,6 +149,30 @@ void main() {
       expect(harness.discovery.requests, hasLength(1));
     },
   );
+
+  // The nonce is the right one in both: only the strict reading of
+  // package:secure_flow/crypto.dart refuses them.
+  for (final (String name, String Function(String) spoil)
+      in <(String, String Function(String))>[
+        ('padded base64', padded),
+        ('a header that is no JSON object', withStringHeader),
+      ]) {
+    test('an ID token that cannot be read ($name) fails before Firebase '
+        'although it carries the nonce', () async {
+      harness = created = Harness();
+      harness.services.spoilIdToken = spoil;
+      final List<CheckResult> results = await harness.run(
+        only: <String>{'google-discovery'},
+      );
+
+      expect(results[0].outcome, Outcome.fail);
+      expect(results[0].summary, contains('not a JWT'));
+      expect(
+        harness.services.methods,
+        isNot(contains('accounts:signInWithIdp')),
+      );
+    });
+  }
 
   test(
     'an ID token with another nonce fails before Firebase; the cache check still runs',
@@ -561,7 +590,8 @@ void main() {
           harness.output,
           contains(
             'facebook-device: Open https://www.facebook.com/device on any device and enter the '
-            'code $facebookUserCode. It expires in 420 seconds.',
+            'code $facebookUserCode. Enter a code only if you asked for it yourself, just now. '
+            'It expires in 420 seconds.',
           ),
         );
         for (final String secret in secrets) {
@@ -785,16 +815,20 @@ void main() {
 Future<void> _runKitAgainstFakes(String root) async {
   final FakeBrowser browser = FakeBrowser();
   final FakeServices services = FakeServices(browser);
-  final List<CheckResult> results = await runKit(
-    KitConfig.fromEnvironment(fullEnvironment()),
-    client: services.client,
-    discoveryGet: FakeDiscovery().get,
-    oauthPresenter: browser.presenter,
-    recaptchaPresenter: FakeRecaptcha(),
-    facebookPost: FakeGraph().post,
-    temporaryRoot: Directory(root),
-    out: (String _) {},
-  );
+  // As in Harness.run: the fake browser answers at once, and the test bounds the whole run.
+  final List<CheckResult> results =
+      await const LoopbackSettings(launchHold: Duration.zero).run(
+        () => runKit(
+          KitConfig.fromEnvironment(fullEnvironment()),
+          client: services.client,
+          discoveryGet: FakeDiscovery().get,
+          oauthPresenter: browser.presenter,
+          recaptchaPresenter: FakeRecaptcha(),
+          facebookPost: FakeGraph().post,
+          temporaryRoot: Directory(root),
+          out: (String _) {},
+        ),
+      );
   if (results.any((CheckResult r) => r.outcome != Outcome.pass)) {
     throw StateError('a check did not pass: $results');
   }
