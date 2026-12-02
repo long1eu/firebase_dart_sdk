@@ -1,14 +1,48 @@
-## 0.1.2 (unreleased)
+## 0.1.2
 
-- The secret store moved, unchanged, to the new package `secure_flow_store`, which has no Firebase dependency:
-  `SecretStore` and `SecretStoreError` are re-exported from there (the same types, so code written for 0.1.1 is
-  unchanged), and `isAvailable()` and `isUnavailable` use its probe and failure split with the same results as before.
-  The integration tests of the store moved with it; this package keeps one of `SecureAuthStorage` on the real store
-  and the one without a session bus. `ffi` is no longer a direct dependency.
-- Linux: a read that finds no session while the default collection is locked (no prompter, a dismissed prompt)
-  throws a `SecureAuthStorageException` whose `isUnavailable` is true, instead of returning null, which looked like a
-  sign-out (and let `migrateFrom` move an older session over it).
+**Security note for users of 0.1.0 and 0.1.1.** On Linux, a sign-out while the keyring was locked reported success
+and left the session in the store; it was back once the keyring was unlocked. And the README and example of those
+versions used a plain file for any run in which the store could not be used, so a sign-out in such a run never
+reached the store, and a session in the store came back at the next run that could read it, even over a user who had
+signed in since. If your program used them: start it once with the keyring unlocked, look who is signed in, sign out,
+and start it again to see that nobody is. When in doubt, revoke the user's refresh tokens on the server.
 
+- **Fixed, Linux: a sign-out on a locked keyring throws instead of reporting success.** libsecret skips a locked item
+  and reports no error. The store (now in `secure_flow_store`) checks after every delete, without a prompt, that no
+  item is left and that nothing locked can hide one (the default collection, any locked collection that lists no
+  items, a search of every collection, locked ones included); otherwise `signOut()` throws a
+  `SecureAuthStorageException` for `delete`, and the session must be taken to be there still.
+  Tested on a real Secret Service (gnome-keyring in CI) with the default collection locked; an item in another
+  locked collection while the default one is unlocked is covered by unit tests only.
+- **Fixed, Linux: a read that finds no session while it may be in a locked collection throws** (`isUnavailable`
+  true, as for a locked collection before) instead of returning null, which looked like a sign-out and let
+  `migrateFrom` move an older session over it. This covers a locked default collection, a locked item in any
+  collection, and a locked collection that lists no items (KeePassXC). A read whose check cannot be made throws too,
+  except in a Flatpak or a snap, where it stays null.
+- **The fallback recipe is gone.** The README, the example and the library doc no longer show
+  `await secure.isAvailable() ? secure : file`. They use the store alone and stop when `isAvailable()` is false; a
+  program that keeps its sessions in a file does so for every run.
+- `isAvailable()` is decided by the write and the read of the probe, no longer by its delete: when only the delete
+  fails (on Linux in a Flatpak or a snap, where a delete cannot be checked), it returns true, so a working store is
+  not swapped for a file.
+- A failed `delete` is never `isUnavailable`, and its `remedy` never suggests another storage: it says the session
+  may still be stored, how to retry, and to revoke the refresh tokens when in doubt. A failed delete still deletes the
+  key from `migrateFrom`, so the old copy cannot be moved back.
+- **Limits of this version** (a later one records who is signed in, which these need):
+  - A sign-out in a run that could not read the store does not reach it.
+  - In a Flatpak or a snap, or with `SECRET_BACKEND` set, every sign-out throws: sign-out is not supported there.
+  - With `firebase_auth_providers_dart` 0.4.2 and 0.4.3, a second `signOut()` on the same instance after a failed
+    one completes without trying again; a new start restores the session, and a sign-out there tries again.
+  - An item in a KeePassXC database that is not open, or in a group not exposed to the Secret Service, is not seen.
+    An empty locked collection makes sign-outs, and reads without a session, fail until it is unlocked.
+  - A session written before the upgrade by a sign-out that silently failed is still there, and opens once more.
+
+  Sign out, then revoke the user's refresh tokens on the server when in doubt.
+- The secret store moved to the new package `secure_flow_store`, which has no Firebase dependency: `SecretStore` and
+  `SecretStoreError` are re-exported from there (the same types, so code written for 0.1.1 is unchanged; the stored
+  items and their names are unchanged), and `isAvailable()` and `isUnavailable` use its probe and failure split. The
+  integration tests of the store moved with it; this package keeps one of `SecureAuthStorage` on the real store and
+  the one without a session bus. `ffi` is no longer a direct dependency.
 - The constraint on `firebase_auth_providers_dart` is `^0.4.2` instead of `^0.4.0`, the version this package is
   developed and tested with.
 

@@ -41,8 +41,11 @@ class SecureAuthStorageException implements Exception {
     return cause is SecretStoreError ? cause.status : null;
   }
 
-  /// What to do about it, for the platform and the cause.
-  String get remedy => _remedyFor(platform, cause);
+  /// What to do about it, for the platform, the cause and the operation. The
+  /// remedy of a failed `delete` never suggests another storage.
+  String get remedy => operation == 'delete'
+      ? _deleteRemedy(platform, cause)
+      : _remedyFor(platform, cause);
 
   /// Whether the store as a whole cannot be used in this run, rather than one
   /// value or one call failing.
@@ -63,7 +66,12 @@ class SecureAuthStorageException implements Exception {
   /// cannot prompt), `errSecAuthFailed` and `errSecUserCanceled`. A caller
   /// that uses another storage when the store is unavailable must not do it
   /// for those: the stored session would look signed out.
-  bool get isUnavailable => _isUnavailable(platform, cause);
+  ///
+  /// Always false for a failed `delete` (a sign-out), whatever the cause: the
+  /// session must be taken to be in the store still, and keeping the next one
+  /// elsewhere would not remove it.
+  bool get isUnavailable =>
+      operation != 'delete' && _isUnavailable(platform, cause);
 
   @override
   String toString() =>
@@ -158,7 +166,63 @@ bool _isUnavailable(String platform, Exception cause) =>
       SecretStoreFailure.other => false,
     };
 
+String _deleteRemedy(String platform, Exception cause) {
+  final SecretStoreOutcome? outcome = cause is SecretStoreError
+      ? cause.outcome
+      : null;
+  final int? status = cause is SecretStoreError ? cause.status : null;
+  final String why = switch (outcome) {
+    SecretStoreOutcome.lockedItem || SecretStoreOutcome.mayBeLocked =>
+      'A collection that may hold it is locked: unlock it (the login keyring '
+          'of GNOME Keyring or KDE Wallet, or the KeePassXC database), or '
+          'allow this program access to the entry when asked, then sign out '
+          'again.',
+    SecretStoreOutcome.stillThere =>
+      'The Secret Service still has it after the delete. Sign out again; '
+          'if it stays, delete the item by hand (Seahorse, KWalletManager or '
+          'KeePassXC).',
+    SecretStoreOutcome.unverified =>
+      'The delete could not be checked. In a Flatpak or a snap, or with '
+          'SECRET_BACKEND set, it never can: sign-out is not supported there '
+          'yet. Elsewhere, make sure the Secret Service answers and sign out '
+          'again.',
+    null => switch ((platform, status)) {
+      ('linux', SecretStoreCodes.secretErrorIsLocked) =>
+        'The keyring is locked: unlock it and sign out again.',
+      ('macOS', SecretStoreCodes.errSecInteractionNotAllowed) =>
+        'The login keychain is locked and cannot be unlocked by a prompt '
+            'here: unlock it (security unlock-keychain) or run the program in '
+            'the user\'s desktop session, then sign out again.',
+      ('macOS', SecretStoreCodes.errSecAuthFailed) ||
+      ('macOS', SecretStoreCodes.errSecUserCanceled) =>
+        'The user denied this program access to the keychain item: allow it '
+            'when asked, then sign out again.',
+      _ =>
+        'Make the secure store reachable (see the README of '
+            'firebase_auth_secure_storage_dart) and sign out again.',
+    },
+  };
+  return 'The session may still be in the secure store: do not take the user '
+      'as signed out. $why If it keeps failing, delete the item by hand '
+      '(Seahorse, Keychain Access, or the file under %LOCALAPPDATA%) and '
+      'revoke the user\'s refresh tokens on the server.';
+}
+
 String _remedyFor(String platform, Exception cause) {
+  if (cause is SecretStoreError) {
+    switch (cause.outcome) {
+      case SecretStoreOutcome.lockedItem || SecretStoreOutcome.mayBeLocked:
+        return 'No session was read, and a keyring that may hold one is '
+            'locked: unlock it (the login keyring of GNOME Keyring or KDE '
+            'Wallet, or the KeePassXC database) and try again.';
+      case SecretStoreOutcome.stillThere || SecretStoreOutcome.unverified:
+        return 'No session was read, and it could not be checked that none '
+            'is hidden in a locked collection: make sure the Secret Service '
+            'answers, and try again.';
+      case null:
+        break;
+    }
+  }
   if (cause is SecretStoreError && cause.function == 'SecretStore.platform') {
     return 'Only macOS, Linux and Windows have a secure store here: pass a '
         'FileAuthStorage of firebase_auth_providers_dart instead.';
@@ -187,8 +251,9 @@ String _macRemedy(Exception cause) {
     SecretStoreCodes.errSecNotAvailable ||
     SecretStoreCodes.errSecNoDefaultKeychain =>
       'The user has no usable login keychain (a daemon or a user without a '
-          'login session). Run the program as a logged-in user, or pass a '
-          'FileAuthStorage of firebase_auth_providers_dart.',
+          'login session). Run the program as a logged-in user, or keep the '
+          'sessions of every run, not only this one, in a FileAuthStorage of '
+          'firebase_auth_providers_dart.',
     _ =>
       'The Keychain refused the operation; the status is an OSStatus of '
           'Security.framework (security error <status> explains it).',
@@ -206,8 +271,8 @@ String _linuxRemedy(Exception cause) {
       '(org.freedesktop.secrets: GNOME Keyring, KDE Wallet or KeePassXC) on '
       'the D-Bus session bus. SSH sessions, CI and containers have neither by '
       'default: start one (dbus-run-session, then gnome-keyring-daemon '
-      '--unlock), or pass a FileAuthStorage of firebase_auth_providers_dart '
-      'to keep the session in an owner-only file instead.';
+      '--unlock), or keep the sessions of every run, not only this one, in a '
+      'FileAuthStorage of firebase_auth_providers_dart (an owner-only file).';
 }
 
 String _windowsRemedy(Exception cause) {
@@ -215,8 +280,9 @@ String _windowsRemedy(Exception cause) {
     return 'DPAPI refused access (ERROR_ACCESS_DENIED): it needs an '
         'interactive logon of the user, and an SSH session or a Windows '
         'service has none. This is not a permission problem of a directory. '
-        'Run the program in the user\'s desktop session, or pass a '
-        'FileAuthStorage of firebase_auth_providers_dart instead.';
+        'Run the program in the user\'s desktop session, or keep the '
+        'sessions of every run, not only this one, in a FileAuthStorage of '
+        'firebase_auth_providers_dart.';
   }
   if (cause is SecretStoreError && cause.function == 'LOCALAPPDATA') {
     return 'The sessions are kept under %LOCALAPPDATA%: run the program with '

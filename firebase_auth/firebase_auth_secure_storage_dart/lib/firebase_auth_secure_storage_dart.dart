@@ -8,12 +8,17 @@
 ///
 /// ```dart
 /// final SecureAuthStorage storage = SecureAuthStorage(namespace: 'com.example.tool');
-/// final FirebaseUserAuth auth = FirebaseUserAuth(
-///   apiKey: apiKey,
-///   storage: await storage.isAvailable() ? storage : FileAuthStorage(sessionPath),
-/// );
+/// if (!await storage.isAvailable()) {
+///   // No secure store in this run. Do not keep the session in a file
+///   // instead: a session, or a sign-out not done yet, may be in the store.
+///   throw StateError('no secure store in this run');
+/// }
+/// final FirebaseUserAuth auth = FirebaseUserAuth(apiKey: apiKey, storage: storage);
 /// await auth.restore();
 /// ```
+///
+/// A sign-out that throws has not removed the session from the store: the
+/// user is not signed out at the next start.
 library;
 
 // The store lives in secure_flow_store since 0.1.2 (the same types as before).

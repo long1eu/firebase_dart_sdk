@@ -68,7 +68,8 @@ enum SecretStoreFailure {
 
   /// The store is there but locked, and this program cannot unlock it now: a
   /// locked collection on Linux (`secret-error` code 2, also reported for a
-  /// read of an item in a collection that stays locked), a locked macOS
+  /// read or a delete whose check found a locked collection or item: an
+  /// outcome of `lockedItem` or `mayBeLocked`), a locked macOS
   /// keychain that cannot ask the user (`errSecInteractionNotAllowed`: an
   /// SSH session, a daemon), or on Windows a file that DPAPI refuses to
   /// decrypt without an interactive logon (`CryptUnprotectData` with
@@ -82,7 +83,9 @@ enum SecretStoreFailure {
   /// answer as asked: not on the bus yet (KeePassXC not started), a timeout
   /// (an unlock prompt left open), a cancelled call, a closed connection,
   /// access refused, or any other error of the `g-dbus-error-quark` or
-  /// `g-io-error-quark` domain.
+  /// `g-io-error-quark` domain; also a delete or a read whose check found the
+  /// item still there or could not be made (an outcome of `stillThere` or
+  /// `unverified`).
   ///
   /// Treat it like [locked]: the store may hold secrets.
   unreachable,
@@ -104,6 +107,8 @@ enum SecretStoreFailure {
 ///
 /// | Platform | Error | Result |
 /// | --- | --- | --- |
+/// | any | an `outcome` of `lockedItem` or `mayBeLocked` | locked |
+/// | any | an `outcome` of `stillThere` or `unverified` | unreachable |
 /// | any | `dlopen`, `SecretStore.platform` | unavailable |
 /// | macOS | -25291, -25307 | unavailable |
 /// | macOS | -25308 | locked |
@@ -119,6 +124,16 @@ SecretStoreFailure classifySecretStoreFailure(
 }) {
   if (error is! SecretStoreError) {
     return SecretStoreFailure.other;
+  }
+  switch (error.outcome) {
+    // A check of the Linux store after a delete, or after a read that found
+    // nothing: never "holds nothing", whatever the platform.
+    case SecretStoreOutcome.lockedItem || SecretStoreOutcome.mayBeLocked:
+      return SecretStoreFailure.locked;
+    case SecretStoreOutcome.stillThere || SecretStoreOutcome.unverified:
+      return SecretStoreFailure.unreachable;
+    case null:
+      break;
   }
   if (error.function == 'dlopen' || error.function == 'SecretStore.platform') {
     return SecretStoreFailure.unavailable;

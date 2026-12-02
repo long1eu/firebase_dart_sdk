@@ -4,7 +4,8 @@ import 'package:secure_flow_store/secure_flow_store.dart';
 
 /// Run by linux_locked_test.dart inside a session bus of its own with an
 /// unlocked login keyring: `lock` stores an item, locks the login collection
-/// over D-Bus and prints what a read, the probe and a write then see;
+/// over D-Bus and prints what a read, the probe, a write and a delete then
+/// see;
 /// `check` prints what a read sees (after the keyring was unlocked again).
 Future<void> main(List<String> args) async {
   final SecretStore store = SecretStore.platform(
@@ -40,6 +41,14 @@ Future<void> main(List<String> args) async {
     print('write=ok');
   } on SecretStoreError catch (e) {
     print('write=${classifySecretStoreFailure(e).name} $e');
+  }
+  // libsecret skips the locked item and reports no error: the delete must
+  // not complete (the published bug of 0.1.1).
+  try {
+    await store.delete(account);
+    print('delete=ok');
+  } on SecretStoreError catch (e) {
+    print('delete=${classifySecretStoreFailure(e).name} $e');
   }
 }
 

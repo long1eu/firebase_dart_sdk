@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
+import 'package:secure_flow_store/secure_flow_store.dart'
+    show SecretStoreOutcome;
 import 'package:test/test.dart';
 
 import '../fakes.dart';
@@ -321,6 +323,33 @@ void main() {
         expect(await storage().isAvailable(), isFalse);
       },
     );
+
+    test('a delete that cannot be verified does not decide: true', () async {
+      // Every delete in a Flatpak or a snap on Linux. Before, the probe said
+      // unreachable, isAvailable() said false, and the recipe of 0.1.1 moved
+      // the session to a plain file.
+      store.failures['delete'] = const SecretStoreError(
+        function: 'secret_password_clear_sync',
+        domain: 'g-io-error-quark',
+        status: 15,
+        message: 'the delete could not be checked',
+        outcome: SecretStoreOutcome.unverified,
+      );
+      expect(await storage().isAvailable(), isTrue);
+      // The store is used: a session is written there, and its sign-out
+      // throws.
+      final SecureAuthStorage s = storage();
+      await s.write(_key, _session);
+      expect(store.secrets[_account], _session);
+      final Object error = await _errorOf(s.write(_key, null));
+      expect((error as SecureAuthStorageException).operation, 'delete');
+      expect(error.isUnavailable, isFalse);
+    });
+
+    test('any failed delete of the probe: true', () async {
+      store.failures['delete'] = _storeDown;
+      expect(await storage().isAvailable(), isTrue);
+    });
   });
 
   group('migration', () {
@@ -432,6 +461,22 @@ void main() {
     test('sign-in does not touch the old storage', () async {
       await storage(migrate: true).write(_key, _session);
       expect(old.calls, isEmpty);
+    });
+
+    test('a failed sign-out still deletes the old copy, and throws', () async {
+      store.secrets[_account] = _session;
+      old.values[_key] = 'old session';
+      store.failures['delete'] = _perValue;
+      final Object error = await _errorOf(
+        storage(migrate: true).write(_key, null),
+      );
+      expect((error as SecureAuthStorageException).operation, 'delete');
+      expect(old.values, isEmpty);
+      // The store still holds the session; the old copy cannot come back
+      // through a move.
+      store.failures.clear();
+      store.secrets.clear();
+      expect(await storage(migrate: true).read(_key), isNull);
     });
 
     test('sign-out with a failing old storage completes, reported', () async {

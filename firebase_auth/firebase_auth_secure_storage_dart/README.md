@@ -14,52 +14,92 @@ A Flutter app uses [`firebase_auth_secure_storage_flutter`](../firebase_auth_sec
 covers Android, iOS and the data-protection keychain of signed macOS apps). Both use the same key scheme and the same
 `migrateFrom` rules.
 
-> **Status: 0.1.0.** Unit-tested with fakes of the store on any system. The integration tests run
+> **Status: 0.1.2.** Unit-tested with fakes of the store on any system. The integration tests run
 > against the real store of each system and run in CI on every change to the package, on GitHub-hosted runners:
 > libsecret with gnome-keyring on Ubuntu, DPAPI on Windows and the login keychain on macOS. KDE Wallet and
 > KeePassXC, the other Secret Service providers, have not been tried. See
 > [Integration tests](#integration-tests) for the commands.
 
+> **Security note for 0.1.0 and 0.1.1.** On Linux a sign-out on a locked keyring reported success and left the
+> session in the store, where it was back after the keyring was unlocked; and the README and example of those versions
+> fell back to a plain file for any run where the store could not be used, so a sign-out in such a run never reached
+> the store. 0.1.2 fixes the store and removes that fallback; see [Sign-out](#sign-out-and-its-limits) for what
+> remains. If your program used them: start it once with the keyring unlocked, look who is signed in, sign out, and
+> start it again to see that nobody is. When in doubt, revoke the user's refresh tokens on the server.
+
 ## How a command line tool uses it
 
 ```yaml
 dependencies:
-  firebase_auth_providers_dart: ^0.4.0
-  firebase_auth_secure_storage_dart: ^0.1.0
+  firebase_auth_providers_dart: ^0.4.2
+  firebase_auth_secure_storage_dart: ^0.1.2
 ```
 
-Use the secure store when the system has one, and an owner-only file when it does not (an SSH session on Linux
-without a Secret Service, a Windows service, a container):
+Use the secure store, and stop when the system has none in this run:
 
 ```dart
-import 'dart:io';
-
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
 
 Future<FirebaseUserAuth> openAuth(String apiKey) async {
-  final String home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE']!;
-  final FileAuthStorage file = FileAuthStorage('$home/.config/my_tool/session.json');
-  final SecureAuthStorage secure = SecureAuthStorage(
-    namespace: 'com.example.my_tool',
-    migrateFrom: file, // moves a session an earlier version kept in the file
-  );
-  final AuthStorage storage = await secure.isAvailable() ? secure : file;
-  final FirebaseUserAuth auth = FirebaseUserAuth(apiKey: apiKey, storage: storage);
+  final SecureAuthStorage secure = SecureAuthStorage(namespace: 'com.example.my_tool');
+  if (!await secure.isAvailable()) {
+    // No secure store in this run (an SSH session on Linux without a Secret Service, a Windows service, a
+    // container). Do not use a file instead: the store may hold a session of another run, which a sign-out here
+    // would not reach.
+    throw StateError('No secure store in this run: run the tool in your desktop session.');
+  }
+  final FirebaseUserAuth auth = FirebaseUserAuth(apiKey: apiKey, storage: secure);
   await auth.restore();
   return auth;
 }
 ```
 
 `isAvailable()` writes, reads back and deletes a probe entry of its own (`<namespace>/.probe-<pid>-<random>`, so
-processes of one program that start together do not collide). It returns false only when the
-store as a whole cannot be used in this run (`SecureAuthStorageException.isUnavailable`), and throws for anything else,
-so a session that is stored but cannot be read now (a locked macOS keychain over SSH, a value that does not decrypt)
-is never mistaken for no session. The fallback is the caller's choice: this package never writes a session anywhere
-but the secure store.
+processes of one program that start together do not collide). It returns false only when the store as a whole cannot
+be used in this run (`SecureAuthStorageException.isUnavailable` for the write or the read), and throws for anything
+else, so a session that is stored but cannot be read now (a locked macOS keychain over SSH, a value that does not
+decrypt) is never mistaken for no session. When only the delete of the probe fails (on Linux in a Flatpak or a snap,
+where a delete cannot be checked), it returns true: the store works, and its sign-outs throw.
+
+**Do not fall back to a file per run.** Earlier versions showed `await secure.isAvailable() ? secure : file`. A run
+that took the file signed in and out there and never reached the store, so a session in the store came back at the
+next run that could read it. A program that cannot rely on a secure store keeps its sessions in a file for every run
+instead, chosen once by the program and not by the probe:
+
+```dart
+final FirebaseUserAuth auth = FirebaseUserAuth(
+  apiKey: apiKey,
+  storage: FileAuthStorage('$home/.config/my_tool/session.json'), // owner-only, plain text
+);
+```
+
+`migrateFrom` moves the session of such a file into the secure store once a program switches to it for good (see
+[Migration](#migration)).
 
 The Flutter shim `firebase_auth_dart_platform` has its own default storage and fallback; this package does not change
 them.
+
+## Sign-out and its limits
+
+A sign-out writes null, which deletes the session from the store. If that delete fails, `signOut()` throws a
+`SecureAuthStorageException` for `delete`: the session is still in the store, and the next start restores it.
+`isUnavailable` is false for it, and its `remedy` never suggests another storage. On Linux a delete is checked after
+libsecret reports it done (see "Deletes and empty reads on Linux" in the README of `secure_flow_store`), so a locked
+keyring, a locked item, or a check that cannot be made fails the sign-out instead of reporting success.
+
+What this version does not solve (a later version adds a record of who is signed in for that):
+
+- A sign-out in a run that could not read the store does not reach it.
+- In a Flatpak or a snap, or with `SECRET_BACKEND` set, every sign-out throws: libsecret may keep the session in a
+  file there, where a delete cannot be checked. Sessions are stored and read; sign-out is not supported there.
+- With `firebase_auth_providers_dart` 0.4.2 and 0.4.3, a second `signOut()` on the same instance after a failed one
+  completes without trying again. Start the program again (it restores the session) and sign out there.
+- An item in a KeePassXC database that is not open, or in a group not exposed to the Secret Service, is not seen.
+- A completed delete means the session can no longer be found: KeePassXC keeps deleted entries in its recycle bin by
+  default.
+
+Sign out, then revoke the user's refresh tokens on the server when in doubt: only that ends a copy left anywhere.
 
 ### Arguments
 
@@ -135,7 +175,10 @@ Every failure of the store becomes a `SecureAuthStorageException` with the `plat
 It is false for a failure that may concern a stored value: a value that does not decrypt or is not UTF-8, a file that
 cannot be read, and on macOS a locked keychain that cannot prompt (`errSecInteractionNotAllowed`, -25308) or a denied
 prompt (`errSecAuthFailed`, `errSecUserCanceled`). Falling back to another storage for those would make a stored
-session look signed out.
+session look signed out. It is always false for a failed `delete`.
+
+On Linux a read that finds no session fails too when a collection that may hold it is locked, or when the check for
+that cannot be made (the `outcome` of the `SecretStoreError`: see `secure_flow_store`).
 
 ## Migration
 

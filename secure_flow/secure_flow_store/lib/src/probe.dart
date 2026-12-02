@@ -7,13 +7,26 @@ import 'package:secure_flow_store/src/secret_store.dart';
 /// Whether a [SecretStore] can be used in this run, as [probeSecretStore]
 /// found it. This is what a caller branches on.
 ///
-/// Only [available] lets a caller read a missing secret as "no secret". Only
+/// [available] and [deletesUnverified] let a caller read a missing secret as
+/// "no secret" (a sandboxed store's reads are still checked). Only
 /// [unavailable] lets it keep its data elsewhere (in memory) for the run.
 /// [locked] and [unreachable] mean the store may hold a secret that cannot
 /// be read now: fail the operation, and do not delete or replace anything.
+/// [deletesUnverified] is a store that can be read and written: use it, and
+/// expect its deletes to fail.
 enum SecretStoreAvailability {
   /// The probe value was written, read back the same and deleted.
   available,
+
+  /// The probe value was written and read back the same, but its delete
+  /// failed: on Linux, a delete whose check could not be made or found
+  /// something ([SecretStoreError.outcome]; always so where libsecret may
+  /// use its file backend, in a Flatpak or a snap), or any other failure of
+  /// the delete. The store can be read and written: it is the store to use,
+  /// and nothing may be kept elsewhere because of this. Its deletes (a
+  /// sign-out) fail, and their secrets must be taken to be there still. The
+  /// probe entry may be left behind.
+  deletesUnverified,
 
   /// A step failed with a [SecretStoreFailure.unavailable] error: the store
   /// cannot be reached at all in this run.
@@ -56,16 +69,21 @@ final class SecretStoreProbe {
   /// What the probe found.
   final SecretStoreAvailability availability;
 
-  /// The step that failed (`write`, `read` or `delete`); null when the store
-  /// is available.
+  /// The step that failed (`write`, `read` or `delete`; always `delete` for
+  /// [SecretStoreAvailability.deletesUnverified]); null when the store is
+  /// available.
   final String? operation;
 
   /// The exception of the store at that step; null when the store is
   /// available.
   final Exception? error;
 
-  /// Whether the store can be used.
-  bool get isAvailable => availability == SecretStoreAvailability.available;
+  /// Whether this store is the one to use: the probe value was written and
+  /// read back. True also for [SecretStoreAvailability.deletesUnverified]
+  /// (a sandbox), whose deletes then throw instead of reporting success.
+  bool get isAvailable =>
+      availability == SecretStoreAvailability.available ||
+      availability == SecretStoreAvailability.deletesUnverified;
 }
 
 /// A step of [probeSecretStore] failed with an exception that
@@ -113,6 +131,9 @@ final Random _random = Random.secure();
 /// `com.example.tool/.probe`.
 ///
 /// * Every step succeeds and the value reads back the same: available.
+/// * The write and the read succeed and the value reads back the same, but
+///   the delete fails, with any exception: deletesUnverified. A delete does
+///   not decide whether the store can be used.
 /// * A step fails with an exception that [classifySecretStoreFailure] (for
 ///   [platform], by default the running system) reports as unavailable,
 ///   locked or unreachable: that result, with the step and the exception.
@@ -175,12 +196,6 @@ Future<SecretStoreProbe> probeSecretStore(
     } on Exception catch (e) {
       return failed('read', e);
     }
-    try {
-      await store.delete(account);
-    } on Exception catch (e) {
-      return failed('delete', e);
-    }
-    cleanUp = false;
     if (back != value) {
       throw const SecretStoreProbeException(
         operation: 'read',
@@ -191,6 +206,16 @@ Future<SecretStoreProbe> probeSecretStore(
         readBackDiffers: true,
       );
     }
+    try {
+      await store.delete(account);
+    } on Exception catch (e) {
+      return SecretStoreProbe.failed(
+        availability: SecretStoreAvailability.deletesUnverified,
+        operation: 'delete',
+        error: e,
+      );
+    }
+    cleanUp = false;
     return const SecretStoreProbe.available();
   } finally {
     if (cleanUp) {
