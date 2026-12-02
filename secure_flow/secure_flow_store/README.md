@@ -9,7 +9,7 @@ out of it (with the checks of Linux deletes and empty reads added) so that other
 Android, iOS or the data-protection keychain of signed macOS apps uses a plugin such as `flutter_secure_storage`
 instead.
 
-> **Status: 0.1.0, not published yet.** Unit-tested with fakes on any system. The integration tests run against the
+> **Status: 0.1.0.** Unit-tested with fakes on any system. The integration tests run against the
 > real store of each system in CI, on GitHub-hosted runners: libsecret with gnome-keyring on Ubuntu (a locked
 > collection included) and DPAPI on Windows, both required; the login keychain and a locked throwaway keychain on
 > macOS, in a job that is allowed to fail. See [Integration tests](#integration-tests). The checks of

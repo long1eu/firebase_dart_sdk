@@ -19,8 +19,8 @@ when in doubt, search it.
 |---|---|---|
 | Firestore (always) | `cloud_firestore_dart: ^0.3.4` | `package:cloud_firestore_dart/cloud_firestore_dart.dart` |
 | The `FirebaseApp` (always) | `firebase_app_dart: ^0.2.4` | `package:firebase_app_dart/firebase_app_dart.dart` |
-| End users signed in (email/password, anonymous, custom token) or a service account key | `firebase_auth_providers_dart: ^0.4.3` | `package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart` |
-| Application Default Credentials (servers, CLIs; needs `dart:io`) | `firebase_auth_providers_dart: ^0.4.3` | `package:firebase_auth_providers_dart/adc.dart` |
+| End users signed in (email/password, anonymous, custom token) or a service account key | `firebase_auth_providers_dart: ^0.4.4` | `package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart` |
+| Application Default Credentials (servers, CLIs; needs `dart:io`) | `firebase_auth_providers_dart: ^0.4.4` | `package:firebase_auth_providers_dart/adc.dart` |
 | Cloud Storage for Firebase (uploads, downloads, listing) | `firebase_storage_dart: ^0.2.2` | `package:firebase_storage_dart/firebase_storage_dart.dart`; `io.dart` for `putFile`, `writeToFile` and `startDownloadToFile` (a pausable, resumable `DownloadTask`; needs `dart:io`) |
 | A disk cache (VM, Flutter, web) | `cloud_firestore_dart_sqlite: ^0.1.4` | `package:cloud_firestore_dart_sqlite/cloud_firestore_dart_sqlite.dart` |
 | Firestore Lite, no cache and no listeners | `cloud_firestore_dart` | `package:cloud_firestore_dart/lite.dart` instead of the main library |

@@ -20,7 +20,7 @@ yet released. Test depth is stated per row because it differs: a "fake" suite ru
 
 | Product | Linux Flutter adapter (keeps the official API) | Dart client | Status | Tested how |
 |---|---|---|---|---|
-| Auth | [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) 0.2.1 (main: 0.2.2) | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) 0.4.3 | email, anonymous, custom token, email link, provider sign-in through the system browser, phone, MFA; no popup or redirect sign-in ([parity](docs/auth_parity.md)) | unit, Auth emulator, one real project (phone sign-in with a test number); the adapter has not run in a Linux desktop build |
+| Auth | [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) 0.2.3 | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) 0.4.4 | email, anonymous, custom token, email link, provider sign-in through the system browser, phone, MFA; no popup or redirect sign-in ([parity](docs/auth_parity.md)) | unit, Auth emulator, one real project (phone sign-in with a test number); the adapter has not run in a Linux desktop build |
 | Cloud Firestore | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) 0.1.4 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) 0.3.4, [`_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) 0.1.4 | listeners, queries, transactions, offline cache on disk ([parity](docs/parity.md)) | unit, emulator over three transports, a 15-check production kit run once (13 passed, 2 skipped), example app built and run on Debian 13 |
 | Realtime Database | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) 0.1.1 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) 0.1.1, [`_sqlite`](firebase_database/firebase_database_dart_sqlite/) 0.1.1 | first release ([parity](docs/database_parity.md)) | unit, emulator, FlutterFire's own `firebase_database` suite through the adapter, a 42-check production kit run once |
 | Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) 0.2.2 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) 0.2.1 | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
@@ -56,7 +56,7 @@ dependencies:
   cloud_firestore: ^7.1.0
   cloud_firestore_dart_platform: ^0.1.4   # registers itself on Linux
   firebase_auth: ^7.1.0
-  firebase_auth_dart_platform: ^0.2.1
+  firebase_auth_dart_platform: ^0.2.3
 ```
 
 `firebase_core` has no Linux implementation either; the adapters install a small pure-Dart one when none is present.
@@ -78,9 +78,9 @@ has the details.
 
 ### What is specific to Linux
 
-- **Secure token storage.** [`firebase_auth_secure_storage_dart`](firebase_auth/firebase_auth_secure_storage_dart/) 0.1.1
+- **Secure token storage.** [`firebase_auth_secure_storage_dart`](firebase_auth/firebase_auth_secure_storage_dart/) 0.1.2
   keeps the signed-in session in the Secret Service (libsecret, called through `dart:ffi`; GNOME Keyring tested,
-  KDE Wallet and KeePassXC not tried), and falls back to a file when no Secret Service is running. A CI job runs it
+  KDE Wallet and KeePassXC not tried); it does not fall back to a file. A CI job runs it
   against a real gnome-keyring on a D-Bus session bus. The Flutter adapter for Auth uses
   [`firebase_auth_secure_storage_flutter`](firebase_auth/firebase_auth_secure_storage_flutter/), which goes through
   `flutter_secure_storage`'s libsecret; that path has not run in CI against a Secret Service.
@@ -113,12 +113,12 @@ has the details.
 |---|---|---|---|
 | [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.4 | every platform | `FirebaseApp` and the token-provider seam; unit, Chrome |
 | [`secure_flow`](secure_flow/secure_flow/) | 0.4.2 | VM, Chrome | OAuth, reCAPTCHA, typed-code flows through a loopback server; unit, Chrome |
-| [`secure_flow_store`](secure_flow/secure_flow_store/) | unreleased | VM (macOS, Linux, Windows) | the system's secret store (Keychain, libsecret, DPAPI) through `dart:ffi`, with an availability probe; unit, real stores in CI |
+| [`secure_flow_store`](secure_flow/secure_flow_store/) | 0.1.0 | VM (macOS, Linux, Windows) | the system's secret store (Keychain, libsecret, DPAPI) through `dart:ffi`, with an availability probe; unit, real stores in CI |
 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.4 | every platform | [parity](docs/parity.md); unit, emulator (gRPC and web transports), Enterprise emulator, Chrome |
-| [`cloud_firestore_dart_flutterfire`](cloud_firestore/cloud_firestore_dart_flutterfire/) | 0.1.4 | Flutter, shares FlutterFire's `FirebaseAuth` user | for apps where `cloud_firestore` has a native plugin; unit |
+| [`cloud_firestore_dart_flutterfire`](cloud_firestore/cloud_firestore_dart_flutterfire/) | 0.1.5 | Flutter, shares FlutterFire's `FirebaseAuth` user | for apps where `cloud_firestore` has a native plugin; unit |
 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) | 0.2.1 | every platform | [parity](docs/storage_parity.md); unit, Storage emulator |
 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) | 0.1.1 | VM, Chrome | [parity](docs/database_parity.md); unit, emulator, Chrome |
-| [`google_sign_in_dartio`](google_sign_in/google_sign_in_dartio/) | 0.3.1 (main: 0.3.2) | Flutter desktop | the `google_sign_in` API through the browser and a loopback redirect |
+| [`google_sign_in_dartio`](google_sign_in/google_sign_in_dartio/) | 0.3.2 | Flutter desktop | the `google_sign_in` API through the browser and a loopback redirect |
 | [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/) | unreleased 0.1.0 | VM, Chrome | callable functions, streaming included ([parity](docs/functions_parity.md)); unit, Functions emulator, Chrome |
 | [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | 0.1.0 | VM, Chrome | debug and custom providers ([parity](docs/app_check_parity.md)); unit, Chrome |
 | [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | 0.1.0 | VM, Chrome | Gemini through Firebase AI Logic ([parity](docs/ai_logic_parity.md)); unit, Chrome |
