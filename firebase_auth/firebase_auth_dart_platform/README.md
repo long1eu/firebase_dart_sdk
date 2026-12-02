@@ -50,7 +50,7 @@ Future<void> main() async {
 
 | Argument | Default | What it does |
 | --- | --- | --- |
-| `storageFor` | the secure store of the platform, with the session file as fallback (see [The session](#the-session)); on the web `BestWebAuthStorage` (IndexedDB, else `localStorage`, else memory) | Returns the `AuthStorage` that keeps the session of a FlutterFire app, for example a `FileAuthStorage` at a path of your choice. It replaces the default entirely. |
+| `storageFor` | the secure store of the platform, or memory for a run where that store is unavailable, never a file (see [The session](#the-session)); on the web `BestWebAuthStorage` (IndexedDB, else `localStorage`, else memory) | Returns the `AuthStorage` that keeps the session of a FlutterFire app, for example a `FileAuthStorage` at a path of your choice. It replaces the default entirely. |
 | `httpClient` | one per app | The `http.Client` of the requests (tests, proxies). |
 | `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs a small pure-Dart `firebase_core`. Pass `true` to force it (tests), `false` to never do it. |
 | `oauthProviders` | none | The `OAuthLoopbackProvider`s of `signInWithProvider`, `User.linkWithProvider` and `User.reauthenticateWithProvider`, one per Firebase provider id (see [Provider sign-in](#provider-sign-in)). |
@@ -98,46 +98,30 @@ default namespace, which is unique per program):
 
 The README of `firebase_auth_secure_storage_flutter` explains each set-up.
 
-**Moving from the session file.** The session file (below) is where the fallback keeps the sessions, and where
-builds of this package from before the secure store was the default kept them. At the first read of an app's
-session, a session found in that file and not in the secure store moves there: it is written, read
-back and compared, marked (see below), and only then deleted from the file (the file goes with its last session).
-When the secure store already has a session for an app that is not marked, it wins, and the file is left alone; the
-two are never merged.
-
-**The marker.** `<session file>.secure`, next to the session file, records which apps' sessions live in the secure
-store. It is a JSON object from the session key to `secure` or `sign-out`, written atomically and owner-only by
-`FileAuthStorage`, and it never holds a token. A session is marked `secure` before it is first written to the store,
-and before it is deleted from the file after a move. From then on:
-
-- The session file is never read for that app: a copy left there (a crash between the move and the delete) is
-  deleted at the next read, and never restored.
-- In a run where the store cannot be used, for any reason, that app's session is kept in memory only: the app starts
-  signed out, a new sign-in lasts until the program ends, and nothing is written to the file. A sign-in or sign-out in
-  such a run marks the session `sign-out`. So does a write the store refuses later in a run that started with it.
-- The first read of the next run that can use the store deletes a session marked `sign-out` from the store before
-  anything is read, so the account of an earlier run never comes back after the user signed out or signed in again.
-
-An app with no mark (the store never held its session) keeps the file as the fallback below. Android and iOS have no
-session file and so no marker.
-
 **When the secure store is unavailable.** Before the first read or write of the run, a probe decides for the whole
 run: it writes an entry (`<namespace>/.probe`), reads it back and deletes it. A read alone cannot tell, because a macOS
 build without the keychain entitlement reads a missing key as null and fails only at the first write. Operations that
 start while the probe runs wait for it; the probe entry is deleted also when its read-back fails. When a step fails
 because the store as a whole cannot be used (`SecureAuthStorageException.isUnavailable`: no plugin, no Secret Service
 or D-Bus session bus, a locked keyring, a macOS build without the entitlement, Windows without an interactive logon
-such as an SSH session or a service, where DPAPI refuses access; or no services binding yet), the sessions of the
-run that are not marked are kept in the session file instead (memory on Android and iOS, which have no file), the
-marked ones in memory, and one line per process says each. Nothing is written to the secure store for the rest of the run. Any other failure of the probe is
-thrown by the operation that waited for it, and the next operation probes again. Once the probe has succeeded, a later
-failure in the same run is not a reason to switch: it is thrown like the errors below. Other errors (a value that
-cannot be read or decrypted, an iOS device that is locked for now) are thrown, never answered from the file: the restore
-fails, the app starts signed out with the error in `authStateReady()`, and the stored session is not replaced by the
-file's. A locked keyring and DPAPI refusing access count as unavailable only for apps without a mark: their session
-was never in the store, so the file cannot hide or bring back a session there.
+such as an SSH session or a service, where DPAPI refuses access; or no services binding yet), **the session is kept in
+memory until the program ends, and is never written to a file**:
 
-The session file of the fallback:
+- The app starts signed out. Neither the secure store nor the old session file (below) is read.
+- A sign-in lasts until the program ends; the user signs in again at the next start.
+- One line per process says so, with the platform, the failed operation, the error code and what to do about it. It
+  shows no token and no session key.
+- A sign-in or sign-out in such a run is recorded in the marker (below), so that a session the store or the old file
+  still holds does not come back at the next start that can open the store.
+
+Any other failure of the probe is thrown by the operation that waited for it, and the next operation probes again.
+Once the probe has succeeded, a later failure in the same run is not a reason to switch: it is thrown. Other errors
+(a value that cannot be read or decrypted, an iOS device that is locked for now) are thrown too: the restore fails,
+and the app starts signed out with the error in `authStateReady()`.
+
+**The old session file.** Earlier versions of this package (0.2.3 and older) kept the sessions in a plaintext file
+when the secure store was unavailable, and versions from before the secure store was the default kept them there
+always:
 
 | Platform | File |
 | --- | --- |
@@ -146,11 +130,31 @@ The session file of the fallback:
 | Windows | `%APPDATA%\<executable>\firebase_auth_dart_platform\sessions.json` |
 
 `<executable>` is the file name of the program, which for a Flutter desktop app is the name of the project.
-`defaultSessionFile()` returns the path. It is written owner-only (mode 0600) by `FileAuthStorage`. It holds a refresh
-token, which does not expire: anyone who can read it can act as the user. Separate processes of the same program share
-it: the last one to write it wins.
+`defaultSessionFile()` returns the path (null on Android and iOS). The default storage no longer writes a session
+to this file. What it still does with it:
 
-**Keeping the file instead.** `storageFor` replaces the default, secure store and fallback included:
+- With the secure store available, at the first read of an app's session, a session found in the file and not in
+  the secure store moves there: it is written, read back and compared, marked (see below), and only then deleted
+  from the file (the file goes with its last session). When the secure store already has a session for an app that is
+  not marked, it wins, and the file is left alone; the two are never merged.
+- With the secure store unavailable, the file is not read: the user signs in again for that run, and the app's entry
+  is deleted from the file at the first sign-in or sign-out.
+
+**The marker.** `<session file>.secure`, next to the old session file, records which apps' sessions live in the
+secure store. It is a JSON object from the session key to `secure` or `sign-out`, written atomically and owner-only
+by `FileAuthStorage`, and it never holds a token. A session is marked `secure` before it is first written to the
+store, and before it is deleted from the file after a move. From then on the file is never read for that app: a copy
+left there (a crash between the move and the delete) is deleted at the next read, and never restored.
+
+A sign-in or sign-out that does not reach the store (the store is unavailable in that run, or it refuses the write
+later in a run that started with it) marks the session `sign-out` and deletes the app's entry from the old file. The
+first read of the next run that can use the store deletes a session marked `sign-out` from the store and from the
+file before anything is read, so the account of an earlier run never comes back after the user signed out or signed
+in again. Android and iOS have no session file and so no marker: there, a sign-out in a run where the store is
+unavailable is not recorded, and the session the store holds returns at the next run that can open it.
+
+**Keeping a session file.** A session is written to a file only when the app passes a file storage. `storageFor`
+replaces the default entirely, and then no probe runs:
 
 ```dart
 // FileAuthStorage and InMemoryAuthStorage come from firebase_auth_providers_dart.
@@ -160,17 +164,20 @@ FirebaseAuthDart.use(
 );
 ```
 
-**Failed writes.** Whatever the storage, a write that fails (the secure store refuses it, or the fallback file cannot
-be written: a read-only or full disk) does not fail the sign-in: the session of that app stays in memory until the
-program ends, and the failure is printed once. So there are three levels: the secure store; the session file, for the
-whole run, only when the probe finds the store unavailable and the app has no mark; memory, for one app, after a
-failed write to either, or for a marked app when the store cannot be used.
-A failed read is never answered from memory or the file.
+The file is written owner-only (mode 0600) by `FileAuthStorage`. It holds a refresh token, which does not expire:
+anyone who can read it can act as the user. Separate processes of the same program share it: the last one to write
+it wins.
+
+**Failed writes.** Whatever the storage, a write that fails (the secure store refuses it, or the file of a
+`FileAuthStorage` you passed cannot be written: a read-only or full disk) does not fail the sign-in: the session of
+that app stays in memory until the program ends, and the failure is printed once. So there are two levels: the
+storage (by default the secure store), and memory, for the whole run when the probe finds the secure store
+unavailable, or for one app after a failed write. A failed read is never answered from memory or a file.
 
 Under `flutter test`, the registration on Linux uses neither the default storage nor this package's
 `firebase_core`, so tests do not share a file, need no secure storage plugin and print nothing, and
 `setupFirebaseCoreMocks` keeps working; call `use()` to choose otherwise. A test that uses the default storage
-without faking the plugin's channel gets the fallback and its line.
+without faking the plugin's channel keeps the session in memory and gets the line.
 
 `setPersistence(Persistence.NONE)` (or `SESSION`) moves the session to memory, so the user is signed out at the next
 start; `Persistence.LOCAL` moves it back. On the web, `LOCAL` (or `INDEXED_DB`) moves it to the storage of the app
@@ -364,7 +371,7 @@ FirebaseAuthDart.use(
 | Platform | Selected by | Notes |
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first; the session is in libsecret (`libsecret-1-dev` to build) |
-| Windows, macOS | `FirebaseAuthDart.use()` | `firebase_core` stays native; the session is in DPAPI (Windows) or the keychain (macOS; the session file when the build lacks the keychain entitlement) |
+| Windows, macOS | `FirebaseAuthDart.use()` | `firebase_core` stays native; the session is in DPAPI (Windows) or the keychain (macOS; memory for the run when the build lacks the keychain entitlement) |
 | Android, iOS | `FirebaseAuthDart.use()` | the session is in the Keystore or the Keychain |
 | Web | `FirebaseAuthDart.use()` | not run in a Flutter web app: the official plugin is the tested choice. Sessions in `BestWebAuthStorage`; `RecaptchaVerifier` and reCAPTCHA Enterprise in the page; no popup or redirect |
 
