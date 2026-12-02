@@ -20,11 +20,11 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.4, Dart `^3.8.0`):
 | `cloud_firestore_dart_flutterfire` (0.1.5, Flutter) | `cloud_firestore/cloud_firestore_dart_flutterfire` |
 | `cloud_firestore_dart_platform` (0.1.4, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
 | `firebase_auth_dart_platform` (0.2.3, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
-| `firebase_storage_dart` (0.2.1) | `firebase_storage/firebase_storage_dart` |
+| `firebase_storage_dart` (0.2.2) | `firebase_storage/firebase_storage_dart` |
 | `firebase_storage_dart_platform` (0.2.2, Flutter) | `firebase_storage/firebase_storage_dart_platform` |
-| `firebase_database_dart` (0.1.1) | `firebase_database/firebase_database_dart` |
-| `firebase_database_dart_sqlite` (0.1.1) | `firebase_database/firebase_database_dart_sqlite` |
-| `firebase_database_dart_platform` (0.1.1, Flutter) | `firebase_database/firebase_database_dart_platform` |
+| `firebase_database_dart` (0.2.0) | `firebase_database/firebase_database_dart` |
+| `firebase_database_dart_sqlite` (0.2.0) | `firebase_database/firebase_database_dart_sqlite` |
+| `firebase_database_dart_platform` (0.1.3, Flutter) | `firebase_database/firebase_database_dart_platform` |
 | `firebase_installations_dart` (0.1.1) | `firebase_installations/firebase_installations_dart` |
 | `firebase_remote_config_dart` (0.1.1) | `firebase_remote_config/firebase_remote_config_dart` |
 | `firebase_remote_config_dart_platform` (0.1.0, Flutter) | `firebase_remote_config/firebase_remote_config_dart_platform` |
