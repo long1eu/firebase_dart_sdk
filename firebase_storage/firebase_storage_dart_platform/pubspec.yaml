@@ -63,6 +63,9 @@ dev_dependencies:
   # pubspec_overrides.yaml.
   firebase_auth: ^7.0.1
   firebase_auth_dart_platform: ^0.2.2
+  # test/default_user_replaced_auth_test.dart registers another
+  # FirebaseAuthPlatform.
+  firebase_auth_platform_interface: ^9.1.2
   firebase_auth_providers_dart: ^0.4.3
   # The app-facing package the tests drive, as an app would.
   firebase_storage: ^14.1.0
