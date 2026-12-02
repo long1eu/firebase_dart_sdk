@@ -42,9 +42,10 @@ dependencies:
   # Local development resolves cloud_firestore_dart and firebase_app_dart from
   # the sibling packages through pubspec_overrides.yaml (not published).
   cloud_firestore_dart: '>=0.2.0 <0.4.0'
-  # The default disk cache. Resolved from the sibling directory through
+  # The default disk cache, and sqliteMemoryOpener for its fallback (the
+  # release after 0.1.4). Resolved from the sibling directory through
   # pubspec_overrides.yaml.
-  cloud_firestore_dart_sqlite: ^0.1.4
+  cloud_firestore_dart_sqlite: ^0.1.5
   cloud_firestore_platform_interface: ^8.1.0
   collection: ^1.18.0
   firebase_app_dart: ^0.2.4

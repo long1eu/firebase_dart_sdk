@@ -18,3 +18,11 @@ OpenDatabase platformSqliteOpener({
     acceptIndexedDbWriteLoss: web.acceptIndexedDbWriteLoss,
   );
 }
+
+/// A browser: not supported.
+OpenDatabase platformSqliteMemoryOpener() {
+  throw UnsupportedError(
+    'sqliteMemoryOpener is for the Dart VM and Flutter; in a browser, create '
+    'the instance without openDatabase for a memory cache.',
+  );
+}

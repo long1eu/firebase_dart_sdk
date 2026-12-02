@@ -8,7 +8,8 @@
   `cloud_firestore_dart_sqlite` (new dependency, with `path_provider`) in `firestore` under the application support
   directory, found at the first open. `Settings(persistenceEnabled: false)` keeps an instance in memory, and an
   `openDatabase` passed to `use()` still wins. On the web, and under `flutter test`, the cache stays in memory (on the
-  web SQLite needs `setup_web` of `cloud_firestore_dart_sqlite`).
+  web SQLite needs `setup_web` of `cloud_firestore_dart_sqlite`). When that cache cannot be opened, the instance keeps
+  it in SQLite in memory (`sqliteMemoryOpener()`, new in `cloud_firestore_dart_sqlite`) and prints one line.
 - On Android, `use()` has `Firebase.initializeApp` first read the app's package name and signing SHA-1 through
   `firebase_app_identity` (new dependency) and pass them to `FirebaseOptions.setAndroidApp`, once, so that an API key
   limited to the app accepts the requests. The app no longer calls `AppIdentity.setAndroidApp()` itself; it calls

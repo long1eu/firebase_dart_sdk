@@ -19,3 +19,6 @@ OpenDatabase platformSqliteOpener({
   }
   return nativeSqliteOpener(directory, pageCacheKib: pageCacheKib);
 }
+
+/// The Dart VM and Flutter: each database in memory.
+OpenDatabase platformSqliteMemoryOpener() => nativeSqliteMemoryOpener();

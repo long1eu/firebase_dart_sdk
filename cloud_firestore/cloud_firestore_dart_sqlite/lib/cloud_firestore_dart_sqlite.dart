@@ -132,3 +132,12 @@ OpenDatabase sqliteOpener({
         ),
   );
 }
+
+/// Returns an [OpenDatabase] that keeps each database in SQLite in memory, on
+/// the Dart VM and Flutter: nothing is written to disk, and the cache is gone
+/// when the instance terminates. For a fallback when the files of
+/// [sqliteOpener] cannot be used (for example a read-only disk); with no
+/// such need, create the instance without `openDatabase` instead.
+///
+/// Throws an [UnsupportedError] in a browser.
+OpenDatabase sqliteMemoryOpener() => platformSqliteMemoryOpener();

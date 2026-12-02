@@ -97,6 +97,10 @@ app writes no path code. To keep an instance in memory, set
 `FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false)` before its first use; to choose the
 directory, pass `use(openDatabase: sqliteOpener(directory: ...))`.
 
+When the default cache cannot be opened (no application support directory, a read-only or full disk, a corrupt
+file), that instance keeps its cache in SQLite in memory (`sqliteMemoryOpener()`) and prints one line, as the
+Realtime Database adapter does. When SQLite itself cannot be loaded, the operations of the instance fail.
+
 On the web the cache stays in memory unless the app asks for SQLite: it runs SQLite as WebAssembly, whose files
 `dart run cloud_firestore_dart_sqlite:setup_web web` adds to the app, and is then passed as
 `use(openDatabase: sqliteOpener())`. Under `flutter test` the default is memory too (`path_provider` has no
@@ -206,8 +210,8 @@ What `cloud_firestore` can ask of a platform implementation, and what this one d
 
 ## How it differs from the official plugin
 
-- **Offline cache.** The native SDKs keep a disk cache by default. Here the cache is in memory unless you pass
-  `openDatabase` to `use()`.
+- **Offline cache.** On disk by default, as in the native SDKs, except on the web, where it is in memory unless you
+  pass `openDatabase` to `use()`.
 - **Settings after start.** Changing `settings` (or calling `useFirestoreEmulator`) after the first operation throws
   a `failed-precondition` `FirebaseException` at once. After `terminate()` they may change again.
 - **Transaction timeout.** When `timeout` passes, the future fails with `deadline-exceeded` and no new attempt
