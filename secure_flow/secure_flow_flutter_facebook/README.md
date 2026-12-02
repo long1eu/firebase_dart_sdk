@@ -57,7 +57,7 @@ gain.
 
 ```yaml
 dependencies:
-  secure_flow: ^0.3.0
+  secure_flow: ^0.4.1
   secure_flow_flutter_facebook: ^0.1.0-dev.1
 ```
 
