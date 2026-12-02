@@ -10,6 +10,11 @@ mostly against the Firestore emulator; against production Firestore only a short
 kit was run, on a Standard edition database.
 See [Features and limits](features.md) for what is done and what is not.
 
+> **Setup guides.** For a Flutter app or a server, the shortest path is one of these:
+> [FlutterFire API with the `*_dart_platform` adapters](setup_flutterfire_apps.md),
+> [Flutter on the pure-Dart clients](setup_flutter_dart.md),
+> [a Dart server or command-line tool](setup_dart_server.md).
+
 ## Install
 
 ```shell

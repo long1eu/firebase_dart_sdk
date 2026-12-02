@@ -23,11 +23,12 @@ to the native SDK; `cloud_firestore_web` replaces it on the web from its `regist
 
 `cloud_firestore_dart_platform` plugs in at the same place:
 
-- On Linux its pubspec declares `implements: cloud_firestore` with `dartPluginClass: CloudFirestoreDart`, so Flutter
-  calls `CloudFirestoreDart.registerWith()` before `main()`. There is no other Linux implementation, so nothing is
-  replaced, and it also installs a small Dart implementation of `firebase_core`, which has none on Linux either.
-- On other platforms the app calls `CloudFirestoreDart.use()` at the start of `main()`. It runs after the plugin
-  registrant, so it replaces whatever was registered.
+- On Linux, Windows and macOS its pubspec declares `implements: cloud_firestore` with
+  `dartPluginClass: CloudFirestoreDart`, so Flutter calls `CloudFirestoreDart.registerWith()` before `main()`. On Linux
+  there is no other implementation, and it also installs a small Dart implementation of `firebase_core`, which has none
+  there either. On Windows and macOS it replaces FlutterFire's native plugin, when it is a direct dependency of the app.
+- On Android, iOS and the web the app calls `CloudFirestoreDart.use()` at the start of `main()`. It runs after the
+  plugin registrant, so it replaces whatever was registered.
 
 The sequence below follows one write from the app to the backend: the app talks only to `cloud_firestore`, and
 the platform object turns the call into a `cloud_firestore_dart` call.
@@ -53,18 +54,22 @@ sequenceDiagram
 
 ## Setting it up
 
+The shortest path, with the pubspec lines and the platform steps, is
+[Setup: a Flutter app that keeps the FlutterFire API](setup_flutterfire_apps.md). In short:
+
 ```dart flutter
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  CloudFirestoreDart.use(); // not needed on Linux
+  CloudFirestoreDart.use(); // only on Android, iOS and the web
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const MyApp());
 }
 ```
 
-`use()` takes three optional arguments: `openDatabase` for a disk cache (in memory without it), `tokenProviderFor`
-for a token provider of your own (a provider per FlutterFire app), and `useDartCore` to force or forbid the Dart
-`firebase_core`. Call it before the first Firestore operation.
+`use()` takes three optional arguments: `openDatabase` for a cache of your own (without it the cache is SQLite in
+the application support directory, and memory on the web), `tokenProviderFor` for a token provider of your own (a
+provider per FlutterFire app), and `useDartCore` to force or forbid the Dart `firebase_core`. Call it before the
+first Firestore operation.
 
 Requests carry the signed-in user without `tokenProviderFor`, once the auth implementation is registered at the
 start of `main()`: `FirebaseAuthDart.use()` of `firebase_auth_dart_platform`, or

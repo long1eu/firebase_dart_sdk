@@ -12,6 +12,12 @@ registers itself on Linux. Where FlutterFire works, use it; these packages sit b
 the adapters can share FlutterFire's `FirebaseAuth` user. Not affiliated with or endorsed by Google or Firebase.
 One maintainer; most of the recent code was written with Claude Code and reviewed and tested by the maintainer.
 
+## Setup
+
+One short guide per kind of app: [a Flutter app that keeps the FlutterFire API](docs/guides/setup_flutterfire_apps.md),
+[a Flutter app on the pure-Dart clients](docs/guides/setup_flutter_dart.md) and
+[a Dart server or command-line tool](docs/guides/setup_dart_server.md).
+
 ## Firebase on Linux desktop (Flutter)
 
 What runs on Linux today. "Released" means on pub.dev (checked 2026-11-30); "main" means on this branch and not

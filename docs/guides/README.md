@@ -7,6 +7,11 @@ Guides for `cloud_firestore_dart`, the unofficial pure-Dart Cloud Firestore clie
 with `firebase_data_connect_dart`. The package
 READMEs are short landing pages; the API reference is on pub.dev.
 
+Setup, one short guide per kind of app:
+[a Flutter app that keeps the FlutterFire API](setup_flutterfire_apps.md),
+[a Flutter app on the pure-Dart clients](setup_flutter_dart.md),
+[a Dart server or command-line tool](setup_dart_server.md).
+
 1. [Getting started](getting_started.md): install, create the app and the instance, read and
    write, on the Dart VM, in Flutter and on the web.
 2. [Queries, data and the API](queries_and_data.md): aggregations, OR queries, vector search,
