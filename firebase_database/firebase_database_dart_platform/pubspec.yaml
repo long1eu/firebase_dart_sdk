@@ -65,6 +65,8 @@ dev_dependencies:
   firebase_app_check: ^0.5.2
   firebase_auth: ^7.0.1
   firebase_auth_dart_platform: ^0.2.0
+  # The session storage of test/default_user_test.dart.
+  firebase_auth_providers_dart: ^0.4.3
   # The app-facing package the tests drive, as an app would.
   firebase_database: ^13.1.0
   flutter_test:
