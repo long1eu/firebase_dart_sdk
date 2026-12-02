@@ -81,9 +81,22 @@ abstract final class CloudFirestoreDart {
   ///   `cloud_firestore_dart_flutterfire` (the user of the official
   ///   `firebase_auth`) or a `FirebaseUserAuth` of
   ///   `firebase_auth_providers_dart`. It is called once per app, when the
-  ///   first Firestore instance of the app starts. Without it, or when it
-  ///   returns null, requests carry no user (enough for the emulator and for
-  ///   open rules). A `firebase_app_dart` app that already exists with the
+  ///   first Firestore instance of the app starts.
+  ///   **Without it** the requests go as the signed-in user of the auth
+  ///   implementation registered at the start of `main`:
+  ///   `firebase_auth_dart_platform` (its `FirebaseAuthDart.use()` registers
+  ///   it), or the official `firebase_auth` after
+  ///   `FlutterFireBridge.useAuthForAdapters()` of
+  ///   `cloud_firestore_dart_flutterfire`. With none registered, or for an
+  ///   app opted out there, requests carry no user (enough for the emulator and
+  ///   for open rules) and one line says so. Pass it only for another source
+  ///   of tokens; it must not return null (a [StateError]), and every
+  ///   platform package of this repository used on one app must get the same
+  ///   one, or none: a [StateError] is thrown when it meets an app that
+  ///   another package already runs as the default user.
+  ///   A write issued before the stored session of a start is restored is
+  ///   queued for no user: await `FirebaseAuth.instance.authStateChanges()
+  ///   .first` before the first write. A `firebase_app_dart` app that already exists with the
   ///   name of the FlutterFire app is used as it is, with its own providers.
   /// * [useDartCore] replaces the implementation of `firebase_core` with
   ///   [DartFirebaseCore]. By default (null) that happens only on Linux, and

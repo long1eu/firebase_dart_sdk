@@ -62,6 +62,9 @@ class FirebaseAnalytics {
   ///   [AnalyticsWarning]; by default it goes to `dart:developer`'s `log`.
   /// - [httpClient]: the HTTP client to send with, for a proxy or custom TLS. A client passed in is not
   ///   closed by [close].
+  /// - [authProvider]: whose ID token a relay request carries; `app.authProvider` by default. A host binding
+  ///   that shares [app] with other products passes its own, so that a provider another product put on the app
+  ///   does not send its user's token to the relay.
   ///
   /// The collection endpoint of a direct transport is a setting of [AnalyticsTransport.direct].
   ///
@@ -77,6 +80,7 @@ class FirebaseAnalytics {
     AnalyticsUserLocation? userLocation,
     AnalyticsWarningHandler? onWarning,
     http.Client? httpClient,
+    AuthTokenProvider? authProvider,
   }) : this._(
          app,
          measurementId: measurementId,
@@ -87,6 +91,7 @@ class FirebaseAnalytics {
          userLocation: userLocation,
          onWarning: onWarning,
          httpClient: httpClient,
+         authProvider: authProvider,
        );
 
   /// Like the main constructor, with the hooks that tests need: [clock] and [random]. Not for application
@@ -102,6 +107,7 @@ class FirebaseAnalytics {
     AnalyticsUserLocation? userLocation,
     AnalyticsWarningHandler? onWarning,
     http.Client? httpClient,
+    AuthTokenProvider? authProvider,
     DateTime Function()? clock,
     Random? random,
   }) : this._(
@@ -114,6 +120,7 @@ class FirebaseAnalytics {
          userLocation: userLocation,
          onWarning: onWarning,
          httpClient: httpClient,
+         authProvider: authProvider,
          clock: clock,
          random: random,
        );
@@ -128,6 +135,7 @@ class FirebaseAnalytics {
     required this.userLocation,
     AnalyticsWarningHandler? onWarning,
     http.Client? httpClient,
+    AuthTokenProvider? authProvider,
     DateTime Function()? clock,
     Random? random,
   }) : measurementId = _resolveMeasurementId(app, measurementId, transport),
@@ -141,6 +149,7 @@ class FirebaseAnalytics {
       app: app,
       measurementId: this.measurementId,
       warn: _warn,
+      authProvider: authProvider,
       httpClient: httpClient,
       device: device,
       random: _random,

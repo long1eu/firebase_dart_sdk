@@ -119,13 +119,6 @@ Matcher _throwsNoAppFor(String name) => throwsA(
 final Matcher _throwsNoApp = _throwsNoAppFor('in-window');
 
 void main() {
-  final List<_Provider> made = <_Provider>[];
-  dart_app.AuthTokenProvider? providerFor(FirebaseApp app) {
-    final _Provider provider = _Provider('${app.name}#${made.length}');
-    made.add(provider);
-    return provider;
-  }
-
   final List<_AppCheck> madeAppCheck = <_AppCheck>[];
   dart_app.AppCheckTokenProvider? appCheckFor(FirebaseApp app) {
     final _AppCheck provider = _AppCheck();
@@ -133,14 +126,13 @@ void main() {
     return provider;
   }
 
-  dart_app.FirebaseApp appFor(FirebaseApp app) =>
-      dartAppFor(app, tokenProviderFor: providerFor);
+  // This copy of dartAppFor has no tokenProviderFor: it installs no token
+  // provider (the Analytics client gets its own), so the cases of the other
+  // copies that are about the token provider are told here with App Check.
+  dart_app.FirebaseApp appFor(FirebaseApp app) => dartAppFor(app);
 
-  dart_app.FirebaseApp appWithAppCheckFor(FirebaseApp app) => dartAppFor(
-    app,
-    tokenProviderFor: providerFor,
-    appCheckProviderFor: appCheckFor,
-  );
+  dart_app.FirebaseApp appWithAppCheckFor(FirebaseApp app) =>
+      dartAppFor(app, appCheckProviderFor: appCheckFor);
 
   dart_app.FirebaseApp? dartAppNamed(String name) => dart_app.Firebase.apps
       .where((dart_app.FirebaseApp candidate) => candidate.name == name)
@@ -152,7 +144,6 @@ void main() {
   });
 
   setUp(() {
-    made.clear();
     madeAppCheck.clear();
     plainCore
       ..holdDelete = null
@@ -192,7 +183,6 @@ void main() {
     final dart_app.FirebaseApp second = appFor(app);
     expect(second, isNot(same(first)));
     expect(dartAppNamed(app.name), same(second));
-    expect(second.authProvider, same(made.last));
     await app.delete();
     expect(dartAppNamed(app.name), isNull);
   });
@@ -216,7 +206,6 @@ void main() {
       ),
     );
     expect(dartAppNamed(app.name), isNull);
-    expect(made, isEmpty);
   });
 
   test('a FlutterFire app created again with other options throws a '
@@ -238,14 +227,12 @@ void main() {
   });
 
   test('the firebase_app_dart app this package created is deleted with the '
-      'FlutterFire app, and one created again gets a new app and token '
-      'provider', () async {
+      'FlutterFire app, and one created again gets a new app', () async {
     final FirebaseApp app = await Firebase.initializeApp(
       name: 'created-here',
       options: _options,
     );
     final dart_app.FirebaseApp first = appFor(app);
-    expect(first.authProvider, same(made.single));
 
     await app.delete();
     expect(dartAppNamed(app.name), isNull);
@@ -256,8 +243,6 @@ void main() {
     );
     final dart_app.FirebaseApp second = appFor(again);
     expect(second, isNot(same(first)));
-    expect(made, hasLength(2));
-    expect(second.authProvider, same(made.last));
     await again.delete();
     expect(dartAppNamed(app.name), isNull);
   });
@@ -275,14 +260,14 @@ void main() {
     )..authProvider = own;
     expect(appFor(app), same(elsewhere));
     expect(elsewhere.authProvider, same(own), reason: 'kept');
-    expect(made, isEmpty);
 
     await app.delete();
     expect(dartAppNamed(app.name), same(elsewhere));
     await elsewhere.delete();
   });
 
-  test('an existing app without a token provider gets one', () async {
+  test('an existing app without a token provider stays without one: this '
+      'copy installs none', () async {
     final FirebaseApp app = await Firebase.initializeApp(
       name: 'no-token-provider',
       options: _options,
@@ -294,18 +279,17 @@ void main() {
     expect(elsewhere.authProvider, same(elsewhere));
 
     expect(appFor(app), same(elsewhere));
-    expect(elsewhere.authProvider, same(made.single));
-    // Asked once: the app has a token provider now.
-    expect(appFor(app), same(elsewhere));
-    expect(made, hasLength(1));
+    expect(elsewhere.authProvider, same(elsewhere));
+    expect(elsewhere.authProviderHost, isNull);
 
     await app.delete();
     expect(dartAppNamed(app.name), same(elsewhere));
     await elsewhere.delete();
   });
 
-  test('whichever package creates the shared app first, its token provider '
-      'is used and a FlutterFire app created again gets a fresh one', () async {
+  test('an app that another package created and deletes with the FlutterFire '
+      'app is used, and a FlutterFire app created again gets a new '
+      'one', () async {
     final FirebaseApp app = await Firebase.initializeApp(
       name: 'created-first-elsewhere',
       options: _options,
@@ -322,7 +306,6 @@ void main() {
       dispose: (_) => first.delete(),
     );
     expect(appFor(app), same(first));
-    expect(first.authProvider, same(made.single));
 
     await app.delete();
     expect(dartAppNamed(app.name), isNull);
@@ -332,8 +315,6 @@ void main() {
     );
     final dart_app.FirebaseApp second = appFor(again);
     expect(second, isNot(same(first)));
-    expect(second.authProvider, same(made.last));
-    expect(made, hasLength(2));
     await again.delete();
     expect(dartAppNamed(app.name), isNull);
   });
@@ -348,7 +329,6 @@ void main() {
     final dart_app.FirebaseApp first = appFor(app);
     expect(first.name, 'padded');
     expect(appFor(app), same(first));
-    expect(made, hasLength(1));
 
     await app.delete();
     expect(dartAppNamed('padded'), isNull);
@@ -361,7 +341,6 @@ void main() {
 
     await expectLater(app.delete(), throwsA(isA<FirebaseException>()));
     expect(appFor(app), same(first));
-    expect(made, hasLength(1));
     await first.delete();
   }, skip: kIsWeb ? 'the default app is deleted on the web' : null);
 
@@ -381,8 +360,6 @@ void main() {
     final FirebaseApp again = await Firebase.initializeApp(options: _options);
     final dart_app.FirebaseApp second = appFor(again);
     expect(second, isNot(same(first)));
-    expect(second.authProvider, same(made.last));
-    expect(made, hasLength(2));
     await again.delete();
     expect(dartAppNamed(app.name), isNull);
   }, skip: kIsWeb ? null : 'outside the web the default app is not deleted');
@@ -401,7 +378,6 @@ void main() {
       expect(dartAppNamed(app.name), isNull, reason: 'deleted by the hook');
       expect(() => appWithAppCheckFor(app), _throwsNoApp);
       expect(dartAppNamed(app.name), isNull);
-      expect(made, hasLength(1), reason: 'the factory is not asked');
       expect(madeAppCheck, hasLength(1));
       window.release();
       await window.deleting;
@@ -414,8 +390,6 @@ void main() {
       );
       final dart_app.FirebaseApp second = appWithAppCheckFor(again);
       expect(second, isNot(same(first)));
-      expect(made, hasLength(2));
-      expect(second.authProvider, same(made.last));
       expect(second.appCheckProvider, same(madeAppCheck.last));
       expect(madeAppCheck, hasLength(2));
       await again.delete();
@@ -443,7 +417,6 @@ void main() {
       expect(dartAppNamed(app.name), isNull);
       expect(() => appFor(app), _throwsNoApp);
       expect(dartAppNamed(app.name), isNull);
-      expect(made, hasLength(1));
       window.release();
       await window.deleting;
 
@@ -453,7 +426,6 @@ void main() {
       );
       final dart_app.FirebaseApp second = appFor(again);
       expect(second, isNot(same(first)));
-      expect(second.authProvider, same(made.last));
       await again.delete();
       expect(dart_app.Firebase.apps, isEmpty);
     });
@@ -474,7 +446,6 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(() => appFor(app), _throwsNoApp);
       expect(dart_app.Firebase.apps, isEmpty);
-      expect(made, hasLength(1));
       plainCore.holdDelete!.complete();
       await deleting;
       expect(dart_app.Firebase.apps, isEmpty);
@@ -502,7 +473,6 @@ void main() {
       expect(dartAppNamed(app.name), isNull);
       // This package cannot tell: it has no service of the app yet.
       final dart_app.FirebaseApp orphan = appFor(app);
-      expect(orphan.authProvider, same(made.single));
       expect(orphan.host, isNotNull, reason: 'made for the app being deleted');
       expect(orphan.outlivedHost, isFalse, reason: 'that app is still there');
       // In its window the app serves the calls for the app it was made for.
@@ -520,8 +490,6 @@ void main() {
       final dart_app.FirebaseApp fresh = appFor(again);
       expect(fresh, isNot(same(orphan)));
       expect(dartAppNamed(app.name), same(fresh), reason: 'orphan deleted');
-      expect(made, hasLength(2), reason: 'the factory is asked for again');
-      expect(fresh.authProvider, same(made.last));
       expect(identical(fresh.host, orphan.host), isFalse);
       expect(fresh.outlivedHost, isFalse);
       expect(appFor(again), same(fresh));
@@ -531,7 +499,7 @@ void main() {
     });
 
     test('a first call in the window that creates nothing: the app set up '
-        'from outside is kept, the provider installed on it in the window is '
+        'from outside is kept, the App Check provider installed on it in the window is '
         'replaced by one made for the app created again, and that one is '
         'taken back when the app created again is deleted', () async {
       final FirebaseApp app = await Firebase.initializeApp(
@@ -555,32 +523,36 @@ void main() {
         name: app.name,
       );
       addTearDown(outside.delete);
-      expect(appFor(app), same(outside));
-      final _Provider inWindow = made.single;
-      expect(outside.authProvider, same(inWindow));
+      expect(appWithAppCheckFor(app), same(outside));
+      final _AppCheck inWindow = madeAppCheck.single;
+      expect(outside.appCheckProvider, same(inWindow));
       expect(outside.host, isNull, reason: 'not this package\'s app');
-      expect(outside.authProviderHost, isNotNull);
-      expect(outside.authProviderOutlivedHost, isFalse);
+      expect(outside.appCheckProviderHost, isNotNull);
+      expect(outside.appCheckProviderOutlivedHost, isFalse);
       window.release();
       await window.deleting;
       // The stated limit: nothing runs at the end of a delete for a service
       // that firebase_core forgot, so the provider stays until the next call
       // of any copy; the app says that it must not be used.
-      expect(outside.authProvider, same(inWindow));
-      expect(outside.authProviderOutlivedHost, isTrue);
+      expect(outside.appCheckProvider, same(inWindow));
+      expect(outside.appCheckProviderOutlivedHost, isTrue);
 
       final FirebaseApp again = await Firebase.initializeApp(
         name: app.name,
         options: _options,
       );
-      expect(appFor(again), same(outside));
-      expect(made, hasLength(2), reason: 'the factory is asked for again');
-      expect(outside.authProvider, same(made.last));
-      expect(outside.authProviderOutlivedHost, isFalse);
+      expect(appWithAppCheckFor(again), same(outside));
+      expect(
+        madeAppCheck,
+        hasLength(2),
+        reason: 'the factory is asked for again',
+      );
+      expect(outside.appCheckProvider, same(madeAppCheck.last));
+      expect(outside.appCheckProviderOutlivedHost, isFalse);
       await again.delete();
       expect(dartAppNamed(app.name), same(outside), reason: 'not deleted');
-      expect(outside.authProvider, same(outside), reason: 'taken back');
-      expect(outside.authProviderHost, isNull);
+      expect(outside.appCheckProvider, isNull, reason: 'taken back');
+      expect(outside.appCheckProviderHost, isNull);
     });
 
     test('an app created in the window and replaced by another one under the '
@@ -619,7 +591,6 @@ void main() {
       );
       expect(appFor(again), same(replacement));
       expect(replacement.authProvider, same(own));
-      expect(made, hasLength(1), reason: 'the factory is not asked');
       await again.delete();
       expect(dartAppNamed(app.name), same(replacement), reason: 'not deleted');
       expect(replacement.authProvider, same(own), reason: 'not taken back');
@@ -645,7 +616,6 @@ void main() {
       await window.deleting;
       expect(dartAppNamed(app.name), same(elsewhere));
       expect(elsewhere.authProvider, same(own));
-      expect(made, isEmpty);
       await elsewhere.delete();
     });
 
@@ -672,7 +642,6 @@ void main() {
       await app.delete();
       expect(dartAppNamed(app.name), same(elsewhere));
       expect(elsewhere, isNot(same(first)));
-      expect(made, hasLength(1));
       await elsewhere.delete();
     });
   });
@@ -691,7 +660,6 @@ void main() {
       name: app.name,
     )..authProvider = own;
     expect(appFor(app), same(elsewhere));
-    expect(made, hasLength(1));
 
     await app.delete();
     expect(dartAppNamed(app.name), same(elsewhere));

@@ -29,6 +29,67 @@ abstract final class FlutterFireBridge {
     return dartAppFor(source.name, source.options, dependencies: dependencies);
   }
 
+  /// Makes the user of the official `firebase_auth` the default user of the Firestore, Storage and Realtime
+  /// Database platform packages of this repository (`cloud_firestore_dart_platform`,
+  /// `firebase_storage_dart_platform`, `firebase_database_dart_platform`): a package that was given no
+  /// `tokenProviderFor` sends its requests as the user of `FirebaseAuth.instanceFor(app: app)`, through a
+  /// [FlutterFireAuthTokenProvider] made for the app when its first product client is made. Call it once at the
+  /// start of `main`, before the first use of those products; without it (and without `firebase_auth_dart_platform`,
+  /// which registers itself) their requests carry no user.
+  ///
+  /// ```dart
+  /// FlutterFireBridge.useAuthForAdapters();
+  /// await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  /// ```
+  ///
+  /// It works with whatever implements `firebase_auth` on the platform, also `firebase_auth_dart_platform` (on
+  /// Linux, say): the last registration before the first use of a product wins, so one `main` serves every
+  /// platform.
+  ///
+  /// [shareUserWithAdapters] is the opt-out: return false for a FlutterFire app whose products send no user.
+  /// The unit is the app, not the product; for one product without a user use a second app. The opt-outs add
+  /// up: an app that this call or another registration (`FirebaseAuthDart.use`) opted out stays without the
+  /// default user, whichever registration came last. A `tokenProviderFor` given to any product package of the
+  /// app still applies to all of them: the opt-out keeps the default user away, not a provider of the
+  /// application.
+  ///
+  /// A request issued before the plugin has reported its user waits for that report
+  /// ([FlutterFireAuthTokenProvider.ready], up to its `userChangeTimeout`), on the web too, where the stored
+  /// session is restored only then. A Firestore **write** issued before it is still queued for no user: await
+  /// `FirebaseAuth.instance.authStateChanges().first` before the first write of a start.
+  ///
+  /// The provider has no owner: when the FlutterFire app is deleted it closes itself at its next use (see
+  /// [FlutterFireAuthTokenProvider]). When the Realtime Database package is the first product used on an app,
+  /// the provider sits in its `TokenOnChangeProvider`, and [firestore] and [waitForCurrentUser] throw for that
+  /// app (they want a [FlutterFireAuthTokenProvider] in the slot): an app that uses the platform packages does
+  /// not need them.
+  ///
+  /// Throws a [StateError] when one of those products was already used: the source of its user is fixed then.
+  static void useAuthForAdapters({
+    bool Function(flutterfire.FirebaseApp app)? shareUserWithAdapters,
+  }) {
+    HostAuth.register(
+      (Object hostApp) {
+        if (hostApp is! flutterfire.FirebaseApp) {
+          throw StateError(
+            'FlutterFireBridge was asked for the user of ${hostApp.runtimeType}, which is not a FirebaseApp of '
+            'firebase_core.',
+          );
+        }
+        // The FirebaseAuth of the app that exists now, never of an object kept from a deleted one.
+        return FlutterFireAuthTokenProvider(
+          flutterfire.FirebaseAuth.instanceFor(app: _currentAppOf(hostApp)),
+        );
+      },
+      // Apart from the resolver: it stays when another registration replaces the resolver.
+      share: shareUserWithAdapters == null
+          ? null
+          : (Object hostApp) =>
+                hostApp is! flutterfire.FirebaseApp ||
+                shareUserWithAdapters(hostApp),
+    );
+  }
+
   /// The `cloud_firestore_dart` instance of the database [databaseId] for the FlutterFire [app] (default: `Firebase.app()`),
   /// authenticated as the user of [auth] (default: the `FirebaseAuth` of [app]).
   ///
@@ -121,14 +182,13 @@ abstract final class FlutterFireBridge {
       current = flutterfire.Firebase.app(name);
     } on Object {
       throw StateError(
-        'No FlutterFire app named "$name" exists: it was deleted. Pass the current app to '
-        'FlutterFireBridge.firestore.',
+        'No FlutterFire app named "$name" exists: it was deleted. Pass the current app to FlutterFireBridge.',
       );
     }
     if (current.options != source.options) {
       throw StateError(
         'The FlutterFire app "$name" that exists now has other options than the app passed to '
-        'FlutterFireBridge.firestore: that app was deleted and another created under its name. Pass the current '
+        'FlutterFireBridge: that app was deleted and another created under its name. Pass the current '
         'app.',
       );
     }

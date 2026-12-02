@@ -61,21 +61,32 @@ Database SDK is still built into the app, unused.
 
 ### The signed-in user
 
-The connection authenticates with the user that `tokenProviderFor` returns, as with the Firestore and Storage
-platform packages of this repository. With `firebase_auth_dart_platform`:
+The connection authenticates as the signed-in user of the app, with nothing to pass: the auth implementation is
+registered once as the source of the user, and the Firestore, Storage and Realtime Database platform packages of this
+repository ask it when they first work for an app.
+
+- With `firebase_auth_dart_platform`, `FirebaseAuthDart.use()` registers it, and so does its registration before
+  `main()` on Linux, Windows and macOS.
+- With the official `firebase_auth` (its native implementation), call `FlutterFireBridge.useAuthForAdapters()` of
+  `cloud_firestore_dart_flutterfire`:
 
 ```dart
-FirebaseDatabaseDart.use(
-  tokenProviderFor: (FirebaseApp app) => FirebaseAuthDart.userAuthFor(app),
-);
+// At the start of main(), before the first use of Firebase.
+FlutterFireBridge.useAuthForAdapters();
+FirebaseDatabaseDart.use();
 ```
 
-With the official `firebase_auth` (its native implementation), through `cloud_firestore_dart_flutterfire`:
+Register before the first use of a product: the last registration before it is the one asked, and a registration
+after it throws a `StateError`. With nothing registered the connection carries no user (one log line says so), which
+is enough for the emulator and for open rules. A connection opened at the start of the app waits until the stored
+session is read.
+
+To keep the user of an app away from these packages, pass `shareUserWithAdapters` to the registration. The unit is
+the app, not the product:
 
 ```dart
-FirebaseDatabaseDart.use(
-  tokenProviderFor: (FirebaseApp app) =>
-      FlutterFireAuthTokenProvider(FirebaseAuth.instanceFor(app: app)),
+FirebaseAuthDart.use(
+  shareUserWithAdapters: (FirebaseApp app) => app.name != 'public',
 );
 ```
 
@@ -85,11 +96,12 @@ The change events of `FlutterFireAuthTokenProvider` do not hold the token, so th
 wrapper that answers each change with the token of `getAccessToken`; the adapter never forwards a placeholder as a
 token.
 
-Without it the connection carries no user, which is enough for the emulator and for open rules. When another platform
-package of this repository already set up the app (a `firebase_app_dart` app with the name of the FlutterFire app), that
-app keeps its token provider and `tokenProviderFor` is not called; when that app has no token provider, it gets the one
-of `tokenProviderFor`. The wrapper is installed only on a provider of `tokenProviderFor`; for a provider that another
-package installed on the shared app, the client fetches the token itself on each change event.
+`tokenProviderFor` replaces the default for this package: the provider it returns is used, and it must return one
+(null throws a `StateError`). The platform packages of one app share a `firebase_app_dart` app and its token provider,
+so pass the same `tokenProviderFor` to each of them, or to none: a package that was given one throws a `StateError`
+when another package already runs the app as the default user. A `firebase_app_dart` app that the application set up
+itself with its own token provider keeps it. The wrapper is installed only on a provider this package installed; for a
+provider that another package installed on the shared app, the client fetches the token itself on each change event.
 
 ### App Check
 
@@ -115,7 +127,7 @@ Without it, or when it returns null, the connection sends no App Check token.
 
 | Argument | Default | What it does |
 | --- | --- | --- |
-| `tokenProviderFor` | none: no user | Returns the token provider of a FlutterFire app; called when a client is created and the app has no token provider yet (below). |
+| `tokenProviderFor` | the signed-in user of the registered auth implementation; no user when none is registered | Returns the token provider of a FlutterFire app in its place; called when a client is created and the app has no token provider yet (above), and must not return null. |
 | `appCheckProviderFor` | none: no App Check token | Returns the App Check token provider of a FlutterFire app; called as `tokenProviderFor` is. |
 | `persistenceFor` | SQLite in the application support directory; memory on the web | A `DatabasePersistenceFactory`: returns the client's `DatabasePersistence` for the cache size the app set (below). |
 | `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept. Pass `true` for any platform (tests), `false` to never do it. |

@@ -44,7 +44,8 @@ class DartAnalyticsConfig {
   /// when null.
   final http.Client? httpClient;
 
-  /// The user whose ID token a relay request carries.
+  /// The user whose ID token a relay request carries; no ID token is sent
+  /// when null, whatever provider the shared `firebase_app_dart` app has.
   final TokenProviderFactory? tokenProviderFor;
 
   /// The App Check token a relay request carries.
@@ -260,12 +261,23 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         'Analytics with the API secret (AnalyticsTransport.direct).',
       );
     }
+    // No token factory: the user provider of the shared app belongs to the
+    // other platform packages (by default the signed-in user), and a relay
+    // gets a user's ID token only when this package was given a provider.
     final dart_app.FirebaseApp dartApp = dartAppFor(
       app,
-      tokenProviderFor: settings.tokenProviderFor,
       appCheckProviderFor: settings.appCheckProviderFor,
     );
     final Object? incarnation = incarnationOf(app);
+    final TokenProviderFactory? tokenProviderFor = settings.tokenProviderFor;
+    final dart_app.AuthTokenProvider authProvider = tokenProviderFor == null
+        ? _NoUser()
+        : tokenProviderFor(app) ??
+              (throw StateError(
+                'tokenProviderFor returned null for the Firebase app '
+                '"${app.name}". Return a provider, or leave tokenProviderFor '
+                'out for relay requests without a user.',
+              ));
     // The client reads the token providers of dartApp at each request:
     // events held past the delete of the FlutterFire app must not go with
     // those that another package installs for the next app.
@@ -287,6 +299,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         userLocation: settings.userLocation,
         onWarning: settings.onWarning,
         httpClient: guarded,
+        authProvider: authProvider,
       );
     } on Object {
       guarded.close();
@@ -560,4 +573,23 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       'iOS and macOS can read and which need an app stream.',
     );
   }
+}
+
+/// The user of a client that was given no `tokenProviderFor`: nobody. The
+/// client would otherwise read the provider of its `firebase_app_dart` app,
+/// which another platform package may have set to the signed-in user.
+class _NoUser implements dart_app.AuthTokenProvider {
+  @override
+  Future<dart_app.GetTokenResult> getAccessToken({
+    required bool forceRefresh,
+  }) => Future<dart_app.GetTokenResult>.error(
+    dart_app.FirebaseNoSignedInUserException('No user is signed in.'),
+  );
+
+  @override
+  String? get uid => null;
+
+  @override
+  Stream<dart_app.AuthTokenChange> get onTokenChanged =>
+      const Stream<dart_app.AuthTokenChange>.empty();
 }

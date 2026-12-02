@@ -20,9 +20,7 @@
 /// ```dart
 /// Future<void> main() async {
 ///   WidgetsFlutterBinding.ensureInitialized();
-///   FirebaseStorageDart.use(
-///     tokenProviderFor: (FirebaseApp app) => FirebaseAuthDart.userAuthFor(app),
-///   );
+///   FirebaseStorageDart.use();
 ///   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 ///   await FirebaseStorage.instance.ref('notes/today.txt').putString('Hello');
 /// }
@@ -75,9 +73,20 @@ abstract final class FirebaseStorageDart {
   ///   FlutterFire app: `FirebaseAuthDart.userAuthFor(app)` of
   ///   `firebase_auth_dart_platform`, or a `FlutterFireAuthTokenProvider` of
   ///   `cloud_firestore_dart_flutterfire` (the user of the official
-  ///   `firebase_auth`). It is called once per app. Without it, or when it
-  ///   returns null, requests carry no user (enough for the emulator and for
-  ///   open rules). A `firebase_app_dart` app that already exists with the
+  ///   `firebase_auth`). It is called once per app.
+  ///   **Without it** the requests go as the signed-in user of the auth
+  ///   implementation registered at the start of `main`:
+  ///   `firebase_auth_dart_platform` (its `FirebaseAuthDart.use()` registers
+  ///   it), or the official `firebase_auth` after
+  ///   `FlutterFireBridge.useAuthForAdapters()` of
+  ///   `cloud_firestore_dart_flutterfire`. With none registered, or for an
+  ///   app opted out there, requests carry no user (enough for the emulator and
+  ///   for open rules) and one line says so. Pass it only for another source
+  ///   of tokens; it must not return null (a [StateError]), and every
+  ///   platform package of this repository used on one app must get the same
+  ///   one, or none: a [StateError] is thrown when it meets an app that
+  ///   another package already runs as the default user.
+  ///   A `firebase_app_dart` app that already exists with the
   ///   name of the FlutterFire app (the Firestore platform package creates
   ///   one) is used as it is, with its own providers.
   /// * [appCheckProviderFor] returns the App Check token provider for the

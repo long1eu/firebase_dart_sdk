@@ -53,8 +53,8 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// serve only the FlutterFire app they were made for.
 ///
 /// When there is no app of that name, one is created with the mapped options
-/// and the providers that [tokenProviderFor] and [appCheckProviderFor]
-/// return. It carries the FlutterFire app as its `host` (`FirebaseAppHost` of
+/// and the App Check provider that [appCheckProviderFor] returns (this copy
+/// installs no token provider, see the end). It carries the FlutterFire app as its `host` (`FirebaseAppHost` of
 /// `firebase_app_dart`) and is deleted with it (`FirebaseApp.delete` of
 /// `firebase_core`), which closes the clients on it. A FlutterFire app
 /// created again under the name, also with the same options, therefore gets
@@ -72,10 +72,9 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// FlutterFire app (one that `FirebaseApp.withOptions`,
 /// `cloud_firestore_dart_flutterfire` or another platform package of this
 /// repository set up), is used and not deleted here. It keeps the providers
-/// it has. When it has no token provider it gets the one that
-/// [tokenProviderFor] returns, and when it has no App Check provider the one
-/// that [appCheckProviderFor] returns; each is installed with the FlutterFire
-/// app as its host (`installAuthProvider`, `installAppCheckProvider`) and
+/// it has. When it has no App Check provider it gets the one that
+/// [appCheckProviderFor] returns, installed with the FlutterFire
+/// app as its host (`installAppCheckProvider`) and
 /// taken back when the FlutterFire app is deleted, also when that delete
 /// fails, unless somebody replaced it since. A provider in a slot of such an
 /// app whose host is gone (`authProviderOutlivedHost`,
@@ -134,9 +133,15 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// The Firestore, Storage, Realtime Database and Analytics platform packages
 /// of this repository each have a copy of this function:
 /// change them together.
+///
+/// This copy is not in step in one point, on purpose: it has no
+/// `tokenProviderFor`, installs no token provider and does not ask `HostAuth`
+/// for the default user as the other three do. The token provider of the shared app
+/// belongs to the other packages; a relay request carries an ID token only
+/// from the provider given to `FirebaseAnalyticsDart.configure`, which goes
+/// to the client and not into the app.
 dart_app.FirebaseApp dartAppFor(
   core.FirebaseApp app, {
-  TokenProviderFactory? tokenProviderFor,
   AppCheckProviderFactory? appCheckProviderFor,
 }) {
   // FlutterFire's Firebase.app throws no-app when the app was deleted.
@@ -190,10 +195,6 @@ dart_app.FirebaseApp dartAppFor(
     );
     service.created = created;
     try {
-      final dart_app.AuthTokenProvider? provider = tokenProviderFor?.call(app);
-      if (provider != null) {
-        created.installAuthProvider(provider, host: host);
-      }
       created.installAppCheckProvider(
         appCheckProviderFor?.call(app),
         host: host,
@@ -232,16 +233,6 @@ dart_app.FirebaseApp dartAppFor(
   // remembered, to be taken back when the FlutterFire app is deleted.
   final bool found = !identical(existing, service.created);
   try {
-    // An app without a token provider answers authProvider with itself.
-    if (identical(existing.authProvider, existing)) {
-      final dart_app.AuthTokenProvider? provider = tokenProviderFor?.call(app);
-      if (provider != null) {
-        if (found) {
-          service.installsOn(existing).auth = provider;
-        }
-        existing.installAuthProvider(provider, host: host);
-      }
-    }
     if (existing.appCheckProvider == null) {
       final dart_app.AppCheckTokenProvider? provider = appCheckProviderFor
           ?.call(app);
@@ -376,16 +367,10 @@ void _takeBack(_DartAppOfFlutterFireApp service) {
   if (found == null) {
     return;
   }
-  final dart_app.AuthTokenProvider? auth = service.auth;
   final dart_app.AppCheckTokenProvider? appCheck = service.appCheck;
   service
     ..found = null
-    ..auth = null
     ..appCheck = null;
-  // An app is its own token provider when it has none.
-  if (auth != null && identical(found.authProvider, auth)) {
-    found.authProvider = found;
-  }
   if (appCheck != null && identical(found.appCheckProvider, appCheck)) {
     found.appCheckProvider = null;
   }
@@ -405,11 +390,8 @@ class _DartAppOfFlutterFireApp
   /// app and deletes with it; null when it found one.
   dart_app.FirebaseApp? created;
 
-  /// The app that [dartAppFor] found and installed [auth] or [appCheck] on.
+  /// The app that [dartAppFor] found and installed [appCheck] on.
   dart_app.FirebaseApp? found;
-
-  /// The token provider installed last on [found], null when none was.
-  dart_app.AuthTokenProvider? auth;
 
   /// The App Check provider installed last on [found], null when none was.
   dart_app.AppCheckTokenProvider? appCheck;

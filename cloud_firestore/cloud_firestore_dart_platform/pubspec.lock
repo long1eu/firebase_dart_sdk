@@ -134,6 +134,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
+  ffi_leak_tracker:
+    dependency: transitive
+    description:
+      name: ffi_leak_tracker
+      sha256: "4093d4ef9ca06ffe2786e73bfb25e22aa92112b9bb4ec941f11e3e6b61489a97"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.2"
   file:
     dependency: transitive
     description:
@@ -148,7 +156,7 @@ packages:
       path: "../../firebase_core/firebase_app_dart"
       relative: true
     source: path
-    version: "0.2.4"
+    version: "0.2.5"
   firebase_app_identity:
     dependency: "direct main"
     description:
@@ -157,13 +165,20 @@ packages:
     source: path
     version: "0.1.0"
   firebase_auth:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: firebase_auth
       sha256: eda4742142eb926b6081d2063b86979aaaa2f9b9ca525fc3dc3e0fc004d8e1ab
       url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
+  firebase_auth_dart_platform:
+    dependency: "direct dev"
+    description:
+      path: "../../firebase_auth/firebase_auth_dart_platform"
+      relative: true
+    source: path
+    version: "0.3.0"
   firebase_auth_platform_interface:
     dependency: transitive
     description:
@@ -172,6 +187,20 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "9.1.2"
+  firebase_auth_providers_dart:
+    dependency: "direct dev"
+    description:
+      path: "../../firebase_auth/firebase_auth_providers_dart"
+      relative: true
+    source: path
+    version: "0.4.4"
+  firebase_auth_secure_storage_flutter:
+    dependency: "direct overridden"
+    description:
+      path: "../../firebase_auth/firebase_auth_secure_storage_flutter"
+      relative: true
+    source: path
+    version: "0.1.3"
   firebase_auth_web:
     dependency: transitive
     description:
@@ -217,6 +246,54 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  flutter_secure_storage:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage
+      sha256: d4e1fb6b2cb524868929e78dc0282fa000554b22060fb53789dc481c9fc95bb8
+      url: "https://pub.dev"
+    source: hosted
+    version: "11.2.0"
+  flutter_secure_storage_darwin:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_darwin
+      sha256: a031ceac9b070e62ef183cd7f7d1a8798ebde402d5049f0fe6eb3a51bd797a21
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.3"
+  flutter_secure_storage_linux:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_linux
+      sha256: caa75bd78f017422912e3a904933113b2428eb79f981ac37acd2dd2a700458ea
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.3"
+  flutter_secure_storage_platform_interface:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_platform_interface
+      sha256: "64951127f001f546891c86f414972bf49ef2c4c8a4c92c65f5790cc0c9100045"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  flutter_secure_storage_web:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_web
+      sha256: "073a62b3aeb866ab4ce795f960413948e51e5a42a9b0c8333b6daf5bb3208a1c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  flutter_secure_storage_windows:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_windows
+      sha256: "471951813a97006d899db4948acc654a4f28c440083ea08178935ce20b173ec1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.2.2"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -515,6 +592,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.28.0"
+  secure_flow:
+    dependency: "direct overridden"
+    description:
+      path: "../../secure_flow/secure_flow"
+      relative: true
+    source: path
+    version: "0.4.2"
   semaphore:
     dependency: transitive
     description:
@@ -616,6 +700,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
+  win32:
+    dependency: transitive
+    description:
+      name: win32
+      sha256: a0b93865d5644f11cf6a8c3f6db909f1ec168958b5805f6cc684adea957cd63d
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.4.0"
   xdg_directories:
     dependency: transitive
     description:

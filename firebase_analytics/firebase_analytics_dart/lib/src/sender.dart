@@ -93,6 +93,7 @@ class AnalyticsSender {
     required this.app,
     required this.measurementId,
     required this.warn,
+    this.authProvider,
     http.Client? httpClient,
     AnalyticsDevice? device,
     Random? random,
@@ -110,6 +111,9 @@ class AnalyticsSender {
 
   final AnalyticsTransport transport;
   final FirebaseApp app;
+
+  /// Whose ID token a relay request carries; the provider of [app] when null.
+  final AuthTokenProvider? authProvider;
   final String measurementId;
   final AnalyticsWarningHandler warn;
   final Duration timeout;
@@ -294,7 +298,7 @@ class AnalyticsSender {
       value.isNotEmpty && !value.contains(RegExp(r'[\x00-\x1f\x7f]'));
 
   Future<String?> _idToken() async {
-    final AuthTokenProvider provider = app.authProvider;
+    final AuthTokenProvider provider = authProvider ?? app.authProvider;
     if (identical(provider, app)) {
       // The app is its own provider when none was set: nobody can be signed in.
       return null;

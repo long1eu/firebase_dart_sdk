@@ -48,7 +48,7 @@ void registerForTests() {
       useDartCore: true,
       tokenProviderFor: (FirebaseApp app) {
         final String? token = tokens[app.name];
-        return token == null ? null : FixedToken(token);
+        return token == null ? NoUser() : FixedToken(token);
       },
       // Wired as the README shows for firebase_app_check.
       appCheckProviderFor: (FirebaseApp app) {
@@ -134,4 +134,22 @@ class FakeAppCheck {
     token = next;
     _changes.add(next);
   }
+}
+
+/// A provider with nobody signed in: what the factory of the tests returns
+/// for an app without a token, as a factory must not return null.
+class NoUser extends dart_app.AuthTokenProvider {
+  @override
+  Future<dart_app.GetTokenResult> getAccessToken({
+    required bool forceRefresh,
+  }) => Future<dart_app.GetTokenResult>.error(
+    const dart_app.FirebaseNoSignedInUserException('No user is signed in.'),
+  );
+
+  @override
+  String? get uid => null;
+
+  @override
+  Stream<dart_app.AuthTokenChange> get onTokenChanged =>
+      const Stream<dart_app.AuthTokenChange>.empty();
 }

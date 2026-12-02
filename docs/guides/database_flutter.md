@@ -75,10 +75,10 @@ the client derives `https://<projectId>-default-rtdb.firebaseio.com`. `use()` mu
 
 ### Step 3: the signed-in user, persistence, the emulator
 
-**The user.** Without a token provider the connection carries no user, which is enough for open rules and the
-emulator. For rules that look at `auth`, pass `tokenProviderFor` to `use` (the adapter's README shows it with
-`firebase_auth_dart_platform` and with the official `firebase_auth` through `cloud_firestore_dart_flutterfire`);
-`appCheckProviderFor` does the same for App Check.
+**The user.** The connection authenticates as the signed-in user once the auth implementation is registered:
+`FirebaseAuthDart.use()` of `firebase_auth_dart_platform`, or `FlutterFireBridge.useAuthForAdapters()` of
+`cloud_firestore_dart_flutterfire` for the official `firebase_auth` (the adapter's README has the rules). With
+neither there is no user, which is enough for open rules and the emulator; `appCheckProviderFor` adds App Check.
 
 **Persistence.** The data is in memory unless `use` gets `persistenceFor`. The disk cache is in
 `firebase_database_dart_sqlite`, which the adapter does not depend on:
@@ -273,7 +273,7 @@ fake server for unit tests is `package:firebase_database_dart/testing.dart`.
   created; the adapter ignores it and prints a debug message. Call it before the first use.
 - **A list that follows `onChildAdded` shows the wrong item.** The code uses `event.snapshot.ref` as the list's
   reference; on the adapter it is the child's. Use the query's reference.
-- **`permission-denied` with correct rules.** The connection has no user: pass `tokenProviderFor` to `use`.
+- **`permission-denied` with correct rules.** The connection has no user: register the auth implementation (above).
 - **`A firebase_app_dart app named ... exists with other options`.** Another package of this repository set up the
   `firebase_app_dart` app of that name with different options than the FlutterFire app; make them equal.
 - **The client behind an instance.** `FirebaseDatabaseDart.clientFor(app)` returns it, for `onConnected`,

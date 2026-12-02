@@ -75,7 +75,7 @@ void registerForTests({DatabasePersistenceFactory? persistenceFor}) {
           return provider;
         }
         final String? token = tokens[app.name];
-        return token == null ? null : FixedToken(token);
+        return token == null ? NoUser() : FixedToken(token);
       },
     );
     DartFirebaseDatabase.clientFactory = _fakeClient;
@@ -138,6 +138,24 @@ class FixedToken extends dart_app.AuthTokenProvider {
 
   @override
   String? get uid => 'user';
+
+  @override
+  Stream<dart_app.AuthTokenChange> get onTokenChanged =>
+      const Stream<dart_app.AuthTokenChange>.empty();
+}
+
+/// A provider with nobody signed in: what the factory of the tests returns
+/// for an app without a token, as a factory must not return null.
+class NoUser extends dart_app.AuthTokenProvider {
+  @override
+  Future<dart_app.GetTokenResult> getAccessToken({
+    required bool forceRefresh,
+  }) => Future<dart_app.GetTokenResult>.error(
+    const dart_app.FirebaseNoSignedInUserException('No user is signed in.'),
+  );
+
+  @override
+  String? get uid => null;
 
   @override
   Stream<dart_app.AuthTokenChange> get onTokenChanged =>

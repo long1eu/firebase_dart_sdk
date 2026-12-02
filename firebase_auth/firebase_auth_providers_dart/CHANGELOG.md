@@ -1,3 +1,11 @@
+## Unreleased
+
+- **`getAccessToken` waits for a `restore()` under way** when nobody is signed in yet, instead of throwing
+  `FirebaseNoSignedInUserException` at once: a Storage request, a Realtime Database connection or a Firestore
+  listen issued while the stored session is read now carries the restored user. A storage read that never
+  returns holds those requests. `uid` is still null until the restore ends, so a Firestore **write** issued
+  before that is queued for no user: await `authStateReady()` before the first write of a start.
+
 ## 0.4.4
 
 - **Security: a write in flight at `dispose()` can no longer replace or delete the next user's session.** The

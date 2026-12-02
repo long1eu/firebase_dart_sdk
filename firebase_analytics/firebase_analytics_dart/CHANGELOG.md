@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `FirebaseAnalytics(app, authProvider: ...)`: whose ID token a relay request carries, instead of `app.authProvider`
+  (still the default). For host bindings that share the app with other products.
 - Docs and example: an app in users' hands uses `AnalyticsTransport.gtag` (still experimental: an undocumented endpoint), a server `direct`, and
   `relay` is for who wants App Check or sign-in in front.
 - Added `close(flush: false)`: closes without sending. The queued events are dropped, from the store too, so that

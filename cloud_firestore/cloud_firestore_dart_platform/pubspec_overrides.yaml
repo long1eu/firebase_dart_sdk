@@ -11,3 +11,12 @@ dependency_overrides:
     path: ../../firebase_core/firebase_app_identity
   cloud_firestore_dart_flutterfire:
     path: ../cloud_firestore_dart_flutterfire
+  # Dev dependencies of test/default_user_test.dart.
+  firebase_auth_dart_platform:
+    path: ../../firebase_auth/firebase_auth_dart_platform
+  firebase_auth_providers_dart:
+    path: ../../firebase_auth/firebase_auth_providers_dart
+  firebase_auth_secure_storage_flutter:
+    path: ../../firebase_auth/firebase_auth_secure_storage_flutter
+  secure_flow:
+    path: ../../secure_flow/secure_flow

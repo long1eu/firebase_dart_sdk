@@ -245,31 +245,51 @@ final UserCredential result = await FirebaseAuth.instance.signInWithProvider(
   Connect providers.
 - On the web the flow does not exist: the calls throw `unimplemented`.
 
-## Firestore
+## The signed-in user of Firestore, Storage and Realtime Database
 
-The Firestore platform package sends requests as the signed-in user through `tokenProviderFor`. Two ways, on any
-platform where this package implements `firebase_auth`:
+`FirebaseAuthDart.use()` (and the registration before `main()` on Linux, Windows and macOS) also makes the user of
+each app the default user of the Firestore, Storage and Realtime Database platform packages of this repository
+(`cloud_firestore_dart_platform`, `firebase_storage_dart_platform`, `firebase_database_dart_platform`). A package
+that was given no `tokenProviderFor` sends its requests as the user of `FirebaseAuth.instanceFor(app: app)`:
 
 ```dart
-import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
-import 'package:cloud_firestore_dart_platform/cloud_firestore_dart_platform.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-
-// The user of the official API, as on every other platform:
-CloudFirestoreDart.use(
-  tokenProviderFor: (FirebaseApp app) =>
-      FlutterFireAuthTokenProvider(FirebaseAuth.instanceFor(app: app)),
-);
-
-// Or the Dart client behind it, which switches Firestore to the new user before the sign-in call returns:
-CloudFirestoreDart.use(
-  tokenProviderFor: (FirebaseApp app) => FirebaseAuthDart.userAuthFor(app),
-);
+// At the start of main(), before the first use of Firebase.
+FirebaseAuthDart.use();
+CloudFirestoreDart.use();
 ```
 
-`FlutterFireAuthTokenProvider` works with this package as it is (`test/firestore_wiring_test.dart`). It learns about
-a new user from `idTokenChanges()`, a moment after `signInWith...()` completes; when the next write must belong to
-the new user, `await provider.waitForCurrentUser()` first. `userAuthFor` has no such gap.
+- It also holds when the product is used before `FirebaseAuth`: the instance of the app is created then, and its
+  stored session restored. Requests issued while the session is still read wait for it (a storage read that does
+  not return, such as a keyring prompt left open, holds them).
+- One case is not covered: a Firestore **write** (`set`, `add`, `update`, `delete`, a batch) issued before the
+  restore ends is queued for no user, and is not sent as the restored user. Await
+  `FirebaseAuth.instance.authStateChanges().first` before the first Firestore write of a start.
+- A sign-in switches the products to the new user before the sign-in call returns.
+- `shareUserWithAdapters` is the opt-out: return false for a FlutterFire app whose products send no user. The unit
+  is the app, not the product: for one product without a user next to one with, use a second app
+  (`Firebase.initializeApp(name: ...)`). The opt-outs of all registrations add up (an app opted out here stays
+  without the default user when `FlutterFireBridge.useAuthForAdapters()` is called after). A `tokenProviderFor`
+  given to any product package of the app still applies to all of them.
+
+  ```dart
+  FirebaseAuthDart.use(
+    shareUserWithAdapters: (FirebaseApp app) => app.name != 'public',
+  );
+  ```
+- The source of the user is fixed when a product is first used: `FirebaseAuthDart.use()` after that throws a
+  `StateError`. When another registration follows this one before that first use
+  (`FlutterFireBridge.useAuthForAdapters()`), the later one is asked. When `FirebaseAuthPlatform.instance` was
+  replaced after `FirebaseAuthDart.use()`, the first use of a product throws a `StateError` instead of running a
+  second auth client.
+- Analytics is not part of it: a relay request carries the ID token only with
+  `FirebaseAnalyticsDart.configure(tokenProviderFor: ...)`.
+- A product given its own `tokenProviderFor` uses that provider, for example
+  `(FirebaseApp app) => FirebaseAuthDart.userAuthFor(app)`, the Dart client behind `FirebaseAuth`. Pass the same
+  one to every platform package of the app, or to none: a package given one throws a `StateError` when another
+  already runs the app as the default user.
+- When `firebase_core` loses the app under a product (its delete started), the product fails with `no-app` and does
+  not start. After a delete of the default app outside the web, which always fails, the products keep the disposed
+  client and send nothing as a user until the restart.
 
 An auth client serves only the app it was made for. Once that app is deleted, or deleted and made again under the
 same name, the client that `userAuthFor(app)` returned, its user objects and a token provider made from it have no

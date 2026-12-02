@@ -82,14 +82,30 @@ and `FirebaseException`; import one of them with a prefix, as above.
 
 If the app should keep the official `cloud_firestore` API (`FirebaseFirestore.instance...` of
 FlutterFire) and only run it on `cloud_firestore_dart`, use `cloud_firestore_dart_platform` from
-the same repository, and give it the bridge's provider for the signed-in user:
+the same repository, and register the official `firebase_auth` as the source of its signed-in user:
 
 ```dart
-CloudFirestoreDart.use(
-  tokenProviderFor: (flutterfire.FirebaseApp app) =>
-      FlutterFireAuthTokenProvider(FirebaseAuth.instanceFor(app: app)),
-);
+// At the start of main(), before the first use of Firebase.
+FlutterFireBridge.useAuthForAdapters();
+CloudFirestoreDart.use();
 ```
+
+`useAuthForAdapters()` does the same for `firebase_storage_dart_platform` and
+`firebase_database_dart_platform`: a package that was given no `tokenProviderFor` sends its requests as the user
+of `FirebaseAuth.instanceFor(app: app)`, through a `FlutterFireAuthTokenProvider`.
+
+- Call it before the first use of a product. The last registration before that use is the one asked (this one,
+  or `FirebaseAuthDart.use()` of `firebase_auth_dart_platform`); a registration after it throws a `StateError`.
+- A request issued before the plugin reported its first user waits for that report (on the web a stored session
+  is restored only then), at most `userChangeTimeout`. A Firestore write issued before it is queued for no user:
+  await `FirebaseAuth.instance.authStateChanges().first` before the first write of a start.
+- `shareUserWithAdapters` is the opt-out, per FlutterFire app:
+  `FlutterFireBridge.useAuthForAdapters(shareUserWithAdapters: (app) => app.name != 'public')`. The opt-outs of
+  all registrations add up (an app that `FirebaseAuthDart.use(shareUserWithAdapters: ...)` opted out stays
+  without the default user). A `tokenProviderFor` given to any product package of the app still applies to all
+  of them.
+- It needs a registered implementation of `firebase_auth` on the platform, and creates the `FirebaseAuth` of an
+  app when a product first works for it.
 
 Both packages map the FlutterFire options the same way, so they share the `firebase_app_dart` app
 of a FlutterFire app when an app uses both.

@@ -10,9 +10,10 @@
 ///   implementation, adding this package is enough: Flutter calls
 ///   [FirebaseDatabaseDart.registerWith] before `main`. That registration
 ///   has no token provider and the default persistence: the connection
-///   carries no user and keeps its data in SQLite in the application support
-///   directory, unless `main` calls [FirebaseDatabaseDart.use] with other
-///   settings before the first use.
+///   authenticates as the signed-in user of the registered auth
+///   implementation (no user when there is none) and keeps its data in
+///   SQLite in the application support directory, unless `main` calls
+///   [FirebaseDatabaseDart.use] with other settings before the first use.
 /// * On Windows and macOS, the same when the app lists this package as a
 ///   direct dependency: it replaces FlutterFire's native `firebase_database`
 ///   plugin, which should leave the build (proven on Windows only; not
@@ -24,9 +25,7 @@
 /// ```dart
 /// Future<void> main() async {
 ///   WidgetsFlutterBinding.ensureInitialized();
-///   FirebaseDatabaseDart.use(
-///     tokenProviderFor: (FirebaseApp app) => FirebaseAuthDart.userAuthFor(app),
-///   );
+///   FirebaseDatabaseDart.use();
 ///   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 ///   await FirebaseDatabase.instance.ref('notes/today').set('Hello');
 /// }
@@ -86,14 +85,25 @@ abstract final class FirebaseDatabaseDart {
   ///   `firebase_auth_dart_platform`, or a `FlutterFireAuthTokenProvider` of
   ///   `cloud_firestore_dart_flutterfire`. Called when a client is created
   ///   and the `firebase_app_dart` app of its FlutterFire app has no token
-  ///   provider yet: while it returns null, for every client created (each
-  ///   database, each new client after a delete); once it returned a
-  ///   provider, not again for that `firebase_app_dart` app. An app that
+  ///   provider yet; once it returned a provider, not again for that
+  ///   `firebase_app_dart` app. An app that
   ///   this package created is deleted with the FlutterFire app on every
   ///   core, so a delete and create calls it again; one that another package
   ///   set up keeps its provider, and so does that of the default app
-  ///   outside the web. Without it, or when it returns null, the connection carries
-  ///   no user. The provider
+  ///   outside the web.
+  ///   **Without it** the connection authenticates as the signed-in user of the auth
+  ///   implementation registered at the start of `main`:
+  ///   `firebase_auth_dart_platform` (its `FirebaseAuthDart.use()` registers
+  ///   it), or the official `firebase_auth` after
+  ///   `FlutterFireBridge.useAuthForAdapters()` of
+  ///   `cloud_firestore_dart_flutterfire`. With none registered, or for an
+  ///   app opted out there, the connection carries no user (enough for the emulator and
+  ///   for open rules) and one line says so. Pass it only for another source
+  ///   of tokens; it must not return null (a [StateError]), and every
+  ///   platform package of this repository used on one app must get the same
+  ///   one, or none: a [StateError] is thrown when it meets an app that
+  ///   another package already runs as the default user.
+  ///   The provider (also the default one)
   ///   is installed as a `TokenOnChangeProvider`, whose change events carry
   ///   the token. A `firebase_app_dart` app that already exists with the
   ///   name of the FlutterFire app keeps its own providers, and gets these
