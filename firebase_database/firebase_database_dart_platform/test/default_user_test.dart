@@ -164,11 +164,16 @@ void main() {
       isEmpty,
       reason: 'authenticated before the session was read',
     );
+    expect(server.requests, isEmpty, reason: 'sent before it authenticated');
 
     gate.complete();
-    await written;
     await settle();
     expect(users(), isNotEmpty);
     expect(users(), everyElement('uid-of-ta10-u1@example.com'));
+    // The write went out on that connection; the fake server answers a write
+    // only when told to.
+    expect(server.requests, <String>['p /a']);
+    server.ackLastWrite();
+    await written;
   });
 }
