@@ -10,6 +10,8 @@ import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
 import 'package:firebase_app_dart/firebase_app_dart.dart'
     show FirebaseNoSignedInUserException, GetTokenResult;
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart'
+    show DartFirebaseAuth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
@@ -110,3 +112,11 @@ Future<void> expectClosed(
 /// provider uses.
 bool isOwnAuthOf(FirebaseApp app, FirebaseAuth auth) =>
     identical(app.getService<FirebaseAuth>(), auth);
+
+/// Expects the pure-Dart Auth client behind [app]'s FirebaseAuth to be made for [app] (its options), not one made
+/// for an earlier app of the name and inherited, as a FirebaseAuth asked in the window of n#1 makes it.
+void expectClientOf(FirebaseApp app, {required String reason}) {
+  final DartFirebaseAuth client = DartFirebaseAuth.forApp(app);
+  expect(identical(client.app, app), isTrue, reason: reason);
+  expect(client.app.options.apiKey, app.options.apiKey, reason: reason);
+}

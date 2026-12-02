@@ -92,11 +92,18 @@ class FlutterFireAuthProviderClosedError extends StateError {
 /// object twice (a fake of `firebase_core`), or `auth.app` cannot be read (a fake of `FirebaseAuth`), the
 /// identity is not used. The close comes with the next of those calls, not at the moment of the delete.
 ///
+/// **Its `FirebaseAuth` must still be the one of its app.** Before each use of the `FirebaseAuth` (not at the
+/// events), on the web and, off the web, when the provider is bound to its app, the provider is also closed when
+/// its `FirebaseAuth` is no longer the one that `firebase_auth` keeps for the app name: the provider asks
+/// `firebase_auth` for that object in a way that cannot create one (see below). That closes it while
+/// `FirebaseApp.delete()` runs and the app is still there: `firebase_auth` has disposed the object by then, and
+/// asking it for its user would make it set itself up again for the app being deleted. When the lookup cannot
+/// tell, the identity of the app decides. A fake `FirebaseAuth` whose `app` names a real app is not the object
+/// `firebase_auth` keeps, so a provider made on it is closed.
+///
 /// **On the web** the end of the stream says nothing: `firebase_auth_web` also ends it when other listeners of
 /// `idTokenChanges()` and `userChanges()` cancel, with the app alive and the user signed in, and does not end
-/// it when the app is deleted. There the provider listens again when the stream ends, and is also closed when
-/// its `FirebaseAuth` is no longer the one that `firebase_auth` keeps for the app name: the provider asks
-/// `firebase_auth` for that object in a way that cannot create one (see below). A `FirebaseAuth` that was
+/// it when the app is deleted. There the provider listens again when the stream ends. A `FirebaseAuth` that was
 /// replaced is never asked: on the web, asking it would cut the listeners of the new app off their streams. On
 /// the web the provider also never cancels its subscription, not in [dispose] either: it drops it and ignores
 /// its events. The cancel handler of `firebase_auth_web` closes streams by app name, those of a new app included,
@@ -278,7 +285,7 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   Future<void> get ready => _firstEvent.future;
 
   /// Whether the source of the provider is gone: `idTokenChanges()` ended (off the web), the app it was made for
-  /// is gone or replaced, the `FirebaseAuth` is no longer the one of its app (on the web), or [dispose] was
+  /// is gone or replaced, the `FirebaseAuth` is no longer the one of its app, or [dispose] was
   /// called. A closed provider has no user and gives no token, and stays closed.
   bool get isClosed {
     _checkSource();
@@ -627,10 +634,12 @@ bool? authIsOfItsApp(flutterfire.FirebaseAuth auth, {AuthLookup? lookup}) {
 ///
 /// * [binding]: when it is bound, the provider is closed once the app of its name is gone or another one, on
 ///   every platform; when no app of the name existed, it is closed from the start.
-/// * On the [web] the provider also asks [isLive] (true: [auth] is the `FirebaseAuth` of its app; false: it is
-///   not; null: unknown; a throw counts as false) before each use of [auth], and listens again when the stream
-///   ends while the source is there. With [isLive] unknown and no binding the end of the stream closes it.
-/// * Off the web only the binding is checked, and the end of `idTokenChanges()` closes the provider.
+/// * On the [web], and off the web when [binding] is bound, the provider also asks [isLive] (true: [auth] is the
+///   `FirebaseAuth` of its app; false: it is not; null: unknown, the binding decides; a throw counts as false)
+///   before each use of [auth]. At an event only the binding is checked.
+/// * On the [web] it listens again when the stream ends while the source is there. With [isLive] unknown and no
+///   binding the end of the stream closes it.
+/// * Off the web without a binding nothing is checked, and the end of `idTokenChanges()` closes the provider.
 FlutterFireAuthTokenProvider providerOfPlugin(
   flutterfire.FirebaseAuth auth, {
   required Duration userChangeTimeout,
@@ -642,24 +651,26 @@ FlutterFireAuthTokenProvider providerOfPlugin(
   final SourceState Function()? identity = bound.isBound
       ? () => bound.stillBound() ? SourceState.there : SourceState.gone
       : null;
-  SourceState Function()? check;
-  if (web) {
-    check = () {
-      if (bound.isBound && !bound.stillBound()) {
-        return SourceState.gone;
-      }
-      final bool? live = isLive();
-      if (live == false) {
-        return SourceState.gone;
-      }
-      if (live ?? bound.isBound) {
-        return SourceState.there;
-      }
-      return SourceState.unknown;
-    };
-  } else {
-    check = identity;
-  }
+  // On the web always, off the web when the provider is bound: the identity of the app, then the lookup that
+  // cannot create (false: gone; unknown: the identity decides). Off the web the lookup is what keeps the provider
+  // from asking a FirebaseAuth that firebase_auth already disposed while FirebaseApp.delete() runs (the app is
+  // still there then): its currentUser would resolve its delegate again, which makes the pure-Dart Auth create a
+  // client for the app being deleted that the next app of the name inherits.
+  final SourceState Function()? check = web || bound.isBound
+      ? () {
+          if (bound.isBound && !bound.stillBound()) {
+            return SourceState.gone;
+          }
+          final bool? live = isLive();
+          if (live == false) {
+            return SourceState.gone;
+          }
+          if (live ?? bound.isBound) {
+            return SourceState.there;
+          }
+          return SourceState.unknown;
+        }
+      : null;
   return FlutterFireAuthTokenProvider._(
     currentUser: () => _FlutterFireUser.wrap(auth.currentUser),
     idTokenChanges: () => auth.idTokenChanges().map(_FlutterFireUser.wrap),

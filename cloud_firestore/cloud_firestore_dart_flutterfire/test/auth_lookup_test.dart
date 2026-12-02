@@ -10,6 +10,8 @@ import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfir
 import 'package:cloud_firestore_dart_flutterfire/src/app_binding.dart';
 import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
     show authIsOfItsApp, providerOfPlugin;
+import 'package:firebase_app_dart/firebase_app_dart.dart'
+    show FirebaseNoSignedInUserException;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 // A dependency of firebase_core, for its test setup.
@@ -183,6 +185,60 @@ void main() {
         (Shape s, FirebaseApp app) => throw StateError('other'),
       );
       expect(AuthLookup(shape.instanceFor).works, isFalse);
+    });
+
+    // A shape that reads the name again to return the object it keeps passes the check (under the reserved name
+    // it creates, so the second read throws), but its "found" reads the name twice: it is classified absent. That
+    // fails closed: the kept FirebaseAuth counts as not the one of its app, and a provider of it is closed and
+    // never serves, on every platform.
+    test('a shape that reads the name twice to return the kept object: '
+        'classified absent, the provider closed and never served', () async {
+      final Shape shape = Shape(
+        (Shape s, FirebaseApp app) =>
+            s.cache.containsKey(app.name) ? s.cache[app.name]! : ShapeAuth(app),
+      );
+      final AuthLookup lookup = AuthLookup(shape.instanceFor);
+      expect(lookup.works, isTrue);
+      final FirebaseApp app = await Firebase.initializeApp(
+        name: 'lookup-twice',
+        options: _options,
+      );
+      addTearDown(app.delete);
+      final NamedFakeAuth kept = NamedFakeAuth(app)..signIn('alice');
+      shape.cache[app.name] = kept;
+      expect(lookup.find(app.name).kind, AuthLookupKind.absent);
+      expect(authIsOfItsApp(kept, lookup: lookup), isFalse);
+      final Object platformApp = Object();
+      for (final bool web in <bool>[false, true]) {
+        final FlutterFireAuthTokenProvider provider = providerOfPlugin(
+          kept,
+          userChangeTimeout: const Duration(seconds: 1),
+          web: web,
+          isLive: () => authIsOfItsApp(kept, lookup: lookup),
+          binding: AppBinding.bindWith(
+            app.name,
+            (String name) => platformApp,
+            identical,
+          ),
+        );
+        expect(provider.isClosed, isTrue, reason: 'web: $web');
+        expect(provider.uid, isNull, reason: 'web: $web');
+        await expectLater(
+          provider.getAccessToken(forceRefresh: false),
+          throwsA(
+            anyOf(
+              isA<FlutterFireAuthProviderClosedError>(),
+              isA<FirebaseNoSignedInUserException>(),
+            ),
+          ),
+          reason: 'web: $web',
+        );
+      }
+      expect(
+        kept.streams,
+        0,
+        reason: 'the kept FirebaseAuth is not listened to',
+      );
     });
 
     test('an answer of another kind after a passing check is unknown, and '

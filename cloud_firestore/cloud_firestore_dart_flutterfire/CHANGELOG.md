@@ -1,5 +1,18 @@
 ## 0.1.5 (unreleased)
 
+- **0.1.4 was retracted on pub.dev.** Its check on the web could create a `FirebaseAuth` while
+  `FirebaseApp.delete()` was under way, which the next apps of the name then inherited (#346, below), and its
+  first line claimed more than it did. Use 0.1.5.
+- **A provider never asks a `FirebaseAuth` that `firebase_auth` has disposed, on any platform.** Before each use
+  of the `FirebaseAuth`, a provider bound to its app (see below) also checks, with the lookup that creates
+  nothing, that its `FirebaseAuth` is still the one `firebase_auth` keeps for the app name; when it is not, the
+  provider is closed. Until now only the web did this. Off the web a provider used while `FirebaseApp.delete()`
+  disposed the services of its app (the app still there) read `currentUser` of the disposed object, which set it
+  up again for the app being deleted: with the pure-Dart Auth of this repository that made an Auth client for
+  that app, which the next app of the name then used, with the API key of the deleted app. When the lookup
+  cannot tell, the identity of the app decides, as before. Cost: a provider made on a fake `FirebaseAuth` whose
+  `app` names a real app (one that the `firebase_core` implementation returns as the same object each time) is
+  closed off the web too, as it already was on the web: the fake is not the object `firebase_auth` keeps.
 - **Correction of 0.1.4.** Its first line said that a `FlutterFireAuthTokenProvider` that outlives its
   `FirebaseApp` no longer gives tokens. That was not true in every case, and 0.1.4 itself made one case worse
   (#346):
@@ -38,7 +51,8 @@
   that exists has other options (`app` was deleted and another created under its name).
 - Adds the dependency `firebase_core_platform_interface` (`>=5.0.0 <9.0.0`).
 - Tests: the delete window on the VM (both phases of a delete, a core that removes the app first and one that
-  removes it last) with the pure-Dart Auth, and in Chrome with `firebase_core_web` and either the official
+  removes it last, a provider used in the same turn as `delete()`; the next app of the name must have a
+  `FirebaseAuth` and an Auth client made for it) with the pure-Dart Auth, and in Chrome with `firebase_core_web` and either the official
   `firebase_auth_web` or the pure-Dart Auth (`test/web`, run with `--platform chrome`; it loads the JS SDK
   from gstatic).
 - **Limits that remain.**

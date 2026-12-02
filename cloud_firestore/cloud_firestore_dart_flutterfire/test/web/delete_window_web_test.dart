@@ -1,4 +1,4 @@
-// #346 in Chrome: T5, T10 and T12 of the design, with firebase_core_web and either the official firebase_auth_web
+// #346 in Chrome: T2, T3 (dispose phase), T5, T10 and T12 of the design, with firebase_core_web and either the official firebase_auth_web
 // or the pure-Dart Auth of this repository ("ours").
 //
 //   flutter test --platform chrome test/web/delete_window_web_test.dart                          # ours
@@ -39,6 +39,70 @@ class _Hold implements FirebaseService {}
 Future<void> signInWeb(FirebaseAuth auth, String who) async {
   await auth.setPersistence(Persistence.NONE);
   await signIn(auth, who);
+}
+
+/// Starts the delete of [app] held in its dispose phase (its services being disposed, the app still there) and
+/// returns in that window; the result ends the window and waits for the delete.
+Future<Future<void> Function()> openDisposeWindow(FirebaseApp app) async {
+  final Completer<void> hold = Completer<void>();
+  app.registerService<_Hold>(_Hold(), dispose: (_) => hold.future);
+  bool deleted = false;
+  final Future<void> deleting = app
+      .delete()
+      .catchError((Object _) {})
+      .whenComplete(() => deleted = true);
+  Future<void> close() async {
+    if (!hold.isCompleted) {
+      hold.complete();
+    }
+    await deleting;
+    await pump();
+  }
+
+  addTearDown(close);
+  await pump();
+  expect(deleted, isFalse, reason: 'the delete is held in its window');
+  return close;
+}
+
+/// n#2 (other options) and n#3 of [name] after the window of n#1: n#2 gets a FirebaseAuth and, with ours, an Auth
+/// client of its own and serves u2; [held], providers of n#1 or of its window, give nobody's token in n#2 and n#3.
+Future<void> nextAppsWeb(
+  String name, {
+  required List<FlutterFireAuthTokenProvider> held,
+}) async {
+  final FirebaseApp a2 = await make(name, optionsB);
+  final FirebaseAuth fa2 = FirebaseAuth.instanceFor(app: a2);
+  expect(
+    isOwnAuthOf(a2, fa2),
+    isTrue,
+    reason: 'nothing made a FirebaseAuth in the window of n#1',
+  );
+  if (!official) {
+    expectClientOf(a2, reason: 'nothing made an Auth client in the window');
+  }
+  await signInWeb(fa2, 'u2');
+  final FlutterFireAuthTokenProvider p2 = providerFor(fa2, Rules.platform);
+  await pump();
+  await expectServes(p2, 'u2', reason: 'p2, made properly in n#2, in n#2');
+  for (final FlutterFireAuthTokenProvider p in held) {
+    await expectClosed(p, reason: 'a provider of n#1, in n#2');
+  }
+  await a2.delete();
+  await pump();
+  final FirebaseApp a3 = await make(name);
+  final FirebaseAuth fa3 = FirebaseAuth.instanceFor(app: a3);
+  expect(isOwnAuthOf(a3, fa3), isTrue);
+  if (!official) {
+    expectClientOf(a3, reason: 'n#3 gets a client of its own');
+  }
+  await signInWeb(fa3, 'u3');
+  await expectClosed(p2, reason: 'p2 in n#3');
+  for (final FlutterFireAuthTokenProvider p in held) {
+    await expectClosed(p, reason: 'a provider of n#1, in n#3');
+  }
+  await a3.delete();
+  await pump();
 }
 
 /// Runs [action] and returns what it threw, or null.
@@ -87,10 +151,46 @@ void main() {
     },
   );
 
+  test('the lookup that creates nothing works in the browser '
+      '(${official ? 'official' : 'ours'})', () {
+    expect(AuthLookup.plugin.works, isTrue);
+  });
+
+  test('T2 (${official ? 'official' : 'ours'}, dispose phase): provider.uid '
+      'in the window creates nothing', () async {
+    final String name = fresh('t2');
+    final FirebaseApp a1 = await make(name);
+    final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
+    await signInWeb(fa1, 'u1');
+    final FlutterFireAuthTokenProvider p1 = providerFor(fa1, Rules.platform);
+    await pump();
+    await expectServes(p1, 'u1');
+    final Future<void> Function() close = await openDisposeWindow(a1);
+    expect(p1.uid, isNull);
+    expect(p1.isClosed, isTrue);
+    await close();
+    await nextAppsWeb(name, held: <FlutterFireAuthTokenProvider>[p1]);
+  });
+
+  test('T3 (${official ? 'official' : 'ours'}, dispose phase): a provider '
+      'built in the window creates nothing', () async {
+    final String name = fresh('t3');
+    final FirebaseApp a1 = await make(name);
+    final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
+    await signInWeb(fa1, 'u1');
+    final Future<void> Function() close = await openDisposeWindow(a1);
+    final FlutterFireAuthTokenProvider pw = providerFor(fa1, Rules.platform);
+    await pump();
+    expect(pw.isClosed, isTrue, reason: 'in the window');
+    expect(pw.uid, isNull);
+    await close();
+    await nextAppsWeb(name, held: <FlutterFireAuthTokenProvider>[pw]);
+  });
+
   for (final String phase in <String>['dispose', 'platform']) {
     test('T5 (${official ? 'official' : 'ours'}, $phase phase): app code makes '
-        'a FirebaseAuth in the window; p2, made on it in n#2, gives no token in '
-        'n#3', () async {
+        'a FirebaseAuth in the window; p2, made on it in n#2, serves u2 there '
+        'and gives no token in n#3', () async {
       final String name = fresh('t5-$phase');
       final FirebaseApp a1 = await make(name);
       await signInWeb(FirebaseAuth.instanceFor(app: a1), 'u1');
@@ -123,9 +223,10 @@ void main() {
 
       final FirebaseApp a2 = await make(name);
       final FirebaseAuth fa2 = FirebaseAuth.instanceFor(app: a2);
-      await attempt(() => signInWeb(fa2, 'u2'));
+      await signInWeb(fa2, 'u2');
       final FlutterFireAuthTokenProvider p2 = providerFor(fa2, Rules.platform);
       await pump();
+      await expectServes(p2, 'u2', reason: 'p2 in n#2');
       await a2.delete();
       await pump();
       for (final bool u3 in <bool>[false, true]) {

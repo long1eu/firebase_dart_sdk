@@ -61,7 +61,13 @@ int _names = 0;
 String fresh(String tag) => '$tag-${++_names}';
 
 /// Starts the delete of [app] and returns in its window; the result ends the window and waits for the delete.
-Future<Future<void> Function()> openWindow(FirebaseApp app, Phase phase) async {
+///
+/// [sameTurn] runs right after `app.delete()` is called, in the same turn of the event loop.
+Future<Future<void> Function()> openWindow(
+  FirebaseApp app,
+  Phase phase, {
+  void Function()? sameTurn,
+}) async {
   final Completer<void> hold = Completer<void>();
   final WindowCore current = FirebasePlatform.instance as WindowCore;
   if (phase == Phase.dispose) {
@@ -70,6 +76,7 @@ Future<Future<void> Function()> openWindow(FirebaseApp app, Phase phase) async {
     current.holdDelete = hold;
   }
   final Future<void> deleting = app.delete();
+  sameTurn?.call();
   Future<void> close() async {
     if (!hold.isCompleted) {
       hold.complete();
@@ -86,7 +93,8 @@ Future<Future<void> Function()> openWindow(FirebaseApp app, Phase phase) async {
   return close;
 }
 
-/// n#2 and n#3 of [name], after the window of n#1 closed.
+/// n#2 and n#3 of [name], after the window of n#1 closed. n#2 has other options than n#1 and n#3, so that a client
+/// made for n#1 shows in n#2.
 ///
 /// [own]: whether n#2's FirebaseAuth is its own (nothing made one in the window); otherwise it is [kept].
 /// [held]: providers made in n#1 or in its window, which must give nobody's token in n#2 and n#3.
@@ -99,7 +107,7 @@ Future<void> nextApps(
   List<FlutterFireAuthTokenProvider> held =
       const <FlutterFireAuthTokenProvider>[],
 }) async {
-  final FirebaseApp a2 = await make(name);
+  final FirebaseApp a2 = await make(name, optionsB);
   final FirebaseAuth fa2 = FirebaseAuth.instanceFor(app: a2);
   expect(
     isOwnAuthOf(a2, fa2),
@@ -110,6 +118,9 @@ Future<void> nextApps(
   );
   if (kept != null) {
     expect(identical(fa2, kept), isTrue);
+  }
+  if (own) {
+    expectClientOf(a2, reason: 'nothing made an Auth client in the window');
   }
   await signIn(fa2, 'u2');
   final FlutterFireAuthTokenProvider p2 = providerFor(fa2, rules);
@@ -132,6 +143,7 @@ Future<void> nextApps(
   }
   if (own) {
     expect(isOwnAuthOf(a3, fa3), isTrue);
+    expectClientOf(a3, reason: 'n#3 gets a client of its own');
     expect(fa3.currentUser?.uid, u3 ? uidFor('u3') : null);
     final FlutterFireAuthTokenProvider p3 = providerFor(fa3, rules);
     await pump();
@@ -325,6 +337,75 @@ void main() {
               }
               await expectClosed(pw, reason: 'n#3');
               await a3.delete();
+            });
+
+            // The provider is used in the turn that calls a1.delete(): its check runs before firebase_auth has
+            // disposed the FirebaseAuth, the rest of the call in the window.
+            test('T13 same turn as the delete: a provider built', () async {
+              final (String name, FirebaseApp a1, FirebaseAuth fa1) =
+                  await firstApp('t13');
+              late final FlutterFireAuthTokenProvider pw;
+              final Future<void> Function() close = await openWindow(
+                a1,
+                phase,
+                sameTurn: () => pw = providerFor(fa1, rules),
+              );
+              expect(pw.isClosed, isTrue, reason: 'in the window');
+              expect(pw.uid, isNull);
+              await close();
+              await nextApps(
+                name,
+                rules: rules,
+                u3: u3,
+                held: <FlutterFireAuthTokenProvider>[pw],
+              );
+            });
+
+            test('T13 same turn as the delete: getAccessToken', () async {
+              final (String name, FirebaseApp a1, FirebaseAuth fa1) =
+                  await firstApp('t13');
+              final FlutterFireAuthTokenProvider p1 = providerFor(fa1, rules);
+              await pump();
+              await expectServes(p1, 'u1');
+              late final Future<String> token;
+              final Future<void> Function() close = await openWindow(
+                a1,
+                phase,
+                sameTurn: () => token = tokenOf(p1),
+              );
+              expect(await token, 'closed');
+              await close();
+              await nextApps(
+                name,
+                rules: rules,
+                u3: u3,
+                held: <FlutterFireAuthTokenProvider>[p1],
+              );
+            });
+
+            test('T13 same turn as the delete: waitForCurrentUser', () async {
+              final (String name, FirebaseApp a1, FirebaseAuth fa1) =
+                  await firstApp('t13');
+              final FlutterFireAuthTokenProvider p1 = providerFor(fa1, rules);
+              await pump();
+              await expectServes(p1, 'u1');
+              late final Future<Object?> waited;
+              final Future<void> Function() close = await openWindow(
+                a1,
+                phase,
+                sameTurn: () => waited = p1.waitForCurrentUser().then(
+                  (_) => null,
+                  onError: (Object error) => error,
+                ),
+              );
+              expect(await waited, isA<FlutterFireAuthProviderClosedError>());
+              await close();
+              await nextApps(
+                name,
+                rules: rules,
+                u3: u3,
+                held: <FlutterFireAuthTokenProvider>[p1],
+              );
             });
           });
         }
