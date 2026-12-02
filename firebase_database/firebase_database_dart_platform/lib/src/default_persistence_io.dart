@@ -21,24 +21,9 @@ fs.DatabasePersistence _persistence(int cacheSizeBytes) => databasePersistence(
   cacheSizeBytes: cacheSizeBytes,
 );
 
-/// The directory, once it was found. A failure to find it fails that open,
-/// and the next client tries again.
-Future<String>? _found;
-
-Future<String> _directory() {
-  final Future<String> finding = _found ??= _find();
-  finding.then<void>(
-    (String _) {},
-    onError: (Object _) {
-      if (identical(_found, finding)) {
-        _found = null;
-      }
-    },
-  );
-  return finding;
-}
-
-Future<String> _find() async {
+/// The directory, found at each open (a client whose open fails runs memory
+/// only; the next one looks again).
+Future<String> _directory() async {
   final Directory support = await getApplicationSupportDirectory();
   return '${support.path}${Platform.pathSeparator}firebase_database';
 }
