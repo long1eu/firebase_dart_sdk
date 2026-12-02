@@ -44,6 +44,11 @@ abstract final class FlutterFireBridge {
   /// Throws a [StateError] when a `firebase_app_dart` app of that name exists with other options, with a
   /// token provider that is not a [FlutterFireAuthTokenProvider], or with one that is closed (the FlutterFire
   /// app it was made for was deleted): delete that `firebase_app_dart` app first.
+  ///
+  /// Also throws a [StateError] when no FlutterFire app of the name of [app] exists now, or when the one that
+  /// exists has other options than [app] (it was deleted and created again): pass the current app. Without
+  /// [auth], the `FirebaseAuth` is the one of the current app of that name (`Firebase.app(name)`), never of an
+  /// [app] object that was deleted.
   static Future<FirebaseFirestore> firestore({
     flutterfire.FirebaseApp? app,
     flutterfire.FirebaseAuth? auth,
@@ -59,8 +64,9 @@ abstract final class FlutterFireBridge {
     FlutterFireAuthTokenProvider? created;
     final FirebaseApp? existing = existingDartApp(source.name);
     if (existing == null) {
+      final flutterfire.FirebaseApp current = _currentAppOf(source);
       created = FlutterFireAuthTokenProvider(
-        auth ?? flutterfire.FirebaseAuth.instanceFor(app: source),
+        auth ?? flutterfire.FirebaseAuth.instanceFor(app: current),
       );
       dartApp = dartAppFor(
         source.name,
@@ -74,9 +80,10 @@ abstract final class FlutterFireBridge {
       final AuthTokenProvider current = dartApp.authProvider;
       if (identical(current, dartApp)) {
         // The app has no token provider yet.
+        final flutterfire.FirebaseApp currentApp = _currentAppOf(source);
         dartApp.appCheckProvider ??= appCheckProvider;
         created = FlutterFireAuthTokenProvider(
-          auth ?? flutterfire.FirebaseAuth.instanceFor(app: source),
+          auth ?? flutterfire.FirebaseAuth.instanceFor(app: currentApp),
         );
         dartApp.authProvider = created;
       } else if (current is! FlutterFireAuthTokenProvider) {
@@ -90,6 +97,8 @@ abstract final class FlutterFireBridge {
           'was made for was deleted, or its FirebaseAuth disposed. Delete the firebase_app_dart app '
           '(FlutterFireBridge.app(app: ...).delete()) and call FlutterFireBridge.firestore again.',
         );
+      } else {
+        _currentAppOf(source);
       }
     }
     if (created != null) {
@@ -101,6 +110,29 @@ abstract final class FlutterFireBridge {
       settings: settings,
       openDatabase: openDatabase,
     );
+  }
+
+  /// The FlutterFire app of the name of [source] that exists now. Throws a [StateError] when there is none, or
+  /// when its options are not those of [source]: a `FirebaseAuth` is only ever made for the current app.
+  static flutterfire.FirebaseApp _currentAppOf(flutterfire.FirebaseApp source) {
+    final String name = source.name;
+    final flutterfire.FirebaseApp current;
+    try {
+      current = flutterfire.Firebase.app(name);
+    } on Object {
+      throw StateError(
+        'No FlutterFire app named "$name" exists: it was deleted. Pass the current app to '
+        'FlutterFireBridge.firestore.',
+      );
+    }
+    if (current.options != source.options) {
+      throw StateError(
+        'The FlutterFire app "$name" that exists now has other options than the app passed to '
+        'FlutterFireBridge.firestore: that app was deleted and another created under its name. Pass the current '
+        'app.',
+      );
+    }
+    return current;
   }
 
   /// Completes when the Firestore instances of the FlutterFire [app] (default: `Firebase.app()`) work for the

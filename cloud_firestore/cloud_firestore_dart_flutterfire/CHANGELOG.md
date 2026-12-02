@@ -1,3 +1,72 @@
+## 0.1.5 (unreleased)
+
+- **0.1.4 was retracted on pub.dev.** Its check on the web could create a `FirebaseAuth` while
+  `FirebaseApp.delete()` was under way, which the next apps of the name then inherited (#346, below), and its
+  first line claimed more than it did. Use 0.1.5.
+- **A provider never asks a `FirebaseAuth` that `firebase_auth` has disposed, on any platform.** Before each use
+  of the `FirebaseAuth`, a provider bound to its app (see below) also checks, with the lookup that creates
+  nothing, that its `FirebaseAuth` is still the one `firebase_auth` keeps for the app name; when it is not, the
+  provider is closed. Until now only the web did this. Off the web a provider used while `FirebaseApp.delete()`
+  disposed the services of its app (the app still there) read `currentUser` of the disposed object, which set it
+  up again for the app being deleted: with the pure-Dart Auth of this repository that made an Auth client for
+  that app, which the next app of the name then used, with the API key of the deleted app. When the lookup
+  cannot tell, the identity of the app decides, as before. Cost: a provider made on a fake `FirebaseAuth` whose
+  `app` names a real app (one that the `firebase_core` implementation returns as the same object each time) is
+  closed off the web too, as it already was on the web: the fake is not the object `firebase_auth` keeps.
+- **Correction of 0.1.4.** Its first line said that a `FlutterFireAuthTokenProvider` that outlives its
+  `FirebaseApp` no longer gives tokens. That was not true in every case, and 0.1.4 itself made one case worse
+  (#346):
+  - On the web, the check that 0.1.4 added asked `FirebaseAuth.instanceFor(app: Firebase.app(name))`. Run while
+    `FirebaseApp.delete()` was still under way (when `uid`, `isClosed` or `getAccessToken` was read, when a
+    provider was built, or when the stream of an idle provider ended), it made `firebase_auth` create a
+    `FirebaseAuth` for the app being deleted. `firebase_auth` keeps that object for the name: the next app of
+    the name gets it as its own, and so does the one after. With the pure-Dart Auth of this repository,
+    `FirebaseAuth.instanceFor` of the third app then showed the user of the second; with the official
+    `firebase_auth_web`, a provider made in the second app kept that user's uid in the third. 0.1.4 listed this
+    as a known gap and said the provider was closed all the same; the harm was to the apps after it.
+  - Whoever made such a `FirebaseAuth` (the check, the bridge, or app code), a provider made on it in the
+    second app stayed open in the third: it kept the uid of the second app's user and, with the pure-Dart Auth,
+    gave the token of the third app's user. Off the web the provider was only closed when `idTokenChanges()`
+    ended, which this object's stream does not do.
+- **Nothing in this package creates a `FirebaseAuth` any more, except the bridge for the current app.** The
+  check asks `firebase_auth` for the object it keeps with an app that answers its name once and throws at
+  anything after it: `firebase_auth` (5.0.0 to 7.x, read in their source) returns the kept object, or throws
+  before it stores a new one. Once per process, before the first lookup, the package checks that the installed
+  `firebase_auth` behaves so (twice, under a name no app can have). When it does not, or a lookup does
+  something else, nothing is concluded from it: such an answer never closes a provider.
+- **A provider is bound to the platform app of its name**, on every platform: the object of the
+  `firebase_core` implementation when two lookups return the same object (the native plugins, the Dart cores of
+  this repository, also on the web), otherwise the JavaScript app of `firebase_core_web` (`getApp(name)`,
+  compared with `===`). Before each use of the `FirebaseAuth`, at each event and when the stream ends, the
+  provider is closed when the app of that name is gone or is another one: a provider made in the second app is
+  closed in the third, whoever made its `FirebaseAuth`. A provider made when no app of the name exists is closed
+  from the start, without asking the `FirebaseAuth`. When `auth.app` cannot be read (a fake `FirebaseAuth`) or no
+  lookup gives the same object twice (a fake `firebase_core`), the identity is not used and the rules of 0.1.4
+  apply, with the lookup that creates nothing; on the web, when that lookup is not usable either, the end of the
+  stream closes the provider.
+- Off the web a provider closed because its app is gone or replaced cancels its subscription to
+  `idTokenChanges()`. On the web it still drops it.
+- `FlutterFireBridge.firestore` makes a `FirebaseAuth` only for the app of the name that exists now
+  (`Firebase.app(name)`), and throws a `StateError` when no app of the name of `app` exists, or when the one
+  that exists has other options (`app` was deleted and another created under its name).
+- Adds the dependency `firebase_core_platform_interface` (`>=5.0.0 <9.0.0`).
+- Tests: the delete window on the VM (both phases of a delete, a core that removes the app first and one that
+  removes it last, a provider used in the same turn as `delete()`; the next app of the name must have a
+  `FirebaseAuth` and an Auth client made for it) with the pure-Dart Auth, and in Chrome with `firebase_core_web` and either the official
+  `firebase_auth_web` or the pure-Dart Auth (`test/web`, run with `--platform chrome`; it loads the JS SDK
+  from gstatic).
+- **Limits that remain.**
+  - When app code (or another plugin) first uses `FirebaseAuth` while `FirebaseApp.delete()` runs, that object
+    is still the `FirebaseAuth` of the next apps of the name; this package cannot see that use when it happens.
+    With the pure-Dart Auth, `FirebaseAuth.instanceFor` of the third app then still shows the user of the
+    second. The fix belongs to `firebase_auth_dart_platform` (A1 of the design for #346) and is still open.
+    With the official `firebase_auth_web` that object follows the current app of the name.
+  - The bridge cannot see that `app` is being deleted while its services are disposed (the app is still
+    there then): called in that moment, it creates the `FirebaseAuth` described above.
+  - A `FirebaseAuth` of a deleted app that app code keeps and uses still shows the current user of the app of
+    that name, as in `firebase_auth`. Unchanged.
+  - The close still comes with the next use of the provider, not at the moment of the delete.
+
 ## 0.1.4
 
 - **Security: a `FlutterFireAuthTokenProvider` that outlives its `FirebaseApp` no longer gives tokens.** After
