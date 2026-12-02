@@ -22,7 +22,7 @@ affiliated with or endorsed by Google or Firebase.
 dependencies:
   firebase_core: ^5.1.0
   firebase_storage: ^14.1.0
-  firebase_storage_dart_platform: ^0.2.2
+  firebase_storage_dart_platform: ^0.2.3
 ```
 
 **On Linux** nothing else is needed for open rules or the emulator: Flutter calls `FirebaseStorageDart.registerWith()`

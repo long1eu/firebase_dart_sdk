@@ -23,7 +23,7 @@ one line in `pubspec.yaml`.
 dependencies:
   firebase_core: ^5.1.0
   firebase_storage: ^14.1.0
-  firebase_storage_dart_platform: ^0.2.2   # registers itself on Linux
+  firebase_storage_dart_platform: ^0.2.3   # registers itself on Linux
 ```
 
 `firebase_storage_dart_platform` is on pub.dev; `pubspec.yaml` still has a
