@@ -1,4 +1,4 @@
-## 0.1.2 (unreleased)
+## 0.1.2
 
 - Raised the dependency on `firebase_database_dart` from `^0.1.2` to `^0.2.0`, which removes the members it
   deprecated (its CHANGELOG lists them; this package used none of them), and the dev dependency on
