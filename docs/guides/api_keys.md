@@ -51,7 +51,7 @@ if (Platform.isAndroid) {
 ```
 
 Or let the app read its own values, as the native SDKs do: the Flutter plugin
-[`firebase_app_identity`](../../firebase_core/firebase_app_identity/) (in this repository, not on pub.dev yet) reads the
+[`firebase_app_identity`](../../firebase_core/firebase_app_identity/) (on pub.dev) reads the
 package name and the SHA-1 of the certificate that signed the installed app, or the bundle id, on the device.
 `await AppIdentity.setAndroidApp()` replaces the call above; `AppIdentity.apply(options)` fills options you build
 yourself. The examples `flutter_notes` and `secure_flow_flutter/example` use it.
