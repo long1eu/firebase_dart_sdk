@@ -80,6 +80,15 @@ Future<void> main() async {
 `use()` throws a `StateError` once an instance has created its clients, because the configuration is read then:
 `setDefaults` and `setConfigSettings` create them too.
 
+### An API key limited to the app
+
+On Android, `use()` has `Firebase.initializeApp` first read the running app's package name and signing SHA-1 through
+[`firebase_app_identity`](https://pub.dev/packages/firebase_app_identity) and pass them to
+`FirebaseOptions.setAndroidApp` of `firebase_app_dart`, so the requests carry them and an API key limited to the
+Android app accepts them; on iOS and macOS the `iosBundleId` of the options is sent. Nothing to call: only call
+`use()` before `Firebase.initializeApp`, as above. When the read fails, one line is printed and the requests go without
+the values ([guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)).
+
 ### The default store
 
 Without `use(store: ...)`, every app shares one store per isolate; each app's records are kept under a key of its

@@ -7,5 +7,7 @@ dependency_overrides:
     path: ../cloud_firestore_dart_sqlite
   firebase_app_dart:
     path: ../../firebase_core/firebase_app_dart
+  firebase_app_identity:
+    path: ../../firebase_core/firebase_app_identity
   cloud_firestore_dart_flutterfire:
     path: ../cloud_firestore_dart_flutterfire

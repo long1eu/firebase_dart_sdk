@@ -67,8 +67,14 @@ Future<void> main() async {
 | `appVerification` | `AppVerification.recaptchaV2Loopback(presenter:)` with the `presenter` above: a reCAPTCHA v2 page on 127.0.0.1, once per phone request (in the system browser on a desktop without a `presenter`); no proof with the Auth emulator | The proof of the phone requests (`verifyPhoneNumber`, `signInWithPhoneNumber`, `User.linkWithPhoneNumber`, the SMS second factor): an `AppVerification` of `firebase_auth_providers_dart`, such as `AppVerification.recaptchaV2((request) => tokenFromYourWebView())` (see [Phone sign-in](#phone-sign-in)). `setSettings(appVerificationDisabledForTesting: true)` sends none. On the web, without one, the `RecaptchaVerifier` of `signInWithPhoneNumber` renders the reCAPTCHA v2 widget in the page and gives the token. |
 | `recaptchaEnterprise` | on the web, reCAPTCHA Enterprise in the app's page (`RecaptchaFlow.enterprise` with `InPageRecaptchaPresenter`); elsewhere none | The reCAPTCHA Enterprise token source of the requests the project protects (password sign-in and sign-up, password reset and email link emails, SMS), as `FirebaseUserAuth.recaptchaEnterprise` of the client describes (see [reCAPTCHA](#recaptcha)). |
 
-The `iosBundleId` of the app's options is sent with the API key; for a key limited to an Android app, call
-`FirebaseOptions.setAndroidApp` of `firebase_app_dart` first: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md).
+### An API key limited to the app
+
+On Android, `use()` has `Firebase.initializeApp` first read the running app's package name and signing SHA-1 through
+[`firebase_app_identity`](https://pub.dev/packages/firebase_app_identity) and pass them to
+`FirebaseOptions.setAndroidApp` of `firebase_app_dart`, so the requests carry them and an API key limited to the
+Android app accepts them; on iOS and macOS the `iosBundleId` of the options is sent. Nothing to call: only call
+`use()` before `Firebase.initializeApp`, as above. When the read fails, one line is printed and the requests go without
+the values ([guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)).
 
 `use()` throws a `StateError` once the `FirebaseAuth` of an app has been used, because the configuration is read
 then.

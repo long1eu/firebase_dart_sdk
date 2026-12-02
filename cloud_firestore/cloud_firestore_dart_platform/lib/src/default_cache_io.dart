@@ -41,13 +41,17 @@ Future<fs.Database> _open(
   }
   // Only the arguments given: the parameters of OpenDatabase are not
   // nullable.
-  return Function.apply(open, <Object?>[name], <Symbol, Object?>{
-        #version: ?version,
-        #onConfigure: ?onConfigure,
-        #onCreate: ?onCreate,
-        #onUpgrade: ?onUpgrade,
-        #onDowngrade: ?onDowngrade,
-        #onOpen: ?onOpen,
-      })
+  return Function.apply(
+        open,
+        <Object?>[name],
+        <Symbol, Object?>{
+          #version: ?version,
+          #onConfigure: ?onConfigure,
+          #onCreate: ?onCreate,
+          #onUpgrade: ?onUpgrade,
+          #onDowngrade: ?onDowngrade,
+          #onOpen: ?onOpen,
+        },
+      )
       as Future<fs.Database>;
 }

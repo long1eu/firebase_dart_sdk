@@ -15,7 +15,8 @@ topics:
 
 environment:
   sdk: ^3.8.0
-  flutter: '>=3.32.0'
+  # firebase_app_identity needs Flutter 3.38.
+  flutter: '>=3.38.0'
 
 # Flutter registers the plugin class before main() on the platforms listed
 # here. On Linux neither firebase_auth nor firebase_core has an
@@ -43,6 +44,10 @@ dependencies:
   # (not published). 0.3.2 is the first version with
   # phone sign-in and BestWebAuthStorage.
   firebase_app_dart: ^0.2.4
+  # Reads the app's package name and signing SHA-1 on Android for an API key
+  # limited to the app (src/app_identity.dart). Resolved from the sibling
+  # directory through pubspec_overrides.yaml.
+  firebase_app_identity: ^0.1.0
   firebase_auth_platform_interface: ^9.1.2
   firebase_auth_providers_dart: ^0.4.4
   # The default storage of the sessions (not on the web). Resolved from the

@@ -41,6 +41,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 
 import 'src/convert.dart' show guard, passwordValidationStatusOf;
+import 'src/app_identity.dart';
 import 'src/core.dart';
 import 'src/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/src/phone.dart';
@@ -174,6 +175,11 @@ abstract final class FirebaseAuthDart {
   /// widget in the page; elsewhere it renders nothing and the proof is
   /// [appVerification]) with those of this package.
   ///
+  /// On Android it also has `Firebase.initializeApp` read the running app's
+  /// package name and signing SHA-1 first (`firebase_app_identity`), so that
+  /// an API key limited to the app accepts the requests: call it before
+  /// `Firebase.initializeApp`.
+  ///
   /// Throws a [StateError] when the instance of an app has already been
   /// created: the configuration is read then.
   static void use({
@@ -207,6 +213,7 @@ abstract final class FirebaseAuthDart {
       recaptchaEnterprise: recaptchaEnterprise,
     );
     installCoreIfNeeded(force: useDartCore);
+    readAppIdentityAtInitializeApp();
     if (!isRegistered) {
       final DartFirebaseAuth platform = DartFirebaseAuth();
       FirebaseAuthPlatform.instance = platform;

@@ -31,6 +31,7 @@ import 'package:firebase_core_platform_interface/firebase_core_platform_interfac
 import 'package:flutter/foundation.dart';
 
 import 'src/app.dart';
+import 'src/app_identity.dart';
 import 'src/core.dart';
 import 'src/field_value_factory.dart';
 import 'src/firestore.dart';
@@ -88,6 +89,11 @@ abstract final class CloudFirestoreDart {
   ///   only while `firebase_core` has no other implementation; pass true to
   ///   force it (for example in tests), false to never do it.
   ///
+  /// On Android it also has `Firebase.initializeApp` read the running app's
+  /// package name and signing SHA-1 first (`firebase_app_identity`), so that
+  /// an API key limited to the app accepts the requests: call it before
+  /// `Firebase.initializeApp`.
+  ///
   /// Throws a [StateError] when a Firestore instance has already started:
   /// the configuration is read when an instance starts.
   static void use({
@@ -121,5 +127,6 @@ abstract final class CloudFirestoreDart {
     if (FieldValueFactoryPlatform.instance is! DartFieldValueFactory) {
       FieldValueFactoryPlatform.instance = DartFieldValueFactory();
     }
+    readAppIdentityAtInitializeApp();
   }
 }

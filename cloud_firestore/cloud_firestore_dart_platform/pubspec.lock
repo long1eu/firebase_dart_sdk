@@ -149,6 +149,13 @@ packages:
       relative: true
     source: path
     version: "0.2.4"
+  firebase_app_identity:
+    dependency: "direct main"
+    description:
+      path: "../../firebase_core/firebase_app_identity"
+      relative: true
+    source: path
+    version: "0.1.0"
   firebase_auth:
     dependency: transitive
     description:

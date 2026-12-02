@@ -79,6 +79,15 @@ arguments; it replaces the configuration of the automatic registration.
 | `tokenProviderFor` | none: requests without a user | Returns the token provider (`AuthTokenProvider` of `firebase_app_dart`) for the requests of a FlutterFire app. |
 | `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs `DartFirebaseCore`. Pass `true` to force it (tests), `false` to never do it. |
 
+### An API key limited to the app
+
+On Android, `use()` has `Firebase.initializeApp` first read the running app's package name and signing SHA-1 through
+[`firebase_app_identity`](https://pub.dev/packages/firebase_app_identity) and pass them to
+`FirebaseOptions.setAndroidApp` of `firebase_app_dart`, so the requests carry them and an API key limited to the
+Android app accepts them; on iOS and macOS the `iosBundleId` of the options is sent. Nothing to call: only call
+`use()` before `Firebase.initializeApp`, as above. When the read fails, one line is printed and the requests go without
+the values ([guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)).
+
 ### The offline cache
 
 The cache is **on disk by default**, as with the native SDKs: SQLite files of
