@@ -1,5 +1,12 @@
 ## Unreleased
 
+- **Breaking: a relay request carries the user's ID token only with `tokenProviderFor`.** The provider it returns
+  now goes to this package's client and is no longer put on the shared `firebase_app_dart` app, and the client no
+  longer reads the provider of that app. Before, the ID token of whatever provider another platform package had
+  installed went to the relay, also when `configure` was given no `tokenProviderFor`; with the signed-in user as
+  the default of the Firestore, Storage and Realtime Database packages that would have been every app. A
+  `tokenProviderFor` that returns null throws a `StateError`. Needs the `firebase_analytics_dart` that has
+  `authProvider`.
 - Docs and example: an app in users' hands uses `AnalyticsTransport.gtag` (still experimental: an undocumented endpoint), and `relay` is for who wants App Check or sign-in in front.
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and tested with.
 - **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted before it.** A `firebase_app_dart` app, its token and App Check providers and the clients on it now serve only the FlutterFire app they were made for. Before, a first event while `FirebaseApp.delete()` of its app ran (or a use by another platform package of this repository in that time) left a `firebase_app_dart` app, or a provider on an app set up from outside, that the next app of the name went on using: its requests could carry the ID token of the earlier app's user. Now the app this package creates carries the FlutterFire app as its `host`, and so does a provider it installs on an app it finds (`firebase_app_dart` 0.2.4). The first call for an app created again deletes an app that outlived its host, which closes the clients on it, and creates a new one; it removes a provider that outlived its host; and it asks `tokenProviderFor` and `appCheckProviderFor` for the new app. When a factory throws, the app created for that call is deleted and the next call asks the factories again.

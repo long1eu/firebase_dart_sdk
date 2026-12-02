@@ -109,13 +109,20 @@ abstract final class FirebaseAnalyticsDart {
   ///   the web memory.
   /// * [httpClient] sends the requests (for tests and proxies); by default
   ///   each client creates its own.
-  /// * [tokenProviderFor] and [appCheckProviderFor] return, per FlutterFire
-  ///   app, the providers of the ID token and the App Check token a relay
-  ///   request carries, so that the relay can check them. A
-  ///   `firebase_app_dart` app that already exists with the name of the
-  ///   FlutterFire app (another platform package of this repository created
-  ///   it) keeps its own user provider, and gets this App Check provider when
-  ///   it has none.
+  /// * [tokenProviderFor] returns, per FlutterFire app, the provider of the
+  ///   ID token a relay request carries, so that the relay can check it, for
+  ///   example `(app) => FirebaseAuthDart.userAuthFor(app)`. It is this
+  ///   package's own: called when the client of the app is created, never
+  ///   put on the `firebase_app_dart` app, and it must not return null (a
+  ///   [StateError]). Without it a relay request carries no ID token, also
+  ///   when the other platform packages of this repository send the
+  ///   signed-in user by default: sending a user's token to a relay is a
+  ///   choice.
+  /// * [appCheckProviderFor] returns, per FlutterFire app, the provider of
+  ///   the App Check token a relay request carries. A `firebase_app_dart`
+  ///   app that already exists with the name of the FlutterFire app (another
+  ///   platform package of this repository created it) gets this App Check
+  ///   provider when it has none.
   /// * [options], [device], [userLocation] and [onWarning] are passed to the
   ///   client as they are. `FirebaseAnalytics.setSessionTimeoutDuration`
   ///   replaces `options.sessionTimeout` before the first event. The

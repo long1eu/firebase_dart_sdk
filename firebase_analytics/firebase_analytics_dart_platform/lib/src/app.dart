@@ -134,6 +134,13 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// The Firestore, Storage, Realtime Database and Analytics platform packages
 /// of this repository each have a copy of this function:
 /// change them together.
+///
+/// This copy is not in step in one point, on purpose: this package never
+/// passes [tokenProviderFor], and the copy does not ask `HostAuth` for the
+/// default user as the other three do. The token provider of the shared app
+/// belongs to the other packages; a relay request carries an ID token only
+/// from the provider given to `FirebaseAnalyticsDart.configure`, which goes
+/// to the client and not into the app.
 dart_app.FirebaseApp dartAppFor(
   core.FirebaseApp app, {
   TokenProviderFactory? tokenProviderFor,
