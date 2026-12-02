@@ -19,7 +19,7 @@ are published on pub.dev.
 |---|---|---|
 | Code changes | none in the app, a pubspec line and, on some platforms, one call in `main()` | every `package:firebase_database` call site |
 | Keeps | `FirebaseDatabase.instance`, `firebase_core`, `firebase_options.dart`, the generated plugins | nothing of FlutterFire |
-| Platforms | Linux and Windows by themselves, others by one call; not the web | every platform the Dart client runs on, the web included |
+| Platforms | Linux, Windows and macOS by themselves, others by one call; not the web | every platform the Dart client runs on, the web included |
 | Cost | the native SDK stays in the build where it exists; a few behaviours differ (below) | a rewrite, and two `FirebaseApp` classes if you keep `firebase_core` for other plugins |
 | Gains | the app works where the plugin has no implementation | one ordered event stream, unmodifiable values, settings as constructor arguments |
 
@@ -37,8 +37,8 @@ dependencies:
   firebase_database_dart_platform: ^0.1.3
 ```
 
-The adapter lists `implements: firebase_database` with the plugin class `FirebaseDatabaseDart` for `linux` and
-`windows` (its `pubspec.yaml`). It needs Dart 3.12 and Flutter 3.44 or later, the versions that
+The adapter lists `implements: firebase_database` with the plugin class `FirebaseDatabaseDart` for `linux`,
+`windows` and `macos` (its `pubspec.yaml`). It needs Dart 3.12 and Flutter 3.44 or later, the versions that
 `firebase_database_platform_interface` 0.4.3+10 requires.
 
 ### Step 2: what registers by itself, and where a call is needed
@@ -46,11 +46,11 @@ The adapter lists `implements: firebase_database` with the plugin class `Firebas
 | Platform | How the adapter is chosen | What you write |
 |---|---|---|
 | Linux | automatically: Flutter calls `FirebaseDatabaseDart.registerWith()` before `main()`. Neither `firebase_database` nor `firebase_core` has a Linux implementation, so the adapter also installs a small pure-Dart `firebase_core` | nothing |
-| Windows | automatically, but only when the adapter is a **direct** dependency of the app: Flutter then builds it instead of the native plugin. `firebase_core` stays native | nothing |
-| macOS, Android, iOS | not automatic | `FirebaseDatabaseDart.use()` first in `main()` |
+| Windows, macOS | automatically, but only when the adapter is a **direct** dependency of the app: Flutter then builds it instead of the native plugin. `firebase_core` stays native (macOS not yet run) | nothing |
+| Android, iOS | not automatic | `FirebaseDatabaseDart.use()` first in `main()` |
 | Web | not supported | keep the official plugin |
 
-On macOS, Android and iOS, `firebase_core` and the native Realtime Database SDK stay in the build; the adapter only
+On Android and iOS, `firebase_core` and the native Realtime Database SDK stay in the build; the adapter only
 replaces the platform object that the official package asks for. Use it there when you want the same Dart
 implementation everywhere, for example to test it:
 
@@ -62,7 +62,7 @@ import 'package:flutter/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  FirebaseDatabaseDart.use(); // not needed on Linux and Windows
+  FirebaseDatabaseDart.use(); // not needed on Linux, Windows and macOS
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await FirebaseDatabase.instance.ref('notes/today').set('Hello');
 }
@@ -263,7 +263,7 @@ fake server for unit tests is `package:firebase_database_dart/testing.dart`.
 - **The app still uses the native plugin on Windows.** The adapter is a transitive dependency (another package of
   yours depends on it): Flutter then keeps the native plugin. List it in the app's own `pubspec.yaml`. On Windows
   you can check the generated `windows/flutter/generated_plugins.cmake`.
-- **Nothing changes on macOS, Android or iOS.** The adapter is not automatic there: call `FirebaseDatabaseDart.use()`.
+- **Nothing changes on Android or iOS.** The adapter is not automatic there: call `FirebaseDatabaseDart.use()`.
   `FirebaseDatabaseDart.isRegistered` says whether it is in place.
 - **`Firebase.initializeApp` fails with `no-options` on Linux.** There is no native configuration file to read: pass
   `options`.
