@@ -113,7 +113,7 @@ has the details.
 |---|---|---|---|
 | [`firebase_app_dart`](firebase_core/firebase_app_dart/) | 0.2.4 | every platform | `FirebaseApp` and the token-provider seam; unit, Chrome |
 | [`firebase_app_identity`](firebase_core/firebase_app_identity/) | 0.1.0 | Flutter (Android, iOS, macOS) | reads the running app's package and signing SHA-1, or bundle ID, for an API key limited to the app; unit, tried on an Android emulator |
-| [`firebase_dart_flutter`](firebase_core/firebase_dart_flutter/) | not published | Flutter (Android, iOS, macOS, Linux, Windows) | one-call setup of the pure-Dart clients: app identity, Auth on the secure store (memory when unavailable), SQLite caches for Firestore and the Database, the app lifecycle; analyzed, unit tests of the lifecycle part |
+| [`firebase_flutter_dart`](firebase_core/firebase_flutter_dart/) | not published | Flutter (Android, iOS, macOS, Linux, Windows) | one-call setup of the pure-Dart clients: app identity, Auth on the secure store (memory when unavailable), SQLite caches for Firestore and the Database, the app lifecycle; analyzed, unit tests of the lifecycle part |
 | [`secure_flow`](secure_flow/secure_flow/) | 0.4.2 | VM, Chrome | OAuth, reCAPTCHA, typed-code flows through a loopback server; unit, Chrome |
 | [`secure_flow_store`](secure_flow/secure_flow_store/) | 0.1.0 | VM (macOS, Linux, Windows) | the system's secret store (Keychain, libsecret, DPAPI) through `dart:ffi`, with an availability probe; unit, real stores in CI |
 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) | 0.3.4 | every platform | [parity](docs/parity.md); unit, emulator (gRPC and web transports), Enterprise emulator, Chrome |

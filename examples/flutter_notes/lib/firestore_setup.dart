@@ -1,5 +1,5 @@
-import 'package:firebase_dart_flutter/firebase_dart_flutter.dart';
-import 'package:firebase_dart_flutter/firestore.dart';
+import 'package:firebase_flutter_dart/firebase_flutter_dart.dart';
+import 'package:firebase_flutter_dart/firestore.dart';
 
 // The backend, from --dart-define. By default the app talks to a Firestore
 // emulator on 127.0.0.1:8080 (on the Android emulator, pass

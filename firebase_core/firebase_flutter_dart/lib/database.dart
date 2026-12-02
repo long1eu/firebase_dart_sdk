@@ -1,4 +1,4 @@
-/// `firebase_database_dart`, for an app that depends on `firebase_dart_flutter` only. Get the
+/// `firebase_database_dart`, for an app that depends on `firebase_flutter_dart` only. Get the
 /// instance with `FirebaseFlutter.database`.
 library;
 

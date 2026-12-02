@@ -1,8 +1,8 @@
 /// Sets up the pure-Dart Firebase clients in a Flutter app in one call.
 ///
 /// ```dart
-/// import 'package:firebase_dart_flutter/firebase_dart_flutter.dart';
-/// import 'package:firebase_dart_flutter/firestore.dart';
+/// import 'package:firebase_flutter_dart/firebase_flutter_dart.dart';
+/// import 'package:firebase_flutter_dart/firestore.dart';
 ///
 /// Future<void> main() async {
 ///   final FirebaseFlutter firebase = await FirebaseFlutter.initialize(

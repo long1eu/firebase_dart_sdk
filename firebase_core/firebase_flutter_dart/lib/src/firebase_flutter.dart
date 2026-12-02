@@ -89,11 +89,11 @@ class FirebaseFlutter {
         // A stored value that cannot be read now (for example a locked iOS device). forApp has
         // made a signed-out instance on the secure store the token provider; it is used as it is,
         // and `restore()` can be called on it later.
-        debugPrint('firebase_dart_flutter: the stored session was not read: $e');
+        debugPrint('firebase_flutter_dart: the stored session was not read: $e');
         return app.authProvider as FirebaseUserAuth;
       }
       debugPrint(
-        'firebase_dart_flutter: the secure store is unavailable, the Auth session is kept in '
+        'firebase_flutter_dart: the secure store is unavailable, the Auth session is kept in '
         'memory only: $e',
       );
     }

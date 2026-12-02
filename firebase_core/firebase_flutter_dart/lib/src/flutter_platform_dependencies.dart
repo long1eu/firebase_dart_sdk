@@ -64,7 +64,7 @@ class FlutterPlatformDependencies extends PlatformDependencies {
       try {
         await action();
       } on Object catch (e) {
-        debugPrint('firebase_dart_flutter: an exit action failed: $e');
+        debugPrint('firebase_flutter_dart: an exit action failed: $e');
       }
     }
     await dispose();

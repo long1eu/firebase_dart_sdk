@@ -1,6 +1,6 @@
 name: flutter_notes
 description: >-
-  A Flutter notes app on cloud_firestore_dart, set up by firebase_dart_flutter:
+  A Flutter notes app on cloud_firestore_dart, set up by firebase_flutter_dart:
   a real-time list, offline edits in a SQLite cache and a clean shutdown.
 publish_to: none
 version: 1.0.0+1
@@ -13,8 +13,8 @@ dependencies:
   # store, the SQLite caches and the app lifecycle. Its firestore.dart exports
   # cloud_firestore_dart. sqlite3 3.x (on Flutter 3.38 and later) bundles SQLite
   # with the app through its build hook: no sqlite3_flutter_libs.
-  firebase_dart_flutter:
-    path: ../../firebase_core/firebase_dart_flutter
+  firebase_flutter_dart:
+    path: ../../firebase_core/firebase_flutter_dart
   flutter:
     sdk: flutter
 

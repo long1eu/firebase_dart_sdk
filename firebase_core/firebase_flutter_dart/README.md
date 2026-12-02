@@ -1,4 +1,4 @@
-# firebase_dart_flutter
+# firebase_flutter_dart
 
 Unofficial. Not affiliated with Google or Firebase.
 
@@ -14,15 +14,15 @@ the `*_dart_platform` packages instead.
 
 ```yaml
 dependencies:
-  firebase_dart_flutter:
+  firebase_flutter_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
-      path: firebase_core/firebase_dart_flutter
+      path: firebase_core/firebase_flutter_dart
 ```
 
 ```dart
-import 'package:firebase_dart_flutter/firebase_dart_flutter.dart';
-import 'package:firebase_dart_flutter/firestore.dart';
+import 'package:firebase_flutter_dart/firebase_flutter_dart.dart';
+import 'package:firebase_flutter_dart/firestore.dart';
 import 'package:flutter/material.dart';
 
 Future<void> main() async {
@@ -40,8 +40,8 @@ Future<void> main() async {
 }
 ```
 
-The one dependency brings the clients: `package:firebase_dart_flutter/firestore.dart` exports
-`cloud_firestore_dart` and `package:firebase_dart_flutter/database.dart` exports
+The one dependency brings the clients: `package:firebase_flutter_dart/firestore.dart` exports
+`cloud_firestore_dart` and `package:firebase_flutter_dart/database.dart` exports
 `firebase_database_dart`; the main library exports `firebase_app_dart` and
 `firebase_auth_providers_dart`. The products have a library each because their names overlap
 (`Query`, `Transaction`, ...).

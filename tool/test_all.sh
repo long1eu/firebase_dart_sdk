@@ -44,7 +44,7 @@
 # firebase_auth_dart_platform, firebase_storage_dart_platform, firebase_database_dart_platform,
 # firebase_remote_config_dart_platform, firebase_analytics_dart_platform,
 # firebase_auth_secure_storage_flutter, secure_flow_flutter, secure_flow_flutter_facebook,
-# google_sign_in_dartio, firebase_app_identity, firebase_dart_flutter) and the Flutter examples need the Flutter SDK and are skipped without it;
+# google_sign_in_dartio, firebase_app_identity, firebase_flutter_dart) and the Flutter examples need the Flutter SDK and are skipped without it;
 # the CI job "flutter" runs them
 # (with FIRESTORE_EMULATOR_HOST, FIREBASE_AUTH_EMULATOR_HOST and FIREBASE_DATABASE_EMULATOR_HOST
 # set, so that the emulator tests of the platform packages run).
@@ -255,7 +255,7 @@ for entry in "cloud_firestore_dart_flutterfire|cloud_firestore/cloud_firestore_d
   "secure_flow_flutter_facebook|secure_flow/secure_flow_flutter_facebook" \
   "google_sign_in_dartio|google_sign_in/google_sign_in_dartio" \
   "firebase_app_identity|firebase_core/firebase_app_identity" \
-  "firebase_dart_flutter|firebase_core/firebase_dart_flutter"; do
+  "firebase_flutter_dart|firebase_core/firebase_flutter_dart"; do
   IFS='|' read -r name dir <<<"$entry"
   if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name"; then continue; fi
   echo "=== $name ==="

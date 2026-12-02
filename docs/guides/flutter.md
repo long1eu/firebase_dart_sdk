@@ -6,7 +6,7 @@ events to the client, and shut it down when the app quits. Every sample comes fr
 [`examples/flutter_notes`](../../examples/flutter_notes/README.md), a small notes app that you
 can run against the emulator.
 
-> **Shorter setup.** [`firebase_dart_flutter`](../../firebase_core/firebase_dart_flutter/) (not
+> **Shorter setup.** [`firebase_flutter_dart`](../../firebase_core/firebase_flutter_dart/) (not
 > published yet) does the setup below in one call: the app identity, `FirebaseUserAuth` on the
 > secure store, the SQLite cache in the application support directory and the lifecycle.
 > `examples/flutter_notes` now uses it; this guide still shows the steps by hand, which are what

@@ -1,7 +1,7 @@
 // A notes app on cloud_firestore_dart. See README.md.
 
-import 'package:firebase_dart_flutter/firebase_dart_flutter.dart';
-import 'package:firebase_dart_flutter/firestore.dart';
+import 'package:firebase_flutter_dart/firebase_flutter_dart.dart';
+import 'package:firebase_flutter_dart/firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'firestore_setup.dart';

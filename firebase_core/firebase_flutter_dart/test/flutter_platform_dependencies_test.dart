@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show AppLifecycleState;
 
-import 'package:firebase_dart_flutter/firebase_dart_flutter.dart';
+import 'package:firebase_flutter_dart/firebase_flutter_dart.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
