@@ -55,21 +55,29 @@ The one dependency brings the clients: `package:firebase_flutter_dart/firestore.
 | Creates `FirebaseUserAuth` for the app, the token provider of Firestore and the Database, with the session in the platform's secure store (`firebase_auth_secure_storage_flutter`), and restores it | `FirebaseUserAuth.forApp(app, storage: SecureAuthStorage())` |
 | Finds the application support directory for the caches | `path_provider` |
 
-When the secure store cannot be used in this run (no Secret Service on Linux, no Keychain
-entitlement on macOS, no interactive logon on Windows), the session is kept **in memory only**:
-the user signs in again at the next start. It is never written to a plain file. The reason is
-printed once with `debugPrint`.
+Before it chooses, `initialize` probes the secure store: it writes, reads back and deletes a test
+entry. A read alone cannot tell, because a macOS build without the `keychain-access-groups`
+entitlement reads a missing key as null and fails only at a write. When a step fails because the
+store cannot be used in this run (no Secret Service on Linux, no Keychain entitlement on macOS, no
+interactive logon on Windows), the session is kept **in memory only**: the user signs in again at
+the next start. It is never written to a plain file. The reason is printed once with
+`debugPrint`. Any other failure (a locked iOS device, for example) keeps the secure store, and the
+app starts signed out when the session cannot be read.
+
+If a step fails, `initialize` deletes the app it created before it rethrows, so it can be called
+again.
 
 Then:
 
 - `firebase.firestore({databaseId, settings})`: `FirebaseFirestore.instanceFor` with the cache in a
   SQLite file in `<application support>/firestore` (`cloud_firestore_dart_sqlite`). Pass
   `Settings(cacheSettings: MemoryCacheSettings())` for a memory cache, `Settings().withEmulator(host, port)`
-  for the emulator. While the app is paused (Android, iOS) its network is disabled, and enabled
-  again on resume.
-- `firebase.database({databaseUrl, emulatorHost, emulatorPort})`: a `FirebaseDatabase` with the
-  cache in `<application support>/firebase_database` (`firebase_database_dart_sqlite`), one per
-  URL.
+  for the emulator.
+- `firebase.database({databaseUrl, emulatorHost, emulatorPort})`: a new `FirebaseDatabase` with
+  the cache in `<application support>/firebase_database` (`firebase_database_dart_sqlite`). Call it
+  once per database and keep the instance: a second client of the same database waits for the
+  first one's cache file, then runs memory only. `emulatorHost` or `emulatorPort` selects the
+  emulator (`localhost` and 9000 for the one not given).
 - `firebase.auth`: the `FirebaseUserAuth`. `initialize(authEmulatorHost: '127.0.0.1:9099')` sends
   it to the Auth emulator.
 - When a desktop app is asked to quit, the Firestore instances are terminated and the databases

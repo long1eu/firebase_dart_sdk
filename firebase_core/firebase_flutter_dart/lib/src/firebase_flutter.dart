@@ -34,17 +34,20 @@ class FirebaseFlutter {
   ///    (iOS, macOS), for an API key limited to the app (`firebase_app_identity`);
   /// 2. creates the [FirebaseApp] named [name] (the default app by default) with [dependencies]
   ///    (a new [FlutterPlatformDependencies] when null);
-  /// 3. creates its [FirebaseUserAuth], which keeps the session in the platform's secure store
-  ///    (`SecureAuthStorage`) and restores it. When the store cannot be used in this run (no
-  ///    Secret Service on Linux, a missing Keychain entitlement on macOS, no interactive logon on
-  ///    Windows), the session is kept in memory only and the user signs in again at the next
-  ///    start; it is never written to a plain file. [authEmulatorHost] (`host:port`) sends Auth
-  ///    to the emulator;
+  /// 3. creates its [FirebaseUserAuth] and restores the session. A probe first writes, reads back
+  ///    and deletes a test entry in the platform's secure store (`SecureAuthStorage`). When it
+  ///    passes, the session is kept there. When a step fails because the store cannot be used in
+  ///    this run (no Secret Service on Linux, no Keychain entitlement on macOS, no interactive
+  ///    logon on Windows), the session is kept in memory only and the user signs in again at the
+  ///    next start; it is never written to a plain file. [authEmulatorHost] (`host:port`) sends
+  ///    Auth to the emulator;
   /// 4. finds the application support directory, where [firestore] and [database] keep their
   ///    SQLite caches (none on the web: memory caches there).
   ///
-  /// When a desktop app is asked to quit, the instances made by [firestore] and [database] are
-  /// terminated and closed, so their files are closed cleanly.
+  /// If a step after 2 throws, the app is deleted (and the [FlutterPlatformDependencies] made
+  /// here disposed) before the error is rethrown, so `initialize` can be called again.
+  ///
+  /// When a desktop app is asked to quit, [close] runs.
   static Future<FirebaseFlutter> initialize(
     FirebaseOptions options, {
     String name = defaultFirebaseAppName,
@@ -58,22 +61,29 @@ class FirebaseFlutter {
       name: name,
       dependencies: deps,
     );
-    final FirebaseUserAuth auth = await _createAuth(app, authEmulatorHost);
-    final String? directory = kIsWeb
-        ? null
-        : (await getApplicationSupportDirectory()).path;
-    final FirebaseFlutter firebase = FirebaseFlutter._(
-      app,
-      auth,
-      deps,
-      directory,
-    );
-    deps.onExit(firebase.close);
-    return firebase;
+    try {
+      final FirebaseUserAuth auth = await _createAuth(app, authEmulatorHost);
+      final String? directory = kIsWeb
+          ? null
+          : (await getApplicationSupportDirectory()).path;
+      final FirebaseFlutter firebase = FirebaseFlutter._(
+        app,
+        auth,
+        deps,
+        directory,
+      );
+      deps.onExit(firebase.close);
+      return firebase;
+    } on Object {
+      await app.delete();
+      if (dependencies == null) {
+        await deps.dispose();
+      }
+      rethrow;
+    }
   }
 
-  /// Creates the Auth instance of [app] on the secure store, or in memory when the store is
-  /// unavailable. `FirebaseUserAuth.forApp` makes it the token provider of [app].
+  /// Creates the Auth instance of [app] (its token provider) on [_secureOrMemoryStorage].
   static Future<FirebaseUserAuth> _createAuth(
     FirebaseApp app,
     String? emulatorHost,
@@ -81,32 +91,47 @@ class FirebaseFlutter {
     try {
       return await FirebaseUserAuth.forApp(
         app,
-        storage: SecureAuthStorage(),
+        storage: await _secureOrMemoryStorage(),
         emulatorHost: emulatorHost,
       );
     } on SecureAuthStorageException catch (e) {
+      // A stored session that cannot be read now (for example a locked iOS device). forApp has
+      // made a signed-out instance on the secure store the token provider; it is used as it is,
+      // and `restore()` can be called on it later.
+      debugPrint('firebase_flutter_dart: the stored session was not read: $e');
+      return app.authProvider as FirebaseUserAuth;
+    }
+  }
+
+  /// The secure store when a write, read and delete of a test entry there work; memory when a
+  /// step fails because the store is unavailable. Any other failure (for example a locked iOS
+  /// device) keeps the secure store: when the restore then fails, the app starts signed out.
+  static Future<AuthStorage> _secureOrMemoryStorage() async {
+    const String probeKey = '.probe';
+    const String probeValue = 'probe';
+    final SecureAuthStorage secure = SecureAuthStorage();
+    try {
+      await secure.write(probeKey, probeValue);
+      final String? back = await secure.read(probeKey);
+      await secure.write(probeKey, null);
+      if (back == probeValue) {
+        return secure;
+      }
+      debugPrint(
+        'firebase_flutter_dart: the secure store did not read back its test entry; the Auth '
+        'session is kept in memory only',
+      );
+    } on SecureAuthStorageException catch (e) {
       if (!e.isUnavailable) {
-        // A stored value that cannot be read now (for example a locked iOS device). forApp has
-        // made a signed-out instance on the secure store the token provider; it is used as it is,
-        // and `restore()` can be called on it later.
-        debugPrint('firebase_flutter_dart: the stored session was not read: $e');
-        return app.authProvider as FirebaseUserAuth;
+        debugPrint('firebase_flutter_dart: the secure store probe failed: $e');
+        return secure;
       }
       debugPrint(
         'firebase_flutter_dart: the secure store is unavailable, the Auth session is kept in '
         'memory only: $e',
       );
     }
-    // The instance forApp made on the secure store is replaced as the token provider; it holds
-    // no session.
-    final FirebaseUserAuth previous = app.authProvider as FirebaseUserAuth;
-    final FirebaseUserAuth memory = await FirebaseUserAuth.forApp(
-      app,
-      storage: InMemoryAuthStorage(),
-      emulatorHost: emulatorHost,
-    );
-    unawaited(previous.dispose());
-    return memory;
+    return InMemoryAuthStorage();
   }
 
   /// The app.
@@ -123,14 +148,13 @@ class FirebaseFlutter {
   final String? cacheDirectory;
 
   final Set<FirebaseFirestore> _firestores = <FirebaseFirestore>{};
-  final Map<String, FirebaseDatabase> _databases = <String, FirebaseDatabase>{};
+  final List<FirebaseDatabase> _databases = <FirebaseDatabase>[];
 
   /// The Firestore instance of [app] and [databaseId], with its cache in a SQLite file under
   /// [cacheDirectory] (in memory on the web, or with `MemoryCacheSettings` in [settings]).
   ///
   /// The first call for a [databaseId] creates the instance with [settings]; see
-  /// `FirebaseFirestore.instanceFor`. While the app is paused (Android, iOS) its network is
-  /// disabled, and enabled again on resume.
+  /// `FirebaseFirestore.instanceFor`.
   FirebaseFirestore firestore({
     String databaseId = '(default)',
     Settings? settings,
@@ -144,61 +168,59 @@ class FirebaseFlutter {
           ? null
           : sqliteOpener(directory: '$directory/firestore'),
     );
-    if (_firestores.add(firestore)) {
-      dependencies.onBackgroundChanged.skip(1).listen((bool background) {
-        unawaited(
-          background ? firestore.disableNetwork() : firestore.enableNetwork(),
-        );
-      });
-    }
+    _firestores.add(firestore);
     return firestore;
   }
 
-  /// The Realtime Database instance of [app] at [databaseUrl] (the app's `databaseURL`, then the
+  /// A new Realtime Database client of [app] at [databaseUrl] (the app's `databaseURL`, then the
   /// project's default database, when null), with its cache in a SQLite file under
   /// [cacheDirectory] (in memory on the web).
   ///
-  /// [emulatorHost] and [emulatorPort] connect to the Database emulator instead. The instance is
-  /// made once per URL and emulator; later calls return it.
+  /// Each call makes a new client: call it once per database and keep the instance. A second
+  /// client of the same database waits for the first one's cache file and then runs memory only.
+  ///
+  /// [emulatorHost] or [emulatorPort] connects to the Database emulator instead (`localhost` and
+  /// 9000 for the one not given).
   FirebaseDatabase database({
     String? databaseUrl,
     String? emulatorHost,
     int? emulatorPort,
   }) {
-    final String key = '$databaseUrl|$emulatorHost|$emulatorPort';
-    return _databases[key] ??= () {
-      final String? directory = cacheDirectory;
-      final DatabasePersistence? persistence = directory == null
-          ? null
-          : sqlitePersistence('$directory/firebase_database');
-      if (emulatorPort != null) {
-        return FirebaseDatabase.emulator(
-          app,
-          host: emulatorHost ?? 'localhost',
-          port: emulatorPort,
-          databaseUrl: databaseUrl,
-          persistence: persistence,
-        );
-      }
-      return FirebaseDatabase(
-        app,
-        databaseUrl: databaseUrl,
-        persistence: persistence,
-      );
-    }();
+    final String? directory = cacheDirectory;
+    final DatabasePersistence? persistence = directory == null
+        ? null
+        : sqlitePersistence('$directory/firebase_database');
+    final FirebaseDatabase database =
+        emulatorHost == null && emulatorPort == null
+        ? FirebaseDatabase(
+            app,
+            databaseUrl: databaseUrl,
+            persistence: persistence,
+          )
+        : FirebaseDatabase.emulator(
+            app,
+            host: emulatorHost ?? 'localhost',
+            port: emulatorPort ?? 9000,
+            databaseUrl: databaseUrl,
+            persistence: persistence,
+          );
+    _databases.add(database);
+    return database;
   }
 
   /// Terminates the Firestore instances and closes the databases made here, then disposes
   /// [auth]. Runs when a desktop app is asked to quit; call it yourself to shut down earlier.
   Future<void> close() async {
-    for (final FirebaseFirestore firestore in _firestores) {
-      await firestore.terminate();
-    }
-    for (final FirebaseDatabase database in _databases.values) {
-      await database.close();
-    }
+    final List<FirebaseFirestore> firestores = _firestores.toList();
+    final List<FirebaseDatabase> databases = _databases.toList();
     _firestores.clear();
     _databases.clear();
+    for (final FirebaseFirestore firestore in firestores) {
+      await firestore.terminate();
+    }
+    for (final FirebaseDatabase database in databases) {
+      await database.close();
+    }
     await auth.dispose();
   }
 }
