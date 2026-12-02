@@ -54,7 +54,7 @@ Add the package from this repository, and `firebase_app_dart`:
 
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.0
+  firebase_app_dart: ^0.2.4
   firebase_analytics_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk

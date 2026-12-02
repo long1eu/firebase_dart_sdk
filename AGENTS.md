@@ -16,9 +16,9 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.4, Dart `^3.8.0`):
 | `firebase_auth_providers_dart` (0.4.3) | `firebase_auth/firebase_auth_providers_dart` |
 | `secure_flow` (0.4.2; the browser flows of the Auth client) | `secure_flow/secure_flow` |
 | `google_sign_in_dartio` (0.3.1, Flutter; the `google_sign_in` API in Dart, for desktop) | `google_sign_in/google_sign_in_dartio` |
-| `cloud_firestore_dart_sqlite` (0.1.3) | `cloud_firestore/cloud_firestore_dart_sqlite` |
-| `cloud_firestore_dart_flutterfire` (0.1.3, Flutter) | `cloud_firestore/cloud_firestore_dart_flutterfire` |
-| `cloud_firestore_dart_platform` (0.1.3, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
+| `cloud_firestore_dart_sqlite` (0.1.4) | `cloud_firestore/cloud_firestore_dart_sqlite` |
+| `cloud_firestore_dart_flutterfire` (0.1.4, Flutter) | `cloud_firestore/cloud_firestore_dart_flutterfire` |
+| `cloud_firestore_dart_platform` (0.1.4, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
 | `firebase_auth_dart_platform` (0.2.1, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
 | `firebase_storage_dart` (0.2.1) | `firebase_storage/firebase_storage_dart` |
 | `firebase_storage_dart_platform` (0.2.2, Flutter) | `firebase_storage/firebase_storage_dart_platform` |
