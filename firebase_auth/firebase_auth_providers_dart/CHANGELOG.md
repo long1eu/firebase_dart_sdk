@@ -24,6 +24,12 @@
 - A sign-out, and a write of a token refresh or profile change, leaves the stored session alone when the storage
   is known to hold another user (another instance on the same storage object signed in since). After a write that
   failed, what the storage holds is not known, and the sign-out deletes.
+- **New: `FirebaseUserAuth(isCurrent: ...)`**, optional. When given, it is asked wherever the instance checks that
+  it is not disposed (`getAccessToken`, the sign-ins and account operations, `currentUser`, `uid`, `refreshToken`)
+  and before every event of its streams; the first `false` (or a throw) disposes the instance, already for the
+  call that asked. A client whose app is gone then serves no user, no token and no event, and a new listener of
+  `authStateChanges()` or `idTokenChanges()` gets null. Without it nothing changes. Also, a listener of those two
+  streams that starts on a disposed instance now gets null before the stream ends.
 - `FileAuthStorage`: two objects over the same file (by its absolute path) write one after the other, so a
   delete of one key by one object is not undone by a write of another key by the other.
 

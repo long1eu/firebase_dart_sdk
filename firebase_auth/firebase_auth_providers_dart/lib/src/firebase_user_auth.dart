@@ -174,6 +174,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// * [recaptchaEnterprise] makes the reCAPTCHA Enterprise tokens of the requests that the
   ///   project's reCAPTCHA configuration protects; see [initializeRecaptchaConfig]. Without it,
   ///   requests go out without one and the backend decides.
+  /// * [isCurrent], when given, is asked whether this instance is still the one in use (for example still the
+  ///   client of a live app) wherever the instance checks that it is not disposed: by [getAccessToken], the
+  ///   sign-ins and the account operations, by [currentUser], [uid] and [refreshToken], and before every event of
+  ///   its streams. The first `false` (or a throw) starts [dispose]: from then on the instance is disposed, also for
+  ///   the call that asked, which gets null or a [FirebaseUserAuthDisposedError]. Without it, only [dispose] ends
+  ///   the instance.
   /// * [clock] and [createTimer] are for tests.
   FirebaseUserAuth({
     required this.apiKey,
@@ -189,7 +195,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
     Duration requestTimeout = const Duration(seconds: 30),
     DateTime Function()? clock,
     Timer Function(Duration delay, void Function() callback)? createTimer,
-  }) : _emulatorHost = emulatorHost,
+    bool Function()? isCurrent,
+  }) : _isCurrent = isCurrent,
+       _emulatorHost = emulatorHost,
        _emulatorConfig = emulatorHost == null
            ? null
            : _emulatorConfigOf(emulatorHost, emulatorOptions),
@@ -479,6 +487,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   AuthStorage _storage;
   final String _storageKey;
+
+  /// See the constructor; null: the instance is current until [dispose].
+  final bool Function()? _isCurrent;
   static const bool _isWeb = bool.fromEnvironment('dart.library.js_interop');
 
   /// The headers that let an API key limited to an app work; see the constructor.
@@ -567,18 +578,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// The signed-in user, or null. After [restore] it is the user of the stored session, as it was when it was
   /// stored; [reload] reads it from the backend again. Null after [dispose].
-  AuthUser? get currentUser => _disposed ? null : _session?.user;
+  AuthUser? get currentUser => _closed ? null : _session?.user;
 
   /// The id of the signed-in user, or null. Null after [dispose].
   @override
-  String? get uid => _disposed ? null : _session?.user.uid;
+  String? get uid => _closed ? null : _session?.user.uid;
 
   /// The refresh token of the signed-in user's session, or null when signed out. It changes when the server
   /// rotates it, and outlives the ID tokens it mints: treat it as a credential and never log it. Unlike the JS SDK,
   /// it is not a field of [AuthUser], so a user that is printed or serialized never carries it.
   ///
   /// Null after [dispose].
-  String? get refreshToken => _disposed ? null : _session?.refreshToken;
+  String? get refreshToken => _closed ? null : _session?.refreshToken;
 
   /// Emits the user after every sign-in and sign-out (null when signed out), and after a change of the data of the
   /// signed-in user ([updateProfile], [updateEmail], [reload], ...). It does not emit the current user when it is
@@ -689,7 +700,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     if (generation != _generation) {
       throw _overtaken;
     }
-    if (!_userChanges.isClosed) {
+    if (_open(_userChanges)) {
       _userChanges.add(session.user);
     }
     // A restored session has no ID token until its first refresh; the empty token tells the token listeners
@@ -754,7 +765,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       persist: false,
     );
     // authStateChanges() and idTokenChanges() tell listeners that came before; userChanges() does not emit.
-    if (!_idTokenChanges.isClosed) {
+    if (_open(_idTokenChanges)) {
       _idTokenChanges.add(decoded.user);
     }
     _notifyAuthState();
@@ -2758,7 +2769,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     if (generation != _generation) {
       return;
     }
-    if (newUser != session.user && !_userChanges.isClosed) {
+    if (newUser != session.user && _open(_userChanges)) {
       _userChanges.add(newUser);
     }
     if (idToken is String) {
@@ -3115,7 +3126,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       // Signed out (or the session ended) while the session was stored.
       throw _overtaken;
     }
-    if (!_userChanges.isClosed) {
+    if (_open(_userChanges)) {
       _userChanges.add(session.user);
     }
     _emitToken(idToken);
@@ -3550,7 +3561,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       _unsaved = false;
     } finally {
       // Signed out in memory even when the write failed, like `directlySetCurrentUser` of the JS SDK.
-      if (!_userChanges.isClosed) {
+      if (_open(_userChanges)) {
         _userChanges.add(null);
       }
       _emitToken('');
@@ -3678,7 +3689,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       );
       _session = session;
       _sessionOfUser[session.user] = (apiKey, session);
-      if (stored.user != current.user && !_userChanges.isClosed) {
+      if (stored.user != current.user && _open(_userChanges)) {
         _userChanges.add(stored.user);
       }
       return;
@@ -3690,7 +3701,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     _generation++;
     _session = null;
     _cancelProactiveRefresh();
-    if (!_userChanges.isClosed) {
+    if (_open(_userChanges)) {
       _userChanges.add(null);
     }
     _emitToken('');
@@ -3710,7 +3721,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     if (_tokenChanges.hasListener) {
       _scheduleProactiveRefresh();
     }
-    if (!_userChanges.isClosed) {
+    if (_open(_userChanges)) {
       _userChanges.add(user);
     }
     _emitToken('');
@@ -3751,14 +3762,14 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Tells the token listeners (Firestore) and [idTokenChanges] about a new ID token of the current session, or an
   /// empty one after a sign-out.
   void _emitToken(String idToken) {
-    if (_disposed) {
+    if (_closed) {
       // dispose has sent the sign-out; nothing follows it, also while it still closes the streams.
       return;
     }
-    if (!_tokenChanges.isClosed) {
+    if (_open(_tokenChanges)) {
       _tokenChanges.add(AuthTokenChange(idToken));
     }
-    if (!_idTokenChanges.isClosed) {
+    if (_open(_idTokenChanges)) {
       _idTokenChanges.add(_session?.user);
     }
   }
@@ -3771,34 +3782,42 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return;
     }
     _lastNotifiedUid = uid;
-    if (!_authStateChanges.isClosed) {
+    if (_open(_authStateChanges)) {
       _authStateChanges.add(_session?.user);
     }
   }
 
   /// [changes], preceded by the current user once [authStateReady] completes, unless a change came first.
-  Stream<AuthUser?> _startingWithCurrentUser(Stream<AuthUser?> changes) =>
-      Stream<AuthUser?>.multi((MultiStreamController<AuthUser?> controller) {
-        bool emitted = false;
-        final StreamSubscription<AuthUser?> subscription = changes.listen((
-          AuthUser? user,
-        ) {
-          emitted = true;
-          controller.add(user);
-        }, onDone: controller.close);
-        controller.onCancel = subscription.cancel;
-        void emitCurrent() {
-          if (!emitted && !controller.isClosed) {
-            emitted = true;
-            controller.add(_session?.user);
-          }
-        }
+  Stream<AuthUser?> _startingWithCurrentUser(
+    Stream<AuthUser?> changes,
+  ) => Stream<AuthUser?>.multi((MultiStreamController<AuthUser?> controller) {
+    bool emitted = false;
+    void emitCurrent() {
+      if (!emitted && !controller.isClosed) {
+        emitted = true;
+        // Through the checked getter: a client that is no longer current gives null.
+        controller.add(currentUser);
+      }
+    }
 
-        authStateReady().then<void>(
-          (_) => emitCurrent(),
-          onError: (Object _) => emitCurrent(),
-        );
-      });
+    final StreamSubscription<AuthUser?> subscription = changes.listen(
+      (AuthUser? user) {
+        emitted = true;
+        controller.add(user);
+      },
+      onDone: () {
+        // A listener of a closed instance still gets its first event (null) before the end.
+        emitCurrent();
+        controller.close();
+      },
+    );
+    controller.onCancel = subscription.cancel;
+
+    authStateReady().then<void>(
+      (_) => emitCurrent(),
+      onError: (Object _) => emitCurrent(),
+    );
+  });
 
   /// Like `_updateCurrentUser` of the JS SDK: the user of a sign-in must belong to [tenantId].
   void _checkTenant(AuthUser user) {
@@ -3899,10 +3918,39 @@ class FirebaseUserAuth implements AuthTokenProvider {
   }
 
   void _checkNotDisposed() {
-    if (_disposed) {
+    if (_closed) {
       throw FirebaseUserAuthDisposedError();
     }
   }
+
+  /// Whether the instance is disposed, or no longer current: the first `false` (or throw) of [_isCurrent] starts
+  /// [dispose], which marks the instance disposed before its first `await`, so this call already answers true.
+  /// [_disposed] is tested first and latches the answer: `isCurrent` is not asked again, also not by a listener of
+  /// the sign-out event that [dispose] emits synchronously.
+  bool get _closed {
+    if (_disposed) {
+      return true;
+    }
+    final bool Function()? isCurrent = _isCurrent;
+    if (isCurrent == null) {
+      return false;
+    }
+    bool current;
+    try {
+      current = isCurrent();
+    } on Object {
+      current = false;
+    }
+    if (current || _disposed) {
+      return _disposed;
+    }
+    dispose().ignore();
+    return true;
+  }
+
+  /// Whether an event may be added to [controller]: it is open and the instance is current.
+  bool _open(StreamController<Object?> controller) =>
+      !_closed && !controller.isClosed;
 
   /// When the proactive refresh is due, for tests.
   @visibleForTesting

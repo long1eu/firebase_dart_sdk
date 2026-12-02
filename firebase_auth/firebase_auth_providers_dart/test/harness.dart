@@ -82,8 +82,10 @@ class FakeBackend {
     String? appId,
     Duration requestTimeout = const Duration(seconds: 30),
     RecaptchaEnterpriseVerification? recaptchaEnterprise,
+    bool Function()? isCurrent,
   }) => FirebaseUserAuth(
     apiKey: apiKey,
+    isCurrent: isCurrent,
     requestTimeout: requestTimeout,
     appId: appId,
     recaptchaEnterprise: recaptchaEnterprise,
