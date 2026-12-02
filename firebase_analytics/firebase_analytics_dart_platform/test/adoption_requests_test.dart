@@ -238,10 +238,11 @@ void main() {
       final Future<String> one = tokenSentFor(second);
       final Future<String> two = tokenSentFor(second);
 
-      expect(await Future.wait(<Future<String>>[one, two]), <String>[
-        'Bearer token-n2',
-        'Bearer token-n2',
-      ], reason: 'the client made in the window of n#1 is still used');
+      expect(
+        await Future.wait(<Future<String>>[one, two]),
+        <String>['Bearer token-n2', 'Bearer token-n2'],
+        reason: 'the client made in the window of n#1 is still used',
+      );
       expect(factoryAskedIn, <int>[1, 2]);
     },
   );
