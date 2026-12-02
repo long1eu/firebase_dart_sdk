@@ -39,13 +39,16 @@
   `fallbackFile`).
 - **Security: an auth client serves only the app it was made for.** Once the app of its name is deleted or made
   again, the client, the user objects and the token provider from it have no user and give no token, at their next
-  use. The client of a new app of that name is built from the new app's options and storage. When `FirebaseAuth` of
+  use. This is about what a client holds in memory: the client of a new app restores, like any new client, the
+  session stored under the app's API key and name, as after a restart. The client of a new app of that name is built from the new app's options and storage. When `FirebaseAuth` of
   an app was first used while that app was being deleted, `firebase_auth` keeps that object for the name; it then
   throws `no-app` for every later app of that name until the process restarts.
   The same holds when an app of a name is made while the delete of the earlier app of that name has not returned:
   `firebase_auth` keeps the `FirebaseAuth` of the new app, which serves that app and throws `no-app` for every
   later app of the name until the process restarts. `FirebaseAuthDart.userAuthFor(app)` is not held back by this:
-  it returns a new client for each new app, and never the user of an earlier one.
+  it returns a new client for each new app. A new client never takes over what an earlier client held in memory;
+  like any new client, it restores the session stored under the app's API key and name, as after a restart. Sign
+  out before deleting an app whose next user must not be the same.
 - **Correction to 0.2.2.** 0.2.2 said that the client of `userAuthFor(app)` is disposed once the app is deleted.
   That held only when the app's `FirebaseAuth` had been used and was disposed with the app. A client of an app
   that only called `userAuthFor`, or one made while an app of that name was being deleted, kept its user.
@@ -61,8 +64,11 @@
   such a fake now gets `no-app`). `tenantId` of an instance whose app is gone throws `no-app` too.
 - The app an instance was made for is the object `firebase_core` returns for the name; on the official
   `firebase_core_web`, whose Dart objects are new at each call, it is the JavaScript app. A core that offers
-  neither (a test fake whose `app()` returns a new object at each call) keeps the earlier behaviour: one client
-  per name until `FirebaseAuth` is disposed.
+  neither (a test fake whose `app()` returns a new object at each call), or whose `Firebase.app(name)` throws
+  something other than `no-app` or `not-initialized`, keeps the earlier behaviour: one client per name until
+  `FirebaseAuth` is disposed. When `FirebasePlatform.instance` was replaced after `Firebase` first used another
+  core and does not have the app, the calls above throw `no-app`: set the core before the first use of `Firebase`
+  (in a test, set `Firebase.delegatePackingProperty` too).
 
 ## 0.2.3
 

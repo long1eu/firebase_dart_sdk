@@ -273,7 +273,10 @@ the new user, `await provider.waitForCurrentUser()` first. `userAuthFor` has no 
 
 An auth client serves only the app it was made for. Once that app is deleted, or deleted and made again under the
 same name, the client that `userAuthFor(app)` returned, its user objects and a token provider made from it have no
-user and give no token; call `userAuthFor` and `FirebaseAuth.instanceFor(app: app)` again with the new app. Both
+user and give no token; call `userAuthFor` and `FirebaseAuth.instanceFor(app: app)` again with the new app. The
+new client takes nothing over from the memory of the earlier one; like any new client, it restores the session
+stored under the app's API key and name, as after a restart, so sign out before deleting an app whose next user
+must not be the same. Both
 throw a `FirebaseException` with the code `no-app` when `firebase_core` has no app of that name. Create the
 `FirebaseAuth` of an app before its `delete()` is called, not while it runs, and make the next app of a name after
 the delete has returned: otherwise `firebase_auth` keeps a `FirebaseAuth` object for the name that throws `no-app`
