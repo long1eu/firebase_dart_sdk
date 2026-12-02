@@ -2595,6 +2595,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Returns the ID token of the signed-in user, refreshing it when it expires within five minutes or when
   /// [forceRefresh] is set.
   ///
+  /// While a [restore] is under way and nobody is signed in yet, it waits for the restore first (its error is
+  /// ignored), so that a request issued at start carries the restored user. A storage whose read does not return
+  /// (a keyring prompt left open) therefore holds every such request until it does. A sign-in that completed
+  /// during the read does not wait. This covers the token only: [uid] is null until the restore ends, so a
+  /// Firestore write issued before that is queued for no user (await [authStateReady] before the first write).
+  ///
   /// Throws a [FirebaseNoSignedInUserException] when nobody is signed in (Firestore then sends the request without
   /// a token), and a [FirebaseAuthException] when the refresh fails. When the refresh fails because the
   /// session is no longer valid (the account was deleted or disabled, the refresh token revoked), the user is
@@ -2607,6 +2613,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
   @override
   Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
     _checkNotDisposed();
+    if (_session == null) {
+      // The stored session may still be on its way: a request issued at start waits for it instead of going
+      // out without the user.
+      await _waitForRestore();
+      _checkNotDisposed();
+    }
     final _Session? session = _session;
     if (session == null) {
       throw FirebaseNoSignedInUserException('No user is signed in.');
