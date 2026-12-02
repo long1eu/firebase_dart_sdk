@@ -1,3 +1,43 @@
+## 0.3.0
+
+- **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct
+  dependency, it replaces the native implementation inside `firebase_auth`, which should leave the build (proven on Windows only; not yet run on macOS), with no code in
+  `main()`; `firebase_core` stays native. As a transitive dependency the native one still wins, and the app calls
+  `use()` as before. Not run on macOS yet.
+- On Android, `use()` has `Firebase.initializeApp` first read the app's package name and signing SHA-1 through
+  `firebase_app_identity` (new dependency) and pass them to `FirebaseOptions.setAndroidApp`, once, so that an API key
+  limited to the app accepts the requests. The app no longer calls `AppIdentity.setAndroidApp()` itself; it calls
+  `use()` before `Firebase.initializeApp`. Nothing changes on other platforms or under `flutter test`.
+- Needs Flutter 3.38 (that of `firebase_app_identity`).
+- **Security, breaking:** the default storage never writes a session to a file. When the probe finds the secure
+  store unavailable (no plugin, no Secret Service, a locked keyring, a macOS build without the keychain entitlement,
+  Windows without an interactive logon, no services binding), the session is kept in memory until the program ends
+  and the user signs in again at the next start. Before, such a run kept the refresh token in plaintext in
+  `sessions.json` (`defaultSessionFile()`). To keep a session file, pass one:
+  `FirebaseAuthDart.use(storageFor: (app) => FileAuthStorage(defaultSessionFile()!))`.
+- An app that has a `sessions.json` of an earlier version: with the secure store available the session still moves
+  into the store and is deleted from the file. With the store unavailable the file is no longer read, and the app's
+  entry is deleted from it at the first sign-in or sign-out.
+- A sign-in or sign-out that does not reach the secure store (the store is unavailable, its probe failed, or it
+  refused the write) is recorded in the marker for every session, not only for one the store already held, and the
+  entry of the old file is deleted even when the marker cannot be written: the older session does not come back at
+  the next start. A marker that cannot be written no longer fails the write.
+- With the secure store available, a marker that cannot be written no longer keeps a session in the old file: after
+  a move into the store, and at a sign-out, the app's entry is deleted from the file all the same (a line is
+  printed). Before, the plaintext copy stayed, and after a sign-out it moved back into the store at the next start.
+- When the secure store already holds a session and the old file still has a copy, the store's is returned and the
+  file's copy is now deleted at that read. Before, the file was left alone until the next sign-in or sign-out.
+- Not tested on a real locked keyring (TB8 of the design note): the Secret Service job in CI runs the pure Dart
+  packages, and the Flutter plugin's native Linux code needs a built Linux app, so the error shapes of a locked
+  keyring are taken from the plugin's source.
+- One line per process says that the secure store is unavailable, with the platform, the operation, the error code
+  and the remedy of the `SecureAuthStorageException`, not its full text.
+- No printed line contains the session key any more (it contains the API key), and none prints the text of an
+  exception of the plugin or of the app's own storage: the lines about the marker, the old session file, a failed
+  move out of it and a failed write show the type of the error, or the text of a file system error.
+- Internal names: `SecureDefaultStorage.usesMemory` (was `usesFallback`) and `legacyFile` (was `fallback` and
+  `fallbackFile`).
+
 ## 0.2.3
 
 - Needs `firebase_auth_providers_dart` 0.4.4, which runs the storage calls of every client on one storage key in

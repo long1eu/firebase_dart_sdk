@@ -111,14 +111,16 @@ class SecureAuthStorageMigrationIssue {
   /// The exception of the old storage.
   final Object error;
 
+  /// Without [key]: the key of a session contains the API key of the app,
+  /// which does not belong in a log line.
   @override
   String toString() => switch (step) {
     MigrationStep.readOld =>
-      'the session "$key" could not be read from the old storage ($error); '
+      'a session could not be read from the old storage ($error); '
           'it was not moved to the secure store, and the old storage was left '
           'as it is.',
     MigrationStep.deleteOld =>
-      'the session "$key" could not be removed from the old storage '
+      'a session could not be removed from the old storage '
           '($error); a copy of it remains there. Delete it, for example the '
           'file of the FileAuthStorage.',
   };
@@ -143,12 +145,14 @@ class SecureAuthStorageMigrationException implements Exception {
   /// when it was.
   final Object? cleanupError;
 
+  /// Without [key]: the key of a session contains the API key of the app,
+  /// which does not belong in a log line.
   @override
   String toString() {
     final String cleanup = cleanupError == null
         ? 'The copy in the secure store was deleted.'
         : 'The copy in the secure store could not be deleted ($cleanupError).';
-    return 'SecureAuthStorageMigrationException: the session "$key" read back '
+    return 'SecureAuthStorageMigrationException: a session read back '
         'from the secure store differs from the one written; the old storage '
         'still holds it. $cleanup';
   }

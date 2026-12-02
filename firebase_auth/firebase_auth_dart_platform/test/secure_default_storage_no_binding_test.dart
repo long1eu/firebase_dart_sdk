@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'without a binding the sessions go to the fallback, with one line',
+    'without a binding the sessions are kept in memory, with one line',
     () async {
       final List<String> printed = <String>[];
       final DebugPrintCallback saved = debugPrint;
@@ -22,7 +22,7 @@ void main() {
       expect(await storage.read('key'), isNull);
       await storage.write('key', 'session');
       expect(await storage.read('key'), 'session');
-      expect(storage.usesFallback, isTrue);
+      expect(storage.usesMemory, isTrue);
       expect(
         printed.single,
         contains('WidgetsFlutterBinding.ensureInitialized()'),

@@ -26,47 +26,102 @@ OpenDatabase nativeSqliteOpener(String directory, {int? pageCacheKib}) {
     OnVersionChange? onUpgrade,
     OnVersionChange? onDowngrade,
     OnOpen? onOpen,
-  }) async {
+  }) {
     // FirebaseFirestore passes a name that is unique per app and database, not a full
     // path. Where the file lives is up to the opener.
     final File file = File('$directory/$name.db');
     final bool isNew = !file.existsSync();
     file.parent.createSync(recursive: true);
-
-    final SqliteDatabase db = SqliteDatabase._(
-      sqlite.sqlite3.open(file.path),
-      file.path,
+    return _prepare(
+      SqliteDatabase._(sqlite.sqlite3.open(file.path), file.path),
+      isNew: isNew,
+      pageCacheKib: pageCacheKib,
+      version: version,
+      onConfigure: onConfigure,
+      onCreate: onCreate,
+      onUpgrade: onUpgrade,
+      onDowngrade: onDowngrade,
+      onOpen: onOpen,
     );
-    try {
-      if (pageCacheKib != null) {
-        // A negative value is a size in KiB, a positive one a number of pages.
-        db._database.execute('PRAGMA cache_size = -$pageCacheKib');
-      }
-      // The callbacks run Firestore's schema setup and migrations. They must
-      // be called in this order and awaited before the database is returned.
-      await onConfigure?.call(db);
-
-      final int wanted = version ?? 1;
-      if (isNew) {
-        await onCreate?.call(db, wanted);
-      } else {
-        final int current = db._database.userVersion;
-        if (current < wanted) {
-          await onUpgrade?.call(db, current, wanted);
-        } else if (current > wanted) {
-          await onDowngrade?.call(db, current, wanted);
-        }
-      }
-      // The schema version is kept in `PRAGMA user_version`.
-      db._database.userVersion = wanted;
-
-      await onOpen?.call(db);
-      return db;
-    } catch (_) {
-      db.close();
-      rethrow;
-    }
   };
+}
+
+/// Returns an [OpenDatabase] that keeps each database in memory, gone when
+/// the instance that opened it terminates. Its path is `:memory:<name>`.
+OpenDatabase nativeSqliteMemoryOpener() {
+  return (
+    String name, {
+    int? version,
+    OnConfigure? onConfigure,
+    OnCreate? onCreate,
+    OnVersionChange? onUpgrade,
+    OnVersionChange? onDowngrade,
+    OnOpen? onOpen,
+  }) => _prepare(
+    _MemorySqliteDatabase(sqlite.sqlite3.openInMemory(), ':memory:$name'),
+    isNew: true,
+    pageCacheKib: null,
+    version: version,
+    onConfigure: onConfigure,
+    onCreate: onCreate,
+    onUpgrade: onUpgrade,
+    onDowngrade: onDowngrade,
+    onOpen: onOpen,
+  );
+}
+
+/// Runs Firestore's setup on the new connection [db], and closes it when
+/// that fails.
+Future<Database> _prepare(
+  SqliteDatabase db, {
+  required bool isNew,
+  required int? pageCacheKib,
+  required int? version,
+  required OnConfigure? onConfigure,
+  required OnCreate? onCreate,
+  required OnVersionChange? onUpgrade,
+  required OnVersionChange? onDowngrade,
+  required OnOpen? onOpen,
+}) async {
+  try {
+    if (pageCacheKib != null) {
+      // A negative value is a size in KiB, a positive one a number of pages.
+      db._database.execute('PRAGMA cache_size = -$pageCacheKib');
+    }
+    // The callbacks run Firestore's schema setup and migrations. They must
+    // be called in this order and awaited before the database is returned.
+    await onConfigure?.call(db);
+
+    final int wanted = version ?? 1;
+    if (isNew) {
+      await onCreate?.call(db, wanted);
+    } else {
+      final int current = db._database.userVersion;
+      if (current < wanted) {
+        await onUpgrade?.call(db, current, wanted);
+      } else if (current > wanted) {
+        await onDowngrade?.call(db, current, wanted);
+      }
+    }
+    // The schema version is kept in `PRAGMA user_version`.
+    db._database.userVersion = wanted;
+
+    await onOpen?.call(db);
+    return db;
+  } catch (_) {
+    db.close();
+    rethrow;
+  }
+}
+
+/// A database in memory: no other connection can open it, and there is no
+/// file to delete when the persistence is cleared.
+class _MemorySqliteDatabase extends SqliteDatabase
+    implements ClearableDatabase, ExclusiveDatabase {
+  _MemorySqliteDatabase(super.database, super.path) : super._();
+
+  @override
+  Future<void> clearStorage() async {}
 }
 
 /// One open SQLite connection on the Dart VM. FirebaseFirestore runs its own SQL

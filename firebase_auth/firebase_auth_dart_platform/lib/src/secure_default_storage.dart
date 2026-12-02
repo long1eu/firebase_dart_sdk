@@ -7,21 +7,38 @@ import 'package:firebase_auth_secure_storage_flutter/firebase_auth_secure_storag
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show ServicesBinding;
 
-/// Whether the line that says the sessions are kept in the fallback has been
-/// printed in this process.
-bool _fallbackAnnounced = false;
+import 'storage_path_stub.dart'
+    if (dart.library.io) 'storage_path_io.dart'
+    as path;
 
-/// Whether the line that says the sessions are kept in memory, because the
-/// marker places them in a secure store that cannot be used, has been printed
-/// in this process.
+/// Whether the line that says the session is kept in memory, because the
+/// secure store cannot be used, has been printed in this process.
 bool _memoryAnnounced = false;
 
-/// Lets the next fallback print its line again, for tests that check it.
+/// Lets the next unavailable store print its line again, for tests that check
+/// it.
 @visibleForTesting
-void resetFallbackAnnouncement() {
-  _fallbackAnnounced = false;
-  _memoryAnnounced = false;
+void resetMemoryAnnouncement() => _memoryAnnounced = false;
+
+/// Why a storage call failed, for a printed line: only text this package, the
+/// Dart SDK or the plugin's error code gives. Never `'$error'` of a
+/// [SecureAuthStorageException] or of an unknown storage: that includes free
+/// text this package does not control.
+String storageErrorReason(Object error) {
+  if (error is SecureAuthStorageException) {
+    return '${error.platform}, ${error.operation}, '
+        '${error.code ?? error.cause.runtimeType}';
+  }
+  final String text = path.isFileSystemException(error)
+      ? '$error'
+      : '${error.runtimeType}';
+  return text.replaceAll('\n', ' ');
 }
+
+/// What to do about [error], for a printed line; empty when unknown.
+String storageErrorRemedy(Object error) => error is SecureAuthStorageException
+    ? error.remedy.replaceAll('\n', ' ')
+    : '';
 
 /// Where the store stands for one [SecureDefaultStorage].
 enum _Choice {
@@ -31,8 +48,7 @@ enum _Choice {
   /// The probe succeeded: every operation goes to the secure store.
   secure,
 
-  /// The secure store is unavailable: the operations go to the fallback, or
-  /// to memory for a session the marker places in the store.
+  /// The secure store is unavailable: the sessions are kept in memory.
   unavailable,
 }
 
@@ -43,8 +59,8 @@ enum SessionMark {
   secure,
 
   /// A sign-out (or another write) did not reach the secure store: the next
-  /// run that can open the store deletes the session there before anything
-  /// reads it. Kept as `sign-out`.
+  /// run that can open the store deletes the session there, and in the old
+  /// session file, before anything reads it. Kept as `sign-out`.
   signOut,
 }
 
@@ -98,7 +114,11 @@ class SecureStoreMarker {
 /// The session file as the storage that `SecureAuthStorage` moves the
 /// sessions from: deleting a session from it (after it moved, or after a
 /// sign-out reached the store) marks it `secure` first, so that from then on
-/// the file is never read for it, even when the store cannot be opened.
+/// the file is never read for it, even when the store cannot be opened. A
+/// mark that cannot be written is printed, and the session is deleted from
+/// the file all the same: the store holds the copy that was read back, or the
+/// user signed out, and a session left in the file would move back into the
+/// store at the next start.
 class MarkingFileStorage implements AuthStorage {
   /// The session file [file], marked in [marker].
   MarkingFileStorage(this.file, this.marker);
@@ -115,14 +135,23 @@ class MarkingFileStorage implements AuthStorage {
   @override
   Future<void> write(String key, String? value) async {
     if (value == null) {
-      await marker.mark(key, SessionMark.secure);
+      try {
+        await marker.mark(key, SessionMark.secure);
+      } on Exception catch (e) {
+        debugPrint(
+          'firebase_auth_dart_platform: the marker of the secure store could '
+          'not be written (${storageErrorReason(e)}); the session is deleted '
+          'from the old session file all the same.',
+        );
+      }
     }
     await file.write(key, value);
   }
 }
 
 /// The default storage of the sessions where the platform has a secure store:
-/// the secure store, or [fallback] when that store is unavailable.
+/// the secure store, or memory when that store is unavailable. A session is
+/// never written to a file.
 ///
 /// Before the first operation, a probe decides for the whole life of the
 /// object (the default storage is one object per program): it writes a value
@@ -138,34 +167,37 @@ class MarkingFileStorage implements AuthStorage {
 /// * A step of the probe fails with a [SecureAuthStorageException] whose
 ///   `isUnavailable` is true (no plugin, no Secret Service, a locked keyring,
 ///   a macOS build without the keychain entitlement, DPAPI refusing access on
-///   Windows): the store is unavailable for the run, and nothing is written
-///   to it. A session without a mark in [marker] goes to [fallback]; a
-///   session with one is kept in memory (see below). One line per process
-///   says each.
+///   Windows): the store is unavailable for the run. Every session is kept in
+///   memory until the program ends: the app starts signed out, and neither
+///   the store nor [legacyFile] is read or written with a session. One line
+///   per process says so.
 /// * Any other failure of the probe is thrown by the operation that waited
 ///   for it; the next operation probes again.
+///
+/// [legacyFile] is the session file of earlier versions, which kept the
+/// sessions there in plaintext. With the store available, [secure] moves a
+/// session found in it into the store and deletes it from the file; when the
+/// store already holds a session, that one is returned and the file's is
+/// deleted. Nothing else reads it, and nothing writes a session to it.
 ///
 /// The [marker] (null where there is no session file) keeps, for each
 /// session key, whether its session lives in the secure store:
 ///
 /// * A session is marked `secure` before it is written to the store, and
-///   before it is deleted from the session file after it moved (a crash
-///   between the move and that delete leaves the mark, the store's copy and
-///   the file's: the next read deletes the file's).
-/// * A marked session is never read from or written to the session file. In
-///   a run where the store cannot be used, it is kept in memory only, and a
-///   write (a sign-out, or a sign-in to another account) marks it
-///   `sign-out` and deletes it from the file.
-/// * A write that fails in the store, or whose probe failed, marks a marked
-///   session `sign-out` too (`FallbackStorage` then keeps it in memory).
+///   before it is deleted from [legacyFile] after it moved (a crash between
+///   the move and that delete leaves the mark, the store's copy and the
+///   file's: the next read deletes the file's).
+/// * A marked session is never read from [legacyFile].
+/// * A write that does not reach the store (the store is unavailable, the
+///   probe failed, or the store refused the write) marks the session
+///   `sign-out` and deletes it from [legacyFile], whether it had a mark or
+///   not: what the store or the file holds is older than that write.
 /// * A session marked `sign-out` is deleted from the store, and from the
 ///   file, by the first read of the next run that can use the store, before
 ///   anything is read; it is then marked `secure`.
 ///
-/// So the session the store holds never comes back after the user signed out
-/// or signed in again in a run without it, and no refresh token of a session
-/// that lives in the store is written to the file. A session without a mark
-/// is moved from the file by [secure] as before.
+/// So the session the store or the file holds never comes back after the user
+/// signed out or signed in again in a run without the store.
 ///
 /// The probe entry is deleted in every case where it may have been written.
 /// Operations started while the probe runs wait for it. Without a services
@@ -173,19 +205,17 @@ class MarkingFileStorage implements AuthStorage {
 /// `WidgetsFlutterBinding.ensureInitialized()`), no plugin can be called, so
 /// the store counts as unavailable, without a probe.
 class SecureDefaultStorage implements AuthStorage {
-  /// A storage in [secure], or in [fallback] when [secure] is unavailable.
+  /// A storage in [secure], or in memory when [secure] is unavailable.
   ///
   /// [direct] is a storage in the same secure store and namespace as [secure]
-  /// that touches nothing else (no `migrateFrom`). [fallbackFile] is the path
-  /// of the file of [fallback] for the printed line; null when [fallback]
-  /// keeps the sessions in memory. [marker] is the marker of the secure store
-  /// next to that file, and then [secure] moves the sessions from a
-  /// [MarkingFileStorage] of [fallback]; null when there is no file.
+  /// that touches nothing else (no `migrateFrom`). [legacyFile] is the old
+  /// session file and [marker] the marker of the secure store next to it;
+  /// [secure] then moves the sessions from a [MarkingFileStorage] of that
+  /// file. Both are null when there is no file.
   SecureDefaultStorage({
     required this.secure,
     required this.direct,
-    required this.fallback,
-    required this.fallbackFile,
+    this.legacyFile,
     this.marker,
   });
 
@@ -201,41 +231,42 @@ class SecureDefaultStorage implements AuthStorage {
   /// read and written in it.
   final AuthStorage direct;
 
-  /// Where the sessions without a mark are kept when [secure] is unavailable.
-  final AuthStorage fallback;
-
-  /// The file of [fallback]; null when it is memory.
-  final String? fallbackFile;
+  /// The session file of earlier versions; null when there is none. Only
+  /// deleted from here ([_deleteFromFile]); [secure] moves the sessions out
+  /// of it. Never write a session to it.
+  final AuthStorage? legacyFile;
 
   /// The marker of the secure store; null when there is no session file.
   final SecureStoreMarker? marker;
 
-  /// The marked sessions of a run where the store cannot be used.
+  /// The sessions of a run where the store cannot be used.
   final InMemoryAuthStorage _memory = InMemoryAuthStorage();
 
   _Choice _choice = _Choice.undecided;
   Future<bool>? _deciding;
   String _reason = '';
+  String _remedy = '';
 
-  /// Whether the secure store was unavailable at the probe: the sessions go
-  /// to [fallback], or to memory when they are marked.
-  bool get usesFallback => _choice == _Choice.unavailable;
+  /// Whether the secure store was unavailable at the probe: the sessions are
+  /// kept in memory.
+  bool get usesMemory => _choice == _Choice.unavailable;
 
   @override
   Future<String?> read(String key) async {
-    final bool usable = await _decide();
-    final SessionMark? mark = await marker?.markOf(key);
-    if (!usable) {
-      if (mark == null) {
-        _announceFallback();
-        return fallback.read(key);
-      }
+    if (!await _decide()) {
       _announceMemory();
       return _memory.read(key);
     }
+    final SessionMark? mark = await marker?.markOf(key);
     switch (mark) {
       case null:
-        return secure.read(key);
+        final String? value = await secure.read(key);
+        if (value != null) {
+          // The store's session wins over a copy the file still holds (an
+          // install from before the marker): the copy is deleted now.
+          await _deleteFromFile(key);
+        }
+        return value;
       case SessionMark.signOut:
         await direct.write(key, null);
         await _deleteFromFile(key);
@@ -254,25 +285,19 @@ class SecureDefaultStorage implements AuthStorage {
     try {
       usable = await _decide();
     } on Exception {
-      await _signOutLaterIfMarked(key);
+      await _signOutLater(key);
       rethrow;
     }
-    final SecureStoreMarker? marker = this.marker;
-    final SessionMark? mark = await marker?.markOf(key);
     if (!usable) {
-      if (marker == null || mark == null) {
-        _announceFallback();
-        return fallback.write(key, value);
-      }
       _announceMemory();
       _memory.write(key, value);
-      await _signOutLater(marker, key);
+      await _signOutLater(key);
       return;
     }
     try {
-      await _writeSecure(key, value, mark);
+      await _writeSecure(key, value, await marker?.markOf(key));
     } on Exception {
-      await _signOutLaterIfMarked(key);
+      await _signOutLater(key);
       rethrow;
     }
   }
@@ -295,46 +320,44 @@ class SecureDefaultStorage implements AuthStorage {
     }
   }
 
-  /// Marks the session of [key] `sign-out` when it has a mark; a failure is
-  /// printed, because the caller rethrows the error that brought it here.
-  Future<void> _signOutLaterIfMarked(String key) async {
+  /// After a write of [key] that did not reach the secure store: marks the
+  /// session `sign-out` and deletes it from the old session file, so that
+  /// neither the store's copy nor the file's comes back at the next start.
+  /// Never throws: the session is in memory and the sign-in must not fail. A
+  /// failed mark is printed, and the file's copy is deleted all the same.
+  Future<void> _signOutLater(String key) async {
     final SecureStoreMarker? marker = this.marker;
     if (marker == null) {
       return;
     }
     try {
-      if (await marker.markOf(key) != null) {
-        await _signOutLater(marker, key);
-      }
+      await marker.mark(key, SessionMark.signOut);
     } on Exception catch (e) {
       debugPrint(
-        'firebase_auth_dart_platform: the sign-out of "$key" could not be '
-        'recorded in the marker of the secure store ($e); the session the '
-        'store holds may come back at the next start.',
+        'firebase_auth_dart_platform: a sign-in or sign-out could not be '
+        'recorded in the marker of the secure store '
+        '(${storageErrorReason(e)}); the session the store holds may come '
+        'back at the next start.',
       );
     }
-  }
-
-  Future<void> _signOutLater(SecureStoreMarker marker, String key) async {
-    await marker.mark(key, SessionMark.signOut);
     await _deleteFromFile(key);
   }
 
-  /// Deletes the session of [key] from the session file, where a marked
-  /// session must not be. A failure is printed: the file is never read for a
-  /// marked session, so nothing is restored from it.
+  /// Deletes the session of [key] from the old session file. A failure is
+  /// printed, not thrown.
   Future<void> _deleteFromFile(String key) async {
-    if (marker == null) {
+    final AuthStorage? file = legacyFile;
+    if (file == null) {
       return;
     }
     try {
-      if (await fallback.read(key) != null) {
-        await fallback.write(key, null);
+      if (await file.read(key) != null) {
+        await file.write(key, null);
       }
     } on Exception catch (e) {
       debugPrint(
-        'firebase_auth_dart_platform: the session "$key" could not be '
-        'deleted from $fallbackFile ($e); it is no longer read from there.',
+        'firebase_auth_dart_platform: a session could not be deleted from '
+        'the old session file (${storageErrorReason(e)}); delete the file.',
       );
     }
   }
@@ -354,8 +377,9 @@ class SecureDefaultStorage implements AuthStorage {
   Future<bool> _probeOnce() async {
     if (!_hasServicesBinding()) {
       _unavailable(
-        'no services binding: call WidgetsFlutterBinding.ensureInitialized() '
-        'before the first use of Firebase',
+        'no services binding',
+        'Call WidgetsFlutterBinding.ensureInitialized() before the first use '
+            'of Firebase.',
       );
       return false;
     }
@@ -365,7 +389,7 @@ class SecureDefaultStorage implements AuthStorage {
       if (!e.isUnavailable) {
         rethrow;
       }
-      _unavailable('$e');
+      _unavailable(storageErrorReason(e), storageErrorRemedy(e));
       return false;
     }
     _choice = _Choice.secure;
@@ -397,8 +421,8 @@ class SecureDefaultStorage implements AuthStorage {
 
   /// Deletes the probe entry after its read failed. That failure is what the
   /// probe reports, so a failure here is printed, not thrown over it, unless
-  /// it only repeats that the store is unavailable (the fallback line says
-  /// so already).
+  /// it only repeats that the store is unavailable (the line of
+  /// [_announceMemory] says so already).
   Future<void> _deleteProbeAfterFailure() async {
     try {
       await direct.write(probeKey, null);
@@ -406,32 +430,19 @@ class SecureDefaultStorage implements AuthStorage {
       if (!e.isUnavailable) {
         debugPrint(
           'firebase_auth_dart_platform: the probe entry of the secure store '
-          'could not be deleted ($e).',
+          'could not be deleted (${storageErrorReason(e)}).',
         );
       }
     }
   }
 
-  void _unavailable(String reason) {
+  void _unavailable(String reason, String remedy) {
     _choice = _Choice.unavailable;
-    _reason = reason.replaceAll('\n', ' ');
+    _reason = reason;
+    _remedy = remedy;
   }
 
-  void _announceFallback() {
-    if (_fallbackAnnounced) {
-      return;
-    }
-    _fallbackAnnounced = true;
-    final String? file = fallbackFile;
-    final String where = file == null
-        ? 'in memory until the program ends'
-        : 'in $file';
-    debugPrint(
-      'firebase_auth_dart_platform: the secure store is unavailable '
-      '($_reason); the sessions are kept $where instead.',
-    );
-  }
-
+  /// The one line of the process. It names no session, token or session key.
   void _announceMemory() {
     if (_memoryAnnounced) {
       return;
@@ -439,9 +450,8 @@ class SecureDefaultStorage implements AuthStorage {
     _memoryAnnounced = true;
     debugPrint(
       'firebase_auth_dart_platform: the secure store is unavailable '
-      '($_reason); the sessions it holds are not used in this run: they are '
-      'kept in memory until the program ends, and a sign-out is completed in '
-      'the store at the next start that can open it.',
+      '($_reason); the session is kept in memory until the program ends. '
+      '$_remedy To keep a session file, pass storageFor.',
     );
   }
 

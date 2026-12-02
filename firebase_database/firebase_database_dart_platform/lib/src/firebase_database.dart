@@ -10,6 +10,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database_dart/firebase_database_dart.dart' as fs;
 import 'package:firebase_database_dart_platform/src/app.dart';
+import 'package:firebase_database_dart_platform/src/default_persistence.dart';
 import 'package:firebase_database_dart_platform/src/errors.dart';
 import 'package:firebase_database_dart_platform/src/reference.dart';
 import 'package:firebase_database_platform_interface/firebase_database_platform_interface.dart';
@@ -20,6 +21,10 @@ import 'package:flutter/foundation.dart';
 /// MiB when it set none), for example
 /// `(int cacheSizeBytes) => sqlitePersistence(directory, cacheSizeBytes: cacheSizeBytes)`
 /// of `firebase_database_dart_sqlite`.
+///
+/// Without one, `FirebaseDatabaseDart.use` uses `firebase_database_dart_sqlite`
+/// in `firebase_database` under the application support directory (memory on
+/// the web and under `flutter test`; see `defaultPersistenceFor`).
 ///
 /// It is called each time an instance (app and database URL) creates a
 /// client, and only when persistence is on (see `FirebaseDatabaseDart.use`):
@@ -46,8 +51,14 @@ class DartDatabaseConfig {
   /// The App Check token provider of each FlutterFire app; see `dartAppFor`.
   final AppCheckProviderFactory? appCheckProviderFor;
 
-  /// The persistence of the clients; null runs every client in memory.
+  /// The persistence of the clients; null for the default
+  /// (`defaultPersistenceFor`: SQLite in the application support directory,
+  /// memory on the web and under `flutter test`).
   final DatabasePersistenceFactory? persistenceFor;
+
+  /// [persistenceFor], else the default; null runs every client in memory.
+  DatabasePersistenceFactory? get persistence =>
+      persistenceFor ?? defaultPersistenceFor();
 }
 
 /// The constructor arguments of one `firebase_database_dart` client, as
@@ -175,10 +186,10 @@ fs.FirebaseDatabase createClient(
 /// | `setPersistenceCacheSizeBytes` | checked (1 MiB to 100 MiB, else [ArgumentError]), stored | checked; the stored size (10 MiB when none): nothing; else ignored, one `debugPrint` |
 /// | `setLoggingEnabled` | stored | takes effect at once |
 ///
-/// A client is on disk only when `FirebaseDatabaseDart.use` was given a
-/// persistence factory, so without one `setPersistenceEnabled(true)` after
-/// the client is ignored with that line, also when it was called with
-/// `true` before.
+/// A client is on disk only when there is a persistence factory (the
+/// default one, or that of `FirebaseDatabaseDart.use`), so without one
+/// `setPersistenceEnabled(true)` after the client is ignored with that line,
+/// also when it was called with `true` before.
 class DartFirebaseDatabase extends DatabasePlatform {
   /// The instance without an app, for [DatabasePlatform.instance].
   DartFirebaseDatabase() : super();
@@ -491,7 +502,7 @@ class DartFirebaseDatabase extends DatabasePlatform {
   /// most 5 s later), so that it does not find the store still held by that
   /// client.
   DatabaseClientSettings _clientSettings() {
-    final DatabasePersistenceFactory? persistenceFor = config.persistenceFor;
+    final DatabasePersistenceFactory? persistenceFor = config.persistence;
     final bool persist = persistenceFor != null && _persistenceEnabled != false;
     fs.DatabasePersistence? persistence = persist
         ? persistenceFor(_cacheSizeBytes ?? _defaultCacheSizeBytes)
@@ -561,8 +572,9 @@ class DartFirebaseDatabase extends DatabasePlatform {
   }
 
   /// `DatabasePlatform.setPersistenceEnabled`: whether the client gets the
-  /// persistence of [DartDatabaseConfig.persistenceFor]. Persistence is on when
-  /// `use` was given a factory and the app did not disable it. Before the
+  /// persistence of [DartDatabaseConfig.persistence]. Persistence is on unless
+  /// the app disabled it, or there is no factory (the web without one given
+  /// to `use`, or `flutter test`). Before the
   /// client, each call with `true` without a factory prints a warning and the
   /// data stays in memory; it never throws. See the table of the class.
   @override
@@ -574,11 +586,11 @@ class DartFirebaseDatabase extends DatabasePlatform {
       }
       return;
     }
-    if (enabled && config.persistenceFor == null) {
+    if (enabled && config.persistence == null) {
       debugPrint(
         'firebase_database_dart_platform: setPersistenceEnabled(true) without '
-        'a persistence factory keeps the data in memory; pass '
-        'FirebaseDatabaseDart.use(persistenceFor: ...).',
+        'a persistence factory keeps the data in memory (there is no default '
+        'one on the web); pass FirebaseDatabaseDart.use(persistenceFor: ...).',
       );
     }
     _persistenceEnabled = enabled;

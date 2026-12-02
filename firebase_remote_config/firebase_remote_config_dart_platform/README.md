@@ -8,11 +8,13 @@ Remote Config and Installations REST APIs. Your app keeps the official API (`fet
 `onConfigUpdated`, ...), and the Dart clients do the work underneath, without the native Firebase SDKs.
 
 You need it for a Flutter app on Linux desktop, where `firebase_remote_config` and `firebase_core` have no
-implementation of their own: add it to `pubspec.yaml` and it registers itself. On Windows and macOS it is an opt-in
-that gives realtime updates and persistence through the same clients. It is not affiliated with or endorsed by
+implementation of their own: add it to `pubspec.yaml` and it registers itself. On Windows and macOS a direct
+dependency on it also registers itself, in place of FlutterFire's native plugin, and gives realtime updates and
+persistence through the same clients. On Android, iOS and the web it is an opt-in through
+`FirebaseRemoteConfigDart.use()`. It is not affiliated with or endorsed by
 Google or Firebase.
 
-> **Status: 0.1.0.** Run in Linux desktop builds (x86_64 Ubuntu 26.04, with this code; an earlier build on arm64
+> **Status: 0.2.0.** Run in Linux desktop builds (x86_64 Ubuntu 26.04, with this code; an earlier build on arm64
 > Debian 13) against a real project: fetch, typed values, a percentile condition and a realtime update
 > ([example](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/flutterfire_remote_config_on_linux)). Not yet on Windows or macOS desktop builds.
 
@@ -30,7 +32,7 @@ or in `pubspec.yaml`:
 dependencies:
   firebase_core: ^5.1.0
   firebase_remote_config: ^7.1.0
-  firebase_remote_config_dart_platform: ^0.1.0   # registers itself on Linux
+  firebase_remote_config_dart_platform: ^0.2.0   # registers itself on Linux, Windows and macOS
 ```
 
 It builds on the clients [`firebase_remote_config_dart`](https://pub.dev/packages/firebase_remote_config_dart) and
@@ -46,9 +48,15 @@ await remoteConfig.fetchAndActivate();
 print(remoteConfig.getString('welcome_message'));
 ```
 
-**On Windows, macOS and the other platforms**, call `FirebaseRemoteConfigDart.use()` at the start of `main()`, before
-the first use of `Firebase` or `FirebaseRemoteConfig`. There `firebase_core` keeps its native implementation, and the
-native Remote Config SDK is still built into the app, unused.
+**On Windows and macOS** nothing else is needed either, as long as the app lists this package as a direct
+dependency (as above): the Flutter tool then prefers it over the native implementation inside
+`firebase_remote_config` (which should then leave the build) and calls `FirebaseRemoteConfigDart.registerWith()` before `main()`. `firebase_core` stays native. (Proven on Windows 11 with
+the Realtime Database package of this repository, which declares Windows the same way; not run on macOS yet.) Call
+`use()` there too when you want to pass arguments; it replaces the configuration of the automatic registration.
+
+**On Android, iOS and the web**, call `FirebaseRemoteConfigDart.use()` at the start of `main()`, before the first use
+of `Firebase` or `FirebaseRemoteConfig`. There `firebase_core` keeps its native implementation, and the native Remote
+Config SDK is still built into the app, unused.
 
 ```dart
 Future<void> main() async {
@@ -70,6 +78,15 @@ Future<void> main() async {
 
 `use()` throws a `StateError` once an instance has created its clients, because the configuration is read then:
 `setDefaults` and `setConfigSettings` create them too.
+
+### An API key limited to the app
+
+On Android, `use()` has `Firebase.initializeApp` first read the running app's package name and signing SHA-1 through
+[`firebase_app_identity`](https://pub.dev/packages/firebase_app_identity) and pass them to
+`FirebaseOptions.setAndroidApp` of `firebase_app_dart`, so the requests carry them and an API key limited to the
+Android app accepts them; on iOS and macOS the `iosBundleId` of the options is sent. Nothing to call: only call
+`use()` before `Firebase.initializeApp`, as above. When the read fails, one line is printed and the requests go without
+the values ([guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md)).
 
 ### The default store
 

@@ -12,7 +12,7 @@ average ("not supported by the Firebase C++ SDK on Windows").
 
 | What | Where |
 | --- | --- |
-| `CloudFirestoreDart.use()` (memory cache) or `CloudFirestoreDart.use(openDatabase: sqliteOpener(...))` (disk cache), before the first Firestore operation | `lib/dart_firestore.dart` |
+| `CloudFirestoreDart.use()` with `Settings(persistenceEnabled: false)` (memory cache, in `lib/bootstrap.dart`) or `CloudFirestoreDart.use(openDatabase: sqliteOpener(...))` (disk cache), before the first Firestore operation | `lib/dart_firestore.dart` |
 | `Firebase.initializeApp(options: FirebaseOptions(...))` with placeholder `demo-` values, `useFirestoreEmulator(host, port)` from `--dart-define` | `lib/bootstrap.dart` |
 | A live list: `orderBy('createdAt').snapshots(includeMetadataChanges: true)` in a `StreamBuilder` | `lib/items_page.dart` |
 | Add (`add` with `FieldValue.serverTimestamp()`), edit (`update`), delete | `_add`, `_edit`, the delete button |

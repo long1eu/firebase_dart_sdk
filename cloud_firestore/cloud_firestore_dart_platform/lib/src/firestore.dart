@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import 'app.dart';
 import 'collection_reference.dart';
+import 'default_cache.dart';
 import 'document_reference.dart';
 import 'errors.dart';
 import 'load_bundle_task.dart';
@@ -20,12 +21,14 @@ import 'write_batch.dart';
 /// How the instances of [DartFirebaseFirestore] are created. Set by
 /// `CloudFirestoreDart.use`.
 class DartFirestoreConfig {
-  /// The configuration: [openDatabase] for the disk cache (memory cache when
-  /// null) and [tokenProviderFor] for the signed-in user.
+  /// The configuration: [openDatabase] for the disk cache (the default disk
+  /// cache when null) and [tokenProviderFor] for the signed-in user.
   const DartFirestoreConfig({this.openDatabase, this.tokenProviderFor});
 
   /// Opens the SQLite database of the offline cache; see
   /// `FirebaseFirestore.instanceFor(openDatabase:)` of `cloud_firestore_dart`.
+  /// Null for the default: SQLite in the application support directory, or
+  /// memory on the web and under `flutter test` (`defaultOpenDatabase`).
   final fs.OpenDatabase? openDatabase;
 
   /// The token provider of an app; see [TokenProviderFactory].
@@ -149,7 +152,7 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
       databaseId: databaseId,
       openDatabase: _settings.persistenceEnabled == false
           ? null
-          : config.openDatabase,
+          : config.openDatabase ?? defaultOpenDatabase(),
     );
     final fs.Settings settings = dartSettingsOf(_settings);
     if (firestore.settings != settings) {
@@ -167,8 +170,8 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   ///
   /// `host` may carry a port, as `useFirestoreEmulator` of `cloud_firestore`
   /// sets it (`'$host:$port'`); see [hostAndPortOf]. The disk cache is used
-  /// when an `openDatabase` function was configured and `persistenceEnabled`
-  /// is not false. The web-only settings are ignored.
+  /// unless `persistenceEnabled` is false, except on the web and under
+  /// `flutter test` without an `openDatabase` function. The web-only settings are ignored.
   @visibleForTesting
   static fs.Settings dartSettingsOf(Settings settings) {
     String host = fs.Settings.defaultHost;

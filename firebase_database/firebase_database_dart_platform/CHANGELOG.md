@@ -1,3 +1,13 @@
+## 0.2.0
+
+- **Breaking:** registers itself on macOS too (a `dartPluginClass`), as on Windows: listed as a direct dependency,
+  it replaces FlutterFire's native `firebase_database` plugin, which leaves the build on Windows; on macOS it should too, not yet run.
+- **Breaking:** persistence is on by default (the native SDKs start with it off): without `persistenceFor`, each
+  client keeps its cache and pending writes in SQLite files of `firebase_database_dart_sqlite` (now a dependency,
+  with `path_provider`) in `firebase_database` under the application support directory, found when the client opens
+  its store. `setPersistenceEnabled(false)` keeps an instance in memory, and a `persistenceFor` passed to `use()`
+  still wins. On the web, and under `flutter test`, the clients stay in memory.
+
 ## 0.1.3
 
 - **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted

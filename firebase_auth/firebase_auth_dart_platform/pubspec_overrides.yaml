@@ -7,6 +7,8 @@ dependency_overrides:
     path: ../firebase_auth_secure_storage_flutter
   firebase_app_dart:
     path: ../../firebase_core/firebase_app_dart
+  firebase_app_identity:
+    path: ../../firebase_core/firebase_app_identity
   secure_flow:
     path: ../../secure_flow/secure_flow
   cloud_firestore_dart:

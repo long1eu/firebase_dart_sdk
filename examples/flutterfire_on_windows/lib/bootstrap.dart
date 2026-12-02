@@ -64,6 +64,10 @@ Future<void> bootstrap() async {
   );
   await Firebase.initializeApp(options: demoOptions);
   final FirebaseFirestore firestore = FirebaseFirestore.instance;
+  if (!AppConfig.diskCache) {
+    // The adapter keeps a disk cache by default; this run keeps it in memory.
+    firestore.settings = const Settings(persistenceEnabled: false);
+  }
   firestore.useFirestoreEmulator(
     AppConfig.emulatorHost,
     AppConfig.emulatorPort,

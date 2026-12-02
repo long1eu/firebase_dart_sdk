@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Firebase Auth platform
   interface: the official firebase_auth API on Linux, or on any platform you
   choose.
-version: 0.2.3
+version: 0.3.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_auth/firebase_auth_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -15,17 +15,27 @@ topics:
 
 environment:
   sdk: ^3.8.0
-  flutter: '>=3.32.0'
+  # firebase_app_identity needs Flutter 3.38.
+  flutter: '>=3.38.0'
 
-# Flutter registers the plugin class before main() only on the platforms listed
-# here. Linux is the only platform where neither firebase_auth nor
-# firebase_core has an implementation of its own; elsewhere the app calls
-# FirebaseAuthDart.use() (see the README).
+# Flutter registers the plugin class before main() on the platforms listed
+# here. On Linux neither firebase_auth nor firebase_core has an
+# implementation of its own. On Windows and macOS an app that lists this
+# package as a direct dependency gets it in place of FlutterFire's native
+# firebase_auth plugin, which should then leave the build: Flutter prefers a direct
+# dependency that implements the app-facing package over that package's own
+# implementation (run for firebase_database on Windows 11 x64, Flutter 3.47.8;
+# not run on macOS yet). firebase_core stays native there. On Android, iOS and
+# the web the app calls FirebaseAuthDart.use() (see the README).
 flutter:
   plugin:
     implements: firebase_auth
     platforms:
       linux:
+        dartPluginClass: FirebaseAuthDart
+      macos:
+        dartPluginClass: FirebaseAuthDart
+      windows:
         dartPluginClass: FirebaseAuthDart
 
 dependencies:
@@ -34,11 +44,16 @@ dependencies:
   # (not published). 0.3.2 is the first version with
   # phone sign-in and BestWebAuthStorage.
   firebase_app_dart: ^0.2.4
+  # Reads the app's package name and signing SHA-1 on Android for an API key
+  # limited to the app (src/app_identity.dart). Resolved from the sibling
+  # directory through pubspec_overrides.yaml.
+  firebase_app_identity: ^0.1.0
   firebase_auth_platform_interface: ^9.1.2
   firebase_auth_providers_dart: ^0.4.4
   # The default storage of the sessions (not on the web). Resolved from the
-  # sibling directory through pubspec_overrides.yaml (not published).
-  firebase_auth_secure_storage_flutter: ^0.1.2
+  # sibling directory through pubspec_overrides.yaml (not published). 0.1.3
+  # is the first version whose exception texts have no session key.
+  firebase_auth_secure_storage_flutter: ^0.1.3
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
   flutter:

@@ -7,11 +7,15 @@
 /// `onConfigUpdated`), and the Dart clients do the work underneath, over the
 /// Remote Config and Installations REST APIs:
 ///
-/// * On Linux, where neither `firebase_remote_config` nor `firebase_core` has
-///   an implementation, adding this package is enough: Flutter calls
+/// * On Linux, where neither `firebase_remote_config` nor `firebase_core` has an
+///   implementation, adding this package is enough: Flutter calls
 ///   [FirebaseRemoteConfigDart.registerWith] before `main`.
-/// * On any other platform, call [FirebaseRemoteConfigDart.use] at the start
-///   of `main`, before the first use of Firebase, to replace the official
+/// * On Windows and macOS, the same when the app lists this package as a
+///   direct dependency: it replaces FlutterFire's native `firebase_remote_config`
+///   plugin, which should leave the build (proven on Windows only; not
+///   yet run on macOS). `firebase_core` stays native.
+/// * On Android, iOS and the web, call [FirebaseRemoteConfigDart.use] at the start of
+///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.
 ///
 /// ```dart
@@ -27,6 +31,7 @@ library;
 import 'dart:io' show Platform;
 
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
+import 'package:firebase_remote_config_dart_platform/src/app_identity.dart';
 import 'package:firebase_remote_config_dart_platform/src/core.dart';
 import 'package:firebase_remote_config_dart_platform/src/firebase_remote_config_platform.dart';
 import 'package:firebase_remote_config_platform_interface/firebase_remote_config_platform_interface.dart';
@@ -50,7 +55,8 @@ abstract final class FirebaseRemoteConfigDart {
   }
 
   /// Called by Flutter's plugin registrant on the platforms this package
-  /// declares in its pubspec (Linux only), before `main` runs. Same as [use]
+  /// declares in its pubspec (Linux, macOS and Windows), before `main`
+  /// runs. Same as [use]
   /// without arguments, except under `flutter test` (`FLUTTER_TEST` is set),
   /// where it leaves `firebase_core` alone so that `setupFirebaseCoreMocks`
   /// keeps working; a test that wants the Dart core calls [use].
@@ -83,6 +89,11 @@ abstract final class FirebaseRemoteConfigDart {
   ///   only while `firebase_core` has no other implementation; pass true to
   ///   force it (for example in tests), false to never do it.
   ///
+  /// On Android it also has `Firebase.initializeApp` read the running app's
+  /// package name and signing SHA-1 first (`firebase_app_identity`), so that
+  /// an API key limited to the app accepts the requests: call it before
+  /// `Firebase.initializeApp`.
+  ///
   /// Throws a [StateError] once an instance has created its clients: the
   /// configuration is read then.
   static void use({
@@ -103,6 +114,7 @@ abstract final class FirebaseRemoteConfigDart {
       languageCode: languageCode,
     );
     installCoreIfNeeded(force: useDartCore);
+    readAppIdentityAtInitializeApp();
     if (!isRegistered) {
       final DartFirebaseRemoteConfig platform = DartFirebaseRemoteConfig();
       FirebaseRemoteConfigPlatform.instance = platform;

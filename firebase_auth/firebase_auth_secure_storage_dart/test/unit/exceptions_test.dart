@@ -350,32 +350,41 @@ void main() {
   });
 
   group('migration messages', () {
-    test('name the step and the key', () {
+    const String key = 'firebase_auth_providers_dart:api-key:[DEFAULT]';
+
+    test('name the step and not the session key', () {
       const SecureAuthStorageMigrationIssue read =
           SecureAuthStorageMigrationIssue(
-            key: 'k',
+            key: key,
             step: MigrationStep.readOld,
             error: 'boom',
           );
       const SecureAuthStorageMigrationIssue delete =
           SecureAuthStorageMigrationIssue(
-            key: 'k',
+            key: key,
             step: MigrationStep.deleteOld,
             error: 'boom',
           );
       expect('$read', contains('could not be read from the old storage'));
       expect('$delete', contains('a copy of it remains there'));
+      expect(read.key, key);
+      for (final String text in <String>['$read', '$delete']) {
+        expect(text, isNot(contains(key)));
+        expect(text, isNot(contains('api-key')));
+      }
     });
 
-    test('the migration exception says whether the copy was deleted', () {
-      expect(
-        '${SecureAuthStorageMigrationException(key: 'k')}',
-        contains('was deleted'),
-      );
-      expect(
-        '${SecureAuthStorageMigrationException(key: 'k', cleanupError: 'x')}',
-        contains('could not be deleted (x)'),
-      );
+    test('the migration exception says whether the copy was deleted, without '
+        'the session key', () {
+      final String deleted = '${SecureAuthStorageMigrationException(key: key)}';
+      final String kept =
+          '${SecureAuthStorageMigrationException(key: key, cleanupError: 'x')}';
+      expect(deleted, contains('was deleted'));
+      expect(kept, contains('could not be deleted (x)'));
+      for (final String text in <String>[deleted, kept]) {
+        expect(text, isNot(contains(key)));
+        expect(text, isNot(contains('api-key')));
+      }
     });
   });
 }

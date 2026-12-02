@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Cloud Firestore
   platform interface: the official cloud_firestore API on Linux, or on any
   platform you choose.
-version: 0.1.4
+version: 0.2.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_firestore/cloud_firestore_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -15,30 +15,50 @@ topics:
 
 environment:
   sdk: ^3.8.0
-  flutter: '>=3.32.0'
+  # firebase_app_identity needs Flutter 3.38.
+  flutter: '>=3.38.0'
 
-# Flutter registers the plugin class before main() only on the platforms listed
-# here. Linux is the only platform where neither cloud_firestore nor
-# firebase_core has an implementation of its own; elsewhere the app calls
-# CloudFirestoreDart.use() (see the README).
+# Flutter registers the plugin class before main() on the platforms listed
+# here. On Linux neither cloud_firestore nor firebase_core has an
+# implementation of its own. On Windows and macOS an app that lists this
+# package as a direct dependency gets it in place of FlutterFire's native
+# cloud_firestore plugin, which should then leave the build: Flutter prefers a direct
+# dependency that implements the app-facing package over that package's own
+# implementation (run for firebase_database on Windows 11 x64, Flutter 3.47.8;
+# not run on macOS yet). firebase_core stays native there. On Android, iOS and
+# the web the app calls CloudFirestoreDart.use() (see the README).
 flutter:
   plugin:
     implements: cloud_firestore
     platforms:
       linux:
         dartPluginClass: CloudFirestoreDart
+      macos:
+        dartPluginClass: CloudFirestoreDart
+      windows:
+        dartPluginClass: CloudFirestoreDart
 
 dependencies:
   # Local development resolves cloud_firestore_dart and firebase_app_dart from
   # the sibling packages through pubspec_overrides.yaml (not published).
   cloud_firestore_dart: '>=0.2.0 <0.4.0'
+  # The default disk cache, and sqliteMemoryOpener for its fallback (the
+  # release after 0.1.4). Resolved from the sibling directory through
+  # pubspec_overrides.yaml.
+  cloud_firestore_dart_sqlite: ^0.1.5
   cloud_firestore_platform_interface: ^8.1.0
   collection: ^1.18.0
   firebase_app_dart: ^0.2.4
+  # Reads the app's package name and signing SHA-1 on Android for an API key
+  # limited to the app (src/app_identity.dart). Resolved from the sibling
+  # directory through pubspec_overrides.yaml.
+  firebase_app_identity: ^0.1.0
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
   flutter:
     sdk: flutter
+  # The application support directory of the default disk cache.
+  path_provider: ^2.1.6
 
 dev_dependencies:
   # The app-facing package the tests drive, as an app would.

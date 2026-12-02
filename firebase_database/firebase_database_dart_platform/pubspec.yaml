@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Realtime Database
   platform interface: the official firebase_database API on Linux, or on any
   platform you choose.
-version: 0.1.3
+version: 0.2.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_database/firebase_database_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -18,17 +18,22 @@ environment:
   sdk: ^3.12.0
   flutter: '>=3.44.0'
 
-# Flutter registers the plugin class before main() only on the platforms listed
+# Flutter registers the plugin class before main() on the platforms listed
 # here. On Linux neither firebase_database nor firebase_core has an
-# implementation of its own. On Windows, an app that lists this package as a
-# direct dependency gets it in place of the native (C++ SDK) firebase_database
-# plugin, which then leaves the build (run on Windows 11 x64, Flutter 3.47.8,
-# debug). Elsewhere the app calls FirebaseDatabaseDart.use() (see the README).
+# implementation of its own. On Windows and macOS an app that lists this
+# package as a direct dependency gets it in place of FlutterFire's native
+# firebase_database plugin, which should then leave the build: Flutter prefers a direct
+# dependency that implements the app-facing package over that package's own
+# implementation (run for firebase_database on Windows 11 x64, Flutter 3.47.8;
+# not run on macOS yet). firebase_core stays native there. On Android, iOS and
+# the web the app calls FirebaseDatabaseDart.use() (see the README).
 flutter:
   plugin:
     implements: firebase_database
     platforms:
       linux:
+        dartPluginClass: FirebaseDatabaseDart
+      macos:
         dartPluginClass: FirebaseDatabaseDart
       windows:
         dartPluginClass: FirebaseDatabaseDart
@@ -40,10 +45,15 @@ dependencies:
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
   firebase_database_dart: ^0.2.0
+  # The default persistence (not on the web). Resolved from
+  # ../firebase_database_dart_sqlite through pubspec_overrides.yaml.
+  firebase_database_dart_sqlite: ^0.2.0
   # The version firebase_database 13.1.0 resolves to at FlutterFire 6a80b1b5.
   firebase_database_platform_interface: ^0.4.3+10
   flutter:
     sdk: flutter
+  # The application support directory of the default persistence.
+  path_provider: ^2.1.6
 
 dev_dependencies:
   # Parses lib in test/public_api_lister.dart (dart:mirrors is not available
@@ -57,8 +67,6 @@ dev_dependencies:
   firebase_auth_dart_platform: ^0.2.0
   # The app-facing package the tests drive, as an app would.
   firebase_database: ^13.1.0
-  # Resolved from ../firebase_database_dart_sqlite through pubspec_overrides.yaml.
-  firebase_database_dart_sqlite: ^0.2.0
   flutter_test:
     sdk: flutter
   lints: ^6.1.0

@@ -1,3 +1,21 @@
+## 0.2.0
+
+- **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct
+  dependency, it replaces the native implementation inside `cloud_firestore`, which should leave the build (proven on Windows only; not yet run on macOS), with no code in
+  `main()`; `firebase_core` stays native. As a transitive dependency the native one still wins, and the app calls
+  `use()` as before. Not run on macOS yet.
+- **Breaking:** the offline cache is on disk by default: without `openDatabase`, SQLite files of
+  `cloud_firestore_dart_sqlite` (new dependency, with `path_provider`) in `firestore` under the application support
+  directory, found at the first open. `Settings(persistenceEnabled: false)` keeps an instance in memory, and an
+  `openDatabase` passed to `use()` still wins. On the web, and under `flutter test`, the cache stays in memory (on the
+  web SQLite needs `setup_web` of `cloud_firestore_dart_sqlite`). When that cache cannot be opened, the instance keeps
+  it in SQLite in memory (`sqliteMemoryOpener()`, new in `cloud_firestore_dart_sqlite`) and prints one line.
+- On Android, `use()` has `Firebase.initializeApp` first read the app's package name and signing SHA-1 through
+  `firebase_app_identity` (new dependency) and pass them to `FirebaseOptions.setAndroidApp`, once, so that an API key
+  limited to the app accepts the requests. The app no longer calls `AppIdentity.setAndroidApp()` itself; it calls
+  `use()` before `Firebase.initializeApp`. Nothing changes on other platforms or under `flutter test`.
+- Needs Flutter 3.38 (that of `firebase_app_identity`).
+
 ## 0.1.4
 
 - **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted

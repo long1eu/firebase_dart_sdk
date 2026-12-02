@@ -9,7 +9,11 @@
 /// * On Linux, where neither `firebase_auth` nor `firebase_core` has an
 ///   implementation, adding this package is enough: Flutter calls
 ///   [FirebaseAuthDart.registerWith] before `main`.
-/// * On any other platform, call [FirebaseAuthDart.use] at the start of
+/// * On Windows and macOS, the same when the app lists this package as a
+///   direct dependency: it replaces FlutterFire's native `firebase_auth`
+///   plugin, which should leave the build (proven on Windows only; not
+///   yet run on macOS). `firebase_core` stays native.
+/// * On Android, iOS and the web, call [FirebaseAuthDart.use] at the start of
 ///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.
 ///
@@ -38,6 +42,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 
 import 'src/convert.dart' show guard, passwordValidationStatusOf;
+import 'src/app_identity.dart';
 import 'src/core.dart';
 import 'src/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/src/phone.dart';
@@ -80,13 +85,14 @@ abstract final class FirebaseAuthDart {
   }
 
   /// Called by Flutter's plugin registrant on the platforms this package
-  /// declares in its pubspec (Linux only), before `main` runs. Same as [use]
+  /// declares in its pubspec (Linux, macOS and Windows), before `main`
+  /// runs. Same as [use]
   /// without arguments.
   ///
   /// Under `flutter test` (`FLUTTER_TEST` is set) it installs neither the
   /// Dart `firebase_core`, so that `setupFirebaseCoreMocks` keeps working, nor
-  /// the session file: each app keeps its session in memory, so that tests do
-  /// not share a file. A test that wants either calls [use].
+  /// the default storage: each app keeps its session in memory, so that tests
+  /// need no secure storage plugin. A test that wants either calls [use].
   static void registerWith() {
     if (runningUnderFlutterTest()) {
       use(
@@ -111,10 +117,11 @@ abstract final class FirebaseAuthDart {
   ///   earlier versions ([defaultSessionFile]) moves there at its first read.
   ///   When a probe (write, read back, delete) before the first operation
   ///   finds the store unavailable (no Secret Service, a locked keyring, a
-  ///   macOS build without the keychain entitlement), the
-  ///   sessions are kept in that file for the run instead (memory where there
-  ///   is none), and one line says so. On the web it is memory. To keep the
-  ///   file, return `FileAuthStorage(defaultSessionFile()!)`.
+  ///   macOS build without the keychain entitlement), the session is kept in
+  ///   memory until the program ends, never in a file: the user signs in
+  ///   again at the next start, and one line says so. On the web it is the
+  ///   best storage of the browser. A session is written to a file only when
+  ///   this returns one, for example `FileAuthStorage(defaultSessionFile()!)`.
   /// * [httpClient] sends the requests (for tests and proxies); by default
   ///   each app's client creates its own.
   /// * [useDartCore] replaces the implementation of `firebase_core` with a
@@ -169,6 +176,11 @@ abstract final class FirebaseAuthDart {
   /// widget in the page; elsewhere it renders nothing and the proof is
   /// [appVerification]) with those of this package.
   ///
+  /// On Android it also has `Firebase.initializeApp` read the running app's
+  /// package name and signing SHA-1 first (`firebase_app_identity`), so that
+  /// an API key limited to the app accepts the requests: call it before
+  /// `Firebase.initializeApp`.
+  ///
   /// Throws a [StateError] when the instance of an app has already been
   /// created: the configuration is read then.
   static void use({
@@ -202,6 +214,7 @@ abstract final class FirebaseAuthDart {
       recaptchaEnterprise: recaptchaEnterprise,
     );
     installCoreIfNeeded(force: useDartCore);
+    readAppIdentityAtInitializeApp();
     if (!isRegistered) {
       final DartFirebaseAuth platform = DartFirebaseAuth();
       FirebaseAuthPlatform.instance = platform;

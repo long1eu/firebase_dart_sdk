@@ -11,7 +11,7 @@ Firebase.
 `FirebaseUserAuth` uses it only when the app passes it. It needs Flutter; a command line tool or a server keeps
 `FileAuthStorage`.
 
-> **Status: 0.1.2.** Unit-tested with `flutter test` against a fake of the plugin's method channel. On
+> **Status: 0.1.3.** Unit-tested with `flutter test` against a fake of the plugin's method channel. On
 > macOS, the six integration tests of `example/` pass against the real data-protection keychain in a Developer ID
 > signed build on a GitHub-hosted runner (see [Signed integration tests](#signed-integration-tests)). It has not yet
 > run in CI against the iOS Keychain, the Android Keystore, a Secret Service or DPAPI.
@@ -20,7 +20,7 @@ Firebase.
 
 ```yaml
 dependencies:
-  firebase_auth_secure_storage_flutter: ^0.1.2
+  firebase_auth_secure_storage_flutter: ^0.1.3
 ```
 
 With `firebase_auth_dart_platform` there is nothing to do: it is the default. Pass your own only to change its
@@ -126,8 +126,8 @@ uses this storage by default catches to choose what to do (memory, a file, or sh
 The shim's default storage is a `SecureAuthStorage` with the shim's session file as `migrateFrom`. Before the first
 operation of the run, the shim probes the store (writes, reads back and deletes `<namespace>/.probe`): a read alone
 cannot tell, because a macOS build without the entitlement reads a missing key as null and fails only at a write.
-When a step fails with `isUnavailable`, the shim keeps that run's sessions in the session file (memory on Android and
-iOS) and prints one line; other errors are thrown. It wraps that storage, like whatever `storageFor`
+When a step fails with `isUnavailable`, the shim keeps that run's sessions in memory, never in a file, and prints
+one line; other errors are thrown. It wraps that storage, like whatever `storageFor`
 returns, in its `FallbackStorage`:
 
 * A failed **write** (sign-in, token refresh, sign-out) is caught there: the session is kept in memory for the rest

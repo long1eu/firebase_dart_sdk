@@ -11,7 +11,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
         ObservableAuthStorage,
         WebAuthStorage;
 import 'package:firebase_auth_secure_storage_flutter/firebase_auth_secure_storage_flutter.dart'
-    show SecureAuthStorage;
+    show MigrationStep, SecureAuthStorage, SecureAuthStorageMigrationIssue;
 import 'package:flutter/foundation.dart';
 
 import 'secure_default_storage.dart';
@@ -26,7 +26,8 @@ export 'storage_path_stub.dart'
 AuthStorage? _defaultStorage;
 
 /// The storage of the sessions when the app passes none: the secure store of
-/// the platform ([secureDefaultStorage]), except on the web, where it is the
+/// the platform, or memory when that store is unavailable
+/// ([secureDefaultStorage]), except on the web, where it is the
 /// best storage of the browser ([BestWebAuthStorage]: IndexedDB, else
 /// `localStorage`, else memory).
 ///
@@ -37,8 +38,9 @@ AuthStorage defaultStorage() =>
     _defaultStorage ??= defaultStorageFor(web: kIsWeb);
 
 /// What [defaultStorage] creates: [webStorage] (by default a
-/// [BestWebAuthStorage]) when [web] is true, else [secureDefaultStorage] in
-/// the default session file. Nothing is read or written here.
+/// [BestWebAuthStorage]) when [web] is true, else [secureDefaultStorage] with
+/// the session file of earlier versions to move from. Nothing is read or
+/// written here.
 @visibleForTesting
 AuthStorage defaultStorageFor({
   required bool web,
@@ -108,20 +110,22 @@ AuthStorage initialStorage({
   return stored == null ? persistent : session;
 }
 
-/// A [SecureDefaultStorage]: a [SecureAuthStorage] that moves the sessions
-/// found in [sessionFile] (see `defaultSessionFile`) into the secure store,
-/// with that file (or memory when [sessionFile] is null) as the fallback for
-/// a run where the secure store is unavailable, and the marker of the secure
-/// store at `<sessionFile>.secure`. A second `SecureAuthStorage` in the same
-/// namespace, without `migrateFrom`, serves the probe and the sessions the
-/// marker places in the store, so that it never touches the file.
+/// A [SecureDefaultStorage]: the secure store, or memory for a run where the
+/// secure store is unavailable. Never a file.
+///
+/// [sessionFile] (see `defaultSessionFile`) is the file where earlier
+/// versions kept the sessions in plaintext: with the store available, a
+/// session found there moves into the store and is deleted from the file.
+/// It is passed as `legacyFile` only: nothing writes a session to it. The
+/// marker of the secure store is at `<sessionFile>.secure`. A second
+/// `SecureAuthStorage` in the same namespace, without `migrateFrom`, serves
+/// the probe and the sessions the marker places in the store, so that it
+/// never touches the file.
 SecureDefaultStorage secureDefaultStorage(String? sessionFile) {
   if (sessionFile == null) {
     return SecureDefaultStorage(
       secure: SecureAuthStorage(),
       direct: SecureAuthStorage(),
-      fallback: InMemoryAuthStorage(),
-      fallbackFile: null,
     );
   }
   final FileAuthStorage file = FileAuthStorage(sessionFile);
@@ -129,11 +133,29 @@ SecureDefaultStorage secureDefaultStorage(String? sessionFile) {
     FileAuthStorage('$sessionFile.secure'),
   );
   return SecureDefaultStorage(
-    secure: SecureAuthStorage(migrateFrom: MarkingFileStorage(file, marker)),
+    secure: SecureAuthStorage(
+      migrateFrom: MarkingFileStorage(file, marker),
+      onMigrationIssue: _printMigrationIssue,
+    ),
     direct: SecureAuthStorage(),
-    fallback: file,
-    fallbackFile: sessionFile,
+    legacyFile: file,
     marker: marker,
+  );
+}
+
+/// Prints a step of the move out of the old session file that failed,
+/// without the session key (it contains the API key).
+void _printMigrationIssue(SecureAuthStorageMigrationIssue issue) {
+  final String what = switch (issue.step) {
+    MigrationStep.readOld =>
+      'read from the old session file; it was not moved to the secure store',
+    MigrationStep.deleteOld =>
+      'deleted from the old session file; a copy of it remains there: delete '
+          'the file',
+  };
+  debugPrint(
+    'firebase_auth_dart_platform: a session could not be $what '
+    '(${storageErrorReason(issue.error)}).',
   );
 }
 
@@ -141,12 +163,13 @@ SecureDefaultStorage secureDefaultStorage(String? sessionFile) {
 /// with memory behind it.
 ///
 /// When a write to the storage of the app fails (the secure store refused it,
-/// or the session file of the fallback cannot be written), the session is
-/// kept in memory for the rest of the run, so that the sign-in still succeeds,
-/// and the failure is printed once. A failed read is not caught: the restore
-/// fails, the app starts signed out and the error reaches `authStateReady()`.
-/// A secure store that is unavailable from the start never gets here: the
-/// default storage ([SecureDefaultStorage]) moves to its fallback first.
+/// or the file of a `FileAuthStorage` the app passed cannot be written), the
+/// session is kept in memory for the rest of the run, so that the sign-in
+/// still succeeds, and the failure is printed once. A failed read is not
+/// caught: the restore fails, the app starts signed out and the error reaches
+/// `authStateReady()`. A secure store that is unavailable from the start
+/// never gets here: the default storage ([SecureDefaultStorage]) keeps the
+/// session in memory itself.
 ///
 /// The client itself rethrows a failed write (and stores the session again at
 /// the next change); the official plugins never fail a sign-in because the
@@ -194,9 +217,13 @@ class FallbackStorage implements AuthStorage {
     } on Exception catch (e) {
       _persistentFailed = true;
       _memory.write(key, value);
+      // Not '$e': the text of a plugin or of the app's own storage is not
+      // this package's to print.
       debugPrint(
-        'firebase_auth_dart_platform: the session could not be stored ($e); '
-        'it is kept in memory until the program ends.',
+        'firebase_auth_dart_platform: the session could not be stored '
+                '(${storageErrorReason(e)}); it is kept in memory until the program '
+                'ends. ${storageErrorRemedy(e)}'
+            .trimRight(),
       );
     }
   }

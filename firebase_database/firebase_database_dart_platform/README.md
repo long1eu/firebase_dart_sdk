@@ -9,11 +9,11 @@ client does the work underneath, without the native Firebase SDKs.
 
 It is for a Flutter app on Linux desktop, where `firebase_database` and `firebase_core` have no implementation of
 their own: FlutterFire has no Linux plugin for `firebase_database`, so this package is the only implementation there,
-and adding the dependency registers it. On Windows FlutterFire has its own plugin (built on the Firebase C++ SDK); an
-app that lists this package as a direct dependency gets this package in its place. On the other platforms it is an
-opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
+and adding the dependency registers it. On Windows and macOS FlutterFire has its own plugin (built on the Firebase C++
+SDK on Windows); an app that lists this package as a direct dependency gets this package in its place. On Android,
+iOS and the web it is an opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
 
-> **Status: 0.1.3** (first version 0.1.0; the counts below are from the first-version runs) ([differences](#how-it-differs-from-the-official-plugin)). What ran and what did not:
+> **Status: 0.2.0** (first version 0.1.0; the counts below are from the first-version runs) ([differences](#how-it-differs-from-the-official-plugin)). What ran and what did not:
 >
 > - The client underneath, `firebase_database_dart`, passes its own suites (2,645 tests on the Dart VM) and its tests
 >   against the Database emulator.
@@ -37,7 +37,7 @@ opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endors
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.3
+  firebase_database_dart_platform: ^0.2.0
 ```
 
 **On Linux** nothing else is needed for the emulator or open rules: Flutter calls `FirebaseDatabaseDart.registerWith()`
@@ -50,11 +50,12 @@ await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 await FirebaseDatabase.instance.ref('notes/today').set('Hello');
 ```
 
-**On Windows**, list the package as a direct dependency (as above): it then replaces FlutterFire's native
-`firebase_database` plugin (the C++ SDK), which leaves the build, and registers before `main()` as on Linux: the
-generated plugin registrant calls `FirebaseDatabaseDart.registerWith()`. `firebase_core` stays native.
+**On Windows and macOS**, list the package as a direct dependency (as above): it then replaces FlutterFire's native
+`firebase_database` plugin (the C++ SDK on Windows), which leaves the build, and registers before `main()` as on
+Linux: the generated plugin registrant calls `FirebaseDatabaseDart.registerWith()`. `firebase_core` stays native.
+Run on Windows 11; macOS declares it the same way and has not run yet.
 
-**On any other platform**, call `FirebaseDatabaseDart.use()` at the start of `main()`, before the first use of
+**On Android, iOS and the web**, call `FirebaseDatabaseDart.use()` at the start of `main()`, before the first use of
 `Firebase` or `FirebaseDatabase`. There `firebase_core` keeps its native implementation, and the native Realtime
 Database SDK is still built into the app, unused.
 
@@ -116,7 +117,7 @@ Without it, or when it returns null, the connection sends no App Check token.
 | --- | --- | --- |
 | `tokenProviderFor` | none: no user | Returns the token provider of a FlutterFire app; called when a client is created and the app has no token provider yet (below). |
 | `appCheckProviderFor` | none: no App Check token | Returns the App Check token provider of a FlutterFire app; called as `tokenProviderFor` is. |
-| `persistenceFor` | none: memory only | A `DatabasePersistenceFactory`: returns the client's `DatabasePersistence` for the cache size the app set (below). |
+| `persistenceFor` | SQLite in the application support directory; memory on the web | A `DatabasePersistenceFactory`: returns the client's `DatabasePersistence` for the cache size the app set (below). |
 | `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept. Pass `true` for any platform (tests), `false` to never do it. |
 
 `use()` throws a `StateError` once an instance has created its client, because the configuration is read then.
@@ -135,14 +136,21 @@ have: `onConnected`, `isConnected`, `serverTimeOffset`, `onChildEvents`, `close`
 
 ### Persistence
 
-The clients keep their data in memory unless `use` was given `persistenceFor`, a function from the cache size to a
-`DatabasePersistence`. The disk one comes from `firebase_database_dart_sqlite` (this package does not depend on it).
-The function is called each time an instance (app and database URL) creates a client, at the first use and again
-after the app was deleted, with the size of `FirebaseDatabase.setPersistenceCacheSizeBytes`, 10 MiB when the app set
-none. The client keys the cache by app name and database URL, so one directory serves every app.
+Persistence is **on by default** (the native SDKs start with it off): each client keeps its cache and pending writes
+in SQLite files of [`firebase_database_dart_sqlite`](https://pub.dev/packages/firebase_database_dart_sqlite) in
+`firebase_database` under the application support directory (`getApplicationSupportDirectory()` of `path_provider`),
+found when the client opens its store. The app writes no path code. On the web there is no default (that package does
+not run there) and the clients keep their data in memory; so do they under `flutter test`.
 
-- `setPersistenceEnabled(false)` turns it off for an instance; `setPersistenceEnabled(true)` without
-  `persistenceFor` prints a warning and stays in memory.
+Pass `persistenceFor`, a function from the cache size to a `DatabasePersistence`, for another directory or store, for
+example `(int size) => sqlitePersistence(directory, cacheSizeBytes: size)`. The function is called each time an
+instance (app and database URL) creates a client, at the first use and again after the app was deleted, with the size
+of `FirebaseDatabase.setPersistenceCacheSizeBytes`, 10 MiB when the app set none. The client keys the cache by app name
+and database URL, so one directory serves every app.
+
+- `setPersistenceEnabled(false)` keeps an instance in memory; call it before the first use of that instance.
+  `setPersistenceEnabled(true)` without a factory (on the web without `persistenceFor`) prints a warning and stays in
+  memory.
 - With persistence, pending writes survive a restart and are sent again (at least once). Transactions and
   `onDisconnect` registrations do not: they are memory only. Register `onDisconnect` writes again when the client
   reconnects (`clientFor(app).onConnected`).
@@ -273,7 +281,8 @@ that same object. With `applyLocally: false`, listeners see no local event befor
   The instances and their settings stay with the earlier app, are not replaced and are never released, so the name
   throws for the rest of the process unless it is created again with the earlier options; use another app name or
   restart.
-- **Persistence is injected** as a factory from the cache size (`persistenceFor`), not switched on by the native SDK.
+- **Persistence is on by default** (SQLite in the application support directory, memory on the web), where the
+  native SDKs start with it off; `persistenceFor` replaces the store with a factory from the cache size.
 - **References are made without the client**: `ref`, `child`, `parent`, `root`, `key`, `path` and `onDisconnect()`
   only build a location. So an invalid key, `ref('a.b')`, is reported at the first read or write of it (an
   `ArgumentError`), not when the reference is made.
@@ -314,7 +323,8 @@ that same object. With `applyLocally: false`, listeners see no local event befor
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first. FlutterFire has no Linux plugin for `firebase_database`. Run on Linux x64 (Debian 13 container): the example app builds and passes its 4 integration tests under a virtual display |
 | Windows | automatic when a direct dependency (`dartPluginClass`) | replaces FlutterFire's native plugin (C++ SDK); `firebase_core` stays native. Run on Windows 11 x64, Flutter 3.47.8, debug: the example app passes its 4 integration tests against the emulator |
-| macOS, Android, iOS | `FirebaseDatabaseDart.use()` | `firebase_core` and the native SDK stay in the build |
+| macOS | automatic when a direct dependency (`dartPluginClass`) | replaces FlutterFire's native plugin, which should leave the build (proven on Windows only); `firebase_core` stays native; not run yet |
+| Android, iOS | `FirebaseDatabaseDart.use()` | `firebase_core` and the native SDK stay in the build |
 | Web | not supported | use the official plugin |
 
 Under `flutter test`, the registration on Linux leaves `firebase_core` alone, so that `setupFirebaseCoreMocks` keeps

@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `sqliteMemoryOpener()` (the Dart VM and Flutter) keeps each database in SQLite in memory, for a fallback when
+  the files of `sqliteOpener` cannot be used. No migration.
 - `SqliteWebOptions` groups the browser settings: `sqliteOpener(web: SqliteWebOptions(opfsWorker: ...))`. The flat
   `sqlite3Wasm`, `opfsWorker`, `storagePrefix`, `lockTimeout` and `acceptIndexedDbWriteLoss` arguments keep working;
   passing `web` together with one of them is an `ArgumentError`. Migration: move the flat arguments into

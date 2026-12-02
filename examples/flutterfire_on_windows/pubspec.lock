@@ -58,28 +58,25 @@ packages:
     source: hosted
     version: "7.2.0"
   cloud_firestore_dart:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: cloud_firestore_dart
-      sha256: "0f4906126181519b53a65bcd2a0b87bdd424bb93a2a83b237e33df512ece4345"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.3.2"
+      path: "../../cloud_firestore/cloud_firestore_dart"
+      relative: true
+    source: path
+    version: "0.3.4"
   cloud_firestore_dart_platform:
     dependency: "direct main"
     description:
-      name: cloud_firestore_dart_platform
-      sha256: "8f672ae72ec7bc68e571a5728540d9889cb05230d4e818731cb214ea2ba128fb"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.4"
+      path: "../../cloud_firestore/cloud_firestore_dart_platform"
+      relative: true
+    source: path
+    version: "0.2.0"
   cloud_firestore_dart_sqlite:
     dependency: "direct main"
     description:
-      name: cloud_firestore_dart_sqlite
-      sha256: cd2e78434eae8daa497e0a52ebb36361f14023fa0b93a05021566b2ee4f066a7
-      url: "https://pub.dev"
-    source: hosted
+      path: "../../cloud_firestore/cloud_firestore_dart_sqlite"
+      relative: true
+    source: path
     version: "0.1.4"
   cloud_firestore_platform_interface:
     dependency: transitive
@@ -146,13 +143,19 @@ packages:
     source: hosted
     version: "7.0.1"
   firebase_app_dart:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: firebase_app_dart
-      sha256: "3bbe907cdef22c49676c0e7af99f4b893954f53c57ed0bea48d002551f529bec"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../../firebase_core/firebase_app_dart"
+      relative: true
+    source: path
     version: "0.2.4"
+  firebase_app_identity:
+    dependency: "direct overridden"
+    description:
+      path: "../../firebase_core/firebase_app_identity"
+      relative: true
+    source: path
+    version: "0.1.0"
   firebase_core:
     dependency: "direct main"
     description:
@@ -363,10 +366,10 @@ packages:
     dependency: transitive
     description:
       name: matcher
-      sha256: "31bd099b47c10cd1aeb55146a2d46ce0277630ecef3f7dae54ad7873f36696cd"
+      sha256: dc0b7dc7651697ea4ff3e69ef44b0407ea32c487a39fff6a4004fa585e901861
       url: "https://pub.dev"
     source: hosted
-    version: "0.12.20"
+    version: "0.12.19"
   material_color_utilities:
     dependency: transitive
     description:
@@ -379,10 +382,10 @@ packages:
     dependency: transitive
     description:
       name: meta
-      sha256: "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9"
+      sha256: "1741988757a65eb6b36abe716829688cf01910bbf91c34354ff7ec1c3de2b349"
       url: "https://pub.dev"
     source: hosted
-    version: "1.19.0"
+    version: "1.18.0"
   native_toolchain_c:
     dependency: transitive
     description:
@@ -592,10 +595,10 @@ packages:
     dependency: transitive
     description:
       name: test_api
-      sha256: "2a122cbe059f8b610d3a5415f42e255b6c17b1f21eee1d960f31080237fb4f11"
+      sha256: "949a932224383300f01be9221c39180316445ecb8e7547f70a41a35bf421fb9e"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.12"
+    version: "0.7.11"
   typed_data:
     dependency: transitive
     description:
@@ -608,10 +611,10 @@ packages:
     dependency: transitive
     description:
       name: vector_math
-      sha256: fa49e1674cb84acb900141714e6c6e1f9ae099827c24d141430ff6819db4e1bc
+      sha256: d530bd74fea330e6e364cda7a85019c434070188383e1cd8d9777ee586914c5b
       url: "https://pub.dev"
     source: hosted
-    version: "2.4.4"
+    version: "2.2.0"
   vm_service:
     dependency: transitive
     description:

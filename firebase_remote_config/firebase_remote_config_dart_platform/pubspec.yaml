@@ -2,7 +2,7 @@ name: firebase_remote_config_dart_platform
 description: >-
   FlutterFire Remote Config on the pure-Dart client: realtime updates and
   persistence on Linux, Windows and macOS.
-version: 0.1.0
+version: 0.2.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_remote_config/firebase_remote_config_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -16,22 +16,35 @@ environment:
   sdk: ^3.12.0
   flutter: '>=3.44.0'
 
-# Flutter registers the plugin class before main() only on the platforms listed
-# here. Linux is the only platform where neither firebase_remote_config nor
-# firebase_core has an implementation of its own; elsewhere the app calls
-# FirebaseRemoteConfigDart.use() (see the README).
+# Flutter registers the plugin class before main() on the platforms listed
+# here. On Linux neither firebase_remote_config nor firebase_core has an
+# implementation of its own. On Windows and macOS an app that lists this
+# package as a direct dependency gets it in place of FlutterFire's native
+# firebase_remote_config plugin, which should then leave the build: Flutter prefers a direct
+# dependency that implements the app-facing package over that package's own
+# implementation (run for firebase_database on Windows 11 x64, Flutter 3.47.8;
+# not run on macOS yet). firebase_core stays native there. On Android, iOS and
+# the web the app calls FirebaseRemoteConfigDart.use() (see the README).
 flutter:
   plugin:
     implements: firebase_remote_config
     platforms:
       linux:
         dartPluginClass: FirebaseRemoteConfigDart
+      macos:
+        dartPluginClass: FirebaseRemoteConfigDart
+      windows:
+        dartPluginClass: FirebaseRemoteConfigDart
 
 dependencies:
   # Local development resolves firebase_app_dart, firebase_installations_dart
   # and firebase_remote_config_dart from the sibling packages through
   # pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart: ^0.2.4
+  # Reads the app's package name and signing SHA-1 on Android for an API key
+  # limited to the app (src/app_identity.dart). Resolved from the sibling
+  # directory through pubspec_overrides.yaml.
+  firebase_app_identity: ^0.1.0
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
   firebase_installations_dart: ^0.1.0

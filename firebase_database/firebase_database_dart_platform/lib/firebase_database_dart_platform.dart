@@ -9,12 +9,15 @@
 /// * On Linux, where neither `firebase_database` nor `firebase_core` has an
 ///   implementation, adding this package is enough: Flutter calls
 ///   [FirebaseDatabaseDart.registerWith] before `main`. That registration
-///   has no token provider and no persistence: the connection carries no
-///   user and keeps its data in memory, unless `main` calls
-///   [FirebaseDatabaseDart.use] with them before the first use.
-/// * On Windows, the same when the app lists this package as a direct
-///   dependency: it replaces the native `firebase_database` plugin.
-/// * On any other platform, call [FirebaseDatabaseDart.use] at the start of
+///   has no token provider and the default persistence: the connection
+///   carries no user and keeps its data in SQLite in the application support
+///   directory, unless `main` calls [FirebaseDatabaseDart.use] with other
+///   settings before the first use.
+/// * On Windows and macOS, the same when the app lists this package as a
+///   direct dependency: it replaces FlutterFire's native `firebase_database`
+///   plugin, which should leave the build (proven on Windows only; not
+///   yet run on macOS). `firebase_core` stays native.
+/// * On Android, iOS and the web, call [FirebaseDatabaseDart.use] at the start of
 ///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.
 ///
@@ -61,7 +64,8 @@ abstract final class FirebaseDatabaseDart {
   }
 
   /// Called by Flutter's plugin registrant on the platforms this package
-  /// declares in its pubspec (Linux and Windows), before `main` runs. Same as
+  /// declares in its pubspec (Linux, macOS and Windows), before `main`
+  /// runs. Same as
   /// [use] without arguments, except under `flutter test` (`FLUTTER_TEST` is
   /// set), where it leaves `firebase_core` alone so that
   /// `setupFirebaseCoreMocks` keeps working; a test that wants the Dart core
@@ -100,10 +104,13 @@ abstract final class FirebaseDatabaseDart {
   ///   `firebase_app_check`). Called as [tokenProviderFor] is, when the
   ///   `firebase_app_dart` app has no App Check provider yet.
   /// * [persistenceFor] makes the clients keep their cache and pending writes
-  ///   on disk (see [DatabasePersistenceFactory]); without it every client is
+  ///   on disk (see [DatabasePersistenceFactory]). Without it they use
+  ///   `firebase_database_dart_sqlite` in `firebase_database` under the
+  ///   application support directory (`path_provider`), found when a client
+  ///   opens its store; on the web, and under `flutter test`, every client is
   ///   in memory. `FirebaseDatabase.setPersistenceEnabled(false)` turns it
-  ///   off for an instance; `setPersistenceEnabled(true)` without it prints a
-  ///   warning and stays in memory.
+  ///   off for an instance; `setPersistenceEnabled(true)` without a factory
+  ///   (on the web) prints a warning and stays in memory.
   /// * [useDartCore] replaces the implementation of `firebase_core` with a
   ///   small pure-Dart one, only while `firebase_core` has its default
   ///   method-channel implementation (a core another package installed is

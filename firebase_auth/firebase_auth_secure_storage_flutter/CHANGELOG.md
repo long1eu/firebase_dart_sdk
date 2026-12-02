@@ -1,3 +1,11 @@
+## Unreleased
+
+The version in `pubspec.yaml` is already 0.1.3, so that `firebase_auth_dart_platform` can require it.
+
+- `SecureAuthStorageMigrationIssue.toString()` and `SecureAuthStorageMigrationException.toString()` no longer
+  include the session key, which contains the API key of the app, so the line `SecureAuthStorage` prints for a failed
+  migration step does not show it. The `key` field of both is unchanged.
+
 ## 0.1.2
 
 - The package description is shorter (180 characters at most), as pub.dev scores it.

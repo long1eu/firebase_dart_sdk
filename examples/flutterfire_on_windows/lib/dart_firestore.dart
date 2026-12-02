@@ -14,7 +14,8 @@ import 'package:path_provider/path_provider.dart';
 ///
 /// With [diskCache] the offline cache is kept in SQLite files under
 /// [directory] (or the application support directory when it is empty);
-/// otherwise it is in memory.
+/// otherwise `bootstrap` keeps it in memory (the adapter's default would be
+/// SQLite in the application support directory).
 Future<void> useDartFirestore({
   required bool diskCache,
   String directory = '',

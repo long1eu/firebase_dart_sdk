@@ -8,7 +8,11 @@
 /// * On Linux, where neither `cloud_firestore` nor `firebase_core` has an
 ///   implementation, adding this package is enough: Flutter calls
 ///   [CloudFirestoreDart.registerWith] before `main`.
-/// * On any other platform, call [CloudFirestoreDart.use] at the start of
+/// * On Windows and macOS, the same when the app lists this package as a
+///   direct dependency: it replaces FlutterFire's native `cloud_firestore`
+///   plugin, which should leave the build (proven on Windows only; not
+///   yet run on macOS). `firebase_core` stays native.
+/// * On Android, iOS and the web, call [CloudFirestoreDart.use] at the start of
 ///   `main`, before the first use of Firebase, to replace the official
 ///   implementation.
 ///
@@ -28,6 +32,7 @@ import 'package:firebase_core_platform_interface/firebase_core_platform_interfac
 import 'package:flutter/foundation.dart';
 
 import 'src/app.dart';
+import 'src/app_identity.dart';
 import 'src/core.dart';
 import 'src/field_value_factory.dart';
 import 'src/firestore.dart';
@@ -54,7 +59,8 @@ abstract final class CloudFirestoreDart {
   }
 
   /// Called by Flutter's plugin registrant on the platforms this package
-  /// declares in its pubspec (Linux only), before `main` runs. Same as [use]
+  /// declares in its pubspec (Linux, macOS and Windows), before `main`
+  /// runs. Same as [use]
   /// without arguments.
   static void registerWith() => use();
 
@@ -63,8 +69,13 @@ abstract final class CloudFirestoreDart {
   /// `FirebaseFirestore` is used; calling it again changes the configuration.
   ///
   /// * [openDatabase] opens the SQLite database of the offline cache (see
-  ///   `FirebaseFirestore.instanceFor` of `cloud_firestore_dart`). Without it the
-  ///   cache is in memory, whatever `Settings.persistenceEnabled` says.
+  ///   `FirebaseFirestore.instanceFor` of `cloud_firestore_dart`). Without it
+  ///   the cache is in SQLite files in `firestore` under the application
+  ///   support directory (`path_provider`), found at the first open; on the
+  ///   web, and under `flutter test`, it is in memory (on the web pass a
+  ///   `sqliteOpener()` of `cloud_firestore_dart_sqlite` after its
+  ///   `setup_web`). `Settings(persistenceEnabled: false)` keeps an instance
+  ///   in memory.
   /// * [tokenProviderFor] returns the token provider for the requests of a
   ///   FlutterFire app, for example a `FlutterFireAuthTokenProvider` of
   ///   `cloud_firestore_dart_flutterfire` (the user of the official
@@ -78,6 +89,11 @@ abstract final class CloudFirestoreDart {
   ///   [DartFirebaseCore]. By default (null) that happens only on Linux, and
   ///   only while `firebase_core` has no other implementation; pass true to
   ///   force it (for example in tests), false to never do it.
+  ///
+  /// On Android it also has `Firebase.initializeApp` read the running app's
+  /// package name and signing SHA-1 first (`firebase_app_identity`), so that
+  /// an API key limited to the app accepts the requests: call it before
+  /// `Firebase.initializeApp`.
   ///
   /// Throws a [StateError] when a Firestore instance has already started:
   /// the configuration is read when an instance starts.
@@ -112,5 +128,6 @@ abstract final class CloudFirestoreDart {
     if (FieldValueFactoryPlatform.instance is! DartFieldValueFactory) {
       FieldValueFactoryPlatform.instance = DartFieldValueFactory();
     }
+    readAppIdentityAtInitializeApp();
   }
 }
