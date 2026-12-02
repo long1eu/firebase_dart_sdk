@@ -15,12 +15,11 @@ DatabasePersistenceFactory? defaultPersistenceFor() =>
 /// What `sqlitePersistence(directory, cacheSizeBytes:)` makes, with the
 /// directory found when the client opens its store, and one
 /// [SqlitePersistence] per open.
-fs.DatabasePersistence _persistence(int cacheSizeBytes) =>
-    databasePersistence(
-      opener: (PersistenceKey key, {fs.DatabaseLogger? logger}) async =>
-          SqlitePersistence(await _directory()).open(key, logger: logger),
-      cacheSizeBytes: cacheSizeBytes,
-    );
+fs.DatabasePersistence _persistence(int cacheSizeBytes) => databasePersistence(
+  opener: (PersistenceKey key, {fs.DatabaseLogger? logger}) async =>
+      SqlitePersistence(await _directory()).open(key, logger: logger),
+  cacheSizeBytes: cacheSizeBytes,
+);
 
 /// The directory, once it was found. A failure to find it fails that open,
 /// and the next client tries again.

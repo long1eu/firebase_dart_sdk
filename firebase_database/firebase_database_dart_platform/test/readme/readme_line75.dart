@@ -6,14 +6,16 @@
 // ignore_for_file: type=lint, unused_local_variable, unused_import
 // ignore_for_file: unused_element
 
-import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
+import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 
-// README.md:66
-Future<void> readmeLine66() async {
+// README.md:75
+Future<void> readmeLine75() async {
   FirebaseDatabaseDart.use(
-    tokenProviderFor: (FirebaseApp app) => FirebaseAuthDart.userAuthFor(app),
+    tokenProviderFor: (FirebaseApp app) =>
+        FlutterFireAuthTokenProvider(FirebaseAuth.instanceFor(app: app)),
   );
 }
