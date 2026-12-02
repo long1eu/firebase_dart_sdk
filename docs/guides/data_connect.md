@@ -21,32 +21,25 @@ against your own project, with the owner's approval, is planned; its program is 
 
 ## What you add
 
-The dependency is the pub.dev one. `firebase_app_dart` 0.2.3 (the latest on pub.dev is 0.2.2) and the other three
-packages (`_firebase_transport_dart`, `_firebase_transport_grpc_dart` and this one) are not on pub.dev yet, so the
-`dependency_overrides` entries point pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
+The dependency is the pub.dev one. Where each package stands today:
+
+- `firebase_app_dart`: on pub.dev (0.2.4 is the latest), so it needs no override.
+- `_firebase_transport_dart`: on pub.dev (0.1.0), pulled in by this package, so it needs no override.
+- `_firebase_transport_grpc_dart` and this package: not on pub.dev yet, so the `dependency_overrides` entries point
+  pub at this repository (a `pubspec_overrides.yaml` would not apply to git dependencies):
 
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart: ^0.2.4
   firebase_data_connect_dart: ^0.1.0
-# Temporary: firebase_app_dart 0.2.3 and the three other packages are not on pub.dev. Remove each entry once its
+# Temporary: _firebase_transport_grpc_dart and this package are not on pub.dev. Remove each entry once its
 # version is published.
 dependency_overrides:
-  _firebase_transport_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/_firebase_transport_dart
   _firebase_transport_grpc_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
       ref: main
       path: firebase_core/_firebase_transport_grpc_dart
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
   firebase_data_connect_dart:
     git:
       url: https://github.com/long1eu/firebase_dart_sdk
@@ -55,7 +48,14 @@ dependency_overrides:
 ```
 
 The `ref: main` lines assume the packages have landed on `main` with this change (until then, use the branch that
-carries them). Once the packages are published, drop the overrides. Dart 3.8 or later; no Flutter dependency.
+carries them). Once the packages are published, drop the overrides.
+
+Inside this repository the package needs no overrides: its `pubspec_overrides.yaml` points the three internal
+packages (`_firebase_transport_dart`, `_firebase_transport_grpc_dart` and `firebase_app_dart`) at the sibling
+directories (`.pubignore` keeps that file out of the archive); outside it, the entries above are all you need.
+
+When `_firebase_transport_grpc_dart` is published, remove its entry first; once this package is released too, the
+other entry goes. Dart 3.8 or later; no Flutter dependency.
 
 ## Set up
 

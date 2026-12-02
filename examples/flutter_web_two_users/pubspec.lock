@@ -29,18 +29,18 @@ packages:
     dependency: "direct main"
     description:
       name: cloud_firestore_dart
-      sha256: "07998231bb03706a09ba1da2ba8fcb516e0f68f79f87eaca2913c397eefde853"
+      sha256: f1049a081cf70b45a1fe67e8d519f3a7b2bbe55fd1d8ba8f7efd8dfbcdcfb9e0
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.3.4"
   cloud_firestore_dart_sqlite:
     dependency: "direct main"
     description:
       name: cloud_firestore_dart_sqlite
-      sha256: df3cc3f5c5ca3d78e34e658df7cc56f5d3c94cc7394fa5a8c9e9b16b2a398861
+      sha256: cd2e78434eae8daa497e0a52ebb36361f14023fa0b93a05021566b2ee4f066a7
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.1"
+    version: "0.1.4"
   code_assets:
     dependency: transitive
     description:
@@ -85,18 +85,18 @@ packages:
     dependency: "direct main"
     description:
       name: firebase_app_dart
-      sha256: "2e3dbe78660ab4d451c41b536c272314cce26551dc88c2205b9636f050c1df59"
+      sha256: "3bbe907cdef22c49676c0e7af99f4b893954f53c57ed0bea48d002551f529bec"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.2.4"
   firebase_auth_providers_dart:
     dependency: "direct main"
     description:
       name: firebase_auth_providers_dart
-      sha256: "02dd3dcb13940abb09cbf62b29504107d45f07429ccd708afb2d9f4003362d81"
+      sha256: "28698adb70232a1197f6d0c1ba4229524b13b5f8243dbc586c92c6dedf946498"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.1"
+    version: "0.4.4"
   fixnum:
     dependency: transitive
     description:
@@ -218,10 +218,10 @@ packages:
     dependency: transitive
     description:
       name: meta
-      sha256: "1741988757a65eb6b36abe716829688cf01910bbf91c34354ff7ec1c3de2b349"
+      sha256: "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9"
       url: "https://pub.dev"
     source: hosted
-    version: "1.18.0"
+    version: "1.19.0"
   native_toolchain_c:
     dependency: transitive
     description:
@@ -270,6 +270,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.28.0"
+  secure_flow:
+    dependency: transitive
+    description:
+      name: secure_flow
+      sha256: "5e43faa7f814a441065f99b4fcabecd7510e67adf3419fe2cbb84711b5784c55"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.2"
   semaphore:
     dependency: transitive
     description:
@@ -335,10 +343,10 @@ packages:
     dependency: transitive
     description:
       name: vector_math
-      sha256: d530bd74fea330e6e364cda7a85019c434070188383e1cd8d9777ee586914c5b
+      sha256: fa49e1674cb84acb900141714e6c6e1f9ae099827c24d141430ff6819db4e1bc
       url: "https://pub.dev"
     source: hosted
-    version: "2.2.0"
+    version: "2.4.4"
   web:
     dependency: "direct main"
     description:
@@ -356,4 +364,4 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.10.0 <4.0.0"
+  dart: ">=3.11.0-0 <4.0.0"

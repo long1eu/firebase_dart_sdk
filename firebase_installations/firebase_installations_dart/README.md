@@ -9,7 +9,7 @@ the Firebase JavaScript SDK.
 
 ## Status
 
-0.1.0: create, auth token, delete, id changes, persistence. On [pub.dev](https://pub.dev/packages/firebase_installations_dart). No emulator exists for Firebase
+0.1.1: create, auth token, delete, id changes, persistence. 0.1.1 is on [pub.dev](https://pub.dev/packages/firebase_installations_dart). No emulator exists for Firebase
 Installations, so the package talks to the project of your app. The wire format was measured with probe
 requests against a test project on 2026-11-27; it has run against a real project inside the Remote Config
 [Linux example app](../../examples/flutterfire_remote_config_on_linux/).

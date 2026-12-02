@@ -38,21 +38,21 @@ packages:
       path: "../../firebase_core/firebase_app_dart"
       relative: true
     source: path
-    version: "0.2.3"
+    version: "0.2.4"
   firebase_installations_dart:
     dependency: "direct main"
     description:
       path: "../../firebase_installations/firebase_installations_dart"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.1.1"
   firebase_remote_config_dart:
     dependency: "direct main"
     description:
       path: "../../firebase_remote_config/firebase_remote_config_dart"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.1.1"
   http:
     dependency: transitive
     description:
