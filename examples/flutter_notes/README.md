@@ -15,7 +15,7 @@ What it shows:
 | An offline indicator from `isFromCache` and `hasPendingWrites` of the snapshot metadata, and a mark on each note that is not on the server yet | `_StatusLine` and `_buildList` in `lib/notes_page.dart` |
 | Add, edit and delete without awaiting the write (the future completes only when the server acknowledged it) | `_write` in `lib/notes_page.dart` |
 | A typed model with `withConverter` and a server timestamp | `lib/note.dart` |
-| The app lifecycle: `disableNetwork()` on pause and `enableNetwork()` on resume (Android, iOS), `terminate()` when a desktop app is asked to quit | `firebase_flutter_dart` |
+| `terminate()` when a desktop app is asked to quit | `firebase_flutter_dart` |
 
 The state is plain Flutter: `StatefulWidget`s and a `StreamBuilder`, no state management package.
 The notes are in the collection `notes`, as `{title, body, updatedAt}`.
@@ -116,9 +116,10 @@ Changes to the generated platform projects:
   (`cloud_firestore_dart`, `cloud_firestore_dart_sqlite`, `firebase_app_dart`,
   `firebase_auth_providers_dart`, `firebase_auth_secure_storage_flutter`, `firebase_app_identity`
   and the Realtime Database client) resolve from pub.dev. `pubspec.lock` records the versions.
-- The app does not sign in. Auth is set up all the same: on macOS without the
-  `keychain-access-groups` entitlement the secure store is unavailable and the session would be
-  kept in memory only. On Linux, `flutter_secure_storage` needs `libsecret-1-dev` to build.
+- The app does not sign in. Auth is set up all the same: `initialize` probes the secure store
+  (writes, reads back and deletes a test entry), and on macOS without the
+  `keychain-access-groups` entitlement the probe fails and the session would be kept in memory
+  only. On Linux, `flutter_secure_storage` needs `libsecret-1-dev` to build.
 - The app has no `sqlite3` dependency of its own and no `sqlite3_flutter_libs`: with Flutter 3.44
   pub picks `sqlite3` 3.x for `cloud_firestore_dart_sqlite` (3.5.2 here: 3.6.0 and later need
   `meta` 1.19, and Flutter 3.44 pins 1.18), and its build hook downloads a SQLite build and

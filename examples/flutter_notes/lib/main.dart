@@ -9,8 +9,7 @@ import 'notes_page.dart';
 
 Future<void> main() async {
   // The app identity, Auth, the SQLite cache in the application support
-  // directory, disableNetwork/enableNetwork on pause and resume, and
-  // terminate() when a desktop app quits.
+  // directory, and terminate() when a desktop app quits.
   final FirebaseFlutter firebase = await FirebaseFlutter.initialize(options);
   final FirebaseFirestore firestore = firebase.firestore(
     settings: firestoreSettings(),

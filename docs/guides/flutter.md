@@ -2,18 +2,22 @@
 
 This guide shows how to use `cloud_firestore_dart` in a Flutter app: create the client before
 `runApp`, show a query with a `StreamBuilder`, keep the cache in SQLite, feed connectivity
-events to the client, and shut it down when the app quits. Every sample comes from
+events to the client, and shut it down when the app quits. The samples come from
 [`examples/flutter_notes`](../../examples/flutter_notes/README.md), a small notes app that you
-can run against the emulator.
+can run against the emulator, as it was before it moved to `firebase_flutter_dart`.
 
 > **Shorter setup.** [`firebase_flutter_dart`](../../firebase_core/firebase_flutter_dart/) (not
-> published yet) does the setup below in one call: the app identity, `FirebaseUserAuth` on the
-> secure store, the SQLite cache in the application support directory and the lifecycle.
-> `examples/flutter_notes` now uses it; this guide still shows the steps by hand, which are what
-> the package does.
+> published yet) does most of the setup below in one call: the app identity, `FirebaseUserAuth`
+> on the secure store (in memory when the store cannot be used), the SQLite cache in the
+> application support directory, and closing the instances when a desktop app quits. It does not
+> disconnect while the app is paused, and it gets connectivity events only when you pass them.
+> `examples/flutter_notes` now uses it, so the example carries `flutter_secure_storage`, a native
+> plugin: on Linux it needs `libsecret-1-dev` to build, and on macOS the Keychain needs the
+> `keychain-access-groups` entitlement and a signed build (without it the session is kept in
+> memory). This guide still shows the steps by hand, with the plain-Dart packages only.
 
-The package is plain Dart: there is no plugin to register and nothing to configure in the
-native projects except network access. It talks gRPC on Android, iOS, macOS, Linux and Windows,
+The packages of this guide are plain Dart: there is no plugin to register and nothing to
+configure in the native projects except network access. It talks gRPC on Android, iOS, macOS, Linux and Windows,
 as on a server. The tests of this repository do not run any Flutter app; the example app was
 built and run on macOS only (see [What was tried where](#what-was-tried-where)). For a Flutter app
 built for the web, read [A Flutter web app](web.md#a-flutter-web-app) too: the transport, the
@@ -58,6 +62,9 @@ Two changes to the projects that `flutter create` makes:
   ```xml
   <uses-permission android:name="android.permission.INTERNET"/>
   ```
+
+With `firebase_flutter_dart` (or `firebase_auth_secure_storage_flutter`), a Linux build also needs
+the libsecret headers: `sudo apt install libsecret-1-dev`.
 
 ## Create the app and the instance before `runApp`
 
@@ -364,7 +371,7 @@ The client considers itself offline only when a stream fails, and then retries w
 up to a minute. On the VM it also watches the addresses of the network interfaces while a
 stream is failing, and retries at once when one appears. In a Flutter app you can give it the
 events of a plugin instead: subclass `PlatformDependencies` and override `onNetworkConnected`.
-The example feeds it from `connectivity_plus`:
+The example fed it from `connectivity_plus`:
 
 ```dart flutter
 class AppDependencies extends PlatformDependencies {
@@ -410,7 +417,7 @@ the listeners stay connected. When the system suspends the app (iOS does so soon
 leaves the screen), the connection can be gone on resume; the client then learns it when the
 stream fails, and reconnects after its backoff. This was not tried on a device.
 
-The example disconnects on purpose while it is paused, and reconnects as soon as it is back:
+The example disconnected on purpose while it was paused, and reconnected as soon as it was back:
 
 ```dart flutter
 _lifecycle = AppLifecycleListener(
