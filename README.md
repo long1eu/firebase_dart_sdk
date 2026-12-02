@@ -20,7 +20,7 @@ yet released. Test depth is stated per row because it differs: a "fake" suite ru
 
 | Product | Linux Flutter adapter (keeps the official API) | Dart client | Status | Tested how |
 |---|---|---|---|---|
-| Auth | [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) 0.2.3 | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) 0.4.4 | email, anonymous, custom token, email link, provider sign-in through the system browser, phone, MFA; no popup or redirect sign-in ([parity](docs/auth_parity.md)) | unit, Auth emulator, one real project (phone sign-in with a test number); the adapter has not run in a Linux desktop build |
+| Auth | [`firebase_auth_dart_platform`](firebase_auth/firebase_auth_dart_platform/) 0.2.4 | [`firebase_auth_providers_dart`](firebase_auth/firebase_auth_providers_dart/) 0.4.4 | email, anonymous, custom token, email link, provider sign-in through the system browser, phone, MFA; no popup or redirect sign-in ([parity](docs/auth_parity.md)) | unit, Auth emulator, one real project (phone sign-in with a test number); the adapter has not run in a Linux desktop build |
 | Cloud Firestore | [`cloud_firestore_dart_platform`](cloud_firestore/cloud_firestore_dart_platform/) 0.1.4 | [`cloud_firestore_dart`](cloud_firestore/cloud_firestore_dart/) 0.3.4, [`_sqlite`](cloud_firestore/cloud_firestore_dart_sqlite/) 0.1.4 | listeners, queries, transactions, offline cache on disk ([parity](docs/parity.md)) | unit, emulator over three transports, a 15-check production kit run once (13 passed, 2 skipped), example app built and run on Debian 13 |
 | Realtime Database | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) 0.1.3 | [`firebase_database_dart`](firebase_database/firebase_database_dart/) 0.2.0, [`_sqlite`](firebase_database/firebase_database_dart_sqlite/) 0.2.0 | released ([parity](docs/database_parity.md)) | unit, emulator, FlutterFire's own `firebase_database` suite through the adapter, a 42-check production kit run once |
 | Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) 0.2.3 | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) 0.2.2 | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
@@ -56,7 +56,7 @@ dependencies:
   cloud_firestore: ^7.1.0
   cloud_firestore_dart_platform: ^0.1.4   # registers itself on Linux
   firebase_auth: ^7.1.0
-  firebase_auth_dart_platform: ^0.2.3
+  firebase_auth_dart_platform: ^0.2.4
 ```
 
 `firebase_core` has no Linux implementation either; the adapters install a small pure-Dart one when none is present.

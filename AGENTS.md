@@ -21,7 +21,7 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.4, Dart `^3.8.0`):
 | `cloud_firestore_dart_sqlite` (0.1.4) | `cloud_firestore/cloud_firestore_dart_sqlite` |
 | `cloud_firestore_dart_flutterfire` (0.1.5, Flutter) | `cloud_firestore/cloud_firestore_dart_flutterfire` |
 | `cloud_firestore_dart_platform` (0.1.4, Flutter) | `cloud_firestore/cloud_firestore_dart_platform` |
-| `firebase_auth_dart_platform` (0.2.3, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
+| `firebase_auth_dart_platform` (0.2.4, Flutter) | `firebase_auth/firebase_auth_dart_platform` |
 | `firebase_storage_dart` (0.2.2) | `firebase_storage/firebase_storage_dart` |
 | `firebase_storage_dart_platform` (0.2.2, Flutter) | `firebase_storage/firebase_storage_dart_platform` |
 | `firebase_database_dart` (0.2.0) | `firebase_database/firebase_database_dart` |
