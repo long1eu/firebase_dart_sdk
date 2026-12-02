@@ -1,4 +1,4 @@
-## 0.2.3 (unreleased)
+## 0.2.3
 
 - **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted
   before it.** A `firebase_app_dart` app, its token and App Check providers and the clients on it now serve only the
@@ -41,10 +41,6 @@
   refused request may have been asked for; it is not sent.
 - A client that a settings change (`useStorageEmulator`, `setMax*RetryTime`) replaced is closed once nothing that
   started on it runs any more; before, each one was kept until the FlutterFire app was deleted.
-- Not to be released before `firebase_database_dart_platform` has the same `dartAppFor` block (with the hosts, and
-  `firebase_app_dart` ^0.2.4): until then a `firebase_app_dart` app that the Realtime Database adapter creates while a
-  delete runs has no host, so this package keeps its provider for the app created again, and the Database adapter does
-  not delete an app that outlived its host.
 - As in 0.2.2, while `FirebaseApp.delete()` runs, a Storage call that needs the `firebase_app_dart` app throws `firebase_core`'s
   `no-app`, as it does once the delete is done, and creates nothing: `firebase_core` has disposed the services of the
   app by then, and an app created in that time would not be deleted with the FlutterFire app. Two limits: a package's

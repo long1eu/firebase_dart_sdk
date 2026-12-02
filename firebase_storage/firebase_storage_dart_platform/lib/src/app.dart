@@ -131,8 +131,8 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// The name is compared without leading and trailing white space, as
 /// `firebase_app_dart` keeps it.
 ///
-/// The Firestore, Storage, Realtime Database, Remote Config and Analytics
-/// platform packages of this repository each have a copy of this function:
+/// The Firestore, Storage, Realtime Database and Analytics platform packages
+/// of this repository each have a copy of this function:
 /// change them together.
 dart_app.FirebaseApp dartAppFor(
   core.FirebaseApp app, {

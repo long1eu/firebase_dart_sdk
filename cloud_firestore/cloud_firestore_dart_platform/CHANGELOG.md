@@ -1,4 +1,4 @@
-## 0.1.4 (unreleased)
+## 0.1.4
 
 - **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted
   before it.** A `firebase_app_dart` app, its token and App Check providers and the clients on it now serve only the
@@ -40,10 +40,6 @@
   everyone who uses that `firebase_app_dart` app and database: the listeners that `cloud_firestore_dart_flutterfire`
   or another package opened on it end with `cancelled` too, and their writes not yet sent from a memory cache are
   lost. This package cannot tell those users from a provider that is gone, so it terminates.
-- Not to be released before `firebase_database_dart_platform` has the same `dartAppFor` block (with the hosts, and
-  `firebase_app_dart` ^0.2.4): until then a `firebase_app_dart` app that the Realtime Database adapter creates while a
-  delete runs has no host, so this package keeps its provider for the app created again, and the Database adapter does
-  not delete an app that outlived its host.
 - A `firebase_app_dart` app that another package set up without a token provider gets the one of `tokenProviderFor`,
   as with the Storage, Realtime Database, Remote Config and Analytics adapters. Before, Firestore requests on that app
   went without a user. The Storage, Realtime Database, Remote Config and Analytics adapters now also delete the app
