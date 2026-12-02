@@ -6,6 +6,12 @@ events to the client, and shut it down when the app quits. Every sample comes fr
 [`examples/flutter_notes`](../../examples/flutter_notes/README.md), a small notes app that you
 can run against the emulator.
 
+> **Shorter setup.** [`firebase_dart_flutter`](../../firebase_core/firebase_dart_flutter/) (not
+> published yet) does the setup below in one call: the app identity, `FirebaseUserAuth` on the
+> secure store, the SQLite cache in the application support directory and the lifecycle.
+> `examples/flutter_notes` now uses it; this guide still shows the steps by hand, which are what
+> the package does.
+
 The package is plain Dart: there is no plugin to register and nothing to configure in the
 native projects except network access. It talks gRPC on Android, iOS, macOS, Linux and Windows,
 as on a server. The tests of this repository do not run any Flutter app; the example app was
