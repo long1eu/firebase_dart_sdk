@@ -1,3 +1,9 @@
+## 0.2.3 (unreleased)
+
+- Needs `firebase_auth_providers_dart` 0.4.4, which runs the storage calls of every client on one storage key in
+  the order they were issued: a write of a client that was in flight when its app was deleted lands before the
+  calls of the next client of the app, although each client has its own `FallbackStorage` over the one stored item.
+
 ## 0.2.2
 
 - **Security:** needs `firebase_auth_providers_dart` 0.4.3, whose disposed client gives no token. The client that
