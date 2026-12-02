@@ -7,8 +7,8 @@ import 'package:firebase_core_platform_interface/firebase_core_platform_interfac
 import 'package:flutter/foundation.dart';
 
 /// Returns the token provider that the Realtime Database connection of the
-/// FlutterFire [app] authenticates with, or null for a connection without a
-/// user.
+/// FlutterFire [app] authenticates with. It must not return null: that throws
+/// a [StateError].
 ///
 /// See `FirebaseDatabaseDart.use` for how it is called.
 typedef TokenProviderFactory =
@@ -70,6 +70,18 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// Realtime Database connection fetches the token after each change event
 /// itself). The provider taken back when the FlutterFire app is deleted is
 /// that [TokenOnChangeProvider].
+///
+/// Without [tokenProviderFor] the token provider is the signed-in user of
+/// the auth implementation registered with `HostAuth` of `firebase_app_dart`
+/// (`FirebaseAuthDart.use`, `FlutterFireBridge.useAuthForAdapters`), asked
+/// with the FlutterFire app wherever the factory would be asked; none when
+/// nobody registered or the app opted out there. What it throws goes on like
+/// an error of a factory. A [tokenProviderFor] that returns null throws a
+/// [StateError], and so does a [tokenProviderFor] that meets an app whose
+/// slot holds the default user (another package was used first without a
+/// factory): its provider would be ignored and the requests would go as the
+/// default user. A default that meets a provider of the application keeps
+/// that provider.
 ///
 /// Each factory must return a live provider made for the FlutterFire app it
 /// is given. A provider kept from an earlier app of the name (a cache keyed
@@ -199,10 +211,13 @@ dart_app.FirebaseApp dartAppFor(
     service.created = created;
     try {
       final dart_app.AuthTokenProvider? provider = _withTokenOnChange(
-        tokenProviderFor?.call(app),
+        _tokenProviderOf(app, tokenProviderFor),
       );
       if (provider != null) {
         created.installAuthProvider(provider, host: host);
+        if (tokenProviderFor == null) {
+          dart_app.HostAuth.markDefault(created);
+        }
       }
       created.installAppCheckProvider(
         appCheckProviderFor?.call(app),
@@ -245,14 +260,29 @@ dart_app.FirebaseApp dartAppFor(
     // An app without a token provider answers authProvider with itself.
     if (identical(existing.authProvider, existing)) {
       final dart_app.AuthTokenProvider? provider = _withTokenOnChange(
-        tokenProviderFor?.call(app),
+        _tokenProviderOf(app, tokenProviderFor),
       );
       if (provider != null) {
         if (found) {
           service.installsOn(existing).auth = provider;
         }
         existing.installAuthProvider(provider, host: host);
+        if (tokenProviderFor == null) {
+          dart_app.HostAuth.markDefault(existing);
+        }
       }
+    } else if (tokenProviderFor != null &&
+        dart_app.HostAuth.isDefault(existing)) {
+      // Another package already runs this app as the default user: the
+      // provider of this one would be dropped without a word, and its
+      // requests would go as that user.
+      throw StateError(
+        'The Firebase app "${app.name}" already uses the signed-in user of '
+        'the registered auth implementation (another platform package was '
+        'used first, without tokenProviderFor), and this package was given '
+        'a tokenProviderFor. Pass the same tokenProviderFor to every '
+        'platform package of the app, or to none.',
+      );
     }
     if (existing.appCheckProvider == null) {
       final dart_app.AppCheckTokenProvider? provider = appCheckProviderFor
@@ -277,6 +307,26 @@ dart_app.FirebaseApp dartAppFor(
     rethrow;
   }
   return existing;
+}
+
+/// The token provider to install for [app]: what [tokenProviderFor] returns
+/// when the application passed one (null is refused), else the signed-in
+/// user of the registered auth implementation (`HostAuth`), which is null
+/// when nobody registered or the app opted out.
+dart_app.AuthTokenProvider? _tokenProviderOf(
+  core.FirebaseApp app,
+  TokenProviderFactory? tokenProviderFor,
+) {
+  if (tokenProviderFor == null) {
+    return dart_app.HostAuth.resolve(app);
+  }
+  return tokenProviderFor(app) ??
+      (throw StateError(
+        'tokenProviderFor returned null for the Firebase app "${app.name}". '
+        'Return a provider, or leave tokenProviderFor out: the default is '
+        'the signed-in user of the registered auth implementation, and no '
+        'user when there is none.',
+      ));
 }
 
 /// This package's mark of the FlutterFire [app] as it is now: an object that

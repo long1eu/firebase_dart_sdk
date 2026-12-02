@@ -1,5 +1,15 @@
 ## 0.2.0
 
+- **Breaking: the signed-in user by default.** Without `tokenProviderFor` the connection authenticates as the signed-in user of
+  the auth implementation registered at the start of `main` (`HostAuth` of `firebase_app_dart`):
+  `firebase_auth_dart_platform` registers itself in `FirebaseAuthDart.use()`, and for the official `firebase_auth`
+  the app calls `FlutterFireBridge.useAuthForAdapters()` of `cloud_firestore_dart_flutterfire`. Before, such an
+  app sent no user. With no auth implementation registered, or for an app opted out there
+  (`shareUserWithAdapters`), there is still no user, and one line says so.
+- **Breaking:** a `tokenProviderFor` that returns null throws a `StateError` (it meant "no user"): leave it out.
+  A `tokenProviderFor` also throws a `StateError` when the app already runs as the default user because another
+  platform package of this repository was used first without one: before, the provider was dropped without a
+  word. Pass the same `tokenProviderFor` to every package of an app, or to none.
 - **Breaking:** registers itself on macOS too (a `dartPluginClass`), as on Windows: listed as a direct dependency,
   it replaces FlutterFire's native `firebase_database` plugin, which leaves the build on Windows; on macOS it should too, not yet run.
 - **Breaking:** persistence is on by default (the native SDKs start with it off): without `persistenceFor`, each
