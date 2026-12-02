@@ -27,6 +27,9 @@ import 'auth_exception.dart';
 import 'loopback.dart';
 import 'auth_storage.dart';
 import 'auth_user.dart';
+import 'storage/file_auth_storage_stub.dart'
+    if (dart.library.io) 'storage/file_auth_storage_io.dart'
+    show FileAuthStorage, fileAuthStorageId;
 import 'multi_factor.dart';
 import 'multi_factor_api.dart';
 import 'oauth_loopback/oauth_loopback.dart';
@@ -368,7 +371,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// The value of `X-Client-Version`, in the format of the JS SDK (`Chrome/JsCore/<version>/FirebaseCore-web`):
   /// platform, implementation, version of the package, framework.
-  static const String clientVersion = 'Dart/DartCore/0.4.3/FirebaseCore-dart';
+  static const String clientVersion = 'Dart/DartCore/0.4.4/FirebaseCore-dart';
 
   /// `http://host:port` (or `https://...`) of the Auth emulator; null for the real service.
   String? get _emulatorOrigin {
@@ -516,6 +519,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Completes when the writes of the session that this instance has started have finished
   /// (successfully or not); null when none is pending.
   Future<void>? _pendingWrite;
+
+  /// The deletes of the session that failed, by stored item (see [_itemOf]): the storage and the uid of the
+  /// session that was to be deleted. [signOut], [restore] and [setStorage] try them again; a successful write to
+  /// the item drops its entry.
+  final Map<Object, (AuthStorage, String?)> _owedDeletes =
+      <Object, (AuthStorage, String?)>{};
 
   MultiFactorApi get _multiFactor => MultiFactorApi.json(
     MultiFactorTransport(
@@ -698,6 +707,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// and [AuthUser.metadata] until [reload]. It does not check the session with the backend: a session that ended there signs the user
   /// out at the first token refresh. [userChanges] does not emit for a restored user; [authStateChanges] and
   /// [idTokenChanges] do. Throws whatever the `read` of the storage throws.
+  ///
+  /// A sign-in or a [signOut] that starts while the storage is read wins: the session read is not loaded ([signOut]
+  /// waits for the restore, then signs its user out). A delete that a failed [signOut] owes is tried first, and its
+  /// error thrown; nothing is loaded then.
   Future<void> restore() {
     final Future<void> restoring = _restore();
     _restoring = restoring;
@@ -709,15 +722,21 @@ class FirebaseUserAuth implements AuthTokenProvider {
   }
 
   Future<void> _restore() async {
-    if (_unsaved && _session == null) {
-      // A sign-out failed to delete the stored session: delete it, never load it.
-      await _writeStored(null);
-      // A sign-in during the write may have been stored before it: store that session again.
-      _unsaved = _session != null;
+    // A sign-in or sign-out that starts while the storage is read wins: the read session is dropped.
+    final int attempt = _signInAttempt;
+    // A sign-out that failed to delete the stored session: delete it, never load it.
+    await _retryOwedDeletes();
+    if (_disposed) {
       return;
     }
-    final String? stored = await _storage.read(_storageKey);
-    if (stored == null || _session != null) {
+    // Read also when a user is signed in: a storage that cannot be read throws here, as before.
+    final AuthStorage storage = _storage;
+    final String? stored = await _read(storage);
+    if (stored == null ||
+        _session != null ||
+        _disposed ||
+        attempt != _signInAttempt ||
+        !identical(storage, _storage)) {
       return;
     }
     // Any version of the stored format: a session stored by 0.2 has no provider data, metadata, phone number or
@@ -748,7 +767,14 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// move (a token refresh, a sign-in) is written to [storage] again before the switch.
   ///
   /// Throws whatever the `write` of either storage throws. When writing to [storage] fails, nothing changes; when
-  /// deleting from the old storage fails, [storage] is in use and the old storage may still hold the session.
+  /// deleting from the old storage fails, [storage] is in use and the old storage may still hold the session: the
+  /// delete is owed, and the next [signOut], [restore] or [setStorage] (also with the storage in use) tries it again.
+  /// Deletes owed from earlier calls are tried again at the end.
+  ///
+  /// The calls of all instances on one storage key run one after the other, in the order they were issued (see
+  /// [FirebaseUserAuth.dispose]), so a sign-in during the move is stored in the old storage before the old storage is
+  /// emptied, then moved. Throws a [FirebaseUserAuthDisposedError], and writes nothing more, when the instance is
+  /// disposed during the move: the session may then be in both storages, or in the old one only.
   ///
   /// ```dart
   /// // "Remember me" unticked: keep the session for this run only.
@@ -756,28 +782,27 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// ```
   Future<void> setStorage(AuthStorage storage) async {
     _checkNotDisposed();
-    final Future<void>? restoring = _restoring;
-    if (restoring != null) {
-      // Its error reaches the caller of restore(); the move goes on with whatever session there is.
-      await restoring.then<void>((_) {}, onError: (Object _) {});
-    }
+    // Its error reaches the caller of restore(); the move goes on with whatever session there is.
+    await _waitForRestore();
+    _checkNotDisposed();
     if (identical(storage, _storage)) {
+      await _retryOwedDeletes();
       return;
     }
     final AuthStorage previous = _storage;
     _Session? moved;
     do {
       moved = _session;
-      await storage.write(
-        _storageKey,
-        moved == null ? null : encodeSession(moved.user, moved.refreshToken),
-      );
+      // A move of nobody is a delete: it leaves the session of another user of the same storage alone.
+      await _write(storage, moved, owner: moved == null, ownerUid: null);
+      _checkNotDisposed();
     } while (!identical(moved, _session));
     _storage = storage;
     // The session is stored now, also when an earlier write to the old storage had failed.
     _unsaved = false;
     _followStorage();
-    await previous.write(_storageKey, null);
+    await _write(previous, null, owner: true, ownerUid: moved?.user.uid);
+    await _retryOwedDeletes();
   }
 
   /// Signs in a new anonymous user, a new account every time (`signInAnonymously`).
@@ -839,13 +864,22 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// [beforeAuthStateChanged] callbacks first, and throws `login-blocked` when one of them throws.
   ///
   /// When the storage fails to delete the session, the user is signed out all the same (the streams emit) and the
-  /// error of the storage is thrown; [restore] on this instance deletes the session again instead of loading it.
+  /// error of the storage is thrown; the delete is owed: [restore] on this instance deletes the session again
+  /// instead of loading it, and the next [signOut] (also with nobody signed in) and [setStorage] try the delete again
+  /// and throw while it fails. A successful write of a session to that storage drops the owed delete.
+  ///
+  /// Waits for a [restore] in progress first, so that a sign-out during the restore at start signs out the restored
+  /// user too (and deletes its stored session). The stored session is not deleted when the storage is known to hold
+  /// the session of another user (another instance on the same storage signed in since).
   ///
   /// It makes no request: the refresh token is not revoked on the backend (as in the other Firebase SDKs).
   /// Firestore continues without a token; the pending writes of the user stay with that user.
   Future<void> signOut() async {
     _checkNotDisposed();
+    await _waitForRestore();
+    _checkNotDisposed();
     if (_session == null) {
+      await _retryOwedDeletes();
       return;
     }
     final int attempt = _signInAttempt;
@@ -857,6 +891,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     // A sign-in that started before and is still in flight is overtaken.
     _signInAttempt++;
     await _clearSession();
+    await _retryOwedDeletes();
   }
 
   /// Deletes the account of the signed-in user and signs out (`user.delete()` of the JS SDK). The backend refuses
@@ -2550,6 +2585,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Stops the timers and closes the streams. The session stays in the storage, so a new instance can [restore]
   /// it. The HTTP client is closed unless it was passed to the constructor.
   ///
+  /// It does not wait for the storage. A read or write this instance issued before may still be under way, and
+  /// land afterwards; the calls of all instances on one storage key run in the order they were issued, so it lands
+  /// before anything a later instance on that key reads or writes. A call of this instance that ends later issues
+  /// nothing more ([setStorage] throws a [FirebaseUserAuthDisposedError]).
+  ///
   /// Afterwards the instance has no user and gives no token: [currentUser], [uid] and [refreshToken] are null,
   /// and [getAccessToken], the sign-in and the account operations throw a [FirebaseUserAuthDisposedError] (a
   /// [StateError]). [onTokenChanged] emits a sign-out (an empty token) when a user was signed in, then ends. The
@@ -3315,12 +3355,15 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// An [update] of the signed-in user's session in an [ObservableAuthStorage] reads the storage
   /// first, and is not written when another tab replaced the stored session (see
   /// [_replacedElsewhere]). That read lets other code run before the write: a [signOut], a sign-in
-  /// of another user or [dispose] may come in between. After [dispose] nothing is set or written at all, with
-  /// any storage. When [session] is no longer the current one
-  /// or the instance is disposed by then, the newer operation owns the storage and [session] is not
-  /// written; otherwise the old session would land after the sign-out's deletion (or over the new
-  /// user) and the next [restore] would bring it back. A read that fails or finds a value this class
-  /// did not write still lets the write go on.
+  /// of another user or [dispose] may come in between. A call that ends after [dispose] sets and writes
+  /// nothing. When [session] is no longer the current one or the instance is disposed by then, the newer
+  /// operation owns the storage and [session] is not written; otherwise the old session would land after the
+  /// sign-out's deletion (or over the new user) and the next [restore] would bring it back. A read that fails or
+  /// finds a value this class did not write still lets the write go on.
+  ///
+  /// The write itself waits in the lane of the storage key (see [_Lane]) and is dropped when, at its turn, the
+  /// session count or the storage has changed (a later call writes then), or, for an [update], when the storage is
+  /// known to hold the session of another user.
   Future<void> _setSession(
     _Session session, {
     required bool persist,
@@ -3342,7 +3385,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
           }
         }
         _unsaved = true;
-        await _writeStored(encodeSession(session.user, session.refreshToken));
+        await _writeStored(session, update: update);
         _unsaved = false;
       }
     } finally {
@@ -3352,13 +3395,27 @@ class FirebaseUserAuth implements AuthTokenProvider {
     }
   }
 
-  /// Writes [value] (the encoded session, or null) to the storage, and records the write in
+  /// Writes [session] (null: deletes the stored session) to [_storage] through [_write], and records the write in
   /// [_pendingWrite] until it has finished, so that [_adoptStoredSession] does not read the value
   /// this write replaces. The error of the write is returned to the caller.
-  Future<void> _writeStored(String? value) {
-    final Future<void> write = Future<void>.sync(
-      () => _storage.write(_storageKey, value),
-    );
+  ///
+  /// A session write is dropped at its turn when the session count or the storage changed since; with [update]
+  /// also when the storage is known to hold another user. A delete ([ownerUid]: the user signed out) is dropped
+  /// only when the storage is known to hold another user than [ownerUid].
+  Future<void> _writeStored(
+    _Session? session, {
+    bool update = false,
+    String? ownerUid,
+  }) {
+    final Future<void> write = session == null
+        ? _write(_storage, null, owner: true, ownerUid: ownerUid)
+        : _write(
+            _storage,
+            session,
+            generation: _generation,
+            owner: update,
+            ownerUid: session.user.uid,
+          );
     final Future<void>? earlier = _pendingWrite;
     late final Future<void> pending;
     pending =
@@ -3374,7 +3431,113 @@ class FirebaseUserAuth implements AuthTokenProvider {
     return write;
   }
 
+  /// The stored item [storage] keeps the session in: the storage itself, or for a [FileAuthStorage] its file, so
+  /// that two objects over one file are one item.
+  static Object _itemOf(AuthStorage storage) => storage is FileAuthStorage
+      ? 'file:${fileAuthStorageId(storage)}'
+      : storage;
+
+  /// Reads the stored session from [storage], in the lane of the storage key: after every write issued before.
+  Future<String?> _read(AuthStorage storage) {
+    final _Lane lane = _Lane.of(_storageKey);
+    final Object item = _itemOf(storage);
+    return lane.run(() async {
+      final String? stored;
+      try {
+        stored = await storage.read(_storageKey);
+      } on Object {
+        lane.forget();
+        rethrow;
+      }
+      lane.learn(item, _Stored.of(stored).session?.user.uid);
+      return stored;
+    });
+  }
+
+  /// Writes [session] to [storage], or deletes the stored session for null, in the lane of the storage key: the
+  /// write starts after every read and write of this key that any instance in the process issued before, also one
+  /// that was disposed since. What decides whether it is still wanted is checked when its turn comes, not when it
+  /// is issued:
+  /// * [generation] (a session write of the current storage): dropped when the session count changed (a later
+  ///   sign-in or sign-out has issued its own write, or another tab's state was taken over) or [storage] is no
+  ///   longer in use ([setStorage] moved the session);
+  /// * [owner]: dropped when [storage] is known (from the last read or write of this key) to hold the session of a
+  ///   user other than [ownerUid]: another instance has signed that user in since. A failed write leaves the
+  ///   content unknown, and unknown counts as this instance's own, so a delete then goes ahead.
+  ///
+  /// A delete that fails is owed ([_owedDeletes]); a write that succeeds, or a delete dropped because of [owner],
+  /// settles the owed delete of the item. Returns whether it wrote.
+  Future<bool> _write(
+    AuthStorage storage,
+    _Session? session, {
+    int? generation,
+    bool owner = false,
+    String? ownerUid,
+  }) {
+    final _Lane lane = _Lane.of(_storageKey);
+    final Object item = _itemOf(storage);
+    final String? value = session == null
+        ? null
+        : encodeSession(session.user, session.refreshToken);
+    return lane.run(() async {
+      if (generation != null &&
+          (generation != _generation || !identical(storage, _storage))) {
+        return false;
+      }
+      if (owner && lane.holdsOther(item, ownerUid)) {
+        _owedDeletes.remove(item);
+        return false;
+      }
+      try {
+        await storage.write(_storageKey, value);
+      } on Object {
+        lane.forget();
+        if (session == null) {
+          _owedDeletes[item] = (storage, ownerUid);
+        }
+        rethrow;
+      }
+      lane.learn(item, session?.user.uid);
+      _owedDeletes.remove(item);
+      return true;
+    });
+  }
+
+  /// Tries the deletes owed since a failed sign-out or move again, and throws the error of the first that fails
+  /// again. The storage in use is skipped while a user is signed in: the session of that user replaces what it
+  /// holds.
+  Future<void> _retryOwedDeletes() async {
+    for (final (AuthStorage storage, String? ownerUid)
+        in _owedDeletes.values.toList()) {
+      if (_disposed) {
+        return;
+      }
+      if (identical(storage, _storage) && _session != null) {
+        continue;
+      }
+      await _write(storage, null, owner: true, ownerUid: ownerUid);
+      if (identical(storage, _storage) && _session == null) {
+        _unsaved = false;
+      }
+    }
+  }
+
+  /// Waits for the [restore] in progress, and for one started meanwhile; ignores its error.
+  Future<void> _waitForRestore() async {
+    for (
+      Future<void>? restoring = _restoring;
+      restoring != null;
+      restoring = _restoring
+    ) {
+      await restoring.then<void>((_) {}, onError: (Object _) {});
+      if (identical(restoring, _restoring)) {
+        return;
+      }
+    }
+  }
+
   Future<void> _clearSession() async {
+    final String? ownerUid = _session?.user.uid;
     _generation++;
     _session = null;
     _cancelProactiveRefresh();
@@ -3382,7 +3545,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       if (!_disposed) {
         // After dispose the stored session may belong to a new instance that restored it.
         _unsaved = true;
-        await _writeStored(null);
+        await _writeStored(null, ownerUid: ownerUid);
       }
       _unsaved = false;
     } finally {
@@ -3467,6 +3630,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
     }
     final int generation = _generation;
     final _Session? before = _session;
+    // Not in the lane: this tab's pending writes were awaited above, and a change made meanwhile is caught by the
+    // checks below (the read is dropped and made again).
     final String? stored = await storage.read(_storageKey);
     if (_disposed || !identical(storage, _storage)) {
       return;
@@ -3563,6 +3728,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
     }
     final String? stored;
     try {
+      // Not in the lane, so that a slow read does not hold up a sign-out or sign-in of this instance; the checks
+      // below drop it when one came in between.
       stored = await storage.read(_storageKey);
     } on Object {
       // The write that follows reports the failure of the storage.
@@ -3794,6 +3961,53 @@ class _Stored {
 
   final ({AuthUser user, String refreshToken})? session;
   final bool foreign;
+}
+
+/// The order of the storage calls of every [FirebaseUserAuth] in the process (an isolate) on one storage key:
+/// first in, first out, whatever storage object they go through. So a write that an instance issued before its
+/// `dispose()` lands before anything a later instance on the same key reads or writes, also when each instance has
+/// its own wrapper over one stored item (the `FallbackStorage` of `firebase_auth_dart_platform`, a new object of a
+/// storage factory). Keyed by the key alone, not by the item: two storages with the same key wait for each other,
+/// which is slower but never out of order.
+///
+/// It also remembers which user the item it last read or wrote holds, so that a sign-out or an update of one
+/// instance does not touch the session another live instance has stored since.
+class _Lane {
+  static final Map<String, _Lane> _lanes = <String, _Lane>{};
+
+  static _Lane of(String key) => _lanes.putIfAbsent(key, _Lane.new);
+
+  Future<void> _tail = Future<void>.value();
+
+  /// The item whose content is known, or null when it is not known.
+  Object? _item;
+
+  /// The uid of the session [_item] holds; null when it holds none, or a value this class did not write.
+  String? _uid;
+
+  /// Runs [call] after the calls issued before it have finished (successfully or not). A call that never finishes
+  /// holds up the key for good.
+  Future<T> run<T>(Future<T> Function() call) {
+    final Future<T> result = _tail.then((_) => call());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  /// After a read or a successful write: [item] holds the session of [uid] (null: none).
+  void learn(Object item, String? uid) {
+    _item = item;
+    _uid = uid;
+  }
+
+  /// After a failed call: the content may have changed, or not.
+  void forget() {
+    _item = null;
+    _uid = null;
+  }
+
+  /// Whether [item] is known to hold the session of a user other than [uid].
+  bool holdsOther(Object item, String? uid) =>
+      _item == item && _uid != null && _uid != uid;
 }
 
 /// The error of the account read after a change of the account: [FirebaseUserAuth]'s `_forUser` rethrows it

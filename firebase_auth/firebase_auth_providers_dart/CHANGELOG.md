@@ -1,3 +1,32 @@
+## 0.4.4 (unreleased)
+
+- **Security: a write in flight at `dispose()` can no longer replace or delete the next user's session.** The
+  reads and writes of the stored session of every `FirebaseUserAuth` in the process (an isolate) on one storage
+  key now run one after the other, in the order they were issued, whatever storage object they go through (a
+  new `FallbackStorage` of `firebase_auth_dart_platform` for each instance included). Before, a sign-in, sign-out
+  or token refresh write that was still under way when the instance was disposed could land after the next
+  instance had signed in another user: the earlier user was stored in place of the later one, or nobody was.
+  Two storages with the same key now also wait for each other: a storage call that never returns holds up
+  the later calls on that key.
+- **Correction to 0.4.3**, which said that a call finishing after `dispose()` starts no write: `setStorage` under
+  way at `dispose()` still wrote to the new storage and then deleted the session from the old one, possibly the
+  next instance's. It now throws a `FirebaseUserAuthDisposedError` and writes nothing more; the session may then be
+  in both storages, or in the old one only. A write already issued at `dispose()` can still land, now before
+  anything a later instance on the same key reads or writes.
+- **`signOut()` during `restore()`**: it waits for the restore and then signs the restored user out and deletes the
+  stored session (it returned at once and the restore then signed the user in, for example during the restore
+  that `firebase_auth_dart_platform` starts at once). A sign-in that starts during a restore wins: the session read
+  is not loaded.
+- **A failed delete is owed.** When `signOut` (or the delete from the old storage in `setStorage`) fails, the next
+  `signOut` (also with nobody signed in), `restore` and `setStorage` try the delete again and throw while it fails;
+  a second `signOut` completed silently before. A successful write of a session to that storage drops the owed
+  delete, so a later retry does not delete the user who signed in since.
+- A sign-out, and a write of a token refresh or profile change, leaves the stored session alone when the storage
+  is known to hold another user (another instance on the same storage object signed in since). After a write that
+  failed, what the storage holds is not known, and the sign-out deletes.
+- `FileAuthStorage`: two objects over the same file (by its absolute path) write one after the other, so a
+  delete of one key by one object is not undone by a write of another key by the other.
+
 ## 0.4.3
 
 - The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key

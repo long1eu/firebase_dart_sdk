@@ -118,7 +118,8 @@ export 'src/password_policy.dart';
 export 'src/phone_auth.dart' hide phoneCredentialFromProof, redactPhoneSecrets;
 export 'src/service_account_key.dart';
 export 'src/storage/file_auth_storage_stub.dart'
-    if (dart.library.io) 'src/storage/file_auth_storage_io.dart';
+    if (dart.library.io) 'src/storage/file_auth_storage_io.dart'
+    hide fileAuthStorageId;
 export 'src/storage/indexed_db_auth_storage_stub.dart'
     if (dart.library.js_interop) 'src/storage/indexed_db_auth_storage_web.dart';
 export 'src/storage/indexed_db_types.dart';
