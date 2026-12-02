@@ -17,6 +17,12 @@ import 'package:flutter/foundation.dart';
 /// app exists and so before any client of it. It runs once; a failed read is
 /// printed and the app goes on without the values.
 ///
+/// Only the native implementation (`MethodChannelFirebase`) is wrapped, so
+/// the adapters that each call this (Firestore, Auth, Remote Config) wrap it
+/// once per process between them, and a pure-Dart core that an adapter
+/// installed is left as it is (call `AppIdentity.setAndroidApp()` yourself
+/// then).
+///
 /// Nothing on the other platforms (iOS and macOS take the bundle ID from the
 /// options), under `flutter test` (`FLUTTER_TEST` is set; there is no plugin
 /// behind the channel), or when `firebase_core` was used already (it keeps
@@ -29,7 +35,7 @@ void readAppIdentityAtInitializeApp() {
     return;
   }
   final FirebasePlatform core = FirebasePlatform.instance;
-  if (core is! _AppIdentityCore) {
+  if (core is MethodChannelFirebase) {
     FirebasePlatform.instance = _AppIdentityCore(core);
   }
 }
