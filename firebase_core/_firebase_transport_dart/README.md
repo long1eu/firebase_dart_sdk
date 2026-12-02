@@ -5,7 +5,7 @@ packages, not for application code: it can change between versions, and the prod
 or exceptions in their own API. It follows pub's version rules: a change that can break a dependent's compile or
 behaviour bumps the second number (0.1.x to 0.2.0); an addition bumps the third.
 
-The package works on every platform, in the browser too. It is not published on pub.dev yet.
+The package works on every platform, in the browser too. It is on pub.dev.
 
 ## What it holds
 

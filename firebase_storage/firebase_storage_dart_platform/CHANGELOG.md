@@ -1,4 +1,4 @@
-## 0.2.2 (unreleased)
+## 0.2.3 (unreleased)
 
 - **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted
   before it.** A `firebase_app_dart` app, its token and App Check providers and the clients on it now serve only the
@@ -45,16 +45,7 @@
   `firebase_app_dart` ^0.2.4): until then a `firebase_app_dart` app that the Realtime Database adapter creates while a
   delete runs has no host, so this package keeps its provider for the app created again, and the Database adapter does
   not delete an app that outlived its host.
-- Deleting a FlutterFire app (`FirebaseApp.delete()` of `firebase_core`) deletes the `firebase_app_dart` app that
-  this package created for it, on every platform, as the Firestore platform package does; before, only the Dart core
-  of Linux did. A FlutterFire app created again under the same name then gets a new `firebase_app_dart` app, and
-  `tokenProviderFor` and `appCheckProviderFor` are asked again, instead of the earlier app keeping the providers of
-  the deleted app. An app that another package set up is not deleted, and neither is that of the default app outside
-  the web, whose `delete()` always fails.
-- A `firebase_app_dart` app that another package set up without a token provider (for example the Firestore platform
-  package without `tokenProviderFor`) gets the one of `tokenProviderFor`. Before, Storage requests on that app went
-  without a user, so the result depended on which package set up the app first.
-- While `FirebaseApp.delete()` runs, a Storage call that needs the `firebase_app_dart` app throws `firebase_core`'s
+- As in 0.2.2, while `FirebaseApp.delete()` runs, a Storage call that needs the `firebase_app_dart` app throws `firebase_core`'s
   `no-app`, as it does once the delete is done, and creates nothing: `firebase_core` has disposed the services of the
   app by then, and an app created in that time would not be deleted with the FlutterFire app. Two limits: a package's
   first call for the app that comes while the delete runs still creates one when there is none of the name (the first
@@ -64,6 +55,36 @@
   which `firebase_app_dart` keeps without it; before, the second call for that app threw a `DuplicateAppException`.
 - The constraints on `firebase_app_dart` and `firebase_storage_dart` are `^0.2.4` and `^0.2.1` instead of `^0.2.0`, the
   versions this package is developed and tested with.
+
+## 0.2.2
+
+- **Upgrade `firebase_database_dart_platform` to 0.1.1 as well if you use it: each package fixes only its own part.**
+- **Security fix. Affected: every version up to and including 0.2.1, on platforms other than Linux with the Dart core
+  of this repository, in an app that deletes a FlutterFire app (`FirebaseApp.delete()`) and creates one again under the
+  same name in the same process.** Storage requests of the new app were sent with the ID token and the App Check token
+  of the providers made for the deleted app, so they could run as the user who was signed in there. Now a
+  `firebase_app_dart` app that this package created is deleted with its FlutterFire app, a provider that it installed on
+  another package's app is taken back, and the factories are asked again for the new app. An operation or a task still
+  running when the delete starts sends nothing more and fails with `core/app-deleted` when Storage created the
+  `firebase_app_dart` app (the normal case; it is deleted with the FlutterFire app), or with `firebase_core`'s `no-app`
+  on an app that Storage found; a single request already sent completes.
+- **What to do:** upgrade. `tokenProviderFor` and `appCheckProviderFor` must return a provider made for the app they are
+  given. Until you upgrade, restart the process instead of creating an app again under a name, or use a new name.
+- A `firebase_app_dart` app that another package set up without a token provider now gets the one of
+  `tokenProviderFor`; before, Storage requests on it went without a user. Clients that other packages create on that app
+  later get it too. A provider that somebody else set is never replaced, and an app that this package did not create is
+  never deleted.
+- While `FirebaseApp.delete()` runs, and after one that failed until one succeeds, a Storage call throws `no-app` and
+  creates nothing (not for the default app outside the web, whose delete always fails). After a delete that failed,
+  Firestore or another product that shares an app that Storage found goes without a token,
+  because the provider Storage installed was taken back. When a factory throws, the app created for the call is
+  deleted and the next call asks again.
+- Not fixed by this version: a provider that another package or your program set on the `firebase_app_dart` app stays.
+  With `firebase_database_dart_platform` 0.1.0 used before Storage and its own `tokenProviderFor`, outside that Dart
+  core, Storage still sends the token of Database's provider after the app was created again; restart the process or use
+  a new name. A first use of Storage while a delete runs leaves its provider on the `firebase_app_dart` app until
+  Storage's next use; another package used in between can take it, and keeps it. A factory that returns a provider (or
+  a `FirebaseAuth`) kept from the deleted app is not detected.
 
 ## 0.2.1
 

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.2 (unreleased)
 
 - Raised the dependency on `firebase_database_dart` from `^0.1.2` to `^0.2.0`, which removes the members it
   deprecated (its CHANGELOG lists them; this package used none of them), and the dev dependency on
@@ -6,9 +6,8 @@
 - Docs: README names the different-user case for pending writes in the persistence cache (official SDKs behave the same) and the ways out; "durable at once" holds when the old close finishes within 5 s (worst case 5 s + 7.5 s). Corrected a stale comment on `forApp` (`_instanceKey` does not throw).
 - Raised the floor of `firebase_app_dart` from `^0.2.0` to `^0.2.3` (the package it wraps, `firebase_database_dart`, requires it).
 
-- Deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on every platform,
-  as the Firestore, Storage, Remote Config and Analytics platform packages do; before, only the Dart core of Linux
-  deleted it. An app created again under the same name, also with the same options, gets a new `firebase_app_dart` app,
+- As in 0.1.1, deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on
+  every platform; it now does so as the Firestore, Storage, Remote Config and Analytics platform packages do. An app created again under the same name, also with the same options, gets a new `firebase_app_dart` app,
   and `tokenProviderFor` and `appCheckProviderFor` are asked again. An app that another package set up is not deleted,
   and neither is that of the default app outside the web. A token provider that another package installed on the shared app is
   kept as it is, not wrapped in a `TokenOnChangeProvider`: the connection fetches the token after each change event.
@@ -54,6 +53,33 @@
   `ArgumentError` named `port`. Before, the first threw a `RangeError` or `FormatException`.
 - The port of an emulator host must be 1 to 5 ASCII digits: a sign, whitespace or a hex prefix (`localhost:+9000`,
   `localhost: 9000`, `localhost:0x10`) throws the `emulatorHost` error. Before, they were accepted.
+
+## 0.1.1
+
+- **Upgrade `firebase_storage_dart_platform` to 0.2.2 as well if you use it: each package fixes only its own part.**
+- **Security: after a FlutterFire app was deleted and created again under the same name, its Realtime Database
+  connections could be authenticated as the user of the deleted app.** In 0.1.0, on every `firebase_core` except the
+  Dart core of Linux (shown on a test core that behaves as the native ones), the `firebase_app_dart` app that this
+  package created, or gave a token or App Check provider to, kept that provider after `FirebaseApp.delete()`, and the
+  app created again sent its tokens. Reads and writes then ran with the rights of the earlier user. Apps that never
+  delete a FlutterFire app are not affected, and neither is the default app outside the web, which cannot be deleted
+  there. Now `FirebaseApp.delete()` deletes the `firebase_app_dart` app that this package created, and takes the
+  providers it installed on one that it found out again, unless another provider was set since; `tokenProviderFor` and
+  `appCheckProviderFor` are asked again. An app that another package or your code created is not deleted by this, and a
+  provider they set is not touched. Another package or code that shares the `firebase_app_dart` app that this package
+  created finds it deleted with its FlutterFire app.
+- Not fixed by this release. The user of the deleted app can still be sent:
+  - when this package is used while `FirebaseApp.delete()` runs, also by a stream listener that listens again when its
+    stream ends then, and when the app is created again before that delete completed;
+  - when another package (`firebase_storage_dart_platform` up to 0.2.1, `FlutterFireBridge` of
+    `cloud_firestore_dart_flutterfire`) or your code created the `firebase_app_dart` app, or set its provider, and
+    keeps it after the delete: delete that `firebase_app_dart` app or replace its provider yourself.
+
+  With `persistenceFor`, writes that were not sent before the delete stay on disk, and the client of the app created
+  again sends them with its own user's token, as the official SDKs do; return a persistence for a directory per user
+  from `persistenceFor` to keep them apart.
+- After a delete that failed, a product that shares an app that this package found goes without a token until Database
+  is used again, because the provider this package installed was taken out.
 
 ## 0.1.0
 

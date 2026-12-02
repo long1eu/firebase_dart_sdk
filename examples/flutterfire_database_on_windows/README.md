@@ -37,7 +37,7 @@ Errors are shown in the status line at the bottom with their `FirebaseException`
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.0   # replaces the native plugin on Windows
+  firebase_database_dart_platform: ^0.1.1   # replaces the native plugin on Windows
   firebase_database_dart_sqlite: ^0.2.0     # only for the disk cache
   path_provider: ^2.1.6                     # only for the disk cache directory
 ```

@@ -683,7 +683,7 @@ An app can keep the official API and let this client do the work underneath, by 
 ```yaml
 dependencies:
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.0
+  firebase_database_dart_platform: ^0.1.1
 ```
 
 On Linux it registers itself; on Windows when it is a direct dependency; elsewhere with

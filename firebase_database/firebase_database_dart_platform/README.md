@@ -37,7 +37,7 @@ opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endors
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.0
+  firebase_database_dart_platform: ^0.1.1
 ```
 
 **On Linux** nothing else is needed for the emulator or open rules: Flutter calls `FirebaseDatabaseDart.registerWith()`
