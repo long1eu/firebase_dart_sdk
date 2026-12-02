@@ -4,7 +4,7 @@
 // this package cannot depend on that one). Not exported.
 
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
-    show FirebasePlatform;
+    show FirebasePlatform, noAppExists;
 
 import 'js_app_io.dart' if (dart.library.js_interop) 'js_app_web.dart';
 
@@ -23,11 +23,22 @@ final class AppIdentity {
   /// new object at each call and that has no JavaScript app, such as a fake).
   AppIdentity.none() : this._('', null, null, null);
 
-  /// The identity of the app of [name] now.
-  factory AppIdentity.of(String name) =>
-      from(name, _dartApp, identical) ??
-      from(name, jsAppOf, sameJsApp) ??
-      AppIdentity.none();
+  /// The identity of the app of [name] now, for a name `Firebase.app(name)`
+  /// just found.
+  ///
+  /// Throws `no-app` when `FirebasePlatform.instance.app(name)` throws: the
+  /// core was replaced after `Firebase` first used another one, and the core
+  /// that would be asked about the app does not have it.
+  factory AppIdentity.of(String name) {
+    try {
+      _dartApp(name);
+    } on Object {
+      throw noAppExists(name);
+    }
+    return from(name, _dartApp, identical) ??
+        from(name, jsAppOf, sameJsApp) ??
+        AppIdentity.none();
+  }
 
   /// The identity of the app of [name] that [lookup] returns, when two
   /// lookups give the same object by [same]. Null when they do not, or when a
@@ -56,9 +67,6 @@ final class AppIdentity {
   final bool Function(Object a, Object b)? _same;
   final Object? _app;
   bool _stale = false;
-
-  /// Whether an identity was found. False for [AppIdentity.none].
-  bool get isUsed => _app != null;
 
   /// Whether the app of the name is still the one this identity was made
   /// for. False, from then on for good, once a lookup threw or returned
