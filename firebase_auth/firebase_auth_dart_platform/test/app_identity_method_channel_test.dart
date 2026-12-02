@@ -1,8 +1,9 @@
-// #346, T0 on K6: the method channel core of firebase_core (Android, iOS,
+// #346, T0 and T7 on K6: the method channel core of firebase_core (Android, iOS,
 // macOS, Windows) with the core mocks. Its `app()` returns the same object at
 // each call, so the identity of an auth instance is that object; a repeated
 // `Firebase.initializeApp` of a name returns the app there is and must not
-// turn its instance stale.
+// turn its instance stale. Its delete removes the app after the call to the
+// host, not before.
 
 @TestOn('vm')
 library;
@@ -28,9 +29,28 @@ const FirebaseOptions _mockOptions = FirebaseOptions(
   projectId: '123',
 );
 
+/// The host side of an app: the core mocks have none, and `delete` calls it.
+class _AppHost implements TestFirebaseAppHostApi {
+  @override
+  Future<void> delete(String appName) async {}
+
+  @override
+  Future<void> setAutomaticDataCollectionEnabled(
+    String appName,
+    bool enabled,
+  ) async {}
+
+  @override
+  Future<void> setAutomaticResourceManagementEnabled(
+    String appName,
+    bool enabled,
+  ) async {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setupFirebaseCoreMocks();
+  TestFirebaseAppHostApi.setUp(_AppHost());
 
   setUpAll(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
@@ -76,4 +96,6 @@ void main() {
     expect(identical(FirebaseAuthDart.userAuthFor(app), raw), isTrue);
     expect(backend.unhandled, isEmpty);
   });
+
+  t7(Kind('K6 MethodChannelFirebase', () {}));
 }

@@ -474,7 +474,8 @@ void main() {
             email: 'u3@e.com',
             password: 'password',
           )..ignore();
-          await Future<void>.delayed(Duration.zero);
+          // u3's write is waiting behind u2's when u2's is released.
+          await pump();
           release?.complete();
           await signIn2.then((_) {}, onError: (Object _) {});
           await signIn3;
