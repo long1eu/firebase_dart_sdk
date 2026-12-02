@@ -1,9 +1,10 @@
 // Realtime Database with the default wiring: no tokenProviderFor, and
 // FirebaseAuthDart.use registered as the source of the signed-in user. The
 // connection authenticates as the user of its app (design "the signed-in
-// user by default", 2026-12-02, tests TA1 and TA10 for this product; the
-// other cases run against Storage, whose copy of dartAppFor is the same
-// code). A fake server and a fake Identity Toolkit.
+// user by default", 2026-12-02, tests TA1 and TA10 for this product, and the
+// two throws of TA7, which here meet the TokenOnChangeProvider this copy of
+// dartAppFor puts around the provider; the other cases run against Storage,
+// whose copy is the same code). A fake server and a fake Identity Toolkit.
 
 import 'dart:async';
 import 'dart:convert';
@@ -18,7 +19,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_database_dart/testing.dart';
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 import 'package:firebase_database_dart_platform/src/app.dart'
-    show TokenOnChangeProvider;
+    show TokenOnChangeProvider, dartAppFor;
 import 'package:firebase_database_dart_platform/src/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +28,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../firebase_auth/firebase_auth_dart_platform/test/fake_backend.dart'
     as auth_backend;
 
-import 'harness.dart' show options, reconnectDelay, server, settle;
+import 'harness.dart' show FixedToken, options, reconnectDelay, server, settle;
 
 /// A session storage in memory, whose reads wait while [gate] is set, as the
 /// keychain of a device takes its time.
@@ -124,6 +125,62 @@ void main() {
     );
     expect(dart_app.HostAuth.isDefault(dartApp), isTrue);
     expect(accounts.unhandled, isEmpty);
+  });
+
+  test('TA7 a tokenProviderFor that returns null throws, and leaves no '
+      'firebase_app_dart app behind', () async {
+    final FirebaseApp app = await create('ta7-null');
+    expect(
+      () => dartAppFor(app, tokenProviderFor: (FirebaseApp app) => null),
+      throwsA(
+        isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          contains('tokenProviderFor returned null'),
+        ),
+      ),
+    );
+    expect(
+      dart_app.Firebase.apps.where(
+        (dart_app.FirebaseApp candidate) => candidate.name == app.name,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('TA7 an explicit tokenProviderFor that meets the default user of '
+      'this package throws, and the default user stays', () async {
+    final FirebaseApp app = await create('ta7-explicit-second');
+    await FirebaseAuth.instanceFor(app: app).createUserWithEmailAndPassword(
+      email: 'ta7-u1@example.com',
+      password: 'p',
+    );
+    await FirebaseDatabase.instanceFor(app: app).goOnline();
+    await settle();
+    expect(users(), <String>['uid-of-ta7-u1@example.com']);
+    final dart_app.FirebaseApp dartApp = FirebaseDatabaseDart.clientFor(
+      app,
+    ).app;
+    final dart_app.AuthTokenProvider installed = dartApp.authProvider;
+    // The mark is on the wrapper, which is what the slot holds.
+    expect(installed, isA<TokenOnChangeProvider>());
+
+    // As another platform package of the app, given a provider, would call.
+    expect(
+      () => dartAppFor(
+        app,
+        tokenProviderFor: (FirebaseApp app) => FixedToken('fixed-token'),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          contains('already uses the signed-in user'),
+        ),
+      ),
+    );
+    expect(dartApp.authProvider, same(installed));
+    expect(dart_app.HostAuth.isDefault(dartApp), isTrue);
   });
 
   test('the control of TA10: an app without a session authenticates as '
