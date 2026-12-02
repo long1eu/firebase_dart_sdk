@@ -34,7 +34,7 @@ packages:
     source: hosted
     version: "1.1.3"
   cloud_firestore_dart:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: cloud_firestore_dart
       sha256: f1049a081cf70b45a1fe67e8d519f3a7b2bbe55fd1d8ba8f7efd8dfbcdcfb9e0
@@ -42,7 +42,7 @@ packages:
     source: hosted
     version: "0.3.4"
   cloud_firestore_dart_sqlite:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: cloud_firestore_dart_sqlite
       sha256: cd2e78434eae8daa497e0a52ebb36361f14023fa0b93a05021566b2ee4f066a7
@@ -65,22 +65,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.1"
-  connectivity_plus:
-    dependency: "direct main"
-    description:
-      name: connectivity_plus
-      sha256: d7749fd36d8b404a4935612b94eca7c3ce3705377ab678e24ff2a4301436f741
-      url: "https://pub.dev"
-    source: hosted
-    version: "7.3.2"
-  connectivity_plus_platform_interface:
-    dependency: transitive
-    description:
-      name: connectivity_plus_platform_interface
-      sha256: "3c09627c536d22fd24691a905cdd8b14520de69da52c7a97499c8be5284a32ed"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.1.0"
   crypto:
     dependency: transitive
     description:
@@ -89,14 +73,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.8"
-  dbus:
-    dependency: transitive
-    description:
-      name: dbus
-      sha256: f7db8504e715b835f5ebe5fe74604ccd961d504c73389a5d8e81bafc2e2f3612
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.8.0"
   ffi:
     dependency: transitive
     description:
@@ -105,6 +81,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
+  ffi_leak_tracker:
+    dependency: transitive
+    description:
+      name: ffi_leak_tracker
+      sha256: "4093d4ef9ca06ffe2786e73bfb25e22aa92112b9bb4ec941f11e3e6b61489a97"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.2"
   file:
     dependency: transitive
     description:
@@ -114,7 +98,7 @@ packages:
     source: hosted
     version: "7.0.1"
   firebase_app_dart:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: firebase_app_dart
       sha256: "3bbe907cdef22c49676c0e7af99f4b893954f53c57ed0bea48d002551f529bec"
@@ -122,12 +106,52 @@ packages:
     source: hosted
     version: "0.2.4"
   firebase_app_identity:
+    dependency: transitive
+    description:
+      name: firebase_app_identity
+      sha256: "75afde890cb1bc511b58990352b9559f0913269428f0f11873db369a4cf55b36"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
+  firebase_auth_providers_dart:
+    dependency: transitive
+    description:
+      name: firebase_auth_providers_dart
+      sha256: "28698adb70232a1197f6d0c1ba4229524b13b5f8243dbc586c92c6dedf946498"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.4"
+  firebase_auth_secure_storage_flutter:
+    dependency: transitive
+    description:
+      name: firebase_auth_secure_storage_flutter
+      sha256: a4359f0764ec0df1bae834394c5641ce2ce0222af91ff1d9ba1ac1283819d188
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.2"
+  firebase_dart_flutter:
     dependency: "direct main"
     description:
-      path: "../../firebase_core/firebase_app_identity"
+      path: "../../firebase_core/firebase_dart_flutter"
       relative: true
     source: path
     version: "0.1.0-dev.1"
+  firebase_database_dart:
+    dependency: transitive
+    description:
+      name: firebase_database_dart
+      sha256: "0cef3988d892ba5d0d41a4f703536354c3cdd9e0afa3af30530c8c317b3b42af"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.0"
+  firebase_database_dart_sqlite:
+    dependency: transitive
+    description:
+      name: firebase_database_dart_sqlite
+      sha256: dfc7dbe7ed1b82b65444ea4a638ef804bc18e803d227655d031d9024ca8add3d
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.0"
   fixnum:
     dependency: transitive
     description:
@@ -149,6 +173,54 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.0"
+  flutter_secure_storage:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage
+      sha256: d4e1fb6b2cb524868929e78dc0282fa000554b22060fb53789dc481c9fc95bb8
+      url: "https://pub.dev"
+    source: hosted
+    version: "11.2.0"
+  flutter_secure_storage_darwin:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_darwin
+      sha256: a031ceac9b070e62ef183cd7f7d1a8798ebde402d5049f0fe6eb3a51bd797a21
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.3"
+  flutter_secure_storage_linux:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_linux
+      sha256: caa75bd78f017422912e3a904933113b2428eb79f981ac37acd2dd2a700458ea
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.3"
+  flutter_secure_storage_platform_interface:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_platform_interface
+      sha256: "64951127f001f546891c86f414972bf49ef2c4c8a4c92c65f5790cc0c9100045"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  flutter_secure_storage_web:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_web
+      sha256: "073a62b3aeb866ab4ce795f960413948e51e5a42a9b0c8333b6daf5bb3208a1c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.1"
+  flutter_secure_storage_windows:
+    dependency: transitive
+    description:
+      name: flutter_secure_storage_windows
+      sha256: "471951813a97006d899db4948acc654a4f28c440083ea08178935ce20b173ec1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.2.2"
   flutter_web_plugins:
     dependency: transitive
     description: flutter
@@ -290,14 +362,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.19.2"
-  nm:
-    dependency: transitive
-    description:
-      name: nm
-      sha256: "2ae480aa3379716b8bb58dfebb168e2919394c92b629efaaa0baaa5d140786e6"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.0"
   objective_c:
     dependency: transitive
     description:
@@ -323,7 +387,7 @@ packages:
     source: hosted
     version: "1.9.1"
   path_provider:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: path_provider
       sha256: a7f4874f987173da295a61c181b8ee71dab59b332a486b391babf26a1b884825
@@ -370,14 +434,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.0"
-  petitparser:
-    dependency: transitive
-    description:
-      name: petitparser
-      sha256: "91bd59303e9f769f108f8df05e371341b15d59e995e6806aefab827b58336675"
-      url: "https://pub.dev"
-    source: hosted
-    version: "7.0.2"
   platform:
     dependency: transitive
     description:
@@ -419,13 +475,21 @@ packages:
     source: hosted
     version: "0.6.0"
   rxdart:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: rxdart
       sha256: "5c3004a4a8dbb94bd4bf5412a4def4acdaa12e12f269737a5751369e12d1a962"
       url: "https://pub.dev"
     source: hosted
     version: "0.28.0"
+  secure_flow:
+    dependency: transitive
+    description:
+      name: secure_flow
+      sha256: "5e43faa7f814a441065f99b4fcabecd7510e67adf3419fe2cbb84711b5784c55"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.2"
   semaphore:
     dependency: transitive
     description:
@@ -503,6 +567,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
+  win32:
+    dependency: transitive
+    description:
+      name: win32
+      sha256: a0b93865d5644f11cf6a8c3f6db909f1ec168958b5805f6cc684adea957cd63d
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.4.0"
   xdg_directories:
     dependency: transitive
     description:
@@ -511,14 +583,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
-  xml:
-    dependency: transitive
-    description:
-      name: xml
-      sha256: "67f0aff7be013d107995e9b75bf4e7f2c3ef2dfdb2c8e68024bba0a7fd5756a4"
-      url: "https://pub.dev"
-    source: hosted
-    version: "7.0.1"
   yaml:
     dependency: transitive
     description:

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
+import 'package:firebase_dart_flutter/firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'note.dart';

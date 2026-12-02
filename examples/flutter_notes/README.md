@@ -1,6 +1,7 @@
 # flutter_notes
 
-A small Flutter notes app on `cloud_firestore_dart` and `firebase_app_dart` from pub.dev. It keeps
+A small Flutter notes app on `cloud_firestore_dart`, set up by
+[`firebase_dart_flutter`](../../firebase_core/firebase_dart_flutter/) (its one dependency). It keeps
 its cache in SQLite, so the notes are there without a network, and edits made offline are sent
 when the connection is back.
 
@@ -8,14 +9,13 @@ What it shows:
 
 | What | Where |
 | --- | --- |
-| The `FirebaseApp` and the `FirebaseFirestore` instance created in `main()` before `runApp`, from `--dart-define` values | `lib/firestore_setup.dart`, `lib/main.dart` |
-| The persistent cache: a SQLite file in the application support directory, opened by `sqliteOpener(directory: ...)` of `cloud_firestore_dart_sqlite`; the build hook of `sqlite3` 3.x bundles SQLite with the app | `lib/firestore_setup.dart` |
-| Connectivity events of `connectivity_plus` fed to `PlatformDependencies.onNetworkConnected` | `AppDependencies` in `lib/firestore_setup.dart` |
+| The setup in three steps: the options from `--dart-define` values, `FirebaseFlutter.initialize`, `firebase.firestore(settings:)`, before `runApp` | `lib/firestore_setup.dart`, `lib/main.dart` |
+| What `FirebaseFlutter.initialize` does for the app: the app identity for a limited API key, `FirebaseUserAuth` with the session in the platform's secure store (in memory when the store is unavailable), the SQLite cache in the application support directory | `firebase_dart_flutter` |
 | A real-time listener in a `StreamBuilder`, with `snapshots(includeMetadataChanges: true)` | `lib/notes_page.dart` |
 | An offline indicator from `isFromCache` and `hasPendingWrites` of the snapshot metadata, and a mark on each note that is not on the server yet | `_StatusLine` and `_buildList` in `lib/notes_page.dart` |
 | Add, edit and delete without awaiting the write (the future completes only when the server acknowledged it) | `_write` in `lib/notes_page.dart` |
 | A typed model with `withConverter` and a server timestamp | `lib/note.dart` |
-| The app lifecycle: `disableNetwork()` on pause and `enableNetwork()` on resume (Android, iOS), `terminate()` when a desktop app is asked to quit | `lib/main.dart` |
+| The app lifecycle: `disableNetwork()` on pause and `enableNetwork()` on resume (Android, iOS), `terminate()` when a desktop app is asked to quit | `firebase_dart_flutter` |
 
 The state is plain Flutter: `StatefulWidget`s and a `StreamBuilder`, no state management package.
 The notes are in the collection `notes`, as `{title, body, updatedAt}`.
@@ -25,18 +25,17 @@ under the title:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/images/examples/flutter_notes_online_dark.png"><img src="../../docs/images/examples/flutter_notes_online.png" alt="The flutter_notes window on macOS: the status line says &quot;Up to date&quot; and three notes are listed, each with a delete button, and an add button at the bottom right"></picture>
 
-How `main()` wires the pieces together before `runApp`, and what the widgets use afterwards:
+How `main()` sets up the pieces before `runApp`, and what the widgets use afterwards:
 
 ```mermaid
 flowchart TD
-  connectivity["connectivity_plus events"] --> deps["AppDependencies, onNetworkConnected"]
-  deps -- "dependencies:" --> app["FirebaseApp.withOptions, from --dart-define"]
-  app --> firestore["FirebaseFirestore.instanceFor"]
-  sqlite["sqliteOpener: SQLite file in the application support directory"] -- "openDatabase:" --> firestore
-  settings["PersistentCacheSettings, withEmulator"] -- "settings:" --> firestore
+  options["FirebaseOptions, from --dart-define"] --> init["FirebaseFlutter.initialize"]
+  init -- "app identity, FirebaseUserAuth, application support directory" --> firebase["FirebaseFlutter"]
+  firebase -- "firestore(settings:)" --> firestore["FirebaseFirestore, SQLite cache"]
+  settings["Settings, withEmulator"] -- "settings:" --> firestore
   firestore -- "gRPC" --> backend["Firestore emulator or project"]
   firestore --> notesPage["NotesPage: StreamBuilder over snapshots()"]
-  lifecycle["AppLifecycleListener"] -- "disableNetwork, enableNetwork, terminate" --> firestore
+  lifecycle["AppLifecycleListener in FlutterPlatformDependencies"] -- "disableNetwork, enableNetwork, terminate" --> firestore
 ```
 
 ## Run it against the Firestore emulator on macOS
@@ -93,6 +92,9 @@ project. To add sign-in, see [Authentication](../../docs/guides/authentication.m
 
 ## Platforms
 
+The runs below used the setup this app had before `firebase_dart_flutter` (the same Firestore
+code, wired by hand). The setup through `firebase_dart_flutter` has been analyzed, not built or run.
+
 | Platform | Status |
 | --- | --- |
 | macOS | Built (`flutter build macos --debug`) and run against the emulator by hand: the listener, an edit offline, the sync when the emulator came back, the cache across a restart, and `terminate()` on Cmd-Q. Again with 0.2.0 and `cloud_firestore_dart_sqlite` 0.1.0 (`sqlite3` 3.5.2): the notes loaded, a note added and deleted in the app reached the emulator, the app quit from its menu, and started again with the emulator stopped it showed the notes from its SQLite file (a file first created by the 0.1 build with the copied opener) |
@@ -110,9 +112,13 @@ Changes to the generated platform projects:
 
 ## Notes
 
-- `pubspec.yaml` depends on the versions on pub.dev (`cloud_firestore_dart` `^0.3.4`,
-  `firebase_app_dart` `^0.2.4`, `cloud_firestore_dart_sqlite` `^0.1.4`). `pubspec.lock` records
-  the versions it was run with.
+- `pubspec.yaml` depends on `firebase_dart_flutter` by path; that package's dependencies
+  (`cloud_firestore_dart`, `cloud_firestore_dart_sqlite`, `firebase_app_dart`,
+  `firebase_auth_providers_dart`, `firebase_auth_secure_storage_flutter`, `firebase_app_identity`
+  and the Realtime Database client) resolve from pub.dev. `pubspec.lock` records the versions.
+- The app does not sign in. Auth is set up all the same: on macOS without the
+  `keychain-access-groups` entitlement the secure store is unavailable and the session would be
+  kept in memory only. On Linux, `flutter_secure_storage` needs `libsecret-1-dev` to build.
 - The app has no `sqlite3` dependency of its own and no `sqlite3_flutter_libs`: with Flutter 3.44
   pub picks `sqlite3` 3.x for `cloud_firestore_dart_sqlite` (3.5.2 here: 3.6.0 and later need
   `meta` 1.19, and Flutter 3.44 pins 1.18), and its build hook downloads a SQLite build and
@@ -120,6 +126,8 @@ Changes to the generated platform projects:
   to GitHub for that download, unless `hooks: user_defines: sqlite3:` in `pubspec.yaml` points it
   at another SQLite. On a Flutter older than 3.38 pub picks `sqlite3` 2.x; then add
   `sqlite3_flutter_libs: ^0.5.40` (see the README of `cloud_firestore_dart_sqlite`).
-- `connectivity_plus` uses the packages `nm` and `dbus` on Linux, which are under the Mozilla
-  Public License 2.0. Every other dependency is under MIT, BSD or Apache-2.0.
-- The guide [Flutter](../../docs/guides/flutter.md) explains the code of this app step by step.
+- No connectivity plugin: Firestore uses its own detector. To feed `connectivity_plus` events, pass
+  `FlutterPlatformDependencies(connectivity: ...)` to `initialize` (see the package's README);
+  `connectivity_plus` uses `nm` and `dbus` on Linux, which are under the Mozilla Public License 2.0.
+- The guide [Flutter](../../docs/guides/flutter.md) explains, step by step, the code this app had
+  before `firebase_dart_flutter`: what the package now does for it.

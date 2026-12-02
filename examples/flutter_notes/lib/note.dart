@@ -1,4 +1,4 @@
-import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
+import 'package:firebase_dart_flutter/firestore.dart';
 
 /// One note, as the app sees it.
 class Note {
