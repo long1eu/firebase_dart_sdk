@@ -10,8 +10,8 @@ It does not cover Firestore or Storage (see [The official cloud_firestore API on
 cloud_firestore_dart](flutterfire_platform.md) and
 [Coming from FlutterFire's cloud_firestore](migrating_from_flutterfire.md)),
 the web (the adapter does not support it: keep the official plugin there), or a server or command line
-program (use the client directly, see its README). The adapter is at 0.1.0 and the client under it at 0.1.1; 0.1.0
-of both is published on pub.dev.
+program (use the client directly, see its README). The adapter is at 0.1.3 and the client under it at 0.2.0; both
+are published on pub.dev.
 
 ## Which route
 
@@ -34,7 +34,7 @@ code, for apps that already leave FlutterFire, and for the web.
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.1
+  firebase_database_dart_platform: ^0.1.3
 ```
 
 The adapter lists `implements: firebase_database` with the plugin class `FirebaseDatabaseDart` for `linux` and

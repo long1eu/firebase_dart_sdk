@@ -8,8 +8,8 @@ no native SDK in the build; for servers and command line tools in Dart there is 
 the WebSocket protocol of the Firebase JS SDK, with Dart names (`DatabaseReference`, `onValue`, `runTransaction`) and
 Dart streams. It is not affiliated with or supported by Google or Firebase.
 
-> **Status: 0.1.1.** The first version was 0.1.0; in this one a node keeps its priority when its last child is
-> removed and another is added, and a transaction on a node that holds only a priority commits (see the changelog).
+> **Status: 0.2.0.** The first version was 0.1.0; 0.1.1 kept a node's priority when its last child is
+> removed and another is added, and committed a transaction on a node that holds only a priority; 0.2.0 removes the deprecated members (see the changelog).
 > The known limits are under [Limits](#limits). What has run (the maintainer's runs on the merged trunk, with the
 > connection tests; the record is in
 > [docs/database_decisions.md](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/database_decisions.md),
@@ -67,7 +67,7 @@ dart pub add firebase_database_dart_sqlite   # only for the offline cache
 dart pub add firebase_auth_providers_dart    # only when the rules look at auth
 ```
 
-Dart 3.8 or later; no Flutter dependency. The commands write the constraint `^0.1.1` for this package and for the
+Dart 3.8 or later; no Flutter dependency. The commands write the constraint `^0.2.0` for this package and for the
 SQLite cache.
 
 ## Quick start with the emulator
@@ -626,7 +626,7 @@ The 19 you notice are below. The full table, 40 rows with the test that pins eac
 - **Priorities and pending writes.** As in the JS SDK, the local view can differ from the server until the server
   answers. A node that is emptied and refilled, by one update or by two writes, keeps its priority locally, as the
   server does, and a transaction on a node that holds only a priority goes through; the JS SDK loses the priority in
-  both cases and fails the transaction with `max-retries`. A defect of 0.1.0 that this version fixes: when the
+  both cases and fails the transaction with `max-retries`. A defect of 0.1.0 that 0.1.1 fixed: when the
   server patched only part of a cached node and the patched part contained none of that node's children, the client
   dropped the node's priority even though the server still held it, so listeners saw the priority as null until the
   data was loaded again. A limit query's window is short
@@ -683,7 +683,7 @@ An app can keep the official API and let this client do the work underneath, by 
 ```yaml
 dependencies:
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.1
+  firebase_database_dart_platform: ^0.1.3
 ```
 
 On Linux it registers itself; on Windows when it is a direct dependency; elsewhere with

@@ -13,7 +13,7 @@ and adding the dependency registers it. On Windows FlutterFire has its own plugi
 app that lists this package as a direct dependency gets this package in its place. On the other platforms it is an
 opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
 
-> **Status: 0.1.0, first version** ([differences](#how-it-differs-from-the-official-plugin)). What ran and what did not:
+> **Status: 0.1.3** (first version 0.1.0; the counts below are from the first-version runs) ([differences](#how-it-differs-from-the-official-plugin)). What ran and what did not:
 >
 > - The client underneath, `firebase_database_dart`, passes its own suites (2,645 tests on the Dart VM) and its tests
 >   against the Database emulator.
@@ -37,7 +37,7 @@ opt-in through `FirebaseDatabaseDart.use()`. It is not affiliated with or endors
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.1
+  firebase_database_dart_platform: ^0.1.3
 ```
 
 **On Linux** nothing else is needed for the emulator or open rules: Flutter calls `FirebaseDatabaseDart.registerWith()`
