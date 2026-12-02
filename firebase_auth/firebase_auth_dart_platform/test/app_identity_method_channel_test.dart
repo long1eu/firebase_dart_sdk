@@ -29,6 +29,7 @@ const FirebaseOptions _mockOptions = FirebaseOptions(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setupFirebaseCoreMocks();
 
   setUpAll(() {
