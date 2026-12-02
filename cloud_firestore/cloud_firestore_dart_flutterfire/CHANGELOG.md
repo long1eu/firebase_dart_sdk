@@ -1,3 +1,14 @@
+## Unreleased
+
+- `FlutterFireBridge.useAuthForAdapters()`: one call at the start of `main` makes the user of the official
+  `firebase_auth` the default user of the Firestore, Storage and Realtime Database platform packages of this
+  repository (it registers with `HostAuth` of `firebase_app_dart`; needs the release that has it). No
+  `tokenProviderFor` is needed then. `shareUserWithAdapters` opts a FlutterFire app out.
+- `FlutterFireAuthTokenProvider.getAccessToken` waits for the first report of the plugin (`ready`, up to
+  `userChangeTimeout`) while nobody is signed in yet, instead of throwing `FirebaseNoSignedInUserException` at
+  once: on the web the stored session is restored only then, and a request issued at start went out without the
+  user. A source that never reports delays that first answer by `userChangeTimeout`.
+
 ## 0.1.5
 
 - **0.1.4 was retracted on pub.dev.** Its check on the web could create a `FirebaseAuth` while
