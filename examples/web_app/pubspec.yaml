@@ -14,7 +14,7 @@ dependencies:
   # The SQLite cache in the browser (IndexedDB or OPFS).
   cloud_firestore_dart_sqlite: ^0.1.4
   firebase_app_dart: ^0.2.4
-  firebase_storage_dart: ^0.2.1
+  firebase_storage_dart: ^0.2.2
   path: ^1.9.0
   # Pinned: the sqlite3.wasm file next to the page must be the build of this
   # exact version (see README.md), and 2.9.4 is the version the browser cache
