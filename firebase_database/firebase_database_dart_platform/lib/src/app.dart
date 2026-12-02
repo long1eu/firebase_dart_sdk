@@ -139,8 +139,8 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// The name is compared without leading and trailing white space, as
 /// `firebase_app_dart` keeps it.
 ///
-/// The Firestore, Storage, Realtime Database, Remote Config and Analytics
-/// platform packages of this repository each have a copy of this function:
+/// The Firestore, Storage, Realtime Database and Analytics platform packages
+/// of this repository each have a copy of this function:
 /// change them together.
 dart_app.FirebaseApp dartAppFor(
   core.FirebaseApp app, {
@@ -497,8 +497,8 @@ dart_app.AuthTokenProvider? _withTokenOnChange(
 /// `FirebaseAuthDart.userAuthFor` emits the new ID token,
 /// `FlutterFireAuthTokenProvider` of `cloud_firestore_dart_flutterfire` a
 /// fixed marker (its source reports the change without the token). The
-/// Realtime Database connection sends the event's token to the server at
-/// once, so this class answers each non-empty event with the token of
+/// Realtime Database connection takes a non-empty event as the moment to
+/// fetch and send a token, so this class answers each non-empty event with the token of
 /// [provider]'s `getAccessToken(forceRefresh: false)`, in event order; an
 /// empty event passes as it is. When that call says nobody is signed in the
 /// event becomes a sign-out; when it fails otherwise the event is dropped

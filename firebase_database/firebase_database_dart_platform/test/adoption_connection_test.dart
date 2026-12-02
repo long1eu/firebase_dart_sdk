@@ -142,7 +142,7 @@ void main() {
     expect(
       <String>[inSecond, inThird],
       <String>['[token-n2]', '[token-n3]'],
-      reason: 'the client made in the window of n#1 is still used',
+      reason: 'each app created again connects with its own token',
     );
     expect(factoryAskedIn, <int>[1, 2, 3]);
     expect(made, hasLength(3));
