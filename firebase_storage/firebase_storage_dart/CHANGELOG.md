@@ -1,4 +1,4 @@
-## 0.2.2 (unreleased)
+## 0.2.2
 
 - A `FirebaseStorage` closes itself when its `firebase_app_dart` app is deleted (`FirebaseApp.onDeleteApp`), as the
   other clients of this repository do: it no longer goes on for an app that is gone, with the token providers that app

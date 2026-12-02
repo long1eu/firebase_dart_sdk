@@ -1,4 +1,4 @@
-## 0.2.0 (unreleased)
+## 0.2.0
 
 - **Breaking:** removed the `options` parameter of the `SqlitePersistence(directory)` constructor
   (`@visibleForTesting`): use `SqlitePersistence.test(directory, options:)`, new in this release.

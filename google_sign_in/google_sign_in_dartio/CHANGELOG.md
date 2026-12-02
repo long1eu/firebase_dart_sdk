@@ -1,4 +1,4 @@
-## 0.3.2 (unreleased)
+## 0.3.2
 
 * Fix: `signOut` removed every value of the app's shared preferences. It now removes only the
   package's own keys (`DataStorage___...`, the same layout in every release, so values written

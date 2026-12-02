@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.4
 
 - `defaultStoragePrefix` and `defaultSqlite3Wasm` name the defaults of `sqliteOpener`; `setupWebOpfsWorker` is the
   file name of the OPFS worker that `setup_web` writes.

@@ -1,4 +1,4 @@
-## 0.2.0 (unreleased)
+## 0.2.0
 
 - **Breaking:** removed the members below; each replacement is new in this release:
   - the `emulatorHost` and `mockUserToken` parameters of `FirebaseDatabase(...)`: use `FirebaseDatabase.emulator`.

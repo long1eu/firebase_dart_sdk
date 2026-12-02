@@ -1,4 +1,4 @@
-## 0.1.4 (unreleased)
+## 0.1.4
 
 - **Security: a `FlutterFireAuthTokenProvider` that outlives its `FirebaseApp` no longer gives tokens.** After
   `FirebaseApp.delete()`, `firebase_auth` (checked with 6.7.1 and later) attaches the disposed `FirebaseAuth` object to the next

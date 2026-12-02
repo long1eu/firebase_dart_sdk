@@ -1,4 +1,4 @@
-## 0.2.2 (unreleased)
+## 0.2.2
 
 - **Security:** needs `firebase_auth_providers_dart` 0.4.3, whose disposed client gives no token. The client that
   `FirebaseAuthDart.userAuthFor(app)` returned has no user and throws from `getAccessToken` once `app` is
