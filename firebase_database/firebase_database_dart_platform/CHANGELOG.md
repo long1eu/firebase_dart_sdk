@@ -6,9 +6,8 @@
 - Docs: README names the different-user case for pending writes in the persistence cache (official SDKs behave the same) and the ways out; "durable at once" holds when the old close finishes within 5 s (worst case 5 s + 7.5 s). Corrected a stale comment on `forApp` (`_instanceKey` does not throw).
 - Raised the floor of `firebase_app_dart` from `^0.2.0` to `^0.2.3` (the package it wraps, `firebase_database_dart`, requires it).
 
-- Deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on every platform,
-  as the Firestore, Storage, Remote Config and Analytics platform packages do; before, only the Dart core of Linux
-  deleted it. An app created again under the same name, also with the same options, gets a new `firebase_app_dart` app,
+- As in 0.1.1, deleting a FlutterFire app deletes the `firebase_app_dart` app that this package created for it, on
+  every platform; it now does so as the Firestore, Storage, Remote Config and Analytics platform packages do. An app created again under the same name, also with the same options, gets a new `firebase_app_dart` app,
   and `tokenProviderFor` and `appCheckProviderFor` are asked again. An app that another package set up is not deleted,
   and neither is that of the default app outside the web. A token provider that another package installed on the shared app is
   kept as it is, not wrapped in a `TokenOnChangeProvider`: the connection fetches the token after each change event.
