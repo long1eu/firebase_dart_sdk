@@ -21,8 +21,6 @@ import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
     show authIsOfItsApp;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
-import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show InMemoryAuthStorage;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/foundation.dart';
@@ -47,6 +45,13 @@ class _Wrapper extends FirebaseAppPlatform {
 
   @override
   Future<void> delete() => _inner.delete();
+}
+
+/// Installs [c] as firebase_core. `Firebase` keeps the core it used first, so both are set: the apps are then made
+/// on the core that `FirebasePlatform.instance` is asked about.
+void useCore(FirebasePlatform c) {
+  FirebasePlatform.instance = c;
+  Firebase.delegatePackingProperty = c;
 }
 
 enum Phase { dispose, platform }
@@ -107,6 +112,13 @@ Future<void> nextApps(
   List<FlutterFireAuthTokenProvider> held =
       const <FlutterFireAuthTokenProvider>[],
 }) async {
+  if (own) {
+    expectClientsMade(
+      name,
+      1,
+      reason: 'nothing made an Auth client in the window',
+    );
+  }
   final FirebaseApp a2 = await make(name, optionsB);
   final FirebaseAuth fa2 = FirebaseAuth.instanceFor(app: a2);
   expect(
@@ -123,6 +135,9 @@ Future<void> nextApps(
     expectClientOf(a2, reason: 'nothing made an Auth client in the window');
   }
   await signIn(fa2, 'u2');
+  if (own) {
+    expectClientsMade(name, 2, reason: 'n#2 has one Auth client');
+  }
   final FlutterFireAuthTokenProvider p2 = providerFor(fa2, rules);
   await pump();
   await expectServes(p2, 'u2', reason: 'p2, made properly in n#2, in n#2');
@@ -135,7 +150,16 @@ Future<void> nextApps(
   final FirebaseApp a3 = await make(name);
   final FirebaseAuth fa3 = FirebaseAuth.instanceFor(app: a3);
   if (u3) {
-    await signIn(fa3, 'u3');
+    if (own) {
+      await signIn(fa3, 'u3');
+    } else {
+      // The kept FirebaseAuth followed the name to n#2 and serves that app only. That a provider closes when a
+      // kept FirebaseAuth does show the next user (the official plugin) is tested with a fake FirebaseAuth in
+      // provider_source_closed_test.dart ('deleted and created again with another user') and in Chrome with
+      // AUTH=official; a forwarding FirebaseAuthPlatform here would need its own users and streams.
+      expect(identical(fa3, kept), isTrue);
+      await expectNoAuth(fa3, 'u3');
+    }
   }
   await expectClosed(p2, reason: 'p2 in n#3');
   for (final FlutterFireAuthTokenProvider p in held) {
@@ -145,6 +169,7 @@ Future<void> nextApps(
     expect(isOwnAuthOf(a3, fa3), isTrue);
     expectClientOf(a3, reason: 'n#3 gets a client of its own');
     expect(fa3.currentUser?.uid, u3 ? uidFor('u3') : null);
+    expectClientsMade(name, 3, reason: 'n#3 has one Auth client');
     final FlutterFireAuthTokenProvider p3 = providerFor(fa3, rules);
     await pump();
     if (u3) {
@@ -166,23 +191,25 @@ Future<(String, FirebaseApp, FirebaseAuth)> firstApp(String tag) async {
   final FirebaseApp a1 = await make(name);
   final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
   await signIn(fa1, 'u1');
+  noteClientOf(a1);
+  expectClientsMade(name, 1, reason: 'n#1 has one Auth client');
   return (name, a1, fa1);
 }
 
 void main() {
   setUpAll(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    FirebasePlatform.instance = core;
+    useCore(core);
     FirebaseAuthDart.use(
       httpClient: backend.client,
       useDartCore: false,
-      storageFor: (_) => InMemoryAuthStorage(),
+      storageFor: countingStorageFor,
     );
   });
   tearDownAll(() => debugDefaultTargetPlatformOverride = null);
   tearDown(() {
     core.removeFirst = false;
-    FirebasePlatform.instance = core;
+    useCore(core);
     expect(backend.unhandled, isEmpty);
   });
 
@@ -197,7 +224,7 @@ void main() {
       for (final Rules rules in Rules.values) {
         test('$kind, ${rules.name} rules', () async {
           final WindowCore c = coreOf()..removeFirst = removeFirst;
-          FirebasePlatform.instance = c;
+          useCore(c);
           final (_, FirebaseApp a1, FirebaseAuth fa1) = await firstApp(
             'positive',
           );
@@ -325,6 +352,11 @@ void main() {
               final FlutterFireAuthTokenProvider pw = providerFor(fa1, rules);
               await pump();
               await close();
+              expectClientsMade(
+                name,
+                1,
+                reason: 'nothing made an Auth client in the window',
+              );
               final FirebaseApp a2 = await make(name);
               final FirebaseAuth fa2 = FirebaseAuth.instanceFor(app: a2);
               await signIn(fa2, 'u2');
@@ -511,7 +543,15 @@ void main() {
           await a2.delete();
           await pump();
           final FirebaseApp a3 = await make(name);
-          await signIn(FirebaseAuth.instanceFor(app: a3), 'u3');
+          final FirebaseAuth fa3 = FirebaseAuth.instanceFor(app: a3);
+          if (reject) {
+            await signIn(fa3, 'u3');
+          } else {
+            // The end of n#1's delete made firebase_core forget the disposer of fa2, so firebase_auth keeps fa2
+            // for the name; its client serves n#2 only.
+            expect(identical(fa3, fa2), isTrue);
+            await expectNoAuth(fa3, 'u3');
+          }
           await expectClosed(p2, reason: 'p2 in n#3');
           await expectClosed(p1, reason: 'p1 in n#3');
           await a3.delete();

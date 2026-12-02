@@ -71,6 +71,13 @@ Future<void> nextAppsWeb(
   String name, {
   required List<FlutterFireAuthTokenProvider> held,
 }) async {
+  if (!official) {
+    expectClientsMade(
+      name,
+      1,
+      reason: 'nothing made an Auth client in the window',
+    );
+  }
   final FirebaseApp a2 = await make(name, optionsB);
   final FirebaseAuth fa2 = FirebaseAuth.instanceFor(app: a2);
   expect(
@@ -82,6 +89,9 @@ Future<void> nextAppsWeb(
     expectClientOf(a2, reason: 'nothing made an Auth client in the window');
   }
   await signInWeb(fa2, 'u2');
+  if (!official) {
+    expectClientsMade(name, 2, reason: 'n#2 has one Auth client');
+  }
   final FlutterFireAuthTokenProvider p2 = providerFor(fa2, Rules.platform);
   await pump();
   await expectServes(p2, 'u2', reason: 'p2, made properly in n#2, in n#2');
@@ -97,6 +107,9 @@ Future<void> nextAppsWeb(
     expectClientOf(a3, reason: 'n#3 gets a client of its own');
   }
   await signInWeb(fa3, 'u3');
+  if (!official) {
+    expectClientsMade(name, 3, reason: 'n#3 has one Auth client');
+  }
   await expectClosed(p2, reason: 'p2 in n#3');
   for (final FlutterFireAuthTokenProvider p in held) {
     await expectClosed(p, reason: 'a provider of n#1, in n#3');
@@ -162,6 +175,10 @@ void main() {
     final FirebaseApp a1 = await make(name);
     final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
     await signInWeb(fa1, 'u1');
+    if (!official) {
+      noteClientOf(a1);
+      expectClientsMade(name, 1, reason: 'n#1 has one Auth client');
+    }
     final FlutterFireAuthTokenProvider p1 = providerFor(fa1, Rules.platform);
     await pump();
     await expectServes(p1, 'u1');
@@ -178,6 +195,10 @@ void main() {
     final FirebaseApp a1 = await make(name);
     final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
     await signInWeb(fa1, 'u1');
+    if (!official) {
+      noteClientOf(a1);
+      expectClientsMade(name, 1, reason: 'n#1 has one Auth client');
+    }
     final Future<void> Function() close = await openDisposeWindow(a1);
     final FlutterFireAuthTokenProvider pw = providerFor(fa1, Rules.platform);
     await pump();

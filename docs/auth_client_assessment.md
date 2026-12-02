@@ -341,7 +341,7 @@ anonymous, custom token, email link, account management and linking of tokens th
 browser. Phone never works. That is roughly what Invertase's `firebase_auth_desktop` offered before it stopped
 in 2022. It also needs a `firebase_core` Linux implementation, which is part of the separate drop-in work.
 
-Status 2026-11-20: `firebase_auth/firebase_auth_dart_platform` 0.1.0 (now published; 0.2.3 is current) now exists: the official
+Status 2026-11-20: `firebase_auth/firebase_auth_dart_platform` 0.1.0 (now published; 0.2.4 is current) now exists: the official
 `firebase_auth` platform interface on top of `FirebaseUserAuth`, registered for Linux and opt-in elsewhere,
 with the `firebase_core` Linux piece. It throws `unimplemented` for `signInWithProvider`, `linkWithProvider`,
 `reauthenticateWithProvider`, popup and redirect, phone, multi-factor (`User.multiFactor`, TOTP), token

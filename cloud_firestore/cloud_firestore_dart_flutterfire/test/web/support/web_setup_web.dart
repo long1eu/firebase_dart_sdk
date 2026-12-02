@@ -8,12 +8,12 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
-import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show InMemoryAuthStorage;
 import 'package:firebase_auth_web/firebase_auth_web.dart';
 import 'package:firebase_core_web/firebase_core_web.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 import 'package:http/http.dart' as http;
+
+import '../../support/harness.dart' show countingStorageFor;
 
 @JS('eval')
 external JSAny? _eval(JSString code);
@@ -35,7 +35,7 @@ Future<void> setUpWebAuth({
     FirebaseAuthDart.use(
       httpClient: client,
       useDartCore: false,
-      storageFor: (_) => InMemoryAuthStorage(),
+      storageFor: countingStorageFor,
     );
   }
 }
