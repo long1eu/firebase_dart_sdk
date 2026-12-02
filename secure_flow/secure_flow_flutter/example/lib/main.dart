@@ -20,6 +20,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:firebase_app_identity/firebase_app_identity.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:secure_flow/secure_flow.dart';
@@ -176,6 +177,7 @@ Future<String> _run(AppleSignInPresenter apple) async {
 
   final FirebaseUserAuth auth = FirebaseUserAuth(
     apiKey: _apiKey,
+    apiKeyHeaders: await AppIdentity.apiKeyHeaders(),
     emulatorHost: _emulatorHost.isEmpty ? null : _emulatorHost,
   );
   try {
@@ -245,6 +247,7 @@ Future<String> _runFacebook(FacebookSignInPresenter facebook) async {
 
   final FirebaseUserAuth auth = FirebaseUserAuth(
     apiKey: _apiKey,
+    apiKeyHeaders: await AppIdentity.apiKeyHeaders(),
     emulatorHost: _emulatorHost.isEmpty ? null : _emulatorHost,
   );
   try {

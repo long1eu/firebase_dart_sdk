@@ -1,0 +1,37 @@
+name: firebase_app_identity
+description: >-
+  Unofficial. Reads the running Flutter app's package name and signing SHA-1
+  (Android) or bundle ID (iOS, macOS), so that firebase_app_dart sends them
+  to an API key limited to the app, as the native Firebase SDKs do.
+version: 0.1.0-dev.1
+publish_to: none
+homepage: https://github.com/long1eu/firebase_dart_sdk
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_core/firebase_app_identity
+issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
+
+environment:
+  sdk: ^3.8.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  firebase_app_dart: ^0.2.4
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: dev.upcode.firebase_app_identity
+        pluginClass: FirebaseAppIdentityPlugin
+      ios:
+        pluginClass: FirebaseAppIdentityPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: FirebaseAppIdentityPlugin
+        sharedDarwinSource: true

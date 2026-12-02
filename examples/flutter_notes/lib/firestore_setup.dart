@@ -6,6 +6,7 @@ import 'package:cloud_firestore_dart_sqlite/cloud_firestore_dart_sqlite.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_app_dart/platform_dependencies.dart';
+import 'package:firebase_app_identity/firebase_app_identity.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -67,12 +68,17 @@ class AppDependencies extends PlatformDependencies {
 /// Creates the app and the Firestore instance, with the cache in a SQLite
 /// file in the application support directory.
 Future<FirebaseFirestore> createFirestore(AppDependencies dependencies) async {
-  final FirebaseApp app = FirebaseApp.withOptions(
+  // The running app's package and SHA-1 (Android) or bundle ID (iOS, macOS),
+  // for an API key limited to the app.
+  final FirebaseOptions options = await AppIdentity.apply(
     const FirebaseOptions(
       apiKey: apiKey,
       appId: applicationId,
       projectId: projectId,
     ),
+  );
+  final FirebaseApp app = FirebaseApp.withOptions(
+    options,
     dependencies: dependencies,
   );
 
