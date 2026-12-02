@@ -13,6 +13,14 @@
   refused the write) is recorded in the marker for every session, not only for one the store already held, and the
   entry of the old file is deleted even when the marker cannot be written: the older session does not come back at
   the next start. A marker that cannot be written no longer fails the write.
+- With the secure store available, a marker that cannot be written no longer keeps a session in the old file: after
+  a move into the store, and at a sign-out, the app's entry is deleted from the file all the same (a line is
+  printed). Before, the plaintext copy stayed, and after a sign-out it moved back into the store at the next start.
+- When the secure store already holds a session and the old file still has a copy, the store's is returned and the
+  file's copy is now deleted at that read. Before, the file was left alone until the next sign-in or sign-out.
+- Not tested on a real locked keyring (TB8 of the design note): the Secret Service job in CI runs the pure Dart
+  packages, and the Flutter plugin's native Linux code needs a built Linux app, so the error shapes of a locked
+  keyring are taken from the plugin's source.
 - One line per process says that the secure store is unavailable, with the platform, the operation, the error code
   and the remedy of the `SecureAuthStorageException`, not its full text.
 - No printed line contains the session key any more (it contains the API key), and none prints the text of an

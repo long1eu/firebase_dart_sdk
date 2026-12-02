@@ -111,8 +111,10 @@ memory until the program ends, and is never written to a file**:
 - A sign-in lasts until the program ends; the user signs in again at the next start.
 - One line per process says so, with the platform, the failed operation, the error code and what to do about it. It
   shows no token and no session key.
-- A sign-in or sign-out in such a run is recorded in the marker (below), so that a session the store or the old file
-  still holds does not come back at the next start that can open the store.
+- A sign-in in such a run, and a sign-out after it, is recorded in the marker (below), so that a session the store
+  or the old file still holds does not come back at the next start that can open the store. When nobody signed in
+  during the run there is nothing to record (a sign-out with nobody signed in writes nothing): the session the store
+  or the old file holds is not touched, and that user is signed in again at the next start with the store.
 
 Any other failure of the probe is thrown by the operation that waited for it, and the next operation probes again.
 Once the probe has succeeded, a later failure in the same run is not a reason to switch: it is thrown. Other errors
@@ -136,7 +138,7 @@ to this file. What it still does with it:
 - With the secure store available, at the first read of an app's session, a session found in the file and not in
   the secure store moves there: it is written, read back and compared, marked (see below), and only then deleted
   from the file (the file goes with its last session). When the secure store already has a session for an app that is
-  not marked, it wins, and the file is left alone; the two are never merged.
+  not marked, it wins, and the file's copy is deleted; the two are never merged.
 - With the secure store unavailable, the file is not read: the user signs in again for that run, and the app's entry
   is deleted from the file at the first sign-in or sign-out.
 
@@ -144,7 +146,8 @@ to this file. What it still does with it:
 secure store. It is a JSON object from the session key to `secure` or `sign-out`, written atomically and owner-only
 by `FileAuthStorage`, and it never holds a token. A session is marked `secure` before it is first written to the
 store, and before it is deleted from the file after a move. From then on the file is never read for that app: a copy
-left there (a crash between the move and the delete) is deleted at the next read, and never restored.
+left there (a crash between the move and the delete) is deleted at the next read, and never restored. A marker
+that cannot be written does not keep a session in the file: the entry is deleted all the same, and a line is printed.
 
 A sign-in or sign-out that does not reach the store (the store is unavailable in that run, or it refuses the write
 later in a run that started with it) marks the session `sign-out` and deletes the app's entry from the old file. The
