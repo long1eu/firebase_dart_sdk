@@ -9,12 +9,12 @@ environment:
   sdk: ^3.8.0
 
 dependencies:
-  cloud_firestore_dart: ^0.3.3
+  cloud_firestore_dart: ^0.3.4
   # The SQLite cache. It brings sqlite3 3.x on this Flutter, whose build hook
   # bundles SQLite with the app: no sqlite3_flutter_libs.
-  cloud_firestore_dart_sqlite: ^0.1.3
+  cloud_firestore_dart_sqlite: ^0.1.4
   connectivity_plus: ^7.3.2
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart: ^0.2.4
   flutter:
     sdk: flutter
   path_provider: ^2.1.6
