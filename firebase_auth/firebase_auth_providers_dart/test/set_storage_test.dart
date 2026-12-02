@@ -90,13 +90,16 @@ void main() {
     final _GatedStorage second = _GatedStorage();
     final Future<void> moving = auth.setStorage(second);
     await pumpEventQueue();
-    // The first write to the new storage is in flight; a new session starts.
-    await auth.createUserWithEmailAndPassword(
+    // The first write to the new storage is in flight; a new session starts. Its write waits for the move's
+    // write (the calls on one storage key run in order), so it ends after the gate opens.
+    final Future<UserCredential> signIn = auth.createUserWithEmailAndPassword(
       email: 'b@example.com',
       password: 'secret1',
     );
+    await pumpEventQueue();
     second.gate.complete();
     await moving;
+    await signIn;
     expect(second.values.last, contains('uid-of-b@example.com'));
     expect(first.read(key), isNull);
   });

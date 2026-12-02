@@ -25,3 +25,6 @@ class FileAuthStorage implements AuthStorage {
   Future<void> write(String key, String? value) =>
       throw UnsupportedError('No dart:io');
 }
+
+/// The path of the file of [storage]. Internal.
+String fileAuthStorageId(FileAuthStorage storage) => storage.path;

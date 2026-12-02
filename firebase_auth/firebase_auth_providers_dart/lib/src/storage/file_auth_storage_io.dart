@@ -9,7 +9,8 @@ import '../auth_storage.dart';
 ///
 /// The file holds a JSON object of the stored values, one per key, so several `FirebaseUserAuth` instances (apps,
 /// projects) can share it. It is written atomically: a new file is written in a new staging directory next to it
-/// and renamed over the old one.
+/// and renamed over the old one. The writes of all the objects over one file (by its absolute path) in the process
+/// run one after the other; two processes writing one file are not ordered.
 ///
 /// * Linux and macOS: the staging directory gets mode 0700 before the file is created in it, so no other user can
 ///   open the file while it is written, not even for a moment; the file gets mode 0600 (`chmod`, run as a process,
@@ -45,23 +46,37 @@ class FileAuthStorage implements AuthStorage {
   /// The path of the file.
   final String path;
 
-  Future<void> _last = Future<void>.value();
+  /// The last write of each file, by its absolute path, for all the objects of this class in the process (an
+  /// isolate): two objects over one file write one after the other, so that one does not write back a value the
+  /// other has just replaced or deleted.
+  static final Map<String, Future<void>> _last = <String, Future<void>>{};
+
+  String get _id => fileAuthStorageId(this);
 
   static final Random _random = Random.secure();
 
   @override
   Future<String?> read(String key) async {
-    await _last;
+    await _last[_id];
     return (await _readAll())[key];
   }
 
   @override
   Future<void> write(String key, String? value) {
-    // One write at a time, in order: each one reads what the previous one wrote.
-    final Future<void> next = _last
-        .catchError((Object _) {})
-        .then((_) => _write(key, value));
-    _last = next.catchError((Object _) {});
+    // One write of the file at a time, in order: each one reads what the previous one wrote.
+    final String id = _id;
+    final Future<void> next = (_last[id] ?? Future<void>.value()).then(
+      (_) => _write(key, value),
+    );
+    final Future<void> done = next.then<void>((_) {}, onError: (Object _) {});
+    _last[id] = done;
+    unawaited(
+      done.then((_) {
+        if (identical(_last[id], done)) {
+          _last.remove(id);
+        }
+      }),
+    );
     return next;
   }
 
@@ -173,3 +188,8 @@ class FileAuthStorage implements AuthStorage {
     }
   }
 }
+
+/// The absolute path of the file of [storage], without `.` and `..` segments: the same for two objects over one
+/// file (symbolic links are not followed). Internal.
+String fileAuthStorageId(FileAuthStorage storage) =>
+    File(storage.path).absolute.uri.normalizePath().toFilePath();
