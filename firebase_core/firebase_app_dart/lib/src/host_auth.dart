@@ -95,7 +95,6 @@ abstract final class HostAuth {
     final AuthTokenProvider? marked = _defaults[app];
     return marked != null && identical(marked, app.authProvider);
   }
-
 }
 
 /// For the tests of this package (not exported): forgets the resolver, the opt-outs, that the
