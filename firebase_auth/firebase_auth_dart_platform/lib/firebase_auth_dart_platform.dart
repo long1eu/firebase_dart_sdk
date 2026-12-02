@@ -193,7 +193,13 @@ abstract final class FirebaseAuthDart {
   /// session restored). [shareUserWithAdapters] is the opt-out: return false
   /// for a FlutterFire app whose products send no user. The unit is the app,
   /// not the product: for one product without a user next to one with, use a
-  /// second app (`Firebase.initializeApp(name: ...)`). Analytics is not part
+  /// second app (`Firebase.initializeApp(name: ...)`). The opt-outs add up:
+  /// an app that this call, an earlier call or another registration
+  /// (`FlutterFireBridge.useAuthForAdapters`) opted out stays without the
+  /// default user, whichever registration came last. A `tokenProviderFor`
+  /// given to any product package of the app still applies to all of them:
+  /// the opt-out keeps the default user away, not a provider of the
+  /// application. Analytics is not part
   /// of it: a relay request carries the ID token only with
   /// `FirebaseAnalyticsDart.configure(tokenProviderFor: ...)`.
   ///
@@ -236,8 +242,14 @@ abstract final class FirebaseAuthDart {
       );
     }
     // Before anything changes: it throws once a product read the resolver.
+    // The opt-out goes in apart: it stays when another registration
+    // replaces the resolver.
     dart_app.HostAuth.register(
-      (Object hostApp) => _userOf(hostApp, shareUserWithAdapters),
+      _userOf,
+      share: shareUserWithAdapters == null
+          ? null
+          : (Object hostApp) =>
+                hostApp is! FirebaseApp || shareUserWithAdapters(hostApp),
     );
     DartFirebaseAuth.config = DartAuthConfig(
       storageFor: storageFor,
@@ -263,19 +275,13 @@ abstract final class FirebaseAuthDart {
 
   /// The default user of the product adapters for [hostApp] (`HostAuth` of
   /// `firebase_app_dart`): the client of the app, created now when
-  /// `FirebaseAuth` was not used yet; null for an app that [share] opted out.
-  static dart_app.AuthTokenProvider? _userOf(
-    Object hostApp,
-    bool Function(FirebaseApp app)? share,
-  ) {
+  /// `FirebaseAuth` was not used yet.
+  static dart_app.AuthTokenProvider? _userOf(Object hostApp) {
     if (hostApp is! FirebaseApp) {
       throw StateError(
         'firebase_auth_dart_platform was asked for the user of '
         '${hostApp.runtimeType}, which is not a FirebaseApp of firebase_core.',
       );
-    }
-    if (share != null && !share(hostApp)) {
-      return null;
     }
     if (!isRegistered) {
       throw StateError(

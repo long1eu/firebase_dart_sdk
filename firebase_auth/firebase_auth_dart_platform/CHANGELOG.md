@@ -14,7 +14,8 @@
   that was given no `tokenProviderFor` sends its requests as the user of `FirebaseAuth.instanceFor(app: app)`,
   also when the product is used before `FirebaseAuth`. `tokenProviderFor: (app) =>
   FirebaseAuthDart.userAuthFor(app)` is no longer needed. Opt out per FlutterFire app with
-  `use(shareUserWithAdapters: (app) => ...)`. `use()` now also throws a `StateError` once one of those products was
+  `use(shareUserWithAdapters: (app) => ...)`; the opt-outs of all registrations add up, so a later
+  `FlutterFireBridge.useAuthForAdapters()` does not give the user back to such an app. `use()` now also throws a `StateError` once one of those products was
   used. Requests issued while the stored session is read wait for it (`firebase_auth_providers_dart`); a Firestore
   write issued before the restore ends is still queued for no user: await `authStateChanges().first` before the
   first write of a start. Needs the `firebase_app_dart` release that has `HostAuth`.

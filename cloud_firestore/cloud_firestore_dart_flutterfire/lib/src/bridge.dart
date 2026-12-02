@@ -47,7 +47,11 @@ abstract final class FlutterFireBridge {
   /// platform.
   ///
   /// [shareUserWithAdapters] is the opt-out: return false for a FlutterFire app whose products send no user.
-  /// The unit is the app, not the product; for one product without a user use a second app.
+  /// The unit is the app, not the product; for one product without a user use a second app. The opt-outs add
+  /// up: an app that this call or another registration (`FirebaseAuthDart.use`) opted out stays without the
+  /// default user, whichever registration came last. A `tokenProviderFor` given to any product package of the
+  /// app still applies to all of them: the opt-out keeps the default user away, not a provider of the
+  /// application.
   ///
   /// A request issued before the plugin has reported its user waits for that report
   /// ([FlutterFireAuthTokenProvider.ready], up to its `userChangeTimeout`), on the web too, where the stored
@@ -64,21 +68,26 @@ abstract final class FlutterFireBridge {
   static void useAuthForAdapters({
     bool Function(flutterfire.FirebaseApp app)? shareUserWithAdapters,
   }) {
-    HostAuth.register((Object hostApp) {
-      if (hostApp is! flutterfire.FirebaseApp) {
-        throw StateError(
-          'FlutterFireBridge was asked for the user of ${hostApp.runtimeType}, which is not a FirebaseApp of '
-          'firebase_core.',
+    HostAuth.register(
+      (Object hostApp) {
+        if (hostApp is! flutterfire.FirebaseApp) {
+          throw StateError(
+            'FlutterFireBridge was asked for the user of ${hostApp.runtimeType}, which is not a FirebaseApp of '
+            'firebase_core.',
+          );
+        }
+        // The FirebaseAuth of the app that exists now, never of an object kept from a deleted one.
+        return FlutterFireAuthTokenProvider(
+          flutterfire.FirebaseAuth.instanceFor(app: _currentAppOf(hostApp)),
         );
-      }
-      if (shareUserWithAdapters != null && !shareUserWithAdapters(hostApp)) {
-        return null;
-      }
-      // The FirebaseAuth of the app that exists now, never of an object kept from a deleted one.
-      return FlutterFireAuthTokenProvider(
-        flutterfire.FirebaseAuth.instanceFor(app: _currentAppOf(hostApp)),
-      );
-    });
+      },
+      // Apart from the resolver: it stays when another registration replaces the resolver.
+      share: shareUserWithAdapters == null
+          ? null
+          : (Object hostApp) =>
+                hostApp is! flutterfire.FirebaseApp ||
+                shareUserWithAdapters(hostApp),
+    );
   }
 
   /// The `cloud_firestore_dart` instance of the database [databaseId] for the FlutterFire [app] (default: `Firebase.app()`),

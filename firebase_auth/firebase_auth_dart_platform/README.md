@@ -267,7 +267,9 @@ CloudFirestoreDart.use();
 - A sign-in switches the products to the new user before the sign-in call returns.
 - `shareUserWithAdapters` is the opt-out: return false for a FlutterFire app whose products send no user. The unit
   is the app, not the product: for one product without a user next to one with, use a second app
-  (`Firebase.initializeApp(name: ...)`).
+  (`Firebase.initializeApp(name: ...)`). The opt-outs of all registrations add up (an app opted out here stays
+  without the default user when `FlutterFireBridge.useAuthForAdapters()` is called after). A `tokenProviderFor`
+  given to any product package of the app still applies to all of them.
 
   ```dart
   FirebaseAuthDart.use(
