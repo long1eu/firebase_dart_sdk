@@ -1,8 +1,10 @@
 import 'dart:io';
 
-/// The file that keeps the sessions when the app passes no storage, or null
-/// where there is no sensible default (Android, iOS: pass `storageFor` to
-/// `FirebaseAuthDart.use`).
+/// The session file of earlier versions, or null where there was none
+/// (Android, iOS). The default storage moves the sessions out of it into the
+/// secure store and never writes a session to it; an app that wants a
+/// session file passes `storageFor: (app) => FileAuthStorage(...)` to
+/// `FirebaseAuthDart.use`, with this path or another.
 ///
 /// * Linux and other Unix systems: `$XDG_DATA_HOME` (or `~/.local/share`)
 ///   `/<executable>/firebase_auth_dart_platform/sessions.json`.
@@ -12,7 +14,7 @@ import 'dart:io';
 /// `<executable>` is the file name of the running program (without `.exe`): a
 /// Flutter desktop app is built under the name of its project, so each app has
 /// its own file. The file holds one session per Firebase app (keyed by API key
-/// and app name) and is written owner-only by `FileAuthStorage`.
+/// and app name).
 String? defaultSessionFile() {
   final Map<String, String> env = Platform.environment;
   String? base;

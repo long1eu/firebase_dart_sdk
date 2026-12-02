@@ -1,6 +1,10 @@
 // The default storage of the sessions: the secure store, against a fake of the
-// flutter_secure_storage plugin's method channel, with the session file (in a
-// temporary directory) as the place it moves from and falls back to.
+// flutter_secure_storage plugin's method channel (the real flutter_secure_storage
+// and SecureAuthStorage in front of it), with the old session file and the
+// marker as real files in a temporary directory. When the store is unavailable
+// the session is kept in memory and no file holds it: the tests named TB0 to
+// TB9 are those of the design note of 2026-12-02, section B (TB8, on a real
+// Secret Service, is not here: it needs a built Linux app).
 //
 // On Android, iOS, macOS and Linux the plugin talks to native code over that
 // channel, so the fake stands where the native side is. The Windows
@@ -26,6 +30,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_backend.dart';
 
 const MethodChannel _channel = MethodChannel(
   'plugins.it_nomads.com/flutter_secure_storage',
@@ -193,6 +199,26 @@ const String _other = 'firebase_auth_providers_dart:api-key:second';
 const String _session = '{"version":2,"refreshToken":"file"}';
 const String _secureSession = '{"version":2,"refreshToken":"secure"}';
 
+/// A refresh token no file may hold, and a session with it.
+const String _token = 'refresh-token-kept-off-the-disk';
+const String _tokenSession = '{"version":2,"refreshToken":"$_token"}';
+
+/// The API key of the apps of the tests through FirebaseAuth: no printed line
+/// may contain it.
+const String _apiKey = 'AIzaApiKeyKeptOutOfTheLogs';
+
+/// The storage of each app of the tests through FirebaseAuth, by app name:
+/// `FirebaseAuthDart.use` is called once for the file.
+final Map<String, AuthStorage> _storageOf = <String, AuthStorage>{};
+
+final FakeBackend _backend = FakeBackend();
+
+/// The paths of the files under [dir] whose content contains [text].
+List<String> _filesContaining(Directory dir, String text) => <String>[
+  for (final FileSystemEntity entity in dir.listSync(recursive: true))
+    if (entity is File && entity.readAsStringSync().contains(text)) entity.path,
+];
+
 /// The calls of a probe that succeeds.
 const List<String> _probeCalls = <String>['write', 'read', 'delete'];
 
@@ -200,6 +226,15 @@ PlatformException _keyringLocked() => PlatformException(code: 'KeyringLocked');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() {
+    FirebaseAuthDart.use(
+      storageFor: (FirebaseApp app) => _storageOf[app.name]!,
+      httpClient: _backend.client,
+      useDartCore: true,
+    );
+  });
+
   late FakeSecureStore store;
   late Directory dir;
   late String sessionFile;
@@ -215,7 +250,7 @@ void main() {
     printed = <String>[];
     savedDebugPrint = debugPrint;
     debugPrint = (String? message, {int? wrapWidth}) => printed.add('$message');
-    resetFallbackAnnouncement();
+    resetMemoryAnnouncement();
   });
 
   tearDown(() {
@@ -236,6 +271,36 @@ void main() {
   void seedSecure(String key, String value) =>
       store.values['firebase_auth_secure_storage:sandbox/$key'] = value;
 
+  Future<String?> markOf(String key) =>
+      FileAuthStorage('$sessionFile.secure').read(key);
+
+  void lockKeyring() {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    store.failures['read'] = _keyringLocked();
+    store.failures['write'] = _keyringLocked();
+    store.failures['delete'] = _keyringLocked();
+  }
+
+  /// A new process: a new default storage over the same store and files.
+  SecureDefaultStorage restart() {
+    resetMemoryAnnouncement();
+    store.calls.clear();
+    return secureDefaultStorage(sessionFile);
+  }
+
+  Future<FirebaseApp> newApp(String name, AuthStorage storage) {
+    _storageOf[name] = storage;
+    return Firebase.initializeApp(
+      name: name,
+      options: const FirebaseOptions(
+        apiKey: _apiKey,
+        appId: '1:1:web:1',
+        messagingSenderId: '1',
+        projectId: 'demo-unit',
+      ),
+    );
+  }
+
   group('the secure store is the default', () {
     test('defaultStorage is the secure default, one object, no I/O', () {
       expect(defaultStorage(), isA<SecureDefaultStorage>());
@@ -243,13 +308,15 @@ void main() {
       expect(store.calls, isEmpty);
     });
 
-    test('a write goes to the secure store, not to the file', () async {
+    test('TB0 (control): with the store available the session is in the '
+        'store, and no sessions.json is created', () async {
       final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
-      await storage.write(_key, _session);
-      expect(store.valueOf(_key), _session);
-      expect(await storage.read(_key), _session);
+      await storage.write(_key, _tokenSession);
+      expect(store.valueOf(_key), _tokenSession);
+      expect(await storage.read(_key), _tokenSession);
       expect(File(sessionFile).existsSync(), isFalse);
-      expect(storage.usesFallback, isFalse);
+      expect(_filesContaining(dir, _token), isEmpty);
+      expect(storage.usesMemory, isFalse);
       expect(printed, isEmpty);
     });
 
@@ -264,13 +331,31 @@ void main() {
   });
 
   group('migration from the session file', () {
-    test('a session in the file moves to the secure store', () async {
+    test('TB4: a session in the old file moves to the secure store, and the '
+        'file loses it', () async {
       await seedFile(_key, _session);
       final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
       expect(await storage.read(_key), _session);
       expect(store.valueOf(_key), _session);
       // Read back and compared before the file lost it.
       expect(store.calls, <String>[..._probeCalls, 'read', 'write', 'read']);
+      expect(File(sessionFile).existsSync(), isFalse);
+    });
+
+    test('TB5: an old file, a run without the store and without a write, '
+        'then a run with the store: the session is restored into the '
+        'store', () async {
+      await seedFile(_key, _tokenSession);
+      lockKeyring();
+      final SecureDefaultStorage locked = restart();
+      expect(await locked.read(_key), isNull);
+      expect(locked.usesMemory, isTrue);
+      expect(await fileValue(_key), _tokenSession);
+      expect(await markOf(_key), isNull);
+
+      store.failures.clear();
+      expect(await restart().read(_key), _tokenSession);
+      expect(store.valueOf(_key), _tokenSession);
       expect(File(sessionFile).existsSync(), isFalse);
     });
 
@@ -287,7 +372,7 @@ void main() {
 
   group('the probe', () {
     test('macOS without the entitlement: reads answer null, writes fail; the '
-        'session in the file is restored, with one line', () async {
+        'session is kept in memory, with one line', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       store.failures['write'] = PlatformException(
         code: 'Unexpected security result code',
@@ -297,15 +382,22 @@ void main() {
       await seedFile(_key, _session);
       final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
 
-      expect(await storage.read(_key), _session);
-      expect(storage.usesFallback, isTrue);
+      expect(await storage.read(_key), isNull);
+      expect(storage.usesMemory, isTrue);
       await storage.write(_key, _secureSession);
-      expect(await fileValue(_key), _secureSession);
+      expect(await storage.read(_key), _secureSession);
+      expect(File(sessionFile).existsSync(), isFalse);
       expect(store.calls, <String>['write']);
       expect(store.values, isEmpty);
       expect(printed, hasLength(1));
-      expect(printed.single, contains('-34018'));
-      expect(printed.single, contains('kept in $sessionFile instead'));
+      expect(
+        printed.single,
+        contains('(macOS, write, Unexpected security result code)'),
+      );
+      expect(printed.single, contains('errSecMissingEntitlement'));
+      expect(printed.single, contains('kept in memory until the program ends'));
+      // Not the free text of the plugin.
+      expect(printed.single, isNot(contains('A required entitlement')));
     });
 
     test('a successful probe leaves no entry behind', () async {
@@ -318,13 +410,14 @@ void main() {
     });
 
     test('a read-back that fails as unavailable: the entry is deleted, and '
-        'the run uses the file', () async {
+        'the run uses memory', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       store.readFailures[SecureDefaultStorage.probeKey] = _keyringLocked();
       await seedFile(_key, _session);
       final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
-      expect(await storage.read(_key), _session);
-      expect(storage.usesFallback, isTrue);
+      expect(await storage.read(_key), isNull);
+      expect(storage.usesMemory, isTrue);
+      expect(await fileValue(_key), _session);
       expect(store.calls, <String>['write', 'read', 'delete']);
       expect(store.values, isEmpty);
       expect(printed, hasLength(1));
@@ -345,7 +438,7 @@ void main() {
         ),
       );
       expect(store.values, isEmpty);
-      expect(storage.usesFallback, isFalse);
+      expect(storage.usesMemory, isFalse);
       expect(printed, isEmpty);
 
       store.readOverride.clear();
@@ -368,7 +461,7 @@ void main() {
         storage.read(_key),
         throwsA(isA<SecureAuthStorageException>()),
       );
-      expect(storage.usesFallback, isFalse);
+      expect(storage.usesMemory, isFalse);
       expect(store.values, isEmpty);
       expect(printed, isEmpty);
       expect(await fileValue(_key), _session);
@@ -397,34 +490,32 @@ void main() {
       FlutterSecureStoragePlatform.instance = windows;
     });
 
-    test(
-      'without an interactive logon (SSH, a service) CryptProtectData is '
-      'refused: the session in the file is restored, with one line',
-      () async {
-        windows.protectFailure = const WindowsException(
-          0x80070005,
-          'Failure on CryptProtectData()',
-        );
-        await seedFile(_key, _session);
-        final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
+    test('without an interactive logon (SSH, a service) CryptProtectData is '
+        'refused: the session is kept in memory, with one line', () async {
+      windows.protectFailure = const WindowsException(
+        0x80070005,
+        'Failure on CryptProtectData()',
+      );
+      await seedFile(_key, _session);
+      final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
 
-        expect(await storage.read(_key), _session);
-        expect(storage.usesFallback, isTrue);
-        await storage.write(_key, _secureSession);
-        expect(await fileValue(_key), _secureSession);
-        expect(windows.dat, isEmpty);
-        // The probe's write failed before the legacy path was reached.
-        expect(store.calls, isEmpty);
-        expect(printed, hasLength(1));
-        expect(printed.single, contains('HRESULT(0x80070005)'));
-        expect(printed.single, contains('interactive logon'));
-        expect(printed.single, contains('kept in $sessionFile instead'));
-      },
-    );
+      expect(await storage.read(_key), isNull);
+      expect(storage.usesMemory, isTrue);
+      await storage.write(_key, _secureSession);
+      expect(await storage.read(_key), _secureSession);
+      expect(File(sessionFile).existsSync(), isFalse);
+      expect(windows.dat, isEmpty);
+      // The probe's write failed before the legacy path was reached.
+      expect(store.calls, isEmpty);
+      expect(printed, hasLength(1));
+      expect(printed.single, contains('(windows, write, WindowsException)'));
+      expect(printed.single, contains('interactive logon'));
+      expect(printed.single, contains('kept in memory until the program ends'));
+    });
 
     test(
       'without an interactive logon, a file of an earlier desktop session '
-      'cannot be decrypted either: fallback, and the plugin has deleted it',
+      'cannot be decrypted either: memory, and the plugin has deleted it',
       () async {
         windows
           ..dat['firebase_auth_secure_storage:x/$_key'] = _secureSession
@@ -438,15 +529,16 @@ void main() {
           );
         await seedFile(_key, _session);
         final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
-        expect(await storage.read(_key), _session);
-        expect(storage.usesFallback, isTrue);
-        expect(printed.single, contains('CryptUnprotectData'));
+        expect(await storage.read(_key), isNull);
+        expect(storage.usesMemory, isTrue);
+        expect(printed.single, contains('(windows, write, WindowsException)'));
         expect(windows.dat, isEmpty);
+        expect(await fileValue(_key), _session);
       },
     );
 
     test(
-      'another DPAPI failure of the probe is thrown, not a fallback',
+      'another DPAPI failure of the probe is thrown: memory is not used',
       () async {
         windows.protectFailure = const WindowsException(
           0x8007000E,
@@ -457,7 +549,7 @@ void main() {
           storage.read(_key),
           throwsA(isA<SecureAuthStorageException>()),
         );
-        expect(storage.usesFallback, isFalse);
+        expect(storage.usesMemory, isFalse);
         expect(printed, isEmpty);
       },
     );
@@ -468,7 +560,7 @@ void main() {
       final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
 
       expect(await storage.read(_key), _session);
-      expect(storage.usesFallback, isFalse);
+      expect(storage.usesMemory, isFalse);
       expect(windows.dat.length, 1);
       expect(windows.dat.keys.single, endsWith('/$_key'));
       expect(windows.dat.values.single, _session);
@@ -490,56 +582,158 @@ void main() {
   });
 
   group('an unavailable secure store', () {
-    test('reads and writes go to the file, with one line', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-      store.failures['read'] = _keyringLocked();
-      store.failures['write'] = _keyringLocked();
-      await seedFile(_key, _session);
-      final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
+    // Each shape of "unavailable" the harness has; the Windows one is a
+    // failure of the Dart implementation, not of the channel.
+    final Map<String, void Function()> shapes = <String, void Function()>{
+      'no plugin': () => TestDefaultBinaryMessengerBinding
+          .instance
+          .defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, null),
+      'a locked keyring': () => lockKeyring(),
+      'no Secret Service': () {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        store.failures['write'] = PlatformException(
+          code: 'Libsecret error',
+          message: 'secret_service_get_sync: Cannot autolaunch D-Bus',
+        );
+      },
+      'macOS without the keychain entitlement': () {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        store.failures['write'] = PlatformException(
+          code: 'Unexpected security result code',
+          message: 'A required entitlement is not present.',
+          details: -34018,
+        );
+      },
+      'Windows, DPAPI access denied': () {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        FlutterSecureStoragePlatform.instance = WindowsLikePlatform()
+          ..protectFailure = const WindowsException(
+            0x80070005,
+            'Failure on CryptProtectData()',
+          );
+      },
+    };
+    for (final MapEntry<String, void Function()> shape in shapes.entries) {
+      test('TB1 (${shape.key}): after a sign-in no file holds the refresh '
+          'token, and a second storage restores nothing', () async {
+        shape.value();
+        final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
 
-      expect(await storage.read(_key), _session);
-      expect(storage.usesFallback, isTrue);
-      await storage.write(_other, _secureSession);
-      expect(await storage.read(_other), _secureSession);
+        expect(await storage.read(_key), isNull);
+        expect(storage.usesMemory, isTrue);
+        await storage.write(_key, _tokenSession);
+        // Signed in for the run.
+        expect(await storage.read(_key), _tokenSession);
 
-      expect(await fileValue(_other), _secureSession);
-      // The probe's write was the only call: nothing is copied into the
-      // store afterwards.
-      expect(store.calls, <String>['write']);
-      expect(printed, hasLength(1));
-      expect(printed.single, contains('secure store is unavailable'));
-      expect(printed.single, contains('KeyringLocked'));
-      expect(printed.single, contains('kept in $sessionFile instead'));
-      expect(printed.single, isNot(contains('\n')));
+        // The directory holds the marker and nothing with the token.
+        expect(File(sessionFile).existsSync(), isFalse);
+        expect(await markOf(_key), 'sign-out');
+        expect(
+          _filesContaining(dir, 'sign-out').single,
+          endsWith('sessions.json.secure'),
+        );
+        expect(_filesContaining(dir, _token), isEmpty);
+        expect(store.values, isEmpty);
+
+        // A second storage object on the same directory.
+        expect(await secureDefaultStorage(sessionFile).read(_key), isNull);
+        expect(printed.single, contains('secure store is unavailable'));
+        expect(
+          printed.single,
+          contains('kept in memory until the program ends'),
+        );
+        expect(printed.single, contains('pass storageFor'));
+        expect(printed.single, isNot(contains('\n')));
+      });
+    }
+
+    test('TB2, TB3: an old sessions.json is not read; a sign-in deletes its '
+        'entry and marks it; the next run with the store starts signed '
+        'out', () async {
+      await seedFile(_key, _tokenSession);
+      lockKeyring();
+      // As secureDefaultStorage builds it, with the reads of the file counted.
+      final RecordingStorage file = RecordingStorage(
+        FileAuthStorage(sessionFile),
+      );
+      final SecureStoreMarker marker = SecureStoreMarker(
+        FileAuthStorage('$sessionFile.secure'),
+      );
+      final SecureDefaultStorage storage = SecureDefaultStorage(
+        secure: SecureAuthStorage(
+          migrateFrom: MarkingFileStorage(file, marker),
+        ),
+        direct: SecureAuthStorage(),
+        legacyFile: file,
+        marker: marker,
+      );
+
+      // TB2. Counted before the sign-in: deleting the entry reads the file.
+      expect(await storage.read(_key), isNull);
+      expect(await storage.read(_key), isNull);
+      expect(file.calls, isEmpty);
+      expect(await fileValue(_key), _tokenSession);
+
+      await storage.write(_key, _secureSession);
+      expect(await storage.read(_key), _secureSession);
+      expect(await fileValue(_key), isNull);
+      expect(await markOf(_key), 'sign-out');
+      expect(_filesContaining(dir, 'refreshToken'), isEmpty);
+
+      // TB3.
+      store.failures.clear();
+      final SecureDefaultStorage unlocked = restart();
+      expect(await unlocked.read(_key), isNull);
+      expect(unlocked.usesMemory, isFalse);
+      expect(store.valueOf(_key), isNull);
+      expect(await fileValue(_key), isNull);
+      expect(await markOf(_key), 'secure');
     });
 
-    test('no plugin (flutter test) falls back too', () async {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(_channel, null);
-      await seedFile(_key, _session);
-      final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
-      expect(await storage.read(_key), _session);
-      expect(printed.single, contains('MissingPluginException'));
+    test('a sign-out in a run without the store deletes the old entry '
+        'too', () async {
+      await seedFile(_key, _tokenSession);
+      lockKeyring();
+      await restart().write(_key, null);
+      expect(File(sessionFile).existsSync(), isFalse);
+      expect(await markOf(_key), 'sign-out');
+
+      store.failures.clear();
+      expect(await restart().read(_key), isNull);
+      expect(store.values, isEmpty);
     });
 
-    test('without a file system the fallback is memory', () async {
+    test('without a file system there is no marker, and memory all the '
+        'same', () async {
       store.failures['read'] = MissingPluginException('read');
       final SecureDefaultStorage storage = secureDefaultStorage(null);
       expect(await storage.read(_key), isNull);
       await storage.write(_key, _session);
       expect(await storage.read(_key), _session);
       expect(printed.single, contains('in memory until the program ends'));
+      expect(dir.listSync(recursive: true), isEmpty);
     });
 
-    test('one line per process, not per storage or per call', () async {
-      store.failures['read'] = MissingPluginException('read');
+    test('TB7: one line per process, not per storage or per call, without '
+        'the session, the token or the session key', () async {
+      lockKeyring();
       final SecureDefaultStorage first = secureDefaultStorage(sessionFile);
       final SecureDefaultStorage second = secureDefaultStorage(sessionFile);
       await first.read(_key);
+      await first.write(_key, _tokenSession);
       await first.read(_other);
       await second.read(_key);
-      expect(second.usesFallback, isTrue);
+      await second.write(_other, _tokenSession);
+      await second.write(_key, null);
+      expect(second.usesMemory, isTrue);
       expect(printed, hasLength(1));
+      expect(printed.single, contains('(linux, write, KeyringLocked)'));
+      expect(printed.single, contains('unlock the login keyring'));
+      expect(printed.single, isNot(contains(_token)));
+      expect(printed.single, isNot(contains('refreshToken')));
+      expect(printed.single, isNot(contains(_key)));
+      expect(printed.single, isNot(contains('api-key')));
     });
 
     test(
@@ -552,32 +746,51 @@ void main() {
           storage.read(_key),
           storage.read(_other),
         ]);
-        expect(values, <String?>[null, _session]);
+        expect(values, <String?>[null, null]);
         // One probe (write, failed read, delete of the entry) for both.
         expect(store.calls, <String>['write', 'read', 'delete']);
         expect(store.values, isEmpty);
       },
     );
+
+    test('a marker that cannot be written does not fail the sign-in, and the '
+        'old entry is deleted all the same', () async {
+      await seedFile(_key, _tokenSession);
+      // A directory where the marker file should be: its write fails.
+      File('$sessionFile.secure/in-the-way').createSync(recursive: true);
+      lockKeyring();
+      final SecureDefaultStorage storage = restart();
+
+      await storage.write(_key, _secureSession);
+      expect(await storage.read(_key), _secureSession);
+      expect(File(sessionFile).existsSync(), isFalse);
+      expect(printed, hasLength(2));
+      expect(printed.last, contains('could not be recorded in the marker'));
+      expect(printed.last, isNot(contains(_key)));
+    });
+
+    test('an old file that cannot be deleted from: the sign-in succeeds and '
+        'the line names no session key', () async {
+      lockKeyring();
+      final SecureDefaultStorage storage = SecureDefaultStorage(
+        secure: SecureAuthStorage(),
+        direct: SecureAuthStorage(),
+        legacyFile: _ThrowingStorage(),
+        marker: SecureStoreMarker(FileAuthStorage('$sessionFile.secure')),
+      );
+      await storage.write(_key, _tokenSession);
+      expect(await storage.read(_key), _tokenSession);
+      expect(await markOf(_key), 'sign-out');
+      expect(printed, hasLength(2));
+      expect(printed.last, contains('could not be deleted from the old'));
+      expect(printed.last, contains('_ThrowingStorageException'));
+      expect(printed.last, isNot(contains(_key)));
+      expect(printed.last, isNot(contains(_token)));
+    });
   });
 
   group('the marker of the secure store', () {
     String markerFile() => '$sessionFile.secure';
-
-    Future<String?> markOf(String key) =>
-        FileAuthStorage(markerFile()).read(key);
-
-    /// A new process: a new default storage over the same store and files.
-    SecureDefaultStorage restart() {
-      resetFallbackAnnouncement();
-      store.calls.clear();
-      return secureDefaultStorage(sessionFile);
-    }
-
-    void lockKeyring() {
-      store.failures['read'] = _keyringLocked();
-      store.failures['write'] = _keyringLocked();
-      store.failures['delete'] = _keyringLocked();
-    }
 
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.linux);
 
@@ -596,7 +809,7 @@ void main() {
         lockKeyring();
         final SecureDefaultStorage locked = restart();
         expect(await locked.read(_key), isNull);
-        expect(locked.usesFallback, isTrue);
+        expect(locked.usesMemory, isTrue);
         await locked.write(_key, _secureSession);
         expect(await locked.read(_key), _secureSession);
         expect(File(sessionFile).existsSync(), isFalse);
@@ -708,26 +921,38 @@ void main() {
       expect(await fileValue(_key), _session);
     });
 
-    test('no marker: the file is the fallback, and the session moves when '
-        'the store appears; a later locked run then keeps memory', () async {
+    test('no mark and a locked keyring: memory, and the write is marked; '
+        'the next run with the store starts signed out', () async {
       lockKeyring();
       final SecureDefaultStorage first = restart();
       expect(await first.read(_key), isNull);
       await first.write(_key, _session);
-      expect(await fileValue(_key), _session);
-      expect(await markOf(_key), isNull);
-      expect(printed.single, contains('kept in $sessionFile instead'));
+      expect(File(sessionFile).existsSync(), isFalse);
+      expect(await markOf(_key), 'sign-out');
+      expect(printed.single, contains('kept in memory until the program ends'));
 
       store.failures.clear();
-      expect(await restart().read(_key), _session);
-      expect(File(sessionFile).existsSync(), isFalse);
+      expect(await restart().read(_key), isNull);
+      expect(store.values, isEmpty);
       expect(await markOf(_key), 'secure');
+    });
 
-      lockKeyring();
-      final SecureDefaultStorage third = restart();
-      expect(await third.read(_key), isNull);
-      await third.write(_key, _secureSession);
+    test('no mark and the probe fails with an error that is not '
+        '"unavailable": a sign-out through FallbackStorage is not undone by '
+        'the old file at the next start', () async {
+      await seedFile(_key, _session);
+      store.readFailures[SecureDefaultStorage.probeKey] = PlatformException(
+        code: 'Libsecret error',
+        message: 'secret_password_lookupv_sync: timeout',
+      );
+      final FallbackStorage app = FallbackStorage(restart());
+      await app.write(_key, null);
+      expect(await markOf(_key), 'sign-out');
       expect(File(sessionFile).existsSync(), isFalse);
+
+      store.readFailures.clear();
+      expect(await restart().read(_key), isNull);
+      expect(store.values, isEmpty);
     });
 
     test('marks are per session: an unmarked app still moves from the file '
@@ -769,10 +994,10 @@ void main() {
         );
       final SecureDefaultStorage denied = restart();
       expect(await denied.read(_key), isNull);
-      expect(denied.usesFallback, isTrue);
+      expect(denied.usesMemory, isTrue);
       await denied.write(_key, _secureSession);
       expect(File(sessionFile).existsSync(), isFalse);
-      expect(printed.single, contains('HRESULT(0x80070005)'));
+      expect(printed.single, contains('(windows, write, WindowsException)'));
       expect(await markOf(_key), 'sign-out');
     });
   });
@@ -811,7 +1036,7 @@ void main() {
           storage.read(_key),
           throwsA(isA<SecureAuthStorageException>()),
         );
-        expect(storage.usesFallback, isFalse);
+        expect(storage.usesMemory, isFalse);
         expect(printed, isEmpty);
 
         // The store stays the place of the sessions: no session in the file
@@ -841,7 +1066,7 @@ void main() {
         storage.write(_key, _session),
         throwsA(isA<SecureAuthStorageException>()),
       );
-      expect(storage.usesFallback, isFalse);
+      expect(storage.usesMemory, isFalse);
 
       final FallbackStorage app = FallbackStorage(storage);
       await app.write(_key, _session);
@@ -850,50 +1075,116 @@ void main() {
       expect(printed.single, contains('kept in memory until the program ends'));
     });
 
-    test('FallbackStorage keeps the session in memory when the fallback file '
-        'cannot be written', () async {
-      store.failures['read'] = MissingPluginException('read');
-      // A file where the directory of the session file should be.
-      File('${dir.path}/app').writeAsStringSync('');
-      final FallbackStorage app = FallbackStorage(
-        secureDefaultStorage(sessionFile),
-      );
-      expect(await app.read(_key), isNull);
-      await app.write(_key, _session);
-      expect(await app.read(_key), _session);
-      expect(printed, hasLength(2));
-      expect(printed.last, contains('kept in memory until the program ends'));
+    test('FallbackStorage prints neither the text of the storage\'s error '
+        'nor the session key', () async {
+      final FallbackStorage app = FallbackStorage(_ThrowingStorage());
+      await app.write(_key, _tokenSession);
+      expect(await app.read(_key), _tokenSession);
+      expect(printed.single, contains('_ThrowingStorageException'));
+      expect(printed.single, contains('kept in memory until the program'));
+      expect(printed.single, isNot(contains(_key)));
+      expect(printed.single, isNot(contains(_token)));
+    });
+
+    test('a failed move out of the old file is printed without the session '
+        'key', () async {
+      // An old file that cannot be read: not UTF-8.
+      File(sessionFile)
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(<int>[0xff, 0xfe, 0xfd]);
+      final SecureDefaultStorage storage = secureDefaultStorage(sessionFile);
+      expect(await storage.read(_key), isNull);
+      expect(printed.single, contains('could not be read from the old'));
+      expect(printed.single, isNot(contains(_key)));
+      expect(printed.single, isNot(contains('api-key')));
     });
   });
 
-  test(
-    'storageFor overrides the default: the secure store is not used',
-    () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+  group('through FirebaseAuth', () {
+    const String refreshToken = 'refresh:uid-of-ada@example.com';
+
+    test('TB9: a sign-in with the store unavailable succeeds, and neither a '
+        'file nor a printed line holds a token', () async {
+      lockKeyring();
+      final FirebaseApp app = await newApp(
+        'tb9',
+        secureDefaultStorage(sessionFile),
+      );
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(app: app);
+      expect(await auth.authStateChanges().first, isNull);
+
+      await auth.signInWithEmailAndPassword(
+        email: 'ada@example.com',
+        password: 'pw',
+      );
+      expect(auth.currentUser?.uid, 'uid-of-ada@example.com');
+      final String idToken = (await auth.currentUser!.getIdToken())!;
+
+      expect(File(sessionFile).existsSync(), isFalse);
+      expect(_filesContaining(dir, refreshToken), isEmpty);
+      expect(_filesContaining(dir, idToken), isEmpty);
+      expect(_filesContaining(dir, 'refreshToken'), isEmpty);
+      // The marker is the file there is: the scan had something to read.
+      expect(_filesContaining(dir, 'sign-out'), hasLength(1));
+      expect(store.values, isEmpty);
+
+      expect(
+        printed.where((String line) => line.contains('is unavailable')),
+        hasLength(1),
+      );
+      for (final String secret in <String>[
+        refreshToken,
+        idToken,
+        DartFirebaseAuth.storageKeyOf(app),
+        _apiKey,
+      ]) {
+        expect(printed.join(' '), isNot(contains(secret)));
+      }
+
+      // A new process on the same directory restores nothing.
+      expect(await restart().read(DartFirebaseAuth.storageKeyOf(app)), isNull);
+    });
+
+    test('TB6: an explicit FileAuthStorage with the store unavailable keeps '
+        'the session in that file, and the store is not probed', () async {
+      lockKeyring();
       final RecordingStorage file = RecordingStorage(
         FileAuthStorage(sessionFile),
       );
-      FirebaseAuthDart.use(
-        storageFor: (FirebaseApp app) => file,
-        useDartCore: true,
-      );
-      final FirebaseApp app = await Firebase.initializeApp(
-        name: 'override',
-        options: const FirebaseOptions(
-          apiKey: 'api-key',
-          appId: '1:1:web:1',
-          messagingSenderId: '1',
-          projectId: 'demo-unit',
-        ),
-      );
-      expect(
-        await FirebaseAuth.instanceFor(app: app).authStateChanges().first,
-        isNull,
-      );
+      final FirebaseApp app = await newApp('tb6', file);
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(app: app);
+      expect(await auth.authStateChanges().first, isNull);
       expect(file.calls, <String>[
         'read ${DartFirebaseAuth.storageKeyOf(app)}',
       ]);
+
+      await auth.signInWithEmailAndPassword(
+        email: 'ada@example.com',
+        password: 'pw',
+      );
+      // The control of the scan of TB1 and TB9: it finds a token on disk.
+      expect(
+        _filesContaining(dir, refreshToken).single,
+        endsWith('sessions.json'),
+      );
       expect(store.calls, isEmpty);
-    },
-  );
+      expect(printed, isEmpty);
+    });
+  });
+}
+
+/// What [_ThrowingStorage] throws; its text must never be printed.
+class _ThrowingStorageException implements Exception {
+  @override
+  String toString() => 'text of the storage with $_key and $_token';
+}
+
+/// A storage of an app (or an old file) whose calls fail.
+class _ThrowingStorage implements AuthStorage {
+  @override
+  Future<String?> read(String key) async => throw _ThrowingStorageException();
+
+  @override
+  Future<void> write(String key, String? value) async =>
+      throw _ThrowingStorageException();
 }

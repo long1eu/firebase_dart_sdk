@@ -85,8 +85,8 @@ abstract final class FirebaseAuthDart {
   ///
   /// Under `flutter test` (`FLUTTER_TEST` is set) it installs neither the
   /// Dart `firebase_core`, so that `setupFirebaseCoreMocks` keeps working, nor
-  /// the session file: each app keeps its session in memory, so that tests do
-  /// not share a file. A test that wants either calls [use].
+  /// the default storage: each app keeps its session in memory, so that tests
+  /// need no secure storage plugin. A test that wants either calls [use].
   static void registerWith() {
     if (runningUnderFlutterTest()) {
       use(
@@ -111,10 +111,11 @@ abstract final class FirebaseAuthDart {
   ///   earlier versions ([defaultSessionFile]) moves there at its first read.
   ///   When a probe (write, read back, delete) before the first operation
   ///   finds the store unavailable (no Secret Service, a locked keyring, a
-  ///   macOS build without the keychain entitlement), the
-  ///   sessions are kept in that file for the run instead (memory where there
-  ///   is none), and one line says so. On the web it is memory. To keep the
-  ///   file, return `FileAuthStorage(defaultSessionFile()!)`.
+  ///   macOS build without the keychain entitlement), the session is kept in
+  ///   memory until the program ends, never in a file: the user signs in
+  ///   again at the next start, and one line says so. On the web it is the
+  ///   best storage of the browser. A session is written to a file only when
+  ///   this returns one, for example `FileAuthStorage(defaultSessionFile()!)`.
   /// * [httpClient] sends the requests (for tests and proxies); by default
   ///   each app's client creates its own.
   /// * [useDartCore] replaces the implementation of `firebase_core` with a
