@@ -1,4 +1,4 @@
-## 0.2.3 (unreleased)
+## 0.2.3
 
 - **Security: a FlutterFire app created again under a name no longer inherits the token provider of the app deleted
   before it.** A `firebase_app_dart` app, its token and App Check providers and the clients on it now serve only the
