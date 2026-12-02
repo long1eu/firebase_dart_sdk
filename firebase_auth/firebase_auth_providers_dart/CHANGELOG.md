@@ -1,4 +1,4 @@
-## 0.4.4 (unreleased)
+## 0.4.4
 
 - **Security: a write in flight at `dispose()` can no longer replace or delete the next user's session.** The
   reads and writes of the stored session of every `FirebaseUserAuth` in the process (an isolate) on one storage

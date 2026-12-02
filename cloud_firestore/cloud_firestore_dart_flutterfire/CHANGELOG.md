@@ -1,4 +1,4 @@
-## 0.1.5 (unreleased)
+## 0.1.5
 
 - **0.1.4 was retracted on pub.dev.** Its check on the web could create a `FirebaseAuth` while
   `FirebaseApp.delete()` was under way, which the next apps of the name then inherited (#346, below), and its
