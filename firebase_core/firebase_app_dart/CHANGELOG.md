@@ -1,3 +1,12 @@
+## Unreleased
+
+- `HostAuth` and `HostAuthResolver`, for host bindings: one place where the auth implementation of a host
+  framework registers how to get the signed-in user of a host app (`HostAuth.register`), and where the product
+  bindings ask for it when they were given no token provider (`HostAuth.resolve`). One resolver per isolate: the
+  last registration before the first `resolve` wins, and `register` throws a `StateError` afterwards. With no
+  resolver `resolve` answers null (no user) and logs one line. `markDefault` and `isDefault` tell a binding whether
+  the provider on an app came from the resolver. `HostAuth.reset()` is for tests.
+
 ## 0.2.4
 
 - `FirebaseAppHost` (`bool get isCurrent`) and, on `FirebaseApp`, `host` and `outlivedHost`: a marker for host
