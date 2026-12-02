@@ -75,9 +75,23 @@ arguments; it replaces the configuration of the automatic registration.
 
 | Argument | Default | What it does |
 | --- | --- | --- |
-| `openDatabase` | none: cache in memory | Opens the SQLite database of the offline cache (`FirebaseFirestore.instanceFor(openDatabase:)` of `cloud_firestore_dart`; see its guides for an opener built on `sqlite3`). `Settings(persistenceEnabled: false)` turns it off for an instance. |
+| `openDatabase` | SQLite in the application support directory; memory on the web | Opens the SQLite database of the offline cache (`FirebaseFirestore.instanceFor(openDatabase:)` of `cloud_firestore_dart`), for example `sqliteOpener(directory: ...)` of `cloud_firestore_dart_sqlite`. `Settings(persistenceEnabled: false)` keeps an instance in memory. |
 | `tokenProviderFor` | none: requests without a user | Returns the token provider (`AuthTokenProvider` of `firebase_app_dart`) for the requests of a FlutterFire app. |
 | `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs `DartFirebaseCore`. Pass `true` to force it (tests), `false` to never do it. |
+
+### The offline cache
+
+The cache is **on disk by default**, as with the native SDKs: SQLite files of
+[`cloud_firestore_dart_sqlite`](https://pub.dev/packages/cloud_firestore_dart_sqlite) in `firestore` under the
+application support directory (`getApplicationSupportDirectory()` of `path_provider`), found at the first open. The
+app writes no path code. To keep an instance in memory, set
+`FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false)` before its first use; to choose the
+directory, pass `use(openDatabase: sqliteOpener(directory: ...))`.
+
+On the web the cache stays in memory unless the app asks for SQLite: it runs SQLite as WebAssembly, whose files
+`dart run cloud_firestore_dart_sqlite:setup_web web` adds to the app, and is then passed as
+`use(openDatabase: sqliteOpener())`. Under `flutter test` the default is memory too (`path_provider` has no
+implementation there).
 
 `use()` throws a `StateError` once a Firestore instance has started, because the configuration is read when an
 instance starts. Calling it again before that replaces the configuration (for example after the automatic

@@ -117,7 +117,7 @@ Without it, or when it returns null, the connection sends no App Check token.
 | --- | --- | --- |
 | `tokenProviderFor` | none: no user | Returns the token provider of a FlutterFire app; called when a client is created and the app has no token provider yet (below). |
 | `appCheckProviderFor` | none: no App Check token | Returns the App Check token provider of a FlutterFire app; called as `tokenProviderFor` is. |
-| `persistenceFor` | none: memory only | A `DatabasePersistenceFactory`: returns the client's `DatabasePersistence` for the cache size the app set (below). |
+| `persistenceFor` | SQLite in the application support directory; memory on the web | A `DatabasePersistenceFactory`: returns the client's `DatabasePersistence` for the cache size the app set (below). |
 | `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept. Pass `true` for any platform (tests), `false` to never do it. |
 
 `use()` throws a `StateError` once an instance has created its client, because the configuration is read then.
@@ -136,14 +136,21 @@ have: `onConnected`, `isConnected`, `serverTimeOffset`, `onChildEvents`, `close`
 
 ### Persistence
 
-The clients keep their data in memory unless `use` was given `persistenceFor`, a function from the cache size to a
-`DatabasePersistence`. The disk one comes from `firebase_database_dart_sqlite` (this package does not depend on it).
-The function is called each time an instance (app and database URL) creates a client, at the first use and again
-after the app was deleted, with the size of `FirebaseDatabase.setPersistenceCacheSizeBytes`, 10 MiB when the app set
-none. The client keys the cache by app name and database URL, so one directory serves every app.
+Persistence is **on by default** (the native SDKs start with it off): each client keeps its cache and pending writes
+in SQLite files of [`firebase_database_dart_sqlite`](https://pub.dev/packages/firebase_database_dart_sqlite) in
+`firebase_database` under the application support directory (`getApplicationSupportDirectory()` of `path_provider`),
+found when the client opens its store. The app writes no path code. On the web there is no default (that package does
+not run there) and the clients keep their data in memory; so do they under `flutter test`.
 
-- `setPersistenceEnabled(false)` turns it off for an instance; `setPersistenceEnabled(true)` without
-  `persistenceFor` prints a warning and stays in memory.
+Pass `persistenceFor`, a function from the cache size to a `DatabasePersistence`, for another directory or store, for
+example `(int size) => sqlitePersistence(directory, cacheSizeBytes: size)`. The function is called each time an
+instance (app and database URL) creates a client, at the first use and again after the app was deleted, with the size
+of `FirebaseDatabase.setPersistenceCacheSizeBytes`, 10 MiB when the app set none. The client keys the cache by app name
+and database URL, so one directory serves every app.
+
+- `setPersistenceEnabled(false)` keeps an instance in memory; call it before the first use of that instance.
+  `setPersistenceEnabled(true)` without a factory (on the web without `persistenceFor`) prints a warning and stays in
+  memory.
 - With persistence, pending writes survive a restart and are sent again (at least once). Transactions and
   `onDisconnect` registrations do not: they are memory only. Register `onDisconnect` writes again when the client
   reconnects (`clientFor(app).onConnected`).
@@ -274,7 +281,8 @@ that same object. With `applyLocally: false`, listeners see no local event befor
   The instances and their settings stay with the earlier app, are not replaced and are never released, so the name
   throws for the rest of the process unless it is created again with the earlier options; use another app name or
   restart.
-- **Persistence is injected** as a factory from the cache size (`persistenceFor`), not switched on by the native SDK.
+- **Persistence is on by default** (SQLite in the application support directory, memory on the web), where the
+  native SDKs start with it off; `persistenceFor` replaces the store with a factory from the cache size.
 - **References are made without the client**: `ref`, `child`, `parent`, `root`, `key`, `path` and `onDisconnect()`
   only build a location. So an invalid key, `ref('a.b')`, is reported at the first read or write of it (an
   `ArgumentError`), not when the reference is made.

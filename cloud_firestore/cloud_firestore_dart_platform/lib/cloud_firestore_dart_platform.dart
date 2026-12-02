@@ -67,8 +67,13 @@ abstract final class CloudFirestoreDart {
   /// `FirebaseFirestore` is used; calling it again changes the configuration.
   ///
   /// * [openDatabase] opens the SQLite database of the offline cache (see
-  ///   `FirebaseFirestore.instanceFor` of `cloud_firestore_dart`). Without it the
-  ///   cache is in memory, whatever `Settings.persistenceEnabled` says.
+  ///   `FirebaseFirestore.instanceFor` of `cloud_firestore_dart`). Without it
+  ///   the cache is in SQLite files in `firestore` under the application
+  ///   support directory (`path_provider`), found at the first open; on the
+  ///   web, and under `flutter test`, it is in memory (on the web pass a
+  ///   `sqliteOpener()` of `cloud_firestore_dart_sqlite` after its
+  ///   `setup_web`). `Settings(persistenceEnabled: false)` keeps an instance
+  ///   in memory.
   /// * [tokenProviderFor] returns the token provider for the requests of a
   ///   FlutterFire app, for example a `FlutterFireAuthTokenProvider` of
   ///   `cloud_firestore_dart_flutterfire` (the user of the official

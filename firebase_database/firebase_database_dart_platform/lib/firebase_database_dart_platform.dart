@@ -9,9 +9,10 @@
 /// * On Linux, where neither `firebase_database` nor `firebase_core` has an
 ///   implementation, adding this package is enough: Flutter calls
 ///   [FirebaseDatabaseDart.registerWith] before `main`. That registration
-///   has no token provider and no persistence: the connection carries no
-///   user and keeps its data in memory, unless `main` calls
-///   [FirebaseDatabaseDart.use] with them before the first use.
+///   has no token provider and the default persistence: the connection
+///   carries no user and keeps its data in SQLite in the application support
+///   directory, unless `main` calls [FirebaseDatabaseDart.use] with other
+///   settings before the first use.
 /// * On Windows and macOS, the same when the app lists this package as a
 ///   direct dependency: it replaces FlutterFire's native `firebase_database`
 ///   plugin, which leaves the build. `firebase_core` stays native.
@@ -102,10 +103,13 @@ abstract final class FirebaseDatabaseDart {
   ///   `firebase_app_check`). Called as [tokenProviderFor] is, when the
   ///   `firebase_app_dart` app has no App Check provider yet.
   /// * [persistenceFor] makes the clients keep their cache and pending writes
-  ///   on disk (see [DatabasePersistenceFactory]); without it every client is
+  ///   on disk (see [DatabasePersistenceFactory]). Without it they use
+  ///   `firebase_database_dart_sqlite` in `firebase_database` under the
+  ///   application support directory (`path_provider`), found when a client
+  ///   opens its store; on the web, and under `flutter test`, every client is
   ///   in memory. `FirebaseDatabase.setPersistenceEnabled(false)` turns it
-  ///   off for an instance; `setPersistenceEnabled(true)` without it prints a
-  ///   warning and stays in memory.
+  ///   off for an instance; `setPersistenceEnabled(true)` without a factory
+  ///   (on the web) prints a warning and stays in memory.
   /// * [useDartCore] replaces the implementation of `firebase_core` with a
   ///   small pure-Dart one, only while `firebase_core` has its default
   ///   method-channel implementation (a core another package installed is

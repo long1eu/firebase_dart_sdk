@@ -3,6 +3,8 @@
 dependency_overrides:
   cloud_firestore_dart:
     path: ../cloud_firestore_dart
+  cloud_firestore_dart_sqlite:
+    path: ../cloud_firestore_dart_sqlite
   firebase_app_dart:
     path: ../../firebase_core/firebase_app_dart
   cloud_firestore_dart_flutterfire:
