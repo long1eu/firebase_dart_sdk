@@ -248,6 +248,9 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   final StreamController<AuthTokenChange> _tokenChanges =
       StreamController<AuthTokenChange>.broadcast(sync: true);
   final Completer<void> _firstEvent = Completer<void>();
+
+  /// Whether a [getAccessToken] call waited [userChangeTimeout] for the first event in vain.
+  bool _firstEventTimedOut = false;
   final List<Completer<void>> _userWaiters = <Completer<void>>[];
   StreamSubscription<IdTokenUser?>? _subscription;
 
@@ -300,7 +303,8 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   ///   [FirebaseNoSignedInUserException], as before it was closed.
   /// * Throws a [FirebaseNoSignedInUserException] when nobody is signed in: Firestore then sends the request without a
   ///   token. While the plugin has not reported its user once ([ready]) and nobody is signed in yet, the call
-  ///   first waits for that event, up to [userChangeTimeout]: on the web the stored session is restored only
+  ///   first waits for that event, up to [userChangeTimeout] (once: after a wait that ran out, later calls
+  ///   answer at once): on the web the stored session is restored only
   ///   then, and a request issued at start would go out without the user.
   /// * When the plugin has another user than [uid] (its event is on its way), it waits for that event, up to
   ///   [userChangeTimeout], and answers for the user of the event. It throws a [TimeoutException] when the event
@@ -316,10 +320,16 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   @override
   Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
     _checkSource();
-    if (_user == null && !_firstEvent.isCompleted) {
+    if (_user == null && !_firstEvent.isCompleted && !_firstEventTimedOut) {
       // The plugin has not reported its user yet (on the web a stored session is restored only then): a
-      // request issued at start waits for it instead of going out without the user.
-      await ready.timeout(userChangeTimeout, onTimeout: () {});
+      // request issued at start waits for it instead of going out without the user. Once that wait ran
+      // out, later calls do not wait again: a source that stays silent delays the first answer only.
+      await ready.timeout(
+        userChangeTimeout,
+        onTimeout: () {
+          _firstEventTimedOut = true;
+        },
+      );
       _checkSource();
     }
     if (_closedSignedOut) {
