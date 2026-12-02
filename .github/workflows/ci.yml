@@ -2156,6 +2156,19 @@ jobs:
             echo "::error::Tests of firebase_database_dart_platform were skipped: FIREBASE_DATABASE_EMULATOR_HOST did not reach them."
             exit 1
           fi
+      - name: Test the Auth platform package on the cores of the web (Chrome)
+        # #346: an auth instance serves only the app it was made for. On the official
+        # firebase_core_web the app is a JavaScript object, which only a browser has; the VM run
+        # above skips this file. firebase_core_web loads the JavaScript SDK from www.gstatic.com.
+        working-directory: firebase_auth/firebase_auth_dart_platform
+        run: |
+          set -o pipefail
+          flutter test --platform chrome --reporter expanded test/web/app_identity_web_test.dart \
+            2>&1 | tee "$RUNNER_TEMP/auth_platform_web.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/auth_platform_web.log"; then
+            echo "::error::The Chrome tests of firebase_auth_dart_platform did not pass, or were skipped."
+            exit 1
+          fi
       - name: Stop the private Firestore emulator
         if: always()
         run: ./tool/stop_private_emulator.sh 8090
