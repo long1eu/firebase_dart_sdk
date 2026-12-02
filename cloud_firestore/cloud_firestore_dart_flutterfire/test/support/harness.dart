@@ -12,6 +12,8 @@ import 'package:firebase_app_dart/firebase_app_dart.dart'
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart'
     show DartFirebaseAuth;
+import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
+    show AuthStorage, InMemoryAuthStorage;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
@@ -86,24 +88,43 @@ Future<String> tokenOf(FlutterFireAuthTokenProvider provider) async {
   }
 }
 
-/// Expects a sign-in on [auth] to be refused with `no-app`, with no request sent: [auth] is a FirebaseAuth that
+Matcher get _throwsNoApp => throwsA(
+  isA<FirebaseException>().having(
+    (FirebaseException e) => e.code,
+    'code',
+    'no-app',
+  ),
+);
+
+/// Expects [auth] to give no user and to refuse a sign-in, both with `no-app`: [auth] is a FirebaseAuth that
 /// firebase_auth kept for the name from an earlier app, and its Auth client serves only the app it was made for
-/// (firebase_auth_dart_platform 0.2.4). Nobody can be signed in on it, so no provider can get a user from it.
+/// (firebase_auth_dart_platform 0.3.0). Nobody can be signed in on it, so no provider can get a user from it.
 Future<void> expectNoAuth(FirebaseAuth auth, String who) async {
+  expect(() => auth.currentUser, _throwsNoApp);
   await expectLater(
     auth.createUserWithEmailAndPassword(
       email: '$who@e.com',
       password: 'password',
     ),
-    throwsA(
-      isA<FirebaseException>().having(
-        (FirebaseException e) => e.code,
-        'code',
-        'no-app',
-      ),
-    ),
+    _throwsNoApp,
   );
   await pump();
+}
+
+/// How many Auth instances the adapter made for each name.
+final Map<String, int> _clientsMade = <String, int>{};
+
+/// The `storageFor` of the suites: a new memory storage per instance. The adapter calls it once for each instance
+/// it makes, so it counts the Auth clients made for a name, whatever becomes of them later.
+AuthStorage countingStorageFor(FirebaseApp app) {
+  _clientsMade[app.name] = (_clientsMade[app.name] ?? 0) + 1;
+  return InMemoryAuthStorage();
+}
+
+/// Expects the adapter to have made [count] Auth clients for [name] so far: one for each app of the name whose
+/// FirebaseAuth was used, and none in the window of a delete.
+void expectClientsMade(String name, int count, {required String reason}) {
+  expect(_clientsMade[name] ?? 0, count, reason: reason);
 }
 
 /// Expects [provider] to serve [who]: its uid and the `sub` of its token.
@@ -155,6 +176,9 @@ void noteClientOf(FirebaseApp app) {
 /// FirebaseApp object at each call), so the instance's app is equal to [app] (name and options), not the same
 /// object. An inherited instance is told apart by being one that was seen for another app object of the name
 /// ([noteClientOf] for n#1, this check for the later ones), and by its options where they differ.
+///
+/// This looks through `DartFirebaseAuth.forApp`, which itself retires an instance of an earlier app and makes a new
+/// one, so it does not show a client that was made in the window: [expectClientsMade] does.
 void expectClientOf(FirebaseApp app, {required String reason}) {
   final DartFirebaseAuth client = DartFirebaseAuth.forApp(app);
   expect(client.app, app, reason: reason);
