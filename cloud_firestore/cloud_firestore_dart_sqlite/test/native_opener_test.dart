@@ -161,6 +161,17 @@ void main() {
     ]);
   });
 
+  test('pageCacheBytes sets the page cache, rounded up to whole KiB', () async {
+    final Database db = await sqliteOpener(
+      directory: directory.path,
+      pageCacheBytes: 3 * 1024 * 1024 + 1,
+    )('sized_bytes', version: 1);
+    addTearDown(db.close);
+    expect(await db.query('PRAGMA cache_size'), <Json>[
+      <String, Object?>{'cache_size': -(3 * 1024 + 1)},
+    ]);
+  });
+
   test('the schema callbacks run in order and the version is stored', () async {
     final List<String> calls = <String>[];
     final OpenDatabase open = sqliteOpener(directory: directory.path);

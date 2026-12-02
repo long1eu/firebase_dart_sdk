@@ -28,7 +28,8 @@
 //  * One tab at a time. The client has no way to share its cache between
 //    tabs, so the database is guarded with a Web Lock: opening it in a second
 //    tab (or twice in one page) fails, after two seconds of waiting for the
-//    lock, with a [FirestoreException] with the code `failed-precondition`. Catch
+//    lock, with a [FirestoreException] with the code `failed-precondition`
+//    whose cause is a [SqliteCacheLockedException]. Catch
 //    it and create the instance without `openDatabase` (a memory cache) for
 //    that tab, as `openWithMemoryFallback` does.
 //  * Crash safety. With IndexedDB, SQLite runs in memory and the IndexedDB
@@ -85,8 +86,7 @@ import 'package:sqlite3/wasm.dart' as sqlite;
 import 'package:web/web.dart' as web;
 
 import '../defaults.dart';
-import '../sqlite_opfs_exception.dart';
-import '../sqlite_web_setup_exception.dart';
+import '../sqlite_cache_exception.dart';
 import 'setup_checks.dart';
 
 /// Returns an [OpenDatabase] that keeps each database in IndexedDB, or in the
@@ -145,12 +145,14 @@ OpenDatabase sqliteWebOpener({
       lockTimeout,
     );
     if (releaseLock == null) {
+      final SqliteCacheLockedException locked = SqliteCacheLockedException(
+        name: name,
+        lockTimeout: lockTimeout,
+      );
       throw FirestoreException(
-        message:
-            'The offline cache "$name" is already open in another tab (or in this '
-            'one). It can only be used by one tab at a time: use a memory cache '
-            'in this tab.',
+        message: locked.message,
         errorCode: FirestoreErrorCode.failedPrecondition,
+        cause: locked,
       );
     }
 

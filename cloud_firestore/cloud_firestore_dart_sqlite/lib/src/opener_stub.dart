@@ -1,14 +1,12 @@
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 
+import 'web_options.dart';
+
 /// Neither `dart:io` nor `dart:js_interop`: no SQLite binding.
 OpenDatabase platformSqliteOpener({
   required String? directory,
-  required int? pageCacheMb,
-  required Uri sqlite3Wasm,
-  required Uri? opfsWorker,
-  required String storagePrefix,
-  required Duration lockTimeout,
-  required bool acceptIndexedDbWriteLoss,
+  required int? pageCacheKib,
+  required SqliteWebOptions web,
 }) {
   throw UnsupportedError(
     'cloud_firestore_dart_sqlite needs dart:io (the Dart VM, Flutter) or '

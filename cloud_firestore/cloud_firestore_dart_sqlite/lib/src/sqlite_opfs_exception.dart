@@ -1,3 +1,5 @@
+part of 'sqlite_cache_exception.dart';
+
 /// An error that SQLite (or the file system) reported in the OPFS worker.
 ///
 /// The errors that may go away on their own, and after which nothing of the
@@ -8,12 +10,13 @@
 /// fatal for the operation, because running it again would apply it twice.
 ///
 /// Only thrown in a browser, by the OPFS storage of `sqliteOpener`.
-class SqliteOpfsException implements Exception {
+class SqliteOpfsException extends SqliteCacheException {
   /// An error with SQLite's [message] and, when SQLite reported it, its
   /// primary [resultCode].
   SqliteOpfsException(this.message, [this.resultCode]);
 
   /// The message of SQLite, without the statement or its arguments.
+  @override
   final String message;
 
   /// The primary SQLite result code, when SQLite reported the error.

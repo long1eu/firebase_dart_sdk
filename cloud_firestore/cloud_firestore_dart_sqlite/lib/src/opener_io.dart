@@ -1,16 +1,13 @@
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 
 import 'native/sqlite_database.dart';
+import 'web_options.dart';
 
 /// The Dart VM and Flutter: SQLite files in [directory].
 OpenDatabase platformSqliteOpener({
   required String? directory,
-  required int? pageCacheMb,
-  required Uri sqlite3Wasm,
-  required Uri? opfsWorker,
-  required String storagePrefix,
-  required Duration lockTimeout,
-  required bool acceptIndexedDbWriteLoss,
+  required int? pageCacheKib,
+  required SqliteWebOptions web,
 }) {
   if (directory == null) {
     throw ArgumentError.value(
@@ -20,5 +17,5 @@ OpenDatabase platformSqliteOpener({
           'for example the application support directory',
     );
   }
-  return nativeSqliteOpener(directory, pageCacheMb: pageCacheMb);
+  return nativeSqliteOpener(directory, pageCacheKib: pageCacheKib);
 }

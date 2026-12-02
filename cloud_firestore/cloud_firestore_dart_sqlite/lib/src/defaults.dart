@@ -12,3 +12,6 @@ const String setupWebOpfsWorker = 'sqlite_opfs_worker.js';
 
 /// The default `sqlite3Wasm` of `sqliteOpener`: `sqlite3.wasm` next to the page.
 const String defaultSqlite3Wasm = 'sqlite3.wasm';
+
+/// The default `lockTimeout` of `SqliteWebOptions` (not exported).
+const Duration defaultLockTimeout = Duration(seconds: 2);
