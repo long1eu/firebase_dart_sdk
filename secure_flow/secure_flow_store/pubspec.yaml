@@ -3,7 +3,7 @@ description: >-
   The secret store of the operating system in pure Dart, for command line
   tools, servers and desktop programs: Keychain, libsecret and DPAPI through
   dart:ffi.
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/secure_flow/secure_flow_store
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

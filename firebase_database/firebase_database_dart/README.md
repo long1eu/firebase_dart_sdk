@@ -8,7 +8,7 @@ no native SDK in the build; for servers and command line tools in Dart there is 
 the WebSocket protocol of the Firebase JS SDK, with Dart names (`DatabaseReference`, `onValue`, `runTransaction`) and
 Dart streams. It is not affiliated with or supported by Google or Firebase.
 
-> **Status: 0.2.0.** The first version was 0.1.0; 0.1.1 kept a node's priority when its last child is
+> **Status: 0.2.1.** The first version was 0.1.0; 0.1.1 kept a node's priority when its last child is
 > removed and another is added, and committed a transaction on a node that holds only a priority; 0.2.0 removes the deprecated members (see the changelog).
 > The known limits are under [Limits](#limits). What has run (the maintainer's runs on the merged trunk, with the
 > connection tests; the record is in
