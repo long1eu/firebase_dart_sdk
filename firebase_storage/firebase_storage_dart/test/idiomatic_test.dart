@@ -196,6 +196,28 @@ void main() {
       },
     );
 
+    test('a host with an empty label is refused, as the transport does', () {
+      final FirebaseApp app = newApp();
+      addTearDown(app.delete);
+      for (final String host in <String>[
+        'a.cloudworkstations.dev.:443',
+        '.a.cloudworkstations.dev:443',
+        'a..cloudworkstations.dev:443',
+        'localhost.:9199',
+      ]) {
+        expect(
+          () => FirebaseStorage(app, emulatorHost: host),
+          throwsArgumentError,
+          reason: host,
+        );
+      }
+      final FirebaseStorage ok = FirebaseStorage(
+        app,
+        emulatorHost: '[::1]:9199',
+      );
+      ok.close();
+    });
+
     test('other emulator hosts stay on http', () async {
       for (final String host in <String>[
         '127.0.0.1:9199',

@@ -1,14 +1,20 @@
 ## Unreleased
 
-- **A chunk of a resumable upload is retried for at most 60 seconds** by default: the new
-  `StorageRetryPolicy.uploadChunk`, as `maxChunkUploadRetry` of the Android SDK. The time starts at the chunk's first
-  failure and starts over after a chunk succeeds; it is capped by `upload`. Before, a failing chunk was retried for the
-  `upload` time (10 minutes). Pass `uploadChunk: Duration(minutes: 10)` for the earlier behaviour.
+- **A failing chunk of a resumable upload waits at most 60 seconds in all between its attempts** by default: the new
+  `StorageRetryPolicy.uploadChunk`, as `maxChunkUploadRetry` of the Android SDK. Only the waits count (1, 2, 4, ...
+  seconds), not the attempts or the status queries, so a slow but working upload is not cut short; the sum starts over
+  after a chunk succeeds, and `upload` still bounds the whole time a chunk keeps failing. Before, a failing chunk was
+  retried for the `upload` time (10 minutes). Pass `uploadChunk: Duration(minutes: 10)` for about the earlier
+  behaviour.
 - `FirebaseStorage` has `==` and `hashCode`: two instances are equal when they have the same app and bucket and send
   to the same server (`emulatorHost`), as the Android and iOS SDKs compare theirs. The retry, timeout and chunk
   settings do not count.
 - An `emulatorHost` whose host ends in `.cloudworkstations.dev` (Cloud Workstations, Firebase Studio) is reached over
-  HTTPS, as the JS SDK does; every other emulator still over HTTP.
+  HTTPS, as the JS SDK does; every other emulator still over HTTP. Resumable uploads to such an emulator are untested:
+  the client refuses an upload session URL whose scheme differs from the emulator's, which a proxy in front of it may
+  hand out.
+- An `emulatorHost` with an empty label (`a.cloudworkstations.dev.:443`, `a..b:1`) throws an `ArgumentError`, as
+  `EmulatorHost` of the other clients does.
 
 ## 0.2.2
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // FirebaseAuthException.appName, the JS SDK's customData.appName: every error of an instance made by forApp
 // carries the name of its app; an instance made with the constructor leaves it null.
 
@@ -149,4 +151,42 @@ void main() {
       _named('wrong-password', null),
     );
   });
+
+  test('an instance without an app keeps the timing of its calls', () async {
+    // An instance without an app runs the body of a call as it is (no onError step). The microtasks a signOut
+    // of a signed-out instance takes are pinned here. Dart passes a
+    // completion through a chained future in the same microtask, so the step would not show on this path
+    // either; the pin guards against a wrapper that adds an await.
+    final FirebaseUserAuth plain = backend.create(
+      storage: InMemoryAuthStorage(),
+    );
+    addTearDown(plain.dispose);
+    await plain.restore();
+    expect(await _microtasksOf(plain.signOut), _signOutMicrotasks);
+  });
+}
+
+/// The microtasks of a signOut of a signed-out instance, as [_microtasksOf] counts them.
+const int _signOutMicrotasks = 2;
+
+/// How many microtasks run before [call]'s future completes: a chain of microtasks, one scheduled by the other,
+/// counts until the future's listener runs.
+Future<int> _microtasksOf(Future<void> Function() call) {
+  final Completer<int> result = Completer<int>();
+  int count = 0;
+  bool done = false;
+  void tick() {
+    if (done) {
+      return;
+    }
+    count++;
+    scheduleMicrotask(tick);
+  }
+
+  scheduleMicrotask(tick);
+  call().then((_) {
+    done = true;
+    result.complete(count);
+  });
+  return result.future;
 }

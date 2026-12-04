@@ -112,9 +112,9 @@ enum _Phase { running, pausing, paused, canceling, success, canceled, error }
 ///
 /// When a request fails with a network error or a retryable status (5xx, 408, 429), the task waits (1 s,
 /// doubling up to 64 s), asks the server how much it has, and goes on from there (with a 256 KiB chunk when
-/// chunked); it gives up with `retry-limit-exceeded` once the failures have lasted the `uploadChunk` time of the
-/// `StorageRetryPolicy` (60 seconds by default), or its `upload` time when that is shorter. A success resets both
-/// the wait and that time.
+/// chunked); it gives up with `retry-limit-exceeded` once the failures have lasted the `upload` time of the
+/// `StorageRetryPolicy`, or when the next wait would take the waits between the attempts at one chunk past its
+/// `uploadChunk` time (60 seconds by default). A success resets the wait and both times.
 ///
 /// At most `FirebaseStorage.maxConcurrentUploads` uploads of one instance run at once. A task over the limit
 /// waits its turn in [UploadState.running] with 0 bytes; [pause] and [cancel] work while it waits, and a
@@ -203,6 +203,9 @@ final class UploadTask {
   Duration _retryWait = Duration.zero;
   bool _waitBeforeNextStep = false;
   DateTime? _failingSince;
+
+  /// The waits between the failed attempts at the current chunk; [StorageRetryPolicy.uploadChunk] caps them.
+  Duration _chunkWaited = Duration.zero;
   Completer<void>? _abort;
   bool _holdsSlot = false;
   (Object, StackTrace)? _sourceFailure;
@@ -619,6 +622,7 @@ final class UploadTask {
       ref.storage.maxUploadChunkSize ?? maxChunkSize,
     );
     _retryWait = Duration.zero;
+    _chunkWaited = Duration.zero;
     _failingSince = null;
     _setProgress(offset + size);
     if (status == 'final') {
@@ -686,16 +690,20 @@ final class UploadTask {
     final DateTime now = _requester.now();
     final DateTime since = _failingSince ??= now;
     final StorageRetryPolicy retry = ref.storage.retry;
-    final Duration limit = retry.uploadChunk < retry.upload
-        ? retry.uploadChunk
-        : retry.upload;
-    if (now.difference(since) >= limit) {
+    if (now.difference(since) >= retry.upload) {
       throw retryLimitExceeded(httpStatus: error.httpStatus, cause: error);
     }
     final Duration doubled = _retryWait * 2;
-    _retryWait = doubled < const Duration(seconds: 1)
+    final Duration next = doubled < const Duration(seconds: 1)
         ? const Duration(seconds: 1)
         : (doubled > _maxRetryWait ? _maxRetryWait : doubled);
+    // The chunk's own limit counts only the waits between its attempts, as Android's sleep cap: the status
+    // query and the sends themselves do not use it up.
+    if (_chunkWaited + next > retry.uploadChunk) {
+      throw retryLimitExceeded(httpStatus: error.httpStatus, cause: error);
+    }
+    _chunkWaited += next;
+    _retryWait = next;
     _chunkSize = resumableChunkSize;
     _rollBack();
     _waitBeforeNextStep = true;

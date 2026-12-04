@@ -147,7 +147,8 @@ void main() {
       expect(tab.read(key), isNull);
     });
 
-    test('none writes to no storage the application gave', () async {
+    test('none writes no session to a storage the application gave; it only '
+        'deletes the local one', () async {
       final _RecordingStorage local = _RecordingStorage();
       final _RecordingStorage tab = _RecordingStorage();
       final FirebaseUserAuth named = backend.create(
@@ -160,8 +161,69 @@ void main() {
       await named.signInAnonymously();
       await named.getAccessToken(forceRefresh: true);
       await named.signOut();
-      expect(local.calls, isEmpty);
+      expect(local.calls, <String>[
+        'write null',
+      ], reason: 'the fail-closed delete');
       expect(tab.calls, isEmpty);
+    });
+
+    test('starting on none deletes a session an earlier run left in the local '
+        'storage', () async {
+      final InMemoryAuthStorage local = InMemoryAuthStorage();
+      final FirebaseUserAuth earlier = backend.create(storage: local);
+      await earlier.signInAnonymously();
+      await earlier.dispose();
+      expect(local.read(key), isNotNull);
+
+      final FirebaseUserAuth named = backend.create(
+        storage: local,
+        persistence: AuthPersistence.none,
+      );
+      addTearDown(named.dispose);
+      await named.restore();
+      expect(local.read(key), isNull);
+      expect(named.uid, isNull, reason: 'nothing restored from the local one');
+    });
+
+    test(
+      'switching to none from session deletes the local session too',
+      () async {
+        final InMemoryAuthStorage local = InMemoryAuthStorage();
+        final InMemoryAuthStorage tab = InMemoryAuthStorage();
+        final FirebaseUserAuth earlier = backend.create(storage: local);
+        await earlier.signInAnonymously();
+        await earlier.dispose();
+
+        final FirebaseUserAuth named = backend.create(
+          storage: local,
+          sessionStorage: tab,
+          persistence: AuthPersistence.session,
+        );
+        addTearDown(named.dispose);
+        await named.restore();
+        await named.signInAnonymously();
+        expect(local.read(key), isNotNull, reason: 'the earlier run');
+        await named.setPersistence(AuthPersistence.none);
+        expect(local.read(key), isNull);
+        expect(tab.read(key), isNull);
+        expect(named.uid, isNotNull);
+      },
+    );
+
+    test('a failed delete of the local session is owed and tried again by '
+        'restore', () async {
+      final _FlakyStorage local = _FlakyStorage()..failWrites = true;
+      local.values[key] = 'left by an earlier run';
+      final FirebaseUserAuth named = backend.create(
+        storage: local,
+        persistence: AuthPersistence.none,
+      );
+      addTearDown(named.dispose);
+      await pumpEventQueue();
+      expect(local.values[key], isNotNull);
+      local.failWrites = false;
+      await named.restore();
+      expect(local.values[key], isNull);
     });
 
     test('without a sessionStorage, session is memory', () async {
@@ -268,7 +330,28 @@ class _RecordingStorage extends InMemoryAuthStorage {
 
   @override
   void write(String key, String? value) {
-    calls.add('write');
+    calls.add(value == null ? 'write null' : 'write');
     super.write(key, value);
+  }
+}
+
+/// A storage whose writes fail while [failWrites] is set.
+class _FlakyStorage implements AuthStorage {
+  final Map<String, String> values = <String, String>{};
+  bool failWrites = false;
+
+  @override
+  String? read(String key) => values[key];
+
+  @override
+  void write(String key, String? value) {
+    if (failWrites) {
+      throw StateError('refused');
+    }
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
   }
 }

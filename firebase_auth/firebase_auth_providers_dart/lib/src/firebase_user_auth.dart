@@ -226,6 +226,14 @@ class FirebaseUserAuth implements AuthTokenProvider {
     );
     _storage = _storageFor(persistence);
     _followStorage();
+    if (persistence == AuthPersistence.none) {
+      // Fail closed: a session an earlier run left in the local storage does not stay there. A failed delete is
+      // owed, and [restore], [signOut] and [setStorage] try it again.
+      _clearingLocal = _write(
+        _localStorage,
+        null,
+      ).then<void>((_) {}, onError: (Object _) {});
+    }
   }
 
   /// Creates the instance for [app] (with the API key and the application id of its options, and its App Check
@@ -507,6 +515,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The storage of [AuthPersistence.none]: memory of this instance only.
   final InMemoryAuthStorage _noneStorage = InMemoryAuthStorage();
 
+  /// The delete from [_localStorage] that an instance started on [AuthPersistence.none] makes; [restore] waits for
+  /// it. Null when there is none.
+  Future<void>? _clearingLocal;
+
   AuthStorage _storageFor(AuthPersistence persistence) => switch (persistence) {
     AuthPersistence.local => _localStorage,
     AuthPersistence.session => _sessionStorage ?? _noneStorage,
@@ -773,6 +785,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
     //
     // A sign-out that failed to delete the stored session: delete it, never load it. Only awaited when one is owed,
     // so that the read below starts in the same microtask as restore(), as before.
+    final Future<void>? clearing = _clearingLocal;
+    if (clearing != null) {
+      _clearingLocal = null;
+      await clearing;
+    }
     if (_owedDeletes.isNotEmpty) {
       await _retryOwedDeletes();
     }
@@ -869,16 +886,26 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// * [AuthPersistence.local]: the `storage` given to the constructor or to [forApp] (memory when none was).
   /// * [AuthPersistence.session]: their `sessionStorage`, or memory when none was given.
   /// * [AuthPersistence.none]: memory of this instance; nothing is written to disk. The session is deleted from the
-  ///   storage used until now.
+  ///   storage used until now, and from the local storage too (fail closed: a session an earlier run left there
+  ///   does not stay).
   ///
-  /// Throws what [setStorage] throws.
+  /// Throws what [setStorage] throws, and what the `write` of the local storage throws for that delete; a failed
+  /// delete is owed and tried again by the next [signOut], [restore] or [setStorage]. Throws no
+  /// [FirebaseAuthException].
   ///
   /// ```dart
   /// // "Remember me" unticked: keep the session for this run only.
   /// await auth.setPersistence(AuthPersistence.none);
   /// ```
-  Future<void> setPersistence(AuthPersistence persistence) =>
-      setStorage(_storageFor(persistence));
+  Future<void> setPersistence(AuthPersistence persistence) async {
+    final AuthStorage previous = _storage;
+    await setStorage(_storageFor(persistence));
+    if (persistence == AuthPersistence.none &&
+        !identical(previous, _localStorage)) {
+      _checkNotDisposed();
+      await _write(_localStorage, null);
+    }
+  }
 
   /// Signs in a new anonymous user, a new account every time (`signInAnonymously`).
   ///
@@ -4099,8 +4126,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// Runs [body], an operation of the public API, and gives every [FirebaseAuthException] it throws the name of
   /// [app] ([FirebaseAuthException.appName], the JS SDK's `customData.appName`). Without an app (an instance made
-  /// with the constructor) the errors pass unchanged; so does one that has a name already.
+  /// with the constructor) [body] runs as it is, with its own timing; an error that has a name already passes
+  /// unchanged.
   Future<T> _named<T>(Future<T> Function() body) {
+    if (_app == null) {
+      return body();
+    }
     FirebaseAuthException named(FirebaseAuthException error) {
       final String? name = _app?.name;
       return name == null || error.appName != null

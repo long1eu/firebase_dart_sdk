@@ -73,7 +73,10 @@ final FirebaseStorage storage = FirebaseStorage(
 );
 ```
 
-`emulatorHost` is `host:port`, reached over plain HTTP. `emulatorHostFromEnvironment` reads
+`emulatorHost` is `host:port`, reached over plain HTTP; a Cloud Workstations host (ending in
+`.cloudworkstations.dev`, as in Firebase Studio) is reached over HTTPS. Resumable uploads to such an emulator are
+untested: the client refuses an upload session URL whose scheme differs from the emulator's, which a proxy in front
+of it may hand out. `emulatorHostFromEnvironment` reads
 `FIREBASE_STORAGE_EMULATOR_HOST` and is `null` on the web. `mockUserToken:` sets the token sent to the
 emulator, as `connectStorageEmulator` does in the JS SDK; the emulator then evaluates your rules for that
 user. In this repository `tool/start_storage_emulator.sh [port]` starts a private Storage emulator with an

@@ -69,6 +69,10 @@ enum AuthPersistence {
 
   /// Memory of the instance only: nothing is written to disk or to the browser's storage, and the user has to
   /// sign in again after a restart.
+  ///
+  /// Fail closed: an instance that starts on [none], or switches to it, deletes the session from the [local]
+  /// storage too, so that a session an earlier run left there does not stay. A delete that fails is tried again by
+  /// the next `restore`, `signOut` or `setStorage`.
   none,
 }
 

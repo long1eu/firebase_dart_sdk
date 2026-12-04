@@ -54,7 +54,8 @@ class FirebaseStorage {
   ///   app's options. An [ArgumentError] is thrown when there is neither, or when [bucket] has an object path
   ///   (`gs://my-bucket/a`).
   /// * [emulatorHost] (`host:port`) sends the requests to the Cloud Storage emulator over plain HTTP; see
-  ///   [emulatorHostFromEnvironment]. Anything else than a host and a port throws an [ArgumentError]. The
+  ///   [emulatorHostFromEnvironment]. Anything else than a host and a port (a host with an empty label, such as
+  ///   a trailing dot, included) throws an [ArgumentError]. The
   ///   tokens of the app are sent to it in clear text: set it only for an emulator you run. A Cloud
   ///   Workstations host (a name ending in `.cloudworkstations.dev`, as in Firebase Studio) is reached over
   ///   HTTPS instead, as the JS SDK does.
@@ -274,7 +275,12 @@ class FirebaseStorage {
         uri.path.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment ||
-        uri.userInfo.isNotEmpty) {
+        uri.userInfo.isNotEmpty ||
+        // An empty label, as `EmulatorHost` of the transport refuses: `a.cloudworkstations.dev.` would
+        // otherwise pass the https rule's suffix test on one side and not on the other.
+        uri.host.startsWith('.') ||
+        uri.host.endsWith('.') ||
+        uri.host.contains('..')) {
       throw ArgumentError.value(
         emulatorHost,
         'emulatorHost',

@@ -30,19 +30,21 @@ class StorageRetryPolicy {
   /// The retry time of the operations without a payload: metadata, download URL, delete and list.
   final Duration operation;
 
-  /// The retry time of each request of an upload. A chunk of a resumable upload is retried for the shorter of
-  /// this and [uploadChunk].
+  /// The retry time of each request of an upload. A chunk of a resumable upload is also given up once its waits
+  /// reach [uploadChunk].
   final Duration upload;
 
   /// The retry time of a download (`getBytes`). It is separate from [operation].
   final Duration download;
 
-  /// How long one chunk of a resumable upload keeps being sent again while it fails; 60 seconds by default, as
+  /// How long one chunk of a resumable upload may wait between its failed attempts; 60 seconds by default, as
   /// `maxChunkUploadRetry` of the Android SDK.
   ///
-  /// The time starts at the first failure of the chunk and starts over once a chunk succeeds. It is capped by
-  /// [upload]: a chunk is never retried for longer than that. The other requests of an upload (starting the
-  /// session, asking the server how much it has) keep the [upload] time each.
+  /// Only the waits count (1, 2, 4, ... seconds), not the time the attempts and the status queries take: with
+  /// 60 seconds a chunk is given up when the next wait would take the waits past it, after 1+2+4+8+16 = 31
+  /// seconds of waiting. The sum starts over once a chunk succeeds. [upload] still bounds the whole time a chunk
+  /// keeps failing. Zero means a single attempt. The other requests of an upload (starting the session, asking
+  /// the server how much it has) keep the [upload] time each.
   final Duration uploadChunk;
 
   @override

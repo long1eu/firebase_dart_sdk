@@ -212,8 +212,13 @@ class FirebaseAuthException extends FirebaseException {
   final String? tenantId;
 
   /// The name of the app whose `FirebaseUserAuth` threw the error (the JS SDK's `customData.appName`): set on every
-  /// [FirebaseAuthException] a method of an instance made by `FirebaseUserAuth.forApp` throws, null for an instance
-  /// made with the constructor, and for those an `OAuthTokenProvider` throws.
+  /// [FirebaseAuthException] that a method of an instance made by `FirebaseUserAuth.forApp`, or of its
+  /// [MultiFactorResolver], throws. Null for an instance made with the constructor, and for the errors an
+  /// `OAuthTokenProvider` throws.
+  ///
+  /// `setStorage`, `setPersistence`, `authStateReady` and `dispose` are not covered: they throw the errors of the
+  /// storage and `FirebaseUserAuthDisposedError`, never a [FirebaseAuthException]. Nor are the streams, which
+  /// carry no [FirebaseAuthException].
   final String? appName;
 
   /// The provider's credential of a failed federated sign-in or link, when the backend returned it
