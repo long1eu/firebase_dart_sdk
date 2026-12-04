@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.5
 
 - `HostAuth` and `HostAuthResolver`, for host bindings: one place where the auth implementation of a host
   framework registers how to get the signed-in user of a host app (`HostAuth.register`), and where the product
