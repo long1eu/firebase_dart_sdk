@@ -63,7 +63,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------------------------------------------------------------------------------------------
 // Chrome and the DevTools protocol.
 
+// Chrome sometimes does not print its DevTools address on a loaded CI runner: that start-up timeout
+// (and only it) is retried once with a fresh profile; any other failure is thrown as it is.
 async function launchChrome() {
+  try {
+    return await launchChromeOnce();
+  } catch (e) {
+    if (!String(e.message).startsWith('Chrome did not start')) throw e;
+    console.error(`smoke_gallery: ${e.message}\nsmoke_gallery: retrying the Chrome launch once`);
+    return await launchChromeOnce();
+  }
+}
+
+async function launchChromeOnce() {
   const profile = await mkdtemp(join(tmpdir(), 'smoke-gallery-'));
   const proc = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
@@ -71,7 +83,11 @@ async function launchChrome() {
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = '';
-    const timer = setTimeout(() => reject(new Error(`Chrome did not start: ${err}`)), 20000);
+    const timer = setTimeout(() => {
+      proc.kill('SIGKILL');
+      rm(profile, { recursive: true, force: true }).catch(() => {});
+      reject(new Error(`Chrome did not start: ${err}`));
+    }, 20000);
     proc.on('error', (e) => {
       clearTimeout(timer);
       reject(new Error(`cannot run ${CHROME}: ${e.message}`));
