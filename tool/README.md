@@ -22,7 +22,8 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   (`examples/cloud_functions`, `tool/public_api`; one member above the running SDK fails the whole
   workspace), `examples/web_app` (its exact `sqlite3: 2.9.4` would move every member to sqlite3
   2.x), `examples/playground` and `examples/worker_queue` (they take the released packages from
-  pub.dev on purpose), `tool/release_plan`, `tool/analytics_probe_test`, `tool/bench` and `dev/`.
+  pub.dev on purpose), `examples/cloud_run_job` (its Dockerfile resolves that folder alone with
+  `--enforce-lockfile`, so it keeps its own `pubspec.lock`), `tool/release_plan`, `tool/analytics_probe_test`, `tool/bench` and `dev/`.
 - To resolve one member on its own (as `publish_first_version.sh` and the lowest-versions step of
   CI do), give it a `pubspec_overrides.yaml` with `resolution:` and no value, plus path overrides
   for the siblings it needs.

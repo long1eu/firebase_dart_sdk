@@ -49,4 +49,4 @@ cp web/index.html web/styles.css web/bootstrap.js build/web/
 `bootstrap.js` starts the dart2wasm build (`main.mjs`, `main.wasm`) when the browser can run it and the dart2js build
 (`main.dart.js`) otherwise; `?compiler=js` or `?compiler=wasm` picks one. The Content-Security-Policy has
 `'wasm-unsafe-eval'` for the WebAssembly build; without it the page falls back to dart2js. Dependencies come from
-this repository (`dependency_overrides` in `pubspec.yaml`).
+this repository: the example is a member of the root pub workspace (`dart pub get` at the repository root).

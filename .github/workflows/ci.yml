@@ -133,6 +133,7 @@ jobs:
               - 'cloud_firestore/cloud_firestore_dart/pubspec.yaml'
               # The lock of the pub workspace, which cloud_firestore_dart is a member of.
               - 'pubspec.lock'
+              - 'pubspec.yaml'
               - 'tool/test_browser.sh'
               - 'tool/build_web_test_assets.sh'
               - 'tool/start_private_emulator.sh'
@@ -150,6 +151,7 @@ jobs:
               - 'cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/index/js_index_value_writer.dart'
               # The lock of the pub workspace, which cloud_firestore_dart is a member of.
               - 'pubspec.lock'
+              - 'pubspec.yaml'
               - 'tool/bench/web_idb/js_import/**'
               - 'tool/bench/web_idb/pubspec.yaml'
               - 'tool/start_private_emulator.sh'
@@ -159,6 +161,9 @@ jobs:
             securestorage:
               - 'secure_flow/secure_flow_store/**'
               - 'firebase_auth/firebase_auth_secure_storage_dart/**'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             database:
@@ -169,6 +174,9 @@ jobs:
               - 'tool/stop_database_emulator.sh'
               - 'tool/database_emulator/**'
               - 'tool/test_flutterfire_database_gate.sh'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             remoteconfig:
@@ -180,6 +188,9 @@ jobs:
               - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
               - 'tool/test_browser_remote_config.sh'
               - 'tool/remote_config_fake_server.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             gallery:
@@ -204,10 +215,16 @@ jobs:
               - 'firebase_ai/firebase_ai_dart/pubspec.yaml'
               - 'firebase_core/_firebase_transport_dart/lib/**'
               - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
             errorreporting:
               - 'firebase_error_reporting/**'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             analytics:
@@ -215,6 +232,9 @@ jobs:
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
               - 'tool/check_web_imports.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             functions:
@@ -233,6 +253,9 @@ jobs:
               - 'tool/stop_functions_emulator.sh'
               - 'tool/test_browser_functions.sh'
               - 'tool/verify_production_functions/**'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             appcheck:
@@ -244,6 +267,9 @@ jobs:
               - 'firebase_installations/firebase_installations_dart/lib/**'
               - 'firebase_installations/firebase_installations_dart/pubspec.yaml'
               - 'tool/check_web_imports.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             ai:
@@ -255,6 +281,9 @@ jobs:
               - 'tool/test_browser_ai.sh'
               - 'tool/ai_fake_server.dart'
               - 'tool/check_web_imports.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             transport:
@@ -263,6 +292,9 @@ jobs:
               - 'firebase_core/firebase_app_dart/test/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
               - 'tool/check_web_imports.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             secureflow:
@@ -274,6 +306,9 @@ jobs:
               - 'firebase_core/firebase_app_identity/**'
               - 'tool/check_xctest_log.sh'
               - 'tool/check_facebook_manifest.sh'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             dataconnect:
@@ -287,6 +322,9 @@ jobs:
               - 'tool/stop_data_connect_emulator.sh'
               - 'tool/data_connect_emulator/**'
               - 'tool/test_browser_data_connect.sh'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             publicapi:
@@ -294,6 +332,9 @@ jobs:
               - '*/*/pubspec.yaml'
               - 'tool/public_api/**'
               - 'tool/public_api_allowlist.txt'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             releaseplan:

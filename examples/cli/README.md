@@ -133,7 +133,8 @@ This tool has been run against the emulator only, not against a real project.
 
 ## Notes
 
-- `pubspec.yaml` takes the three packages from this repository (path dependencies and
-  `dependency_overrides`), so the example runs against the code next to it. Outside the
-  repository, replace both with the versions on pub.dev (`^0.1.0`).
+- `pubspec.yaml` takes the packages from this repository: the example is a member of the root pub
+  workspace (`resolution: workspace`; run `dart pub get` at the repository root), with path
+  dependencies, so it runs against the code next to it. Outside the repository, remove
+  `resolution: workspace` and replace the path dependencies with the versions on pub.dev.
 - `lib/firestore_from_env.dart` is the same file in the three examples of `examples/`.

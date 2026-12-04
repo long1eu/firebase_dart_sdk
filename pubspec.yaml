@@ -10,7 +10,8 @@
 # and tools that need a newer SDK than 3.8 (one member above the running SDK fails the whole
 # workspace); examples/web_app (its exact sqlite3 2.9.4 pin would move every package to sqlite3
 # 2.x); examples/playground and examples/worker_queue (they take the released packages from
-# pub.dev on purpose); tool/release_plan, tool/public_api, tool/analytics_probe_test, tool/bench and
+# pub.dev on purpose); examples/cloud_run_job (its Dockerfile resolves the folder alone, with
+# --enforce-lockfile, so it keeps its own pubspec.lock); tool/release_plan, tool/public_api, tool/analytics_probe_test, tool/bench and
 # dev/.
 #
 # The list is explicit: glob patterns in `workspace:` need Dart 3.11.
@@ -44,7 +45,6 @@ workspace:
   - tool/verify_production_secure_flow
   - examples/ai_web
   - examples/cli
-  - examples/cloud_run_job
   - examples/remote_config_web
   - examples/rtdb_cli
   - examples/rtdb_playground

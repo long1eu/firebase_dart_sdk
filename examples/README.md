@@ -116,16 +116,18 @@ no-backend exit code is `78` in all three.
   `flutterfire_database_on_windows` (Windows 11) each passed the same four integration tests.
 - **Not run against a real Firebase project.** The Docker image of `cloud_run_job/` has not
   been built.
-- `server_shelf`, `cli` and `cloud_run_job` take the three packages from this repository, with
-  path dependencies and `dependency_overrides` in their `pubspec.yaml`, so they run against the
-  code next to them. To use one outside the repository, replace both with the versions on pub.dev
-  (`^0.2.0`). `worker_queue`, `flutter_notes`, `web_app` and `playground` depend on the versions on
+- `server_shelf` and `cli` are members of the root pub workspace (`dart pub get` at the
+  repository root) and take the packages from this repository through path dependencies, so they
+  run against the code next to them. `cloud_run_job` does the same with its own `pubspec.lock`,
+  path dependencies and `dependency_overrides` (its Dockerfile resolves the folder alone). To use
+  one outside the repository, replace the path dependencies with the versions on pub.dev (and, for
+  a member, remove `resolution: workspace`). `worker_queue`, `flutter_notes`, `web_app` and `playground` depend on the versions on
   pub.dev (`^0.2.0`, and `cloud_firestore_dart_sqlite` `^0.1.0` for the SQLite cache of
   `flutter_notes` and `web_app`) and can be copied out as they are; they have no tests, except
   `playground`, which has a smoke test that needs no emulator.
-- The `rtdb_*` packages take `firebase_app_dart` and `firebase_database_dart` from this repository (path
-  dependencies or `dependency_overrides`); `rtdb_web_app` and `rtdb_presence_worker` declare `^0.2.0` and `^0.1.0`
-  with overrides, so they also run against the code next to them.
+- The `rtdb_*` packages are members of the root pub workspace and take `firebase_app_dart` and
+  `firebase_database_dart` from this repository; `rtdb_web_app` and `rtdb_presence_worker` declare hosted versions,
+  which the workspace resolves to the code next to them.
 - CI: `tool/test_all.sh` runs `dart pub get` and `dart analyze` for every `examples/*/pubspec.yaml`, and does not
   run their tests. `tool/build_gallery.sh` builds the web gallery (`playground`, `web_app`, `rtdb_web_app`,
   `rtdb_playground`) with dart2wasm and dart2js; no file in `.github/workflows/` calls it, and

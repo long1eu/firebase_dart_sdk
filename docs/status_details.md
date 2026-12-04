@@ -268,5 +268,5 @@ The table at the top lists the packages. `cloud_firestore_dart` was formerly `cl
 The former internal packages are folded in:
 `_firebase_database_collection_vm` into `cloud_firestore_dart` (`lib/src/database_collection`) and
 `_firebase_internal_vm` into `firebase_app_dart` (`package:firebase_app_dart/internal.dart`, not public API).
-`cloud_firestore_dart` depends on the hosted `firebase_app_dart`; inside this repository its
-`pubspec_overrides.yaml` points it at the sibling directory.
+`cloud_firestore_dart` depends on the hosted `firebase_app_dart`; inside this repository the root
+pub workspace resolves it to the sibling directory.
