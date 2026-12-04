@@ -6,11 +6,14 @@
 // ignore_for_file: type=lint, unused_local_variable, unused_import
 // ignore_for_file: unused_element
 
+import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 
-// ../../docs/guides/database_flutter.md:246
-Future<void> guideLine246() async {
-  FirebaseDatabase.instance.useDatabaseEmulator('127.0.0.1', 9100);
+// README.md#the-signed-in-user/2
+Future<void> readme_the_signed_in_user_2() async {
+  FirebaseAuthDart.use(
+    shareUserWithAdapters: (FirebaseApp app) => app.name != 'public',
+  );
 }

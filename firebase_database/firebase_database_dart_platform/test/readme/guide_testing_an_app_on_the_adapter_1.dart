@@ -6,14 +6,11 @@
 // ignore_for_file: type=lint, unused_local_variable, unused_import
 // ignore_for_file: unused_element
 
-import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 
-// README.md:73
-Future<void> readmeLine73() async {
-  // At the start of main(), before the first use of Firebase.
-  FlutterFireBridge.useAuthForAdapters();
-  FirebaseDatabaseDart.use();
+// ../../docs/guides/database_flutter.md#testing-an-app-on-the-adapter/1
+Future<void> guide_testing_an_app_on_the_adapter_1() async {
+  FirebaseDatabase.instance.useDatabaseEmulator('127.0.0.1', 9100);
 }

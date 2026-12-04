@@ -15,8 +15,8 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 late FirebaseApp app;
 late Firestore firestore;
 
-// ../../docs/guides/lite.md:33
-Future<void> liteGuideLine33() async {
+// ../../docs/guides/lite.md#usage/1
+Future<void> liteGuide_usage_1() async {
   // Synchronous, and nothing is sent until the first call.
   final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
 
@@ -38,8 +38,8 @@ Future<void> liteGuideLine33() async {
   await firestore.terminate();
 }
 
-// ../../docs/guides/server.md:340
-Future<void> serverGuideLine340() async {
+// ../../docs/guides/server.md#request-and-response-handlers-firestore-lite/1
+Future<void> serverGuide_request_and_response_handlers_firestore_lite_1() async {
   final HttpServer server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
   await for (final HttpRequest request in server) {
     final String id = request.uri.pathSegments.isEmpty ? '' : request.uri.pathSegments.last;
@@ -58,8 +58,8 @@ Future<void> serverGuideLine340() async {
   }
 }
 
-// ../../docs/guides/web.md:490
-Future<void> webGuideLine490() async {
+// ../../docs/guides/web.md#bundle-size-and-firestore-lite/1
+Future<void> webGuide_bundle_size_and_firestore_lite_1() async {
   final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
   final QuerySnapshot<Map<String, Object?>> notes =
       await firestore.collection('notes').limit(20).get();

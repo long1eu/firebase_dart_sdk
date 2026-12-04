@@ -32,8 +32,8 @@ class AppDependencies extends PlatformDependencies {
   BehaviorSubject<bool> get onNetworkConnected => connectivity;
 }
 
-// README.md:41
-Future<void> remoteConfigReadmeLine41() async {
+// README.md#set-up/1
+Future<void> remoteConfigReadme_set_up_1() async {
   final FirebaseApp app = FirebaseApp.withOptions(
     const FirebaseOptions(
       apiKey: '<the API key of the app, 39 characters>',
@@ -52,8 +52,8 @@ Future<void> remoteConfigReadmeLine41() async {
   );
 }
 
-// README.md:81
-Future<void> remoteConfigReadmeLine81() async {
+// README.md#fetch-and-activate/1
+Future<void> remoteConfigReadme_fetch_and_activate_1() async {
   final FetchResult result = await remoteConfig.fetch();
   switch (result) {
     case FetchResult.updated:
@@ -67,29 +67,29 @@ Future<void> remoteConfigReadmeLine81() async {
   print('activated: $activated');
 }
 
-// README.md:100
-Future<void> remoteConfigReadmeLine100() async {
+// README.md#fetch-and-activate/2
+Future<void> remoteConfigReadme_fetch_and_activate_2() async {
   final StreamSubscription<void> activations = remoteConfig.onActivated.listen((_) {
     print('New values are active.');
   });
 }
 
-// README.md:112
-Future<void> remoteConfigReadmeLine112() async {
+// README.md#fetch-and-activate/3
+Future<void> remoteConfigReadme_fetch_and_activate_3() async {
   await remoteConfig.reset();
   print(remoteConfig.info.lastFetchStatus); // RemoteConfigFetchStatus.noFetchYet
 }
 
-// README.md:123
-Future<void> remoteConfigReadmeLine123() async {
+// README.md#values/1
+Future<void> remoteConfigReadme_values_1() async {
   final String message = remoteConfig.getString('welcome_message');
   final int maxItems = remoteConfig.getInt('max_items');
   final RemoteConfigValue value = remoteConfig.getValue('welcome_message');
   print('$message, $maxItems, from ${value.source.name}');
 }
 
-// README.md:130
-Future<void> remoteConfigReadmeLine130() async {
+// README.md#values/2
+Future<void> remoteConfigReadme_values_2() async {
   final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
   final RemoteConfigValue fromDefaults = remoteConfig.getValueFrom(
     'welcome_message',
@@ -100,8 +100,8 @@ Future<void> remoteConfigReadmeLine130() async {
   print('$themeKeys, ${fromDefaults.text}, $layout, ${bytes.length}');
 }
 
-// README.md:166
-Future<void> remoteConfigReadmeLine166() async {
+// README.md#custom-signals/1
+Future<void> remoteConfigReadme_custom_signals_1() async {
   await remoteConfig.setCustomSignals(<String, Object?>{
     'subscription_tier': 'pro',
     'app_build': 412,
@@ -109,8 +109,8 @@ Future<void> remoteConfigReadmeLine166() async {
   });
 }
 
-// README.md:189
-Future<void> remoteConfigReadmeLine189() async {
+// README.md#realtime-updates/1
+Future<void> remoteConfigReadme_realtime_updates_1() async {
   final StreamSubscription<RemoteConfigUpdate> subscription = remoteConfig.onConfigUpdated.listen(
     (RemoteConfigUpdate update) async {
       print('Updated: ${update.updatedKeys}');
@@ -123,8 +123,8 @@ Future<void> remoteConfigReadmeLine189() async {
   );
 }
 
-// README.md:229
-Future<void> remoteConfigReadmeLine229() async {
+// README.md#rollouts-state/1
+Future<void> remoteConfigReadme_rollouts_state_1() async {
   final StreamSubscription<Set<RolloutAssignment>> rollouts = remoteConfig.onRolloutsStateChanged.listen(
     (Set<RolloutAssignment> assignments) {
       for (final RolloutAssignment assignment in assignments) {
@@ -134,8 +134,8 @@ Future<void> remoteConfigReadmeLine229() async {
   );
 }
 
-// README.md:321
-Future<void> remoteConfigReadmeLine321() async {
+// README.md#errors/1
+Future<void> remoteConfigReadme_errors_1() async {
   try {
     await remoteConfig.fetch();
   } on RemoteConfigThrottledException catch (e) {
@@ -147,8 +147,8 @@ Future<void> remoteConfigReadmeLine321() async {
   }
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:36
-Future<void> installationsReadmeLine36() async {
+// ../../firebase_installations/firebase_installations_dart/README.md#set-up/1
+Future<void> installationsReadme_set_up_1() async {
   Future<void> main() async {
     final FirebaseApp app = FirebaseApp.withOptions(
       const FirebaseOptions(
@@ -169,30 +169,30 @@ Future<void> installationsReadmeLine36() async {
   }
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:89
-Future<void> installationsReadmeLine89() async {
+// ../../firebase_installations/firebase_installations_dart/README.md#get-the-id/1
+Future<void> installationsReadme_get_the_id_1() async {
   final String id = await installations.getId();
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:98
-Future<void> installationsReadmeLine98() async {
+// ../../firebase_installations/firebase_installations_dart/README.md#get-a-token/1
+Future<void> installationsReadme_get_a_token_1() async {
   final String token = await installations.getToken();
   final String fresh = await installations.getToken(forceRefresh: true);
   final ({String id, String token}) pair = await installations.getIdAndToken();
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:110
-Future<void> installationsReadmeLine110() async {
+// ../../firebase_installations/firebase_installations_dart/README.md#id-changes/1
+Future<void> installationsReadme_id_changes_1() async {
   installations.onIdChange.listen((String id) => print('new id: $id'));
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:119
-Future<void> installationsReadmeLine119() async {
+// ../../firebase_installations/firebase_installations_dart/README.md#delete/1
+Future<void> installationsReadme_delete_1() async {
   await installations.delete();
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:130
-Future<void> installationsReadmeLine130() async {
+// ../../firebase_installations/firebase_installations_dart/README.md#restricted-api-keys/1
+Future<void> installationsReadme_restricted_api_keys_1() async {
   final FirebaseInstallations installations = FirebaseInstallations(
     app,
     store: store,
@@ -201,8 +201,8 @@ Future<void> installationsReadmeLine130() async {
   );
 }
 
-// ../../firebase_installations/firebase_installations_dart/README.md:168
-Future<void> installationsReadmeLine168() async {
+// ../../firebase_installations/firebase_installations_dart/README.md#errors/1
+Future<void> installationsReadme_errors_1() async {
   try {
     await installations.getToken();
   } on InstallationsBackoffException catch (e) {
@@ -212,8 +212,8 @@ Future<void> installationsReadmeLine168() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:49
-Future<void> remoteConfigGuideLine49() async {
+// ../../docs/guides/remote_config.md#set-up/1
+Future<void> remoteConfigGuide_set_up_1() async {
   Future<void> onTheVm() async {
     final FirebaseApp app = FirebaseApp.withOptions(
       const FirebaseOptions(
@@ -240,8 +240,8 @@ Future<void> remoteConfigGuideLine49() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:84
-Future<void> remoteConfigGuideLine84() async {
+// ../../docs/guides/remote_config.md#set-up/2
+Future<void> remoteConfigGuide_set_up_2() async {
   Future<void> inTheBrowser(FirebaseApp app) async {
     final KeyValueStore store = IndexedDbKeyValueStore();
     final FirebaseInstallations installations = FirebaseInstallations(app, store: store);
@@ -250,8 +250,8 @@ Future<void> remoteConfigGuideLine84() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:149
-Future<void> remoteConfigGuideLine149() async {
+// ../../docs/guides/remote_config.md#defaults/1
+Future<void> remoteConfigGuide_defaults_1() async {
   final FirebaseRemoteConfig withDefaults = FirebaseRemoteConfig(
     app,
     installations: installations,
@@ -264,8 +264,8 @@ Future<void> remoteConfigGuideLine149() async {
   );
 }
 
-// ../../docs/guides/remote_config.md:171
-Future<void> remoteConfigGuideLine171() async {
+// ../../docs/guides/remote_config.md#fetch-and-activate/1
+Future<void> remoteConfigGuide_fetch_and_activate_1() async {
   Future<void> refresh(FirebaseRemoteConfig remoteConfig) async {
     final FetchResult result = await remoteConfig.fetch();
     switch (result) {
@@ -281,8 +281,8 @@ Future<void> remoteConfigGuideLine171() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:200
-Future<void> remoteConfigGuideLine200() async {
+// ../../docs/guides/remote_config.md#fetch-and-activate/2
+Future<void> remoteConfigGuide_fetch_and_activate_2() async {
   Future<void> forceRefresh(FirebaseRemoteConfig remoteConfig) async {
     await remoteConfig.fetch(
       minimumFetchInterval: const Duration(minutes: 5),
@@ -291,8 +291,8 @@ Future<void> remoteConfigGuideLine200() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:222
-Future<void> remoteConfigGuideLine222() async {
+// ../../docs/guides/remote_config.md#fetch-and-activate/3
+Future<void> remoteConfigGuide_fetch_and_activate_3() async {
   FirebaseRemoteConfig configured(FirebaseApp app, FirebaseInstallations installations) {
     return FirebaseRemoteConfig(
       app,
@@ -304,8 +304,8 @@ Future<void> remoteConfigGuideLine222() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:239
-Future<void> remoteConfigGuideLine239() async {
+// ../../docs/guides/remote_config.md#values/1
+Future<void> remoteConfigGuide_values_1() async {
   void readValues(FirebaseRemoteConfig remoteConfig) {
     final String message = remoteConfig.getString('welcome_message');
     final bool checkout = remoteConfig.getBool('new_checkout');
@@ -321,8 +321,8 @@ Future<void> remoteConfigGuideLine239() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:259
-Future<void> remoteConfigGuideLine259() async {
+// ../../docs/guides/remote_config.md#values/2
+Future<void> remoteConfigGuide_values_2() async {
   void readMore(FirebaseRemoteConfig remoteConfig) {
     final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
     final RemoteConfigValue remoteOnly =
@@ -333,8 +333,8 @@ Future<void> remoteConfigGuideLine259() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:314
-Future<void> remoteConfigGuideLine314() async {
+// ../../docs/guides/remote_config.md#custom-signals/1
+Future<void> remoteConfigGuide_custom_signals_1() async {
   Future<void> tell(FirebaseRemoteConfig remoteConfig) async {
     await remoteConfig.setCustomSignals(<String, Object?>{
       'plan': 'pro',
@@ -346,8 +346,8 @@ Future<void> remoteConfigGuideLine314() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:341
-Future<void> remoteConfigGuideLine341() async {
+// ../../docs/guides/remote_config.md#realtime-updates/1
+Future<void> remoteConfigGuide_realtime_updates_1() async {
   StreamSubscription<RemoteConfigUpdate> watch(FirebaseRemoteConfig remoteConfig) {
     remoteConfig.onRealtimeWarning.listen(
       (FirebaseRemoteConfigException warning) => print('Realtime problem: ${warning.code}'),
@@ -366,8 +366,8 @@ Future<void> remoteConfigGuideLine341() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:380
-Future<void> remoteConfigGuideLine380() async {
+// ../../docs/guides/remote_config.md#realtime-updates/2
+Future<void> remoteConfigGuide_realtime_updates_2() async {
   FirebaseApp appWithLifecycle(AppDependencies dependencies) {
     return FirebaseApp.withOptions(
       const FirebaseOptions(
@@ -380,8 +380,8 @@ Future<void> remoteConfigGuideLine380() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:497
-Future<void> remoteConfigGuideLine497() async {
+// ../../docs/guides/remote_config.md#errors/1
+Future<void> remoteConfigGuide_errors_1() async {
   Future<void> safeFetch(FirebaseRemoteConfig remoteConfig) async {
     try {
       await remoteConfig.fetchAndActivate();
@@ -400,8 +400,8 @@ Future<void> remoteConfigGuideLine497() async {
   }
 }
 
-// ../../docs/guides/remote_config.md:536
-Future<void> remoteConfigGuideLine536() async {
+// ../../docs/guides/remote_config.md#restricted-api-keys/1
+Future<void> remoteConfigGuide_restricted_api_keys_1() async {
   FirebaseInstallations restricted(FirebaseApp app, KeyValueStore store) {
     return FirebaseInstallations(
       app,
