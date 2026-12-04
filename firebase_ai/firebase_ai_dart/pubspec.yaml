@@ -22,6 +22,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dependencies:
   # The token rule, headers, capped send, SSE decoder and status mapping. Resolved from

@@ -131,7 +131,8 @@ jobs:
               - 'cloud_firestore/cloud_firestore_dart_sqlite/pubspec.yaml'
               - 'cloud_firestore/cloud_firestore_dart/test/browser/**'
               - 'cloud_firestore/cloud_firestore_dart/pubspec.yaml'
-              - 'cloud_firestore/cloud_firestore_dart/pubspec.lock'
+              # The lock of the pub workspace, which cloud_firestore_dart is a member of.
+              - 'pubspec.lock'
               - 'tool/test_browser.sh'
               - 'tool/build_web_test_assets.sh'
               - 'tool/start_private_emulator.sh'
@@ -147,7 +148,8 @@ jobs:
               - 'cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/indexeddb_cache_settings.dart'
               - 'cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/local/indexeddb/**'
               - 'cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/index/js_index_value_writer.dart'
-              - 'cloud_firestore/cloud_firestore_dart/pubspec.lock'
+              # The lock of the pub workspace, which cloud_firestore_dart is a member of.
+              - 'pubspec.lock'
               - 'tool/bench/web_idb/js_import/**'
               - 'tool/bench/web_idb/pubspec.yaml'
               - 'tool/start_private_emulator.sh'
@@ -313,6 +315,8 @@ jobs:
   # check runs only here, on a pinned SDK, so that a formatter change in a new Dart release
   # cannot fail CI without a code change. `lib` is formatted identically by 3.8.0 and by the
   # SDK it was last formatted with (3.12.2); when the pin moves, reformat with the new one.
+  # The committed pubspec.lock of the pub workspace is resolved on stable: on 3.8.0, test_all.sh's
+  # `dart pub get` re-resolves it (sqlite3 2.x, older test tooling) and the result is not kept.
   unit-legs:
     name: Unit tests and formatting (Dart 3.8.0, ${{ matrix.leg }})
     runs-on: ubuntu-26.04
@@ -484,10 +488,24 @@ jobs:
       - name: Lowest versions of the dependencies (firebase_auth_providers_dart)
         # The package claims `googleapis_auth: ^2.0.0`, `http: ^1.2.0` and `crypto: ^3.0.3`: run its
         # tests with the lowest versions this SDK resolves (only the runtime dependencies are
-        # downgraded: the lowest versions of the test tooling do not compile on 3.8).
+        # downgraded: the lowest versions of the test tooling do not compile on 3.8). The package
+        # resolves on its own here (`resolution:` with no value), not in the pub workspace, whose
+        # other members ask for newer versions of these packages (http ^1.6.0 in
+        # _firebase_transport_dart); its siblings come by path, as before the workspace.
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_auth/firebase_auth_providers_dart
         run: |
+          cat >pubspec_overrides.yaml <<'EOF'
+          resolution:
+          dependency_overrides:
+            cloud_firestore_dart:
+              path: ../../cloud_firestore/cloud_firestore_dart
+            firebase_app_dart:
+              path: ../../firebase_core/firebase_app_dart
+            secure_flow:
+              path: ../../secure_flow/secure_flow
+          EOF
+          dart pub get
           dart pub downgrade googleapis_auth crypto http meta
           dart pub deps --style=compact | grep -E '^- (googleapis_auth|crypto|http) '
           dart analyze --fatal-warnings lib test

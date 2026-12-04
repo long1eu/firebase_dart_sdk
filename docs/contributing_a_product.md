@@ -73,7 +73,7 @@ cannot do; they are the checklist below.
 
 What the skeleton holds, so that a new package starts like the others:
 
-- `pubspec.yaml` with the repository's fields, `publish_to: none`, `pubspec_overrides.yaml` and
+- `pubspec.yaml` with the repository's fields, `publish_to: none`, `resolution: workspace` and
   `.pubignore`; `analysis_options.yaml` that includes the root file; `dart_test.yaml` with the
   `browser` tag of the sibling packages, for the browser leg.
 - A barrel `lib/<package>.dart` with `library;` and `show` exports only.
@@ -118,10 +118,10 @@ work of "Order of work". The conventions behind it are the design rules above an
       generated `dart_test.yaml` has the `browser` tag. A browser test server that writes its
       port to `test/browser/server_port.txt` (as in `firebase_ai_dart`): add
       `<dir>/<package>/test/browser/server_port.txt` to the root `.gitignore` next to the others.
-- [ ] `pubspec_overrides.yaml`: a path override for every sibling the package depends on,
-      directly or through another sibling. The generated file has `firebase_app_dart`; a package
-      on the shared transport adds `_firebase_transport_dart`, one that reads installations adds
-      `firebase_installations_dart` (see `firebase_app_check_dart`).
+- [ ] The root `pubspec.yaml`: add `<dir>/<package>` to its `workspace:` list and run
+      `dart pub get` at the root. The siblings the package depends on then resolve from the
+      repository; it needs no `pubspec_overrides.yaml` (see "The pub workspace" in
+      `tool/README.md`).
 - [ ] `tool/public_api/bin/check_public_api.dart`: add the directory to `defaultPackages`, then run
       `dart tool/public_api/bin/check_public_api.dart --update` and commit
       `tool/public_api_allowlist.txt`, the file it rewrites. A new package should add no line to it:
@@ -224,6 +224,8 @@ work of "Order of work". The conventions behind it are the design rules above an
 
 - New packages go into `tool/test_all.sh`, the `others` leg of the unit jobs in
   `.github/workflows/ci.yml`, and (Flutter packages) the Flutter job.
-- `pubspec_overrides.yaml` points at sibling packages; lockfiles must not hold absolute paths.
+- The pure-Dart packages are members of the root pub workspace, with one `pubspec.lock` at the
+  root; a Flutter package's `pubspec_overrides.yaml` points at sibling packages. Lockfiles must
+  not hold absolute paths.
 - Releases are the maintainer's manual step (see AGENTS.md). Do not add a package to
   `release.yml` or `publish.yml` in a feature change.

@@ -22,6 +22,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 executables:
   # dart run cloud_firestore_dart_sqlite:setup_web [web directory]

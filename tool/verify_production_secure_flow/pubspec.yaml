@@ -7,6 +7,7 @@ publish_to: none
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dependencies:
   args: ^2.4.0
@@ -20,10 +21,3 @@ dependencies:
 dev_dependencies:
   lints: ^6.1.0
   test: ^1.25.0
-
-# The kit runs the code of this repository.
-dependency_overrides:
-  firebase_app_dart:
-    path: ../../firebase_core/firebase_app_dart
-  secure_flow:
-    path: ../../secure_flow/secure_flow

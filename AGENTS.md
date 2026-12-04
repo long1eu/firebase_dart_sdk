@@ -48,8 +48,11 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.4, Dart `^3.8.0`):
 - Legacy code from the original project, not maintained and not part of the tested set: `dev/`
   (unchanged since 2021). Leave it alone unless the task names it. The old `firebase_auth_dart`,
   `firebase_auth_vm` and `firebase_core_dart` packages were removed on 2026-11-30.
-- Inside the repository, `pubspec_overrides.yaml` makes the packages resolve each other from
-  their sibling directories.
+- The pure-Dart packages and most pure-Dart examples are one pub workspace (the root
+  `pubspec.yaml`): `dart pub get` once at the root resolves them against each other, into one
+  `pubspec.lock` there. The Flutter packages and Flutter examples stay outside it and resolve the
+  siblings through their own `pubspec_overrides.yaml`. "The pub workspace" in `tool/README.md`
+  lists what is in and why the rest is not.
 
 ## Checks
 

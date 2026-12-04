@@ -14,6 +14,8 @@
 #      as users get it);
 #   3. checks that CHANGELOG.md has a heading for the pubspec version and that this version is not on
 #      pub.dev yet;
+#      A member of the root pub workspace (`resolution: workspace`) gets a pubspec_overrides.yaml
+#      with `resolution:` alone, which makes it resolve on its own outside the workspace;
 #   4. runs `pub get` and `pub publish --dry-run` (flutter for Flutter packages);
 #   5. runs `pub publish`, which shows the archive and asks y/N. Publishing cannot be undone.
 #
@@ -71,13 +73,22 @@ if [ "${#keep[@]}" -eq 0 ]; then
   git archive "$ref" "$dir" | tar -x -C "$work"
   cd "$work/$dir"
   find . -name pubspec_overrides.yaml -type f -delete
+  # The export has no workspace root: an empty `resolution:` resolves the member on its own.
+  if grep -qE '^resolution:[[:space:]]*workspace' pubspec.yaml; then
+    echo "resolution:" >pubspec_overrides.yaml
+  fi
 else
   git archive "$ref" | tar -x -C "$work"
   find "$work" -name pubspec_overrides.yaml -type f -delete
   cd "$work/$dir"
   # The names below `dependencies:` (not dev_dependencies) of this package.
   real="$(awk '/^[a-z_]+:/ { in_deps = ($1 == "dependencies:") } in_deps && /^  [a-z0-9_]+:/ { sub(":.*", "", $1); print $1 }' pubspec.yaml)"
-  echo "dependency_overrides:" >pubspec_overrides.yaml
+  # The packages resolve on their own here, without the workspace of the repository root (whose
+  # pubspec.yaml the export has, but whose other members may not resolve from pub.dev yet).
+  {
+    echo "resolution:"
+    echo "dependency_overrides:"
+  } >pubspec_overrides.yaml
   for kept in "${keep[@]}"; do
     kept_dir="$(dir_of "$kept")"
     if [ -z "$kept_dir" ]; then

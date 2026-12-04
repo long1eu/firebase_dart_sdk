@@ -1,8 +1,37 @@
 # tool/
 
+## The pub workspace
+
+The pure-Dart packages (those of `PACKAGES` in `test_all.sh`) and the pure-Dart examples on the
+`^3.8.0` floor are the members of one [pub workspace](https://dart.dev/tools/pub/workspaces), listed
+in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
+
+- Run `dart pub get` once, at the repository root (or in any member: pub finds the root). It
+  resolves every member against the others' code, with no `pubspec_overrides.yaml`, and writes the
+  one `pubspec.lock` and `.dart_tool/package_config.json` at the root. `dart analyze` and
+  `dart test` in a member work as before.
+- The committed lock is resolved on the current stable SDK. On Dart 3.8.0 `pub get` re-resolves it
+  (sqlite3 2.x and older test tooling); do not commit that.
+- A version constraint between two members must accept the other's version in the repository:
+  the workspace refuses to resolve otherwise. A breaking bump of a package bumps its dependents'
+  constraints in the same change.
+- Not members, resolved on their own as before: the Flutter packages and the Flutter examples (a
+  Flutter member would make the Dart 3.8.0 leg need the Flutter SDK, and force `flutter_test`'s
+  pinned versions on every package); they keep their `pubspec_overrides.yaml`, whose path
+  overrides may point at members. Also the examples and tools that need a newer SDK than 3.8
+  (`examples/cloud_functions`, `tool/public_api`; one member above the running SDK fails the whole
+  workspace), `examples/web_app` (its exact `sqlite3: 2.9.4` would move every member to sqlite3
+  2.x), `examples/playground` and `examples/worker_queue` (they take the released packages from
+  pub.dev on purpose), `tool/release_plan`, `tool/analytics_probe_test`, `tool/bench` and `dev/`.
+- To resolve one member on its own (as `publish_first_version.sh` and the lowest-versions step of
+  CI do), give it a `pubspec_overrides.yaml` with `resolution:` and no value, plus path overrides
+  for the siblings it needs.
+
+## Scripts
+
 - `test_all.sh [package ...]`: for the packages of `PACKAGES` (secure_flow, firebase_app_dart,
   firebase_auth_providers_dart, cloud_firestore_dart, firebase_storage_dart, firebase_auth_secure_storage_dart and
-  others): `dart pub get`, `dart analyze lib` (errors and warnings fail it, infos are counted) and `dart test` (only
+  others): `dart pub get` (once, at the root, for the members of the pub workspace), `dart analyze lib` (errors and warnings fail it, infos are counted) and `dart test` (only
   `test/unit` for cloud_firestore_dart; all of `test/` for firebase_storage_dart, whose emulator, kit and browser tests
   skip themselves without their environment, for secure_flow_store and firebase_auth_secure_storage_dart, whose
   integration tests against the real secret store skip themselves without `SECURE_FLOW_STORE_INTEGRATION=1` and
@@ -73,7 +102,8 @@
   repository-relative links of the READMEs as broken (two in `cloud_functions_dart` alone), which a baseline would only
   freeze.
 - `publish_first_version.sh <package> [git ref]`: publishes a package to pub.dev by hand from a clean copy of
-  `origin/main` (or the ref), with no `pubspec_overrides.yaml`, so its dependencies resolve from pub.dev. It checks the
+  `origin/main` (or the ref), with no `pubspec_overrides.yaml` (a member of the pub workspace gets one with only
+  `resolution:`, so that it resolves outside the workspace), so its dependencies resolve from pub.dev. It checks the
   `CHANGELOG.md` heading for the pubspec version, runs `pub get` and `pub publish --dry-run` (`flutter pub` for Flutter
   packages), then `pub publish`, which shows the archive and asks y/N. Use it for the first version of a new package,
   which pub.dev does not allow `publish.yml` to publish; later versions go out by tag. `DRY_RUN=1` stops after the dry

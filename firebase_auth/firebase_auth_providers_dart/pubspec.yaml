@@ -23,6 +23,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dependencies:
   crypto: ^3.0.3

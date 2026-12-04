@@ -21,6 +21,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dependencies:
   # Internal request helpers; resolved from ../../firebase_core/_firebase_transport_dart
