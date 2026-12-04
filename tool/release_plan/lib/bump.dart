@@ -43,6 +43,9 @@ class BumpReport {
   /// What was left alone on purpose.
   final List<String> notes = <String>[];
 
+  /// The dependents that got a patch bump because their constraint was raised, one line each.
+  final List<String> dependentBumps = <String>[];
+
   void _add(String path, String change) =>
       changes.putIfAbsent(path, () => <String>[]).add(change);
 
@@ -62,6 +65,14 @@ class BumpReport {
         }
       }
     }
+    if (dependentBumps.isNotEmpty) {
+      b.writeln(
+        'Patch bumps of published dependents whose constraint was raised:',
+      );
+      for (final String d in dependentBumps) {
+        b.writeln('  $d');
+      }
+    }
     for (final String n in notes) {
       b.writeln('note: $n');
     }
@@ -71,9 +82,6 @@ class BumpReport {
     return b.toString();
   }
 }
-
-/// The placeholder entry of a CHANGELOG section that [bump] adds.
-const String changelogPlaceholder = '- TODO: describe this release.';
 
 /// The targets for [args] (`<package>` or `<package>=<version>`; none: every package of [plan] that
 /// needs a release), with the versions [plan] suggests. Throws a [ReleasePlanException] for an
@@ -118,9 +126,17 @@ List<BumpTarget> bumpTargets(Plan plan, List<String> args) {
 
 /// Applies [targets] to [tree]. Idempotent. A dependent's constraint is raised only when the
 /// dependent is published (no `publish_to: none`) or resolves the target locally (a workspace
-/// member, or a `dependency_overrides` entry in its pubspec or pubspec_overrides.yaml), and the constraint allows an old version of the target
-/// (its pubspec or pub.dev version) and not the new one. Other dependents get a note.
-BumpReport bump(WorkingTree tree, List<BumpTarget> targets) {
+/// member, or a `dependency_overrides` entry in its pubspec or pubspec_overrides.yaml), and the
+/// constraint allows an old version of the target (its pubspec or pub.dev version) and not the new
+/// one. Other dependents get a note. A published dependent of [released] (name to its latest
+/// version on pub.dev) whose `dependencies` constraint was raised and that is not a target gets a
+/// patch bump in the same run, with the CHANGELOG entry `- Requires <package> <range>.`, so that
+/// its users can take the new version.
+BumpReport bump(
+  WorkingTree tree,
+  List<BumpTarget> targets, {
+  Map<String, String> released = const <String, String>{},
+}) {
   final BumpReport report = BumpReport();
   final List<String> files = tree.list();
   for (final BumpTarget t in targets) {
@@ -128,9 +144,59 @@ BumpReport bump(WorkingTree tree, List<BumpTarget> targets) {
     _bumpChangelog(tree, t, report);
     _bumpConstants(tree, files, t, report);
   }
-  _bumpDependents(tree, files, targets, report);
+  final List<_Raise> raises = _bumpDependents(tree, files, targets, report);
+  final Set<String> named = targets.map((BumpTarget t) => t.name).toSet();
+  final Map<String, List<_Raise>> byDependent = <String, List<_Raise>>{};
+  for (final _Raise r in raises) {
+    if (r.section != 'dependencies' || named.contains(r.dependent)) continue;
+    if (!released.containsKey(r.dependent)) continue;
+    byDependent.putIfAbsent(r.dependent, () => <_Raise>[]).add(r);
+  }
+  for (final String name in byDependent.keys.toList()..sort()) {
+    final List<_Raise> rs = byDependent[name]!;
+    final String dir = rs.first.dir;
+    final String pubVersion = released[name]!;
+    final String? here = pubspecField(
+      tree.read('$dir/pubspec.yaml') ?? '',
+      'version',
+    );
+    // A pubspec already ahead of pub.dev holds the next release: the entry goes there.
+    final String version = here != null && here != pubVersion
+        ? here
+        : nextVersion(pubVersion, ChangeKind.fix);
+    final BumpTarget t = BumpTarget(
+      name,
+      dir,
+      version,
+      <String>{pubVersion, ?here}..remove(version),
+    );
+    final List<String> entries = <String>[
+      for (final _Raise r in rs)
+        '- Requires ${r.package} ${_unquoted(r.raised)}.',
+    ];
+    _bumpPubspec(tree, t, report);
+    _bumpChangelog(tree, t, report, entries: entries);
+    _bumpConstants(tree, files, t, report);
+    report.dependentBumps.add(
+      '$name $version: ${entries.map((String e) => e.substring(2)).join(' ')}',
+    );
+  }
   return report;
 }
+
+String _unquoted(String c) =>
+    c.length >= 2 && (c.startsWith("'") || c.startsWith('"'))
+    ? c.substring(1, c.length - 1)
+    : c;
+
+/// A constraint that [_bumpDependents] raised.
+typedef _Raise = ({
+  String dependent,
+  String dir,
+  String section,
+  String package,
+  String raised,
+});
 
 void _bumpPubspec(WorkingTree tree, BumpTarget t, BumpReport report) {
   final String path = '${t.dir}/pubspec.yaml';
@@ -153,7 +219,12 @@ void _bumpPubspec(WorkingTree tree, BumpTarget t, BumpReport report) {
   report._add(path, 'version $old -> ${t.version}');
 }
 
-void _bumpChangelog(WorkingTree tree, BumpTarget t, BumpReport report) {
+void _bumpChangelog(
+  WorkingTree tree,
+  BumpTarget t,
+  BumpReport report, {
+  List<String> entries = const <String>[],
+}) {
   final String path = '${t.dir}/CHANGELOG.md';
   final String? text = tree.read(path);
   if (text == null) {
@@ -161,18 +232,20 @@ void _bumpChangelog(WorkingTree tree, BumpTarget t, BumpReport report) {
     return;
   }
   final List<String> lines = text.split('\n');
+  // `## 0.3.6 (unreleased)` is an unreleased heading, not the version heading.
   final int unreleased = lines.indexWhere(isUnreleasedHeading);
-  final bool hasHeading = hasVersionHeading(text, t.version);
+  final bool hasHeading = versionHeadingLine(lines, t.version) >= 0;
   if (unreleased >= 0 && hasHeading) {
     report.warnings.add(
       '${t.name}: $path has both "${lines[unreleased].trim()}" and "## ${t.version}"; left as is',
     );
     return;
   }
+  bool changed = false;
   if (unreleased >= 0) {
     final String old = lines[unreleased].trim();
     lines[unreleased] = '## ${t.version}';
-    tree.write(path, lines.join('\n'));
+    changed = true;
     report._add(path, '"$old" -> "## ${t.version}"');
   } else if (!hasHeading) {
     int at = lines.indexWhere((String l) => l.startsWith('## '));
@@ -186,21 +259,43 @@ void _bumpChangelog(WorkingTree tree, BumpTarget t, BumpReport report) {
     lines.insertAll(at, <String>[
       '## ${t.version}',
       '',
-      changelogPlaceholder,
+      if (entries.isEmpty) changelogPlaceholder,
+      ...entries,
       '',
     ]);
-    tree.write(path, lines.join('\n'));
-    report._add(path, 'added "## ${t.version}" with a placeholder entry');
+    changed = true;
+    report._add(
+      path,
+      entries.isEmpty
+          ? 'added "## ${t.version}" with a placeholder entry'
+          : 'added "## ${t.version}" with ${entries.join(' ')}',
+    );
   }
-  final PendingNotes? section = pendingNotes(
-    tree.read(path)!,
-    preparedVersion: t.version,
-  );
+  for (final String entry in entries) {
+    final int h = versionHeadingLine(lines, t.version);
+    int end = h + 1;
+    while (end < lines.length && !lines[end].startsWith('## ')) {
+      end++;
+    }
+    if (lines.sublist(h + 1, end).any((String l) => l.trim() == entry)) {
+      continue;
+    }
+    int at = h + 1;
+    if (at < lines.length && lines[at].trim().isEmpty) at++;
+    lines.insert(at, entry);
+    if (at + 1 < lines.length && lines[at + 1].startsWith('## ')) {
+      lines.insert(at + 1, '');
+    }
+    changed = true;
+    report._add(path, 'added "$entry" under "## ${t.version}"');
+  }
+  if (changed) tree.write(path, lines.join('\n'));
+  final List<String>? section = versionSection(tree.read(path)!, t.version);
   if (section != null &&
-      section.lines.any((String l) => l.trim() == changelogPlaceholder)) {
+      section.any((String l) => l.trim() == changelogPlaceholder)) {
     report.warnings.add(
-      '${t.name}: $path has no unreleased section; "## ${t.version}" has a placeholder entry '
-      'that needs a real one',
+      '${t.name}: $path had no unreleased section; "## ${t.version}" has a placeholder entry '
+      'that needs a real one (the round refuses it)',
     );
   }
 }
@@ -246,12 +341,13 @@ void _bumpConstants(
   }
 }
 
-void _bumpDependents(
+List<_Raise> _bumpDependents(
   WorkingTree tree,
   List<String> files,
   List<BumpTarget> targets,
   BumpReport report,
 ) {
+  final List<_Raise> raises = <_Raise>[];
   final Map<String, BumpTarget> byName = <String, BumpTarget>{
     for (final BumpTarget t in targets) t.name: t,
   };
@@ -314,10 +410,21 @@ void _bumpDependents(
         lines[e.line!] = lines[e.line!].replaceFirst(e.constraint!, raised);
         changed = true;
         report._add(path, '$section: ${e.name} ${e.constraint} -> $raised');
+        final String? name = pubspecField(text, 'name');
+        if (published && name != null && dir.isNotEmpty) {
+          raises.add((
+            dependent: name,
+            dir: dir.substring(0, dir.length - 1),
+            section: section,
+            package: e.name,
+            raised: raised,
+          ));
+        }
       }
     }
     if (changed) tree.write(path, lines.join('\n'));
   }
+  return raises;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -454,7 +561,16 @@ Future<int> runBump(
     }
     out.writeln();
     final WorkingTree target = dryRun ? _DryRunTree(tree) : tree;
-    out.write(bump(target, targets));
+    out.write(
+      bump(
+        target,
+        targets,
+        released: <String, String>{
+          for (final PackagePlan p in plan.packages)
+            if (p.pubVersion != null) p.package.name: p.pubVersion!,
+        },
+      ),
+    );
     if (dryRun) out.writeln('\nDry run: nothing was written.');
     return 0;
   } on ReleasePlanException catch (e) {

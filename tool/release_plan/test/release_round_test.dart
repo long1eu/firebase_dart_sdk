@@ -105,6 +105,13 @@ class FakePub implements PubVersions {
   @override
   Future<List<String>?> versions(String package) async =>
       published[package] == null ? null : List<String>.of(published[package]!);
+
+  /// Retracted versions, by package.
+  final Map<String, Set<String>> retracted = <String, Set<String>>{};
+
+  @override
+  Future<Set<String>> retractedVersions(String package) async =>
+      retracted[package] ?? const <String>{};
 }
 
 /// pub.dev's archives: every version is the package as it is at `c0`.
@@ -670,6 +677,50 @@ dev_dependencies:
       expect(
         plan.problems.first,
         contains('The packages need each other: a -> b -> a'),
+      );
+    });
+
+    test('a retracted version meets no constraint', () async {
+      final Repo repo = Repo();
+      // b's constraint on a is met by a 0.1.0 on pub.dev, unless it is retracted.
+      repo.set(
+        'f/b/pubspec.yaml',
+        pubspec('b', '0.2.1', devDeps: <String>['a: ^0.1.0']),
+      );
+      expect((await repo.round().prepare()).edges, <Edge>[edge('c', 'b')]);
+      repo.pub.retracted['a'] = <String>{'0.1.0'};
+      expect((await repo.round().prepare()).edges, <Edge>[
+        edge('b', 'a', dev: true),
+        edge('c', 'b'),
+      ]);
+    });
+
+    test('a "## <version> (unreleased)" heading fails', () async {
+      final Repo repo = Repo();
+      repo.set(
+        'f/a/CHANGELOG.md',
+        '## 0.1.1 (unreleased)\n\n- Fixed.\n\n## 0.1.0\n\n- First.\n',
+      );
+      final RoundPlan plan = await repo.round().prepare();
+      expect(
+        plan.problems.single,
+        'a: f/a/CHANGELOG.md still says "## 0.1.1 (unreleased)"; make it "## 0.1.1"',
+      );
+      expect(hasVersionHeading('## 0.1.1 (Unreleased)\n', '0.1.1'), isFalse);
+    });
+
+    test('a section with the bump placeholder fails', () async {
+      final Repo repo = Repo();
+      repo.set(
+        'f/a/CHANGELOG.md',
+        '## Unreleased\n\n- Later.\n\n## 0.1.1\n\n$changelogPlaceholder\n\n## 0.1.0\n',
+      );
+      final RoundPlan plan = await repo.round().prepare();
+      expect(
+        plan.problems.single,
+        contains(
+          'a: the "## 0.1.1" section of f/a/CHANGELOG.md still has the placeholder',
+        ),
       );
     });
 

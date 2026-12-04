@@ -132,8 +132,10 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   extracted with `tar` and deleted; "pub.dev archive" in the table). When pub.dev has no archive, the base is the commit
   that last set `version: <that>` in the pubspec.
   The compared files are what pub publishes: `lib/`, `bin/`, `example/`, `pubspec.yaml`, `README.md`, `CHANGELOG.md`,
-  `LICENSE` and `NOTICE`, minus what the package's `.pubignore` leaves out (such as `example/README.md`; only the
-  `.pubignore` at the package root is read). `CHANGELOG.md`, and a `pubspec.yaml` whose only changes are the `version:`
+  `LICENSE` and `NOTICE`, minus what pub leaves out: any path with a segment that starts with a dot
+  (`example/.gitignore`, `example/gcp/.firebaserc`), and what a `.pubignore` of the package or of a folder in it
+  leaves out (such as `example/README.md`), or a `.gitignore` in a folder without a `.pubignore`; the rules of a nested
+  file apply below its folder. `CHANGELOG.md`, and a `pubspec.yaml` whose only changes are the `version:`
   and `resolution:` lines, are listed in the JSON as bookkeeping but do not count as a change (`resolution: workspace`
   only matters inside this repository). The suggestion comes from the unreleased
   section of the CHANGELOG (`## Unreleased`, `## (unreleased)`, `## x.y.z (unreleased)`, or, once the pubspec is
@@ -161,7 +163,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     succeeded.
   - **Order.** From the pubspecs at that commit: a package comes after a package of the round in its
     `dependencies` or `dev_dependencies` when its constraint on it (`^x.y.z`, `'>=a <b'`, an exact version, or the
-    `version:` of a dependency map) is met by no version already on pub.dev (pub resolves dev dependencies when it
+    `version:` of a dependency map) is met by no version already on pub.dev, retracted versions not counted (pub resolves dev dependencies when it
     publishes, so a dev dependency on an unpublished version blocks too, as `firebase_storage_dart_platform` needing
     `cloud_firestore_dart_flutterfire` 0.1.3 did). A constraint that a published version meets orders nothing: pub
     resolves it today, so two packages that need each other (`cloud_firestore_dart_flutterfire` and
@@ -172,7 +174,8 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   - **Checks before any tag**, all listed together, for each package: its folder is in the `for candidate in` list of
     `publish.yml` (or the publish job fails with "No publishable package is named ..."); release_plan's
     `--check-tag <package>-v<version>` passes (the pubspec version, and changes to release); `CHANGELOG.md` has a
-    `## <version>` heading; every `packageVersion`, `sdkVersion` or `clientVersion` constant of `lib/` (such as
+    `## <version>` heading that no longer says `(unreleased)`, and its section does not hold bump.dart's placeholder
+    `- TODO: describe this release.`; every `packageVersion`, `sdkVersion` or `clientVersion` constant of `lib/` (such as
     `lib/src/version.dart`, cloud_firestore_dart's `core/version.dart`, firebase_auth_providers_dart's
     `firebase_user_auth.dart`) holds the pubspec version; no string literal in `lib/` still holds the previous version
     (the latest on pub.dev) as a whole version (`'0.3.3'`, `'Dart/DartCore/0.3.3/...'`; not comments, not `0.3.31`
@@ -233,7 +236,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   takes every package that release_plan (at `HEAD`, so before more CHANGELOG edits) finds changed, with the version it
   suggests; a name takes that package, and `<package>=<version>` gives the version. For each one it sets `version:`
   in `pubspec.yaml`; renames the top `## Unreleased` heading of `CHANGELOG.md` (or `## (unreleased)`, `## x.y.z
-  (unreleased)`) to `## <version>`, or, without one, adds `## <version>` with the placeholder entry `- TODO: describe
+  (unreleased)`, `## <version> (unreleased)`) to `## <version>`, or, without one, adds `## <version>` with the placeholder entry `- TODO: describe
   this release.` and warns, every run, until the entry is written; updates each `packageVersion`, `sdkVersion` or
   `clientVersion` constant of `lib/` that holds the old version (the pubspec's or pub.dev's;
   `'Dart/DartCore/0.4.4/FirebaseCore-dart'` becomes `.../0.4.5/...`); and in every `pubspec.yaml` of the repository
@@ -245,8 +248,10 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   dependency. An unpublished one is raised when it resolves the package from this repository: a workspace member
   (`resolution: workspace`) or a `dependency_overrides` entry for it in its pubspec or `pubspec_overrides.yaml`. One
   that takes it from pub.dev (`examples/playground`, `examples/worker_queue`, `examples/flutter_web_two_users`) is
-  named in a note and left as is. It prints every file it changed and
-  what changed in it. A second run changes nothing. `--dry-run` prints the same and writes nothing. The tests are
+  named in a note and left as is. A published dependent whose `dependencies` constraint was raised gets a patch bump in
+  the same run (unless it is a target already; when its pubspec is already ahead of pub.dev, that version), with the
+  entry `- Requires <package> <range>.` in its `## <version>` section and its version constants, so that its users can
+  take the new version; the summary lists these bumps. It prints every file it changed and what changed in it. A second run changes nothing. `--dry-run` prints the same and writes nothing. The tests are
   `test/bump_test.dart`.
 - `print_test_failures.sh <log>`: the failed tests of a `dart test --reporter expanded` log with the first lines of each
   error; the test scripts call it on failure. The scripts name the expanded reporter because `dart test` switches to its

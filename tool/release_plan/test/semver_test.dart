@@ -42,6 +42,11 @@ void main() {
     expect(allows('>0.2.0', '0.2.0'), isFalse);
     expect(allows('<0.4.0', '0.4.0-dev.1'), isFalse);
     expect(allows('<0.4.0-dev.2', '0.4.0-dev.1'), isTrue);
+    // pub_semver keeps the pre-releases of the bound when it has build metadata, or when the
+    // lower bound is a pre-release of that same version.
+    expect(allows('<2.0.0+1', '2.0.0-dev.1'), isTrue);
+    expect(allows("'>=2.0.0-dev.1 <2.0.0'", '2.0.0-dev.2'), isTrue);
+    expect(allows("'>=1.9.0-dev.1 <2.0.0'", '2.0.0-dev.2'), isFalse);
     expect(allows('0.2.0', '0.2.0'), isTrue);
     expect(allows('0.2.0', '0.2.1'), isFalse);
     expect(allows('any', '9.9.9'), isTrue);

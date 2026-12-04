@@ -186,7 +186,8 @@ class VersionConstraint {
 
   /// Whether [v] satisfies the constraint. As in pub_semver, an exclusive upper bound that is not a
   /// pre-release also leaves out the pre-releases of that version (`<2.0.0` and `^1.0.0` leave out
-  /// `2.0.0-dev.1`).
+  /// `2.0.0-dev.1`), unless the bound has build metadata (`<2.0.0+1`) or the lower bound is a
+  /// pre-release of that same version (`>=2.0.0-dev.1 <2.0.0`).
   bool allows(Version v) {
     if (form == ConstraintForm.any) return true;
     if (min != null) {
@@ -198,6 +199,8 @@ class VersionConstraint {
       if (c > 0 || c == 0 && !includeMax) return false;
       if (!includeMax &&
           !max!.isPreRelease &&
+          max!.build.isEmpty &&
+          !(min != null && min!.isPreRelease && min!._sameRelease(max!)) &&
           v.isPreRelease &&
           v._sameRelease(max!)) {
         return false;

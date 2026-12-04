@@ -103,6 +103,10 @@ abstract interface class PubVersions implements PubDev {
   /// Every version of [package] on pub.dev, or null when pub.dev has no such package. Never
   /// cached: the round polls it.
   Future<List<String>?> versions(String package);
+
+  /// The versions of [package] that are retracted on pub.dev: pub does not pick them for a new
+  /// resolution, so they meet no constraint for the order.
+  Future<Set<String>> retractedVersions(String package);
 }
 
 /// Time, so that the tests do not wait.
@@ -233,7 +237,7 @@ typedef Edge = ({String from, String to, bool dev});
 /// The packages of [pubspecs] (name to pubspec) that each one needs on pub.dev first, through
 /// `dependencies` or `dev_dependencies`, among the packages of [pubspecs] only. pub resolves the dev
 /// dependencies when it publishes, so a dev dependency on a version that is not on pub.dev blocks
-/// too. With [published] (a package's versions on pub.dev), a dependency whose constraint some
+/// too. With [published] (a package's versions on pub.dev, without the retracted ones), a dependency whose constraint some
 /// published version already satisfies is no edge: pub resolves it today, so either order publishes.
 /// A constraint this tool cannot read counts as an edge.
 List<Edge> roundEdges(
@@ -333,11 +337,10 @@ List<String> publishAllowList(String publishYml) {
       .toList();
 }
 
-/// Whether [changelog] has a `## <version>` heading (as publish.yml checks it).
-bool hasVersionHeading(String changelog, String version) => RegExp(
-  '^## \\[?${RegExp.escape(version)}\\]?( |\$)',
-  multiLine: true,
-).hasMatch(changelog);
+/// Whether [changelog] has a `## <version>` heading (as publish.yml checks it) that does not still
+/// say `(unreleased)`.
+bool hasVersionHeading(String changelog, String version) =>
+    versionHeadingLine(const LineSplitter().convert(changelog), version) >= 0;
 
 /// A line that keeps the old-version check off itself.
 const String ignoreMarker = 'release-round: ignore';
@@ -533,7 +536,11 @@ class ReleaseRound {
         continue;
       }
       final List<String> versions = await pub.versions(p.package.name) ?? [];
-      published[p.package.name] = versions;
+      final Set<String> retracted = await pub.retractedVersions(p.package.name);
+      published[p.package.name] = <String>[
+        for (final String v in versions)
+          if (!retracted.contains(v)) v,
+      ];
       if (versions.contains(version) || p.pubVersion == version) {
         if (p.needsRelease) {
           notes.add(
@@ -696,8 +703,27 @@ class ReleaseRound {
     if (changelog == null) {
       problems.add('${m.name}: no $dir/CHANGELOG.md');
     } else if (!hasVersionHeading(changelog, m.version)) {
+      final String? unreleased = const LineSplitter()
+          .convert(changelog)
+          .where(
+            (String l) =>
+                l.startsWith('## ') &&
+                l.contains(m.version) &&
+                l.toLowerCase().contains('(unreleased)'),
+          )
+          .firstOrNull;
       problems.add(
-        '${m.name}: $dir/CHANGELOG.md has no "## ${m.version}" heading',
+        unreleased == null
+            ? '${m.name}: $dir/CHANGELOG.md has no "## ${m.version}" heading'
+            : '${m.name}: $dir/CHANGELOG.md still says "$unreleased"; make it "## ${m.version}"',
+      );
+    } else if (versionSection(
+      changelog,
+      m.version,
+    )!.any((String l) => l.trim() == changelogPlaceholder)) {
+      problems.add(
+        '${m.name}: the "## ${m.version}" section of $dir/CHANGELOG.md still has the placeholder '
+        '"$changelogPlaceholder" from bump.dart; write the real entry',
       );
     }
 
@@ -1201,6 +1227,17 @@ class HttpPubVersions implements PubVersions {
       for (final Object? v in (json['versions'] as List<Object?>?) ?? const [])
         if (v case {'version': final String version}) version,
     ];
+  }
+
+  @override
+  Future<Set<String>> retractedVersions(String package) async {
+    final Map<String, Object?>? json = await _get(package);
+    if (json == null) return const <String>{};
+    return <String>{
+      for (final Object? v in (json['versions'] as List<Object?>?) ?? const [])
+        if (v case {'version': final String version, 'retracted': true})
+          version,
+    };
   }
 
   void close() => _client.close(force: true);

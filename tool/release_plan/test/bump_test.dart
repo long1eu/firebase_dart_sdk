@@ -186,6 +186,72 @@ void main() {
     expect(again.warnings.single, contains('needs a real one'));
   });
 
+  test('"## <version> (unreleased)" is the section to rename', () {
+    final FakeTree tree = repo(
+      changelog: '## 0.4.5 (unreleased)\n\n- Fixed.\n\n## 0.4.4\n\n- Old.\n',
+    );
+    final BumpReport report = bump(tree, <BumpTarget>[core('0.4.5')]);
+    expect(
+      tree.files['core/core_dart/CHANGELOG.md'],
+      '## 0.4.5\n\n- Fixed.\n\n## 0.4.4\n\n- Old.\n',
+    );
+    expect(report.warnings, isEmpty);
+    expect(bump(tree, <BumpTarget>[core('0.4.5')]).isEmpty, isTrue);
+  });
+
+  test('a published dependent whose constraint is raised gets a patch bump', () {
+    final FakeTree tree = repo();
+    tree.files['auth/auth_dart/CHANGELOG.md'] =
+        '## Unreleased\n\n- Faster.\n\n## 0.2.0\n\n- First.\n';
+    tree.files['auth/auth_dart/lib/src/version.dart'] =
+        "const String packageVersion = '0.2.0';\n";
+    tree.files['id/id_flutter/CHANGELOG.md'] = '## 0.1.0\n\n- First.\n';
+    const Map<String, String> released = <String, String>{
+      'core_dart': '0.4.4',
+      'auth_dart': '0.2.0',
+      'id_flutter': '0.1.0',
+    };
+    final BumpReport report = bump(tree, <BumpTarget>[
+      core('0.5.0'),
+    ], released: released);
+    expect(
+      tree.files['auth/auth_dart/pubspec.yaml'],
+      startsWith('name: auth_dart\nversion: 0.2.1\n'),
+    );
+    expect(
+      tree.files['auth/auth_dart/CHANGELOG.md'],
+      '## 0.2.1\n\n- Requires core_dart ^0.5.0.\n- Faster.\n\n## 0.2.0\n\n- First.\n',
+    );
+    expect(
+      tree.files['auth/auth_dart/lib/src/version.dart'],
+      "const String packageVersion = '0.2.1';\n",
+    );
+    expect(
+      tree.files['id/id_flutter/CHANGELOG.md'],
+      '## 0.1.1\n\n- Requires core_dart ^0.5.0.\n\n## 0.1.0\n\n- First.\n',
+    );
+    expect(report.dependentBumps, <String>[
+      'auth_dart 0.2.1: Requires core_dart ^0.5.0.',
+      'id_flutter 0.1.1: Requires core_dart ^0.5.0.',
+    ]);
+    expect('$report', contains('Patch bumps of published dependents'));
+    // The unpublished example is raised (it overrides by path) but not bumped.
+    expect(
+      tree.files['auth/auth_flutter/example/pubspec.yaml'],
+      contains('version: ^0.5.0'),
+    );
+    expect(
+      report.warnings.where((String w) => w.contains('placeholder')),
+      isEmpty,
+    );
+    final Map<String, String> once = Map<String, String>.of(tree.files);
+    expect(
+      bump(tree, <BumpTarget>[core('0.5.0')], released: released).isEmpty,
+      isTrue,
+    );
+    expect(tree.files, once);
+  });
+
   test('a CHANGELOG already at the version is left alone', () {
     final FakeTree tree = repo(
       changelog: '## 0.4.5\n\n- Fixed.\n\n## 0.4.4\n\n- Old.\n',

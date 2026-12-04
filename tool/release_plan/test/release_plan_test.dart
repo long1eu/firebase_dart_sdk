@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:release_plan/release_plan.dart';
 import 'package:test/test.dart';
@@ -139,6 +140,37 @@ FakeGit releasedRepo({String changelog = '## 0.3.0\n\n- First.\n'}) {
 Future<PackagePlan> planOf(FakeGit git, Map<String, String> pub) async {
   final Plan plan = await ReleasePlanner(git, FakePubDev(pub)).plan();
   return plan.packages.single;
+}
+
+/// A tar archive (ustar) of one file.
+List<int> ustar(String path, List<int> content, {int mode = 420}) {
+  final List<int> header = List<int>.filled(512, 0);
+  void put(int at, String text) {
+    final List<int> b = ascii.encode(text);
+    header.setRange(at, at + b.length, b);
+  }
+
+  String octal(int v, int width) =>
+      '${v.toRadixString(8).padLeft(width - 1, '0')}\u0000';
+  put(0, path);
+  put(100, octal(mode, 8));
+  put(108, octal(0, 8));
+  put(116, octal(0, 8));
+  put(124, octal(content.length, 12));
+  put(136, octal(0, 12));
+  put(148, '        ');
+  put(156, '0');
+  put(257, 'ustar\u0000');
+  put(263, '00');
+  final int sum = header.fold(0, (int a, int b) => a + b);
+  put(148, '${sum.toRadixString(8).padLeft(6, '0')}\u0000 ');
+  final int pad = (512 - content.length % 512) % 512;
+  return <int>[
+    ...header,
+    ...content,
+    ...List<int>.filled(pad, 0),
+    ...List<int>.filled(1024, 0),
+  ];
 }
 
 void main() {
@@ -309,6 +341,24 @@ void main() {
       expect(p.suggested, '0.1.1');
     });
 
+    test('files pub leaves out are not compared', () async {
+      final FakeGit git = handPublished();
+      final FakeArchives archives = FakeArchives()
+        ..archives['core_dart-0.1.0'] = archiveOf(git, git.ids.last);
+      // Dot files and what a nested .gitignore (or .pubignore) leaves out are not in the archive.
+      git.commit(<String, String?>{
+        '$dir/example/.gitignore': 'build/\n',
+        '$dir/example/build/out.txt': 'x',
+        '$dir/example/gcp/.firebaserc': '{}',
+        '$dir/example/android/.pubignore': 'local.properties\n',
+        '$dir/example/android/.gitignore': 'ignored-because-pubignore-exists\n',
+        '$dir/example/android/local.properties': 'sdk.dir=x',
+        '$dir/example/main.dart': 'main',
+      });
+      final PackagePlan p = await planWith(git, archives);
+      expect(p.changed, <String>['$dir/example/main.dart']);
+    });
+
     test('a tag is still the base, without a download', () async {
       final FakeGit git = releasedRepo();
       git.commit(<String, String?>{'$dir/lib/core_dart.dart': 'v2'});
@@ -353,6 +403,101 @@ void main() {
         contains('changed since 0.1.0 (pub.dev archive), 1 in lib/'),
       );
     });
+  });
+
+  group('HttpPubArchives', () {
+    late HttpServer server;
+    late List<int> body;
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((HttpRequest r) {
+        r.response.add(body);
+        r.response.close();
+      });
+    });
+    tearDown(() => server.close(force: true));
+
+    List<String> tempDirs() => Directory.systemTemp
+        .listSync()
+        .where((FileSystemEntity e) => e.path.contains('release_plan_archive_'))
+        .map((FileSystemEntity e) => e.path)
+        .toList();
+
+    test('reads the files of an archive and deletes the folder', () async {
+      final Directory src = await Directory.systemTemp.createTemp('rp_src_');
+      addTearDown(() => src.delete(recursive: true));
+      await File('${src.path}/lib/a.dart').create(recursive: true);
+      await File('${src.path}/lib/a.dart').writeAsString('a');
+      final String tgz = '${src.path}.tgz';
+      expect(
+        (await Process.run('tar', <String>[
+          '-czf',
+          tgz,
+          '-C',
+          src.path,
+          'lib',
+        ])).exitCode,
+        0,
+      );
+      addTearDown(() => File(tgz).delete());
+      body = await File(tgz).readAsBytes();
+      final List<String> before = tempDirs();
+      final HttpPubArchives archives = HttpPubArchives(
+        host: 'http://${server.address.host}:${server.port}',
+      );
+      addTearDown(archives.close);
+      final Map<String, List<int>>? files = await archives.files('p', '1.0.0');
+      expect(files!.keys, <String>['lib/a.dart']);
+      expect(tempDirs(), before);
+    });
+
+    test(
+      'a broken archive is the tool error, and the folder is deleted',
+      () async {
+        body = utf8.encode('not a tarball');
+        final List<String> before = tempDirs();
+        final HttpPubArchives archives = HttpPubArchives(
+          host: 'http://${server.address.host}:${server.port}',
+        );
+        addTearDown(archives.close);
+        await expectLater(
+          archives.files('p', '1.0.0'),
+          throwsA(
+            isA<ReleasePlanException>().having(
+              (ReleasePlanException e) => e.message,
+              'message',
+              contains('tar could not extract'),
+            ),
+          ),
+        );
+        expect(tempDirs(), before);
+      },
+    );
+
+    test(
+      'a file it cannot read is the tool error',
+      () async {
+        // An archive whose one file has mode 000: tar extracts it, reading it fails.
+        body = gzip.encode(ustar('lib/secret.dart', utf8.encode('x'), mode: 0));
+        final HttpPubArchives archives = HttpPubArchives(
+          host: 'http://${server.address.host}:${server.port}',
+        );
+        addTearDown(archives.close);
+        final List<String> before = tempDirs();
+        await expectLater(
+          archives.files('p', '1.0.0'),
+          throwsA(
+            isA<ReleasePlanException>().having(
+              (ReleasePlanException e) => e.message,
+              'message',
+              contains('Cannot read the archive'),
+            ),
+          ),
+        );
+        expect(tempDirs(), before);
+      },
+      skip: Platform.isWindows ? 'needs POSIX file modes' : false,
+    );
   });
 
   group('changed files', () {
