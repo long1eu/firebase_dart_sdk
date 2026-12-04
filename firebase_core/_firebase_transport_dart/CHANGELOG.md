@@ -1,11 +1,18 @@
-## Unreleased
+## 0.1.1
 
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
   tested with.
+- README: the package is on pub.dev.
 
-### Breaking (unreleased API)
+## 0.1.0
 
-The package was never published, so these changes have no deprecation path; the callers in this repository are updated.
+First version. Internal request helpers shared by the `firebase_*_dart` packages of this repository. Not for
+application code.
+
+### Changes before the first release
+
+These came after the first draft below and before 0.1.0 was published, so they are all in 0.1.0; the callers in this
+repository are updated.
 
 - **`TransportError`** is a new sealed family. `TransportException`, `CapExceededException` and `TokenFetchException`
   extend it (same names, same members), and so does the new sealed `SseException`. Migration: catch `TransportError` for
@@ -39,10 +46,7 @@ The package was never published, so these changes have no deprecation path; the 
   written and percent-decoded, when they have four characters or more. Before, a message that quoted only such a value
   kept it.
 
-## 0.1.0
-
-First version. Internal request helpers shared by the `firebase_*_dart` packages of this repository. Not for
-application code.
+### First draft
 
 - Hosts: `isLoopbackHost` (rule L), `isHostLabel` and `EmulatorHost` (rule E). Rule L: a host is loopback only when it is
   `localhost`, a `127.x.x.x` address or the IPv6 `::1`; rule E: an emulator host is `host:port` and never a production

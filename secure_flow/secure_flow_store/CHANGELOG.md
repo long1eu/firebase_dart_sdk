@@ -1,3 +1,7 @@
+## 0.1.1
+
+- README: the package is on pub.dev. No code change.
+
 ## 0.1.0
 
 - First version: the secret store of the operating system in pure Dart, lifted out of

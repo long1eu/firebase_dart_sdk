@@ -1,3 +1,7 @@
+## 0.2.1
+
+- README: the status line and the install constraint name the current versions. No code change.
+
 ## 0.2.0
 
 - **Breaking:** removed the `options` parameter of the `SqlitePersistence(directory)` constructor

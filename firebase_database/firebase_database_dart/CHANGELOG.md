@@ -1,3 +1,7 @@
+## 0.2.1
+
+- README: the status line and the install constraints name the current versions. No code change.
+
 ## 0.2.0
 
 - **Breaking:** removed the members below; each replacement is new in this release:
