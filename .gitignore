@@ -79,3 +79,4 @@ firebase_data_connect/firebase_data_connect_dart/test/browser/emulator_host.txt
 /secure_flow/secure_flow_flutter_facebook/pubspec.lock
 /firebase_analytics/firebase_analytics_dart_platform/pubspec.lock
 /firebase_remote_config/firebase_remote_config_dart_platform/pubspec.lock
+/cloud_functions/cloud_functions_dart_platform/pubspec.lock
