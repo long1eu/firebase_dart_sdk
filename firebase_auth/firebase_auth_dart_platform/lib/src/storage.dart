@@ -4,6 +4,7 @@ import 'package:firebase_auth_platform_interface/firebase_auth_platform_interfac
     show Persistence;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
+        AuthPersistence,
         AuthStorage,
         BestWebAuthStorage,
         FileAuthStorage,
@@ -47,26 +48,23 @@ AuthStorage defaultStorageFor({
   AuthStorage Function() webStorage = BestWebAuthStorage.new,
 }) => web ? webStorage() : secureDefaultStorage(path.defaultSessionFile());
 
-/// The storage `setPersistence(persistence)` moves the session to.
+/// The persistence of the client that `setPersistence(persistence)` picks;
+/// the client moves the session to its storage.
 ///
-/// * [Persistence.NONE]: [memory].
-/// * [Persistence.LOCAL] and [Persistence.INDEXED_DB]: [persistent], the
-///   storage of the app (`storageFor` of `FirebaseAuthDart.use`, else
-///   [defaultStorage]; on the web by default IndexedDB, else `localStorage`,
-///   else memory).
-/// * [Persistence.SESSION]: [session], the `sessionStorage` of the tab (see
-///   [sessionStorageFor]), or [memory] when there is none: outside a browser,
-///   the nearest thing, and on the web with `storageFor`, so that an app that
-///   chose its own storage never gets the session written elsewhere.
-AuthStorage storageForPersistence(
-  Persistence persistence, {
-  required AuthStorage persistent,
-  required AuthStorage memory,
-  required AuthStorage? session,
-}) => switch (persistence) {
-  Persistence.NONE => memory,
-  Persistence.LOCAL || Persistence.INDEXED_DB => persistent,
-  Persistence.SESSION => session ?? memory,
+/// * [Persistence.NONE]: [AuthPersistence.none], memory of the client.
+/// * [Persistence.LOCAL] and [Persistence.INDEXED_DB]:
+///   [AuthPersistence.local], the storage of the app (`storageFor` of
+///   `FirebaseAuthDart.use`, else [defaultStorage]; on the web by default
+///   IndexedDB, else `localStorage`, else memory).
+/// * [Persistence.SESSION]: [AuthPersistence.session], the `sessionStorage`
+///   of the tab (see [sessionStorageFor]), or memory when the client has none:
+///   outside a browser, the nearest thing, and on the web with `storageFor`,
+///   so that an app that chose its own storage never gets the session written
+///   elsewhere.
+AuthPersistence persistenceOf(Persistence persistence) => switch (persistence) {
+  Persistence.NONE => AuthPersistence.none,
+  Persistence.LOCAL || Persistence.INDEXED_DB => AuthPersistence.local,
+  Persistence.SESSION => AuthPersistence.session,
 };
 
 /// Where [Persistence.SESSION] keeps the session of an app: on the web ([web])
@@ -80,34 +78,34 @@ FallbackStorage? sessionStorageFor({
   AuthStorage Function() sessionStorage = WebAuthStorage.session,
 }) => web && !customStorage ? FallbackStorage(sessionStorage()) : null;
 
-/// The storage the client of an app starts on, and restores from: [session]
-/// when it holds a session under [key] (the app set [Persistence.SESSION]
-/// before the tab was reloaded), else [persistent].
+/// The persistence the client of an app starts on, and restores from:
+/// [AuthPersistence.session] when [session] holds a session under [key] (the
+/// app set [Persistence.SESSION] before the tab was reloaded), else
+/// [AuthPersistence.local].
 ///
 /// [session] is read synchronously, before the client exists; a read that is
 /// asynchronous or throws (a browser that refuses `sessionStorage`) counts as
 /// nothing stored there. A later `setPersistence(SESSION)` then finds the
 /// client on [session] already and moves nothing, so the copy survives.
-AuthStorage initialStorage({
-  required AuthStorage persistent,
+AuthPersistence initialPersistence({
   required AuthStorage? session,
   required String key,
 }) {
   if (session == null) {
-    return persistent;
+    return AuthPersistence.local;
   }
   final FutureOr<String?> stored;
   try {
     stored = session.read(key);
   } on Object {
     // sessionStorage refused: there is nothing to restore from it.
-    return persistent;
+    return AuthPersistence.local;
   }
   if (stored is Future<String?>) {
     stored.ignore();
-    return persistent;
+    return AuthPersistence.local;
   }
-  return stored == null ? persistent : session;
+  return stored == null ? AuthPersistence.local : AuthPersistence.session;
 }
 
 /// A [SecureDefaultStorage]: the secure store, or memory for a run where the

@@ -668,6 +668,18 @@ void main() {
       expect(old.peek(_key), isNull);
     });
 
+    test('a failed delete in the store still deletes the old copy', () async {
+      final RecordingStorage old = RecordingStorage()..seed(_key, _session);
+      store.values[_stored] = _session;
+      store.failures['delete'] = PlatformException(code: 'x');
+      final Object error = await _errorOf(
+        storage(migrateFrom: old).write(_key, null),
+      );
+      expect(error, isA<SecureAuthStorageException>());
+      expect((error as SecureAuthStorageException).operation, 'delete');
+      expect(old.peek(_key), isNull);
+    });
+
     test('sign-in does not touch the old storage', () async {
       final RecordingStorage old = RecordingStorage()..seed(_key, 'older');
       await storage(migrateFrom: old).write(_key, _session);

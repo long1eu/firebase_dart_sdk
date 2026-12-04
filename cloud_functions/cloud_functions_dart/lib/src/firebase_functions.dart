@@ -70,7 +70,9 @@ final class FirebaseFunctions {
   /// The functions of [app]'s project, served by the Functions emulator at [host] and [port]
   /// (`firebase emulators:start` uses 5001 unless `firebase.json` says otherwise).
   ///
-  /// Calls by name go to the emulator over `http`. [host] is a name or an IP address (an IPv6
+  /// Calls by name go to the emulator over `http`, or over `https` when [host] is a Cloud
+  /// Workstations host (a name ending in `.cloudworkstations.dev`, as in Firebase Studio), as the JS
+  /// SDK does. [host] is a name or an IP address (an IPv6
   /// address without brackets); a production host of Google is refused, and so is a port outside
   /// 1 to 65535. Tokens sent to an emulator that is not on this machine travel in clear text;
   /// that is reported once through [onWarning]. The other parameters are those of the main

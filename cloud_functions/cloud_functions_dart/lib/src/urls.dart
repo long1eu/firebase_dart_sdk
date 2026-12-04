@@ -9,7 +9,8 @@ final RegExp _forbiddenInName = RegExp(r'[/?#%:\s\x00-\x1f\x7f-\x9f]');
 
 /// The URL of the callable [name] (URL rule 1).
 ///
-/// With [emulator]: `http://<emulator>/<projectId>/<region>/<name>`. Else with [customDomain],
+/// With [emulator]: `http://<emulator>/<projectId>/<region>/<name>` (`https` for a Cloud
+/// Workstations host, see `EmulatorHost.isCloudWorkstation`). Else with [customDomain],
 /// which must have passed [checkCustomDomain]: its origin and path, then `<name>`. Else
 /// `https://<region>-<projectId>.cloudfunctions.net/<name>`. [region] must have passed
 /// [checkRegion] and [name] [checkName]; every part goes through the `Uri` constructor, so none
@@ -32,7 +33,7 @@ Uri callableUrl({
       throw ArgumentError("The project id must not be '.' or '..'.");
     }
     return Uri(
-      scheme: 'http',
+      scheme: emulator.httpScheme,
       host: emulator.host,
       port: emulator.port,
       pathSegments: <String>[project, region, name],

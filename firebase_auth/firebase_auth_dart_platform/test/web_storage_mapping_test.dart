@@ -10,6 +10,7 @@ import 'package:firebase_auth_platform_interface/firebase_auth_platform_interfac
     show Persistence;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
+        AuthPersistence,
         AuthStorage,
         FirebaseUserAuth,
         InMemoryAuthStorage,
@@ -47,34 +48,48 @@ void main() {
     });
   });
 
-  group('storageForPersistence', () {
-    final _Named persistent = _Named('persistent');
-    final _Named memory = _Named('memory');
-    final _Named session = _Named('session');
-
-    AuthStorage mapped(Persistence persistence, {AuthStorage? session}) =>
-        storageForPersistence(
-          persistence,
-          persistent: persistent,
-          memory: memory,
-          session: session,
-        );
-
-    test('with a sessionStorage (the web, no storageFor)', () {
-      expect(mapped(Persistence.LOCAL, session: session), same(persistent));
-      expect(
-        mapped(Persistence.INDEXED_DB, session: session),
-        same(persistent),
-      );
-      expect(mapped(Persistence.SESSION, session: session), same(session));
-      expect(mapped(Persistence.NONE, session: session), same(memory));
+  group('persistenceOf', () {
+    test('maps FlutterFire\'s Persistence to the client\'s', () {
+      expect(persistenceOf(Persistence.LOCAL), AuthPersistence.local);
+      expect(persistenceOf(Persistence.INDEXED_DB), AuthPersistence.local);
+      expect(persistenceOf(Persistence.SESSION), AuthPersistence.session);
+      expect(persistenceOf(Persistence.NONE), AuthPersistence.none);
     });
 
-    test('without one (elsewhere, or storageFor): SESSION is memory', () {
-      expect(mapped(Persistence.LOCAL), same(persistent));
-      expect(mapped(Persistence.INDEXED_DB), same(persistent));
-      expect(mapped(Persistence.SESSION), same(memory));
-      expect(mapped(Persistence.NONE), same(memory));
+    const String key = 'firebase_auth_providers_dart:key:[DEFAULT]';
+    const String stored = '{"version":2,"uid":"u1","refreshToken":"r"}';
+
+    test('with a sessionStorage (the web, no storageFor)', () async {
+      final InMemoryAuthStorage app = InMemoryAuthStorage()..write(key, stored);
+      final InMemoryAuthStorage tab = InMemoryAuthStorage();
+      final _Load load = _Load(app, tab, key);
+      await load.auth.restore();
+      await load.setPersistence(Persistence.SESSION);
+      expect(tab.read(key), isNotNull);
+      expect(app.read(key), isNull);
+      await load.setPersistence(Persistence.NONE);
+      expect(tab.read(key), isNull);
+      expect(app.read(key), isNull);
+      expect(load.auth.uid, 'u1');
+      await load.setPersistence(Persistence.INDEXED_DB);
+      expect(app.read(key), isNotNull);
+      await load.auth.dispose();
+    });
+
+    test('without one (elsewhere, or storageFor): SESSION is memory', () async {
+      final InMemoryAuthStorage app = InMemoryAuthStorage()..write(key, stored);
+      final FirebaseUserAuth auth = FirebaseUserAuth(
+        apiKey: 'key',
+        storage: FallbackStorage(app),
+        storageKey: key,
+      );
+      addTearDown(auth.dispose);
+      await auth.restore();
+      await auth.setPersistence(persistenceOf(Persistence.SESSION));
+      expect(app.read(key), isNull);
+      expect(auth.uid, 'u1');
+      await auth.setPersistence(persistenceOf(Persistence.LOCAL));
+      expect(app.read(key), isNotNull);
     });
   });
 
@@ -182,37 +197,32 @@ void main() {
     });
   });
 
-  group('initialStorage', () {
+  group('initialPersistence', () {
     const String key = 'firebase_auth_providers_dart:key:[DEFAULT]';
     const String stored = '{"version":2,"uid":"u1","refreshToken":"r"}';
 
-    test('the tab storage when it holds the session, else the app storage', () {
-      final _Named persistent = _Named('persistent');
+    test('session when the tab storage holds the session, else local', () {
       final _Named tab = _Named('tab');
-      expect(
-        initialStorage(persistent: persistent, session: tab, key: key),
-        same(persistent),
-      );
+      expect(initialPersistence(session: tab, key: key), AuthPersistence.local);
       tab.write(key, stored);
       expect(
-        initialStorage(persistent: persistent, session: tab, key: key),
-        same(tab),
+        initialPersistence(session: tab, key: key),
+        AuthPersistence.session,
       );
       expect(
-        initialStorage(persistent: persistent, session: null, key: key),
-        same(persistent),
+        initialPersistence(session: null, key: key),
+        AuthPersistence.local,
       );
     });
 
     test('a tab storage that throws or answers later counts as empty', () {
-      final _Named persistent = _Named('persistent');
       expect(
-        initialStorage(persistent: persistent, session: _Throwing(), key: key),
-        same(persistent),
+        initialPersistence(session: _Throwing(), key: key),
+        AuthPersistence.local,
       );
       expect(
-        initialStorage(persistent: persistent, session: _Late(), key: key),
-        same(persistent),
+        initialPersistence(session: _Late(), key: key),
+        AuthPersistence.local,
       );
     });
 
@@ -287,28 +297,19 @@ class _Load {
       ) {
     auth = FirebaseUserAuth(
       apiKey: 'key',
-      storage: initialStorage(
-        persistent: _persistent,
-        session: _session,
-        key: key,
-      ),
+      storage: _persistent,
+      sessionStorage: _session,
+      persistence: initialPersistence(session: _session, key: key),
       storageKey: key,
     );
   }
 
   final FallbackStorage _persistent;
   final FallbackStorage? _session;
-  final InMemoryAuthStorage _memory = InMemoryAuthStorage();
   late final FirebaseUserAuth auth;
 
-  Future<void> setPersistence(Persistence persistence) => auth.setStorage(
-    storageForPersistence(
-      persistence,
-      persistent: _persistent,
-      memory: _memory,
-      session: _session,
-    ),
-  );
+  Future<void> setPersistence(Persistence persistence) =>
+      auth.setPersistence(persistenceOf(persistence));
 }
 
 /// A tab storage the browser refuses.

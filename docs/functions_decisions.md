@@ -4,7 +4,7 @@ The decisions behind `cloud_functions_dart` (`cloud_functions/cloud_functions_da
 
 The first part lists the departures from upstream, D1 to D26, then D27 and D28, departures from the project's design document for this package (kept outside the repository) in the fixture source and the kit. The second part lists what is kept on purpose. The third part lists the design decisions, 1 to 32. The fourth part lists the alternatives rejected. A departure needs a written failure that it fixes.
 
-The FlutterFire adapter named below ("the adapter") is planned for a later release and is not built: what this document says it does is its design, not code in the repository. Section numbers such as "§5.2" in code comments and test names refer to the same design document; the rule each one names is stated where it is used.
+The FlutterFire adapter named below ("the adapter") is `cloud_functions/cloud_functions_dart_platform` (0.1.0-dev.1, not on pub.dev until `cloud_functions_dart` is); decisions 28, 29 and 31 say how it was built. Section numbers such as "§5.2" in code comments and test names refer to the same design document; the rule each one names is stated where it is used.
 
 Which SDK each area follows:
 
@@ -273,11 +273,11 @@ Status: built.
 
 ### D21. `region` and `customDomain` are separate parameters
 
-**Decision.** A region is one DNS label; a custom domain is a validated URL. The FlutterFire adapter (planned) is to do the URL sniffing.
+**Decision.** A region is one DNS label; a custom domain is a validated URL. The FlutterFire adapter does the URL sniffing: a `region` string with `://` is a custom domain.
 
 **Why.** JS and Android parse a URL out of the region string (`J:service.ts:129-138`); a typo silently becomes a host that receives the user's tokens.
 
-**What we gave up.** The call site is a little longer; the planned adapter keeps FlutterFire's one-string form.
+**What we gave up.** The call site is a little longer; the adapter keeps FlutterFire's one-string form, where the client still validates what it sniffed.
 
 **Pinned by.** `test/urls_test.dart`, the group "§5.2 URL rule 4: region table" ("us-central1 ok", "region $label refused"). Owner: Functions.
 
@@ -408,10 +408,10 @@ These are not departures; the parity is deliberate:
 | 25 | Errors for bad input | `ArgumentError` thrown synchronously; `FirebaseFunctionsException('invalid-argument')` | `ArgumentError` | Programmer errors are not server errors; the adapter maps them to `invalid-argument`. |
 | 26 | A non-JSON error body | the HTTP status table; always `internal` | the HTTP status table | The status is the only information in such a body, and in both measured cases (the body parser's 400 and the router's 404) it names the cause; JS does the same. |
 | 27 | Shared helpers | the shared package with `decodeGuardedBytes(maxDepth:)` and `rpcErrorBodyOf`; per-package copies; a Functions decode path built from lower-level helpers | the shared package: `exceedsJsonDepth`, `rpcErrorBodyOf` and the strict UTF-8 rule of `decodeGuardedBytes`, which Functions runs as one scan and one decode per body so that a body too deep is told apart from one that is not JSON | The shared helpers keep the guard and the envelope rules in one place. The body scan allows 512 levels plus the envelope (3); the value's own 512 is then checked while it is decoded, so a 513-level value is refused by the decoder, not by the scan, except in the non-2xx list form `[{"error": {"details": …}}]`, whose 516-level body the scan refuses; the code and message are the same either way. |
-| 28 | Adapter platforms | Linux and Windows; Linux only (Storage) | Linux and Windows | `cloud_functions` has no Windows implementation, unlike Storage. |
-| 29 | `webAbortSignal` in the adapter | honoured on every platform with `TimeLimit` folded into the timeout; web only | every platform | The adapter is the only implementation on desktop and would otherwise drop a cancel the app asked for. |
+| 28 | Adapter platforms | Linux and Windows; Linux only (Storage); Linux, Windows and macOS | Linux and Windows, and macOS when the app lists the adapter as a direct dependency (changed when built) | `cloud_functions` has no Windows implementation, unlike Storage. The setup round made every platform package of this repository declare Linux, Windows and macOS (a direct dependency replaces FlutterFire's native plugin there; proven on Windows, not run on macOS); the adapter follows that rule so that one `pubspec.yaml` line selects the Dart clients on every desktop. |
+| 29 | `webAbortSignal` in the adapter | honoured on every platform with `TimeLimit` folded into the timeout; web only; honoured for streams on every platform, `TimeLimit` as a limit on the whole stream | streams on every platform: `Abort` ends the stream with `cancelled` before the request, `TimeLimit` ends it with `cancelled` when the time is up, `Any` combines them; unary calls do not read it (changed when built) | The adapter is the only implementation on desktop and would otherwise drop a cancel the app asked for. `cloud_functions_web` 5.2.0 reads the signal only in `stream`, and the option's documentation names the streaming response, so a unary call ignores it as on the web. The stream's `timeout` is an idle limit (decision 13); folding `TimeLimit` into it would turn the web's limit on the whole stream into a limit on each silence. |
 | 30 | Whole doubles in requests | integers within ±(2^53 − 1), as JS writes them; `jsonEncode`'s `1.0` | integers below 1e21 (an `int` beyond ±(2^53 − 1) keeps its exact digits) | A typed server (Go) cannot unmarshal `2.0` into an `int`; JS sends `2`; one rule for every compiler. |
-| 31 | Adapter without a token provider | warn once per app; refuse to send; bridge to `firebase_auth` | warn once per app | A function may allow signed-out calls, so refusing breaks valid apps; bridging adds a dependency with no Linux implementation. |
+| 31 | Adapter without a token provider | warn once per app; refuse to send; bridge to `firebase_auth`; the signed-in user of the registered auth implementation (`HostAuth` of `firebase_app_dart`), as the other platform packages | the signed-in user of the registered auth implementation, with the per-app opt-out `shareUserWithAdapters`; with none registered, calls carry no user and `HostAuth` logs one line (changed when built) | A function may allow signed-out calls, so refusing breaks valid apps. `HostAuth` came after this decision and is the rule of every platform package: `FirebaseAuthDart.use()` or `FlutterFireBridge.useAuthForAdapters()` registers the user without a dependency of the adapter on `firebase_auth`. |
 | 32 | Bare `NaN` and `Infinity` in a response | `internal` with a message naming the likely cause; a lenient decoder | `internal` | The encoder refuses non-finite numbers too, and Node answers 500 for the same value; a lenient decoder needs a hand-written parser in front of every response. |
 
 ## Alternatives rejected

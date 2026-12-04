@@ -51,6 +51,36 @@ abstract class AuthStorage {
   FutureOr<void> write(String key, String? value);
 }
 
+/// Where [FirebaseUserAuth] keeps the session, by name: the `Persistence` of the JS SDK and of FlutterFire, for
+/// [FirebaseUserAuth.setPersistence].
+///
+/// Each value names one of the storages of the instance: [local] the storage given to the constructor (or to
+/// `FirebaseUserAuth.forApp`), [session] its `sessionStorage`, and [none] memory that the instance owns. The JS SDK's
+/// `INDEXED_DB` is not a separate value: IndexedDB is one of the storages an application gives as [local]
+/// (`IndexedDbAuthStorage`, or `BestWebAuthStorage`, which tries it first). There is no cookie persistence.
+enum AuthPersistence {
+  /// The storage given to the constructor as `storage`: kept across restarts when that storage keeps it (a
+  /// `FileAuthStorage`, a secure store, `BestWebAuthStorage`). The default; without a `storage` it is memory.
+  local,
+
+  /// The `sessionStorage` given to the constructor: on the web typically `WebAuthStorage.session()`, which the
+  /// tab keeps until it is closed. Without one it is the same memory as [none].
+  session,
+
+  /// Memory of the instance only: nothing is written to disk or to the browser's storage, and the user has to
+  /// sign in again after a restart.
+  ///
+  /// Fail closed: an instance that starts on [none], or switches to it, deletes the session from the [local]
+  /// storage too, so that a session an earlier run left there does not stay. A delete that fails is tried again by
+  /// the next `restore`, `signOut` or `setStorage`.
+  ///
+  /// The delete is of this instance's storage key, whoever stored the session there: another live instance of the
+  /// same app on the same storage loses its stored session (it stays signed in until it ends), and on the web,
+  /// through `firebase_auth_dart_platform`, a tab that switches to NONE signs out the other tabs that keep the
+  /// session in the local storage. The JS SDK only removes the user from the persistence it leaves.
+  none,
+}
+
 /// An [AuthStorage] that tells when a stored value was changed by someone else: another tab or
 /// window of the browser (the JS SDK's `_addListener` and `_removeListener` of a persistence).
 ///

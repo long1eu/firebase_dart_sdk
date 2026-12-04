@@ -191,6 +191,33 @@ void _loopbackTests() {
 }
 
 void _emulatorHostTests() {
+  test('a Cloud Workstations emulator uses https, every other one http', () {
+    final EmulatorHost workstation = EmulatorHost.parse(
+      '9099-ws.cluster-x.Cloudworkstations.DEV:443',
+    );
+    expect(workstation.isCloudWorkstation, isTrue);
+    expect(workstation.httpScheme, 'https');
+    expect(workstation.isLoopback, isFalse);
+    for (final String input in <String>[
+      'localhost:9099',
+      '127.0.0.1:9099',
+      '[::1]:9099',
+      '10.0.2.2:9099',
+      'cloudworkstations.dev:9099',
+      'acloudworkstations.dev:9099',
+      'a.cloudworkstations.dev.example.com:9099',
+    ]) {
+      final EmulatorHost emulator = EmulatorHost.parse(input);
+      expect(emulator.isCloudWorkstation, isFalse, reason: input);
+      expect(emulator.httpScheme, 'http', reason: input);
+    }
+    // The https rule does not open rule E to production hosts.
+    expect(
+      () => EmulatorHost.parse('a.cloudworkstations.dev.googleapis.com:443'),
+      _refusedWith(_productionHost),
+    );
+  });
+
   test('emulator host table', () {
     final EmulatorHost local = EmulatorHost.parse('localhost:8080');
     expect(local.host, 'localhost');

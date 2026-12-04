@@ -104,8 +104,6 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// The instance without an app, for [FirebaseAuthPlatform.instance].
   DartFirebaseAuth()
     : _client = null,
-      _persistent = null,
-      _session = null,
       _config = const DartAuthConfig(),
       _oauthProviders = const <String, dart_auth.OAuthLoopbackProvider>{},
       _identity = AppIdentity.none(),
@@ -114,8 +112,6 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   DartFirebaseAuth._(
     FirebaseApp app,
     this._client,
-    this._persistent,
-    this._session,
     this._config,
     this._oauthProviders,
     this._identity,
@@ -206,11 +202,9 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
         appId: current.options.appId,
         iosBundleId: current.options.iosBundleId,
       ).apiKeyHeaders,
-      storage: initialStorage(
-        persistent: persistent,
-        session: session,
-        key: key,
-      ),
+      storage: persistent,
+      sessionStorage: session,
+      persistence: initialPersistence(session: session, key: key),
       storageKey: key,
       httpClient: config.httpClient,
       recaptchaEnterprise:
@@ -234,8 +228,6 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     return _instances[name] = made = DartFirebaseAuth._(
       current,
       userAuth,
-      persistent,
-      session,
       config,
       Map<String, dart_auth.OAuthLoopbackProvider>.unmodifiable(providers),
       identity,
@@ -247,20 +239,11 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   static String storageKeyOf(FirebaseApp app) =>
       'firebase_auth_providers_dart:${app.options.apiKey}:${app.name}';
 
+  /// The client. Its storages: the storage of the app (memory after a failed
+  /// write) for LOCAL; on the web when the app passed no `storageFor`, the
+  /// `sessionStorage` of the tab with memory behind it for SESSION (see
+  /// `sessionStorageFor`), elsewhere memory; and memory for NONE.
   final dart_auth.FirebaseUserAuth? _client;
-
-  /// The storage of the app (memory after a failed write); the session is
-  /// there unless `setPersistence` moved it to [_memory].
-  final FallbackStorage? _persistent;
-
-  /// Where `setPersistence(Persistence.NONE)` keeps the session.
-  final dart_auth.InMemoryAuthStorage _memory = dart_auth.InMemoryAuthStorage();
-
-  /// Where `setPersistence(Persistence.SESSION)` keeps the session on the web
-  /// when the app passed no `storageFor`: the `sessionStorage` of the tab,
-  /// with memory behind it (see `sessionStorageFor`). Null elsewhere: SESSION
-  /// is memory then.
-  final FallbackStorage? _session;
   final DartAuthConfig _config;
 
   /// The loopback providers of this instance's app: those of `use`'s
@@ -507,21 +490,18 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// the app (by default the secure store, and on the web IndexedDB, else
   /// `localStorage`, else memory). [Persistence.SESSION] keeps it in the
   /// `sessionStorage` of the tab on the web when the app passed no
-  /// `storageFor`, and in memory otherwise (see `storageForPersistence`). The
-  /// current session moves to the new place (`setStorage` of the client): it
+  /// `storageFor`, and in memory otherwise (see `persistenceOf`). The client
+  /// moves the current session to the new place (its `setPersistence`): it
   /// is written there first, then deleted from the old place. A tab reloaded
-  /// after SESSION starts on its `sessionStorage` (see `initialStorage`), so
-  /// calling SESSION again at start keeps the session.
+  /// after SESSION starts on its `sessionStorage` (see `initialPersistence`),
+  /// so calling SESSION again at start keeps the session.
   @override
   Future<void> setPersistence(Persistence persistence) {
     final dart_auth.FirebaseUserAuth userAuth = client;
-    final dart_auth.AuthStorage target = storageForPersistence(
-      persistence,
-      persistent: _persistent!,
-      memory: _memory,
-      session: _session,
+    return guard(
+      this,
+      () => userAuth.setPersistence(persistenceOf(persistence)),
     );
-    return guard(this, () => userAuth.setStorage(target));
   }
 
   /// [appVerificationDisabledForTesting] sends the phone requests without a

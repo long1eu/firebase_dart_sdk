@@ -474,30 +474,26 @@ void main() {
       },
     );
 
-    test(
-      'a file it cannot read is the tool error',
-      () async {
-        // An archive whose one file has mode 000: tar extracts it, reading it fails.
-        body = gzip.encode(ustar('lib/secret.dart', utf8.encode('x'), mode: 0));
-        final HttpPubArchives archives = HttpPubArchives(
-          host: 'http://${server.address.host}:${server.port}',
-        );
-        addTearDown(archives.close);
-        final List<String> before = tempDirs();
-        await expectLater(
-          archives.files('p', '1.0.0'),
-          throwsA(
-            isA<ReleasePlanException>().having(
-              (ReleasePlanException e) => e.message,
-              'message',
-              contains('Cannot read the archive'),
-            ),
+    test('a file it cannot read is the tool error', () async {
+      // An archive whose one file has mode 000: tar extracts it, reading it fails.
+      body = gzip.encode(ustar('lib/secret.dart', utf8.encode('x'), mode: 0));
+      final HttpPubArchives archives = HttpPubArchives(
+        host: 'http://${server.address.host}:${server.port}',
+      );
+      addTearDown(archives.close);
+      final List<String> before = tempDirs();
+      await expectLater(
+        archives.files('p', '1.0.0'),
+        throwsA(
+          isA<ReleasePlanException>().having(
+            (ReleasePlanException e) => e.message,
+            'message',
+            contains('Cannot read the archive'),
           ),
-        );
-        expect(tempDirs(), before);
-      },
-      skip: Platform.isWindows ? 'needs POSIX file modes' : false,
-    );
+        ),
+      );
+      expect(tempDirs(), before);
+    }, skip: Platform.isWindows ? 'needs POSIX file modes' : false);
   });
 
   group('changed files', () {

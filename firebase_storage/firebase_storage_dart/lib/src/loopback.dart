@@ -1,5 +1,6 @@
-// Copied from firebase_core/_firebase_transport_dart/lib/src/hosts.dart (`isLoopbackHost` and its helpers), which
-// this package does not depend on. A fix to one copy must be made in the others.
+// Copied from firebase_core/_firebase_transport_dart/lib/src/hosts.dart (`isLoopbackHost` and its helpers, and the
+// Cloud Workstations rule of `EmulatorHost.isCloudWorkstation`), which this package does not depend on. A fix to one
+// copy must be made in the others.
 library;
 
 import 'package:meta/meta.dart';
@@ -89,4 +90,16 @@ bool _hasValidIpv4Tail(String text) {
     }
   }
   return true;
+}
+
+/// Whether the host of [hostAndPort] (`host:port`, or a bare host) is a Cloud Workstations host: a name that ends
+/// in `.cloudworkstations.dev`, compared without case. An emulator there is reached over HTTPS, as
+/// `isCloudWorkstation` of the JS SDK decides.
+@internal
+bool isCloudWorkstationHost(String hostAndPort) {
+  final int colon = hostAndPort.lastIndexOf(':');
+  final String host = colon < 0 || hostAndPort.endsWith(']')
+      ? hostAndPort
+      : hostAndPort.substring(0, colon);
+  return host.toLowerCase().endsWith('.cloudworkstations.dev');
 }

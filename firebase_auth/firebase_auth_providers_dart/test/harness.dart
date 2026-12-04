@@ -79,12 +79,16 @@ class FakeBackend {
   FirebaseUserAuth create({
     String? emulatorHost,
     AuthStorage? storage,
+    AuthStorage? sessionStorage,
+    AuthPersistence persistence = AuthPersistence.local,
     String? appId,
     Duration requestTimeout = const Duration(seconds: 30),
     RecaptchaEnterpriseVerification? recaptchaEnterprise,
     bool Function()? isCurrent,
   }) => FirebaseUserAuth(
     apiKey: apiKey,
+    sessionStorage: sessionStorage,
+    persistence: persistence,
     isCurrent: isCurrent,
     requestTimeout: requestTimeout,
     appId: appId,

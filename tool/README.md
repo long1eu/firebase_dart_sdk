@@ -317,9 +317,10 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
 - CI job `functions` ("Functions emulator integration tests"): starts `start_functions_emulator.sh 9501` with the
   fixture's packages (`npm ci --prefix tool/functions_emulator/functions`, firebase-tools 15.18.0), runs
   `test/integration` of `cloud_functions_dart` with `FIREBASE_FUNCTIONS_EMULATOR_HOST=127.0.0.1:9501` (a skipped test
-  fails the step) and then `verify_production_functions/run.sh --backend=emulator`; it runs when a change touches
-  `cloud_functions/`, the transport package, `firebase_app_dart`'s `lib/`, the Functions scripts, `ci.yml` or
-  `.github/actions/`.
+  fails the step), then `verify_production_functions/run.sh --backend=emulator`, then on Flutter 3.44.9
+  `test/emulator_test.dart` of `cloud_functions_dart_platform` with the same variable (a skipped test fails the step);
+  it runs when a change touches `cloud_functions/`, the transport package, `firebase_app_dart`'s `lib/`, the
+  Functions scripts, `ci.yml` or `.github/actions/`.
 - CI job `functions-browser` ("Functions tests in Chrome (dart2js and dart2wasm)"): checks that the main library imports
   neither `dart:io` nor `dart:ffi`, then runs `test_browser_functions.sh dart2js` and
   `test_browser_functions.sh dart2wasm`; same path filter as `functions`.
@@ -638,7 +639,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   | `secure-flow-flutter-android` | The example APK, `check_facebook_manifest.sh` on its merged manifest, and the JVM tests of `secure_flow_flutter_facebook`. | `code` and `secureflow` | yes |
   | `indexeddb-interop` | `tool/bench/web_idb/js_import/interop_check.sh`: the IndexedDB cache against the JS SDK in Chrome, on a private emulator. | `code` and `indexeddb` | yes |
   | `storage` | `firebase_storage_dart`'s `test/integration` and `test/production` against the Storage and Auth emulators. | `code` | yes |
-  | `functions` | `cloud_functions_dart`'s emulator tests and its verification kit against the Functions emulator. | `code` and `functions` | yes |
+  | `functions` | `cloud_functions_dart`'s emulator tests and its verification kit, then the emulator tests of `cloud_functions_dart_platform` (Flutter), against the Functions emulator. | `code` and `functions` | yes |
   | `database` | `firebase_database_dart`'s emulator tests (`-t emulator`) against the Database emulator. | `code` | yes |
   | `database-browser` | `firebase_database_dart`'s whole test tree in Chrome; one job per compiler. | `code` and `database` | yes |
   | `remote-config-browser` | The web import checks and `test_browser_remote_config.sh` (Installations and Remote Config); one job per compiler. | `code` and `remoteconfig` | yes |
@@ -716,7 +717,8 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     formatted nor analyzed). The Functions job (`functions`) waits only for the path filter, starts
     `start_functions_emulator.sh 9501` with the fixture functions of `tool/functions_emulator/functions` (`npm ci` of
     that directory, firebase-tools 15.18.0), runs `test/integration` of `cloud_functions_dart` with
-    `FIREBASE_FUNCTIONS_EMULATOR_HOST=127.0.0.1:9501` and then `verify_production_functions/run.sh --backend=emulator`;
+    `FIREBASE_FUNCTIONS_EMULATOR_HOST=127.0.0.1:9501`, then `verify_production_functions/run.sh --backend=emulator`,
+    then (on Flutter 3.44.9) `test/emulator_test.dart` of `cloud_functions_dart_platform`;
     a skipped test or a `FAIL` line of the kit fails it, and it only runs when a change touches `cloud_functions/`,
     `lib/` or `pubspec.yaml` of `firebase_app_dart`, `firebase_auth_providers_dart` or `secure_flow`, anything in
     `_firebase_transport_dart`, `tool/functions_emulator/`, `tool/verify_production_functions/`, the Functions start,
@@ -785,7 +787,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     emulator suites and runs
     `test_all.sh cloud_firestore_dart_flutterfire cloud_firestore_dart_platform firebase_auth_dart_platform
     firebase_storage_dart_platform firebase_database_dart_platform firebase_remote_config_dart_platform
-    firebase_analytics_dart_platform firebase_auth_secure_storage_flutter secure_flow_flutter
+    firebase_analytics_dart_platform cloud_functions_dart_platform firebase_auth_secure_storage_flutter secure_flow_flutter
     secure_flow_flutter_facebook examples/flutter_notes examples/flutter_web_two_users`
     and the desktop examples (`flutterfire_on_linux`, `flutterfire_on_windows`, `flutterfire_storage_on_linux`,
     `flutterfire_database_on_linux`, `flutterfire_database_on_windows`, analyzed only) with `TEST_ALL_REQUIRE_FLUTTER=1`
