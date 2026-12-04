@@ -5,6 +5,8 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart'
+    show FlutterFireLimitedUseAppCheckProvider;
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:cloud_functions_dart_platform/cloud_functions_dart_platform.dart';
 import 'package:cloud_functions_platform_interface/cloud_functions_platform_interface.dart'
@@ -90,6 +92,25 @@ void main() {
         isNot(same(first)),
       );
       expect(first, isA<DartFirebaseFunctions>());
+    });
+
+    test('app names and regions with a | do not share an instance', () async {
+      final FirebaseApp piped = await Firebase.initializeApp(
+        name: 'p|q',
+        options: options,
+      );
+      final FirebaseApp plain = await Firebase.initializeApp(
+        name: 'p',
+        options: options,
+      );
+      expect(
+        FirebaseFunctionsPlatform.instanceFor(app: piped, region: 'r'),
+        isNot(
+          same(
+            FirebaseFunctionsPlatform.instanceFor(app: plain, region: 'q|r'),
+          ),
+        ),
+      );
     });
   });
 
@@ -258,6 +279,45 @@ void main() {
         server.requests.map((Recorded r) => r.header('x-firebase-appcheck')),
         <String?>['session', 'limited'],
       );
+    });
+
+    test('FlutterFireLimitedUseAppCheckProvider gives the limited-use token '
+        'of firebase_app_check, and its failure never becomes the session '
+        'token', () async {
+      final FirebaseApp checked = await newApp();
+      int limitedCalls = 0;
+      bool failLimited = false;
+      appChecks[checked.name] = FlutterFireLimitedUseAppCheckProvider(
+        getToken: (bool forceRefresh) async => 'session-token',
+        onTokenChange: const Stream<String?>.empty(),
+        getLimitedUseToken: () async {
+          limitedCalls++;
+          if (failLimited) {
+            throw StateError('attestation failed');
+          }
+          return 'limited-$limitedCalls';
+        },
+      );
+      final FirebaseFunctions functions = functionsOf(checked);
+      final HttpsCallableOptions limited = HttpsCallableOptions(
+        limitedUseAppCheckToken: true,
+      );
+      await functions.httpsCallable('echo', options: limited).call();
+      await functions.httpsCallable('echo', options: limited).call();
+      await functions.httpsCallable('echo').call();
+      failLimited = true;
+      await functions.httpsCallable('echo', options: limited).call();
+
+      final List<String?> sent = server.requests
+          .map((Recorded r) => r.header('x-firebase-appcheck'))
+          .toList();
+      expect(sent.take(3), <String?>[
+        'limited-1',
+        'limited-2',
+        'session-token',
+      ]);
+      expect(sent.last, isNot('session-token'));
+      expect(limitedCalls, 3);
     });
 
     test(
@@ -460,8 +520,9 @@ void main() {
       expect(chunks, <Object?>['first', 0, 1, 2]);
     });
 
-    test('after a cancel of the subscription nothing more arrives, and no '
-        'error', () async {
+    test('after a cancel of the subscription nothing more arrives and no '
+        'error, but the request goes on: cloud_functions listens through '
+        'asBroadcastStream() without onCancel', () async {
       final Streams live = Streams(<Object?>['first'], live: true);
       server.answers['s'] = live;
       final List<Object?> events = <Object?>[];
@@ -479,6 +540,14 @@ void main() {
       send(live, 'late');
       await pumpEventQueue();
       expect(events, hasLength(1));
+      expect(
+        live.body!.hasListener,
+        isTrue,
+        reason:
+            'the response is still read: the cancel did not reach the '
+            'platform stream',
+      );
+      finish(live, 'end');
     });
 
     test('an invalid name ends the stream with invalid-argument', () async {

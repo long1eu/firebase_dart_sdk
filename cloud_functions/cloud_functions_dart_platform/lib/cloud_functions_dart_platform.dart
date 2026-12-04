@@ -14,9 +14,10 @@
 ///   dependency: it replaces FlutterFire's native `cloud_functions` plugin,
 ///   as the other platform packages of this repository do (not run on macOS
 ///   yet). `firebase_core` stays native.
-/// * On Android, iOS and the web, call [FirebaseFunctionsDart.use] at the
-///   start of `main`, before the first use of Firebase, to replace the
-///   official implementation.
+/// * On Android and iOS, call [FirebaseFunctionsDart.use] at the start of
+///   `main`, before the first use of Firebase, to replace the official
+///   implementation. The web is not supported: use the official plugin
+///   there.
 ///
 /// ```dart
 /// Future<void> main() async {
@@ -67,7 +68,8 @@ abstract final class FirebaseFunctionsDart {
   }
 
   /// Makes `cloud_functions_dart` the implementation of `cloud_functions` on
-  /// any platform. Call it at the start of `main`, before `Firebase` or
+  /// Linux, Windows, macOS, Android and iOS (not the web). Call it at the
+  /// start of `main`, before `Firebase` or
   /// `FirebaseFunctions` is used; calling it again changes the configuration.
   ///
   /// * [tokenProviderFor] returns the token provider for the calls of a
@@ -114,9 +116,11 @@ abstract final class FirebaseFunctionsDart {
   ///   `FlutterFireAppCheckProvider` does from 0.1.3) has its placeholder
   ///   token sent. An existing `firebase_app_dart` app without an App Check
   ///   provider gets this one. `limitedUseAppCheckToken` of
-  ///   `HttpsCallableOptions` asks the provider for a limited-use token: a
-  ///   provider that has none (`FlutterFireAppCheckProvider` has none) sends
-  ///   no App Check header for such a call.
+  ///   `HttpsCallableOptions` asks the provider for a limited-use token
+  ///   (`FlutterFireLimitedUseAppCheckProvider`, which also takes
+  ///   `getLimitedUseToken`); a provider that has none
+  ///   (`FlutterFireAppCheckProvider`) sends no App Check header for such a
+  ///   call, never the session token.
   /// * [httpClient] sends the requests (for tests and proxies); by default
   ///   one client is shared by all instances.
   /// * [useDartCore] replaces the implementation of `firebase_core` with a

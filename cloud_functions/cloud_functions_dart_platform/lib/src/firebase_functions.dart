@@ -56,8 +56,8 @@ class DartFirebaseFunctions extends FirebaseFunctionsPlatform {
   /// The configuration of the clients created from now on.
   static DartFunctionsConfig config = const DartFunctionsConfig();
 
-  static final Map<String, DartFirebaseFunctions> _instances =
-      <String, DartFirebaseFunctions>{};
+  static final Map<(String, String), DartFirebaseFunctions> _instances =
+      <(String, String), DartFirebaseFunctions>{};
 
   static http.Client? _sharedHttpClient;
 
@@ -69,10 +69,10 @@ class DartFirebaseFunctions extends FirebaseFunctionsPlatform {
 
   /// The instance of [app] and [region], created on first use.
   static DartFirebaseFunctions forApp(FirebaseApp app, String region) =>
-      _instances.putIfAbsent(
-        '${app.name}|$region',
-        () => DartFirebaseFunctions._(app, region),
-      );
+      _instances.putIfAbsent((
+        app.name,
+        region,
+      ), () => DartFirebaseFunctions._(app, region));
 
   /// The clients of this instance, by the origin of the emulator (the empty
   /// string without one), all made for the FlutterFire app that
@@ -107,9 +107,14 @@ class DartFirebaseFunctions extends FirebaseFunctionsPlatform {
   /// for the earlier app is closed, which ends its calls and streams, and a
   /// new one is created for the app as it is now, with the token providers
   /// made for it. Throws `firebase_core`'s `no-app` exception when the
-  /// FlutterFire app no longer exists, a [StateError] when it was created
-  /// again with other options, and an [ArgumentError] for an invalid region,
-  /// custom domain or origin; nothing is created then.
+  /// FlutterFire app no longer exists and a [StateError] when it was created
+  /// again with other options; nothing is created then. Throws an
+  /// [ArgumentError] for an invalid origin or custom-domain URL before
+  /// anything is created, and for a region, custom domain or emulator host
+  /// that `cloud_functions_dart` refuses after the `firebase_app_dart` app of
+  /// the FlutterFire app was set up: that app is kept (it is the one every
+  /// platform package of this repository uses for the FlutterFire app), and
+  /// no client is made.
   fd.FirebaseFunctions clientFor(String? origin) {
     final FirebaseApp? stored = app;
     if (stored == null) {

@@ -54,12 +54,17 @@ class DartHttpsCallable extends HttpsCallablePlatform {
   /// `{'message': chunk}`, then the result as `{'result': result}`, the
   /// events `cloud_functions` turns into `Chunk` and `Result`.
   ///
-  /// The request goes when the stream is listened to, and cancelling the
-  /// subscription aborts it. `options.timeout` limits the wait for the
-  /// answer and each silence of the stream after it. `webAbortSignal` is
-  /// honoured on every platform: an `Abort` ends the stream with `cancelled`
-  /// before anything is sent, and a `TimeLimit` ends it with `cancelled` when
-  /// the time is up, also while chunks arrive (`Any` combines them).
+  /// The request goes when the stream is listened to. A cancel of the
+  /// returned stream's subscription aborts the request, but
+  /// `HttpsCallable.stream` of `cloud_functions` (7.1.0) listens through
+  /// `asBroadcastStream()` without `onCancel`, so a cancel of the app's
+  /// subscription never reaches this stream: the request goes on until the
+  /// function ends it. What ends it early is `webAbortSignal`, honoured on
+  /// every platform (an `Abort` ends the stream with `cancelled` before
+  /// anything is sent, a `TimeLimit` with `cancelled` when the time is up,
+  /// also while chunks arrive; `Any` combines them), the delete of the app,
+  /// or `options.timeout`, which limits the wait for the answer and each
+  /// silence of the stream after it.
   @override
   Stream<dynamic> stream(Object? parameters) {
     StreamSubscription<fd.CallableStreamEvent>? inner;

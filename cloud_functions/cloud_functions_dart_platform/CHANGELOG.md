@@ -10,7 +10,10 @@
   `HttpsError`; an invalid name, region, URL, timeout or value is `invalid-argument`.
 - Calls carry the signed-in user of the registered auth implementation by default (`FirebaseAuthDart.use()`,
   `FlutterFireBridge.useAuthForAdapters()`), with the per-app opt-out `shareUserWithAdapters`, or the provider of
-  `tokenProviderFor`; App Check through `appCheckProviderFor`.
+  `tokenProviderFor`; App Check through `appCheckProviderFor` (limited-use tokens with
+  `FlutterFireLimitedUseAppCheckProvider`, never the session token in their place).
+- Cancelling the subscription of `HttpsCallable.stream` does not end the request: `cloud_functions` 7.1.0 does not
+  pass the cancel on. `webAbortSignal` or the delete of the app ends it.
 - The clients of a Firebase app end with it: a call or a stream in flight when the app is deleted ends with
   `cancelled`, and an app created again under the name gets a new client.
 - Registers itself on Linux and Windows, and on macOS when the app lists it as a direct dependency;

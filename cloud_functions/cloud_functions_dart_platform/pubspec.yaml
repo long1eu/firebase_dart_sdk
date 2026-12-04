@@ -28,8 +28,8 @@ environment:
 # repository: Flutter prefers a direct dependency that implements the
 # app-facing package over that package's own implementation (run for
 # firebase_database on Windows 11 x64, Flutter 3.47.8; not run on macOS yet).
-# firebase_core stays native there. On Android, iOS and the web the app calls
-# FirebaseFunctionsDart.use() (see the README).
+# firebase_core stays native there. On Android and iOS the app calls
+# FirebaseFunctionsDart.use() (see the README); the web is not supported.
 flutter:
   plugin:
     implements: cloud_functions
@@ -66,6 +66,9 @@ dev_dependencies:
   # pubspec_overrides.yaml.
   firebase_auth: ^7.0.1
   firebase_auth_dart_platform: ^0.3.0
+  # test/default_user_replaced_auth_test.dart registers another
+  # FirebaseAuthPlatform.
+  firebase_auth_platform_interface: ^9.1.2
   firebase_auth_providers_dart: ^0.4.5
   flutter_test:
     sdk: flutter

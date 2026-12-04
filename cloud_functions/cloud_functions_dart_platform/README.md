@@ -8,7 +8,8 @@ keeps the official API (`FirebaseFunctions.instance.httpsCallable('echo').call(.
 
 You need it for a Flutter app on Linux or Windows desktop, where `cloud_functions` has no implementation of its own:
 add it to `pubspec.yaml` and it registers itself. On macOS a direct dependency on it also registers itself, in place
-of FlutterFire's native plugin. On Android, iOS and the web it is an opt-in through `FirebaseFunctionsDart.use()`. It
+of FlutterFire's native plugin. On Android and iOS it is an opt-in through `FirebaseFunctionsDart.use()`; the web is
+not supported. It
 is not affiliated with or endorsed by Google or Firebase.
 
 > **Status:** Not on pub.dev: it waits for `cloud_functions_dart`, which is not published yet. Use it from a git
@@ -58,7 +59,7 @@ Windows 11 with the Realtime Database package of this repository, which declares
 on macOS yet.) Call `use()` there too when you want to pass arguments; it replaces the configuration of the automatic
 registration.
 
-**On Android, iOS and the web**, call `FirebaseFunctionsDart.use()` at the start of `main()`, before the first use of
+**On Android and iOS**, call `FirebaseFunctionsDart.use()` at the start of `main()`, before the first use of
 `Firebase` or `FirebaseFunctions`. There `firebase_core` keeps its native implementation, and the native Functions
 SDK is still built into the app, unused.
 
@@ -118,8 +119,25 @@ FirebaseFunctionsDart.use(
 
 Without `appCheckProviderFor`, or when it returns null, calls have no App Check header. A token that cannot be had
 fails no call: the backend decides, as with the App Check SDKs. `HttpsCallableOptions(limitedUseAppCheckToken: true)`
-asks the provider for a limited-use token; a provider that has none (`FlutterFireAppCheckProvider` has none) sends no
-header for such a call rather than the session token.
+asks the provider for a limited-use token. For that, pass a `FlutterFireLimitedUseAppCheckProvider` (same package),
+which also takes `getLimitedUseToken`:
+
+```dart
+FirebaseFunctionsDart.use(
+  appCheckProviderFor: (FirebaseApp app) {
+    final FirebaseAppCheck appCheck = FirebaseAppCheck.instanceFor(app: app);
+    return FlutterFireLimitedUseAppCheckProvider(
+      getToken: appCheck.getToken,
+      onTokenChange: appCheck.onTokenChange,
+      getLimitedUseToken: appCheck.getLimitedUseToken,
+    );
+  },
+);
+```
+
+With a provider that has no limited-use tokens (`FlutterFireAppCheckProvider`), such a call goes without the App Check
+header; the session token is never sent in its place. A limited-use token that cannot be had is the placeholder
+token, never the session token.
 
 ### Options of `use`
 
@@ -148,7 +166,7 @@ packages of this repository do the same with their own, so they can be in one ap
 | `httpsCallable(name, options:)` | `httpsCallable(name, options:)` | the options are read at each call |
 | `httpsCallableFromUrl`, `httpsCallableFromUri` | `httpsCallableFromUrl` | `https`, or `http` to a loopback host or the emulator |
 | `HttpsCallable.call<T>([data])` | `call(data)` | `HttpsCallableOptions.timeout` (60 s by default) covers the token fetch and the answer |
-| `HttpsCallable.stream<T, R>([data])` | `stream(data)` | `Chunk` per message, `Result` last; `timeout` limits each silence; cancelling the subscription aborts the request |
+| `HttpsCallable.stream<T, R>([data])` | `stream(data)` | `Chunk` per message, `Result` last; `timeout` limits each silence; cancelling the subscription stops the events but **not** the request (see below) |
 | `HttpsCallableOptions.limitedUseAppCheckToken` | `limitedUseAppCheckTokens` | see "App Check" |
 | `HttpsCallableOptions.webAbortSignal` | the stream's subscription | streams on every platform: `Abort` ends the stream with `cancelled` before anything is sent, `TimeLimit` ends it with `cancelled` when the time is up; `Any` combines them |
 | `useFunctionsEmulator(host, port)` | `FirebaseFunctions.emulator` | the calls go to `http://host:port/<project>/<region>/<name>` with the app's tokens; a custom domain gives way to it |
@@ -171,13 +189,22 @@ Every failure of a call is FlutterFire's `FirebaseFunctionsException` (plugin `f
 A call on a deleted app throws `firebase_core`'s `no-app` `FirebaseException`, as the other products do. A call or a
 stream in flight when its app is deleted ends with `cancelled`.
 
+## Ending a stream early
+
+Cancelling the subscription of `HttpsCallable.stream` stops the events, but the request goes on until the function
+ends it: `cloud_functions` 7.1.0 listens to the platform stream through `asBroadcastStream()` without `onCancel`, so
+the cancel never reaches this package (nor the native plugins). To end the request itself, pass
+`HttpsCallableOptions(webAbortSignal: ...)`: `TimeLimit(duration)` ends it with `cancelled` when the time is up, and
+`Abort()` before it starts. Deleting the app ends it too.
+
 ## How it differs from the official plugin
 
 - **App Check** is opt-in: pass `appCheckProviderFor` (see "App Check" above). The official plugin picks up
   `firebase_app_check` by itself.
-- **Tokens over clear text**: `http` is accepted only for loopback hosts and the configured emulator, so the ID token
-  never goes unencrypted to another host (as on iOS; Android and the web send it). `allowInsecureTokenAttachment` is
-  not read.
+- **Tokens over clear text**: an `http` URL (`httpsCallableFromUrl`) is refused unless its host is a loopback host or
+  the emulator. The emulator that the app configures with `useFunctionsEmulator` gets the ID token and the App Check
+  token over plain `http` whatever its host, a LAN address included (with one warning in the log), as on Android
+  and the web; iOS fails such a call with `unauthenticated`. `allowInsecureTokenAttachment` is not read.
 - **No FCM token** is sent: there is no Messaging package in this repository.
 - **The stream's `timeout`** is a limit on each silence, not on the whole stream; a long stream is fine as long as the
   function sends something (it pings every 30 s by default). Use `webAbortSignal: TimeLimit(...)` for a limit on the
