@@ -137,7 +137,7 @@ packages:
       path: "../secure_flow"
       relative: true
     source: path
-    version: "0.4.1"
+    version: "0.4.2"
   sky_engine:
     dependency: transitive
     description: flutter
