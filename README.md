@@ -84,7 +84,7 @@ has the details.
 
 ### What is specific to Linux
 
-- **Secure token storage.** [`firebase_auth_secure_storage_dart`](firebase_auth/firebase_auth_secure_storage_dart/) 0.1.2
+- **Secure token storage.** [`firebase_auth_secure_storage_dart`](firebase_auth/firebase_auth_secure_storage_dart/)
   keeps the signed-in session in the Secret Service (libsecret, called through `dart:ffi`; GNOME Keyring tested,
   KDE Wallet and KeePassXC not tried); it does not fall back to a file. A CI job runs it
   against a real gnome-keyring on a D-Bus session bus. The Flutter adapter for Auth uses

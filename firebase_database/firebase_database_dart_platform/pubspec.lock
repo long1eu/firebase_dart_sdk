@@ -79,7 +79,7 @@ packages:
       path: "../../cloud_firestore/cloud_firestore_dart_flutterfire"
       relative: true
     source: path
-    version: "0.1.5"
+    version: "0.1.6"
   code_assets:
     dependency: transitive
     description:
@@ -212,7 +212,7 @@ packages:
       path: "../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.4.4"
+    version: "0.4.5"
   firebase_auth_secure_storage_flutter:
     dependency: "direct overridden"
     description:
@@ -266,14 +266,14 @@ packages:
       path: "../firebase_database_dart"
       relative: true
     source: path
-    version: "0.2.0"
+    version: "0.2.1"
   firebase_database_dart_sqlite:
     dependency: "direct main"
     description:
       path: "../firebase_database_dart_sqlite"
       relative: true
     source: path
-    version: "0.2.0"
+    version: "0.2.1"
   firebase_database_platform_interface:
     dependency: "direct main"
     description:

@@ -9,7 +9,7 @@ Apple does not accept loopback redirect URLs, so the browser flow of `secure_flo
 (see [docs/auth_client_assessment.md](../../docs/auth_client_assessment.md)). On Apple platforms the system sheet
 can, and returns an ID token that Firebase accepts with the raw nonce.
 
-> **Status: 0.1.0-dev.1, not published.** Unit-tested with `flutter test` against a fake of the plugin's method
+> **Status: not published.** Unit-tested with `flutter test` against a fake of the plugin's method
 > channel, and with XCTest on macOS and the iOS simulator against the native mappings. The example app builds for
 > macOS and the iOS simulator. The owner ran a real Sign in with Apple with the example: on macOS on 2026-11-28 (an
 > ID token, the name on the first authorization, and the Firebase sign-in with the raw nonce), and on an iPhone on
