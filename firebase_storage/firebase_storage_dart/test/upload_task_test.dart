@@ -347,7 +347,10 @@ void main() {
       () async {
         storageFor(
           FakeTime(),
-          retry: const StorageRetryPolicy(upload: Duration(minutes: 3)),
+          retry: const StorageRetryPolicy(
+            upload: Duration(minutes: 3),
+            uploadChunk: Duration(minutes: 5),
+          ),
         );
         server.chunkHook = (_, _) => http.Response('down', 503);
         final UploadTask task = ref().startUpload(patternBytes(300 * kib));
@@ -384,6 +387,67 @@ void main() {
         expect((await events).last.state, UploadState.error);
       },
     );
+
+    test(
+      'gives up on a chunk after the uploadChunk time, 60 s by default',
+      () async {
+        server.chunkHook = (_, _) => http.Response('down', 503);
+        final UploadTask task = ref().startUpload(patternBytes(300 * kib));
+
+        await expectLater(
+          task.result,
+          throwsStorageCode('retry-limit-exceeded'),
+        );
+        // 1+2+4+8+16+32 = 63 s >= 60 s: no wait after that, as Android's sleep cap.
+        expect(time.delays, const <Duration>[
+          Duration(seconds: 1),
+          Duration(seconds: 2),
+          Duration(seconds: 4),
+          Duration(seconds: 8),
+          Duration(seconds: 16),
+          Duration(seconds: 32),
+        ]);
+        expect(task.state, UploadState.error);
+      },
+    );
+
+    test('the uploadChunk time starts over after a chunk succeeds', () async {
+      storageFor(
+        FakeTime(),
+        retry: const StorageRetryPolicy(uploadChunk: Duration(seconds: 10)),
+      );
+      // Chunk 0 fails for 7 s (1+2+4), then succeeds; chunk 1 fails for 7 s more.
+      server.chunkHook = (int index, Recorded r) => switch (index) {
+        0 || 1 || 2 || 4 || 5 || 6 => http.Response('', 503),
+        _ => null,
+      };
+      final Uint8List data = patternBytes(600 * kib);
+      await ref().startUpload(data).result;
+      expect(server.received, data);
+      expect(time.delays, const <Duration>[
+        Duration(seconds: 1),
+        Duration(seconds: 2),
+        Duration(seconds: 4),
+        Duration(seconds: 1),
+        Duration(seconds: 2),
+        Duration(seconds: 4),
+      ]);
+    });
+
+    test('a shorter upload time caps the uploadChunk time', () async {
+      storageFor(
+        FakeTime(),
+        retry: const StorageRetryPolicy(upload: Duration(seconds: 5)),
+      );
+      server.chunkHook = (_, _) => http.Response('down', 503);
+      final UploadTask task = ref().startUpload(patternBytes(300 * kib));
+      await expectLater(task.result, throwsStorageCode('retry-limit-exceeded'));
+      expect(time.delays, const <Duration>[
+        Duration(seconds: 1),
+        Duration(seconds: 2),
+        Duration(seconds: 4),
+      ]);
+    });
 
     test('a chunk refused with 403 fails the task at once', () async {
       server.chunkHook = (_, _) => http.Response(

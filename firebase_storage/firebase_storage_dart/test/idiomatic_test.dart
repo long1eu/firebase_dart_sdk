@@ -1,3 +1,4 @@
+import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -101,6 +102,120 @@ void main() {
       );
       addTearDown(storage.close);
       expect(storage.maxUploadChunkSize, 256 * 1024);
+    });
+  });
+
+  group('FirebaseStorage equality', () {
+    test(
+      'equal on app, bucket and server; the other settings do not count',
+      () {
+        final FirebaseApp app = newApp();
+        final FirebaseApp other = newApp();
+        final List<FirebaseStorage> made = <FirebaseStorage>[];
+        FirebaseStorage make(
+          FirebaseApp app, {
+          String? bucket,
+          String? emulatorHost,
+          StorageRetryPolicy retry = const StorageRetryPolicy(),
+        }) {
+          final FirebaseStorage storage = FirebaseStorage(
+            app,
+            bucket: bucket,
+            emulatorHost: emulatorHost,
+            retry: retry,
+          );
+          made.add(storage);
+          return storage;
+        }
+
+        addTearDown(() async {
+          for (final FirebaseStorage storage in made) {
+            storage.close();
+          }
+          await app.delete();
+          await other.delete();
+        });
+
+        final FirebaseStorage a = make(app);
+        final FirebaseStorage b = make(
+          app,
+          bucket: 'gs://b',
+          retry: const StorageRetryPolicy(operation: Duration(seconds: 5)),
+        );
+        expect(a, b);
+        expect(a.hashCode, b.hashCode);
+        expect(<FirebaseStorage>{a, b}, hasLength(1));
+        expect(a, isNot(make(app, bucket: 'other')));
+        expect(a, isNot(make(other)));
+        expect(a, isNot(make(app, emulatorHost: '127.0.0.1:9199')));
+        expect(
+          make(app, emulatorHost: 'LOCALHOST:9199'),
+          make(app, emulatorHost: 'localhost:9199'),
+        );
+        expect(
+          make(app, emulatorHost: 'localhost:9199').hashCode,
+          make(app, emulatorHost: 'LOCALHOST:9199').hashCode,
+        );
+      },
+    );
+  });
+
+  group('Cloud Workstations emulator', () {
+    test(
+      'a host ending in .cloudworkstations.dev is reached over https',
+      () async {
+        final FirebaseApp app = newApp();
+        final List<Recorded> requests = <Recorded>[];
+        final FirebaseStorage storage = storageWith(
+          app,
+          (Recorded r) => json(<String, Object?>{'name': 'o', 'bucket': 'b'}),
+          requests: requests,
+          emulatorHost: '9199-ws.cluster-x.Cloudworkstations.Dev:443',
+          mockUserToken: 'owner',
+        );
+        addTearDown(() async {
+          storage.close();
+          await app.delete();
+        });
+        await storage.ref('o').metadata();
+        expect(requests.single.url.scheme, 'https');
+        expect(
+          requests.single.url.host,
+          '9199-ws.cluster-x.cloudworkstations.dev',
+        );
+        expect(requests.single.url.port, 443);
+        expect(requests.single.headers['authorization'], 'Firebase owner');
+        expect(
+          storage
+              .refFromUrl(
+                'https://9199-ws.cluster-x.cloudworkstations.dev:443/v0/b/b/o/a',
+              )
+              .fullPath,
+          'a',
+        );
+      },
+    );
+
+    test('other emulator hosts stay on http', () async {
+      for (final String host in <String>[
+        '127.0.0.1:9199',
+        'cloudworkstations.dev:9199',
+        'a.cloudworkstations.dev.example.com:9199',
+        'acloudworkstations.dev:9199',
+      ]) {
+        final FirebaseApp app = newApp();
+        final List<Recorded> requests = <Recorded>[];
+        final FirebaseStorage storage = storageWith(
+          app,
+          (Recorded r) => json(<String, Object?>{'name': 'o', 'bucket': 'b'}),
+          requests: requests,
+          emulatorHost: host,
+        );
+        await storage.ref('o').metadata();
+        expect(requests.single.url.scheme, 'http', reason: host);
+        storage.close();
+        await app.delete();
+      }
     });
   });
 

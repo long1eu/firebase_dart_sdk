@@ -10,6 +10,7 @@ import '../exception.dart';
 import '../metadata.dart';
 import '../reference.dart';
 import '../request/requester.dart';
+import '../retry_policy.dart';
 import 'upload_source.dart';
 
 /// The state of an [UploadTask].
@@ -111,8 +112,9 @@ enum _Phase { running, pausing, paused, canceling, success, canceled, error }
 ///
 /// When a request fails with a network error or a retryable status (5xx, 408, 429), the task waits (1 s,
 /// doubling up to 64 s), asks the server how much it has, and goes on from there (with a 256 KiB chunk when
-/// chunked); it gives up with `retry-limit-exceeded` once the failures have lasted the `upload` time of the
-/// `StorageRetryPolicy`. A success resets both the wait and that time.
+/// chunked); it gives up with `retry-limit-exceeded` once the failures have lasted the `uploadChunk` time of the
+/// `StorageRetryPolicy` (60 seconds by default), or its `upload` time when that is shorter. A success resets both
+/// the wait and that time.
 ///
 /// At most `FirebaseStorage.maxConcurrentUploads` uploads of one instance run at once. A task over the limit
 /// waits its turn in [UploadState.running] with 0 bytes; [pause] and [cancel] work while it waits, and a
@@ -683,7 +685,11 @@ final class UploadTask {
   void _scheduleRetry(FirebaseStorageException error) {
     final DateTime now = _requester.now();
     final DateTime since = _failingSince ??= now;
-    if (now.difference(since) >= ref.storage.retry.upload) {
+    final StorageRetryPolicy retry = ref.storage.retry;
+    final Duration limit = retry.uploadChunk < retry.upload
+        ? retry.uploadChunk
+        : retry.upload;
+    if (now.difference(since) >= limit) {
       throw retryLimitExceeded(httpStatus: error.httpStatus, cause: error);
     }
     final Duration doubled = _retryWait * 2;

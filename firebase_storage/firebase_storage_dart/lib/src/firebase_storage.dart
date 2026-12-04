@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 
 import 'environment_stub.dart' if (dart.library.io) 'environment_io.dart';
 import 'location.dart';
+import 'loopback.dart';
 import 'reference.dart';
 import 'request/requester.dart';
 import 'retry_policy.dart';
@@ -43,7 +44,8 @@ import 'upload/upload_slots.dart';
 /// ```
 ///
 /// The configuration is fixed at construction; there is no instance cache, create one instance per bucket and
-/// keep it. Network errors and retryable responses are retried as [retry] says. [close] releases the HTTP
+/// keep it. Two instances are equal when they have the same [app] and [bucket] and send to the same server
+/// ([emulatorHost]), as the Android and iOS SDKs compare theirs; the other settings do not count. Network errors and retryable responses are retried as [retry] says. [close] releases the HTTP
 /// client.
 class FirebaseStorage {
   /// Creates an instance for a bucket of [app].
@@ -53,7 +55,9 @@ class FirebaseStorage {
   ///   (`gs://my-bucket/a`).
   /// * [emulatorHost] (`host:port`) sends the requests to the Cloud Storage emulator over plain HTTP; see
   ///   [emulatorHostFromEnvironment]. Anything else than a host and a port throws an [ArgumentError]. The
-  ///   tokens of the app are sent to it in clear text: set it only for an emulator you run.
+  ///   tokens of the app are sent to it in clear text: set it only for an emulator you run. A Cloud
+  ///   Workstations host (a name ending in `.cloudworkstations.dev`, as in Firebase Studio) is reached over
+  ///   HTTPS instead, as the JS SDK does.
   /// * [mockUserToken] is sent as the user token in place of the app's auth provider, as the
   ///   user of the requests. Only with [emulatorHost]; an
   ///   [ArgumentError] otherwise.
@@ -190,9 +194,22 @@ class FirebaseStorage {
   @internal
   late final Requester requester;
 
-  /// The scheme and host of the REST API: `https://firebasestorage.googleapis.com` or `http://<emulatorHost>`.
+  /// The scheme and host of the REST API: `https://firebasestorage.googleapis.com`, `http://<emulatorHost>`, or
+  /// `https://<emulatorHost>` for a Cloud Workstations host (see `isCloudWorkstationHost`).
   @internal
-  String get origin => emulatorHost == null ? 'https://$host' : 'http://$host';
+  String get origin => emulatorHost == null || isCloudWorkstationHost(host)
+      ? 'https://$host'
+      : 'http://$host';
+
+  @override
+  bool operator ==(Object other) =>
+      other is FirebaseStorage &&
+      other.app == app &&
+      other.bucket == bucket &&
+      other.origin.toLowerCase() == origin.toLowerCase();
+
+  @override
+  int get hashCode => Object.hash(app, bucket, origin.toLowerCase());
 
   /// The reference at [path] in [bucket]; the root of the bucket by default. Leading, trailing and repeated
   /// slashes are dropped. A URL is taken as a path; use [refFromUrl] for those.

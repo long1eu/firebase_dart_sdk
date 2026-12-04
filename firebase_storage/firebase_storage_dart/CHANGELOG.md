@@ -1,3 +1,15 @@
+## Unreleased
+
+- **A chunk of a resumable upload is retried for at most 60 seconds** by default: the new
+  `StorageRetryPolicy.uploadChunk`, as `maxChunkUploadRetry` of the Android SDK. The time starts at the chunk's first
+  failure and starts over after a chunk succeeds; it is capped by `upload`. Before, a failing chunk was retried for the
+  `upload` time (10 minutes). Pass `uploadChunk: Duration(minutes: 10)` for the earlier behaviour.
+- `FirebaseStorage` has `==` and `hashCode`: two instances are equal when they have the same app and bucket and send
+  to the same server (`emulatorHost`), as the Android and iOS SDKs compare theirs. The retry, timeout and chunk
+  settings do not count.
+- An `emulatorHost` whose host ends in `.cloudworkstations.dev` (Cloud Workstations, Firebase Studio) is reached over
+  HTTPS, as the JS SDK does; every other emulator still over HTTP.
+
 ## 0.2.2
 
 - A `FirebaseStorage` closes itself when its `firebase_app_dart` app is deleted (`FirebaseApp.onDeleteApp`), as the

@@ -97,8 +97,9 @@ class DartFirebaseStorage extends FirebaseStoragePlatform {
 
   /// Every client made for the FlutterFire app that [_incarnation] stands
   /// for: [_client] and those that a setter replaced while an operation or a
-  /// task still ran on them.
-  final Set<fs.FirebaseStorage> _clients = <fs.FirebaseStorage>{};
+  /// task still ran on them. By identity: a client equals another of the same
+  /// app, bucket and host, whatever its retry times.
+  final Set<fs.FirebaseStorage> _clients = Set<fs.FirebaseStorage>.identity();
 
   /// How many operations and tasks run on each client, by [track].
   final Map<fs.FirebaseStorage, int> _running =
