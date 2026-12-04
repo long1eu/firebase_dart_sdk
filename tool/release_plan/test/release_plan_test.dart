@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:release_plan/release_plan.dart';
 import 'package:test/test.dart';
 
@@ -38,6 +41,13 @@ class FakeGit implements Git {
   @override
   Future<String?> show(String ref, String path) async =>
       snapshots[_index(ref)][path];
+
+  @override
+  Future<List<int>?> showBytes(String ref, String path) async =>
+      switch (snapshots[_index(ref)][path]) {
+        final String s => utf8.encode(s),
+        null => null,
+      };
 
   @override
   Future<String?> tagCommit(String tag) async => tags[tag];
@@ -82,6 +92,30 @@ class FakePubDev implements PubDev {
   Future<String?> latestVersion(String package) async => versions[package];
 }
 
+/// pub.dev's archives: the files of `<package>-<version>`, relative to the package.
+class FakeArchives implements PubArchives {
+  final Map<String, Map<String, String>> archives =
+      <String, Map<String, String>>{};
+  final List<String> asked = <String>[];
+
+  @override
+  Future<Map<String, List<int>>?> files(String package, String version) async {
+    asked.add('$package-$version');
+    final Map<String, String>? files = archives['$package-$version'];
+    return files?.map(
+      (String path, String content) =>
+          MapEntry<String, List<int>>(path, utf8.encode(content)),
+    );
+  }
+}
+
+/// The published files of [dir] at [ref] of [git], as an archive of them.
+Map<String, String> archiveOf(FakeGit git, String ref) => <String, String>{
+  for (final MapEntry<String, String> e
+      in git.snapshots[git.ids.indexOf(ref)].entries)
+    if (e.key.startsWith('$dir/')) e.key.substring(dir.length + 1): e.value,
+};
+
 String pubspec(String name, String version, {String extra = ''}) =>
     'name: $name\nversion: $version\n$extra\nenvironment:\n  sdk: ^3.8.0\n';
 
@@ -106,6 +140,37 @@ FakeGit releasedRepo({String changelog = '## 0.3.0\n\n- First.\n'}) {
 Future<PackagePlan> planOf(FakeGit git, Map<String, String> pub) async {
   final Plan plan = await ReleasePlanner(git, FakePubDev(pub)).plan();
   return plan.packages.single;
+}
+
+/// A tar archive (ustar) of one file.
+List<int> ustar(String path, List<int> content, {int mode = 420}) {
+  final List<int> header = List<int>.filled(512, 0);
+  void put(int at, String text) {
+    final List<int> b = ascii.encode(text);
+    header.setRange(at, at + b.length, b);
+  }
+
+  String octal(int v, int width) =>
+      '${v.toRadixString(8).padLeft(width - 1, '0')}\u0000';
+  put(0, path);
+  put(100, octal(mode, 8));
+  put(108, octal(0, 8));
+  put(116, octal(0, 8));
+  put(124, octal(content.length, 12));
+  put(136, octal(0, 12));
+  put(148, '        ');
+  put(156, '0');
+  put(257, 'ustar\u0000');
+  put(263, '00');
+  final int sum = header.fold(0, (int a, int b) => a + b);
+  put(148, '${sum.toRadixString(8).padLeft(6, '0')}\u0000 ');
+  final int pad = (512 - content.length % 512) % 512;
+  return <int>[
+    ...header,
+    ...content,
+    ...List<int>.filled(pad, 0),
+    ...List<int>.filled(1024, 0),
+  ];
 }
 
 void main() {
@@ -195,6 +260,243 @@ void main() {
         ]);
         expect(plan.skipped.single.name, 'firebase_auth_dart');
       },
+    );
+  });
+
+  group('pub.dev archive base', () {
+    // A version published by hand from a later commit than the one that set the version (the case
+    // of _firebase_transport_dart 0.1.0): the version commit is stale, the archive is not.
+    FakeGit handPublished() {
+      final FakeGit git = FakeGit();
+      git.commit(<String, String?>{
+        '$dir/pubspec.yaml': pubspec('core_dart', '0.1.0'),
+        '$dir/lib/core_dart.dart': 'v1',
+        '$dir/CHANGELOG.md': '## 0.1.0\n\n- First.\n',
+        '$dir/test/t.dart': 't1',
+      });
+      // Published by hand from here.
+      git.commit(<String, String?>{
+        '$dir/lib/core_dart.dart': 'v2',
+        '$dir/CHANGELOG.md': '## 0.1.0\n\n- First, fixed.\n',
+      });
+      return git;
+    }
+
+    Future<PackagePlan> planWith(FakeGit git, FakeArchives archives) async =>
+        (await ReleasePlanner(
+          git,
+          FakePubDev(<String, String>{'core_dart': '0.1.0'}),
+          archives: archives,
+        ).plan()).packages.single;
+
+    test('no tag: compares with the archive, not the version commit', () async {
+      final FakeGit git = handPublished();
+      final FakeArchives archives = FakeArchives()
+        ..archives['core_dart-0.1.0'] = archiveOf(git, git.ids.last);
+      // Since then: the version and resolution lines, the CHANGELOG and a test, none published.
+      git.commit(<String, String?>{
+        '$dir/pubspec.yaml': pubspec(
+          'core_dart',
+          '0.1.1',
+        ).replaceFirst('\n\n', '\nresolution: workspace\n\n'),
+        '$dir/CHANGELOG.md': '## Unreleased\n\n- Nothing.\n\n## 0.1.0\n',
+        '$dir/test/t.dart': 't2',
+      });
+      final PackagePlan p = await planWith(git, archives);
+      expect(archives.asked, <String>['core_dart-0.1.0']);
+      expect(p.baseKind, BaseKind.pubArchive);
+      expect(p.baseLabel, 'pub.dev archive');
+      expect(p.status, 'unchanged');
+      expect(p.bookkeeping, <String>['$dir/CHANGELOG.md', '$dir/pubspec.yaml']);
+      expect(p.suggested, isNull);
+      // The version commit would have called lib/ changed.
+      final PackagePlan old = await planOf(git, <String, String>{
+        'core_dart': '0.1.0',
+      });
+      expect(old.baseKind, BaseKind.versionCommit);
+      expect(old.changed, <String>['$dir/lib/core_dart.dart']);
+    });
+
+    test('a changed, added or deleted published file is a change', () async {
+      final FakeGit git = handPublished();
+      final FakeArchives archives = FakeArchives()
+        ..archives['core_dart-0.1.0'] = <String, String>{
+          ...archiveOf(git, git.ids.last),
+          'lib/gone.dart': 'x',
+          'test/only_in_archive.dart': 'x',
+        };
+      git.commit(<String, String?>{
+        '$dir/lib/core_dart.dart': 'v3',
+        '$dir/lib/src/new.dart': 'n',
+        '$dir/README.md': 'r',
+      });
+      final PackagePlan p = await planWith(git, archives);
+      expect(p.changed, <String>[
+        '$dir/README.md',
+        '$dir/lib/core_dart.dart',
+        '$dir/lib/gone.dart',
+        '$dir/lib/src/new.dart',
+      ]);
+      expect(p.libChanged, 3);
+      expect(p.suggested, '0.1.1');
+    });
+
+    test('files pub leaves out are not compared', () async {
+      final FakeGit git = handPublished();
+      final FakeArchives archives = FakeArchives()
+        ..archives['core_dart-0.1.0'] = archiveOf(git, git.ids.last);
+      // Dot files and what a nested .gitignore (or .pubignore) leaves out are not in the archive.
+      git.commit(<String, String?>{
+        '$dir/example/.gitignore': 'build/\n',
+        '$dir/example/build/out.txt': 'x',
+        '$dir/example/gcp/.firebaserc': '{}',
+        '$dir/example/android/.pubignore': 'local.properties\n',
+        '$dir/example/android/.gitignore': 'ignored-because-pubignore-exists\n',
+        '$dir/example/android/local.properties': 'sdk.dir=x',
+        '$dir/example/main.dart': 'main',
+      });
+      final PackagePlan p = await planWith(git, archives);
+      expect(p.changed, <String>['$dir/example/main.dart']);
+    });
+
+    test('a tag is still the base, without a download', () async {
+      final FakeGit git = releasedRepo();
+      git.commit(<String, String?>{'$dir/lib/core_dart.dart': 'v2'});
+      final FakeArchives archives = FakeArchives();
+      final PackagePlan p = (await ReleasePlanner(
+        git,
+        FakePubDev(<String, String>{'core_dart': '0.3.0'}),
+        archives: archives,
+      ).plan()).packages.single;
+      expect(p.baseKind, BaseKind.tag);
+      expect(archives.asked, isEmpty);
+    });
+
+    test('no archive on pub.dev: the version commit', () async {
+      final FakeGit git = handPublished();
+      final PackagePlan p = await planWith(git, FakeArchives());
+      expect(p.baseKind, BaseKind.versionCommit);
+    });
+
+    test('the table and --check-tag say "pub.dev archive"', () async {
+      final FakeGit git = handPublished();
+      final FakeArchives archives = FakeArchives()
+        ..archives['core_dart-0.1.0'] = archiveOf(git, git.ids.first);
+      git.commit(<String, String?>{
+        '$dir/pubspec.yaml': pubspec('core_dart', '0.1.1'),
+      });
+      final StringBuffer out = StringBuffer();
+      final StringBuffer err = StringBuffer();
+      Future<int> go(List<String> args) => run(
+        args,
+        git: git,
+        pubDev: FakePubDev(<String, String>{'core_dart': '0.1.0'}),
+        archives: archives,
+        out: out,
+        err: err,
+      );
+      expect(await go(<String>[]), 0);
+      expect(out.toString(), contains('pub.dev archive'));
+      expect(await go(<String>['--check-tag', 'core_dart-v0.1.1']), 0);
+      expect(
+        out.toString(),
+        contains('changed since 0.1.0 (pub.dev archive), 1 in lib/'),
+      );
+    });
+  });
+
+  group('HttpPubArchives', () {
+    late HttpServer server;
+    late List<int> body;
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((HttpRequest r) {
+        r.response.add(body);
+        r.response.close();
+      });
+    });
+    tearDown(() => server.close(force: true));
+
+    List<String> tempDirs() => Directory.systemTemp
+        .listSync()
+        .where((FileSystemEntity e) => e.path.contains('release_plan_archive_'))
+        .map((FileSystemEntity e) => e.path)
+        .toList();
+
+    test('reads the files of an archive and deletes the folder', () async {
+      final Directory src = await Directory.systemTemp.createTemp('rp_src_');
+      addTearDown(() => src.delete(recursive: true));
+      await File('${src.path}/lib/a.dart').create(recursive: true);
+      await File('${src.path}/lib/a.dart').writeAsString('a');
+      final String tgz = '${src.path}.tgz';
+      expect(
+        (await Process.run('tar', <String>[
+          '-czf',
+          tgz,
+          '-C',
+          src.path,
+          'lib',
+        ])).exitCode,
+        0,
+      );
+      addTearDown(() => File(tgz).delete());
+      body = await File(tgz).readAsBytes();
+      final List<String> before = tempDirs();
+      final HttpPubArchives archives = HttpPubArchives(
+        host: 'http://${server.address.host}:${server.port}',
+      );
+      addTearDown(archives.close);
+      final Map<String, List<int>>? files = await archives.files('p', '1.0.0');
+      expect(files!.keys, <String>['lib/a.dart']);
+      expect(tempDirs(), before);
+    });
+
+    test(
+      'a broken archive is the tool error, and the folder is deleted',
+      () async {
+        body = utf8.encode('not a tarball');
+        final List<String> before = tempDirs();
+        final HttpPubArchives archives = HttpPubArchives(
+          host: 'http://${server.address.host}:${server.port}',
+        );
+        addTearDown(archives.close);
+        await expectLater(
+          archives.files('p', '1.0.0'),
+          throwsA(
+            isA<ReleasePlanException>().having(
+              (ReleasePlanException e) => e.message,
+              'message',
+              contains('tar could not extract'),
+            ),
+          ),
+        );
+        expect(tempDirs(), before);
+      },
+    );
+
+    test(
+      'a file it cannot read is the tool error',
+      () async {
+        // An archive whose one file has mode 000: tar extracts it, reading it fails.
+        body = gzip.encode(ustar('lib/secret.dart', utf8.encode('x'), mode: 0));
+        final HttpPubArchives archives = HttpPubArchives(
+          host: 'http://${server.address.host}:${server.port}',
+        );
+        addTearDown(archives.close);
+        final List<String> before = tempDirs();
+        await expectLater(
+          archives.files('p', '1.0.0'),
+          throwsA(
+            isA<ReleasePlanException>().having(
+              (ReleasePlanException e) => e.message,
+              'message',
+              contains('Cannot read the archive'),
+            ),
+          ),
+        );
+        expect(tempDirs(), before);
+      },
+      skip: Platform.isWindows ? 'needs POSIX file modes' : false,
     );
   });
 

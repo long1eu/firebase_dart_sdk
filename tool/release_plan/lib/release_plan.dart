@@ -37,6 +37,14 @@ abstract interface class PubDev {
   Future<String?> latestVersion(String package);
 }
 
+/// The archives pub.dev serves for each published version.
+abstract interface class PubArchives {
+  /// The files of the archive of [package] [version] (`https://pub.dev/api/archives/<package>-<version>.tar.gz`),
+  /// by path relative to the package (with `/`), or null when pub.dev has no such archive (HTTP
+  /// 404). Throws on any other failure.
+  Future<Map<String, List<int>>?> files(String package, String version);
+}
+
 /// The git commands the tool needs.
 abstract interface class Git {
   /// Every file path at [ref].
@@ -44,6 +52,9 @@ abstract interface class Git {
 
   /// The content of [path] at [ref], or null when it does not exist there.
   Future<String?> show(String ref, String path);
+
+  /// The bytes of [path] at [ref], or null when it does not exist there.
+  Future<List<int>?> showBytes(String ref, String path);
 
   /// The commit the tag points at, or null when there is no such tag.
   Future<String?> tagCommit(String tag);
@@ -155,6 +166,64 @@ class PubIgnore {
   }
 }
 
+/// What pub puts in a package's archive, among the files git has: no file with a path segment that
+/// starts with a dot, and nothing that a `.pubignore` (or, in a folder without one, a `.gitignore`)
+/// of the package or of a folder in it leaves out. The rules of a nested file apply to the paths
+/// below its folder.
+class PublishFilter {
+  PublishFilter(this._ignores);
+
+  /// The ignore files of the package at [ref], read through [git]; [files] are the paths of the
+  /// repository at [ref].
+  static Future<PublishFilter> read(
+    Git git,
+    String ref,
+    String packageDir,
+    Iterable<String> files,
+  ) async {
+    final String prefix = '$packageDir/';
+    final Map<String, String> pubignores = <String, String>{};
+    final Map<String, String> gitignores = <String, String>{};
+    for (final String f in files) {
+      if (!f.startsWith(prefix)) continue;
+      final String rel = f.substring(prefix.length);
+      final int slash = rel.lastIndexOf('/');
+      final String dir = slash < 0 ? '' : rel.substring(0, slash);
+      final String base = rel.substring(slash + 1);
+      if (base == '.pubignore') pubignores[dir] = f;
+      if (base == '.gitignore') gitignores[dir] = f;
+    }
+    final Map<String, PubIgnore> ignores = <String, PubIgnore>{};
+    for (final String dir in <String>{...pubignores.keys, ...gitignores.keys}) {
+      final String? text = await git.show(
+        ref,
+        pubignores[dir] ?? gitignores[dir]!,
+      );
+      if (text != null) ignores[dir] = PubIgnore.parse(text);
+    }
+    return PublishFilter(ignores);
+  }
+
+  /// A filter with only the dot rule.
+  static final PublishFilter none = PublishFilter(const <String, PubIgnore>{});
+
+  final Map<String, PubIgnore> _ignores;
+
+  /// Whether pub publishes [rel] (relative to the package, with `/`).
+  bool publishes(String rel) {
+    if (rel.split('/').any((String s) => s.startsWith('.'))) return false;
+    for (final MapEntry<String, PubIgnore> e in _ignores.entries) {
+      if (e.key.isEmpty) {
+        if (e.value.ignores(rel)) return false;
+      } else if (rel.startsWith('${e.key}/') &&
+          e.value.ignores(rel.substring(e.key.length + 1))) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
 class _IgnoreRule {
   _IgnoreRule(this.pattern, this.negated, this.dirOnly, this.anchored);
 
@@ -232,6 +301,37 @@ final RegExp _unreleasedHeading = RegExp(
   r'^##\s+(?:\[?unreleased\]?|\(unreleased\)|(\d+\.\d+\.\d+\S*)\s+\(unreleased\))\s*$',
   caseSensitive: false,
 );
+
+/// The placeholder entry that bump.dart puts in a CHANGELOG section it had to add; the round
+/// refuses to publish a section that still has it.
+const String changelogPlaceholder = '- TODO: describe this release.';
+
+/// The line index of the `## <version>` heading of [lines] (`## 0.3.6`, `## [0.3.6] - date`), not
+/// one that still says `(unreleased)`; -1 when there is none.
+int versionHeadingLine(List<String> lines, String version) {
+  final RegExp heading = RegExp('^## \\[?${RegExp.escape(version)}\\]?( |\$)');
+  return lines.indexWhere(
+    (String l) =>
+        heading.hasMatch(l) && !l.toLowerCase().contains('(unreleased)'),
+  );
+}
+
+/// The lines under the `## <version>` heading of [changelog] up to the next `## ` heading, or null
+/// when [versionHeadingLine] finds none.
+List<String>? versionSection(String changelog, String version) {
+  final List<String> lines = const LineSplitter().convert(changelog);
+  final int at = versionHeadingLine(lines, version);
+  if (at < 0) return null;
+  final List<String> body = <String>[];
+  for (int i = at + 1; i < lines.length && !lines[i].startsWith('## '); i++) {
+    body.add(lines[i]);
+  }
+  return body;
+}
+
+/// Whether [line] is a `## Unreleased`, `## (unreleased)` or `## x.y.z (unreleased)` heading.
+bool isUnreleasedHeading(String line) =>
+    _unreleasedHeading.hasMatch(line.trim());
 
 /// The `## Unreleased`, `## (unreleased)` or `## x.y.z (unreleased)` section of [changelog]. When
 /// there is none and [preparedVersion] is given, the `## <preparedVersion>` section: a release that
@@ -348,8 +448,12 @@ enum BaseKind {
   /// The `<package>-v<version>` tag.
   tag,
 
-  /// The commit that set `version: <version>` in the pubspec.
+  /// The commit that set `version: <version>` in the pubspec (only without [PubArchives]).
   versionCommit,
+
+  /// The archive of the version on pub.dev: there is no tag, so the commit it was published from is
+  /// not known (a version published by hand may come from any commit).
+  pubArchive,
 }
 
 /// What the tool found for one package.
@@ -373,7 +477,8 @@ class PackagePlan {
   /// The latest version on pub.dev, or null when the package is not on pub.dev.
   final String? pubVersion;
 
-  /// The commit the comparison starts at, or null when none was found.
+  /// The commit the comparison starts at, or null when none was found. For a [BaseKind.pubArchive]
+  /// base, `<package>-<version>.tar.gz`.
   final String? base;
   final BaseKind? baseKind;
 
@@ -399,6 +504,10 @@ class PackagePlan {
   final List<String> flags;
 
   bool get onPubDev => pubVersion != null;
+
+  /// The base for a message: the short commit, or "pub.dev archive".
+  String get baseLabel =>
+      baseKind == BaseKind.pubArchive ? 'pub.dev archive' : _short(base ?? '-');
 
   /// The changed files under lib/.
   int get libChanged =>
@@ -468,17 +577,24 @@ class TagCheck {
 
 /// Computes the plan from [git] at [ref] and the versions on [pubDev].
 class ReleasePlanner {
-  ReleasePlanner(this.git, this.pubDev, {this.ref = 'HEAD'});
+  ReleasePlanner(this.git, this.pubDev, {this.ref = 'HEAD', this.archives});
 
   final Git git;
   final PubDev pubDev;
   final String ref;
 
+  /// The archives of pub.dev, the base of a version without a tag. Without it, such a version is
+  /// compared with the commit that set its version in the pubspec (the tests that do not need the
+  /// archives).
+  final PubArchives? archives;
+
+  late final Future<List<String>> _files = git.listFiles(ref);
+
   /// The packages of the repository at [ref] that may be published: a `<folder>/<package>/pubspec.yaml`
   /// with a version and no `publish_to: none`, outside [unreleasedFolders] and [notReleasedFromHere].
   Future<(List<Package>, List<Skipped>)> packages() async {
     final List<String> pubspecs =
-        (await git.listFiles(ref))
+        (await _files)
             .where(
               (String f) =>
                   RegExp(r'^[^/]+/[^/]+/pubspec\.yaml$').hasMatch(f) &&
@@ -541,8 +657,31 @@ class ReleasePlanner {
       );
     }
 
+    final PublishFilter ignore = await PublishFilter.read(
+      git,
+      ref,
+      package.dir,
+      await _files,
+    );
     String? base = await git.tagCommit('${package.name}-v$pubVersion');
     BaseKind? kind = base == null ? null : BaseKind.tag;
+    List<String>? diff;
+    String? archivedPubspec;
+    if (base == null && archives != null) {
+      final Map<String, List<int>>? files = await archives!.files(
+        package.name,
+        pubVersion,
+      );
+      if (files != null) {
+        base = '${package.name}-$pubVersion.tar.gz';
+        kind = BaseKind.pubArchive;
+        diff = await _archiveDiff(package, files, ignore);
+        archivedPubspec = switch (files['pubspec.yaml']) {
+          final List<int> bytes => utf8.decode(bytes, allowMalformed: true),
+          null => null,
+        };
+      }
+    }
     if (base == null) {
       base = await _versionCommit(package, pubVersion);
       if (base != null) kind = BaseKind.versionCommit;
@@ -558,25 +697,22 @@ class ReleasePlanner {
       );
     }
 
-    final PubIgnore ignore = switch (await git.show(
-      ref,
-      '${package.dir}/.pubignore',
-    )) {
-      final String text => PubIgnore.parse(text),
-      null => PubIgnore.none,
-    };
-    final List<String> diff = await git.changedFiles(base, ref, <String>[
+    diff ??= await git.changedFiles(base, ref, <String>[
       for (final String p in publishedPaths) '${package.dir}/$p',
     ]);
     final List<String> changed = <String>[];
     final List<String> bookkeeping = <String>[];
     for (final String file in diff) {
       final String rel = file.substring(package.dir.length + 1);
-      if (ignore.ignores(rel)) continue;
+      if (!ignore.publishes(rel)) continue;
       if (rel == 'CHANGELOG.md') {
         bookkeeping.add(file);
       } else if (rel == 'pubspec.yaml' &&
-          await _onlyVersionOrResolutionChanged(file, base)) {
+          await _onlyVersionOrResolutionChanged(
+            file,
+            kind == BaseKind.pubArchive ? null : base,
+            archivedPubspec,
+          )) {
         bookkeeping.add(file);
       } else {
         changed.add(file);
@@ -637,11 +773,43 @@ class ReleasePlanner {
     return found;
   }
 
-  Future<bool> _onlyVersionOrResolutionChanged(String path, String base) async {
-    final String? before = await git.show(base, path);
+  Future<bool> _onlyVersionOrResolutionChanged(
+    String path,
+    String? base,
+    String? archived,
+  ) async {
+    final String? before = base == null ? archived : await git.show(base, path);
     final String? after = await git.show(ref, path);
     if (before == null || after == null) return false;
     return _withoutVersion(before) == _withoutVersion(after);
+  }
+
+  /// The published files of [package] at [ref] that differ from the pub.dev archive [archive]
+  /// (paths relative to the repository root), counting only [publishedPaths] that [ignore] keeps.
+  Future<List<String>> _archiveDiff(
+    Package package,
+    Map<String, List<int>> archive,
+    PublishFilter ignore,
+  ) async {
+    bool compared(String rel) =>
+        publishedPaths.any((String p) => rel == p || rel.startsWith('$p/'));
+    final String prefix = '${package.dir}/';
+    // pub already filtered the archive; the repository side gets the same rules here.
+    final Set<String> rels = <String>{
+      for (final String f in await _files)
+        if (f.startsWith(prefix) &&
+            compared(f.substring(prefix.length)) &&
+            ignore.publishes(f.substring(prefix.length)))
+          f.substring(prefix.length),
+      for (final String rel in archive.keys)
+        if (compared(rel)) rel,
+    };
+    final List<String> diff = <String>[];
+    for (final String rel in rels.toList()..sort()) {
+      final List<int>? here = await git.showBytes(ref, '$prefix$rel');
+      if (!_sameBytes(here, archive[rel])) diff.add('$prefix$rel');
+    }
+    return diff;
   }
 
   /// Checks a `<package>-v<version>` tag before it is published: the version is the pubspec version
@@ -688,14 +856,14 @@ class ReleasePlanner {
       return TagCheck(
         false,
         '$name has no changes in its published files since ${plan.pubVersion} '
-        '(${_short(plan.base!)})$more',
+        '(${plan.baseLabel})$more',
         plan,
       );
     }
     return TagCheck(
       true,
       '$name $version: ${plan.changed.length} published files changed since '
-      '${plan.pubVersion} (${_short(plan.base!)}), ${plan.libChanged} in lib/',
+      '${plan.pubVersion} (${plan.baseLabel}), ${plan.libChanged} in lib/',
       plan,
     );
   }
@@ -703,6 +871,15 @@ class ReleasePlanner {
 
 String _short(String commit) =>
     commit.length > 10 ? commit.substring(0, 10) : commit;
+
+bool _sameBytes(List<int>? a, List<int>? b) {
+  if (a == null || b == null) return a == b;
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Output
@@ -733,7 +910,11 @@ String formatTable(Plan plan) {
           : '${p.suggested} (${p.kind!.label})',
       p.base == null
           ? '-'
-          : '${_short(p.base!)}${p.baseKind == BaseKind.tag ? ' tag' : ' version commit'}',
+          : switch (p.baseKind) {
+              BaseKind.tag => '${_short(p.base!)} tag',
+              BaseKind.pubArchive => 'pub.dev archive',
+              _ => '${_short(p.base!)} version commit',
+            },
       p.status,
     ]);
   }
@@ -819,6 +1000,17 @@ class ProcessGit implements Git {
   }
 
   @override
+  Future<List<int>?> showBytes(String ref, String path) async {
+    final ProcessResult r = await Process.run(
+      'git',
+      <String>['show', '$ref:$path'],
+      workingDirectory: root,
+      stdoutEncoding: null,
+    );
+    return r.exitCode == 0 ? r.stdout as List<int> : null;
+  }
+
+  @override
   Future<String?> tagCommit(String tag) async {
     final ProcessResult r = await _git(<String>[
       'rev-parse',
@@ -898,6 +1090,96 @@ class HttpPubDev implements PubDev {
   void close() => _client.close(force: true);
 }
 
+/// [PubArchives] over HTTPS: downloads the archive into a new temporary directory, extracts it with
+/// `tar`, reads the files and deletes the directory.
+class HttpPubArchives implements PubArchives {
+  HttpPubArchives({this.host = 'https://pub.dev'});
+
+  final String host;
+  final HttpClient _client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 20)
+    ..userAgent = 'release_plan (firebase_dart_sdk tool)';
+
+  @override
+  Future<Map<String, List<int>>?> files(String package, String version) async {
+    final Uri uri = Uri.parse('$host/api/archives/$package-$version.tar.gz');
+    final Directory temp;
+    try {
+      temp = await Directory.systemTemp.createTemp('release_plan_archive_');
+    } on FileSystemException catch (e) {
+      throw ReleasePlanException(
+        'Cannot make a temporary folder for $uri: ${e.message} (${e.path})',
+      );
+    }
+    try {
+      final File archive = File('${temp.path}/archive.tar.gz');
+      try {
+        final HttpClientRequest request = await _client.getUrl(uri);
+        final HttpClientResponse response = await request.close().timeout(
+          const Duration(seconds: 30),
+        );
+        if (response.statusCode == 404) {
+          await response.drain<void>();
+          return null;
+        }
+        if (response.statusCode != 200) {
+          await response.drain<void>();
+          throw ReleasePlanException(
+            'pub.dev answered ${response.statusCode} for $uri',
+          );
+        }
+        await response
+            .pipe(archive.openWrite())
+            .timeout(const Duration(minutes: 2));
+      } on ReleasePlanException {
+        rethrow;
+      } on Object catch (e) {
+        throw ReleasePlanException('Cannot download $uri: $e');
+      }
+      final Directory out = Directory('${temp.path}/files');
+      await out.create();
+      final ProcessResult tar = await Process.run('tar', <String>[
+        '-xzf',
+        archive.path,
+        '-C',
+        out.path,
+      ]);
+      if (tar.exitCode != 0) {
+        throw ReleasePlanException(
+          'tar could not extract $uri: ${(tar.stderr as String).trim()}',
+        );
+      }
+      final Map<String, List<int>> files = <String, List<int>>{};
+      await for (final FileSystemEntity e in out.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (e is! File) continue;
+        final String rel = e.path
+            .substring(out.path.length + 1)
+            .replaceAll(Platform.pathSeparator, '/');
+        files[rel] = await e.readAsBytes();
+      }
+      return files;
+    } on FileSystemException catch (e) {
+      throw ReleasePlanException(
+        'Cannot read the archive $uri in ${temp.path}: ${e.message} (${e.path})',
+      );
+    } on ProcessException catch (e) {
+      throw ReleasePlanException('Cannot run tar for $uri: ${e.message}');
+    } finally {
+      try {
+        await temp.delete(recursive: true);
+      } on Object catch (e) {
+        // Never hide the result or the first error; say what is left behind.
+        stderr.writeln('release_plan: could not delete ${temp.path}: $e');
+      }
+    }
+  }
+
+  void close() => _client.close(force: true);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Command line
 
@@ -923,6 +1205,7 @@ Future<int> run(
   List<String> args, {
   Git? git,
   PubDev? pubDev,
+  PubArchives? archives,
   StringSink? out,
   StringSink? err,
 }) async {
@@ -964,6 +1247,7 @@ Future<int> run(
   }
 
   HttpPubDev? http;
+  HttpPubArchives? httpArchives;
   try {
     if (git == null) {
       final ProcessResult top = await Process.run('git', <String>[
@@ -975,8 +1259,16 @@ Future<int> run(
       }
       git = ProcessGit((top.stdout as String).trim());
     }
-    pubDev ??= http = HttpPubDev();
-    final ReleasePlanner planner = ReleasePlanner(git, pubDev, ref: ref);
+    if (pubDev == null) {
+      pubDev = http = HttpPubDev();
+      archives ??= httpArchives = HttpPubArchives();
+    }
+    final ReleasePlanner planner = ReleasePlanner(
+      git,
+      pubDev,
+      ref: ref,
+      archives: archives,
+    );
     if (tag != null) {
       final TagCheck check = await planner.checkTag(tag);
       if (json) {
@@ -1007,5 +1299,6 @@ Future<int> run(
     return 2;
   } finally {
     http?.close();
+    httpArchives?.close();
   }
 }

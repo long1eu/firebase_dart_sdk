@@ -129,10 +129,7 @@ void main() {
 
   test('the README has Dart snippets to check', () {
     expect(
-      RegExp(
-        r'^Future<void> readme_',
-        multiLine: true,
-      ).allMatches(generate()),
+      RegExp(r'^Future<void> readme_', multiLine: true).allMatches(generate()),
       hasLength(greaterThanOrEqualTo(6)),
     );
   });
@@ -182,7 +179,8 @@ String _slug(String heading) => heading
 /// key); a second block with the same name is an error.
 String _snippetName(String prefix, String key, Map<String, String> names) {
   final String local = key.substring(key.indexOf('#') + 1);
-  final String name = '${prefix}_${local.replaceAll(RegExp('[^A-Za-z0-9]'), '_')}';
+  final String name =
+      '${prefix}_${local.replaceAll(RegExp('[^A-Za-z0-9]'), '_')}';
   final String? other = names[name];
   if (other != null) {
     throw StateError(
