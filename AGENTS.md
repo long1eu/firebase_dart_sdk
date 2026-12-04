@@ -75,7 +75,12 @@ In `cloud_firestore/cloud_firestore_dart`:
       UPDATE_GOLDEN=1 dart test test/unit/api/readme_snippets_test.dart
       dart analyze test/readme
 
-  Fix what the analyzer reports in the Markdown, not in the generated file. Blocks fenced as
+  Fix what the analyzer reports in the Markdown, not in the generated file. Every snippet test
+  (here and in the other packages) keys a block by the GitHub anchor of the heading above it and
+  its number under that heading (`README.md#offline-cache/2`, function or file
+  `readme_offline_cache_2`), never by line: adding lines renames nothing, renaming a heading or
+  adding a block above one under the same heading does (regenerate). Two blocks with the same name
+  fail the test. Per-block settings (`_extraImports` and the like) use the same keys. Blocks fenced as
   `dart lite` are checked against `lite.dart`; other info strings are not compiled. The Realtime
   Database guides (`database.md`, `database_flutter.md`) are compiled by the snippet tests of the
   database packages, `remote_config.md` by the snippet test of `firebase_remote_config_dart`,

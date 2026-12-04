@@ -16,8 +16,8 @@ late FirebaseApp app;
 late AnalyticsStore store;
 late FirebaseAnalytics analytics;
 
-// README.md:21
-Future<void> analyticsReadmeLine21() async {
+// README.md#use/1
+Future<void> analyticsReadme_use_1() async {
   Future<void> main() async {
     final FirebaseApp app = await Firebase.initializeApp(
       options: const FirebaseOptions(
@@ -36,8 +36,8 @@ Future<void> analyticsReadmeLine21() async {
   }
 }
 
-// README.md:76
-Future<void> analyticsReadmeLine76() async {
+// README.md#experimental-the-gtag-transport/1
+Future<void> analyticsReadme_experimental_the_gtag_transport_1() async {
   final FirebaseAnalytics gtag = FirebaseAnalytics(
     app,
     transport: AnalyticsTransport.gtag(measurementId: 'G-XXXXXXXXXX'),
@@ -45,8 +45,8 @@ Future<void> analyticsReadmeLine76() async {
   await gtag.logEvent(name: 'level_up', parameters: <String, Object>{'level': 3});
 }
 
-// ../../docs/guides/analytics.md:69
-Future<void> analyticsGuideLine69() async {
+// ../../docs/guides/analytics.md#set-up/1
+Future<void> analyticsGuide_set_up_1() async {
   Future<FirebaseAnalytics> create() async {
     final FirebaseApp app = await Firebase.initializeApp(
       options: const FirebaseOptions(
@@ -63,8 +63,8 @@ Future<void> analyticsGuideLine69() async {
   }
 }
 
-// ../../docs/guides/analytics.md:95
-Future<void> analyticsGuideLine95() async {
+// ../../docs/guides/analytics.md#the-store/1
+Future<void> analyticsGuide_the_store_1() async {
   FirebaseAnalytics withFiles(FirebaseApp app) {
     final String home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
     return FirebaseAnalytics(
@@ -75,16 +75,16 @@ Future<void> analyticsGuideLine95() async {
   }
 }
 
-// ../../docs/guides/analytics.md:117
-Future<void> analyticsGuideLine117() async {
+// ../../docs/guides/analytics.md#log-events/1
+Future<void> analyticsGuide_log_events_1() async {
   Future<void> logging(FirebaseAnalytics analytics) async {
     await analytics.logEvent(name: 'level_up', parameters: <String, Object?>{'level': 3, 'character': 'mage'});
     await analytics.logScreenView(screenName: 'home', screenClass: 'HomeScreen');
   }
 }
 
-// ../../docs/guides/analytics.md:132
-Future<void> analyticsGuideLine132() async {
+// ../../docs/guides/analytics.md#user-id-user-properties-default-parameters/1
+Future<void> analyticsGuide_user_id_user_properties_default_parameters_1() async {
   Future<void> userState(FirebaseAnalytics analytics) async {
     await analytics.setUserId('user-1234'); // not an email address or other personal data
     await analytics.setUserProperty(name: 'plan', value: 'free'); // a null value removes it
@@ -92,8 +92,8 @@ Future<void> analyticsGuideLine132() async {
   }
 }
 
-// ../../docs/guides/analytics.md:145
-Future<void> analyticsGuideLine145() async {
+// ../../docs/guides/analytics.md#consent-and-the-collection-switch/1
+Future<void> analyticsGuide_consent_and_the_collection_switch_1() async {
   Future<void> privacy(FirebaseAnalytics analytics) async {
     await analytics.setAnalyticsCollectionEnabled(false); // drops the queue and stops sending
     await analytics.setConsent(
@@ -107,23 +107,23 @@ Future<void> analyticsGuideLine145() async {
   }
 }
 
-// ../../docs/guides/analytics.md:175
-Future<void> analyticsGuideLine175() async {
+// ../../docs/guides/analytics.md#sessions-and-engagement/1
+Future<void> analyticsGuide_sessions_and_engagement_1() async {
   void lifecycle(FirebaseAnalytics analytics, bool inForeground) {
     analytics.setAppActive(inForeground);
   }
 }
 
-// ../../docs/guides/analytics.md:183
-Future<void> analyticsGuideLine183() async {
+// ../../docs/guides/analytics.md#send-and-close/1
+Future<void> analyticsGuide_send_and_close_1() async {
   Future<void> finish(FirebaseAnalytics analytics) async {
     await analytics.flush(); // send what is queued now; never throws
     await analytics.close(); // flush, save, release the HTTP client
   }
 }
 
-// ../../docs/guides/analytics.md:212
-Future<void> analyticsGuideLine212() async {
+// ../../docs/guides/analytics.md#errors/1
+Future<void> analyticsGuide_errors_1() async {
   Future<void> safeLog(FirebaseAnalytics analytics, String name) async {
     try {
       await analytics.logEvent(name: name);

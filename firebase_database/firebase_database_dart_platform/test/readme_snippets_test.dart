@@ -16,7 +16,13 @@
 // [_defaultImports]. A block fenced as ```dart before (code of another SDK) is skipped.
 //
 // A block that imports a package this package does not depend on cannot be analyzed here; list
-// its path and line in [_needsOtherPackages] (the guide or README still shows it as it is).
+// its key in [_needsOtherPackages] (the guide or README still shows it as it is).
+//
+// Blocks are keyed by the Markdown heading above them, never by line, so that moving lines renames
+// nothing: `README.md#offline-cache/2` is the second checked block under "## Offline cache" (the
+// GitHub anchor of the heading; `top` above the first one). The generated Dart name is the prefix
+// of the document plus anchor and number (`readme_offline_cache_2`); two blocks with the same name
+// fail the test. See [_snippetKeys].
 @TestOn('vm')
 library;
 
@@ -33,13 +39,13 @@ const Map<String, String> _readmes = <String, String>{
 /// Directory of the generated files.
 const String _generatedDir = 'test/readme';
 
-/// Blocks (`path:line`) that use a package that is not a dependency of this package.
+/// Blocks (keys, see [_snippetKeys]) that use a package that is not a dependency of this package.
 const Set<String> _needsOtherPackages = <String>{};
 
 /// Blocks of route B (the client's own Dart API) without an import line: they use the client, and
 /// the `database` of the block before them.
 const Set<String> _clientBlocks = <String>{
-  '../../docs/guides/database_flutter.md:222',
+  '../../docs/guides/database_flutter.md#the-mapping/1',
 };
 
 /// What a snippet may assume to exist.
@@ -61,14 +67,14 @@ const List<String> _clientImports = <String>[
 
 /// Imports added to the defaults of a block that names other packages.
 const Map<String, List<String>> _extraImports = <String, List<String>>{
-  'README.md:73': <String>[
+  'README.md#the-signed-in-user/1': <String>[
     "import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';",
   ],
-  'README.md:112': <String>[
+  'README.md#app-check/1': <String>[
     "import 'package:firebase_app_check/firebase_app_check.dart';",
     "import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';",
   ],
-  'README.md:87': <String>[
+  'README.md#the-signed-in-user/2': <String>[
     "import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';",
   ],
 };
@@ -86,13 +92,17 @@ final RegExp _classStart = RegExp(r'^(abstract\s+|final\s+)?class\s');
 /// File name (inside [_generatedDir]) to content.
 Map<String, String> generate() {
   final Map<String, String> files = <String, String>{};
+  final Map<String, String> names = <String, String>{};
+  final Set<String> seen = <String>{};
   _readmes.forEach((String path, String prefix) {
     final List<String> lines = File(path).readAsLinesSync();
+    final Map<int, String> keys = _snippetKeys(path, lines, _open);
     for (int i = 0; i < lines.length; i++) {
       if (!_open.hasMatch(lines[i])) {
         continue;
       }
-      final int start = i + 1;
+      final String key = keys[i]!;
+      seen.add(key);
       final Set<String> imports = <String>{};
       final List<String> declarations = <String>[];
       final List<String> body = <String>[];
@@ -112,7 +122,7 @@ Map<String, String> generate() {
           body.add(line.isEmpty ? '' : '  $line');
         }
       }
-      if (_needsOtherPackages.contains('$path:$start')) {
+      if (_needsOtherPackages.contains(key)) {
         continue;
       }
       while (body.isNotEmpty && body.first.isEmpty) {
@@ -121,7 +131,7 @@ Map<String, String> generate() {
       while (body.isNotEmpty && body.last.isEmpty) {
         body.removeLast();
       }
-      final bool client = _clientBlocks.contains('$path:$start');
+      final bool client = _clientBlocks.contains(key);
       final bool usesContext = body.any(
         (String l) => l.contains('DefaultFirebaseOptions'),
       );
@@ -130,10 +140,11 @@ Map<String, String> generate() {
                 ? imports.toList()
                 : <String>[
                     ...(client ? _clientImports : _defaultImports),
-                    ...?_extraImports['$path:$start'],
+                    ...?_extraImports[key],
                   ])
             ..sort();
-      files['${prefix}_line$start.dart'] = <String>[
+      final String name = _snippetName(prefix, key, names);
+      files['$name.dart'] = <String>[
         '// GENERATED from the docs by test/readme_snippets_test.dart. Do not edit: change the',
         '// document and regenerate (see that file).',
         '//',
@@ -145,16 +156,24 @@ Map<String, String> generate() {
         ...sortedImports,
         '',
         if (usesContext) ...<String>[_contextImport, '', _context],
-        '// $path:$start',
+        '// $key',
         if (client) 'late FirebaseDatabase database;',
         ...declarations,
-        'Future<void> ${prefix}Line$start() async {',
+        'Future<void> $name() async {',
         ...body,
         '}',
         '',
       ].join('\n');
     }
   });
+  final Set<String> unknown = <String>{
+    ..._needsOtherPackages,
+    ..._clientBlocks,
+    ..._extraImports.keys,
+  }.difference(seen);
+  if (unknown.isNotEmpty) {
+    throw StateError('No snippet has the key $unknown; see [_snippetKeys].');
+  }
   return files;
 }
 
@@ -254,4 +273,59 @@ String _dart() {
     return '${exe.substring(0, cache)}/bin/cache/dart-sdk/bin/dart';
   }
   return 'dart';
+}
+
+final RegExp _headingLine = RegExp(r'^ {0,3}#{1,6}\s+(.*?)(\s+#+)?\s*$');
+final RegExp _anyFence = RegExp(r'^\s*(```|~~~)');
+
+/// The key of each block of [lines] (the Markdown file at [path]) whose opening fence matches
+/// [open], by the index of that fence.
+Map<int, String> _snippetKeys(String path, List<String> lines, RegExp open) {
+  final Map<int, String> keys = <int, String>{};
+  final Map<String, int> anchors = <String, int>{};
+  String anchor = 'top';
+  int block = 0;
+  for (int i = 0; i < lines.length; i++) {
+    final RegExpMatch? fence = _anyFence.firstMatch(lines[i]);
+    if (fence != null) {
+      if (open.hasMatch(lines[i])) {
+        keys[i] = '$path#$anchor/${++block}';
+      }
+      final RegExp close = RegExp('^\\s*${fence[1]}\\s*\$');
+      for (i++; i < lines.length && !close.hasMatch(lines[i]); i++) {}
+      continue;
+    }
+    final RegExpMatch? heading = _headingLine.firstMatch(lines[i]);
+    if (heading != null) {
+      final String slug = _slug(heading[1]!);
+      final int seen = anchors[slug] ?? 0;
+      anchors[slug] = seen + 1;
+      anchor = seen == 0 ? slug : '$slug-$seen';
+      block = 0;
+    }
+  }
+  return keys;
+}
+
+/// [heading] turned into an anchor the way GitHub does it.
+String _slug(String heading) => heading
+    .replaceAllMapped(RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (Match m) => m[1]!)
+    .replaceAll(RegExp('<[^>]*>'), '')
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\p{M}\p{Pc} -]', unicode: true), '')
+    .replaceAll(' ', '-');
+
+/// The Dart name of the block [key] of the document with [prefix], recorded in [names] (name to
+/// key); a second block with the same name is an error.
+String _snippetName(String prefix, String key, Map<String, String> names) {
+  final String local = key.substring(key.indexOf('#') + 1);
+  final String name = '${prefix}_${local.replaceAll(RegExp('[^A-Za-z0-9]'), '_')}';
+  final String? other = names[name];
+  if (other != null) {
+    throw StateError(
+      'The snippets $other and $key are both named $name; rename a heading so that they differ.',
+    );
+  }
+  names[name] = key;
+  return name;
 }

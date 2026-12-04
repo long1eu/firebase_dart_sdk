@@ -16,8 +16,8 @@ late FirebaseApp app;
 late FirebaseDatabase database;
 late DatabaseReference ref;
 
-// ../firebase_database_dart/README.md:123
-Future<void> clientReadmeLine123() async {
+// ../firebase_database_dart/README.md#against-a-real-project/1
+Future<void> clientReadme_against_a_real_project_1() async {
   final FirebaseApp projectApp = FirebaseApp.withOptions(
     const FirebaseOptions(
       apiKey: '<the Web API key of the project>',
@@ -36,8 +36,8 @@ Future<void> clientReadmeLine123() async {
   await db.close();
 }
 
-// ../firebase_database_dart/README.md:156
-Future<void> clientReadmeLine156() async {
+// ../firebase_database_dart/README.md#read-and-write/1
+Future<void> clientReadme_read_and_write_1() async {
   final DatabaseReference ada = database.ref('users/ada');
 
   await ada.set(<String, Object?>{'name': 'Ada', 'age': 36, 'city': 'London'});
@@ -56,8 +56,8 @@ Future<void> clientReadmeLine156() async {
   await ada.remove(); // set(null)
 }
 
-// ../firebase_database_dart/README.md:209
-Future<void> clientReadmeLine209() async {
+// ../firebase_database_dart/README.md#listening/1
+Future<void> clientReadme_listening_1() async {
   final DatabaseReference items = database.ref('items');
 
   final subscription = items.onValue.listen((DatabaseEvent event) {
@@ -77,8 +77,8 @@ Future<void> clientReadmeLine209() async {
   await subscription.cancel();
 }
 
-// ../firebase_database_dart/README.md:246
-Future<void> clientReadmeLine246() async {
+// ../firebase_database_dart/README.md#queries/1
+Future<void> clientReadme_queries_1() async {
   final Query players = database.ref('players');
 
   // Results are ascending; for a top three take the last three and reverse them.
@@ -101,8 +101,8 @@ Future<void> clientReadmeLine246() async {
   print(sorted.children.length);
 }
 
-// ../firebase_database_dart/README.md:295
-Future<void> clientReadmeLine295() async {
+// ../firebase_database_dart/README.md#transactions/1
+Future<void> clientReadme_transactions_1() async {
   final TransactionResult result = await database.ref('seats').runTransaction((Object? current) {
     if (current == null) {
       return Transaction.success(null); // the first run often sees null, the client has no data yet
@@ -113,8 +113,8 @@ Future<void> clientReadmeLine295() async {
   print('committed: ${result.committed}, value: ${result.snapshot.value}');
 }
 
-// ../firebase_database_dart/README.md:324
-Future<void> clientReadmeLine324() async {
+// ../firebase_database_dart/README.md#ondisconnect-and-presence/1
+Future<void> clientReadme_ondisconnect_and_presence_1() async {
   final DatabaseReference status = database.ref('status/ada');
   // Register again at every connection: the server forgets the registrations when the
   // connection ends, and the client does not keep them across a restart.
@@ -129,8 +129,8 @@ Future<void> clientReadmeLine324() async {
   await presence.cancel();
 }
 
-// ../firebase_database_dart/README.md:351
-Future<void> clientReadmeLine351() async {
+// ../firebase_database_dart/README.md#server-values/1
+Future<void> clientReadme_server_values_1() async {
   await database.ref('post').set(<String, Object?>{
     'title': 'Hello',
     'createdAt': ServerValue.timestamp, // milliseconds since the epoch, on the server
@@ -141,8 +141,8 @@ Future<void> clientReadmeLine351() async {
   print('offset: ${database.serverTimeOffset}, now on the server: ${database.estimatedServerTime}');
 }
 
-// ../firebase_database_dart/README.md:372
-Future<void> clientReadmeLine372() async {
+// ../firebase_database_dart/README.md#connection-state/1
+Future<void> clientReadme_connection_state_1() async {
   database.onConnected.listen((bool connected) => print('connected: $connected'));
   await database.onConnected.firstWhere((bool connected) => connected);
 
@@ -152,8 +152,8 @@ Future<void> clientReadmeLine372() async {
   await queued;
 }
 
-// ../firebase_database_dart/README.md:415
-Future<void> clientReadmeLine415() async {
+// ../firebase_database_dart/README.md#authentication-and-app-check/1
+Future<void> clientReadme_authentication_and_app_check_1() async {
   // Before the FirebaseDatabase is constructed: it reads the app's providers then.
   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
   await auth.signInAnonymously();
@@ -161,8 +161,8 @@ Future<void> clientReadmeLine415() async {
   await signedIn.close();
 }
 
-// ../firebase_database_dart/README.md:434
-Future<void> clientReadmeLine434() async {
+// ../firebase_database_dart/README.md#the-emulators-mock-user/1
+Future<void> clientReadme_the_emulators_mock_user_1() async {
   final FirebaseDatabase asAda = FirebaseDatabase.emulator(
     app,
     host: '127.0.0.1',
@@ -176,8 +176,8 @@ Future<void> clientReadmeLine434() async {
   await asAda.close();
 }
 
-// ../firebase_database_dart/README.md:463
-Future<void> clientReadmeLine463() async {
+// ../firebase_database_dart/README.md#offline-persistence/1
+Future<void> clientReadme_offline_persistence_1() async {
   const String supportDirectory = '/path/to/app/support';
   final FirebaseDatabase cached = FirebaseDatabase(
     app,
@@ -203,8 +203,8 @@ Future<void> clientReadmeLine463() async {
   );
 }
 
-// ../firebase_database_dart/README.md:508
-Future<void> clientReadmeLine508() async {
+// ../firebase_database_dart/README.md#errors/1
+Future<void> clientReadme_errors_1() async {
   try {
     await ref.get();
   } on FirebaseDatabaseException catch (e) {
@@ -219,8 +219,8 @@ Future<void> clientReadmeLine508() async {
   }
 }
 
-// ../firebase_database_dart/README.md:547
-Future<void> clientReadmeLine547() async {
+// ../firebase_database_dart/README.md#logging/1
+Future<void> clientReadme_logging_1() async {
   final FirebaseDatabase logged = FirebaseDatabase(
     app,
     logger: (DatabaseLogLevel level, String message) {
@@ -232,8 +232,8 @@ Future<void> clientReadmeLine547() async {
   await logged.close();
 }
 
-// README.md:48
-Future<void> sqliteReadmeLine48() async {
+// README.md#use/1
+Future<void> sqliteReadme_use_1() async {
   final FirebaseDatabase cached = FirebaseDatabase(
     app,
     persistence: sqlitePersistence('/path/to/app/support/firebase_database'),
@@ -241,8 +241,8 @@ Future<void> sqliteReadmeLine48() async {
   await cached.close();
 }
 
-// README.md:76
-Future<void> sqliteReadmeLine76() async {
+// README.md#use/2
+Future<void> sqliteReadme_use_2() async {
   await database.close();
   await clearSqlitePersistence(
     '/path/to/app/support/firebase_database',
@@ -251,8 +251,8 @@ Future<void> sqliteReadmeLine76() async {
   );
 }
 
-// ../../docs/guides/database.md:90
-Future<void> databaseGuideLine90() async {
+// ../../docs/guides/database.md#rules-and-errors/1
+Future<void> databaseGuide_rules_and_errors_1() async {
   ref.child('private').onValue.listen(
     (DatabaseEvent event) => print(event.snapshot.value),
     onError: (Object error) {
@@ -268,8 +268,8 @@ Future<void> databaseGuideLine90() async {
   }
 }
 
-// ../../docs/guides/database.md:191
-Future<void> databaseGuideLine191() async {
+// ../../docs/guides/database.md#offline-behaviour-and-the-cache/1
+Future<void> databaseGuide_offline_behaviour_and_the_cache_1() async {
   final FirebaseDatabase cached = FirebaseDatabase(
     app,
     persistence: sqlitePersistence('/var/lib/my-app/rtdb', cacheSizeBytes: 50 * 1024 * 1024),
@@ -280,8 +280,8 @@ Future<void> databaseGuideLine191() async {
   await cached.close();
 }
 
-// ../../docs/guides/database.md:248
-Future<void> databaseGuideLine248() async {
+// ../../docs/guides/database.md#the-connection-on-a-desktop-or-a-server/1
+Future<void> databaseGuide_the_connection_on_a_desktop_or_a_server_1() async {
   database.onConnected.listen((bool connected) => print('connected: $connected'));
   ProcessSignal.sigterm.watch().first.then((ProcessSignal _) async {
     await database.close();
@@ -289,8 +289,8 @@ Future<void> databaseGuideLine248() async {
   });
 }
 
-// ../../docs/guides/database.md:280
-Future<void> databaseGuideLine280() async {
+// ../../docs/guides/database.md#testing-your-own-code/1
+Future<void> databaseGuide_testing_your_own_code_1() async {
   final FirebaseDatabase asAda = FirebaseDatabase.emulator(
     app,
     host: '127.0.0.1',
