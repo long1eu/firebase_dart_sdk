@@ -1,8 +1,38 @@
 # tool/
 
+## The pub workspace
+
+The pure-Dart packages (those of `PACKAGES` in `test_all.sh`) and the pure-Dart examples on the
+`^3.8.0` floor are the members of one [pub workspace](https://dart.dev/tools/pub/workspaces), listed
+in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
+
+- Run `dart pub get` once, at the repository root (or in any member: pub finds the root). It
+  resolves every member against the others' code, with no `pubspec_overrides.yaml`, and writes the
+  one `pubspec.lock` and `.dart_tool/package_config.json` at the root. `dart analyze` and
+  `dart test` in a member work as before.
+- The committed lock is resolved on the current stable SDK. On Dart 3.8.0 `pub get` re-resolves it
+  (sqlite3 2.x and older test tooling); do not commit that.
+- A version constraint between two members must accept the other's version in the repository:
+  the workspace refuses to resolve otherwise. A breaking bump of a package bumps its dependents'
+  constraints in the same change.
+- Not members, resolved on their own as before: the Flutter packages and the Flutter examples (a
+  Flutter member would make the Dart 3.8.0 leg need the Flutter SDK, and force `flutter_test`'s
+  pinned versions on every package); they keep their `pubspec_overrides.yaml`, whose path
+  overrides may point at members. Also the examples and tools that need a newer SDK than 3.8
+  (`examples/cloud_functions`, `tool/public_api`; one member above the running SDK fails the whole
+  workspace), `examples/web_app` (its exact `sqlite3: 2.9.4` would move every member to sqlite3
+  2.x), `examples/playground` and `examples/worker_queue` (they take the released packages from
+  pub.dev on purpose), `examples/cloud_run_job` (its Dockerfile resolves that folder alone with
+  `--enforce-lockfile`, so it keeps its own `pubspec.lock`), `tool/release_plan`, `tool/analytics_probe_test`, `tool/bench` and `dev/`.
+- To resolve one member on its own (as `publish_first_version.sh` and the lowest-versions step of
+  CI do), give it a `pubspec_overrides.yaml` with `resolution:` and no value, plus path overrides
+  for the siblings it needs.
+
+## Scripts
+
 - `test_all.sh [package ...]`: for the packages of `PACKAGES` (secure_flow, firebase_app_dart,
   firebase_auth_providers_dart, cloud_firestore_dart, firebase_storage_dart, firebase_auth_secure_storage_dart and
-  others): `dart pub get`, `dart analyze lib` (errors and warnings fail it, infos are counted) and `dart test` (only
+  others): `dart pub get` (once, at the root, for the members of the pub workspace), `dart analyze lib` (errors and warnings fail it, infos are counted) and `dart test` (only
   `test/unit` for cloud_firestore_dart; all of `test/` for firebase_storage_dart, whose emulator, kit and browser tests
   skip themselves without their environment, for secure_flow_store and firebase_auth_secure_storage_dart, whose
   integration tests against the real secret store skip themselves without `SECURE_FLOW_STORE_INTEGRATION=1` and
@@ -73,7 +103,8 @@
   repository-relative links of the READMEs as broken (two in `cloud_functions_dart` alone), which a baseline would only
   freeze.
 - `publish_first_version.sh <package> [git ref]`: publishes a package to pub.dev by hand from a clean copy of
-  `origin/main` (or the ref), with no `pubspec_overrides.yaml`, so its dependencies resolve from pub.dev. It checks the
+  `origin/main` (or the ref), with no `pubspec_overrides.yaml` (a member of the pub workspace gets one with only
+  `resolution:`, so that it resolves outside the workspace), so its dependencies resolve from pub.dev. It checks the
   `CHANGELOG.md` heading for the pubspec version, runs `pub get` and `pub publish --dry-run` (`flutter pub` for Flutter
   packages), then `pub publish`, which shows the archive and asks y/N. Use it for the first version of a new package,
   which pub.dev does not allow `publish.yml` to publish; later versions go out by tag. `DRY_RUN=1` stops after the dry
@@ -601,7 +632,7 @@
     (`test/integration_enterprise` with both emulators) and the standard suite on the Enterprise emulator. The standard
     jobs install `interop/` so that the JS interop tests run. The browser tests (`test_browser.sh dart2wasm`, in
     headless Chrome against its own private emulator on 8090) also wait only for the path filter, and only run when a
-    change touches what they cover: `lib/`, `test/browser/`, `pubspec.yaml` or `pubspec.lock` of `cloud_firestore_dart`,
+    change touches what they cover: `lib/`, `test/browser/` or `pubspec.yaml` of `cloud_firestore_dart`, the root `pubspec.lock`,
     `lib/`, `bin/` or `pubspec.yaml` of `cloud_firestore_dart_sqlite` (the web opener and the OPFS worker the tests
     use), the scripts they use (`test_browser.sh`, `build_web_test_assets.sh`, the private emulator scripts,
     `print_test_failures.sh`), `ci.yml` or `.github/actions/`; the job uploads its logs when it fails. The IndexedDB
@@ -609,8 +640,8 @@
     `bench/web_idb/js_import/interop_check.sh` (the official JS SDK and the IndexedDB engine on one database in headless
     Chrome, both ways) against a private emulator on 8395, after `npm ci` of that directory's `package-lock.json` (the
     firebase JS SDK and esbuild); it only runs when a change touches the engine (`lib/indexeddb_cache.dart`,
-    `indexeddb_cache_settings.dart`, `local/indexeddb/`, `index/js_index_value_writer.dart`, `pubspec.lock` of
-    `cloud_firestore_dart`), `bench/web_idb/js_import/`, the private emulator scripts, `ci.yml` or `.github/actions/`.
+    `indexeddb_cache_settings.dart`, `local/indexeddb/`, `index/js_index_value_writer.dart`, the root
+    `pubspec.lock`), `bench/web_idb/js_import/`, the private emulator scripts, `ci.yml` or `.github/actions/`.
     The Storage job (`storage`) waits only for the path filter, downloads the rules runtime
     (`firebase setup:emulators:storage`), starts `start_storage_emulator.sh 9299` starts the Auth emulator
     (`start_auth_emulators.sh 9398 9397`) and runs `test/integration` and `test/production` of `firebase_storage_dart`

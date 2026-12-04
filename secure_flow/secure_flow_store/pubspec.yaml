@@ -20,6 +20,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dependencies:
   # SHA-256 of the key in the file names on Windows.

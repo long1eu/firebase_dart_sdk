@@ -21,6 +21,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dependencies:
   collection: ^1.18.0

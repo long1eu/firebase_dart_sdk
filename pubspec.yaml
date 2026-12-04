@@ -1,0 +1,55 @@
+# The pub workspace of the pure-Dart packages (https://dart.dev/tools/pub/workspaces): one
+# `dart pub get` here resolves every member below together, against each other's code, into one
+# pubspec.lock and .dart_tool/package_config.json at this root. Each member has
+# `resolution: workspace` in its pubspec.yaml. tool/README.md ("The pub workspace") says what is
+# in it and what is not.
+#
+# Not members, resolved on their own with their pubspec_overrides.yaml (which may point at
+# members): the Flutter packages and Flutter examples (a Flutter member would make the Dart 3.8.0
+# leg of CI need the Flutter SDK, and pin flutter_test's versions on every package); the examples
+# and tools that need a newer SDK than 3.8 (one member above the running SDK fails the whole
+# workspace); examples/web_app (its exact sqlite3 2.9.4 pin would move every package to sqlite3
+# 2.x); examples/playground and examples/worker_queue (they take the released packages from
+# pub.dev on purpose); examples/cloud_run_job (its Dockerfile resolves the folder alone, with
+# --enforce-lockfile, so it keeps its own pubspec.lock); tool/release_plan, tool/public_api, tool/analytics_probe_test, tool/bench and
+# dev/.
+#
+# The list is explicit: glob patterns in `workspace:` need Dart 3.11.
+name: firebase_dart_sdk_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+workspace:
+  - secure_flow/secure_flow
+  - secure_flow/secure_flow_store
+  - firebase_core/firebase_app_dart
+  - firebase_core/_firebase_transport_dart
+  - firebase_core/_firebase_transport_grpc_dart
+  - firebase_auth/firebase_auth_providers_dart
+  - firebase_auth/firebase_auth_secure_storage_dart
+  - cloud_firestore/cloud_firestore_dart
+  - cloud_firestore/cloud_firestore_dart_sqlite
+  - firebase_storage/firebase_storage_dart
+  - firebase_database/firebase_database_dart
+  - firebase_database/firebase_database_dart_sqlite
+  - firebase_installations/firebase_installations_dart
+  - firebase_remote_config/firebase_remote_config_dart
+  - firebase_error_reporting/firebase_error_reporting_dart
+  - firebase_analytics/firebase_analytics_dart
+  - cloud_functions/cloud_functions_dart
+  - firebase_app_check/firebase_app_check_dart
+  - firebase_ai/firebase_ai_dart
+  - firebase_data_connect/firebase_data_connect_dart
+  - tool/verify_production_secure_flow
+  - examples/ai_web
+  - examples/cli
+  - examples/remote_config_web
+  - examples/rtdb_cli
+  - examples/rtdb_playground
+  - examples/rtdb_presence_worker
+  - examples/rtdb_server_shelf
+  - examples/rtdb_web_app
+  - examples/server_shelf
+  - examples/storage_cli

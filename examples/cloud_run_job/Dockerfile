@@ -1,7 +1,8 @@
 # Builds the job as a native (AOT) binary on a minimal image.
 #
 # The build context is the repository root, because the example depends on the
-# packages of this repository by path:
+# packages of this repository by path (it is not a member of the root pub
+# workspace, so it resolves in its own folder with its own pubspec.lock):
 #
 #   docker build -f examples/cloud_run_job/Dockerfile -t order-report-job .
 #
@@ -16,6 +17,7 @@ WORKDIR /src
 COPY cloud_firestore/cloud_firestore_dart/ cloud_firestore/cloud_firestore_dart/
 COPY firebase_core/firebase_app_dart/ firebase_core/firebase_app_dart/
 COPY firebase_auth/firebase_auth_providers_dart/ firebase_auth/firebase_auth_providers_dart/
+COPY secure_flow/secure_flow/ secure_flow/secure_flow/
 COPY examples/cloud_run_job/ examples/cloud_run_job/
 
 WORKDIR /src/examples/cloud_run_job

@@ -23,6 +23,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dependencies:
   # Local development resolves this from ../../firebase_core/firebase_app_dart

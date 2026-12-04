@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Runs pub get, analyze (lib) and tests for the packages of the revival.
+# The pure-Dart packages and examples are members of the pub workspace of the repository root
+# (pubspec.yaml there, `resolution: workspace` in theirs): one `dart pub get` at the root resolves
+# them all, once, before the loops. The Flutter packages and the other examples resolve on their own.
 # cloud_firestore_dart runs only test/unit (integration needs a live backend). firebase_storage_dart
 # runs all of test/: its emulator and production-kit tests skip themselves without
 # FIREBASE_STORAGE_EMULATOR_HOST (the CI job "storage" sets it) and test/browser runs only in a browser.
@@ -116,6 +119,17 @@ test_counts() {
 LOG="${TEST_LOG_DIR:-$(mktemp -d)}"
 mkdir -p "$LOG" || exit 2
 
+# is_member <pubspec>: whether the package is a member of the root workspace.
+is_member() { grep -qE '^resolution:[[:space:]]*workspace' "$1"; }
+
+# One `dart pub get` for every member of the workspace. Its result is the "pub get" of each member.
+echo "=== pub workspace (dart pub get at the root) ==="
+workspace_pub=PASS
+(cd "$ROOT" && dart pub get >"$LOG/workspace.pub" 2>&1) || {
+  workspace_pub=FAIL
+  tail -5 "$LOG/workspace.pub"
+}
+
 for entry in "${PACKAGES[@]}"; do
   IFS='|' read -r name dir testpath <<<"$entry"
   if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name"; then continue; fi
@@ -128,10 +142,14 @@ for entry in "${PACKAGES[@]}"; do
 
   pub=PASS analyze=PASS tests="skipped (no test dir)"
 
-  dart pub get --no-example >"$LOG/$name.pub" 2>&1 || {
-    pub=FAIL
-    tail -5 "$LOG/$name.pub"
-  }
+  if is_member pubspec.yaml; then
+    pub=$workspace_pub
+  else
+    dart pub get --no-example >"$LOG/$name.pub" 2>&1 || {
+      pub=FAIL
+      tail -5 "$LOG/$name.pub"
+    }
+  fi
 
   dart analyze lib >"$LOG/$name.an" 2>&1
   analyze_rc=$?
@@ -190,10 +208,14 @@ for pubspec in "$ROOT"/examples/*/pubspec.yaml; do
     fi
   fi
   pub=PASS analyze=PASS
-  (cd "$dir" && $tool pub get >"$log.pub" 2>&1) || {
-    pub=FAIL
-    tail -5 "$log.pub"
-  }
+  if is_member "$pubspec"; then
+    pub=$workspace_pub
+  else
+    (cd "$dir" && $tool pub get >"$log.pub" 2>&1) || {
+      pub=FAIL
+      tail -5 "$log.pub"
+    }
+  fi
   # `flutter analyze` prints its issues as "info • ..." and exits non-zero on any issue.
   (cd "$dir" && $tool analyze >"$log.an" 2>&1)
   rc=$?

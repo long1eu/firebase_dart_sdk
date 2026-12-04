@@ -12,10 +12,11 @@ these files from this folder, which are not in the repository (see `../../.gitig
 | `emulator_port.txt` | The port of the emulator, e.g. `echo 8090 > test/browser/emulator_port.txt` (default 8090). |
 | `other_sqlite3.wasm` | Optional, for `setup_checks_test.dart`: the `sqlite3.wasm` of another release (2.9.4 with a 3.x lock, 3.9.1 with a 2.x lock). |
 
-`setup_checks_test.dart` reads the `sqlite3` version from `pubspec.lock` and expects the refusal
-with 3.4.0 to 3.5.2 only. To try a version, add it to `pubspec_overrides.yaml` for the run
-(`  sqlite3: 3.5.2` under `dependency_overrides:`), `dart pub get`, put that version's
-`sqlite3.wasm` here, run the test with both compilers, and restore `pubspec_overrides.yaml` and
+`setup_checks_test.dart` reads the `sqlite3` version from `pubspec.lock` (the one of the root pub
+workspace) and expects the refusal with 3.4.0 to 3.5.2 only. To try a version, write a
+`pubspec_overrides.yaml` at the repository root for the run (`  sqlite3: 3.5.2` under
+`dependency_overrides:`; it applies to the whole workspace), `dart pub get`, put that version's
+`sqlite3.wasm` here, run the test with both compilers, then delete that file and restore the root
 `pubspec.lock`. Tried with 2.9.4, 3.5.2 and 3.9.1. The sha256 of the 3.5.2 build (release
 `sqlite3-3.5.2`) is `13d3f11d05b39ba0618a7115fb41640a5d48b6300f5d3f325f554b42bd6688a4`.
 

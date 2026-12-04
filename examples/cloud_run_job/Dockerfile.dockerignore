@@ -9,6 +9,8 @@
 !firebase_core/firebase_app_dart/lib/**
 !firebase_auth/firebase_auth_providers_dart/pubspec.yaml
 !firebase_auth/firebase_auth_providers_dart/lib/**
+!secure_flow/secure_flow/pubspec.yaml
+!secure_flow/secure_flow/lib/**
 !examples/cloud_run_job/pubspec.yaml
 !examples/cloud_run_job/pubspec.lock
 !examples/cloud_run_job/bin/**

@@ -44,10 +44,10 @@ dependency_overrides:
 The `ref: main` lines assume the packages have landed on `main` with this change (until then, use the branch that
 carries them). Once the packages are published, drop the overrides.
 
-Inside this repository the package needs no overrides: its `pubspec_overrides.yaml` points the three internal
-packages (`_firebase_transport_dart`, `_firebase_transport_grpc_dart` and `firebase_app_dart`) at the sibling
-directories, and `.pubignore` keeps that file out of the published archive. Outside it, the entries above are the
-only ones you need.
+Inside this repository the package needs no overrides: it is a member of the root pub workspace, which resolves
+the three internal packages (`_firebase_transport_dart`, `_firebase_transport_grpc_dart` and `firebase_app_dart`)
+to the sibling directories (`dart pub get` at the repository root). Outside it, the entries above are the only
+ones you need.
 
 When `_firebase_transport_grpc_dart` is published, remove its entry first; once this package is released too, the
 other entry goes.

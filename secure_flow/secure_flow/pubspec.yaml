@@ -22,6 +22,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dev_dependencies:
   # Tests only: the SHA-256 of pkce.dart is compared with it.

@@ -131,7 +131,9 @@ jobs:
               - 'cloud_firestore/cloud_firestore_dart_sqlite/pubspec.yaml'
               - 'cloud_firestore/cloud_firestore_dart/test/browser/**'
               - 'cloud_firestore/cloud_firestore_dart/pubspec.yaml'
-              - 'cloud_firestore/cloud_firestore_dart/pubspec.lock'
+              # The lock of the pub workspace, which cloud_firestore_dart is a member of.
+              - 'pubspec.lock'
+              - 'pubspec.yaml'
               - 'tool/test_browser.sh'
               - 'tool/build_web_test_assets.sh'
               - 'tool/start_private_emulator.sh'
@@ -147,7 +149,9 @@ jobs:
               - 'cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/indexeddb_cache_settings.dart'
               - 'cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/local/indexeddb/**'
               - 'cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/index/js_index_value_writer.dart'
-              - 'cloud_firestore/cloud_firestore_dart/pubspec.lock'
+              # The lock of the pub workspace, which cloud_firestore_dart is a member of.
+              - 'pubspec.lock'
+              - 'pubspec.yaml'
               - 'tool/bench/web_idb/js_import/**'
               - 'tool/bench/web_idb/pubspec.yaml'
               - 'tool/start_private_emulator.sh'
@@ -157,6 +161,9 @@ jobs:
             securestorage:
               - 'secure_flow/secure_flow_store/**'
               - 'firebase_auth/firebase_auth_secure_storage_dart/**'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             database:
@@ -167,6 +174,9 @@ jobs:
               - 'tool/stop_database_emulator.sh'
               - 'tool/database_emulator/**'
               - 'tool/test_flutterfire_database_gate.sh'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             remoteconfig:
@@ -178,6 +188,9 @@ jobs:
               - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
               - 'tool/test_browser_remote_config.sh'
               - 'tool/remote_config_fake_server.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             gallery:
@@ -202,10 +215,16 @@ jobs:
               - 'firebase_ai/firebase_ai_dart/pubspec.yaml'
               - 'firebase_core/_firebase_transport_dart/lib/**'
               - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
             errorreporting:
               - 'firebase_error_reporting/**'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             analytics:
@@ -213,6 +232,9 @@ jobs:
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
               - 'tool/check_web_imports.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             functions:
@@ -231,6 +253,9 @@ jobs:
               - 'tool/stop_functions_emulator.sh'
               - 'tool/test_browser_functions.sh'
               - 'tool/verify_production_functions/**'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             appcheck:
@@ -242,6 +267,9 @@ jobs:
               - 'firebase_installations/firebase_installations_dart/lib/**'
               - 'firebase_installations/firebase_installations_dart/pubspec.yaml'
               - 'tool/check_web_imports.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             ai:
@@ -253,6 +281,9 @@ jobs:
               - 'tool/test_browser_ai.sh'
               - 'tool/ai_fake_server.dart'
               - 'tool/check_web_imports.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             transport:
@@ -261,6 +292,9 @@ jobs:
               - 'firebase_core/firebase_app_dart/test/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
               - 'tool/check_web_imports.dart'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             secureflow:
@@ -272,6 +306,9 @@ jobs:
               - 'firebase_core/firebase_app_identity/**'
               - 'tool/check_xctest_log.sh'
               - 'tool/check_facebook_manifest.sh'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             dataconnect:
@@ -285,6 +322,9 @@ jobs:
               - 'tool/stop_data_connect_emulator.sh'
               - 'tool/data_connect_emulator/**'
               - 'tool/test_browser_data_connect.sh'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             publicapi:
@@ -292,6 +332,9 @@ jobs:
               - '*/*/pubspec.yaml'
               - 'tool/public_api/**'
               - 'tool/public_api_allowlist.txt'
+              # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             releaseplan:
@@ -313,6 +356,8 @@ jobs:
   # check runs only here, on a pinned SDK, so that a formatter change in a new Dart release
   # cannot fail CI without a code change. `lib` is formatted identically by 3.8.0 and by the
   # SDK it was last formatted with (3.12.2); when the pin moves, reformat with the new one.
+  # The committed pubspec.lock of the pub workspace is resolved on stable: on 3.8.0, test_all.sh's
+  # `dart pub get` re-resolves it (sqlite3 2.x, older test tooling) and the result is not kept.
   unit-legs:
     name: Unit tests and formatting (Dart 3.8.0, ${{ matrix.leg }})
     runs-on: ubuntu-26.04
@@ -484,10 +529,24 @@ jobs:
       - name: Lowest versions of the dependencies (firebase_auth_providers_dart)
         # The package claims `googleapis_auth: ^2.0.0`, `http: ^1.2.0` and `crypto: ^3.0.3`: run its
         # tests with the lowest versions this SDK resolves (only the runtime dependencies are
-        # downgraded: the lowest versions of the test tooling do not compile on 3.8).
+        # downgraded: the lowest versions of the test tooling do not compile on 3.8). The package
+        # resolves on its own here (`resolution:` with no value), not in the pub workspace, whose
+        # other members ask for newer versions of these packages (http ^1.6.0 in
+        # _firebase_transport_dart); its siblings come by path, as before the workspace.
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_auth/firebase_auth_providers_dart
         run: |
+          cat >pubspec_overrides.yaml <<'EOF'
+          resolution:
+          dependency_overrides:
+            cloud_firestore_dart:
+              path: ../../cloud_firestore/cloud_firestore_dart
+            firebase_app_dart:
+              path: ../../firebase_core/firebase_app_dart
+            secure_flow:
+              path: ../../secure_flow/secure_flow
+          EOF
+          dart pub get
           dart pub downgrade googleapis_auth crypto http meta
           dart pub deps --style=compact | grep -E '^- (googleapis_auth|crypto|http) '
           dart analyze --fatal-warnings lib test

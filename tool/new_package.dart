@@ -399,8 +399,9 @@ What this script cannot do. The checklist with details is docs/contributing_a_pr
      dart_test.yaml), and the `dart tool/check_web_imports.dart $relative lib/$packageName.dart`
      step. A browser test server that writes test/browser/server_port.txt: add
      $relative/test/browser/server_port.txt to the root .gitignore next to the others.
-  4. pubspec_overrides.yaml: add every sibling the package depends on, directly or through
-     another sibling (_firebase_transport_dart, firebase_installations_dart, ...).
+  4. The root pubspec.yaml: add $relative to `workspace:` (the pubspec has
+     `resolution: workspace`), then `dart pub get` at the root. The siblings it depends on
+     resolve from the workspace; no pubspec_overrides.yaml.
   5. tool/public_api/bin/check_public_api.dart: add '$relative' to defaultPackages, then
      `dart tool/public_api/bin/check_public_api.dart --update`, which writes the package's
      findings into tool/public_api_allowlist.txt; commit that file (a new package should add

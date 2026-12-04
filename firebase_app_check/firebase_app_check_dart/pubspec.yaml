@@ -21,6 +21,7 @@ platforms:
 
 environment:
   sdk: ^3.8.0
+resolution: workspace
 
 dependencies:
   _firebase_transport_dart: ^0.1.0
