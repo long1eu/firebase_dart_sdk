@@ -19,8 +19,8 @@ class FakeTree implements WorkingTree {
 }
 
 /// `core_dart` 0.4.4 with a version constant and a client version, `auth_dart` that depends on it,
-/// a standalone Flutter example with a dev dependency on it in the long form, and an unrelated
-/// package.
+/// a standalone Flutter example with a dev dependency on it in the long form and path overrides,
+/// an example that takes core_dart from pub.dev, and an unrelated package.
 FakeTree repo({
   String changelog =
       '# core\n\n## Unreleased\n\n- Fixed.\n\n## 0.4.4\n\n- Old.\n',
@@ -36,12 +36,19 @@ FakeTree repo({
       "class C {\n  static const String clientVersion = 'Dart/DartCore/0.4.4/FirebaseCore-dart';\n"
       "  static const String other = '0.4.4';\n}\n",
   'auth/auth_dart/pubspec.yaml':
-      'name: auth_dart\nversion: 0.2.0\n\ndependencies:\n  core_dart: ^0.4.2\n'
+      'name: auth_dart\nversion: 0.2.0\nresolution: workspace\n\ndependencies:\n  core_dart: ^0.4.2\n'
       "  meta: ^1.11.0\n\ndev_dependencies:\n  test: ^1.25.0\n  other_dart: '>=0.1.0 <0.3.0'\n",
   'auth/auth_flutter/example/pubspec.yaml':
       'name: example\npublish_to: none\n\ndependencies:\n  flutter:\n    sdk: flutter\n\n'
       'dev_dependencies:\n  core_dart:\n    version: ^0.4.0\n  other_dart: ^0.1.0\n',
   'other/other_dart/pubspec.yaml': 'name: other_dart\nversion: 0.1.0\n',
+  'auth/auth_flutter/example/pubspec_overrides.yaml':
+      'dependency_overrides:\n  core_dart:\n    path: ../../../core/core_dart\n'
+      '  other_dart:\n    path: ../../../other/other_dart\n',
+  // Takes the packages from pub.dev on purpose.
+  'examples/playground/pubspec.yaml':
+      'name: playground\npublish_to: none\n\ndependencies:\n  core_dart: ^0.4.0\n'
+      '\ndependency_overrides:\n  other_dart:\n    path: ../../other/other_dart\n',
 });
 
 BumpTarget core(String version) =>
@@ -122,6 +129,27 @@ void main() {
       report.warnings.single,
       'auth/auth_dart/pubspec.yaml: dependencies core_dart ^0.3.0 allows neither 0.4.5 nor '
       '0.4.4; left as is',
+    );
+  });
+
+  test('a dependent that takes the package from pub.dev is only named', () {
+    final FakeTree tree = repo();
+    final String before = tree.files['examples/playground/pubspec.yaml']!;
+    final BumpReport report = bump(tree, <BumpTarget>[core('0.5.0')]);
+    expect(tree.files['examples/playground/pubspec.yaml'], before);
+    expect(report.notes, <String>[
+      'examples/playground/pubspec.yaml: dependencies core_dart ^0.4.0 left as is: it takes '
+          'core_dart from pub.dev (no workspace, no path override)',
+    ]);
+    expect('$report', contains('note: examples/playground/pubspec.yaml'));
+    // The member and the example with a path override still move.
+    expect(
+      tree.files['auth/auth_dart/pubspec.yaml'],
+      contains('core_dart: ^0.5.0'),
+    );
+    expect(
+      tree.files['auth/auth_flutter/example/pubspec.yaml'],
+      contains('version: ^0.5.0'),
     );
   });
 
