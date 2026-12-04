@@ -250,6 +250,16 @@ final class EmulatorHost {
   /// Whether [host] is a loopback host: `isLoopbackHost(host)`.
   bool get isLoopback => isLoopbackHost(host);
 
+  /// Whether [host] is a Cloud Workstations host (Firebase Studio): a name that ends in
+  /// `.cloudworkstations.dev`. Such an emulator is reached over `https`, as `isCloudWorkstation`
+  /// of the JS SDK decides; every other emulator over `http`. It is not a production host, so
+  /// rule E accepts it.
+  bool get isCloudWorkstation => host.endsWith('.cloudworkstations.dev');
+
+  /// The scheme of requests to this emulator: `https` for a Cloud Workstations host (see
+  /// [isCloudWorkstation]), else `http`.
+  String get httpScheme => isCloudWorkstation ? 'https' : 'http';
+
   /// `host:port`, with an IPv6 host in brackets.
   String get authority => host.contains(':') ? '[$host]:$port' : '$host:$port';
 
