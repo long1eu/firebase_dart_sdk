@@ -73,6 +73,11 @@ enum AuthPersistence {
   /// Fail closed: an instance that starts on [none], or switches to it, deletes the session from the [local]
   /// storage too, so that a session an earlier run left there does not stay. A delete that fails is tried again by
   /// the next `restore`, `signOut` or `setStorage`.
+  ///
+  /// The delete is of this instance's storage key, whoever stored the session there: another live instance of the
+  /// same app on the same storage loses its stored session (it stays signed in until it ends), and on the web,
+  /// through `firebase_auth_dart_platform`, a tab that switches to NONE signs out the other tabs that keep the
+  /// session in the local storage. The JS SDK only removes the user from the persistence it leaves.
   none,
 }
 

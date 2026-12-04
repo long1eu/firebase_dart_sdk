@@ -898,13 +898,23 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// await auth.setPersistence(AuthPersistence.none);
   /// ```
   Future<void> setPersistence(AuthPersistence persistence) async {
-    final AuthStorage previous = _storage;
-    await setStorage(_storageFor(persistence));
-    if (persistence == AuthPersistence.none &&
-        !identical(previous, _localStorage)) {
-      _checkNotDisposed();
-      await _write(_localStorage, null);
+    final AuthStorage target = _storageFor(persistence);
+    if (persistence != AuthPersistence.none ||
+        identical(_storage, _localStorage)) {
+      // From the local storage, setStorage's move deletes the session there.
+      return setStorage(target);
     }
+    // Issued first and whatever setStorage does (a failed delete from the old storage, a dispose during the move):
+    // the lane of the key orders it, and a failure is owed. Not dropped when disposed (if in doubt, delete).
+    final Future<bool> clearing = _write(_localStorage, null);
+    try {
+      await setStorage(target);
+    } on Object {
+      // The error of the move wins; a failed delete of the local session is owed all the same.
+      await clearing.then<void>((_) {}, onError: (Object _) {});
+      rethrow;
+    }
+    await clearing;
   }
 
   /// Signs in a new anonymous user, a new account every time (`signInAnonymously`).

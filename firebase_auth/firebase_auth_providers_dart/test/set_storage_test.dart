@@ -226,6 +226,77 @@ void main() {
       expect(local.values[key], isNull);
     });
 
+    test('switching to none deletes the local session also when the move '
+        'fails to delete from the session storage', () async {
+      final InMemoryAuthStorage local = InMemoryAuthStorage();
+      final _FlakyStorage tab = _FlakyStorage();
+      final FirebaseUserAuth earlier = backend.create(storage: local);
+      await earlier.signInAnonymously();
+      await earlier.dispose();
+
+      final FirebaseUserAuth named = backend.create(
+        storage: local,
+        sessionStorage: tab,
+        persistence: AuthPersistence.session,
+      );
+      addTearDown(named.dispose);
+      await named.signInAnonymously();
+      expect(local.read(key), isNotNull, reason: 'the earlier run');
+      tab.failWrites = true;
+      await expectLater(
+        named.setPersistence(AuthPersistence.none),
+        throwsStateError,
+      );
+      expect(local.read(key), isNull);
+    });
+
+    test('a failed delete of the local session during the switch to none is '
+        'owed', () async {
+      final _FlakyStorage local = _FlakyStorage();
+      final InMemoryAuthStorage tab = InMemoryAuthStorage();
+      final FirebaseUserAuth named = backend.create(
+        storage: local,
+        sessionStorage: tab,
+        persistence: AuthPersistence.session,
+      );
+      addTearDown(named.dispose);
+      await named.signInAnonymously();
+      local.values[key] = 'left by an earlier run';
+      local.failWrites = true;
+      await expectLater(
+        named.setPersistence(AuthPersistence.none),
+        throwsStateError,
+      );
+      expect(local.values[key], isNotNull);
+      expect(tab.read(key), isNull, reason: 'the move itself went through');
+      local.failWrites = false;
+      await named.signOut();
+      expect(local.values[key], isNull, reason: 'the owed delete');
+    });
+
+    test('a dispose during the switch to none still deletes the local '
+        'session', () async {
+      final InMemoryAuthStorage local = InMemoryAuthStorage();
+      final _SlowStorage tab = _SlowStorage(null);
+      final FirebaseUserAuth earlier = backend.create(storage: local);
+      await earlier.signInAnonymously();
+      await earlier.dispose();
+
+      final FirebaseUserAuth named = backend.create(
+        storage: local,
+        sessionStorage: tab,
+        persistence: AuthPersistence.session,
+      );
+      tab.release.complete();
+      await named.restore();
+      final Future<void> switching = named
+          .setPersistence(AuthPersistence.none)
+          .then<void>((_) {}, onError: (Object _) {});
+      await named.dispose();
+      await switching;
+      expect(local.read(key), isNull);
+    });
+
     test('without a sessionStorage, session is memory', () async {
       final FirebaseUserAuth named = backend.create(storage: first);
       addTearDown(named.dispose);
