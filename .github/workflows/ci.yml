@@ -67,7 +67,7 @@ jobs:
       errorreporting: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.errorreporting == 'true' }}
       # Whether the change touches firebase_analytics_dart or what it depends on.
       analytics: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.analytics == 'true' }}
-      # Whether the change touches cloud_functions_dart, the transport package or their scripts.
+      # Whether the change touches cloud_functions_dart, its FlutterFire adapter, the transport package or their scripts.
       functions: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.functions == 'true' }}
       # Whether the change touches firebase_app_check_dart or what it depends on.
       appcheck: ${{ github.event_name == 'workflow_dispatch' || steps.browser.outputs.appcheck == 'true' }}
@@ -238,6 +238,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
             functions:
+              # cloud_functions_dart and its FlutterFire adapter cloud_functions_dart_platform.
               - 'cloud_functions/**'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
@@ -1391,14 +1392,16 @@ jobs:
 
   # cloud_functions_dart against the Functions emulator (test/integration), which tool/start_functions_emulator.sh
   # starts on 9501 with the fixture functions of tool/functions_emulator/functions, then the verification kit in
-  # emulator mode. A skipped test means FIREBASE_FUNCTIONS_EMULATOR_HOST did not reach it: the step fails then.
-  # Runs only when a change touches the package, what it depends on or its scripts.
+  # emulator mode, then the emulator tests of the FlutterFire adapter cloud_functions_dart_platform
+  # (test/emulator_test.dart, on Flutter; its unit tests run in the job "flutter"). A skipped test means
+  # FIREBASE_FUNCTIONS_EMULATOR_HOST did not reach it: the step fails then.
+  # Runs only when a change touches the packages, what they depend on or their scripts.
   functions:
     name: Functions emulator integration tests
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.functions == 'true' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1439,6 +1442,25 @@ jobs:
           ./tool/verify_production_functions/run.sh --backend=emulator 2>&1 | tee "$EMULATOR_DIR/functions_kit.log"
           if grep -Eq '^\[K[0-9]+\] FAIL:' "$EMULATOR_DIR/functions_kit.log"; then
             echo "::error::The verification kit reported a FAIL line."
+            exit 1
+          fi
+      # The same pinned Flutter as the job "flutter".
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.44.9
+          cache: true
+      - name: Run the emulator tests of cloud_functions_dart_platform
+        working-directory: cloud_functions/cloud_functions_dart_platform
+        env:
+          FIREBASE_FUNCTIONS_EMULATOR_HOST: 127.0.0.1:9501
+        run: |
+          set -o pipefail
+          flutter pub get
+          flutter test --reporter expanded test/emulator_test.dart 2>&1 \
+            | tee "$EMULATOR_DIR/functions_adapter_emulator.log"
+          if grep -Eq ' ~[0-9]+' "$EMULATOR_DIR/functions_adapter_emulator.log"; then
+            echo "::error::The adapter's emulator tests skipped: FIREBASE_FUNCTIONS_EMULATOR_HOST did not reach them."
             exit 1
           fi
       - name: Stop the Functions emulator
@@ -2103,7 +2125,9 @@ jobs:
   # flutter test of cloud_firestore_dart_flutterfire, cloud_firestore_dart_platform,
   # firebase_auth_dart_platform, firebase_storage_dart_platform, firebase_database_dart_platform,
   # firebase_remote_config_dart_platform (unit tests only, fakes of the two endpoints),
-  # firebase_analytics_dart_platform (unit tests only, a MockClient relay) and
+  # firebase_analytics_dart_platform (unit tests only, a MockClient relay),
+  # cloud_functions_dart_platform (unit tests against a fake server; its emulator tests skip here and
+  # run in the job "functions") and
   # firebase_auth_secure_storage_flutter (unit tests only, against a fake of the plugin's
   # channel), secure_flow_flutter (unit tests only, against a fake of its Apple channel), secure_flow_flutter_facebook (unit tests only, against a fake of its Facebook channel), the emulator tests of the three platform packages included
   # (FIRESTORE_EMULATOR_HOST: 15 of the Firestore package's 29 tests skip without it;
@@ -2165,7 +2189,8 @@ jobs:
           ./tool/test_all.sh cloud_firestore_dart_flutterfire cloud_firestore_dart_platform \
             firebase_auth_dart_platform firebase_storage_dart_platform \
             firebase_database_dart_platform firebase_remote_config_dart_platform \
-            firebase_analytics_dart_platform firebase_auth_secure_storage_flutter \
+            firebase_analytics_dart_platform cloud_functions_dart_platform \
+            firebase_auth_secure_storage_flutter \
             secure_flow_flutter secure_flow_flutter_facebook google_sign_in_dartio \
             firebase_app_identity firebase_flutter_dart \
             examples/flutter_notes examples/flutter_web_two_users \
