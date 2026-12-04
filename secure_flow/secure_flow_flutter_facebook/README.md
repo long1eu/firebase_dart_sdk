@@ -14,7 +14,7 @@ busy guard and cancel, the mapping of native errors, and the nonce checks.
 and the SDK's automatic logging are off unless the app opts in (see
 [What the SDK does besides logging in](#what-the-sdk-does-besides-logging-in)).
 
-> **Status: 0.1.0-dev.1, not published.** Unit-tested with `flutter test` against a fake of the plugin's method
+> **Status: not published.** Unit-tested with `flutter test` against a fake of the plugin's method
 > channel, the Swift side with XCTest on the iOS simulator and the Kotlin side with JVM tests, each against a fake of
 > Meta's SDK. No real Facebook Login has been run: that needs a Meta app, a Firebase project and a device (see
 > [Running a real sign-in](#running-a-real-sign-in)).

@@ -12,8 +12,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 
-// README.md:112
-Future<void> readmeLine112() async {
+// README.md#app-check/1
+Future<void> readme_app_check_1() async {
   FirebaseDatabaseDart.use(
     appCheckProviderFor: (FirebaseApp app) {
       final FirebaseAppCheck appCheck = FirebaseAppCheck.instanceFor(app: app);

@@ -9,8 +9,8 @@
 import 'package:firebase_database_dart_platform/firebase_database_dart_platform.dart';
 import 'package:firebase_database_dart_sqlite/firebase_database_dart_sqlite.dart';
 
-// ../../docs/guides/database_flutter.md:86
-Future<void> guideLine86() async {
+// ../../docs/guides/database_flutter.md#step-3-the-signed-in-user-persistence-the-emulator/1
+Future<void> guide_step_3_the_signed_in_user_persistence_the_emulator_1() async {
   void usePersistence(String directory) {
     FirebaseDatabaseDart.use(
       persistenceFor: (int cacheSizeBytes) =>

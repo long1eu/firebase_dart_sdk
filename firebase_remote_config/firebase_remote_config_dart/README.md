@@ -6,7 +6,7 @@ rollouts state stream, on the Dart VM (macOS, Windows, Linux, servers, command-l
 (dart2js and dart2wasm). It talks to the Remote Config REST API and gets its installation id and token
 from [`firebase_installations_dart`](../../firebase_installations/firebase_installations_dart).
 
-Status: 0.1.0, on [pub.dev](https://pub.dev/packages/firebase_remote_config_dart). There is no emulator for Remote Config;
+Status: on [pub.dev](https://pub.dev/packages/firebase_remote_config_dart). There is no emulator for Remote Config;
 the unit tests use a fake server. The wire format was measured with probe requests against a test project on
 2026-11-27, and the client has run against a real project inside the Flutter Linux
 [example app](../../examples/flutterfire_remote_config_on_linux/) (an arm64 Debian 13 container: fetch, typed values,

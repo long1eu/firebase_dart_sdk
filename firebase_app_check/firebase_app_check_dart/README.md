@@ -5,7 +5,7 @@ expire, and hands them to the other Firebase clients of this repository through 
 programs the official SDKs do not cover: Linux and Windows desktop apps, command-line tools, Dart servers and web
 apps. It runs on the Dart VM and in the browser (dart2js and dart2wasm).
 
-**Status: 0.1.0, first release.** The
+**Status: first release.** The
 [App Check guide](../../docs/guides/app_check.md) covers setup step by step, the comparison with the official SDKs is
 in [docs/app_check_parity.md](../../docs/app_check_parity.md), and the reasons for each choice are in
 [docs/app_check_decisions.md](../../docs/app_check_decisions.md).

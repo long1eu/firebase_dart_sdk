@@ -14,7 +14,7 @@ persistence through the same clients. On Android, iOS and the web it is an opt-i
 `FirebaseRemoteConfigDart.use()`. It is not affiliated with or endorsed by
 Google or Firebase.
 
-> **Status: 0.2.0.** Run in Linux desktop builds (x86_64 Ubuntu 26.04, with this code; an earlier build on arm64
+> **Status:** Run in Linux desktop builds (x86_64 Ubuntu 26.04, with this code; an earlier build on arm64
 > Debian 13) against a real project: fetch, typed values, a percentile condition and a realtime update
 > ([example](https://github.com/long1eu/firebase_dart_sdk/tree/main/examples/flutterfire_remote_config_on_linux)). Not yet on Windows or macOS desktop builds.
 

@@ -75,7 +75,12 @@ In `cloud_firestore/cloud_firestore_dart`:
       UPDATE_GOLDEN=1 dart test test/unit/api/readme_snippets_test.dart
       dart analyze test/readme
 
-  Fix what the analyzer reports in the Markdown, not in the generated file. Blocks fenced as
+  Fix what the analyzer reports in the Markdown, not in the generated file. Every snippet test
+  (here and in the other packages) keys a block by the GitHub anchor of the heading above it and
+  its number under that heading (`README.md#offline-cache/2`, function or file
+  `readme_offline_cache_2`), never by line: adding lines renames nothing, renaming a heading or
+  adding a block above one under the same heading does (regenerate). Two blocks with the same name
+  fail the test. Per-block settings (`_extraImports` and the like) use the same keys. Blocks fenced as
   `dart lite` are checked against `lite.dart`; other info strings are not compiled. The Realtime
   Database guides (`database.md`, `database_flutter.md`) are compiled by the snippet tests of the
   database packages, `remote_config.md` by the snippet test of `firebase_remote_config_dart`,
@@ -100,6 +105,7 @@ In `cloud_firestore/cloud_firestore_dart`:
   script recorded; stop only what you started.
 - **No credentials in the repository.** Do not commit key files; samples use placeholders such
   as `my-project` and `demo-` project ids.
+- **README status lines do not name the current version.** A release would make the number stale; say "on pub.dev" or "early release" and point to the CHANGELOG for what each version changed. Install constraints and minimum-version statements may keep numbers.
 - **Publishing is the maintainer's manual step.** `release.yml` validates a tag and never
   publishes; CI has no pub.dev credentials. To see which packages have changes to release, run
   `dart tool/release_plan/bin/release_plan.dart --ref origin/main`; `publish.yml` refuses a tag

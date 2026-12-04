@@ -9,8 +9,8 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_database_dart/firebase_database_dart.dart';
 
-// ../../docs/guides/database_flutter.md:155
-Future<void> guideLine155() async {
+// ../../docs/guides/database_flutter.md#route-b-the-clients-own-dart-api/1
+Future<void> guide_route_b_the_clients_own_dart_api_1() async {
   final FirebaseApp app = FirebaseApp.withOptions(
     const FirebaseOptions(
       apiKey: '<the apiKey of your options>',

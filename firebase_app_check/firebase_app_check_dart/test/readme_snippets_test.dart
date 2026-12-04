@@ -11,6 +11,12 @@
 // Rules for a snippet: `import` lines and top-level classes are hoisted out of the function; everything
 // else is a statement and may use `await`. The names declared in [_context] (app, appCheck) can be used without declaring them. A block fenced as ```dart flutter (or anything else
 // than a bare ```dart) is skipped.
+//
+// Blocks are keyed by the Markdown heading above them, never by line, so that moving lines renames
+// nothing: `README.md#offline-cache/2` is the second checked block under "## Offline cache" (the
+// GitHub anchor of the heading; `top` above the first one). The generated Dart name is the prefix
+// of the document plus anchor and number (`readme_offline_cache_2`); two blocks with the same name
+// fail the test. See [_snippetKeys].
 @TestOn('vm')
 library;
 
@@ -45,14 +51,16 @@ String generate() {
   };
   final List<String> declarations = <String>[];
   final List<String> functions = <String>[];
+  final Map<String, String> names = <String, String>{};
 
   _readmes.forEach((String path, String prefix) {
     final List<String> lines = File(path).readAsLinesSync();
+    final Map<int, String> keys = _snippetKeys(path, lines, _open);
     for (int i = 0; i < lines.length; i++) {
       if (!_open.hasMatch(lines[i])) {
         continue;
       }
-      final int start = i + 1;
+      final String key = keys[i]!;
       // A block inside a list item is indented like its fence; drop that indent.
       final String indent = RegExp(r'^\s*').stringMatch(lines[i])!;
       final List<String> body = <String>[];
@@ -82,8 +90,8 @@ String generate() {
       }
       functions.add(
         <String>[
-          '// $path:$start',
-          'Future<void> ${prefix}Line$start() async {',
+          '// $key',
+          'Future<void> ${_snippetName(prefix, key, names)}() async {',
           ...body,
           '}',
           '',
@@ -176,4 +184,59 @@ void main() {
       hasLength(greaterThanOrEqualTo(6)),
     );
   }, skip: skip);
+}
+
+final RegExp _headingLine = RegExp(r'^ {0,3}#{1,6}\s+(.*?)(\s+#+)?\s*$');
+final RegExp _anyFence = RegExp(r'^\s*(```|~~~)');
+
+/// The key of each block of [lines] (the Markdown file at [path]) whose opening fence matches
+/// [open], by the index of that fence.
+Map<int, String> _snippetKeys(String path, List<String> lines, RegExp open) {
+  final Map<int, String> keys = <int, String>{};
+  final Map<String, int> anchors = <String, int>{};
+  String anchor = 'top';
+  int block = 0;
+  for (int i = 0; i < lines.length; i++) {
+    final RegExpMatch? fence = _anyFence.firstMatch(lines[i]);
+    if (fence != null) {
+      if (open.hasMatch(lines[i])) {
+        keys[i] = '$path#$anchor/${++block}';
+      }
+      final RegExp close = RegExp('^\\s*${fence[1]}\\s*\$');
+      for (i++; i < lines.length && !close.hasMatch(lines[i]); i++) {}
+      continue;
+    }
+    final RegExpMatch? heading = _headingLine.firstMatch(lines[i]);
+    if (heading != null) {
+      final String slug = _slug(heading[1]!);
+      final int seen = anchors[slug] ?? 0;
+      anchors[slug] = seen + 1;
+      anchor = seen == 0 ? slug : '$slug-$seen';
+      block = 0;
+    }
+  }
+  return keys;
+}
+
+/// [heading] turned into an anchor the way GitHub does it.
+String _slug(String heading) => heading
+    .replaceAllMapped(RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (Match m) => m[1]!)
+    .replaceAll(RegExp('<[^>]*>'), '')
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\p{M}\p{Pc} -]', unicode: true), '')
+    .replaceAll(' ', '-');
+
+/// The Dart name of the block [key] of the document with [prefix], recorded in [names] (name to
+/// key); a second block with the same name is an error.
+String _snippetName(String prefix, String key, Map<String, String> names) {
+  final String local = key.substring(key.indexOf('#') + 1);
+  final String name = '${prefix}_${local.replaceAll(RegExp('[^A-Za-z0-9]'), '_')}';
+  final String? other = names[name];
+  if (other != null) {
+    throw StateError(
+      'The snippets $other and $key are both named $name; rename a heading so that they differ.',
+    );
+  }
+  names[name] = key;
+  return name;
 }

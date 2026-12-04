@@ -16,8 +16,8 @@ import 'package:firebase_error_reporting_dart/io.dart';
 late FirebaseApp app;
 late ErrorReporter reporter;
 
-// README.md:49
-Future<void> readmeLine49() async {
+// README.md#report-from-an-app-with-its-firebase-api-key/1
+Future<void> readme_report_from_an_app_with_its_firebase_api_key_1() async {
   final ErrorReporter reporter = ErrorReporter(
     app,
     service: 'notes-desktop',
@@ -27,8 +27,8 @@ Future<void> readmeLine49() async {
   );
 }
 
-// README.md:73
-Future<void> readmeLine73() async {
+// README.md#report-from-a-server-or-a-tool-directly/1
+Future<void> readme_report_from_a_server_or_a_tool_directly_1() async {
   final OAuthTokenProvider credentials = OAuthTokenProvider.serviceAccount(
     jsonDecode(File(Platform.environment['SERVICE_ACCOUNT_KEY_FILE']!).readAsStringSync()),
     scopes: const <String>['https://www.googleapis.com/auth/cloud-platform'],
@@ -41,8 +41,8 @@ Future<void> readmeLine73() async {
   );
 }
 
-// README.md:100
-Future<void> readmeLine100() async {
+// README.md#report-from-a-server-on-google-cloud-structured-logs/1
+Future<void> readme_report_from_a_server_on_google_cloud_structured_logs_1() async {
   final ErrorReporter reporter = ErrorReporter(
     app,
     service: 'billing-api',
@@ -67,15 +67,15 @@ Future<void> readmeLine100() async {
   }
 }
 
-// README.md:154
-Future<void> readmeLine154() async {
+// README.md#capture-errors/1
+Future<void> readme_capture_errors_1() async {
   await reporter.runGuarded(() async {
     // The program: errors that escape it, and errors of work it starts and nobody awaits, are reported.
   });
 }
 
-// README.md:160
-Future<void> readmeLine160() async {
+// README.md#capture-errors/2
+Future<void> readme_capture_errors_2() async {
   try {
     await File('notes.json').readAsString();
   } on FileSystemException catch (error, stack) {
@@ -83,8 +83,8 @@ Future<void> readmeLine160() async {
   }
 }
 
-// README.md:187
-Future<void> readmeLine187() async {
+// README.md#users-requests-and-privacy/1
+Future<void> readme_users_requests_and_privacy_1() async {
   await reporter.setUser('user-7f3a');
   await reporter.recordError(
     StateError('order not found'),
@@ -94,8 +94,8 @@ Future<void> readmeLine187() async {
   await reporter.setCollectionEnabled(false);
 }
 
-// README.md:210
-Future<void> readmeLine210() async {
+// README.md#users-requests-and-privacy/2
+Future<void> readme_users_requests_and_privacy_2() async {
   final ErrorReporter scrubbing = ErrorReporter(
     app,
     service: 'notes-desktop',
@@ -106,8 +106,8 @@ Future<void> readmeLine210() async {
   );
 }
 
-// README.md:233
-Future<void> readmeLine233() async {
+// README.md#how-it-behaves/1
+Future<void> readme_how_it_behaves_1() async {
     final ErrorReporter reporter = ErrorReporter(
       app,
       service: 'notes-desktop',

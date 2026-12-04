@@ -14,7 +14,7 @@ A Flutter app uses [`firebase_auth_secure_storage_flutter`](../firebase_auth_sec
 covers Android, iOS and the data-protection keychain of signed macOS apps). Both use the same key scheme and the same
 `migrateFrom` rules.
 
-> **Status: 0.1.2.** Unit-tested with fakes of the store on any system. The integration tests run
+> **Status:** Unit-tested with fakes of the store on any system. The integration tests run
 > against the real store of each system and run in CI on every change to the package, on GitHub-hosted runners:
 > libsecret with gnome-keyring on Ubuntu, DPAPI on Windows and the login keychain on macOS. KDE Wallet and
 > KeePassXC, the other Secret Service providers, have not been tried. See

@@ -18,8 +18,8 @@ class DefaultFirebaseOptions {
   static ctx.FirebaseOptions get currentPlatform => throw UnimplementedError();
 }
 
-// ../../docs/guides/database_flutter.md:57
-Future<void> guideLine57() async {
+// ../../docs/guides/database_flutter.md#step-2-what-registers-by-itself-and-where-a-call-is-needed/1
+Future<void> guide_step_2_what_registers_by_itself_and_where_a_call_is_needed_1() async {
   Future<void> main() async {
     WidgetsFlutterBinding.ensureInitialized();
     FirebaseDatabaseDart.use(); // not needed on Linux, Windows and macOS

@@ -6,7 +6,7 @@ Linux, servers, command-line tools) and the web (dart2js and dart2wasm). It foll
 Firebase JavaScript SDK and needs no Flutter and no native code. FlutterFire's `cloud_functions` has no
 implementation for Windows and Linux; this client does.
 
-Status: 0.1.0, first release, not published yet. The emulator fixture is in
+Status: first release, not published yet. The emulator fixture is in
 `tool/functions_emulator` and the production kit (emulator and production modes) in
 `tool/verify_production_functions`. The tests run on the VM, in Chrome (dart2js and dart2wasm) and against the
 emulator; the kit has passed against the emulator and has not been run against a real project yet.
