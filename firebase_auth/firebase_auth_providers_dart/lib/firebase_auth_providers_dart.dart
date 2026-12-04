@@ -103,7 +103,7 @@ export 'src/auth_constants.dart';
 export 'src/auth_credential.dart' hide credentialJsonMap;
 export 'src/auth_emulator_config.dart';
 export 'src/auth_error_kind.dart';
-export 'src/auth_exception.dart';
+export 'src/auth_exception.dart' hide withAppName;
 export 'src/auth_storage.dart';
 export 'src/auth_user.dart';
 export 'src/firebase_user_auth.dart';

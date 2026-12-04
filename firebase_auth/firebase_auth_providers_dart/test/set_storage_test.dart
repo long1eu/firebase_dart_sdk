@@ -119,6 +119,97 @@ void main() {
     );
     expect(auth.signInAnonymously, throwsStateError);
   });
+
+  group('setPersistence', () {
+    test('local, session and none name the storages of the instance', () async {
+      final InMemoryAuthStorage local = InMemoryAuthStorage();
+      final InMemoryAuthStorage tab = InMemoryAuthStorage();
+      final FirebaseUserAuth named = backend.create(
+        storage: local,
+        sessionStorage: tab,
+      );
+      addTearDown(named.dispose);
+      await named.signInAnonymously();
+      final String? stored = local.read(key);
+      expect(stored, isNotNull);
+
+      await named.setPersistence(AuthPersistence.session);
+      expect(tab.read(key), stored);
+      expect(local.read(key), isNull);
+
+      await named.setPersistence(AuthPersistence.none);
+      expect(tab.read(key), isNull);
+      expect(local.read(key), isNull);
+      expect(named.uid, 'anon-user', reason: 'kept in memory');
+
+      await named.setPersistence(AuthPersistence.local);
+      expect(local.read(key), stored);
+      expect(tab.read(key), isNull);
+    });
+
+    test('none writes to no storage the application gave', () async {
+      final _RecordingStorage local = _RecordingStorage();
+      final _RecordingStorage tab = _RecordingStorage();
+      final FirebaseUserAuth named = backend.create(
+        storage: local,
+        sessionStorage: tab,
+        persistence: AuthPersistence.none,
+      );
+      addTearDown(named.dispose);
+      await named.restore();
+      await named.signInAnonymously();
+      await named.getAccessToken(forceRefresh: true);
+      await named.signOut();
+      expect(local.calls, isEmpty);
+      expect(tab.calls, isEmpty);
+    });
+
+    test('without a sessionStorage, session is memory', () async {
+      final FirebaseUserAuth named = backend.create(storage: first);
+      addTearDown(named.dispose);
+      await named.signInAnonymously();
+      await named.setPersistence(AuthPersistence.session);
+      expect(first.read(key), isNull);
+      expect(named.uid, 'anon-user');
+      // session and none are the same memory: nothing moves.
+      await named.setPersistence(AuthPersistence.none);
+      expect(named.uid, 'anon-user');
+      final FirebaseUserAuth again = backend.create(storage: first);
+      addTearDown(again.dispose);
+      await again.restore();
+      expect(again.uid, isNull);
+    });
+
+    test('persistence picks the storage an instance starts on and restores '
+        'from', () async {
+      final InMemoryAuthStorage local = InMemoryAuthStorage();
+      final InMemoryAuthStorage tab = InMemoryAuthStorage();
+      final FirebaseUserAuth before = backend.create(
+        storage: local,
+        sessionStorage: tab,
+        persistence: AuthPersistence.session,
+      );
+      await before.signInAnonymously();
+      await before.dispose();
+      expect(tab.read(key), isNotNull);
+      expect(local.read(key), isNull);
+
+      final FirebaseUserAuth reloaded = backend.create(
+        storage: local,
+        sessionStorage: tab,
+        persistence: AuthPersistence.session,
+      );
+      addTearDown(reloaded.dispose);
+      await reloaded.restore();
+      expect(reloaded.uid, 'anon-user');
+    });
+
+    test('without setPersistence the storage of the constructor is used, as '
+        'before', () async {
+      await auth.signInAnonymously();
+      expect(first.read(key), isNotNull);
+    });
+  });
 }
 
 class _FailingStorage implements AuthStorage {
@@ -162,5 +253,22 @@ class _GatedStorage implements AuthStorage {
       return;
     }
     values.add(value);
+  }
+}
+
+/// Records every read and write.
+class _RecordingStorage extends InMemoryAuthStorage {
+  final List<String> calls = <String>[];
+
+  @override
+  String? read(String key) {
+    calls.add('read');
+    return super.read(key);
+  }
+
+  @override
+  void write(String key, String? value) {
+    calls.add('write');
+    super.write(key, value);
   }
 }

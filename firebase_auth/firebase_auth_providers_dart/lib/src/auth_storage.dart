@@ -51,6 +51,27 @@ abstract class AuthStorage {
   FutureOr<void> write(String key, String? value);
 }
 
+/// Where [FirebaseUserAuth] keeps the session, by name: the `Persistence` of the JS SDK and of FlutterFire, for
+/// [FirebaseUserAuth.setPersistence].
+///
+/// Each value names one of the storages of the instance: [local] the storage given to the constructor (or to
+/// `FirebaseUserAuth.forApp`), [session] its `sessionStorage`, and [none] memory that the instance owns. The JS SDK's
+/// `INDEXED_DB` is not a separate value: IndexedDB is one of the storages an application gives as [local]
+/// (`IndexedDbAuthStorage`, or `BestWebAuthStorage`, which tries it first). There is no cookie persistence.
+enum AuthPersistence {
+  /// The storage given to the constructor as `storage`: kept across restarts when that storage keeps it (a
+  /// `FileAuthStorage`, a secure store, `BestWebAuthStorage`). The default; without a `storage` it is memory.
+  local,
+
+  /// The `sessionStorage` given to the constructor: on the web typically `WebAuthStorage.session()`, which the
+  /// tab keeps until it is closed. Without one it is the same memory as [none].
+  session,
+
+  /// Memory of the instance only: nothing is written to disk or to the browser's storage, and the user has to
+  /// sign in again after a restart.
+  none,
+}
+
 /// An [AuthStorage] that tells when a stored value was changed by someone else: another tab or
 /// window of the browser (the JS SDK's `_addListener` and `_removeListener` of a persistence).
 ///

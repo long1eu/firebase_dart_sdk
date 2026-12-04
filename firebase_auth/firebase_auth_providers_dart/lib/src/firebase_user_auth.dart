@@ -150,6 +150,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// * [storage] keeps the session; [storageKey] is the key it is stored under (by default derived from the API
   ///   key, so that two projects do not share a session).
+  /// * [sessionStorage] keeps the session for [AuthPersistence.session] (on the web, for example
+  ///   `WebAuthStorage.session()`); without it that persistence is memory. [persistence] is the storage the
+  ///   instance starts on, and restores from: [storage] by default ([AuthPersistence.local]). See [setPersistence].
   /// * [emulatorHost] (`host:port`) sends every request to the Firebase Auth emulator instead of Google, over plain
   ///   HTTP (or over HTTPS when given as `https://host:port`, like the URL of `connectAuthEmulator` in the JS SDK).
   ///   It is checked like the host of the Firestore settings: an [ArgumentError] is thrown for anything with user
@@ -188,6 +191,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
     Map<String, String>? apiKeyHeaders,
     AppCheckTokenProvider? appCheck,
     AuthStorage? storage,
+    AuthStorage? sessionStorage,
+    AuthPersistence persistence = AuthPersistence.local,
     String? storageKey,
     String? emulatorHost,
     AuthEmulatorOptions emulatorOptions = const AuthEmulatorOptions(),
@@ -205,7 +210,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
            ? const <String, String>{}
            : Map<String, String>.unmodifiable(apiKeyHeaders),
        _appCheck = appCheck,
-       _storage = storage ?? InMemoryAuthStorage(),
+       _localStorage = storage ?? InMemoryAuthStorage(),
+       _sessionStorage = sessionStorage,
        _storageKey = storageKey ?? 'firebase_auth_providers_dart:$apiKey',
        _http = httpClient ?? http.Client(),
        _ownsHttp = httpClient == null,
@@ -218,6 +224,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       onListen: _scheduleProactiveRefresh,
       onCancel: _cancelProactiveRefresh,
     );
+    _storage = _storageFor(persistence);
     _followStorage();
   }
 
@@ -227,7 +234,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// The session is stored in [storage] (default: in memory) under a key made of the API key and the name of the
   /// app, so that two apps keep two sessions. [emulatorHost], [emulatorOptions], [httpClient] and
-  /// [recaptchaEnterprise] are those of the constructor.
+  /// [recaptchaEnterprise], [sessionStorage] and [persistence] are those of the constructor.
   ///
   /// Throws an [ArgumentError] for an invalid [emulatorHost], and whatever the `read` of [storage] throws. In the
   /// second case the instance is the token provider of the app all the same, signed out, and the stored session is
@@ -243,6 +250,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   static Future<FirebaseUserAuth> forApp(
     FirebaseApp app, {
     AuthStorage? storage,
+    AuthStorage? sessionStorage,
+    AuthPersistence persistence = AuthPersistence.local,
     String? emulatorHost,
     AuthEmulatorOptions emulatorOptions = const AuthEmulatorOptions(),
     http.Client? httpClient,
@@ -255,6 +264,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
       apiKeyHeaders: app.options.apiKeyHeaders,
       appCheck: app.appCheckProvider,
       storage: storage,
+      sessionStorage: sessionStorage,
+      persistence: persistence,
       storageKey:
           'firebase_auth_providers_dart:${app.options.apiKey}:${app.name}',
       emulatorHost: emulatorHost,
@@ -353,13 +364,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// Sets [languageCode] (FlutterFire's `setLanguageCode`); null takes the language of the device, like
   /// [useDeviceLanguage] (FlutterFire does that on the web).
-  Future<void> setLanguageCode(String? languageCode) async {
+  Future<void> setLanguageCode(String? languageCode) => _named(() async {
     if (languageCode == null) {
       useDeviceLanguage();
     } else {
       this.languageCode = languageCode;
     }
-  }
+  });
 
   /// Sets [languageCode] to the language of the device (the JS SDK's `useDeviceLanguage`): on the Dart VM the
   /// locale of the process (`Platform.localeName`, for example `en_US.UTF-8` becomes `en-US`; the POSIX locale `C`
@@ -485,8 +496,22 @@ class FirebaseUserAuth implements AuthTokenProvider {
     );
   }
 
-  AuthStorage _storage;
+  /// The storage in use: one of [_storageFor] until [setStorage] picks another.
+  late AuthStorage _storage;
   final String _storageKey;
+
+  /// The storages of [AuthPersistence.local] and [AuthPersistence.session] (null: [_noneStorage]).
+  final AuthStorage _localStorage;
+  final AuthStorage? _sessionStorage;
+
+  /// The storage of [AuthPersistence.none]: memory of this instance only.
+  final InMemoryAuthStorage _noneStorage = InMemoryAuthStorage();
+
+  AuthStorage _storageFor(AuthPersistence persistence) => switch (persistence) {
+    AuthPersistence.local => _localStorage,
+    AuthPersistence.session => _sessionStorage ?? _noneStorage,
+    AuthPersistence.none => _noneStorage,
+  };
 
   /// See the constructor; null: the instance is current until [dispose].
   final bool Function()? _isCurrent;
@@ -673,7 +698,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Runs the [beforeAuthStateChanged] callbacks. Throws a [FirebaseAuthException] with the code
   /// `invalid-user-token` for a user of another API key or one this package did not hand out, and
   /// `tenant-id-mismatch` when the tenant of the user is not [tenantId].
-  Future<void> updateCurrentUser(AuthUser? user) async {
+  Future<void> updateCurrentUser(AuthUser? user) => _named(() async {
     _checkNotDisposed();
     if (user == null) {
       await signOut();
@@ -716,7 +741,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     _emitToken(idToken ?? '');
     _notifyAuthState();
     await _letListenersReact();
-  }
+  });
 
   /// Loads the session that an earlier instance stored. The ID token is fetched when it is first needed.
   ///
@@ -733,11 +758,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<void> restore() {
     final Future<void> restoring = _restore();
     _restoring = restoring;
-    return restoring.whenComplete(() {
-      if (identical(_restoring, restoring)) {
-        _restoring = null;
-      }
-    });
+    return _named(
+      () => restoring.whenComplete(() {
+        if (identical(_restoring, restoring)) {
+          _restoring = null;
+        }
+      }),
+    );
   }
 
   Future<void> _restore() async {
@@ -836,13 +863,33 @@ class FirebaseUserAuth implements AuthTokenProvider {
     await _retryOwedDeletes();
   }
 
+  /// Keeps the session from now on where [persistence] says (`setPersistence` of the JS SDK and of FlutterFire), and
+  /// moves the current one there, as [setStorage] does with the storage it names:
+  ///
+  /// * [AuthPersistence.local]: the `storage` given to the constructor or to [forApp] (memory when none was).
+  /// * [AuthPersistence.session]: their `sessionStorage`, or memory when none was given.
+  /// * [AuthPersistence.none]: memory of this instance; nothing is written to disk. The session is deleted from the
+  ///   storage used until now.
+  ///
+  /// Throws what [setStorage] throws.
+  ///
+  /// ```dart
+  /// // "Remember me" unticked: keep the session for this run only.
+  /// await auth.setPersistence(AuthPersistence.none);
+  /// ```
+  Future<void> setPersistence(AuthPersistence persistence) =>
+      setStorage(_storageFor(persistence));
+
   /// Signs in a new anonymous user, a new account every time (`signInAnonymously`).
   ///
   /// Throws a [FirebaseAuthException] with the code `operation-not-allowed` (anonymous sign-in is not
   /// enabled for the project), `admin-restricted-operation`, `cancelled` (overtaken by another sign-in or a
   /// sign-out), ...
-  Future<UserCredential> signInAnonymously() =>
-      _signIn('accounts:signUp', <String, Object?>{'returnSecureToken': true});
+  Future<UserCredential> signInAnonymously() => _named(
+    () => _signIn('accounts:signUp', <String, Object?>{
+      'returnSecureToken': true,
+    }),
+  );
 
   /// Signs in with an email address and a password (`signInWithEmailAndPassword`).
   ///
@@ -853,12 +900,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<UserCredential> signInWithEmailAndPassword({
     required String email,
     required String password,
-  }) => _recachePasswordPolicyOnFailure(
-    _signIn('accounts:signInWithPassword', <String, Object?>{
-      'email': email,
-      'password': password,
-      'returnSecureToken': true,
-    }, recaptcha: RecaptchaAction.signInWithPassword),
+  }) => _named(
+    () => _recachePasswordPolicyOnFailure(
+      _signIn(
+        'accounts:signInWithPassword',
+        <String, Object?>{
+          'email': email,
+          'password': password,
+          'returnSecureToken': true,
+        },
+        recaptcha: RecaptchaAction.signInWithPassword,
+      ),
+    ),
   );
 
   /// Creates an account with an email address and a password and signs it in
@@ -870,12 +923,14 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<UserCredential> createUserWithEmailAndPassword({
     required String email,
     required String password,
-  }) => _recachePasswordPolicyOnFailure(
-    _signIn('accounts:signUp', <String, Object?>{
-      'email': email,
-      'password': password,
-      'returnSecureToken': true,
-    }, recaptcha: RecaptchaAction.signUpPassword),
+  }) => _named(
+    () => _recachePasswordPolicyOnFailure(
+      _signIn('accounts:signUp', <String, Object?>{
+        'email': email,
+        'password': password,
+        'returnSecureToken': true,
+      }, recaptcha: RecaptchaAction.signUpPassword),
+    ),
   );
 
   /// Signs in with a custom token minted by a server (for example with `createCustomToken` of the Admin SDK),
@@ -885,9 +940,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Throws a [FirebaseAuthException] with the code `invalid-custom-token`, `custom-token-mismatch` (a
   /// token for another project), `user-disabled`, `cancelled`, ...; and a [FirebaseAuthMultiFactorException]
   /// (`multi-factor-auth-required`) if the backend asks for a second factor.
-  Future<UserCredential> signInWithCustomToken(String token) => _signIn(
-    'accounts:signInWithCustomToken',
-    <String, Object?>{'token': token, 'returnSecureToken': true},
+  Future<UserCredential> signInWithCustomToken(String token) => _named(
+    () => _signIn('accounts:signInWithCustomToken', <String, Object?>{
+      'token': token,
+      'returnSecureToken': true,
+    }),
   );
 
   /// Signs the user out: the session is forgotten, also in the storage, [userChanges], [authStateChanges] and
@@ -906,7 +963,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// It makes no request: the refresh token is not revoked on the backend (as in the other Firebase SDKs).
   /// Firestore continues without a token; the pending writes of the user stay with that user.
-  Future<void> signOut() async {
+  Future<void> signOut() => _named(() async {
     _checkNotDisposed();
     await _waitForRestore();
     _checkNotDisposed();
@@ -934,14 +991,14 @@ class FirebaseUserAuth implements AuthTokenProvider {
     _signInAttempt++;
     await _clearSession();
     await _retryOwedDeletes();
-  }
+  });
 
   /// Deletes the account of the signed-in user and signs out (`user.delete()` of the JS SDK). The backend refuses
   /// it with `requires-recent-login` when the sign-in is too long ago: reauthenticate first.
   ///
   /// Throws a [FirebaseAuthException] with the code `null-user` (nobody is signed in),
   /// `requires-recent-login`, `user-token-expired`, ...
-  Future<void> deleteCurrentUser() async {
+  Future<void> deleteCurrentUser() => _named(() async {
     await _forUser((String idToken, int generation) async {
       await _send(
         _identityToolkit('accounts:delete'),
@@ -951,7 +1008,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         await _clearSession();
       }
     });
-  }
+  });
 
   /// Revokes the Sign in with Apple token of the signed-in user with the [authorizationCode] that Apple returned
   /// (`revokeToken(withAuthorizationCode:)` of the iOS SDK; `v2/accounts:revokeToken`). Apple asks apps that let
@@ -969,28 +1026,29 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// Throws a [FirebaseAuthException] with the code `null-user` (nobody is signed in), `invalid-credential`,
   /// `user-token-expired`, ...
-  Future<void> revokeToken(String authorizationCode, {Uri? redirectUri}) async {
-    await _forUser((String idToken, int generation) async {
-      await _send(
-        _identityToolkit('accounts:revokeToken', version: 'v2'),
-        json: <String, Object?>{
-          'providerId': 'apple.com',
-          'tokenType': '3',
-          'token': authorizationCode,
-          'idToken': idToken,
-          if (redirectUri != null) 'redirectUri': redirectUri.toString(),
-        },
-        tenant: true,
-      );
-    });
-  }
+  Future<void> revokeToken(String authorizationCode, {Uri? redirectUri}) =>
+      _named(() async {
+        await _forUser((String idToken, int generation) async {
+          await _send(
+            _identityToolkit('accounts:revokeToken', version: 'v2'),
+            json: <String, Object?>{
+              'providerId': 'apple.com',
+              'tokenType': '3',
+              'token': authorizationCode,
+              'idToken': idToken,
+              if (redirectUri != null) 'redirectUri': redirectUri.toString(),
+            },
+            tenant: true,
+          );
+        });
+      });
 
   /// Revokes the Sign in with Apple access [token] of the signed-in user (`revokeAccessToken` of the JS SDK;
   /// `v2/accounts:revokeToken` with the token type `ACCESS_TOKEN`). The user stays signed in.
   ///
   /// Throws a [FirebaseAuthException] with the code `null-user` (nobody is signed in; the JS SDK does nothing
   /// then), `invalid-credential`, `user-token-expired`, ...
-  Future<void> revokeAccessToken(String token) async {
+  Future<void> revokeAccessToken(String token) => _named(() async {
     await _forUser((String idToken, int generation) async {
       await _send(
         _identityToolkit('accounts:revokeToken', version: 'v2'),
@@ -1003,7 +1061,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         tenant: true,
       );
     });
-  }
+  });
 
   // ---- account management (the REST-backed operations of the JS SDK) ----
 
@@ -1015,7 +1073,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<void> sendPasswordResetEmail({
     required String email,
     ActionCodeSettings? actionCodeSettings,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     await _send(
       _identityToolkit('accounts:sendOobCode'),
@@ -1027,7 +1085,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       tenant: true,
       recaptcha: RecaptchaAction.getOobCode,
     );
-  }
+  });
 
   /// Sets [newPassword] with the [code] of a password reset email (`confirmPasswordReset`).
   ///
@@ -1035,7 +1093,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<void> confirmPasswordReset({
     required String code,
     required String newPassword,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     await _recachePasswordPolicyOnFailure(
       _send(
@@ -1044,13 +1102,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
         tenant: true,
       ),
     );
-  }
+  });
 
   /// What the action [code] is for and which email address it is about, without applying it (`checkActionCode`).
   ///
   /// Throws `expired-action-code`, `invalid-action-code`, and `internal-error` when the answer lacks the fields
   /// the operation needs.
-  Future<ActionCodeInfo> checkActionCode(String code) async {
+  Future<ActionCodeInfo> checkActionCode(String code) => _named(() async {
     _checkNotDisposed();
     return ActionCodeInfo.fromResponse(
       await _send(
@@ -1059,12 +1117,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
         tenant: true,
       ),
     );
-  }
+  });
 
   /// The email address of the password reset [code], which is not used up (`verifyPasswordResetCode`).
   ///
   /// Throws like [checkActionCode].
-  Future<String> verifyPasswordResetCode(String code) async {
+  Future<String> verifyPasswordResetCode(String code) => _named(() async {
     final ActionCodeInfo info = await checkActionCode(code);
     final String? email = info.email;
     if (email == null) {
@@ -1074,27 +1132,29 @@ class FirebaseUserAuth implements AuthTokenProvider {
       );
     }
     return email;
-  }
+  });
 
   /// Applies the action [code] of an email: verifies the email address, or changes it for
   /// [verifyBeforeUpdateEmail], or undoes a change (`applyActionCode`). The signed-in user is not reloaded, like
   /// in the JS SDK: call [reload] to see the change.
   ///
   /// Throws `expired-action-code`, `invalid-action-code`, `user-disabled`, `user-not-found`, ...
-  Future<void> applyActionCode(String code) async {
+  Future<void> applyActionCode(String code) => _named(() async {
     _checkNotDisposed();
     await _send(
       _identityToolkit('accounts:update'),
       json: <String, Object?>{'oobCode': code},
       tenant: true,
     );
-  }
+  });
 
   /// The sign-in methods of the account of [email], for example `['password']` (`fetchSignInMethodsForEmail`).
   ///
   /// Projects with email enumeration protection (the default for new projects) always answer with an empty list;
   /// the JS SDK documents the method as deprecated for that reason.
-  Future<List<String>> fetchSignInMethodsForEmail(String email) async {
+  Future<List<String>> fetchSignInMethodsForEmail(
+    String email,
+  ) => _named(() async {
     _checkNotDisposed();
     // Like the JS SDK: the current page when there is one, else http://localhost.
     final Uri base = Uri.base;
@@ -1108,7 +1168,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     );
     final Object? methods = response['signinMethods'];
     return methods is List ? methods.whereType<String>().toList() : <String>[];
-  }
+  });
 
   /// Sends an email to the signed-in user to verify the email address (`sendEmailVerification`). The user is
   /// reloaded when the backend knows another address than [currentUser]. The link carries the code that
@@ -1117,20 +1177,22 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Throws `null-user`, `too-many-requests`, `invalid-continue-uri`, ...
   Future<void> sendEmailVerification({
     ActionCodeSettings? actionCodeSettings,
-  }) => _forUser((String idToken, int generation) async {
-    final Map<String, Object?> response = await _send(
-      _identityToolkit('accounts:sendOobCode'),
-      json: <String, Object?>{
-        'requestType': ActionCodeOperation.verifyEmail.serverName,
-        'idToken': idToken,
-        ...?actionCodeSettings?.toRequest(),
-      },
-      tenant: true,
-    );
-    if (response['email'] != _session?.user.email) {
-      await _reloadAfterChange(generation);
-    }
-  });
+  }) => _named(
+    () => _forUser((String idToken, int generation) async {
+      final Map<String, Object?> response = await _send(
+        _identityToolkit('accounts:sendOobCode'),
+        json: <String, Object?>{
+          'requestType': ActionCodeOperation.verifyEmail.serverName,
+          'idToken': idToken,
+          ...?actionCodeSettings?.toRequest(),
+        },
+        tenant: true,
+      );
+      if (response['email'] != _session?.user.email) {
+        await _reloadAfterChange(generation);
+      }
+    }),
+  );
 
   /// Sends an email to [newEmail]; the address of the account changes when the link in it is used
   /// (`verifyBeforeUpdateEmail`). This is what projects with email enumeration protection allow instead of
@@ -1140,35 +1202,39 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<void> verifyBeforeUpdateEmail(
     String newEmail, {
     ActionCodeSettings? actionCodeSettings,
-  }) => _forUser((String idToken, int generation) async {
-    final Map<String, Object?> response = await _send(
-      _identityToolkit('accounts:sendOobCode'),
-      json: <String, Object?>{
-        'requestType': ActionCodeOperation.verifyAndChangeEmail.serverName,
-        'idToken': idToken,
-        'newEmail': newEmail,
-        ...?actionCodeSettings?.toRequest(),
-      },
-      tenant: true,
-    );
-    if (response['email'] != _session?.user.email) {
-      await _reloadAfterChange(generation);
-    }
-  });
+  }) => _named(
+    () => _forUser((String idToken, int generation) async {
+      final Map<String, Object?> response = await _send(
+        _identityToolkit('accounts:sendOobCode'),
+        json: <String, Object?>{
+          'requestType': ActionCodeOperation.verifyAndChangeEmail.serverName,
+          'idToken': idToken,
+          'newEmail': newEmail,
+          ...?actionCodeSettings?.toRequest(),
+        },
+        tenant: true,
+      );
+      if (response['email'] != _session?.user.email) {
+        await _reloadAfterChange(generation);
+      }
+    }),
+  );
 
   /// Changes the email address of the signed-in user (`updateEmail`).
   ///
   /// Throws `requires-recent-login`, `email-already-in-use`, `invalid-email`, and `operation-not-allowed` on
   /// projects with email enumeration protection (use [verifyBeforeUpdateEmail] there).
-  Future<void> updateEmail(String newEmail) =>
-      _updateEmailOrPassword(<String, Object?>{'email': newEmail});
+  Future<void> updateEmail(String newEmail) => _named(
+    () => _updateEmailOrPassword(<String, Object?>{'email': newEmail}),
+  );
 
   /// Changes the password of the signed-in user (`updatePassword`). The session continues with the new tokens
   /// the backend returns.
   ///
   /// Throws `requires-recent-login`, `weak-password`, ...
-  Future<void> updatePassword(String newPassword) =>
-      _updateEmailOrPassword(<String, Object?>{'password': newPassword});
+  Future<void> updatePassword(String newPassword) => _named(
+    () => _updateEmailOrPassword(<String, Object?>{'password': newPassword}),
+  );
 
   /// Changes the display name and the photo URL of the signed-in user (`updateProfile`). A null argument keeps the
   /// value; an empty string removes it (the JS SDK takes null for that, which the REST API does not honour: the
@@ -1176,7 +1242,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// is signed in.
   ///
   /// Throws `null-user`, `user-token-expired`, ...
-  Future<void> updateProfile({String? displayName, String? photoUrl}) async {
+  Future<void> updateProfile({
+    String? displayName,
+    String? photoUrl,
+  }) => _named(() async {
     if (displayName == null && photoUrl == null) {
       return;
     }
@@ -1214,7 +1283,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         ),
       );
     });
-  }
+  });
 
   /// Signs the signed-in user in again with [email] and [password]: [reauthenticateWithCredential] with an
   /// [EmailAuthProvider.credential], which operations such as [updatePassword] and [deleteCurrentUser] need when
@@ -1226,8 +1295,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<UserCredential> reauthenticateWithEmailAndPassword({
     required String email,
     required String password,
-  }) => reauthenticateWithCredential(
-    EmailAuthProvider.credential(email: email, password: password),
+  }) => _named(
+    () => reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: password),
+    ),
   );
 
   // ---- password policy ----
@@ -1249,7 +1320,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///   print('at least ${status.passwordPolicy.minPasswordLength} characters');
   /// }
   /// ```
-  Future<PasswordValidationStatus> validatePassword(String password) async {
+  Future<PasswordValidationStatus> validatePassword(
+    String password,
+  ) => _named(() async {
     _checkNotDisposed();
     final PasswordPolicy policy =
         _passwordPolicies[tenantId] ?? await _fetchPasswordPolicy();
@@ -1262,7 +1335,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       );
     }
     return policy.validate(password);
-  }
+  });
 
   /// Fetches the policy of [tenantId] and caches it (`_updatePasswordPolicy` of the JS SDK).
   Future<PasswordPolicy> _fetchPasswordPolicy() async {
@@ -1293,7 +1366,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// Throws a [FirebaseAuthException] when the request fails (`network-request-failed`, ...), and
   /// `internal-error` when the answer has no site key.
-  Future<String> getRecaptchaSiteKey() async {
+  Future<String> getRecaptchaSiteKey() => _named(() async {
     _checkNotDisposed();
     final Map<String, Object?> response = await _send(
       _identityToolkit('recaptchaParams'),
@@ -1307,7 +1380,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       );
     }
     return siteKey;
-  }
+  });
 
   /// Reads the reCAPTCHA Enterprise configuration of the project, or of [tenantId] when it is set
   /// (`v2/recaptchaConfig` with the client type of [recaptchaEnterprise], web without one, and
@@ -1340,7 +1413,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Throws a [FirebaseAuthException] when the request fails (`network-request-failed`, ...).
   Future<RecaptchaConfig> initializeRecaptchaConfig() {
     _checkNotDisposed();
-    return _recaptcha.initialize(tenantId);
+    return _named(() => _recaptcha.initialize(tenantId));
   }
 
   /// The reCAPTCHA Enterprise configuration read for the current [tenantId] (or the project), or
@@ -1406,7 +1479,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<void> sendSignInLinkToEmail({
     required String email,
     required ActionCodeSettings actionCodeSettings,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     if (actionCodeSettings.handleCodeInApp != true) {
       throw const FirebaseAuthException(
@@ -1425,7 +1498,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       tenant: true,
       recaptcha: RecaptchaAction.getOobCode,
     );
-  }
+  });
 
   /// Whether [emailLink] is a sign-in link of [sendSignInLinkToEmail] (`isSignInWithEmailLink`): see
   /// [ActionCodeURL.parseLink].
@@ -1453,7 +1526,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<UserCredential> signInWithEmailLink({
     required String email,
     required String emailLink,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     if (_parseEmailLink(emailLink).tenantId != tenantId) {
       throw const FirebaseAuthException(
@@ -1465,7 +1538,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     return signInWithCredential(
       EmailAuthProvider.credentialWithLink(email: email, emailLink: emailLink),
     );
-  }
+  });
 
   // ---- credentials ----
 
@@ -1492,14 +1565,19 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// );
   /// print(result.additionalUserInfo?.isNewUser);
   /// ```
-  Future<UserCredential> signInWithCredential(AuthCredential credential) async {
-    _checkNotDisposed();
-    final _CredentialRequest request = _requestFor(credential);
-    return _withoutSecretsOf(
-      credential,
-      () => _signIn(request.method, request.body, recaptcha: request.recaptcha),
-    );
-  }
+  Future<UserCredential> signInWithCredential(AuthCredential credential) =>
+      _named(() async {
+        _checkNotDisposed();
+        final _CredentialRequest request = _requestFor(credential);
+        return _withoutSecretsOf(
+          credential,
+          () => _signIn(
+            request.method,
+            request.body,
+            recaptcha: request.recaptcha,
+          ),
+        );
+      });
 
   /// Signs in with [provider] in the system browser (desktop apps and command line tools, VM only): runs
   /// [authorizeWithOAuthLoopback] and then [signInWithCredential] with the credential of the provider's tokens. On
@@ -1527,7 +1605,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     SecureEnvironment? environment,
     Duration timeout = const Duration(minutes: 5),
     http.Client? httpClient,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
       provider,
@@ -1537,7 +1615,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       httpClient: httpClient ?? _http,
     );
     return signInWithCredential(result.credential);
-  }
+  });
 
   /// Links [provider] to the signed-in user through the system browser (VM only): runs [authorizeWithOAuthLoopback]
   /// and then [linkWithCredential] with the credential of the provider's tokens. On the web it throws an
@@ -1564,7 +1642,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     SecureEnvironment? environment,
     Duration timeout = const Duration(minutes: 5),
     http.Client? httpClient,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     _requireSession();
     final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
@@ -1577,7 +1655,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       requireAccountCheck: true,
     );
     return linkWithCredential(result.credential);
-  }
+  });
 
   /// Signs the signed-in user in again with [provider] through the system browser (VM only): runs
   /// [authorizeWithOAuthLoopback] and then [reauthenticateWithCredential] with the credential of the provider's
@@ -1596,7 +1674,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     SecureEnvironment? environment,
     Duration timeout = const Duration(minutes: 5),
     http.Client? httpClient,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     _requireSession();
     final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(
@@ -1607,7 +1685,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       httpClient: httpClient ?? _http,
     );
     return reauthenticateWithCredential(result.credential);
-  }
+  });
 
   /// Signs in with Facebook Login for Devices (desktop apps and command line tools on macOS, Windows and Linux):
   /// runs [flow] (a `FacebookDeviceFlow` of `package:secure_flow`: the person opens Facebook's device page on any
@@ -1656,7 +1734,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     SecureEnvironment? environment,
     Duration timeout = facebookDeviceDefaultTimeout,
     Future<void>? cancel,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     final FacebookDeviceToken token = await runSecureFlow<FacebookDeviceToken>(
       flow,
@@ -1670,7 +1748,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     return signInWithCredential(
       FacebookAuthProvider.credential(token.accessToken),
     );
-  }
+  });
 
   /// Signs in with Apple ([authorizeWithApple], then [signInWithCredential] with its credential): the native sheet
   /// when a provider app that can sign in with `apple.com` is given or registered (iOS, macOS), otherwise the
@@ -1701,7 +1779,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     SecureEnvironment? environment,
     Duration timeout = const Duration(minutes: 5),
     Future<void>? cancel,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     final AppleSignInResult result = await authorizeWithApple(
       relay: relay,
@@ -1712,7 +1790,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       cancel: cancel,
     );
     return signInWithCredential(result.credential);
-  }
+  });
 
   /// Links Apple to the signed-in user: [authorizeWithApple], then [linkWithCredential]. Throws `null-user` before
   /// anything is shown when nobody is signed in; otherwise as [signInWithApple].
@@ -1730,7 +1808,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     SecureEnvironment? environment,
     Duration timeout = const Duration(minutes: 5),
     Future<void>? cancel,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     _requireSession();
     final AppleSignInResult result = await authorizeWithApple(
@@ -1744,7 +1822,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       requireAccountCheck: true,
     );
     return linkWithCredential(result.credential);
-  }
+  });
 
   /// Signs the signed-in user in again with Apple: [authorizeWithApple], then [reauthenticateWithCredential].
   /// Throws `null-user` before anything is shown when nobody is signed in; otherwise as [signInWithApple].
@@ -1758,7 +1836,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     SecureEnvironment? environment,
     Duration timeout = const Duration(minutes: 5),
     Future<void>? cancel,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     _requireSession();
     final AppleSignInResult result = await authorizeWithApple(
@@ -1770,7 +1848,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       cancel: cancel,
     );
     return reauthenticateWithCredential(result.credential);
-  }
+  });
 
   /// Links [credential] to the signed-in user (`linkWithCredential`): the account can then sign in with it too. An
   /// anonymous user linked to an email address and a password, or to a federated provider, is no longer anonymous.
@@ -1779,7 +1857,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// account is read first), `credential-already-in-use` (another account has it; [FirebaseAuthException.credential]
   /// may carry it back), `email-already-in-use`, `requires-recent-login`, ...
   Future<UserCredential> linkWithCredential(AuthCredential credential) =>
-      _withoutSecretsOf(credential, () => _linkWithCredential(credential));
+      _named(
+        () => _withoutSecretsOf(
+          credential,
+          () => _linkWithCredential(credential),
+        ),
+      );
 
   Future<UserCredential> _linkWithCredential(
     AuthCredential credential,
@@ -1828,9 +1911,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// (`multi-factor-auth-required`) when the account has a second factor (the signed-in user stays signed in).
   Future<UserCredential> reauthenticateWithCredential(
     AuthCredential credential,
-  ) => _withoutSecretsOf(
-    credential,
-    () => _reauthenticateWithCredential(credential),
+  ) => _named(
+    () => _withoutSecretsOf(
+      credential,
+      () => _reauthenticateWithCredential(credential),
+    ),
   );
 
   Future<UserCredential> _reauthenticateWithCredential(
@@ -1907,50 +1992,55 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// user (`unlink`), and returns the user without it. The account is read first; [userChanges] emits the new user.
   ///
   /// Throws `null-user`, `no-such-provider` (the user has no such method), `requires-recent-login`, ...
-  Future<AuthUser> unlink(String providerId) => _forUser((
-    String idToken,
-    int generation,
-  ) async {
-    // _assertLinkedStatus of the JS SDK.
-    await _reload(generation);
-    final AuthUser? user = _session?.user;
-    if (user == null || generation != _generation) {
-      throw _overtaken;
-    }
-    if (!user.providerData.any(
-      (UserInfo info) => info.providerId == providerId,
-    )) {
-      throw const FirebaseAuthException(
-        code: 'no-such-provider',
-        message: 'User was not linked to an account with the given provider.',
+  Future<AuthUser> unlink(String providerId) => _named(
+    () => _forUser((String idToken, int generation) async {
+      // _assertLinkedStatus of the JS SDK.
+      await _reload(generation);
+      final AuthUser? user = _session?.user;
+      if (user == null || generation != _generation) {
+        throw _overtaken;
+      }
+      if (!user.providerData.any(
+        (UserInfo info) => info.providerId == providerId,
+      )) {
+        throw const FirebaseAuthException(
+          code: 'no-such-provider',
+          message: 'User was not linked to an account with the given provider.',
+        );
+      }
+      final Map<String, Object?> response = await _send(
+        _identityToolkit('accounts:update'),
+        json: <String, Object?>{
+          'idToken': await _idTokenOf(generation),
+          'deleteProvider': <String>[providerId],
+        },
       );
-    }
-    final Map<String, Object?> response = await _send(
-      _identityToolkit('accounts:update'),
-      json: <String, Object?>{
-        'idToken': await _idTokenOf(generation),
-        'deleteProvider': <String>[providerId],
-      },
-    );
-    final AuthUser? current = _session?.user;
-    if (current == null || generation != _generation) {
-      throw _overtaken;
-    }
-    final Set<String> left = <String>{
-      for (final UserInfo info in providerDataOf(response['providerUserInfo']))
-        info.providerId,
-    };
-    final AuthUser updated = copyUser(
-      current,
-      providerData: List<UserInfo>.unmodifiable(<UserInfo>[
-        for (final UserInfo info in current.providerData)
-          if (left.contains(info.providerId)) info,
-      ]),
-      clearPhoneNumber: !left.contains('phone'),
-    );
-    await _updateSession(const <String, Object?>{}, generation, user: updated);
-    return updated;
-  });
+      final AuthUser? current = _session?.user;
+      if (current == null || generation != _generation) {
+        throw _overtaken;
+      }
+      final Set<String> left = <String>{
+        for (final UserInfo info in providerDataOf(
+          response['providerUserInfo'],
+        ))
+          info.providerId,
+      };
+      final AuthUser updated = copyUser(
+        current,
+        providerData: List<UserInfo>.unmodifiable(<UserInfo>[
+          for (final UserInfo info in current.providerData)
+            if (left.contains(info.providerId)) info,
+        ]),
+        clearPhoneNumber: !left.contains('phone'),
+      );
+      await _updateSession(
+        const <String, Object?>{},
+        generation,
+        user: updated,
+      );
+      return updated;
+    }),
+  );
 
   // ---- phone ----
 
@@ -1986,7 +2076,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<String> verifyPhoneNumber(
     String phoneNumber, {
     required AppVerification appVerification,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     _requirePhoneNumber(phoneNumber);
     final List<String?> secrets = <String?>[phoneNumber];
@@ -2009,7 +2099,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         },
       ),
     );
-  }
+  });
 
   /// Sends the SMS code and asks for it, for programs without a code field of their own (command
   /// line tools, desktop apps without a UI for it; VM only): [verifyPhoneNumber] with
@@ -2037,7 +2127,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     SecureEnvironment? environment,
     Duration timeout = const Duration(minutes: 5),
     String prompt = 'Enter the code of the SMS:',
-  }) async {
+  }) => _named(() async {
     final String verificationId = await verifyPhoneNumber(
       phoneNumber,
       appVerification:
@@ -2060,7 +2150,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       verificationId: verificationId,
       verificationCode: code,
     );
-  }
+  });
 
   /// Sets the phone number of the signed-in user to the one [credential] verified
   /// (`v1/accounts:signInWithPhoneNumber` with the ID token, as `updatePhoneNumber` of the JS SDK
@@ -2074,24 +2164,25 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// of the credential, before anything is sent), `invalid-verification-code`,
   /// `invalid-verification-id`, `code-expired`, `credential-already-in-use` (another account has
   /// the number), `requires-recent-login`, ...
-  Future<void> updatePhoneNumber(PhoneAuthCredential credential) =>
-      _withoutSecretsOf(
-        credential,
-        () => _forUser((String idToken, int generation) async {
-          final _CredentialRequest request = _requestFor(
-            credential,
-            userIdToken: idToken,
-          );
-          final Map<String, Object?> response = await _send(
-            _identityToolkit(request.method),
-            json: request.body,
-            tenant: request.tenant,
-          );
-          _throwIfPhoneNumberInUse(response);
-          await _updateSession(response, generation);
-          await _reloadAfterChange(generation);
-        }),
-      );
+  Future<void> updatePhoneNumber(PhoneAuthCredential credential) => _named(
+    () => _withoutSecretsOf(
+      credential,
+      () => _forUser((String idToken, int generation) async {
+        final _CredentialRequest request = _requestFor(
+          credential,
+          userIdToken: idToken,
+        );
+        final Map<String, Object?> response = await _send(
+          _identityToolkit(request.method),
+          json: request.body,
+          tenant: request.tenant,
+        );
+        _throwIfPhoneNumberInUse(response);
+        await _updateSession(response, generation);
+        await _reloadAfterChange(generation);
+      }),
+    ),
+  );
 
   /// Throws `missing-phone-number` for an empty [phoneNumber], before a reCAPTCHA is asked for.
   static void _requirePhoneNumber(String phoneNumber) {
@@ -2224,23 +2315,24 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// await auth.finalizeTotpEnrollment(secret, code: codeFromTheApp, displayName: 'Phone');
   /// print(auth.currentUser?.enrolledFactors); // [MultiFactorInfo(totp, ...)]
   /// ```
-  Future<TotpSecret> startTotpEnrollment() =>
-      _forUser((String idToken, int generation) async {
-        final String? email = _session?.user.email;
-        final Map<String, Object?> response = await _multiFactor
-            .startTotpEnrollment(idToken: idToken, tenantId: tenantId);
-        final TotpSecret? secret = TotpSecret.fromResponse(
-          response['totpSessionInfo'],
-          accountName: email,
+  Future<TotpSecret> startTotpEnrollment() => _named(
+    () => _forUser((String idToken, int generation) async {
+      final String? email = _session?.user.email;
+      final Map<String, Object?> response = await _multiFactor
+          .startTotpEnrollment(idToken: idToken, tenantId: tenantId);
+      final TotpSecret? secret = TotpSecret.fromResponse(
+        response['totpSessionInfo'],
+        accountName: email,
+      );
+      if (secret == null) {
+        throw const FirebaseAuthException(
+          code: 'internal-error',
+          message: 'The authentication service did not return a TOTP secret.',
         );
-        if (secret == null) {
-          throw const FirebaseAuthException(
-            code: 'internal-error',
-            message: 'The authentication service did not return a TOTP secret.',
-          );
-        }
-        return secret;
-      });
+      }
+      return secret;
+    }),
+  );
 
   /// Finishes the enrolment of [secret] with [code], a code the authenticator app shows for it
   /// (`v2/accounts/mfaEnrollment:finalize`; FlutterFire's `multiFactor.enroll` with
@@ -2258,26 +2350,28 @@ class FirebaseUserAuth implements AuthTokenProvider {
     TotpSecret secret, {
     required String code,
     required String displayName,
-  }) => _forUser((String idToken, int generation) async {
-    final String? sessionInfo = totpSessionInfoOf(secret);
-    if (sessionInfo == null) {
-      throw const FirebaseAuthException(
-        code: 'argument-error',
-        message:
-            'The TOTP secret has no session information: start the enrolment with startTotpEnrollment.',
-      );
-    }
-    final Map<String, Object?> response = await _multiFactor
-        .finalizeTotpEnrollment(
-          idToken: idToken,
-          sessionInfo: sessionInfo,
-          code: code,
-          displayName: displayName,
-          tenantId: tenantId,
+  }) => _named(
+    () => _forUser((String idToken, int generation) async {
+      final String? sessionInfo = totpSessionInfoOf(secret);
+      if (sessionInfo == null) {
+        throw const FirebaseAuthException(
+          code: 'argument-error',
+          message:
+              'The TOTP secret has no session information: start the enrolment with startTotpEnrollment.',
         );
-    await _updateSession(response, generation);
-    await _reloadAfterChange(generation);
-  });
+      }
+      final Map<String, Object?> response = await _multiFactor
+          .finalizeTotpEnrollment(
+            idToken: idToken,
+            sessionInfo: sessionInfo,
+            code: code,
+            displayName: displayName,
+            tenantId: tenantId,
+          );
+      await _updateSession(response, generation);
+      await _reloadAfterChange(generation);
+    }),
+  );
 
   /// Starts enrolling [phoneNumber] as an SMS second factor of the signed-in user
   /// (`v2/accounts/mfaEnrollment:start` with `phoneEnrollmentInfo`; `verifyPhoneNumber` with the
@@ -2311,7 +2405,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<String> startPhoneEnrollment(
     String phoneNumber, {
     required AppVerification appVerification,
-  }) async {
+  }) => _named(() async {
     _checkNotDisposed();
     _requireSession();
     _requirePhoneNumber(phoneNumber);
@@ -2342,7 +2436,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
             }),
       ),
     );
-  }
+  });
 
   /// Finishes the SMS enrolment that [startPhoneEnrollment] started, with [credential]: its
   /// verification id and the code of the SMS (`v2/accounts/mfaEnrollment:finalize` with
@@ -2360,23 +2454,25 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<void> finalizePhoneEnrollment(
     PhoneAuthCredential credential, {
     String? displayName,
-  }) => _withoutSecretsOf(
-    credential,
-    () => _forUser((String idToken, int generation) async {
-      final (String verificationId, String code) = _checkPhoneCredential(
-        credential,
-      );
-      final Map<String, Object?> response = await _multiFactor
-          .finalizePhoneEnrollment(
-            idToken: idToken,
-            sessionInfo: verificationId,
-            code: code,
-            displayName: displayName,
-            tenantId: tenantId,
-          );
-      await _updateSession(response, generation);
-      await _reloadAfterChange(generation);
-    }),
+  }) => _named(
+    () => _withoutSecretsOf(
+      credential,
+      () => _forUser((String idToken, int generation) async {
+        final (String verificationId, String code) = _checkPhoneCredential(
+          credential,
+        );
+        final Map<String, Object?> response = await _multiFactor
+            .finalizePhoneEnrollment(
+              idToken: idToken,
+              sessionInfo: verificationId,
+              code: code,
+              displayName: displayName,
+              tenantId: tenantId,
+            );
+        await _updateSession(response, generation);
+        await _reloadAfterChange(generation);
+      }),
+    ),
   );
 
   /// Removes the second factor [uid] (a [MultiFactorInfo.uid] of [AuthUser.enrolledFactors]) from the account of the
@@ -2387,16 +2483,17 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// [finalizeTotpEnrollment].
   ///
   /// Throws `null-user`, `multi-factor-info-not-found` (no such factor), `requires-recent-login`, ...
-  Future<void> unenrollMultiFactor(String uid) =>
-      _forUser((String idToken, int generation) async {
-        final Map<String, Object?> response = await _multiFactor.withdraw(
-          idToken: idToken,
-          enrollmentId: uid,
-          tenantId: tenantId,
-        );
-        await _updateSession(response, generation);
-        await _reloadAfterChange(generation);
-      });
+  Future<void> unenrollMultiFactor(String uid) => _named(
+    () => _forUser((String idToken, int generation) async {
+      final Map<String, Object?> response = await _multiFactor.withdraw(
+        idToken: idToken,
+        enrollmentId: uid,
+        tenantId: tenantId,
+      );
+      await _updateSession(response, generation);
+      await _reloadAfterChange(generation);
+    }),
+  );
 
   /// The request that signs in with [credential] (`_getIdTokenResponse` of the JS SDK's credentials), links it to
   /// the user of [userIdToken] (`_linkToIdToken`), or reauthenticates with it (`_getReauthenticationResolver`).
@@ -2589,8 +2686,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// session ended.
   ///
   /// Throws `null-user`, `user-disabled`, `user-token-expired`, ...
-  Future<void> reload() =>
-      _forUser((String idToken, int generation) => _reload(generation));
+  Future<void> reload() => _named(
+    () => _forUser((String idToken, int generation) => _reload(generation)),
+  );
 
   /// Returns the ID token of the signed-in user, refreshing it when it expires within five minutes or when
   /// [forceRefresh] is set.
@@ -2611,7 +2709,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// is refreshed: a disposed instance gives no token, so a service that still holds it as its token provider
   /// fails its requests instead of sending them for a session nobody follows any more.
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<GetTokenResult> getAccessToken({
+    required bool forceRefresh,
+  }) => _named(() async {
     _checkNotDisposed();
     if (_session == null) {
       // The stored session may still be on its way: a request issued at start waits for it instead of going
@@ -2634,7 +2734,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return getAccessToken(forceRefresh: false);
     }
     return GetTokenResult(refreshed);
-  }
+  });
 
   /// Stops the timers and closes the streams. The session stays in the storage, so a new instance can [restore]
   /// it. The HTTP client is closed unless it was passed to the constructor.
@@ -3246,6 +3346,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     return createMultiFactorResolver(
       error.hints,
       pendingCredential: error.pendingCredential,
+      named: _named,
       resolveTotp: (String pending, String enrollmentId, String code) {
         _checkNotDisposed();
         return finishWith(
@@ -3994,6 +4095,27 @@ class FirebaseUserAuth implements AuthTokenProvider {
   void _cancelProactiveRefresh() {
     _refreshTimer?.cancel();
     _refreshTimer = null;
+  }
+
+  /// Runs [body], an operation of the public API, and gives every [FirebaseAuthException] it throws the name of
+  /// [app] ([FirebaseAuthException.appName], the JS SDK's `customData.appName`). Without an app (an instance made
+  /// with the constructor) the errors pass unchanged; so does one that has a name already.
+  Future<T> _named<T>(Future<T> Function() body) {
+    FirebaseAuthException named(FirebaseAuthException error) {
+      final String? name = _app?.name;
+      return name == null || error.appName != null
+          ? error
+          : withAppName(error, name);
+    }
+
+    try {
+      return body().onError<FirebaseAuthException>(
+        (FirebaseAuthException error, StackTrace stackTrace) =>
+            Error.throwWithStackTrace(named(error), stackTrace),
+      );
+    } on FirebaseAuthException catch (error, stackTrace) {
+      Error.throwWithStackTrace(named(error), stackTrace);
+    }
   }
 
   void _checkNotDisposed() {
