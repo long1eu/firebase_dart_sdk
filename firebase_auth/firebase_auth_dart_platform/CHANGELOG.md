@@ -1,3 +1,10 @@
+## Unreleased
+
+- `setPersistence` calls the new `setPersistence` of the client (`AuthPersistence` of `firebase_auth_providers_dart`)
+  instead of choosing the storage itself; the storages behind each `Persistence` are the same as before. The client is
+  created with the app's storage, the tab's `sessionStorage` on the web without `storageFor`, and the persistence a
+  reloaded tab starts on.
+
 ## 0.3.0
 
 - **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct

@@ -1,3 +1,8 @@
+## Unreleased
+
+- Keeps its clients in an identity set: a `FirebaseStorage` of `firebase_storage_dart` now equals another of the same
+  app, bucket and server, and the client a setter replaced must not be taken for the new one.
+
 ## 0.3.0
 
 - **Breaking: the signed-in user by default.** Without `tokenProviderFor` the requests go as the signed-in user of

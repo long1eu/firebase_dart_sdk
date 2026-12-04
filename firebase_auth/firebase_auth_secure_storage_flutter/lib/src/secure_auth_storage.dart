@@ -193,13 +193,25 @@ class SecureAuthStorage implements AuthStorage {
   }
 
   Future<void> _write(String key, String? value) async {
-    await _secure(
-      value == null ? 'delete' : 'write',
-      () => storage.write(key: storageKeyFor(key), value: value),
-    );
-    final AuthStorage? old = migrateFrom;
-    if (value == null && old != null) {
-      await _deleteOld(old, key);
+    if (value != null) {
+      await _secure(
+        'write',
+        () => storage.write(key: storageKeyFor(key), value: value),
+      );
+      return;
+    }
+    try {
+      await _secure(
+        'delete',
+        () => storage.write(key: storageKeyFor(key), value: null),
+      );
+    } finally {
+      // Also when the store failed to delete: a copy in the old storage
+      // must not be moved back as the session at a later read.
+      final AuthStorage? old = migrateFrom;
+      if (old != null) {
+        await _deleteOld(old, key);
+      }
     }
   }
 

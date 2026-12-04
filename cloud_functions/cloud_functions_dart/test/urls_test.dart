@@ -211,6 +211,18 @@ void main() {
       );
     });
 
+    test('emulator on a Cloud Workstations host uses https', () {
+      final FirebaseFunctions functions = _functions(
+        emulatorHost: '5001-ws.cluster-x.cloudworkstations.dev:443',
+      );
+      expect(
+        _urlOf(functions, 'f'),
+        Uri.parse(
+          'https://5001-ws.cluster-x.cloudworkstations.dev/demo-functions/us-central1/f',
+        ),
+      );
+    });
+
     test('emulator wins over the custom domain', () {
       final FirebaseFunctions functions = _functions(
         customDomain: Uri.parse('https://example.test/api'),

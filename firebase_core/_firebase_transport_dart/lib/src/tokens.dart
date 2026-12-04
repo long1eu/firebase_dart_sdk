@@ -585,7 +585,12 @@ final class TokenSource {
 
   void _warnOfRemoteEmulator(Uri url) {
     final EmulatorHost? emulator = _emulator;
-    if (emulator != null && emulator.owns(url) && !emulator.isLoopback) {
+    final String scheme = url.scheme.toLowerCase();
+    final bool clearText = scheme == 'http' || scheme == 'ws';
+    if (emulator != null &&
+        clearText &&
+        emulator.owns(url) &&
+        !emulator.isLoopback) {
       _warnOnce('remote-emulator', _remoteEmulatorWarning);
     }
   }

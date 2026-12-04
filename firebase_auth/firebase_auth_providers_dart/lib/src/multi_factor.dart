@@ -258,10 +258,12 @@ class MultiFactorResolver {
       PhoneAuthCredential credential,
     )
     resolvePhone,
+    required Future<T> Function<T>(Future<T> Function() body) named,
   }) : session = MultiFactorSession._signIn(pendingCredential),
        _resolveTotp = resolveTotp,
        _startPhone = startPhone,
-       _resolvePhone = resolvePhone;
+       _resolvePhone = resolvePhone,
+       _named = named;
 
   /// The second factors of the account, as [FirebaseAuthMultiFactorException.hints] lists them.
   final List<MultiFactorInfo> hints;
@@ -289,6 +291,9 @@ class MultiFactorResolver {
   )
   _resolvePhone;
 
+  /// Gives the errors of a call the name of the app (see `FirebaseAuthException.appName`).
+  final Future<T> Function<T>(Future<T> Function() body) _named;
+
   /// Finishes the sign-in with [code], the code an authenticator app shows for the account
   /// (`v2/accounts/mfaSignIn:finalize`), and returns what the sign-in would have returned: for a sign-in the new
   /// user is signed in (the streams emit and the session is stored as for any sign-in); for a reauthentication the
@@ -305,10 +310,12 @@ class MultiFactorResolver {
   Future<UserCredential> resolveSignInWithTotp(
     String code, {
     String? enrollmentId,
-  }) async => _resolveTotp(
-    session._pendingCredential,
-    _enrollmentOf(MultiFactorInfo.totpFactorId, enrollmentId),
-    code,
+  }) => _named(
+    () async => _resolveTotp(
+      session._pendingCredential,
+      _enrollmentOf(MultiFactorInfo.totpFactorId, enrollmentId),
+      code,
+    ),
   );
 
   /// Sends an SMS code to the phone number of an SMS second factor (`v2/accounts/mfaSignIn:start`)
@@ -327,10 +334,12 @@ class MultiFactorResolver {
   Future<String> startPhoneSignIn({
     String? enrollmentId,
     required AppVerification appVerification,
-  }) async => _startPhone(
-    session._pendingCredential,
-    _enrollmentOf(MultiFactorInfo.phoneFactorId, enrollmentId),
-    appVerification,
+  }) => _named(
+    () async => _startPhone(
+      session._pendingCredential,
+      _enrollmentOf(MultiFactorInfo.phoneFactorId, enrollmentId),
+      appVerification,
+    ),
   );
 
   /// Finishes the sign-in with [credential], the verification id of [startPhoneSignIn] and the code
@@ -343,7 +352,8 @@ class MultiFactorResolver {
   /// code.
   Future<UserCredential> resolveSignInWithPhone(
     PhoneAuthCredential credential,
-  ) async => _resolvePhone(session._pendingCredential, credential);
+  ) =>
+      _named(() async => _resolvePhone(session._pendingCredential, credential));
 
   /// The enrolment id of the factor of [factorId] to use: [enrollmentId] when given (and not a
   /// factor of another kind), else the single factor of that kind among [hints].
@@ -440,7 +450,8 @@ class MultiFactorSession {
 /// Creates the resolver of a sign-in that needs a second factor, whose session wraps
 /// [pendingCredential]: [resolveTotp] finishes it with a TOTP code, [startPhone] sends the SMS of a
 /// phone factor and returns its verification id, and [resolvePhone] finishes it with a phone
-/// credential. Each callback gets the pending credential from the session.
+/// credential. Each callback gets the pending credential from the session. [named] wraps every call of the
+/// resolver (`FirebaseUserAuth` gives its errors the name of the app); by default it changes nothing.
 MultiFactorResolver createMultiFactorResolver(
   List<MultiFactorInfo> hints, {
   required String pendingCredential,
@@ -461,13 +472,17 @@ MultiFactorResolver createMultiFactorResolver(
     PhoneAuthCredential credential,
   )
   resolvePhone,
+  Future<T> Function<T>(Future<T> Function() body) named = _unnamed,
 }) => MultiFactorResolver._(
   hints,
   pendingCredential: pendingCredential,
   resolveTotp: resolveTotp,
   startPhone: startPhone,
   resolvePhone: resolvePhone,
+  named: named,
 );
+
+Future<T> _unnamed<T>(Future<T> Function() body) => body();
 
 /// The `sessionInfo` that `mfaEnrollment:finalize` takes back with the code.
 String? totpSessionInfoOf(TotpSecret secret) => secret._sessionInfo;

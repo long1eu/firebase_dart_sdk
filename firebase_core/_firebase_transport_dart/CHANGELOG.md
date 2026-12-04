@@ -1,3 +1,10 @@
+## Unreleased
+
+- New: `EmulatorHost.isCloudWorkstation` and `EmulatorHost.httpScheme`. An emulator on a Cloud Workstations host (a
+  name ending in `.cloudworkstations.dev`, as in Firebase Studio) is reached over `https`, as `isCloudWorkstation` of
+  the JS SDK decides; rule E still refuses production hosts.
+- `TokenSource` no longer warns that tokens travel in clear text to a remote emulator reached over `https`.
+
 ## 0.1.1
 
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and

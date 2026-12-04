@@ -1,5 +1,7 @@
 ## Unreleased
 
+- An emulator on a Cloud Workstations host (a name ending in `.cloudworkstations.dev`, as in Firebase Studio) is
+  called over `https`, as the JS SDK does; every other emulator still over `http`.
 - The constraint on `firebase_app_dart` is `^0.2.4` instead of `^0.2.3`, the version this package is developed and
   tested with.
 

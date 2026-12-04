@@ -1,3 +1,17 @@
+## Unreleased
+
+- New: `AuthPersistence` (`local`, `session`, `none`) and `FirebaseUserAuth.setPersistence`, the `setPersistence` of
+  the JS SDK and of FlutterFire. `local` is the `storage` of the constructor or of `forApp`, `session` their new
+  `sessionStorage` (memory when none is given), `none` memory of the instance: no session is written to a storage
+  the app gave, and an instance that starts on `none` or switches to it deletes the session from the local storage
+  (fail closed; a failed delete is tried again by the next `restore`, `signOut` or `setStorage`). The new `persistence` parameter picks the one the instance starts on and restores from. Without them
+  nothing changes. `setStorage` stays for any other storage.
+- New: `FirebaseAuthException.appName`, the JS SDK's `customData.appName`: the name of the app on every
+  `FirebaseAuthException` that a method of an instance made by `forApp`, or of its `MultiFactorResolver`, throws. Null
+  for an instance made with the constructor. An exception of a subclass of your own is passed on as it is. `setStorage`,
+  `setPersistence`, `authStateReady` and `dispose` throw storage errors and `FirebaseUserAuthDisposedError`, never a
+  `FirebaseAuthException`, and are not wrapped.
+
 ## 0.4.5
 
 - **`getAccessToken` waits for a `restore()` under way** when nobody is signed in yet, instead of throwing

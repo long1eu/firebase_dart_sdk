@@ -1,3 +1,9 @@
+## Unreleased
+
+- A sign-out whose delete fails in the secure store still deletes the session from the old storage of `migrateFrom`
+  (the plaintext session file of earlier versions), as `firebase_auth_secure_storage_dart` does: that copy is no longer
+  moved back as the session at a later read. The error of the store is still thrown.
+
 ## 0.1.3
 
 - `SecureAuthStorageMigrationIssue.toString()` and `SecureAuthStorageMigrationException.toString()` no longer

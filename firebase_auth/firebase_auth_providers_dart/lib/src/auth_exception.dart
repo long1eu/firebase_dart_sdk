@@ -79,7 +79,7 @@ class FirebaseAuthException extends FirebaseException {
   /// package creates them; you need this only for tests and token providers of your own.
   ///
   /// [email], [phoneNumber] and [tenantId] are those of FlutterFire's `FirebaseAuthException`: the account an
-  /// error is about, when the backend names it.
+  /// error is about, when the backend names it. [appName] is the app of the instance that threw it.
   const FirebaseAuthException({
     required String code,
     required String message,
@@ -91,6 +91,7 @@ class FirebaseAuthException extends FirebaseException {
     this.credential,
     this.serverResponse,
     this.cause,
+    this.appName,
   }) : super(plugin: 'firebase_auth', code: code, message: message);
 
   /// [code] as an enum, for a `switch`: [AuthErrorKind.unknown] for a code the enum does not list. New values may
@@ -209,6 +210,16 @@ class FirebaseAuthException extends FirebaseException {
 
   /// The tenant of the account the error is about, when the backend named it.
   final String? tenantId;
+
+  /// The name of the app whose `FirebaseUserAuth` threw the error (the JS SDK's `customData.appName`): set on every
+  /// [FirebaseAuthException] that a method of an instance made by `FirebaseUserAuth.forApp`, or of its
+  /// [MultiFactorResolver], throws. Null for an instance made with the constructor, and for the errors an
+  /// `OAuthTokenProvider` throws.
+  ///
+  /// `setStorage`, `setPersistence`, `authStateReady` and `dispose` are not covered: they throw the errors of the
+  /// storage and `FirebaseUserAuthDisposedError`, never a [FirebaseAuthException]. Nor are the streams, which
+  /// carry no [FirebaseAuthException].
+  final String? appName;
 
   /// The provider's credential of a failed federated sign-in or link, when the backend returned it
   /// (FlutterFire's `credential`, the JS SDK's `credentialFromError`): with
@@ -512,6 +523,7 @@ class FirebaseAuthMultiFactorException extends FirebaseAuthException {
     super.message = defaultMessage,
     super.httpStatus,
     this.resolver,
+    super.appName,
   }) : super(code: 'multi-factor-auth-required');
 
   /// The [message] when the account has an authenticator app (TOTP) or SMS factor, or when it lists
@@ -592,4 +604,37 @@ class FirebaseUserAuthDisposedError extends StateError {
   /// Creates the error.
   FirebaseUserAuthDisposedError()
     : super('This FirebaseUserAuth was disposed.');
+}
+
+/// [error] with [FirebaseAuthException.appName] set to [appName]: the same kind of exception, with the same values.
+/// An exception of another subclass (one an application made) is returned as it is, so that its type is kept.
+/// For `FirebaseUserAuth`; not exported.
+FirebaseAuthException withAppName(FirebaseAuthException error, String appName) {
+  if (error.runtimeType == FirebaseAuthMultiFactorException) {
+    error as FirebaseAuthMultiFactorException;
+    return FirebaseAuthMultiFactorException(
+      pendingCredential: error.pendingCredential,
+      hints: error.hints,
+      message: error.message,
+      httpStatus: error.httpStatus,
+      resolver: error.resolver,
+      appName: appName,
+    );
+  }
+  if (error.runtimeType != FirebaseAuthException) {
+    return error;
+  }
+  return FirebaseAuthException(
+    code: error.code,
+    message: error.message,
+    serverCode: error.serverCode,
+    httpStatus: error.httpStatus,
+    email: error.email,
+    phoneNumber: error.phoneNumber,
+    tenantId: error.tenantId,
+    credential: error.credential,
+    serverResponse: error.serverResponse,
+    cause: error.cause,
+    appName: appName,
+  );
 }

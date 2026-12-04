@@ -1844,6 +1844,19 @@ void _warningTests() {
     );
     local.ask(url: Uri.parse('http://localhost:9099/v1/call'));
     expect(local.warnings, isEmpty);
+
+    // Nor is a Cloud Workstations emulator, reached over https.
+    final TokenRig workstation = TokenRig(
+      async,
+      auth: FakeAuthProvider(),
+      origins: const <Uri>[],
+      emulator: EmulatorHost('5001-ws.cluster-x.cloudworkstations.dev', 443),
+    );
+    final Uri secure = Uri.parse(
+      'https://5001-ws.cluster-x.cloudworkstations.dev/v1/call',
+    );
+    expect(headersOf(workstation.ask(url: secure).value, secure), isNotEmpty);
+    expect(workstation.warnings, isEmpty);
   });
 
   _fakeTest('reading 6: the remote-emulator warning needs a token for that '
